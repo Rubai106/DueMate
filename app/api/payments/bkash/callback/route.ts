@@ -17,12 +17,15 @@ export const runtime = "nodejs";
 // response: execute runs, its result is only used to record the
 // attempt as executed, then queryPayment ALWAYS runs, and only a query
 // that says transactionStatus === 'Completed' for the exact attempt
-// amount, in BDT, with a transaction ID settles the invoice —
-// atomically (payment + settle + attempt-verified in one transaction,
-// conditional on created/executed -> verified). A second callback for
-// an already-verified attempt returns success without settling again.
-// Failures return 200 (not an error status) once the attempt is
-// recorded as failed — bKash retries on non-2xx.
+// amount, in BDT, with a transaction ID records the payment —
+// atomically (payment + attempt-verified in one transaction,
+// conditional on created/executed -> verified). The invoice settles
+// only when matched payments now cover it in full (v0.11.1:
+// installment-aware, same rule as cash) — a partial payment is a
+// SUCCESS with settled:false and the remaining balance, not an error.
+// A second callback for an already-verified attempt returns success
+// without settling again. Failures return 200 (not an error status)
+// once the attempt is recorded as failed — bKash retries on non-2xx.
 export async function POST(req: Request) {
   let paymentID = "";
   const contentType = req.headers.get("content-type") ?? "";
@@ -100,10 +103,23 @@ export async function POST(req: Request) {
       if (result.alreadyVerified) {
         return NextResponse.json({ ok: true, attemptId: attempt.id, alreadyVerified: true });
       }
-      if (result.settled) {
-        return NextResponse.json({ ok: true, attemptId: attempt.id, settled: true, trxID });
+      if (result.paymentId !== undefined) {
+        // Verified by the query and recorded. `settled` says whether
+        // the invoice is now fully covered: a partial payment is a
+        // success with settled:false, the remaining balance, and the
+        // invoice still OPEN — never an error, never a settle.
+        return NextResponse.json({
+          ok: true,
+          attemptId: attempt.id,
+          settled: result.settled,
+          paymentId: result.paymentId,
+          remaining: result.remaining,
+          invoiceStatus: result.invoiceStatus,
+          trxID,
+        });
       }
-      // The atomic step refused (e.g. the invoice settled meanwhile).
+      // The atomic step refused (e.g. the invoice settled meanwhile) —
+      // no payment was recorded, so this is a genuine failure.
       // If a sibling verified it in the meantime, say so — never mark
       // a verified attempt failed.
       if (getPaymentAttemptByBkashId(paymentID)?.status === "verified") {

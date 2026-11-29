@@ -480,6 +480,14 @@ export function markPaymentAttemptFailed(id: number, trxID?: string): boolean {
  *  BEGIN IMMEDIATE, so exactly one payment row is ever produced.
  *  Returns { settled: true } only when this call recorded the payment.
  *  { alreadyVerified: true } when the attempt was verified already. */
+/** Atomic bKash settlement (v0.11.0, Phase 1 item 1d; installment-aware
+ *  in v0.11.1). Records the payment AND marks the attempt verified
+ *  inside ONE transaction, with a conditional transition: the attempt
+ *  moves only from created/executed to verified. The invoice settles
+ *  ONLY when matched payments now cover it in full (same
+ *  cashOutcome rule as the cash path) — a partial bKash payment is
+ *  recorded, the attempt is verified, the invoice stays OPEN with the
+ *  remaining balance, and a later payment can cover the rest. */
 export function settleBkashPaymentAtomic(
   attemptId: number,
   invoiceId: number,
@@ -489,6 +497,8 @@ export function settleBkashPaymentAtomic(
   settled: boolean;
   alreadyVerified?: boolean;
   paymentId?: number;
+  remaining: number;
+  invoiceStatus: string;
   reason?: string;
 } {
   const conn = getDb();
@@ -499,26 +509,26 @@ export function settleBkashPaymentAtomic(
       .get(attemptId) as unknown as PaymentAttemptRow | undefined;
     if (!attempt) {
       conn.exec("ROLLBACK");
-      return { settled: false, reason: "unknown payment attempt" };
+      return { settled: false, remaining: 0, invoiceStatus: "UNKNOWN", reason: "unknown payment attempt" };
     }
     if (attempt.status === "verified") {
       conn.exec("ROLLBACK");
-      return { settled: false, alreadyVerified: true };
+      return { settled: false, alreadyVerified: true, remaining: 0, invoiceStatus: "UNKNOWN" };
     }
     if (attempt.status !== "created" && attempt.status !== "executed") {
       conn.exec("ROLLBACK");
-      return { settled: false, reason: `payment attempt is ${attempt.status}` };
+      return { settled: false, remaining: 0, invoiceStatus: "UNKNOWN", reason: `payment attempt is ${attempt.status}` };
     }
     const invoice = conn
       .prepare("SELECT * FROM invoices WHERE id = ?")
       .get(invoiceId) as unknown as InvoiceRow | undefined;
     if (!invoice) {
       conn.exec("ROLLBACK");
-      return { settled: false, reason: "invoice not found" };
+      return { settled: false, remaining: 0, invoiceStatus: "UNKNOWN", reason: "invoice not found" };
     }
     if (invoice.status !== "OPEN") {
       conn.exec("ROLLBACK");
-      return { settled: false, reason: `invoice is ${invoice.status.toLowerCase()}` };
+      return { settled: false, remaining: 0, invoiceStatus: invoice.status, reason: `invoice is ${invoice.status.toLowerCase()}` };
     }
     const paidRow = conn
       .prepare(
@@ -528,7 +538,7 @@ export function settleBkashPaymentAtomic(
     const remaining = invoice.amount - paidRow.total;
     if (amount > remaining) {
       conn.exec("ROLLBACK");
-      return { settled: false, reason: "amount exceeds the invoice balance" };
+      return { settled: false, remaining, invoiceStatus: invoice.status, reason: "amount exceeds the invoice balance" };
     }
     // Conditional transition: only created/executed -> verified.
     const changed = conn
@@ -538,12 +548,23 @@ export function settleBkashPaymentAtomic(
       .run(trxID, attemptId);
     if (changed.changes !== 1) {
       conn.exec("ROLLBACK");
-      return { settled: false, alreadyVerified: true };
+      return { settled: false, alreadyVerified: true, remaining, invoiceStatus: invoice.status };
     }
     const paymentId = recordPayment(invoiceId, amount, "BKASH", trxID, true, undefined, attemptId);
-    settleInvoice(invoiceId);
+    // Installment-aware (v0.11.1): settle only when matched payments
+    // now cover the invoice in full — the same cashOutcome rule the
+    // cash path uses. A partial payment leaves the invoice OPEN.
+    const paidTotal = paidTotalForInvoice(invoiceId);
+    const { outcome } = cashOutcome(paidTotal, invoice.amount);
+    const settled = outcome !== "installment";
+    if (settled) settleInvoice(invoiceId);
     conn.exec("COMMIT");
-    return { settled: true, paymentId };
+    return {
+      settled,
+      paymentId,
+      remaining: Math.max(0, invoice.amount - paidTotal),
+      invoiceStatus: settled ? "SETTLED" : "OPEN",
+    };
   } catch (e) {
     try {
       conn.exec("ROLLBACK");
@@ -1034,9 +1055,16 @@ export function listEscalations(): EscalationRow[] {
 }
 
 export function outstandingTotal(): number {
+  // What is actually still owed (v0.11.1): matched payments already
+  // made against an OPEN invoice reduce what is outstanding — a
+  // partially-paid invoice counts only its remaining balance.
   const row = getDb()
     .prepare(
-      "SELECT COALESCE(SUM(amount),0) AS total FROM invoices WHERE status != 'SETTLED'"
+      `SELECT COALESCE(SUM(i.amount - COALESCE(p.paid, 0)), 0) AS total
+       FROM invoices i
+       LEFT JOIN (SELECT invoice_id, SUM(amount) AS paid FROM payments WHERE matched = 1 GROUP BY invoice_id) p
+         ON p.invoice_id = i.id
+       WHERE i.status != 'SETTLED'`
     )
     .get() as unknown as { total: number };
   return row.total;

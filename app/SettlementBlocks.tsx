@@ -1,11 +1,14 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 export interface OpenInvoice {
   id: number;
   number: string;
   amount: number;
+  /** Outstanding balance (v0.11.1): what is still owed after any
+   *  partial payments. The bKash amount field defaults to this. */
+  remaining: number;
   shopName: string;
 }
 
@@ -36,12 +39,22 @@ export default function SettlementBlocks({
   const [cashInvId, setCashInvId] = useState(openInvoices[0]?.id ?? 0);
   const [cashAmount, setCashAmount] = useState("");
   const [cashMsg, setCashMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // bKash amount (v0.11.1): part-payments are allowed, so the field
+  // defaults to the outstanding balance and can be lowered to ৳1
+  // (the same minimum as cash — any positive amount).
+  const [bkashAmount, setBkashAmount] = useState("");
 
   // Selections must survive router.refresh(): if the chosen invoice was just
   // settled, fall back to the first open one instead of pointing at nothing.
   const selId = openInvoices.some((i) => i.id === invId) ? invId : (openInvoices[0]?.id ?? 0);
   const cashSelId = openInvoices.some((i) => i.id === cashInvId) ? cashInvId : (openInvoices[0]?.id ?? 0);
   const selected = openInvoices.find((i) => i.id === selId);
+  // The bKash amount resets whenever the selected invoice changes, so
+  // it always defaults to that invoice's outstanding balance.
+  useEffect(() => {
+    setBkashAmount("");
+    setBkashMsg(null);
+  }, [selId]);
 
   async function stripePay(mode: "correct" | "wrong") {
     if (!selected) return;
@@ -65,12 +78,16 @@ export default function SettlementBlocks({
 
   async function bkashPay() {
     if (!selected) return;
+    // Amount is the field value when typed, else the full outstanding
+    // balance. The server re-checks it against the balance anyway.
+    const amount = bkashAmount === "" ? selected.remaining : Number(bkashAmount);
+    if (!Number.isFinite(amount) || amount < 1 || amount > selected.remaining) return;
     setBusy("bkash");
     setBkashMsg(null);
     const res = await fetch("/api/payments/bkash/create", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceId: selId, amount: selected.amount }),
+      body: JSON.stringify({ invoiceId: selId, amount }),
     });
     const data = await res.json();
     if (res.ok && data.bkashURL) {
@@ -143,12 +160,38 @@ export default function SettlementBlocks({
             )}
           </div>
           <p className="mt-3 text-sm leading-relaxed text-white/70">
-            Pay {selected ? `৳${selected.amount.toLocaleString("en-IN")} for ${selected.number}` : "the selected invoice"} with
+            Pay {selected ? `up to ৳${selected.remaining.toLocaleString("en-IN")} outstanding on ${selected.number}` : "the selected invoice"} with
             bKash — you will be taken to bKash to pay with your wallet, OTP and PIN.
+            You can pay part now: the invoice settles only once it is fully paid.
             {bkashSandbox && " This is the bKash sandbox: no real money moves."}
           </p>
-          <button onClick={bkashPay} disabled={busy !== ""} className="mt-4 w-full rounded-lg bg-[#e2136e] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#c0105e] disabled:opacity-50">
-            {busy === "bkash" ? "Opening bKash…" : `Pay with bKash — ৳${(selected?.amount ?? 0).toLocaleString("en-IN")}`}
+          <div className="mt-4">
+            <input
+              className={inputCls}
+              type="number"
+              min="1"
+              max={selected?.remaining ?? 1}
+              placeholder={`Amount ৳ (up to ${(selected?.remaining ?? 0).toLocaleString("en-IN")})`}
+              value={bkashAmount}
+              onChange={(e) => setBkashAmount(e.target.value)}
+              aria-label="bKash amount"
+            />
+          </div>
+          <button
+            onClick={bkashPay}
+            disabled={
+              busy !== "" ||
+              !selected ||
+              (() => {
+                const amount = bkashAmount === "" ? (selected?.remaining ?? 0) : Number(bkashAmount);
+                return !Number.isFinite(amount) || amount < 1 || amount > (selected?.remaining ?? 0);
+              })()
+            }
+            className="mt-4 w-full rounded-lg bg-[#e2136e] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#c0105e] disabled:opacity-50"
+          >
+            {busy === "bkash"
+              ? "Opening bKash…"
+              : `Pay with bKash — ৳${(bkashAmount === "" ? (selected?.remaining ?? 0) : Number(bkashAmount) || 0).toLocaleString("en-IN")}`}
           </button>
           {bkashMsg && (
             <p className={`mt-3 text-sm leading-relaxed ${bkashMsg.ok ? "text-emerald-300" : "text-red-300"}`}>{bkashMsg.text}</p>

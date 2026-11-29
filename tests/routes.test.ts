@@ -423,7 +423,7 @@ test("bKash create returns bkashURL and stores the attempt", async () => {
   }
 });
 
-test("bKash callback with a Completed query settles the invoice and verifies the attempt", async () => {
+test("bKash callback with a Completed query records a partial payment and leaves the invoice OPEN (v0.11.1)", async () => {
   bkashQuery = { status: "Completed", amount: "15000" };
   const restore = stubBkashFetch();
   try {
@@ -435,13 +435,14 @@ test("bKash callback with a Completed query settles the invoice and verifies the
     );
     assert.equal(res.status, 200);
     assert.equal(body.ok, true);
-    assert.equal(body.settled, true);
-    assert.equal(body.attemptId, bkashAttemptId1);
+    assert.equal(body.settled, false, "a ৳15,000 payment on a ৳20,000 invoice is a success, not a settle");
+    assert.equal(body.remaining, 5000);
+    assert.equal(body.invoiceStatus, "OPEN");
     assert.equal(db.getPaymentAttempt(bkashAttemptId1)?.status, "verified");
     assert.equal(
       db.listInvoices().find((i) => i.id === invBk1)?.status,
-      "SETTLED",
-      "invoice settles only after the Completed query"
+      "OPEN",
+      "a partial payment must not settle the invoice"
     );
     assert.equal(db.paidTotalForInvoice(invBk1), 15000);
     assert.equal(
@@ -472,6 +473,152 @@ test("bKash duplicate callback does not double-settle", async () => {
       db.listPayments().filter((p) => p.invoice_id === invBk1).length,
       1
     );
+  } finally {
+    restore();
+  }
+});
+
+test("bKash partial then rest settles: 15000 of 20000 leaves OPEN, the last 5000 settles", async () => {
+  const cookie = await bossSession();
+  const invP = db.createInvoice(shopBk, "INV-BP", 20000, "2026-12-20");
+  bkashQuery = { status: "Completed", amount: "15000" };
+  const restore = stubBkashFetch();
+  try {
+    // First installment: 15000 of 20000.
+    const first = await postJson(
+      bkashCreateRoute.POST as (req: Request) => Promise<Response>,
+      "http://localhost/api/payments/bkash/create",
+      cookie,
+      { invoiceId: invP, amount: 15000 }
+    );
+    assert.equal(first.res.status, 200);
+    const paymentID1 = db.getPaymentAttempt(first.body.attemptId as number)?.bkash_payment_id ?? "";
+    assert.ok(paymentID1);
+    const cb1 = await postJson(
+      bkashCallbackRoute.POST as (req: Request) => Promise<Response>,
+      "http://localhost/api/payments/bkash/callback",
+      null,
+      { paymentID: paymentID1 }
+    );
+    assert.equal(cb1.res.status, 200);
+    assert.equal(cb1.body.ok, true);
+    assert.equal(cb1.body.settled, false, "first installment records but does not settle");
+    assert.equal(cb1.body.remaining, 5000);
+    assert.equal(cb1.body.invoiceStatus, "OPEN");
+    assert.equal(db.listInvoices().find((i) => i.id === invP)?.status, "OPEN");
+    assert.equal(db.paidTotalForInvoice(invP), 15000);
+    // Second installment: the remaining 5000.
+    bkashQuery = { status: "Completed", amount: "5000" };
+    const second = await postJson(
+      bkashCreateRoute.POST as (req: Request) => Promise<Response>,
+      "http://localhost/api/payments/bkash/create",
+      cookie,
+      { invoiceId: invP, amount: 5000 }
+    );
+    assert.equal(second.res.status, 200);
+    const paymentID2 = db.getPaymentAttempt(second.body.attemptId as number)?.bkash_payment_id ?? "";
+    assert.ok(paymentID2);
+    const cb2 = await postJson(
+      bkashCallbackRoute.POST as (req: Request) => Promise<Response>,
+      "http://localhost/api/payments/bkash/callback",
+      null,
+      { paymentID: paymentID2 }
+    );
+    assert.equal(cb2.res.status, 200);
+    assert.equal(cb2.body.ok, true);
+    assert.equal(cb2.body.settled, true, "covering the rest settles");
+    assert.equal(cb2.body.remaining, 0);
+    assert.equal(cb2.body.invoiceStatus, "SETTLED");
+    assert.equal(db.listInvoices().find((i) => i.id === invP)?.status, "SETTLED");
+    assert.equal(db.paidTotalForInvoice(invP), 20000);
+    assert.equal(db.listPayments().filter((p) => p.invoice_id === invP).length, 2, "two installments, two rows");
+  } finally {
+    restore();
+  }
+});
+
+test("bKash amount above the remaining balance is refused at create and in the atomic settle", async () => {
+  const cookie = await bossSession();
+  const invO = db.createInvoice(shopBk, "INV-BO", 10000, "2026-12-20");
+  bkashQuery = { status: "Completed", amount: "6000" };
+  const restore = stubBkashFetch();
+  try {
+    // Partial first: 6000 of 10000 leaves 4000 outstanding.
+    const first = await postJson(
+      bkashCreateRoute.POST as (req: Request) => Promise<Response>,
+      "http://localhost/api/payments/bkash/create",
+      cookie,
+      { invoiceId: invO, amount: 6000 }
+    );
+    assert.equal(first.res.status, 200);
+    const paymentID1 = db.getPaymentAttempt(first.body.attemptId as number)?.bkash_payment_id ?? "";
+    const cb1 = await postJson(
+      bkashCallbackRoute.POST as (req: Request) => Promise<Response>,
+      "http://localhost/api/payments/bkash/callback",
+      null,
+      { paymentID: paymentID1 }
+    );
+    assert.equal(cb1.body.settled, false);
+    assert.equal(cb1.body.remaining, 4000);
+    // The create route refuses 6000 more (only 4000 left).
+    const refused = await postJson(
+      bkashCreateRoute.POST as (req: Request) => Promise<Response>,
+      "http://localhost/api/payments/bkash/create",
+      cookie,
+      { invoiceId: invO, amount: 6000 }
+    );
+    assert.equal(refused.res.status, 400);
+    assert.match(String(refused.body.error), /exceeds the invoice balance/);
+    // The atomic settle refuses it too, even if an attempt is built directly.
+    const overAttempt = db.createPaymentAttempt(invO, 6000);
+    db.updatePaymentAttempt(overAttempt.id, { bkash_payment_id: "TR-BP-OVER", status: "created" });
+    const r = db.settleBkashPaymentAtomic(overAttempt.id, invO, 6000, "TRX-OVER");
+    assert.equal(r.settled, false);
+    assert.match(String(r.reason), /exceeds the invoice balance/);
+    assert.equal(db.paidTotalForInvoice(invO), 6000, "no second payment recorded");
+    assert.equal(db.listInvoices().find((i) => i.id === invO)?.status, "OPEN");
+  } finally {
+    restore();
+  }
+});
+
+test("bKash duplicate callback on a partial payment records exactly one payment", async () => {
+  const cookie = await bossSession();
+  const invD = db.createInvoice(shopBk, "INV-BD", 20000, "2026-12-20");
+  bkashQuery = { status: "Completed", amount: "8000" };
+  const restore = stubBkashFetch();
+  try {
+    const created = await postJson(
+      bkashCreateRoute.POST as (req: Request) => Promise<Response>,
+      "http://localhost/api/payments/bkash/create",
+      cookie,
+      { invoiceId: invD, amount: 8000 }
+    );
+    assert.equal(created.res.status, 200);
+    const paymentID = db.getPaymentAttempt(created.body.attemptId as number)?.bkash_payment_id ?? "";
+    assert.ok(paymentID);
+    const first = await postJson(
+      bkashCallbackRoute.POST as (req: Request) => Promise<Response>,
+      "http://localhost/api/payments/bkash/callback",
+      null,
+      { paymentID }
+    );
+    assert.equal(first.res.status, 200);
+    assert.equal(first.body.ok, true);
+    assert.equal(first.body.settled, false, "8000 of 20000 is a partial success");
+    assert.equal(first.body.remaining, 12000);
+    const second = await postJson(
+      bkashCallbackRoute.POST as (req: Request) => Promise<Response>,
+      "http://localhost/api/payments/bkash/callback",
+      null,
+      { paymentID }
+    );
+    assert.equal(second.res.status, 200);
+    assert.equal(second.body.ok, true);
+    assert.equal(second.body.alreadyVerified, true);
+    assert.equal(db.listPayments().filter((p) => p.invoice_id === invD).length, 1, "one payment row, not two");
+    assert.equal(db.paidTotalForInvoice(invD), 8000);
+    assert.equal(db.listInvoices().find((i) => i.id === invD)?.status, "OPEN");
   } finally {
     restore();
   }

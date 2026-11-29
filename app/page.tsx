@@ -5,6 +5,7 @@ import {
   listShops, listInvoices, outstandingTotal, listPayments,
   listPromises, listReceipts, paymentHistoryForShop, getShopRule,
   getPermissions, listEscalations, openDisputeReason, listCallsForInvoice,
+  paidTotalForInvoice,
 } from "@/lib/db";
 import { AddShopForm, AddInvoiceForm } from "./AddForms";
 import SettlementBlocks from "./SettlementBlocks";
@@ -74,13 +75,22 @@ export default async function Home() {
       invs.find((i) => i.status === "DISPUTED") ??
       invs.find((i) => i.status === "OPEN") ??
       invs[0];
-    const outstanding = invs.filter((i) => i.status !== "SETTLED").reduce((s, i) => s + i.amount, 0);
+    const outstanding = invs
+      .filter((i) => i.status !== "SETTLED")
+      .reduce((s, i) => s + Math.max(0, i.amount - paidTotalForInvoice(i.id)), 0);
     if (!primary) {
       return { shopName: shop.name, amount: 0, pill: "No invoices", pillCls: pillCls.OPEN, meta: "", detail: "No invoices yet for this shop." };
     }
     const amount = outstanding > 0 ? outstanding : primary.amount;
     const prom = promiseFor(primary.id);
-    const meta = `Invoice ${primary.number} · ${fmt(primary.amount)} · due ${primary.due_date}`;
+    // A partially-paid invoice shows what is left, not just its total
+    // (v0.11.1: bKash installments leave it OPEN until fully covered).
+    const primaryPaid = paidTotalForInvoice(primary.id);
+    const primaryRemaining = Math.max(0, primary.amount - primaryPaid);
+    const meta =
+      primary.status === "OPEN" && primaryPaid > 0
+        ? `Invoice ${primary.number} · ${fmt(primary.amount)} · ${fmt(primaryPaid)} paid, ${fmt(primaryRemaining)} left · due ${primary.due_date}`
+        : `Invoice ${primary.number} · ${fmt(primary.amount)} · due ${primary.due_date}`;
     if (primary.status === "DISPUTED") {
       return {
         shopName: shop.name, amount, pill: "Dispute open · no ask", pillCls: pillCls.DISPUTED, meta,
@@ -109,7 +119,16 @@ export default async function Home() {
 
   const openInvoices = invoices
     .filter((i) => i.status === "OPEN")
-    .map((i) => ({ id: i.id, number: i.number, amount: i.amount, shopName: shopName.get(i.shop_id) ?? "" }));
+    .map((i) => ({
+      id: i.id,
+      number: i.number,
+      amount: i.amount,
+      // Outstanding balance (v0.11.1): a partially-paid invoice stays
+      // OPEN, so the bKash amount field defaults to what is left, not
+      // the full invoice amount.
+      remaining: Math.max(0, i.amount - paidTotalForInvoice(i.id)),
+      shopName: shopName.get(i.shop_id) ?? "",
+    }));
 
   // The Lock panel never receives the cap or the locked total — the server
   // checks those privately and answers only yes/no plus a suggested amount.

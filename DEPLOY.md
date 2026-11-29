@@ -325,18 +325,21 @@ visible "Sandbox — test payment" badge, and no real money moves.
 3. Redeploy (Manual Deploy → Deploy latest commit).
 4. Test with the published bKash sandbox test wallet (from bKash's own
    docs — a test value, not a credential): wallet **`01770618575`**,
-   PIN **`12121`**, OTP **`123456`**. Pay an open invoice with bKash,
-   complete the sandbox checkout, and the invoice settles only after
-   the server verifies the payment with bKash's query API — the
-   callback alone never settles anything.
+   PIN **`12121`**, OTP **`123456`**. Pay an open invoice with bKash
+   (the button takes an amount, defaulting to the outstanding balance —
+   part-payments are fine), complete the sandbox checkout, and the
+   server verifies the payment with bKash's query API — the callback
+   alone never settles anything, and the invoice settles only once
+   matched payments cover it in full.
 
 How it works: `POST /api/payments/bkash/create` (staff-guarded) mints
 a `payment_attempts` row and returns bKash's checkout URL; the
 retailer pays there; bKash calls `POST /api/payments/bkash/callback`
 (public), which runs execute and then **always** runs the query API
-before settling — only `transactionStatus === 'Completed'` for the
-exact amount settles the invoice, and a duplicate callback settles
-nothing twice. `GET /api/payments/bkash/status?attemptId=…`
+before recording anything — only `transactionStatus === 'Completed'`
+for the exact amount records the payment, and a duplicate callback
+records nothing twice. The invoice settles only when the recorded
+payments cover it in full. `GET /api/payments/bkash/status?attemptId=…`
 (staff-guarded) shows one attempt.
 
 **Going live is Rubai's paperwork, not code:** apply to bKash with a
