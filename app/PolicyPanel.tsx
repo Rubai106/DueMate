@@ -15,8 +15,6 @@ const inputCls =
   "w-full rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
 const ghostBtn =
   "rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white disabled:opacity-50";
-const goldBtn =
-  "rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft disabled:opacity-50";
 
 export default function PolicyPanel({
   shops,
@@ -34,39 +32,26 @@ export default function PolicyPanel({
   const [summary, setSummary] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
 
-  // Staff unlock: the PIN lives only in the server env; the browser holds
-  // a hashed HttpOnly cookie after login. Without a configured PIN the
-  // staff routes stay open and the panel says so (demo mode).
-  const [staff, setStaff] = useState<boolean | null>(null);
-  const [pinConfigured, setPinConfigured] = useState<boolean | null>(null);
-  const [pin, setPin] = useState("");
-  const [pinMsg, setPinMsg] = useState<string | null>(null);
+  // Staff sign-in: the browser holds an HttpOnly session cookie after
+  // login at /login. Staff actions call the same session-guarded routes
+  // as everyone else, so a 401/403 from a route is the truth here too.
+  const [me, setMe] = useState<{
+    loggedIn: boolean;
+    username?: string;
+    role?: string;
+    mustChangePassword?: boolean;
+  } | null>(null);
 
   useEffect(() => {
-    fetch("/api/auth/status")
+    fetch("/api/auth/me")
       .then((r) => r.json())
-      .then((d) => {
-        setStaff(Boolean(d.staff));
-        setPinConfigured(Boolean(d.pinConfigured));
-      })
-      .catch(() => {});
+      .then((d) => setMe(d))
+      .catch(() => setMe({ loggedIn: false }));
   }, []);
 
-  async function unlock() {
-    setPinMsg(null);
-    const res = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pin }),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      setStaff(true);
-      setPin("");
-      setPinMsg("✓ Staff unlocked for this browser (8 hours).");
-    } else {
-      setPinMsg(`✕ ${data.error ?? "Unlock failed"}`);
-    }
+  async function logout() {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    setMe({ loggedIn: false });
   }
 
   async function toggle(shopId: number) {
@@ -77,7 +62,11 @@ export default function PolicyPanel({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ shopId, allowed: next }),
     });
-    if (res.status === 401) setMsg("Staff PIN required — unlock staff actions above first.");
+    if (res.status === 401) setMsg("Sign in first — staff actions need a staff account (see above).");
+    if (res.status === 403) {
+      const data = await res.json().catch(() => null);
+      setMsg(data?.error ?? "Not allowed.");
+    }
     router.refresh();
   }
 
@@ -115,30 +104,30 @@ export default function PolicyPanel({
   return (
     <div className="mx-auto max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">
       <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-white/60">Staff access</p>
-      {staff === true ? (
-        <p className="mt-3 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-2.5 text-sm text-emerald-200">
-          ✓ Staff unlocked — dispute resolution, permissions and escalations are available.
-        </p>
-      ) : pinConfigured === false ? (
-        <p className="mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-sm text-amber-200">
-          Demo mode — no staff PIN is configured, so staff actions are open. Set DUEMATE_STAFF_PIN in .env to lock them.
-        </p>
-      ) : (
-        <div className="mt-3 flex gap-2">
-          <input
-            className={inputCls}
-            type="password"
-            placeholder="Staff PIN"
-            value={pin}
-            onChange={(e) => setPin(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && unlock()}
-          />
-          <button onClick={unlock} disabled={!pin} className={`${goldBtn} shrink-0`}>
-            Unlock
+      {me === null ? (
+        <p className="mt-3 text-sm text-white/60">Checking who is signed in…</p>
+      ) : me.loggedIn ? (
+        <div className="mt-3 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-2.5 text-sm text-emerald-200">
+          <p>
+            ✓ Signed in as <b>{me.username}</b> ({me.role}) — dispute resolution, permissions
+            and escalations are available.
+          </p>
+          {me.mustChangePassword && (
+            <p className="mt-1 text-amber-200">
+              Change your password to continue — staff actions stay locked until then.{" "}
+              <a href="/login" className="underline">Change password →</a>
+            </p>
+          )}
+          <button onClick={logout} className="mt-2 text-xs font-semibold text-emerald-200 underline">
+            Sign out
           </button>
         </div>
+      ) : (
+        <p className="mt-3 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white/70">
+          Staff actions need a staff account.{" "}
+          <a href="/login" className="font-semibold text-gold underline">Sign in →</a>
+        </p>
       )}
-      {pinMsg && <p className="mt-2 text-sm text-white/70">{pinMsg}</p>}
 
       <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-white/60">Contact permission</p>
       <div className="mt-3 space-y-2">

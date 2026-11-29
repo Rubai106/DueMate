@@ -1,13 +1,10 @@
 import { NextResponse } from "next/server";
-import { staffPinConfigured, staffLoggedIn } from "@/lib/auth";
+import { getMePayload } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
-// GET /api/auth/status — is this browser staff-unlocked, and is a PIN even
-// configured? The UI uses this to show the PIN prompt or demo-mode note.
+// GET /api/auth/status — who is signed in, if anyone. Kept as an alias
+// of /api/auth/me for the panels that used it before accounts landed.
 export async function GET(req: Request) {
-  return NextResponse.json({
-    staff: staffLoggedIn(req),
-    pinConfigured: staffPinConfigured(),
-  });
+  return NextResponse.json(getMePayload(req));
 }

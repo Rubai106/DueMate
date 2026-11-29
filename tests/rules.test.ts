@@ -154,7 +154,10 @@ test("Promise options: full + installments when the whole invoice fits", () => {
     10000,
     "2026-12-01"
   );
-  assert.equal(suggestedAmount, 40000);
+  // Room is 40000 but the invoice is only 9000: the suggestion is capped
+  // at the invoice amount (v0.10.0, item E) — an amount above the invoice
+  // can never fit.
+  assert.equal(suggestedAmount, 9000);
   const full = options.find((o) => o.amount === 9000 && !o.installments);
   assert.ok(full, "full-amount option offered");
   assert.equal(full.date, "2026-12-20");
@@ -163,6 +166,48 @@ test("Promise options: full + installments when the whole invoice fits", () => {
   assert.equal(inst.installments!.count, 3);
   assert.equal(inst.amount, 3000, "first installment is ceil(amount / 3)");
   assert.equal(inst.installments!.amounts.reduce((a, b) => a + b, 0), 9000);
+});
+
+test("suggestedAmount never exceeds the invoice amount (v0.10.0, item E)", () => {
+  // Room 40000, invoice 9000: the suggestion is the invoice, not the room.
+  assert.equal(
+    promiseOptions(
+      { amount: 9000, dueDateISO: "2026-12-20" },
+      { weeklyCap: 50000 },
+      10000,
+      "2026-12-01"
+    ).suggestedAmount,
+    9000
+  );
+  // Room smaller than the invoice is unchanged — the room is the suggestion.
+  assert.equal(
+    promiseOptions(
+      { amount: 25000, dueDateISO: "2026-12-20" },
+      { weeklyCap: 50000 },
+      30000,
+      "2026-12-01"
+    ).suggestedAmount,
+    20000
+  );
+  // Room exactly the invoice, and zero room, are both unchanged.
+  assert.equal(
+    promiseOptions(
+      { amount: 20000, dueDateISO: "2026-12-20" },
+      { weeklyCap: 50000 },
+      30000,
+      "2026-12-01"
+    ).suggestedAmount,
+    20000
+  );
+  assert.equal(
+    promiseOptions(
+      { amount: 10000, dueDateISO: "2026-12-20" },
+      { weeklyCap: 50000 },
+      50000,
+      "2026-12-01"
+    ).suggestedAmount,
+    0
+  );
 });
 
 test("Promise options: partial + installments when only part fits", () => {
@@ -193,6 +238,48 @@ test("Promise options: nothing offered when the cap is fully locked", () => {
   assert.deepEqual(options, []);
 });
 
+test("Promise options carry the distributor name in every label", () => {
+  const { options } = promiseOptions(
+    { amount: 9000, dueDateISO: "2026-12-20" },
+    { weeklyCap: 50000, distributorName: "DueMate demo distributor" },
+    10000,
+    "2026-12-01"
+  );
+  assert.ok(options.length > 0);
+  for (const o of options) {
+    assert.match(o.label, /\(DueMate demo distributor\)$/);
+  }
+  const full = options.find((o) => o.amount === 9000 && !o.installments);
+  assert.equal(full?.label, "Pay in full — ৳9,000 by 2026-12-20 (DueMate demo distributor)");
+});
+
+test("Promise options without a distributor name have no trailing label", () => {
+  const { options } = promiseOptions(
+    { amount: 9000, dueDateISO: "2026-12-20" },
+    { weeklyCap: 50000 },
+    10000,
+    "2026-12-01"
+  );
+  const full = options.find((o) => o.amount === 9000 && !o.installments);
+  assert.equal(full?.label, "Pay in full — ৳9,000 by 2026-12-20");
+});
+
+test("Promise options with a distributor name still never leak cap numbers", () => {
+  const { options, suggestedAmount } = promiseOptions(
+    { amount: 25000, dueDateISO: "2026-12-20" },
+    { weeklyCap: 50000, distributorName: "Demo Distributor 2" },
+    30000,
+    "2026-12-01"
+  );
+  const blob = JSON.stringify(options);
+  assert.equal(suggestedAmount, 20000);
+  assert.doesNotMatch(blob, /50000/, "cap number must not appear");
+  assert.doesNotMatch(blob, /30000/, "locked total must not appear");
+  for (const o of options) {
+    assert.doesNotMatch(o.label, /50000|30000|cap|room/i);
+    assert.match(o.label, /\(Demo Distributor 2\)$/);
+  }
+});
 test("Promise options never leak the cap, locked total or remaining room", () => {
   const { options, suggestedAmount } = promiseOptions(
     { amount: 25000, dueDateISO: "2026-12-20" },

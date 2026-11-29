@@ -22,7 +22,7 @@ const OUTCOME_LABEL: Record<string, string> = {
 const LIVE = ["queued", "ringing", "in-progress"];
 
 // "Call by phone" for one queue row. Places a real Twilio call through
-// POST /api/call/outbound (staff PIN via the Responsible-AI panel login),
+// POST /api/call/outbound (staff session via the Responsible-AI panel login),
 // then polls the call log until the call ends and shows the outcome.
 // Nothing here dials anything itself — the server does the calling.
 export default function PhoneCallButton({

@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { randomUUID } from "node:crypto";
 import { readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,6 +48,7 @@ export function getDb(): DatabaseSync {
   // ADD COLUMN IF NOT EXISTS, so check pragma table_info first).
   ensureColumn("promises", "delivery_late_days", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn("shops", "delivery_rule", `TEXT NOT NULL DEFAULT '{"shiftPerLateDay":1,"maxShiftDays":7}'`);
+  ensureColumn("shops", "distributor_id", "INTEGER NOT NULL DEFAULT 1");
   ensureColumn("disputes", "category", "TEXT NOT NULL DEFAULT 'OTHER'");
   ensureColumn("receipts", "hash", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("payments", "paid_at", "TEXT NOT NULL DEFAULT (datetime('now'))");
@@ -59,6 +61,30 @@ export interface ShopRow {
   phone: string;
   weekly_cap: number;
   delivery_rule: string;
+  distributor_id: number;
+}
+
+export interface DistributorRow {
+  id: number;
+  name: string;
+}
+
+export function listDistributors(): DistributorRow[] {
+  return plain<DistributorRow>(
+    getDb().prepare("SELECT * FROM distributors ORDER BY id").all()
+  );
+}
+
+/** The distributor a shop belongs to, by name — null when unknown. */
+export function getDistributorNameForShop(shopId: number): string | null {
+  const row = getDb()
+    .prepare(
+      `SELECT d.name AS name FROM shops s
+       LEFT JOIN distributors d ON d.id = s.distributor_id
+       WHERE s.id = ?`
+    )
+    .get(shopId) as unknown as { name: string | null } | undefined;
+  return row?.name ?? null;
 }
 
 /** A shop's Two-Way Promise delivery rule, parsed with a safe fallback. */
@@ -173,6 +199,66 @@ export function settleInvoice(invoiceId: number): void {
   getDb().prepare("UPDATE invoices SET status = 'SETTLED' WHERE id = ?").run(invoiceId);
 }
 
+export interface PaymentAttemptRow {
+  id: number;
+  invoice_id: number;
+  amount: number;
+  bkash_payment_id: string | null;
+  bkash_trx_id: string | null;
+  status: string; // created | executed | verified | failed
+  idempotency_key: string;
+  created_at: string;
+}
+
+/** Mint a bKash payment attempt. A fresh idempotency key (random UUID)
+ *  is generated per create, so a retried create never reuses a paymentID. */
+export function createPaymentAttempt(invoiceId: number, amount: number): PaymentAttemptRow {
+  const key = randomUUID();
+  const info = getDb()
+    .prepare(
+      "INSERT INTO payment_attempts (invoice_id, amount, idempotency_key) VALUES (?, ?, ?)"
+    )
+    .run(invoiceId, amount, key);
+  return getPaymentAttempt(Number(info.lastInsertRowid))!;
+}
+
+export function getPaymentAttempt(id: number): PaymentAttemptRow | null {
+  const row = getDb()
+    .prepare("SELECT * FROM payment_attempts WHERE id = ?")
+    .get(id) as unknown as PaymentAttemptRow | undefined;
+  return row ? { ...row } : null;
+}
+
+export function getPaymentAttemptByBkashId(paymentID: string): PaymentAttemptRow | null {
+  const row = getDb()
+    .prepare("SELECT * FROM payment_attempts WHERE bkash_payment_id = ? ORDER BY id DESC LIMIT 1")
+    .get(paymentID) as unknown as PaymentAttemptRow | undefined;
+  return row ? { ...row } : null;
+}
+
+export function updatePaymentAttempt(
+  id: number,
+  fields: Partial<Pick<PaymentAttemptRow, "bkash_payment_id" | "bkash_trx_id" | "status">>
+): void {
+  const sets: string[] = [];
+  const values: (string | number | null)[] = [];
+  if (fields.bkash_payment_id !== undefined) {
+    sets.push("bkash_payment_id = ?");
+    values.push(fields.bkash_payment_id);
+  }
+  if (fields.bkash_trx_id !== undefined) {
+    sets.push("bkash_trx_id = ?");
+    values.push(fields.bkash_trx_id);
+  }
+  if (fields.status !== undefined) {
+    sets.push("status = ?");
+    values.push(fields.status);
+  }
+  if (sets.length === 0) return;
+  values.push(id);
+  getDb().prepare(`UPDATE payment_attempts SET ${sets.join(", ")} WHERE id = ?`).run(...values);
+}
+
 export function listPayments(): PaymentRow[] {
   return plain<PaymentRow>(
     getDb().prepare("SELECT * FROM payments ORDER BY id DESC").all()
@@ -206,16 +292,33 @@ export function listPromises(): PromiseRow[] {
   );
 }
 
-/** Total currently LOCKED against one shop's weekly cap, across all its
- *  invoices and all participating distributors (here: this one app). */
+/** Total currently LOCKED against one retailer's weekly cap, across ALL
+ *  shops sharing that shop's phone number — i.e. across all distributors
+ *  the retailer deals with. Retailer identity across distributors is the
+ *  shop phone number: same phone = same retailer = one shared cap. */
 export function lockedTotalForShop(shopId: number): number {
+  const shop = getDb()
+    .prepare("SELECT phone FROM shops WHERE id = ?")
+    .get(shopId) as unknown as { phone: string } | undefined;
+  if (!shop || !shop.phone) {
+    const row = getDb()
+      .prepare(
+        `SELECT COALESCE(SUM(p.amount),0) AS total
+         FROM promises p JOIN invoices i ON i.id = p.invoice_id
+         WHERE i.shop_id = ? AND p.status = 'LOCKED'`
+      )
+      .get(shopId) as unknown as { total: number };
+    return row.total;
+  }
   const row = getDb()
     .prepare(
       `SELECT COALESCE(SUM(p.amount),0) AS total
-       FROM promises p JOIN invoices i ON i.id = p.invoice_id
-       WHERE i.shop_id = ? AND p.status = 'LOCKED'`
+       FROM promises p
+       JOIN invoices i ON i.id = p.invoice_id
+       JOIN shops s ON s.id = i.shop_id
+       WHERE s.phone = ? AND p.status = 'LOCKED'`
     )
-    .get(shopId) as unknown as { total: number };
+    .get(shop.phone) as unknown as { total: number };
   return row.total;
 }
 
@@ -545,4 +648,100 @@ export function bumpCallNoInput(id: number): number {
   getDb().prepare("UPDATE calls SET no_input = no_input + 1 WHERE id = ?").run(id);
   const call = getCall(id);
   return call?.no_input ?? 0;
+}
+
+// --- Staff accounts + sessions (v0.10.0, item C) ---
+
+export interface UserRow {
+  id: number;
+  username: string;
+  password_hash: string;
+  role: string; // admin | staff
+  password_changed_at: string | null;
+  active: number; // 1 = enabled, 0 = disabled
+  created_at: string;
+}
+
+/** The user as the API and UI may see them — never the password hash. */
+export function toPublicUser(u: UserRow): {
+  id: number;
+  username: string;
+  role: string;
+  active: boolean;
+  passwordChanged: boolean;
+  created_at: string;
+} {
+  return {
+    id: u.id,
+    username: u.username,
+    role: u.role,
+    active: u.active === 1,
+    passwordChanged: u.password_changed_at !== null,
+    created_at: u.created_at,
+  };
+}
+
+export function createUser(username: string, passwordHash: string, role: string): number {
+  const info = getDb()
+    .prepare("INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)")
+    .run(username, passwordHash, role);
+  return Number(info.lastInsertRowid);
+}
+
+export function getUserByUsername(username: string): UserRow | null {
+  const row = getDb()
+    .prepare("SELECT * FROM users WHERE username = ?")
+    .get(username) as unknown as UserRow | undefined;
+  return row ? { ...row } : null;
+}
+
+export function getUserById(id: number): UserRow | null {
+  const row = getDb()
+    .prepare("SELECT * FROM users WHERE id = ?")
+    .get(id) as unknown as UserRow | undefined;
+  return row ? { ...row } : null;
+}
+
+export function listUsers(): UserRow[] {
+  return plain<UserRow>(getDb().prepare("SELECT * FROM users ORDER BY id").all());
+}
+
+export function setUserActive(id: number, active: boolean): void {
+  getDb().prepare("UPDATE users SET active = ? WHERE id = ?").run(active ? 1 : 0, id);
+}
+
+export function setUserPassword(id: number, hash: string, changedAt: string): void {
+  getDb()
+    .prepare("UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?")
+    .run(hash, changedAt, id);
+}
+
+export interface SessionRow {
+  id: number;
+  user_id: number;
+  token_hash: string;
+  expires_at: string;
+  created_at: string;
+}
+
+export function createSession(userId: number, tokenHash: string, expiresAt: string): number {
+  const info = getDb()
+    .prepare("INSERT INTO sessions (user_id, token_hash, expires_at) VALUES (?, ?, ?)")
+    .run(userId, tokenHash, expiresAt);
+  return Number(info.lastInsertRowid);
+}
+
+export function getSessionByTokenHash(tokenHash: string): SessionRow | null {
+  const row = getDb()
+    .prepare("SELECT * FROM sessions WHERE token_hash = ?")
+    .get(tokenHash) as unknown as SessionRow | undefined;
+  return row ? { ...row } : null;
+}
+
+export function deleteSession(tokenHash: string): void {
+  getDb().prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash);
+}
+
+export function deleteSessionsForUser(userId: number): void {
+  getDb().prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
 }

@@ -1,3 +1,5 @@
+import { cookies, headers } from "next/headers";
+import { getMePayload } from "@/lib/auth";
 import {
   listShops, listInvoices, outstandingTotal, listPayments,
   listPromises, listReceipts, paymentHistoryForShop, getShopRule,
@@ -13,7 +15,10 @@ import PriorityQueue from "./PriorityQueue";
 import CallPanel from "./CallPanel";
 import LiveCall from "./LiveCall";
 import PolicyPanel from "./PolicyPanel";
+import StaffBar from "./StaffBar";
 import { prioritise, shiftDueDate } from "@/lib/rules";
+import { bkashConfigured, bkashSandbox } from "@/lib/bkash";
+import { resolveAppBaseUrl } from "@/lib/urls";
 import QRCode from "qrcode";
 
 export const dynamic = "force-dynamic";
@@ -180,11 +185,17 @@ export default async function Home() {
   const receipt = receipts[0];
   // QR for the latest receipt: an inline SVG generated server-side with the
   // `qrcode` package — no external service, no image host. It encodes the
-  // public verify URL for this receipt. When NEXT_PUBLIC_APP_URL is unset
-  // (local dev) the URL is relative, so the QR only scans on the deployed
-  // site — the link below it always works.
+  // public verify URL for this receipt. NEXT_PUBLIC_APP_URL wins when set;
+  // otherwise the base comes from this request's own host + protocol, so
+  // the QR is an absolute URL on any deployed host (v0.10.0, item E).
+  const hdrs = await headers();
+  const appBase = resolveAppBaseUrl({
+    envUrl: process.env.NEXT_PUBLIC_APP_URL,
+    host: hdrs.get("host"),
+    forwardedProto: hdrs.get("x-forwarded-proto"),
+  });
   const verifyUrl = receipt
-    ? `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/receipts/verify?code=${receipt.code}`
+    ? `${appBase}/receipts/verify?code=${receipt.code}`
     : "";
   const receiptQr = verifyUrl
     ? await QRCode.toString(verifyUrl, { type: "svg", margin: 1 }).catch(() => "")
@@ -192,6 +203,13 @@ export default async function Home() {
 
   return (
     <main className="relative z-10 mx-auto max-w-3xl px-5 pb-24 text-center">
+      <StaffBar
+        initialMe={getMePayload(
+          new Request("http://localhost/", {
+            headers: { cookie: (await cookies()).toString() },
+          })
+        )}
+      />
       <CoinTower />
 
       {/* HERO */}
@@ -261,8 +279,8 @@ export default async function Home() {
         </div>
         <p className="mx-auto mt-6 max-w-md text-xs leading-relaxed text-white/40">
           Real phone calls: use the “Call by phone” button on a row in the call queue above.
-          Twilio rings the shop&apos;s real number and the same Bangla AI talks — unlock the staff
-          PIN in the Responsible-AI panel first.
+          Twilio rings the shop&apos;s real number and the same Bangla AI talks — sign in as staff
+          first (the “Staff sign in” link at the top of the page).
         </p>
       </section>
 
@@ -273,7 +291,11 @@ export default async function Home() {
           Settled, <span className="italic text-gold">or flagged.</span>
         </h2>
         <div className="mt-8">
-          <SettlementBlocks openInvoices={openInvoices} />
+          <SettlementBlocks
+            openInvoices={openInvoices}
+            bkashConfigured={bkashConfigured()}
+            bkashSandbox={bkashSandbox()}
+          />
         </div>
         {payments.length > 0 && (
           <div className="mx-auto mt-8 max-w-md text-left">

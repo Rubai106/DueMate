@@ -21,8 +21,6 @@ services:
         value: "22"
       - key: GROQ_API_KEY
         sync: false
-      - key: DUEMATE_STAFF_PIN
-        sync: false
       - key: TWILIO_ACCOUNT_SID
         sync: false
       - key: TWILIO_AUTH_TOKEN

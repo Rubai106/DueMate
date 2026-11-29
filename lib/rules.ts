@@ -116,9 +116,11 @@ export interface PromiseOption {
  *
  * PRIVACY — absolute: an option may only ever carry the invoice's own
  * amount/date and the permitted suggestedAmount (the room left under the
- * cap). The weekly cap, the locked total and the remaining room are NEVER
- * in a label, an amount or a date — a number that only exists because of
- * the cap must not appear. The caller sees offers, never the cap.
+ * cap, capped at the invoice amount — an amount above the invoice can
+ * never fit, so it is never suggested). The weekly cap, the locked total
+ * and the remaining room are NEVER in a label, an amount or a date — a
+ * number that only exists because of the cap must not appear. The caller
+ * sees offers, never the cap.
  *
  * (a) pay in full by the invoice due date — only when it fits;
  * (b) the suggested partial amount by a near date — only when the room is
@@ -129,25 +131,33 @@ export interface PromiseOption {
  */
 export function promiseOptions(
   invoice: { amount: number; dueDateISO: string },
-  shop: { weeklyCap: number },
+  shop: { weeklyCap: number; distributorName?: string },
   lockedTotal: number,
   todayISO?: string
 ): { options: PromiseOption[]; suggestedAmount: number } {
   const today = todayISO ?? new Date().toISOString().slice(0, 10);
   const room = Math.max(0, shop.weeklyCap - lockedTotal);
-  const suggestedAmount = room;
   const amount = invoice.amount;
+  // The suggestion is "the amount that would fit": the room under the cap,
+  // but never more than the invoice itself — an amount above the invoice
+  // can never fit (v0.10.0, item E). The model's room in buildCallSystem
+  // (lib/call.ts) stays uncapped: it computes the true room inline and
+  // never goes through here.
+  const suggestedAmount = Math.min(room, amount);
   const dueDate = invoice.dueDateISO;
   const nearDate =
     dueDate >= today ? (addDaysISO(today, 3) <= dueDate ? addDaysISO(today, 3) : dueDate) : addDaysISO(today, 3);
   const fmt = (n: number) => `৳${n.toLocaleString("en-IN")}`;
+  // The distributor name (if known) rides on every label so the retailer
+  // sees whose offer this is. It is a name only — never a cap number.
+  const dist = shop.distributorName ? ` (${shop.distributorName})` : "";
   const options: PromiseOption[] = [];
 
   if (amount > 0 && amount <= room) {
-    options.push({ label: `Pay in full — ${fmt(amount)} by ${dueDate}`, amount, date: dueDate });
+    options.push({ label: `Pay in full — ${fmt(amount)} by ${dueDate}${dist}`, amount, date: dueDate });
   }
   if (room > 0 && room < amount) {
-    options.push({ label: `Partial payment — ${fmt(room)} by ${nearDate}`, amount: room, date: nearDate });
+    options.push({ label: `Partial payment — ${fmt(room)} by ${nearDate}${dist}`, amount: room, date: nearDate });
   }
   const minFirst = Math.ceil(amount / 3);
   if (amount > 0 && minFirst > 0 && minFirst <= room) {
@@ -158,8 +168,8 @@ export function promiseOptions(
       options.push({
         label:
           amounts.length === 3
-            ? `${amounts.length} payments — first ${fmt(amounts[0])} by ${dueDate}, then ${fmt(amounts[1])} + ${fmt(amounts[2])}`
-            : `2 payments — first ${fmt(amounts[0])} by ${dueDate}, then ${fmt(amounts[1])}`,
+            ? `${amounts.length} payments — first ${fmt(amounts[0])} by ${dueDate}, then ${fmt(amounts[1])} + ${fmt(amounts[2])}${dist}`
+            : `2 payments — first ${fmt(amounts[0])} by ${dueDate}, then ${fmt(amounts[1])}${dist}`,
         amount: amounts[0],
         date: dueDate,
         installments: { count: amounts.length, amounts },

@@ -1,23 +1,40 @@
 import { NextResponse } from "next/server";
-import { staffPinConfigured, checkPin, staffCookie } from "@/lib/auth";
+import { getUserByUsername, createSession } from "@/lib/db";
+import {
+  verifyPassword,
+  newSessionToken,
+  hashToken,
+  sessionCookie,
+  SESSION_TTL_MS,
+} from "@/lib/auth";
 
 export const runtime = "nodejs";
 
-// Staff unlock: POST { pin }. On success sets an HttpOnly cookie holding
-// only a hash of the PIN. No PIN is stored or logged here.
+// Staff sign-in: POST { username, password }. Unknown user, wrong
+// password and disabled account all answer the same generic 401 — the
+// response never says which half was wrong. On success sets an HttpOnly
+// session cookie (8 hours) and reports whether the user must change
+// their password first (password_changed_at is NULL until they do).
 export async function POST(req: Request) {
-  if (!staffPinConfigured()) {
-    return NextResponse.json(
-      { error: "no staff PIN is configured — set DUEMATE_STAFF_PIN in .env first" },
-      { status: 400 }
-    );
-  }
   const body = await req.json().catch(() => null);
-  const pin = String(body?.pin ?? "");
-  if (!pin || !checkPin(pin)) {
-    return NextResponse.json({ error: "wrong PIN" }, { status: 401 });
-  }
-  const res = NextResponse.json({ staff: true });
-  res.headers.set("Set-Cookie", staffCookie(pin));
+  const username = String(body?.username ?? "").trim();
+  const password = String(body?.password ?? "");
+  const generic = NextResponse.json(
+    { error: "invalid username or password" },
+    { status: 401 }
+  );
+  if (!username || !password) return generic;
+  const user = getUserByUsername(username);
+  if (!user || user.active !== 1) return generic;
+  if (!verifyPassword(password, user.password_hash)) return generic;
+  const token = newSessionToken();
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
+  createSession(user.id, hashToken(token), expiresAt);
+  const res = NextResponse.json({
+    username: user.username,
+    role: user.role,
+    mustChangePassword: user.password_changed_at === null,
+  });
+  res.headers.set("Set-Cookie", sessionCookie(token));
   return res;
 }

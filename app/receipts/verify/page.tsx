@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 
 const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
-// Public receipt check — no login, no staff PIN. Anyone holding a receipt
+// Public receipt check — no login needed. Anyone holding a receipt
 // code can check it.
 //
 // Honest limit, stated plainly: a receipt code is bearer-checkable by

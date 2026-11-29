@@ -1,8 +1,17 @@
+CREATE TABLE IF NOT EXISTS distributors (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+-- Distributor 1 is the demo distributor that ships with the seed. Other
+-- distributors share the same retailers (matched by shop phone number),
+-- so one retailer's weekly Promise Lock cap is shared across all of them.
 CREATE TABLE IF NOT EXISTS shops (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
   phone TEXT NOT NULL DEFAULT '',
   weekly_cap INTEGER NOT NULL DEFAULT 50000,
+  distributor_id INTEGER NOT NULL DEFAULT 1, -- distributors.id; no FK so a shop can be created before distributors are seeded
   -- Per-distributor Two-Way Promise rule (JSON): how many days the payment
   -- date shifts per late delivery day, and the maximum shift in days.
   delivery_rule TEXT NOT NULL DEFAULT '{"shiftPerLateDay":1,"maxShiftDays":7}',
@@ -107,5 +116,42 @@ CREATE TABLE IF NOT EXISTS calls (
   duration INTEGER NOT NULL DEFAULT 0,
   history TEXT NOT NULL DEFAULT '[]',
   no_input INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+-- bKash payment attempts (v0.10.0): one row per checkout session. The
+-- idempotency_key is minted per create so a retry never reuses a
+-- paymentID; status is created | executed | verified | failed. Only a
+-- query-verified attempt (transactionStatus === 'Completed', exact
+-- amount) ever settles an invoice — the callback alone settles nothing.
+CREATE TABLE IF NOT EXISTS payment_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+  amount INTEGER NOT NULL,
+  bkash_payment_id TEXT,
+  bkash_trx_id TEXT,
+  status TEXT NOT NULL DEFAULT 'created', -- created | executed | verified | failed
+  idempotency_key TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+-- Staff accounts (v0.10.0, item C): replaces the shared DUEMATE_STAFF_PIN.
+-- role is admin | staff. password_changed_at is NULL until the user sets
+-- their own password — those users must change it before any staff route
+-- answers. active = 0 disables the account (and its sessions).
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'staff', -- admin | staff
+  password_changed_at TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+-- Login sessions: the browser cookie holds the raw token; only its
+-- SHA-256 is stored here. Sessions expire 8 hours after login.
+CREATE TABLE IF NOT EXISTS sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  token_hash TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

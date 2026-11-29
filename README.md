@@ -1,4 +1,6 @@
-# DueMate — real build (v0.9.0) — all seven pitch acts real, plus a LIVE AI voice call
+# DueMate — real build (v0.10.0) — all seven pitch acts real, plus a LIVE AI voice call
+
+v0.10.0 (2026-11-29): bKash sandbox payments + cross-distributor Promise Lock. (A) bKash Tokenized Checkout on the sandbox: `lib/bkash.ts` (grant → create → execute → query, plain fetch, no SDK), `payment_attempts` table, staff-guarded create + status routes and a public callback that settles ONLY after the query API reports `Completed` for the exact amount (idempotent on duplicate callbacks); a "Pay with bKash" button with a visible "Sandbox — test payment" badge, hidden entirely until the `BKASH_*` credentials are set. (B) Promise Lock is now cross-distributor: a `distributors` table, one weekly cap per retailer shared across distributors (retailer identity = shop phone number), distributor names in the offer labels, cap numbers still never shown. Seed now has 2 distributors, 5 shops, 5 invoices (Karim Traders appears under both distributors on the same phone). (C) Staff accounts + roles replace the shared PIN: `users` + `sessions` tables, scrypt password hashes, 8-hour sessions, admin/staff roles, a default admin account (`admin` / `changeme`, forced to change its password on first sign-in) seeded by `npm run seed`, an admin-only `/admin` page to create and enable/disable accounts, and a `/login` page. SQLite stays — live payments still wait for Postgres + bKash merchant onboarding. **BREAKING: the shared DUEMATE_STAFF_PIN is gone — staff sign in with accounts now.** (D) Live-duplex phone calls via Twilio Media Streams: `server/media-bridge.mjs` (a separate process, `npm run ws`, port `MEDIA_BRIDGE_PORT`, default 8080) speaks the Media Streams protocol — mu-law in, Whisper transcription, the same call brain, gTTS reply transcoded to 8 kHz mu-law with ffmpeg (pure-JS mu-law codec + 8→16 kHz resampler in `server/media-audio.mjs`) — and `POST /api/call/outbound` takes `mode: "media-stream"` to hand Twilio a `<Stream>` (`/api/call/media-twiml`) instead of the Gather loop; same gates in the same order, 503 when `MEDIA_STREAM_URL` is unset. (E) Quirks + route tests: the receipt QR now encodes an absolute URL on any deployed host — `NEXT_PUBLIC_APP_URL` still wins when set, otherwise the base comes from the request's own host + protocol (`x-forwarded-proto` first, then the request URL's protocol, https by default off localhost) via the pure helper in `lib/urls.ts`, so the QR scans anywhere the page loads; `suggestedAmount` is capped at the invoice amount in every promises response (GET, 409 and the 201, which now returns it too) — the call model's room in `buildCallSystem` stays uncapped, it needs the true room; `tests/routes.test.ts` covers the promises (409/201/options/privacy), bKash (create/callback with stubbed fetch — Completed settles, failed/mismatched/forged settle nothing, duplicates never double-settle), receipt-verify, call-outbound guards and the auth gaps at the route level, handlers called directly under plain `node --test` (113 tests total).
 
 v0.9.0 (2026-11-29): small fixes — spreadsheet import (.xlsx/.xls, first sheet, same confirm gate as CSV), receipt QR codes + a public `/receipts/verify` page, Promise Lock offers (pay in full / partial / installments, tappable, cap never shown), over-cap error no longer mentions room. Repo flattened: the app is at the root, the old `duemate-app/` folder and the root `index.html` demo are gone; `render.yaml` is at the root so Render Blueprint auto-discovery works.
 
@@ -34,7 +36,7 @@ machine. Check each one before demoing:
 | Groq API key | Free key at console.groq.com → copy `.env.example` to `.env`, set `GROQ_API_KEY` | Live call returns 502 |
 | Tesseract OCR | `apt-get install -y tesseract-ocr tesseract-ocr-ben` (Debian/Ubuntu) or `brew install tesseract tesseract-lang` (macOS) | Khata import returns 502 |
 | Python 3 | `python3 --version` (needs to be at `/usr/bin/python3` for the vendored gTTS) + network to Google TTS | Voice replies have no audio |
-| Staff PIN (optional) | Set `DUEMATE_STAFF_PIN` in `.env` to lock dispute resolution, call permissions, escalations and delivery rules behind a PIN | Staff routes stay open (demo mode) with a server-log warning |
+| Staff accounts | Sign in at `/login` as admin (default `admin` / `changeme`, seeded by `npm run seed`) and **change the admin password immediately after first deploy** — staff routes stay locked until the password is changed; admins manage accounts at `/admin` | Staff routes answer 401 until someone signs in |
 | Twilio (real phone calls) | Twilio account → rent a number → set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` in `.env` (see DEPLOY.md) | "Call by phone" returns 503; the browser call still works |
 | Public URL (real phone calls) | Deploy first (DEPLOY.md), then set `NEXT_PUBLIC_APP_URL` to the Render URL | Twilio cannot fetch call instructions or audio from localhost |
 
@@ -42,7 +44,7 @@ machine. Check each one before demoing:
 
 See [DEPLOY.md](DEPLOY.md) — click-by-click Render deployment (Web Service at the repo root, free tier), plus a `render.yaml` Blueprint at the root.
 
-**Read this before trusting a deploy:** the app stores everything in a SQLite file (`data/duemate.db`), and on Render's free tier that file is ephemeral — it can be lost on a redeploy or restart. Every deploy reseeds the labelled demo dataset, so the demo always works, but anything added through the UI can vanish. **Live payments must wait for the Postgres move** (hosted Postgres, e.g. Neon or Supabase), which lands with the bKash payments build.
+**Read this before trusting a deploy:** the app stores everything in a SQLite file (`data/duemate.db`), and on Render's free tier that file is ephemeral — it can be lost on a redeploy or restart. Every deploy reseeds the labelled demo dataset, so the demo always works, but anything added through the UI can vanish. **Live payments must wait for the Postgres move** (hosted Postgres, e.g. Neon or Supabase) — the bKash sandbox is connected in v0.10.0, but live payments wait for the Postgres move plus bKash merchant onboarding.
 
 ## Test the rules engine
 
@@ -57,11 +59,11 @@ npm test         # unit tests: Promise Lock, two-way shift, dispute gate, matchi
 - `app/SettlementBlocks.tsx` — the demo's Act 05 layout: Stripe block, unknown-payment block, cash block
 - `app/LedgerCards.tsx` — demo-style tilt-card ledger grid, fed by the real DB
 - `app/PromisePanel.tsx` — Promise Lock gauge + two-way delay slider, both wired to real APIs
-- `app/api/` — shops, invoices, payments/simulate, payments/cash (named confirmer required, installments), promises (server-enforced Lock + Dispute-First Gate), promises/delay (two-way date shift), promises/close (KEPT mints the PromiseProof receipt), disputes + disputes/resolve, permissions (per-shop do-not-call), escalations (human review), import/ocr + import/confirm, call/outbound + call/twiml + call/status + call/audio (real Twilio phone calls), calls (call log)
+- `app/api/` — shops, invoices, payments/simulate, payments/cash (named confirmer required, installments), payments/bkash (sandbox bKash Tokenized Checkout: create/callback/status — settles only after the query API verifies `Completed` for the exact amount), promises (server-enforced Lock + Dispute-First Gate, now cross-distributor with distributor names in the offers), promises/delay (two-way date shift), promises/close (KEPT mints the PromiseProof receipt), disputes + disputes/resolve, permissions (per-shop do-not-call), escalations (human review), import/ocr + import/confirm, call/outbound + call/twiml + call/status + call/audio (real Twilio phone calls), calls (call log), auth (login/logout/me/change-password, session cookies) + users (admin-only staff accounts)
 - Acts 01–07 all wired: ImportPanel (khata photo → Tesseract ben+eng OCR → human-confirmed rows; CSV import too), PriorityQueue (rules-engine ranking with reasons, now including on-time payment history), LedgerCards, CallPanel (scripted Bangla call; Gate + permission block for real), SettlementBlocks, PromisePanel, PolicyPanel
 - Retailer side at `/retailer`: a shop looks up its own invoices by phone number, confirms a balance, or reports a missing payment / return / wrong charge with a structured reason. Receipts carry a SHA-256 hash — check any receipt at `/api/receipts/verify?code=DM-1042`.
 - OCR needs Tesseract on the host: `apt-get install -y tesseract-ocr tesseract-ocr-ben`. A sample khata ships at public/sample-khata.png.
-- Honest limits of this prototype: Promise Lock enforces a single-distributor weekly cap; cross-distributor tracking needs a shared registry. Digital "Stripe" payments are a simulated sandbox (labelled as such in the UI) — no real PSP is connected. The live call is a browser-mic demo, not a phone call.
+- Honest limits of this prototype: Promise Lock enforces one weekly cap per retailer, shared across distributors (matched by shop phone number); there is no shared registry beyond this app yet. bKash Tokenized Checkout is connected on the **sandbox only** (labelled in the UI) — no real money moves and live payments still wait for Postgres + bKash merchant onboarding. Digital "Stripe" payments are a simulated sandbox (labelled as such in the UI) — no real PSP is connected. The live call is a browser-mic demo, not a phone call.
 
 ## Live AI voice call (Act 04)
 
@@ -96,13 +98,17 @@ Every call is logged in the `calls` table. Setup is in DEPLOY.md —
 Twilio account, verify your number (trial accounts only call verified
 numbers), rent a caller-ID number (Twilio sells no Bangladesh numbers),
 add funds ($0.06/min to Bangladesh). Without Twilio credentials the
-button answers 503 and nothing is pretended.
+button answers 503 and nothing is pretended. Live-duplex mode: pass
+`mode: "media-stream"` to the same outbound route and Twilio streams
+the audio both ways through the media bridge (`npm run ws`, see
+DEPLOY.md) instead of the Gather loop — same brain, same rules, and
+Media Streams adds $0.0044/min on top of voice.
 - Deploy note: not deployed yet. Needs a host where the SQLite file persists (a VPS) or the db.ts → Postgres rewrite for Vercel + Supabase.
 - `lib/rules.ts` — the rules engine: Promise Lock, day-for-day two-way shift,
   Dispute-First Gate, exact-amount + invoice-reference payment matching,
   explainable prioritisation
 - `lib/db.ts` + `lib/schema.sql` — data layer (shops, invoices, promises,
   payments, disputes, receipts). Postgres/Supabase later = rewrite db.ts only.
-- `prisma/seed.mjs` — demo seed (4 shops, receipt DM-1042)
+- `prisma/seed.mjs` — demo seed (2 distributors, 5 shops, 5 invoices, receipt DM-1042)
 
 Demo figures are seeded demo data and are labelled as such in the UI.

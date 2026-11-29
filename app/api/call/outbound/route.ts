@@ -6,15 +6,18 @@ export const runtime = "nodejs";
 
 // Place a real phone call to a retail shop about an unpaid invoice.
 // Staff-only. The work lives in lib/phone.ts (unit-testable); this route
-// only checks the staff PIN and translates the result to HTTP. The gates
+// only checks the staff session and translates the result to HTTP. The gates
 // run in order and Twilio is only ever reached after all of them pass:
 // the invoice must be OPEN with no dispute and the shop must allow calls
 // (403 before any Twilio call), inside call hours, and Twilio configured
 // (otherwise a clean 503, never a crash and never a pretend call).
+// Body: { invoiceId, mode? } — mode "media-stream" places a live-duplex
+// call through the Media Streams bridge (Twilio gets a <Stream> instead
+// of the Gather loop); anything else is the Gather loop, unchanged.
 export async function POST(req: Request) {
   const staff = requireStaff(req);
   if (staff) return staff;
   const body = await req.json().catch(() => null);
-  const result = await requestPhoneCall(Number(body?.invoiceId), req);
+  const result = await requestPhoneCall(Number(body?.invoiceId), req, body?.mode);
   return NextResponse.json(result.body, { status: result.status });
 }

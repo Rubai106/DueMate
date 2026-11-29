@@ -5,6 +5,7 @@ import {
   listShops,
   lockedTotalForShop,
   createPromise,
+  getDistributorNameForShop,
 } from "@/lib/db";
 import { checkPromiseLock, canAskPayment, validatePromiseAmount, promiseOptions } from "@/lib/rules";
 
@@ -26,7 +27,7 @@ export async function GET(req: Request) {
     }
     const { options, suggestedAmount } = promiseOptions(
       { amount: invoice.amount, dueDateISO: invoice.due_date },
-      { weeklyCap: shop.weekly_cap },
+      { weeklyCap: shop.weekly_cap, distributorName: getDistributorNameForShop(shop.id) ?? undefined },
       lockedTotalForShop(shop.id)
     );
     return NextResponse.json({ invoiceId, options, suggestedAmount });
@@ -92,7 +93,7 @@ export async function POST(req: Request) {
   const offers = () =>
     promiseOptions(
       { amount: invoice.amount, dueDateISO: invoice.due_date },
-      { weeklyCap: shop.weekly_cap },
+      { weeklyCap: shop.weekly_cap, distributorName: getDistributorNameForShop(shop.id) ?? undefined },
       lockedTotalForShop(shop.id)
     );
   if (!check.allowed) {
@@ -109,12 +110,13 @@ export async function POST(req: Request) {
   }
 
   const id = createPromise(invoiceId, amount, promisedDate);
-  const { options } = offers();
+  const { options, suggestedAmount } = offers();
   return NextResponse.json(
     {
       id,
       allowed: true,
       message: `Promise locked: ৳${amount.toLocaleString("en-IN")} for ${invoice.number} on ${promisedDate}.`,
+      suggestedAmount,
       options,
     },
     { status: 201 }

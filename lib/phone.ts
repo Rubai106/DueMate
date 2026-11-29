@@ -3,7 +3,7 @@
 // routes in app/api/call/ are thin wrappers around these.
 import { canPhoneCall, withinCallHours, callHours } from "./call.ts";
 import { recordCall, getCallBySid, updateCallStatus, setCallOutcome } from "./db.ts";
-import { twilioConfig, toE164BD, placeCall, appBaseUrl } from "./twilio.ts";
+import { twilioConfig, toE164BD, placeCall, appBaseUrl, mediaStreamUrl } from "./twilio.ts";
 
 export interface PhoneCallResult {
   status: number;
@@ -15,8 +15,17 @@ export interface PhoneCallResult {
  *  (1) the invoice must be OPEN with no dispute and the shop must allow
  *  calls — a blocked shop gets 403 before any Twilio call is made,
  *  (2) inside call hours, (3) Twilio credentials configured (otherwise
- *  a clean 503, never a crash and never a pretend call). */
-export async function requestPhoneCall(invoiceId: number, req: Request): Promise<PhoneCallResult> {
+ *  a clean 503, never a crash and never a pretend call), (4) in
+ *  media-stream mode, MEDIA_STREAM_URL configured (otherwise a clean
+ *  503). `mode: "media-stream"` gives Twilio a <Stream> to the live
+ *  media bridge instead of the turn-by-turn Gather loop; any other mode
+ *  (or none) is the Gather loop, unchanged. */
+export async function requestPhoneCall(
+  invoiceId: number,
+  req: Request,
+  mode?: string
+): Promise<PhoneCallResult> {
+  const mediaMode = mode === "media-stream";
   if (!invoiceId) return { status: 400, body: { error: "invoiceId is required" } };
 
   const gate = canPhoneCall(invoiceId);
@@ -42,12 +51,29 @@ export async function requestPhoneCall(invoiceId: number, req: Request): Promise
   }
 
   const base = appBaseUrl(req);
-  const twimlUrl = `${base}/api/call/twiml?invoiceId=${invoiceId}`;
+  let twimlUrl: string;
+  if (mediaMode) {
+    // The bridge URL is checked after the Twilio gate, so the Twilio
+    // 503 still comes first when both are missing — same gate order in
+    // both modes. No Twilio call is placed until this passes either.
+    if (!mediaStreamUrl()) {
+      return {
+        status: 503,
+        body: { error: "Live media streaming is not configured — set MEDIA_STREAM_URL to the WebSocket URL of the media bridge (see DEPLOY.md)." },
+      };
+    }
+    twimlUrl = `${base}/api/call/media-twiml?invoiceId=${invoiceId}`;
+  } else {
+    twimlUrl = `${base}/api/call/twiml?invoiceId=${invoiceId}`;
+  }
   const statusUrl = `${base}/api/call/status`;
   try {
     const { sid, status } = await placeCall(cfg, to, twimlUrl, statusUrl);
     const callId = recordCall(invoiceId, invoice.shop_id, sid, status);
-    return { status: 200, body: { callId, sid, status, to, invoice: invoice.number } };
+    return {
+      status: 200,
+      body: { callId, sid, status, to, invoice: invoice.number, ...(mediaMode ? { mode: "media-stream" } : {}) },
+    };
   } catch (err) {
     return {
       status: 502,

@@ -14,8 +14,8 @@ process.env.DATABASE_FILE = path.join(dir, "test.db");
 // may be outside 09:00–20:00 when the suite runs).
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
-// No staff PIN: staff routes run in demo mode, no cookie needed.
-delete process.env.DUEMATE_STAFF_PIN;
+// These tests call lib/phone directly, not the session-guarded route,
+// so no login is needed here.
 delete process.env.TWILIO_ACCOUNT_SID;
 delete process.env.TWILIO_AUTH_TOKEN;
 delete process.env.TWILIO_PHONE_NUMBER;

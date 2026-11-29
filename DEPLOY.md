@@ -55,16 +55,26 @@ is the repo now.)
    | --- | --- |
    | `NODE_VERSION` | `22` |
    | `GROQ_API_KEY` | your Groq key |
-   | `DUEMATE_STAFF_PIN` | pick any PIN, e.g. a 4–6 digit number you will remember |
    | `TWILIO_ACCOUNT_SID` | from the Twilio console (Step 3) |
    | `TWILIO_AUTH_TOKEN` | from the Twilio console (Step 3) — **never share this** |
    | `TWILIO_PHONE_NUMBER` | the number you rent on Twilio, e.g. `+1…` (Step 3) |
+   | `BKASH_USERNAME` / `BKASH_PASSWORD` / `BKASH_APP_KEY` / `BKASH_APP_SECRET` | bKash sandbox credentials from developer.bka.sh (see "bKash sandbox payments" below) — leave empty and the bKash button stays hidden |
+   | `BKASH_SANDBOX` | `true` |
+   | `BKASH_CALLBACK_URL` | leave empty (defaults to `NEXT_PUBLIC_APP_URL` + `/api/payments/bkash/callback`) |
    | `NEXT_PUBLIC_APP_URL` | leave empty for the first deploy, fill in after Step 2 |
    | `CALL_HOURS_START` | `09:00` (optional — this is the default) |
    | `CALL_HOURS_END` | `20:00` (optional — this is the default) |
+   | `MEDIA_STREAM_URL` | leave empty unless you run the media bridge (see "Live media-stream calls" below) — e.g. `wss://your-host:8080/media` |
+   | `MEDIA_BRIDGE_PORT` | `8080` (optional — the bridge's own port, only when you run it) |
 
    Never paste a real key into chat, a screenshot, or the repo — only
    into Render's Environment Variables page.
+
+   Staff accounts need no env var: the seed creates the default admin
+   account (`admin` / `changeme`). After the first deploy, sign in at
+   `/login` and **change the admin password immediately after first
+   deploy** — staff routes stay locked until the password is changed
+   (see "Staff accounts" below).
 
 7. Click **Create Web Service**. Render builds the app (about 2–4
    minutes). Watch the Logs tab: you want to see `Build successful`
@@ -115,8 +125,8 @@ webhook URLs on every call it places.
 ## Step 4 — Test a real call
 
 1. Open your Render URL in a browser.
-2. Scroll to **07 · Responsible AI** and unlock the staff PIN (the one
-   you set as `DUEMATE_STAFF_PIN`).
+2. Sign in as admin at `/login` (`admin` / `changeme`, then change the
+   password — staff features stay locked until you do).
 3. Find an open invoice in the call queue (section 02) and click
    **📞 Call by phone**.
 4. Answer your verified phone. The Bangla AI greets you, asks about the
@@ -125,20 +135,150 @@ webhook URLs on every call it places.
    করবেন না" — the shop's permission flips off and no further calls go
    out.
 
+## Live media-stream calls (v0.10.0, item D)
+
+The Gather-loop call above is turn-by-turn: Twilio listens, posts the
+speech, waits for the next instruction. The media-stream mode is
+live-duplex instead — Twilio streams the audio both ways over a
+WebSocket while the retailer talks, so there is no Gather pause between
+turns. Same brain, same rules (Promise Lock, dispute in the retailer's
+words, "stop calling" flips permission off, 8-turn cap).
+
+**It is a second process.** The bridge is `server/media-bridge.mjs`,
+started separately from the web app:
+
+```bash
+npm run ws
+```
+
+It listens on `0.0.0.0:$MEDIA_BRIDGE_PORT` (default `8080`) and reads
+the same SQLite file as the app (`DATABASE_FILE`, same default), so run
+it on the same host as the app — or on its own host with the database
+file shared. On Render that means a second service (or a host where
+both processes run); the free tier's ephemeral disk caveat applies to
+the bridge exactly as it does to the app.
+
+Two environment variables, on the **app** (the bridge itself only
+needs `MEDIA_BRIDGE_PORT` + `DATABASE_FILE` + `GROQ_API_KEY`):
+
+| Variable | Value |
+| --- | --- |
+| `MEDIA_STREAM_URL` | the bridge's public WebSocket URL, e.g. `wss://your-host:8080/media` — Twilio must be able to reach it, like the app URL |
+| `MEDIA_BRIDGE_PORT` | `8080` (optional — the bridge's own port) |
+
+To place one, call the outbound route with the mode (staff session
+required, same as a normal call):
+
+```bash
+curl -X POST https://your-app/api/call/outbound \
+  -H "Content-Type: application/json" \
+  -b "duemate_session=<your session cookie>" \
+  -d '{"invoiceId": 1, "mode": "media-stream"}'
+```
+
+Without `MEDIA_STREAM_URL` the call answers a clean 503 ("live media
+streaming is not configured") and nothing is placed. The permission
+gate, call hours and Twilio-credential gate run in the same order as
+the Gather mode — a blocked shop still gets 403 before any Twilio
+call, and **no real Twilio call can be placed without credentials**
+(state plainly: without `TWILIO_*` set, both modes answer 503 and no
+phone ever rings).
+
+**ffmpeg is required on the bridge host for spoken replies.** The
+bridge speaks with gTTS (MP3) and Twilio wants raw 8 kHz mu-law audio,
+so the bridge transcodes with ffmpeg (`apt-get install -y ffmpeg` on
+Debian/Ubuntu; already present on most hosts). If ffmpeg is missing the
+bridge logs a clear error and ends the stream cleanly instead of
+pretending audio was sent — and without `GROQ_API_KEY` it cannot
+transcribe or run the brain at all, so the call ends after the greeting
+attempt. Test the bridge locally without any of that with
+`MEDIA_BRIDGE_TTS_STUB=1` (a test tone instead of real speech) — see
+`tests/media-harness.mjs` (`node tests/media-harness.mjs`).
+
+**Cost:** Twilio Media Streams is $0.0044/min **on top of** the
+$0.06/min voice call to Bangladesh — a 3-minute live call is about
+$0.19 ($0.18 voice + $0.01 streaming).
+
 ## The database — read this before trusting the deploy
 
 DueMate stores everything in a SQLite file (`data/duemate.db`).
 **On Render's free tier that file is ephemeral: it can be lost on a
 redeploy or a restart.** That is why the Build Command runs
 `npm run seed` — every deploy recreates the labelled demo dataset
-(4 shops, 4 invoices, receipt DM-1042), so the demo always works.
+(2 distributors, 5 shops, 5 invoices, receipt DM-1042), so the demo always works.
 But anything you add through the UI — new shops, invoices, promises,
 call logs — can disappear without warning.
 
 **Live payments must wait for the Postgres move.** Do not take real
 money through this deployment. The database move (hosted Postgres,
-e.g. Neon or Supabase free tier) lands with the bKash payments build,
-and only then is the data safe.
+e.g. Neon or Supabase free tier) is still pending — the bKash sandbox
+is connected in v0.10.0, but live payments wait for the Postgres move
+plus bKash merchant onboarding (see "bKash sandbox payments" below).
+
+## bKash sandbox payments (v0.10.0)
+
+bKash Tokenized Checkout is connected on the **sandbox only**. The
+"Pay with bKash" button appears on the settlement block only once the
+`BKASH_*` variables below are set; until then it stays hidden and the
+simulated settlement is the only payment path. The button carries a
+visible "Sandbox — test payment" badge, and no real money moves.
+
+1. Create the sandbox credentials at https://developer.bka.sh
+   (free, open to everyone): an app key, app secret, username and
+   password.
+2. Add them to Render's Environment Variables (never into the repo):
+
+   | Variable | Value |
+   | --- | --- |
+   | `BKASH_USERNAME` | from developer.bka.sh |
+   | `BKASH_PASSWORD` | from developer.bka.sh — **never share this** |
+   | `BKASH_APP_KEY` | from developer.bka.sh |
+   | `BKASH_APP_SECRET` | from developer.bka.sh — **never share this** |
+   | `BKASH_SANDBOX` | `true` (sandbox; leave it — `false` is live only) |
+   | `BKASH_CALLBACK_URL` | leave empty — it defaults to `NEXT_PUBLIC_APP_URL` + `/api/payments/bkash/callback` |
+
+3. Redeploy (Manual Deploy → Deploy latest commit).
+4. Test with the published bKash sandbox test wallet (from bKash's own
+   docs — a test value, not a credential): wallet **`01770618575`**,
+   PIN **`12121`**, OTP **`123456`**. Pay an open invoice with bKash,
+   complete the sandbox checkout, and the invoice settles only after
+   the server verifies the payment with bKash's query API — the
+   callback alone never settles anything.
+
+How it works: `POST /api/payments/bkash/create` (staff-guarded) mints
+a `payment_attempts` row and returns bKash's checkout URL; the
+retailer pays there; bKash calls `POST /api/payments/bkash/callback`
+(public), which runs execute and then **always** runs the query API
+before settling — only `transactionStatus === 'Completed'` for the
+exact amount settles the invoice, and a duplicate callback settles
+nothing twice. `GET /api/payments/bkash/status?attemptId=…`
+(staff-guarded) shows one attempt.
+
+**Going live is Rubai's paperwork, not code:** apply to bKash with a
+trade licence, TIN, NID, bank details and a live website, receive the
+live app key / secret / username / password, flip
+`BKASH_SANDBOX=false` — and only after the Postgres move (above).
+No live payment is taken until both are done.
+
+## Staff accounts (v0.10.0)
+
+Staff features (dispute resolution, call permissions, escalations,
+delivery rules, phone calls, bKash create/status) need a staff account —
+the old shared staff PIN is gone. Retailers never sign in.
+
+- The seed (`npm run seed`, part of the Build Command) creates one
+  admin account: username **`admin`**, password **`changeme`**.
+  **Change the admin password immediately after first deploy** — sign
+  in at `/login` and you will be asked to change it before anything
+  else works.
+- Admins manage accounts at **`/admin`**: create staff or admin
+  accounts (passwords at least 8 characters) and enable/disable them.
+  A disabled account is signed out everywhere at once. New accounts
+  must also change their password on first sign-in.
+- Sessions last 8 hours; signing out deletes the session. There is no
+  password reset by email — if an admin forgets the password, another
+  admin creates a fresh account at `/admin` (or re-seed on a fresh
+  database, which recreates the default admin).
 
 ## About render.yaml
 
@@ -156,7 +296,8 @@ Render's dashboard — they are never in the file.
 | Build fails on Node version | Check `NODE_VERSION` is `22` in Environment Variables |
 | First page load is very slow | Free tier sleeps after ~15 min idle; the first request wakes it (~30–60 s), then it is fast |
 | “Phone calls are not configured” (503) | A Twilio variable is missing on Render — check all three, then redeploy |
-| Call button says “staff PIN required” (401) | Unlock the PIN in section 07 first |
+| Call button says “sign in required” (401) | Sign in at `/login` with a staff account first |
+| Staff route says “password change required” (403) | Sign in at `/login` and change the password first — staff features stay locked until then |
 | Call button says “Outside call hours” (409) | Calls run 09:00–20:00 Dhaka by default; change `CALL_HOURS_START`/`CALL_HOURS_END` if needed |
 | Call button says “No permission” (403) | That shop opted out — flip it back on in section 07 |
 | The shop's phone never rings | On a trial Twilio account, only verified numbers can be called — verify the number or upgrade |

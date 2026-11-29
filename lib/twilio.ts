@@ -80,6 +80,22 @@ export function buildTurnTwiml(audioUrl: string | null, sayText: string, actionU
   return twimlDoc(playOrSay(audioUrl, sayText) + gatherBlock(actionUrl));
 }
 
+/** The public WebSocket URL of the Media Streams bridge
+ *  (server/media-bridge.mjs), e.g. wss://host:8080/media. Null when the
+ *  bridge is not configured — live media streaming is then a clean 503,
+ *  never a pretend call. */
+export function mediaStreamUrl(): string | null {
+  const url = (process.env.MEDIA_STREAM_URL ?? "").trim();
+  return url || null;
+}
+
+/** TwiML for a live-duplex call: instead of the Gather loop, Twilio
+ *  opens a Media Stream to the bridge, which talks and listens over the
+ *  WebSocket in real time. */
+export function buildMediaTwiml(streamUrl: string): string {
+  return `<?xml version="1.0" encoding="UTF-8"?><Response><Stream url="${escapeXml(streamUrl)}"/></Response>`;
+}
+
 /** End of call: play a closing line, then hang up. */
 export function buildClosingTwiml(audioUrl: string | null, fallbackText: string): string {
   const play = audioUrl ? `<Play>${escapeXml(audioUrl)}</Play>` : `<Say language="bn-BD">${escapeXml(fallbackText)}</Say>`;

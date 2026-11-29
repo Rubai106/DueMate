@@ -18,12 +18,21 @@ const blockTitle =
 const goldBtn =
   "rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft disabled:opacity-50";
 
-export default function SettlementBlocks({ openInvoices }: { openInvoices: OpenInvoice[] }) {
+export default function SettlementBlocks({
+  openInvoices,
+  bkashConfigured = false,
+  bkashSandbox = true,
+}: {
+  openInvoices: OpenInvoice[];
+  bkashConfigured?: boolean;
+  bkashSandbox?: boolean;
+}) {
   const router = useRouter();
   const [invId, setInvId] = useState(openInvoices[0]?.id ?? 0);
   const [busy, setBusy] = useState("");
   const [stripeMsg, setStripeMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [unknownMsg, setUnknownMsg] = useState<string | null>(null);
+  const [bkashMsg, setBkashMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [cashInvId, setCashInvId] = useState(openInvoices[0]?.id ?? 0);
   const [cashAmount, setCashAmount] = useState("");
   const [authorizer, setAuthorizer] = useState("");
@@ -53,6 +62,26 @@ export default function SettlementBlocks({ openInvoices }: { openInvoices: OpenI
     }
     setBusy("");
     router.refresh();
+  }
+
+  async function bkashPay() {
+    if (!selected) return;
+    setBusy("bkash");
+    setBkashMsg(null);
+    const res = await fetch("/api/payments/bkash/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ invoiceId: selId, amount: selected.amount }),
+    });
+    const data = await res.json();
+    if (res.ok && data.bkashURL) {
+      // bKash hosts the checkout: the retailer pays there with wallet +
+      // OTP + PIN, then bKash calls our callback back.
+      window.location.href = data.bkashURL as string;
+      return;
+    }
+    setBkashMsg({ ok: false, text: data.error ?? "bKash payment could not be started." });
+    setBusy("");
   }
 
   async function cashConfirm() {
@@ -99,6 +128,34 @@ export default function SettlementBlocks({ openInvoices }: { openInvoices: OpenI
           <p className={`mt-3 text-sm leading-relaxed ${stripeMsg.ok ? "text-emerald-300" : "text-red-300"}`}>{stripeMsg.text}</p>
         )}
       </div>
+
+      {bkashConfigured && (
+        <div className={blockCls}>
+          <div className="flex items-center justify-between gap-2">
+            <span className={blockTitle}>bKash payment</span>
+            {bkashSandbox ? (
+              <span className="rounded-full bg-pink-500/15 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-pink-300">
+                Sandbox — test payment
+              </span>
+            ) : (
+              <span className="rounded-full bg-emerald-400/15 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
+                Live bKash
+              </span>
+            )}
+          </div>
+          <p className="mt-3 text-sm leading-relaxed text-white/70">
+            Pay {selected ? `৳${selected.amount.toLocaleString("en-IN")} for ${selected.number}` : "the selected invoice"} with
+            bKash — you will be taken to bKash to pay with your wallet, OTP and PIN.
+            {bkashSandbox && " This is the bKash sandbox: no real money moves."}
+          </p>
+          <button onClick={bkashPay} disabled={busy !== ""} className="mt-4 w-full rounded-lg bg-[#e2136e] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#c0105e] disabled:opacity-50">
+            {busy === "bkash" ? "Opening bKash…" : `Pay with bKash — ৳${(selected?.amount ?? 0).toLocaleString("en-IN")}`}
+          </button>
+          {bkashMsg && (
+            <p className={`mt-3 text-sm leading-relaxed ${bkashMsg.ok ? "text-emerald-300" : "text-red-300"}`}>{bkashMsg.text}</p>
+          )}
+        </div>
+      )}
 
       <div className={blockCls}>
         <span className={blockTitle}>Unknown payment</span>

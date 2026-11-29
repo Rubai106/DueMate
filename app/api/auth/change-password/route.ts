@@ -1,0 +1,50 @@
+import { NextResponse } from "next/server";
+import { getUserById, setUserPassword } from "@/lib/db";
+import { getSessionUser, hashPassword, verifyPassword } from "@/lib/auth";
+
+export const runtime = "nodejs";
+
+// Change your own password: POST { currentPassword, newPassword }.
+// The new password must be at least 8 characters. This endpoint is
+// deliberately NOT behind requireStaff — a user whose password has
+// never been changed must be able to reach it, and staff routes answer
+// 403 until they do.
+export async function POST(req: Request) {
+  const session = getSessionUser(req);
+  if (!session) {
+    return NextResponse.json(
+      { error: "sign in required — staff sign in at /login" },
+      { status: 401 }
+    );
+  }
+  const body = await req.json().catch(() => null);
+  const currentPassword = String(body?.currentPassword ?? "");
+  const newPassword = String(body?.newPassword ?? "");
+  if (!currentPassword || !newPassword) {
+    return NextResponse.json(
+      { error: "currentPassword and newPassword are required" },
+      { status: 400 }
+    );
+  }
+  if (newPassword.length < 8) {
+    return NextResponse.json(
+      { error: "new password must be at least 8 characters" },
+      { status: 400 }
+    );
+  }
+  const user = getUserById(session.id);
+  if (!user || user.active !== 1) {
+    return NextResponse.json(
+      { error: "sign in required — staff sign in at /login" },
+      { status: 401 }
+    );
+  }
+  if (!verifyPassword(currentPassword, user.password_hash)) {
+    return NextResponse.json(
+      { error: "current password is incorrect" },
+      { status: 401 }
+    );
+  }
+  setUserPassword(user.id, hashPassword(newPassword), new Date().toISOString());
+  return NextResponse.json({ ok: true });
+}

@@ -1,0 +1,63 @@
+import { cookies } from "next/headers";
+import { getSessionUser, getMePayload } from "@/lib/auth";
+import { listUsers, toPublicUser } from "@/lib/db";
+import AdminPanel from "./AdminPanel";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+// Admin-only page. The server checks the session cookie directly; anyone
+// else sees the sign-in message instead of the account list.
+export default async function AdminPage() {
+  const cookieHeader = (await cookies()).toString();
+  const req = new Request("http://localhost/admin", {
+    headers: { cookie: cookieHeader },
+  });
+  const session = getSessionUser(req);
+  const me = getMePayload(req);
+
+  return (
+    <main className="relative z-10 mx-auto max-w-md px-5 pb-24 pt-16 text-center">
+      <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">DueMate · Staff admin</p>
+      <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">
+        Staff <span className="italic text-gold">accounts.</span>
+      </h1>
+
+      <div className="mt-8">
+        {!session || session.role !== "admin" ? (
+          <div className="rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left backdrop-blur-md">
+            <p className="text-sm leading-relaxed text-white/70">
+              This page is for admins only. Sign in as admin first.
+            </p>
+            <a
+              href="/login"
+              className="mt-4 inline-block rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft"
+            >
+              Sign in as admin →
+            </a>
+          </div>
+        ) : me.mustChangePassword ? (
+          <div className="rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left backdrop-blur-md">
+            <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-sm text-amber-200">
+              Change your password to continue — staff features stay locked until then.
+            </p>
+            <a
+              href="/login"
+              className="mt-4 inline-block rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft"
+            >
+              Change password →
+            </a>
+          </div>
+        ) : (
+          <AdminPanel
+            initialUsers={listUsers().map(toPublicUser)}
+          />
+        )}
+      </div>
+
+      <p className="mt-6 font-mono text-[10px] uppercase tracking-[0.22em] text-white/40">
+        <a href="/" className="text-gold underline">← Back to the dashboard</a>
+      </p>
+    </main>
+  );
+}

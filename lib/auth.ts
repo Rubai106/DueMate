@@ -1,61 +1,162 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import {
+  getUserById,
+  getSessionByTokenHash,
+  deleteSession,
+  type UserRow,
+} from "./db.ts";
 
-// Minimum staff authentication: one shared staff PIN from the environment.
-// No PIN is ever hardcoded; without DUEMATE_STAFF_PIN the staff routes stay
-// open (demo mode) and warn once in the server log. The login cookie holds
-// only a SHA-256 of the PIN — never the PIN itself — and is HttpOnly.
+// Staff accounts (v0.10.0, item C): every staff member signs in with
+// their own username + password — the old shared DUEMATE_STAFF_PIN is
+// gone. Passwords are scrypt hashes (random 16-byte salt, stored as
+// `saltHex:hashHex`); sessions live 8 hours and the browser cookie holds
+// only the raw random token, never a password — the sessions table holds
+// only its SHA-256. No password or default is hardcoded here; the seed
+// creates the one documented default admin (see prisma/seed.mjs).
 
-const COOKIE = "duemate_staff";
+export const SESSION_COOKIE = "duemate_session";
+export const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 
-export function staffPinConfigured(): boolean {
-  return Boolean(process.env.DUEMATE_STAFF_PIN);
+/** scrypt hash with a fresh random salt: `saltHex:hashHex`. */
+export function hashPassword(password: string): string {
+  const salt = randomBytes(16);
+  const hash = scryptSync(password, salt, 64);
+  return `${salt.toString("hex")}:${hash.toString("hex")}`;
 }
 
-function pinHash(pin: string): string {
-  return createHash("sha256").update(pin).digest("hex");
+/** Timing-safe check of a password against a stored `saltHex:hashHex`. */
+export function verifyPassword(password: string, stored: string): boolean {
+  const [saltHex, hashHex] = stored.split(":");
+  if (!saltHex || !hashHex) return false;
+  const salt = Buffer.from(saltHex, "hex");
+  const expected = Buffer.from(hashHex, "hex");
+  if (salt.length !== 16 || expected.length !== 64) return false;
+  const actual = scryptSync(password, salt, 64);
+  return timingSafeEqual(actual, expected);
 }
 
-let warned = false;
+/** A fresh random session token (hex); only its SHA-256 is stored. */
+export function newSessionToken(): string {
+  return randomBytes(32).toString("hex");
+}
 
-/** Returns null when the request is staff-authorised, otherwise a 401
- *  Response the route should return directly. */
-export function requireStaff(req: Request): Response | null {
-  if (!staffPinConfigured()) {
-    if (!warned) {
-      warned = true;
-      console.warn(
-        "[DueMate] DUEMATE_STAFF_PIN is not set — staff routes are open (demo mode). Set a PIN in .env to lock them."
-      );
-    }
-    return null;
-  }
+export function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+export function sessionCookie(token: string): string {
+  return `${SESSION_COOKIE}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_TTL_MS / 1000}`;
+}
+
+export function clearSessionCookie(): string {
+  return `${SESSION_COOKIE}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`;
+}
+
+function cookieToken(req: Request): string | null {
   const cookie = req.headers.get("cookie") ?? "";
-  const token = cookie
-    .split(";")
-    .map((s) => s.trim())
-    .find((s) => s.startsWith(COOKIE + "="))
-    ?.slice(COOKIE.length + 1);
-  const expected = pinHash(process.env.DUEMATE_STAFF_PIN as string);
-  if (token && token.length === expected.length) {
-    if (timingSafeEqual(Buffer.from(token), Buffer.from(expected))) return null;
-  }
-  return new Response(
-    JSON.stringify({ error: "staff PIN required — unlock staff actions first" }),
-    { status: 401, headers: { "Content-Type": "application/json" } }
+  return (
+    cookie
+      .split(";")
+      .map((s) => s.trim())
+      .find((s) => s.startsWith(SESSION_COOKIE + "="))
+      ?.slice(SESSION_COOKIE.length + 1) ?? null
   );
 }
 
-export function staffLoggedIn(req: Request): boolean {
-  return requireStaff(req) === null;
+export interface SessionUser {
+  id: number;
+  username: string;
+  role: string;
 }
 
-export function checkPin(pin: string): boolean {
-  if (!staffPinConfigured()) return false;
-  const a = pinHash(pin);
-  const b = pinHash(process.env.DUEMATE_STAFF_PIN as string);
-  return a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+interface ResolvedSession {
+  user: UserRow;
+  mustChangePassword: boolean;
 }
 
-export function staffCookie(pin: string): string {
-  return `${COOKIE}=${pinHash(pin)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${60 * 60 * 8}`;
+/** Resolve the request's session cookie to its user, or null. An expired
+ *  session is deleted on sight; a disabled account has no session. */
+function resolveSession(req: Request): ResolvedSession | null {
+  const token = cookieToken(req);
+  if (!token) return null;
+  const tokenHash = hashToken(token);
+  const session = getSessionByTokenHash(tokenHash);
+  if (!session) return null;
+  if (new Date(session.expires_at).getTime() <= Date.now()) {
+    deleteSession(tokenHash);
+    return null;
+  }
+  const user = getUserById(session.user_id);
+  if (!user || user.active !== 1) return null;
+  return { user, mustChangePassword: user.password_changed_at === null };
+}
+
+/** The logged-in user, or null. Safe for pages and /api/auth/me. */
+export function getSessionUser(req: Request): SessionUser | null {
+  const s = resolveSession(req);
+  if (!s) return null;
+  return { id: s.user.id, username: s.user.username, role: s.user.role };
+}
+
+/** The /api/auth/me payload (also served by /api/auth/status). */
+export function getMePayload(req: Request): {
+  loggedIn: boolean;
+  username?: string;
+  role?: string;
+  mustChangePassword?: boolean;
+} {
+  const s = resolveSession(req);
+  if (!s) return { loggedIn: false };
+  return {
+    loggedIn: true,
+    username: s.user.username,
+    role: s.user.role,
+    mustChangePassword: s.mustChangePassword,
+  };
+}
+
+function jsonError(error: string, status: number): Response {
+  return new Response(JSON.stringify({ error }), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+/** Returns null when the request carries a valid session for an active
+ *  user, otherwise a 401/403 Response the route should return directly.
+ *  A user who has never set their own password gets 403
+ *  ("password change required") on every staff route until they change
+ *  it — the change-password and me endpoints do not use this guard. */
+export function requireStaff(req: Request): Response | null {
+  const s = resolveSession(req);
+  if (!s) {
+    return jsonError("sign in required — staff sign in at /login", 401);
+  }
+  if (s.mustChangePassword) {
+    return jsonError(
+      "password change required — change your password at /login first",
+      403
+    );
+  }
+  return null;
+}
+
+/** Like requireStaff, plus the user must be an admin. 401 when not
+ *  signed in, 403 when signed in as staff (or when a password change is
+ *  still pending). */
+export function requireAdmin(req: Request): Response | null {
+  const s = resolveSession(req);
+  if (!s) {
+    return jsonError("sign in required — staff sign in at /login", 401);
+  }
+  if (s.mustChangePassword) {
+    return jsonError(
+      "password change required — change your password at /login first",
+      403
+    );
+  }
+  if (s.user.role !== "admin") {
+    return jsonError("admin role required", 403);
+  }
+  return null;
 }
