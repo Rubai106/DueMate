@@ -1,4 +1,6 @@
-# DueMate — real build (v0.7.0) — all seven pitch acts real, plus a LIVE AI voice call
+# DueMate — real build (v0.8.0) — all seven pitch acts real, plus a LIVE AI voice call
+
+v0.8.0 (2026-11-29): real phone calls (Twilio TwiML loop — the same Bangla AI that runs the browser demo now rings a shop's real number; promises lock on the call, disputes open in the retailer's words, "stop calling" flips permission off; calls only 09:00–20:00 Dhaka; full call log in a new `calls` table) + deploy prep (`DEPLOY.md` click-by-click Render guide + `render.yaml` Blueprint reference). SQLite stays for now — see the deploy note: the free-host file is ephemeral, live payments wait for the Postgres move.
 
 v0.7.0 (2026-11-29): retailer side (retailers look up their own invoices, confirm balances, report problems with structured reasons); receipts are verifiable (SHA-256 hash + check endpoint); Promise Lock replies no longer leak the retailer's cap or locked totals; promise and cash guards (no promise above the invoice amount, overpayments reported); simulated-Stripe settlements labelled honestly; staff PIN; delivery records + per-shop delivery rules; partial promises from the AI call; on-time payment history in prioritisation; CSV import; setup docs; fresh database.
 
@@ -31,11 +33,19 @@ machine. Check each one before demoing:
 | Tesseract OCR | `apt-get install -y tesseract-ocr tesseract-ocr-ben` (Debian/Ubuntu) or `brew install tesseract tesseract-lang` (macOS) | Khata import returns 502 |
 | Python 3 | `python3 --version` (needs to be at `/usr/bin/python3` for the vendored gTTS) + network to Google TTS | Voice replies have no audio |
 | Staff PIN (optional) | Set `DUEMATE_STAFF_PIN` in `.env` to lock dispute resolution, call permissions, escalations and delivery rules behind a PIN | Staff routes stay open (demo mode) with a server-log warning |
+| Twilio (real phone calls) | Twilio account → rent a number → set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` in `.env` (see DEPLOY.md) | "Call by phone" returns 503; the browser call still works |
+| Public URL (real phone calls) | Deploy first (DEPLOY.md), then set `NEXT_PUBLIC_APP_URL` to the Render URL | Twilio cannot fetch call instructions or audio from localhost |
+
+## Deploy
+
+See [DEPLOY.md](DEPLOY.md) — click-by-click Render deployment (Web Service, Root Directory `duemate-app`, free tier), plus a `render.yaml` Blueprint reference.
+
+**Read this before trusting a deploy:** the app stores everything in a SQLite file (`data/duemate.db`), and on Render's free tier that file is ephemeral — it can be lost on a redeploy or restart. Every deploy reseeds the labelled demo dataset, so the demo always works, but anything added through the UI can vanish. **Live payments must wait for the Postgres move** (hosted Postgres, e.g. Neon or Supabase), which lands with the bKash payments build.
 
 ## Test the rules engine
 
 ```bash
-npm test         # 13 unit tests: Promise Lock, two-way shift, dispute gate, matching, prioritisation, receipt hash, delivery rules, money guards, payment history
+npm test         # unit tests: Promise Lock, two-way shift, dispute gate, matching, prioritisation, receipt hash, delivery rules, money guards, payment history, TwiML, phone-call gates, call log
 ```
 
 ## What's inside
@@ -45,7 +55,7 @@ npm test         # 13 unit tests: Promise Lock, two-way shift, dispute gate, mat
 - `app/SettlementBlocks.tsx` — the demo's Act 05 layout: Stripe block, unknown-payment block, cash block
 - `app/LedgerCards.tsx` — demo-style tilt-card ledger grid, fed by the real DB
 - `app/PromisePanel.tsx` — Promise Lock gauge + two-way delay slider, both wired to real APIs
-- `app/api/` — shops, invoices, payments/simulate, payments/cash (named confirmer required, installments), promises (server-enforced Lock + Dispute-First Gate), promises/delay (two-way date shift), promises/close (KEPT mints the PromiseProof receipt), disputes + disputes/resolve, permissions (per-shop do-not-call), escalations (human review), import/ocr + import/confirm
+- `app/api/` — shops, invoices, payments/simulate, payments/cash (named confirmer required, installments), promises (server-enforced Lock + Dispute-First Gate), promises/delay (two-way date shift), promises/close (KEPT mints the PromiseProof receipt), disputes + disputes/resolve, permissions (per-shop do-not-call), escalations (human review), import/ocr + import/confirm, call/outbound + call/twiml + call/status + call/audio (real Twilio phone calls), calls (call log)
 - Acts 01–07 all wired: ImportPanel (khata photo → Tesseract ben+eng OCR → human-confirmed rows; CSV import too), PriorityQueue (rules-engine ranking with reasons, now including on-time payment history), LedgerCards, CallPanel (scripted Bangla call; Gate + permission block for real), SettlementBlocks, PromisePanel, PolicyPanel
 - Retailer side at `/retailer`: a shop looks up its own invoices by phone number, confirms a balance, or reports a missing payment / return / wrong charge with a structured reason. Receipts carry a SHA-256 hash — check any receipt at `/api/receipts/verify?code=DM-1042`.
 - OCR needs Tesseract on the host: `apt-get install -y tesseract-ocr tesseract-ocr-ben`. A sample khata ships at public/sample-khata.png.
@@ -70,6 +80,21 @@ GROQ_API_KEY=your-key-here
 (Verified live 2026-11-29: greeting, Friday→date conversion, dispute
 detection, ASR and TTS all working. gTTS is vendored under `vendor/` so the
 zip runs without a system install.)
+
+## Real phone calls (Twilio, Act 04 on a real phone)
+
+The same Bangla AI also rings a shop's real number. Click **📞 Call by
+phone** on a row in the call queue: the server places a Twilio call, the
+retailer hears the greeting, and the conversation runs turn by turn
+(TwiML Gather → Groq → gTTS, same brain as the browser demo). A promise
+the retailer agrees locks on the server; a problem opens a dispute in
+their words; "stop calling" flips the shop's permission off. Calls only
+run 09:00–20:00 Dhaka by default (`CALL_HOURS_START`/`CALL_HOURS_END`).
+Every call is logged in the `calls` table. Setup is in DEPLOY.md —
+Twilio account, verify your number (trial accounts only call verified
+numbers), rent a caller-ID number (Twilio sells no Bangladesh numbers),
+add funds ($0.06/min to Bangladesh). Without Twilio credentials the
+button answers 503 and nothing is pretended.
 - Deploy note: not deployed yet. Needs a host where the SQLite file persists (a VPS) or the db.ts → Postgres rewrite for Vercel + Supabase.
 - `lib/rules.ts` — the rules engine: Promise Lock, day-for-day two-way shift,
   Dispute-First Gate, exact-amount + invoice-reference payment matching,

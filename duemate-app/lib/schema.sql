@@ -89,3 +89,23 @@ CREATE TABLE IF NOT EXISTS deliveries (
   evidence TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+-- Real phone calls (Twilio): one row per outbound call. `status` is the
+-- telephony state Twilio reports (queued, ringing, in-progress,
+-- completed, busy, no-answer, failed, canceled). `outcome` is what the
+-- conversation achieved (promise_locked, dispute, opted_out, completed,
+-- no_answer, failed). `history` is the JSON conversation turns, so the
+-- stateless TwiML webhook can continue the call turn by turn. This table
+-- is an audit log only — the status webhook never settles, promises, or
+-- changes an invoice.
+CREATE TABLE IF NOT EXISTS calls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+  shop_id INTEGER NOT NULL REFERENCES shops(id),
+  twilio_sid TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'queued',
+  outcome TEXT NOT NULL DEFAULT '',
+  duration INTEGER NOT NULL DEFAULT 0,
+  history TEXT NOT NULL DEFAULT '[]',
+  no_input INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

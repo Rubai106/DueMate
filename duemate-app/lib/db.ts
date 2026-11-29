@@ -2,8 +2,8 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseDeliveryRule, type DeliveryRule } from "./rules";
-import { receiptHash, verifyReceiptHash } from "./receipts";
+import { parseDeliveryRule, type DeliveryRule } from "./rules.ts";
+import { receiptHash, verifyReceiptHash } from "./receipts.ts";
 
 // SQLite for local/dev (zero-config). The schema in lib/schema.sql is plain
 // SQL and the repository functions below are the only data access points, so
@@ -458,4 +458,90 @@ export function outstandingTotal(): number {
     )
     .get() as unknown as { total: number };
   return row.total;
+}
+
+export interface CallRow {
+  id: number;
+  invoice_id: number;
+  shop_id: number;
+  twilio_sid: string;
+  status: string;
+  outcome: string;
+  duration: number;
+  history: string;
+  no_input: number;
+  created_at: string;
+}
+
+/** Phone-call audit log. One row per outbound Twilio call; the status
+ *  webhook only updates status/duration/outcome here — it never settles,
+ *  promises, or changes an invoice. */
+export function recordCall(invoiceId: number, shopId: number, sid: string, status: string): number {
+  const info = getDb()
+    .prepare("INSERT INTO calls (invoice_id, shop_id, twilio_sid, status) VALUES (?, ?, ?, ?)")
+    .run(invoiceId, shopId, sid, status);
+  return Number(info.lastInsertRowid);
+}
+
+export function getCallBySid(sid: string): CallRow | null {
+  const row = getDb()
+    .prepare("SELECT * FROM calls WHERE twilio_sid = ? ORDER BY id DESC LIMIT 1")
+    .get(sid) as unknown as CallRow | undefined;
+  return row ? { ...row } : null;
+}
+
+export function getCall(id: number): CallRow | null {
+  const row = getDb().prepare("SELECT * FROM calls WHERE id = ?").get(id) as unknown as CallRow | undefined;
+  return row ? { ...row } : null;
+}
+
+export function listCallsForInvoice(invoiceId: number): CallRow[] {
+  return plain<CallRow>(
+    getDb().prepare("SELECT * FROM calls WHERE invoice_id = ? ORDER BY id DESC LIMIT 5").all(invoiceId)
+  );
+}
+
+export function updateCallStatus(sid: string, status: string, duration?: number): void {
+  if (duration !== undefined) {
+    getDb().prepare("UPDATE calls SET status = ?, duration = ? WHERE twilio_sid = ?").run(status, duration, sid);
+  } else {
+    getDb().prepare("UPDATE calls SET status = ? WHERE twilio_sid = ?").run(status, sid);
+  }
+}
+
+/** Set the conversation outcome (promise_locked, dispute, opted_out, …)
+ *  without touching the telephony status. */
+export function setCallOutcome(id: number, outcome: string): void {
+  getDb().prepare("UPDATE calls SET outcome = ? WHERE id = ?").run(outcome, id);
+}
+
+export function appendCallTurn(id: number, role: string, content: string): void {
+  const call = getCall(id);
+  if (!call) return;
+  let history: { role: string; content: string }[] = [];
+  try {
+    history = JSON.parse(call.history);
+    if (!Array.isArray(history)) history = [];
+  } catch {
+    history = [];
+  }
+  history.push({ role, content });
+  getDb().prepare("UPDATE calls SET history = ? WHERE id = ?").run(JSON.stringify(history), id);
+}
+
+export function getCallHistory(id: number): { role: string; content: string }[] {
+  const call = getCall(id);
+  if (!call) return [];
+  try {
+    const history = JSON.parse(call.history);
+    return Array.isArray(history) ? history : [];
+  } catch {
+    return [];
+  }
+}
+
+export function bumpCallNoInput(id: number): number {
+  getDb().prepare("UPDATE calls SET no_input = no_input + 1 WHERE id = ?").run(id);
+  const call = getCall(id);
+  return call?.no_input ?? 0;
 }

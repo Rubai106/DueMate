@@ -1,0 +1,259 @@
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createHmac } from "node:crypto";
+
+// The DB path is read when lib/db.ts is first imported, so the temp DB
+// must be chosen BEFORE any app module is loaded — hence dynamic imports
+// throughout this file. Nothing here touches the shipped database.
+const dir = mkdtempSync(path.join(tmpdir(), "duemate-calls-test-"));
+process.env.DATABASE_FILE = path.join(dir, "test.db");
+// Call-hours window wide open for the route tests (real time in Dhaka
+// may be outside 09:00–20:00 when the suite runs).
+process.env.CALL_HOURS_START = "00:00";
+process.env.CALL_HOURS_END = "23:59";
+// No staff PIN: staff routes run in demo mode, no cookie needed.
+delete process.env.DUEMATE_STAFF_PIN;
+delete process.env.TWILIO_ACCOUNT_SID;
+delete process.env.TWILIO_AUTH_TOKEN;
+delete process.env.TWILIO_PHONE_NUMBER;
+
+const twilio = await import("../lib/twilio.ts");
+const call = await import("../lib/call.ts");
+const db = await import("../lib/db.ts");
+const ttsAudio = await import("../lib/tts-audio.ts");
+const phone = await import("../lib/phone.ts");
+
+after(() => rmSync(dir, { recursive: true, force: true }));
+
+// Seed two shops on the throwaway DB: one callable, one do-not-call.
+const shopOk = db.createShop("Test Shop", "01710000001", 50000);
+const invOk = db.createInvoice(shopOk, "INV-T1", 10000, "2026-12-20");
+const shopBlocked = db.createShop("Blocked Shop", "01710000002", 50000);
+const invBlocked = db.createInvoice(shopBlocked, "INV-T2", 5000, "2026-12-20");
+db.setPermission(shopBlocked, false);
+const shopSettled = db.createShop("Settled Shop", "01710000003", 50000);
+const invSettled = db.createInvoice(shopSettled, "INV-T3", 5000, "2026-12-20");
+db.settleInvoice(invSettled);
+
+test("TwiML greeting plays audio and gathers speech", () => {
+  const xml = twilio.buildGreetingTwiml(
+    "https://example.com/api/call/audio?id=abcdef0123456789",
+    "আসসালামু আলাইকুম",
+    "https://example.com/api/call/twiml?invoiceId=1&turn=1"
+  );
+  assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?><Response>'));
+  assert.match(xml, /<Play>https:\/\/example\.com\/api\/call\/audio\?id=abcdef0123456789<\/Play>/);
+  assert.match(xml, /<Gather input="speech" language="bn-BD"/);
+  // The action URL's & must be XML-escaped, or Twilio rejects the document.
+  assert.match(xml, /action="https:\/\/example\.com\/api\/call\/twiml\?invoiceId=1&amp;turn=1"/);
+  assert.ok(!xml.includes("invoiceId=1&turn"));
+});
+
+test("TwiML turn and closing fall back to <Say> without audio", () => {
+  const turn = twilio.buildTurnTwiml(null, "কবে দিতে পারবেন?", "https://example.com/api/call/twiml?invoiceId=1");
+  assert.match(turn, /<Say language="bn-BD">কবে দিতে পারবেন\?<\/Say>/);
+  assert.match(turn, /<Gather input="speech"/);
+  assert.doesNotMatch(turn, /<Play>/);
+  const closing = twilio.buildClosingTwiml(null, "ধন্যবাদ।");
+  assert.match(closing, /<Say language="bn-BD">ধন্যবাদ।<\/Say>/);
+  assert.match(closing, /<Hangup\/>/);
+});
+
+test("Bangladeshi numbers normalise to E.164", () => {
+  assert.equal(twilio.toE164BD("01710000001"), "+8801710000001");
+  assert.equal(twilio.toE164BD("8801710000001"), "+8801710000001");
+  assert.equal(twilio.toE164BD("+8801710000001"), "+8801710000001");
+  assert.equal(twilio.toE164BD("0171 000-0001"), "+8801710000001");
+  assert.equal(twilio.toE164BD("12345"), null);
+  assert.equal(twilio.toE164BD(""), null);
+});
+
+test("Stop phrases are detected in Bangla and English", () => {
+  assert.equal(call.isStopRequest("আর ফোন করবেন না, ধন্যবাদ"), true);
+  assert.equal(call.isStopRequest("আর কল করবেন না"), true);
+  assert.equal(call.isStopRequest("Please don't call me again"), true);
+  assert.equal(call.isStopRequest("stop calling"), true);
+  assert.equal(call.isStopRequest("হ্যাঁ, হিসাবটা ঠিক আছে"), false);
+  assert.equal(call.isStopRequest("I will pay on Monday"), false);
+});
+
+test("Call hours default to 09:00–20:00 Dhaka", () => {
+  delete process.env.CALL_HOURS_START;
+  delete process.env.CALL_HOURS_END;
+  assert.equal(call.withinCallHours(new Date("2026-11-29T10:00:00+06:00")), true);
+  assert.equal(call.withinCallHours(new Date("2026-11-29T08:59:00+06:00")), false);
+  assert.equal(call.withinCallHours(new Date("2026-11-29T20:00:00+06:00")), false);
+  assert.equal(call.withinCallHours(new Date("2026-11-29T22:30:00+06:00")), false);
+  process.env.CALL_HOURS_START = "00:00";
+  process.env.CALL_HOURS_END = "23:59";
+});
+
+test("Marker parsing strips the marker and keeps the retailer's words", () => {
+  const history = [{ role: "user" as const, content: "মাল নষ্ট হয়েছে" }];
+  const dispute = call.parseCallAction("দুঃখিত, একজন মানুষ দেখবে। [DISPUTE]", history);
+  assert.equal(dispute.action.type, "DISPUTE");
+  assert.equal((dispute.action as { detail?: string }).detail, "মাল নষ্ট হয়েছে");
+  assert.equal(dispute.reply, "দুঃখিত, একজন মানুষ দেখবে।");
+  const promise = call.parseCallAction("ধন্যবাদ। [PROMISE:2026-12-10:5000]", history);
+  assert.deepEqual(promise.action, { type: "PROMISE", date: "2026-12-10", amount: 5000 });
+  const none = call.parseCallAction("কবে দিতে পারবেন? [NONE]", history);
+  assert.deepEqual(none.action, { type: "NONE" });
+});
+
+test("Audio ids are stable content hashes and paths cannot be walked", () => {
+  const id = ttsAudio.audioIdForText("আসসালামু আলাইকুম");
+  assert.match(id, /^[a-f0-9]{16}$/);
+  assert.equal(ttsAudio.audioIdForText("আসসালামু আলাইকুম"), id);
+  assert.notEqual(ttsAudio.audioIdForText("অন্য কথা"), id);
+  assert.ok((ttsAudio.speechFilePath(id) ?? "").endsWith(`${id}.mp3`));
+  assert.equal(ttsAudio.speechFilePath("../etc/passwd"), null);
+  assert.equal(ttsAudio.speechFilePath(""), null);
+});
+
+test("Call log records, updates and replays history", () => {
+  const id = db.recordCall(invOk, shopOk, "CA-test-1", "queued");
+  assert.equal(db.getCallBySid("CA-test-1")?.invoice_id, invOk);
+  db.updateCallStatus("CA-test-1", "in-progress");
+  assert.equal(db.getCallBySid("CA-test-1")?.status, "in-progress");
+  db.appendCallTurn(id, "assistant", "আসসালামু আলাইকুম");
+  db.appendCallTurn(id, "user", "হ্যাঁ, ঠিক আছে");
+  assert.deepEqual(db.getCallHistory(id), [
+    { role: "assistant", content: "আসসালামু আলাইকুম" },
+    { role: "user", content: "হ্যাঁ, ঠিক আছে" },
+  ]);
+  db.setCallOutcome(id, "promise_locked");
+  const rows = db.listCallsForInvoice(invOk);
+  assert.equal(rows[0].outcome, "promise_locked");
+  assert.equal(db.getCallBySid("CA-nope"), null);
+});
+
+test("Twilio webhook signatures validate (HMAC-SHA1)", () => {
+  process.env.TWILIO_ACCOUNT_SID = "AC-test";
+  process.env.TWILIO_AUTH_TOKEN = "test-token";
+  process.env.TWILIO_PHONE_NUMBER = "+15551234567";
+  const url = "https://example.com/api/call/status";
+  const params = { CallSid: "CA1", CallStatus: "completed" };
+  const data = Object.keys(params).sort().reduce((acc, k) => acc + k + params[k], url);
+  const expected = createHmac("sha1", "test-token").update(data).digest("base64");
+  try {
+    assert.equal(twilio.validateTwilioSignature(url, params, expected), true);
+    assert.equal(twilio.validateTwilioSignature(url, params, "bogus"), false);
+    assert.equal(twilio.validateTwilioSignature(url, params, null), true); // no header: allowed (local testing)
+  } finally {
+    delete process.env.TWILIO_ACCOUNT_SID;
+    delete process.env.TWILIO_AUTH_TOKEN;
+    delete process.env.TWILIO_PHONE_NUMBER;
+  }
+});
+
+test("Outbound refuses a do-not-call shop before any Twilio call", async () => {
+  const realFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = (async () => {
+    fetchCalls++;
+    throw new Error("fetch must not be called for a blocked shop");
+  }) as typeof fetch;
+  try {
+    // The route is a thin wrapper around this function (same gates, same
+    // order); route modules themselves cannot run under plain node
+    // because they import next/server and the @/ alias, so the live
+    // smoke test covers the HTTP layer and this covers the logic.
+    const req = new Request("http://localhost:3000/api/call/outbound", { method: "POST" });
+    const result = await phone.requestPhoneCall(invBlocked, req);
+    assert.equal(result.status, 403);
+    assert.equal(fetchCalls, 0);
+    assert.match(String(result.body.error), /No permission/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("Outbound without Twilio credentials answers a clean 503", async () => {
+  const realFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = (async () => {
+    fetchCalls++;
+    throw new Error("fetch must not be called without credentials");
+  }) as typeof fetch;
+  try {
+    const req = new Request("http://localhost:3000/api/call/outbound", { method: "POST" });
+    const result = await phone.requestPhoneCall(invOk, req);
+    assert.equal(result.status, 503);
+    assert.equal(fetchCalls, 0);
+    assert.match(String(result.body.error), /not configured/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("Outbound places a call through Twilio and logs it", async () => {
+  process.env.TWILIO_ACCOUNT_SID = "AC-test";
+  process.env.TWILIO_AUTH_TOKEN = "tok-test";
+  process.env.TWILIO_PHONE_NUMBER = "+15551234567";
+  const calls: { url: string; body: string }[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init: { body: URLSearchParams }) => {
+    calls.push({ url, body: init.body.toString() });
+    return new Response(JSON.stringify({ sid: "CA-placed-1", status: "queued" }), {
+      status: 201,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+  try {
+    const req = new Request("http://localhost:3000/api/call/outbound", { method: "POST" });
+    const result = await phone.requestPhoneCall(invOk, req);
+    assert.equal(result.status, 200);
+    assert.equal(result.body.sid, "CA-placed-1");
+    assert.equal(result.body.to, "+8801710000001");
+    assert.equal(calls.length, 1);
+    assert.match(calls[0].url, /api\.twilio\.com\/2010-04-01\/Accounts\/AC-test\/Calls\.json/);
+    assert.match(calls[0].body, /To=%2B8801710000001/);
+    const row = db.getCallBySid("CA-placed-1");
+    assert.equal(row?.invoice_id, invOk);
+    assert.equal(row?.status, "queued");
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.TWILIO_ACCOUNT_SID;
+    delete process.env.TWILIO_AUTH_TOKEN;
+    delete process.env.TWILIO_PHONE_NUMBER;
+  }
+});
+
+test("Status callback only writes the call log — never an invoice", async () => {
+  const applied = phone.applyCallStatusUpdate({
+    CallSid: "CA-placed-1",
+    CallStatus: "completed",
+    CallDuration: "95",
+  });
+  assert.equal(applied, true);
+  const row = db.getCallBySid("CA-placed-1");
+  assert.equal(row?.status, "completed");
+  assert.equal(row?.duration, 95);
+  // The invoice is untouched: still OPEN, no promise locked by the callback.
+  const inv = db.listInvoices().find((i) => i.id === invOk);
+  assert.equal(inv?.status, "OPEN");
+  assert.equal(db.listPromises().filter((p) => p.invoice_id === invOk).length, 0);
+  // Unknown SID: no crash, no row, returns false.
+  assert.equal(phone.applyCallStatusUpdate({ CallSid: "CA-nope", CallStatus: "completed" }), false);
+});
+
+test("Greeting fallback composes into valid TwiML without Groq or gTTS", () => {
+  // When the model cannot be reached, the TwiML handler falls back to a
+  // canned Bangla greeting (spoken via <Say> when gTTS is also
+  // unavailable). The HTTP layer of /api/call/twiml is covered by the
+  // live smoke test; this covers the content it serves.
+  const gate = call.canPhoneCall(invOk);
+  assert.equal(gate.ok, true);
+  if (!gate.ok) return;
+  const greeting = call.greetingFallback(gate.invoice, gate.shop);
+  assert.match(greeting, /আসসালামু আলাইকুম/);
+  assert.match(greeting, /INV-T1/);
+  assert.match(greeting, /10,000/);
+  const xml = twilio.buildGreetingTwiml(null, greeting, "https://example.com/api/call/twiml?invoiceId=1");
+  assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?><Response>'));
+  assert.match(xml, /<Gather input="speech" language="bn-BD"/);
+  assert.match(xml, /আসসালামু আলাইকুম/);
+});

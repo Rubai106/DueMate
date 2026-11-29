@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
+import PhoneCallButton, { type LatestCall } from "./PhoneCallButton";
 
 export interface QueueRow {
   shopName: string;
@@ -9,6 +10,9 @@ export interface QueueRow {
   score: number;
   reason: string;
   disputed: boolean;
+  invoiceId: number;
+  permission: boolean;
+  latestCall: LatestCall | null;
 }
 
 type Mode = "rule" | "amount" | "due";
@@ -59,6 +63,9 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
             <div className="min-w-0 flex-1">
               <b className="font-display text-lg font-black">{r.shopName}</b>
               <p className={`truncate text-xs ${r.disputed ? "text-red-300" : "text-white/50"}`}>{r.reason}</p>
+              {!r.disputed && (
+                <PhoneCallButton invoiceId={r.invoiceId} permission={r.permission} latestCall={r.latestCall} />
+              )}
             </div>
             <div className="text-right">
               <b className="block">{fmt(r.amount)}</b>

@@ -1,0 +1,39 @@
+# DueMate on Render — Blueprint reference (see DEPLOY.md).
+#
+# This file is a REFERENCE, not the recommended deploy path: Render looks
+# for render.yaml at the repository root by default, and this repo's root
+# is the GitHub Pages demo site. To use it, create a Blueprint in the
+# Render dashboard and set the Blueprint Path to duemate-app/render.yaml.
+# The recommended path is a dashboard Web Service with Root Directory
+# duemate-app (DEPLOY.md Step 1) — same settings, no Blueprint needed.
+#
+# Secret env vars are declared with `sync: false`: they are never in
+# this file and must be filled in on Render's dashboard.
+services:
+  - type: web
+    name: duemate
+    env: node
+    plan: free
+    region: singapore
+    rootDir: duemate-app
+    buildCommand: npm install && npm run build && npm run seed
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: DUEMATE_STAFF_PIN
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_PHONE_NUMBER
+        sync: false
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false
+      - key: CALL_HOURS_START
+        value: "09:00"
+      - key: CALL_HOURS_END
+        value: "20:00"

@@ -1,7 +1,7 @@
 import {
   listShops, listInvoices, outstandingTotal, listPayments,
   listPromises, listReceipts, paymentHistoryForShop, getShopRule,
-  getPermissions, listEscalations, openDisputeReason,
+  getPermissions, listEscalations, openDisputeReason, listCallsForInvoice,
 } from "@/lib/db";
 import { AddShopForm, AddInvoiceForm } from "./AddForms";
 import SettlementBlocks from "./SettlementBlocks";
@@ -139,10 +139,16 @@ export default function Home() {
     });
   const queueRows = prioritise(queueInput, todayISO).map((r) => {
     const q = queueInput[r.index];
+    const latest = listCallsForInvoice(q.inv.id)[0];
     return {
       shopName: shopName.get(q.inv.shop_id) ?? "",
       number: q.inv.number, amount: q.inv.amount, dueDate: q.inv.due_date,
       score: r.score, reason: r.reason, disputed: q.disputeOpen,
+      invoiceId: q.inv.id,
+      permission: permissions.get(q.inv.shop_id) ?? true,
+      latestCall: latest
+        ? { status: latest.status, outcome: latest.outcome, createdAt: latest.created_at }
+        : null,
     };
   });
   const callShops = shops
@@ -241,6 +247,11 @@ export default function Home() {
           <LiveCall shops={callShops} />
           <CallPanel shops={callShops} />
         </div>
+        <p className="mx-auto mt-6 max-w-md text-xs leading-relaxed text-white/40">
+          Real phone calls: use the “Call by phone” button on a row in the call queue above.
+          Twilio rings the shop&apos;s real number and the same Bangla AI talks — unlock the staff
+          PIN in the Responsible-AI panel first.
+        </p>
       </section>
 
       {/* 05 · SETTLEMENT, MATCHED (simulated payments are labelled simulated) */}
