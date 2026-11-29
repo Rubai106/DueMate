@@ -1,0 +1,423 @@
+// Phase 2 (v0.11.0, P1) regression tests. Same tmpdir-DB pattern as
+// tests/routes.test.ts: route handlers called directly with Request
+// objects, no network, no server.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+register("./auth-hooks.mjs", import.meta.url);
+
+const dir = mkdtempSync(path.join(tmpdir(), "duemate-phase2-test-"));
+process.env.DATABASE_FILE = path.join(dir, "test.db");
+process.env.CALL_HOURS_START = "00:00";
+process.env.CALL_HOURS_END = "23:59";
+delete process.env.TWILIO_ACCOUNT_SID;
+delete process.env.TWILIO_AUTH_TOKEN;
+delete process.env.TWILIO_PHONE_NUMBER;
+delete process.env.NEXT_PUBLIC_APP_URL;
+delete process.env.GROQ_API_KEY;
+
+const db = await import("../lib/db.ts");
+const auth = await import("../lib/auth.ts");
+const phones = await import("../lib/phones.ts");
+const rules = await import("../lib/rules.ts");
+const call = await import("../lib/call.ts");
+const twimlRoute = await import("../app/api/call/twiml/route.ts");
+const delayRoute = await import("../app/api/promises/delay/route.ts");
+const confirmRoute = await import("../app/api/deliveries/confirm/route.ts");
+const cashRoute = await import("../app/api/payments/cash/route.ts");
+const permissionsRoute = await import("../app/api/permissions/route.ts");
+const loginRoute = await import("../app/api/auth/login/route.ts");
+
+after(() => rmSync(dir, { recursive: true, force: true }));
+
+// --- 2a: phone canonicalisation ------------------------------------------
+
+test("2a: +880, 880 and 017 spellings canonicalise to the same value", () => {
+  assert.equal(phones.canonicaliseBDPhone("+8801710000001"), "01710000001");
+  assert.equal(phones.canonicaliseBDPhone("8801710000001"), "01710000001");
+  assert.equal(phones.canonicaliseBDPhone("01710000001"), "01710000001");
+  assert.equal(phones.canonicaliseBDPhone("+88017 1000-0001"), "01710000001");
+  assert.equal(phones.canonicaliseBDPhone("0171 000 0001"), "01710000001");
+});
+
+test("2a: invalid numbers pass through unchanged, never crash", () => {
+  assert.equal(phones.canonicaliseBDPhone("12345"), "12345");
+  assert.equal(phones.canonicaliseBDPhone("not a phone"), "not a phone");
+  assert.equal(phones.canonicaliseBDPhone(""), "");
+  assert.equal(phones.canonicaliseBDPhone("+442071234567"), "+442071234567");
+});
+
+test("2a: createShop stores the canonical phone", () => {
+  const id = db.createShop("Canon Shop", "+8801710000099", 50000);
+  assert.equal(db.listShops().find((s) => s.id === id)?.phone, "01710000099");
+  const empty = db.createShop("No Phone Shop", "", 50000);
+  assert.equal(db.listShops().find((s) => s.id === empty)?.phone, "");
+});
+
+test("2a: ISO week keys — Mon-Sun, Thursday decides the year", () => {
+  assert.equal(rules.isoWeekKey("2026-12-07"), "2026-W50"); // Monday
+  assert.equal(rules.isoWeekKey("2026-12-12"), "2026-W50"); // Saturday, same week
+  assert.equal(rules.isoWeekKey("2026-12-13"), "2026-W50"); // Sunday, still same week
+  assert.equal(rules.isoWeekKey("2026-12-14"), "2026-W51"); // next Monday, next week
+  assert.equal(rules.isoWeekKey("2025-12-29"), "2026-W01"); // Monday belongs to next year's week 1
+  assert.equal(rules.sameIsoWeek("2026-12-07", "2026-12-13"), true);
+  assert.equal(rules.sameIsoWeek("2026-12-13", "2026-12-14"), false);
+});
+
+test("2a: +880 and 017 shops share one cap; a next-week promise consumes none of this week's cap", () => {
+  const conn = db.getDb();
+  // v0.11.0, Phase 3 item 3e: getDb() already ensures distributors 1
+  // and 2 exist, so these inserts must tolerate them (OR IGNORE) —
+  // the test only needs the ids to exist, not the names.
+  conn.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (1, ?)").run("D1");
+  conn.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (2, ?)").run("D2");
+  // Same retailer under two spellings, two distributors.
+  const shopA = db.createShop("Weekly A", "+8801710000101", 50000);
+  const shopB = db.createShop("Weekly B", "01710000101", 50000);
+  assert.equal(db.listShops().find((s) => s.id === shopA)?.phone, "01710000101");
+  const invA = db.createInvoice(shopA, "INV-W1", 30000, "2026-12-12");
+  db.createPromise(invA, 30000, "2026-12-12"); // week 2026-W50
+  // The +880 spelling sees the 017 lock: one retailer, one cap.
+  assert.equal(db.lockedTotalForShop(shopB, "2026-12-12"), 30000);
+  // Next week's window (2026-W51) is untouched by this week's lock.
+  assert.equal(db.lockedTotalForShop(shopB, "2026-12-14"), 0);
+  assert.equal(db.lockedTotalForShop(shopB, "2026-12-20"), 0);
+  // ...so a promise for next week locks even though this week is full.
+  const invB = db.createInvoice(shopB, "INV-W2", 30000, "2026-12-20");
+  const lock = db.lockPromiseAtomic(invB, 30000, "2026-12-14");
+  assert.equal(lock.ok, true);
+  // But the same amount in the SAME week is still blocked.
+  const invC = db.createInvoice(shopB, "INV-W3", 30000, "2026-12-12");
+  const blocked = db.lockPromiseAtomic(invC, 25000, "2026-12-12");
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.error, "Exceeds the retailer's weekly cap");
+  assert.equal(db.listPromises().filter((p) => p.invoice_id === invC).length, 0);
+});
+
+test("2a: shops with an empty phone never share a cap", () => {
+  const s1 = db.createShop("Empty 1", "", 50000);
+  const s2 = db.createShop("Empty 2", "", 50000);
+  const i1 = db.createInvoice(s1, "INV-E1", 10000, "2026-12-12");
+  db.createPromise(i1, 10000, "2026-12-12");
+  assert.equal(db.lockedTotalForShop(s1, "2026-12-12"), 10000);
+  assert.equal(db.lockedTotalForShop(s2, "2026-12-12"), 0);
+});
+
+// --- 2b: TwiML CallSid ----------------------------------------------------
+
+const shopT = db.createShop("Twiml Shop", "01710000021", 50000);
+db.setPermission(shopT, true);
+const invT1 = db.createInvoice(shopT, "INV-TW1", 10000, "2026-12-20");
+const invT2 = db.createInvoice(shopT, "INV-TW2", 10000, "2026-12-20");
+db.recordCall(invT1, shopT, "CA-p2-1", "in-progress");
+db.recordCall(invT2, shopT, "CA-p2-2", "in-progress");
+
+test("2b: TwiML without a CallSid hangs up and touches nothing", async () => {
+  const res = await twimlRoute.POST(
+    new Request(`http://localhost/api/call/twiml?invoiceId=${invT1}`, {
+      method: "POST",
+      body: (() => {
+        const f = new FormData();
+        f.append("CallStatus", "in-progress");
+        return f;
+      })(),
+    })
+  );
+  const text = await res.text();
+  assert.match(text, /<Hangup\/>/);
+  assert.doesNotMatch(text, /<Gather/);
+  assert.deepEqual(db.getCallHistory(db.getCallBySid("CA-p2-1")!.id), []);
+});
+
+test("2b: TwiML with a CallSid from a different invoice hangs up and touches neither call", async () => {
+  const form = new FormData();
+  form.append("CallSid", "CA-p2-2");
+  form.append("CallStatus", "in-progress");
+  const res = await twimlRoute.POST(
+    new Request(`http://localhost/api/call/twiml?invoiceId=${invT1}`, { method: "POST", body: form })
+  );
+  const text = await res.text();
+  assert.match(text, /<Hangup\/>/);
+  assert.doesNotMatch(text, /<Gather/);
+  assert.deepEqual(db.getCallHistory(db.getCallBySid("CA-p2-2")!.id), []);
+  assert.deepEqual(db.getCallHistory(db.getCallBySid("CA-p2-1")!.id), []);
+});
+
+test("2b: TwiML with the right CallSid greets (no Groq key: canned fallback, still a conversation)", async () => {
+  const form = new FormData();
+  form.append("CallSid", "CA-p2-1");
+  form.append("CallStatus", "in-progress");
+  const res = await twimlRoute.POST(
+    new Request(`http://localhost/api/call/twiml?invoiceId=${invT1}`, { method: "POST", body: form })
+  );
+  const text = await res.text();
+  assert.match(text, /<Gather input="speech"/);
+  // The Gather block itself ends with a no-input <Hangup/> fallback —
+  // that is normal TwiML, not the polite-hangup rejection: the rejection
+  // doc has NO <Gather> at all.
+  assert.doesNotMatch(text, /দুঃখিত, সমস্যা হয়েছে\.<\/Say><Hangup\/>/);
+  // The greeting itself is served as <Play> audio when gTTS works and
+  // as <Say> text when it does not — either way a greeting is served,
+  // so assert the shape, not the literal words (the words are covered
+  // by the greetingFallback unit test in tests/calls.test.ts).
+  assert.match(text, /<Play>|<Say language="bn-BD">/);
+  // No Groq key: the canned Bangla greeting is spoken, not the model's
+  // reply — and, like the TwiML route by design, a fallback greeting is
+  // not stored in history (the bridge mirrors this exactly).
+  assert.deepEqual(db.getCallHistory(db.getCallBySid("CA-p2-1")!.id), []);
+});
+
+// --- 2d: default-deny calls ------------------------------------------------
+
+test("2d: a shop with no permission record is NOT callable (403)", () => {
+  const shop = db.createShop("No Record Shop", "01710000031", 50000);
+  const inv = db.createInvoice(shop, "INV-NR1", 5000, "2026-12-20");
+  const gate = call.canPhoneCall(inv);
+  assert.equal(gate.ok, false);
+  assert.equal((gate as { status: number }).status, 403);
+});
+
+test("2d: an explicit grant is callable; an explicit false is not; provenance is recorded", () => {
+  const shop = db.createShop("Grant Shop", "01710000032", 50000);
+  const inv = db.createInvoice(shop, "INV-G1", 5000, "2026-12-20");
+  assert.equal(call.canPhoneCall(inv).ok, false, "no record yet: blocked");
+  db.setPermission(shop, true, { capturedBy: "boss", scope: "ai-calls" });
+  assert.equal(call.canPhoneCall(inv).ok, true);
+  const rec = db.getPermissionRecords().get(shop)!;
+  assert.equal(rec.calls_allowed, 1);
+  assert.equal(rec.captured_by, "boss");
+  assert.equal(rec.scope, "ai-calls");
+  assert.ok(rec.captured_at, "grant time recorded");
+  db.setPermission(shop, false, { capturedBy: "retailer" });
+  assert.equal(call.canPhoneCall(inv).ok, false);
+  assert.equal(db.getPermissionRecords().get(shop)?.captured_by, "retailer");
+});
+
+// --- staff session helpers (same pattern as tests/security.test.ts) --------
+
+function cookieOf(res: Response): string | null {
+  const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
+  const raw = getSetCookie?.call(res.headers)?.[0] ?? res.headers.get("set-cookie") ?? "";
+  return raw.split(";")[0] || null;
+}
+
+async function bossSession(): Promise<string> {
+  if (!db.getUserByUsername("boss2")) {
+    const bossId = db.createUser("boss2", auth.hashPassword("bosspass1"), "admin");
+    db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+  }
+  const res = await loginRoute.POST(
+    new Request("http://localhost/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "boss2", password: "bosspass1" }),
+    })
+  );
+  assert.equal(res.status, 200, "phase2 fixture login must succeed");
+  const cookie = cookieOf(res);
+  assert.ok(cookie);
+  return cookie;
+}
+
+function reqWithCookie(url: string, cookie: string, init: RequestInit = {}): Request {
+  const headers = new Headers(init.headers ?? {});
+  headers.set("cookie", cookie);
+  return new Request(url, { ...init, headers });
+}
+
+async function postJson(
+  handler: (req: Request) => Promise<Response>,
+  url: string,
+  cookie: string,
+  body: unknown,
+  extraHeaders: Record<string, string> = {}
+) {
+  const res = await handler(
+    reqWithCookie(url, cookie, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...extraHeaders },
+      body: JSON.stringify(body),
+    })
+  );
+  return { res, body: (await res.json()) as Record<string, unknown> };
+}
+
+// --- 2e: delivery-derived delay --------------------------------------------
+
+test("2e: delay is derived from the delivery record — 3 days late shifts 3 days", async () => {
+  const cookie = await bossSession();
+  const shop = db.createShop("Delay Shop", "01710000041", 50000);
+  const inv = db.createInvoice(shop, "INV-D1", 10000, "2026-12-20");
+  const prom = db.createPromise(inv, 10000, "2026-12-20");
+  // Agreed 2026-12-18, actually delivered 2026-12-21: 3 days late.
+  const delivery = db.recordDelivery(prom, "2026-12-21", "10 cartons", 1000, "note", "2026-12-18");
+  const { res, body } = await postJson(
+    delayRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/promises/delay",
+    cookie,
+    { promiseId: prom, deliveryId: delivery }
+  );
+  assert.equal(res.status, 200);
+  assert.equal(body.daysLate, 3);
+  assert.equal(body.effectiveDate, "2026-12-23");
+  assert.equal(body.deliveryDate, "2026-12-21");
+  assert.equal(body.expectedDeliveryDate, "2026-12-18");
+});
+
+test("2e: early delivery is 0 late days, never negative; days param is 400; delivery of another promise is 400", async () => {
+  const cookie = await bossSession();
+  const shop = db.createShop("Delay Shop 2", "01710000042", 50000);
+  const inv = db.createInvoice(shop, "INV-D2", 10000, "2026-12-20");
+  const prom = db.createPromise(inv, 10000, "2026-12-20");
+  const early = db.recordDelivery(prom, "2026-12-16", "5 cartons", 500, "note", "2026-12-18");
+  const ok = await postJson(
+    delayRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/promises/delay",
+    cookie,
+    { promiseId: prom, deliveryId: early }
+  );
+  assert.equal(ok.res.status, 200);
+  assert.equal(ok.body.daysLate, 0);
+  assert.equal(ok.body.effectiveDate, "2026-12-20");
+
+  const noAgreed = db.recordDelivery(prom, "2026-12-21", "5 cartons", 500, "note");
+  const missing = await postJson(
+    delayRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/promises/delay",
+    cookie,
+    { promiseId: prom, deliveryId: noAgreed }
+  );
+  assert.equal(missing.res.status, 400);
+  assert.match(String(missing.body.error), /no agreed delivery date/);
+
+  const days = await postJson(
+    delayRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/promises/delay",
+    cookie,
+    { promiseId: prom, days: 2 }
+  );
+  assert.equal(days.res.status, 400);
+
+  const otherProm = db.createPromise(inv, 1000, "2026-12-20");
+  const wrong = await postJson(
+    delayRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/promises/delay",
+    cookie,
+    { promiseId: otherProm, deliveryId: early }
+  );
+  assert.equal(wrong.res.status, 400);
+});
+
+test("2e: deliveries/confirm accepts the agreed date and returns the delivery id", async () => {
+  const cookie = await bossSession();
+  const shop = db.createShop("Delay Shop 3", "01710000043", 50000);
+  const inv = db.createInvoice(shop, "INV-D3", 10000, "2026-12-20");
+  const prom = db.createPromise(inv, 10000, "2026-12-20");
+  const { res, body } = await postJson(
+    confirmRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/deliveries/confirm",
+    cookie,
+    { promiseId: prom, deliveryDate: "2026-12-21", expectedDeliveryDate: "2026-12-18", products: "10 cartons", price: 1000, evidence: "note" }
+  );
+  assert.equal(res.status, 201);
+  assert.equal(typeof body.id, "number");
+  assert.equal(db.getDeliveryById(body.id as number)?.expected_delivery_date, "2026-12-18");
+});
+
+// --- 2f: cash idempotency ---------------------------------------------------
+
+test("2f: same idempotency key twice at the db layer → one payment, same id", () => {
+  const shop = db.createShop("Cash Shop", "01710000051", 50000);
+  const inv = db.createInvoice(shop, "INV-C1", 10000, "2026-12-20");
+  const first = db.recordCashPaymentAtomic(inv, 4000, "CASH", "CASH · confirmed by boss2", "key-2f-1");
+  assert.equal(first.ok, true);
+  if (!first.ok) return;
+  assert.equal(first.duplicate, false);
+  assert.equal(first.outcome, "installment");
+  const second = db.recordCashPaymentAtomic(inv, 4000, "CASH", "CASH · confirmed by boss2", "key-2f-1");
+  assert.equal(second.ok, true);
+  if (!second.ok) return;
+  assert.equal(second.duplicate, true);
+  assert.equal(second.paymentId, first.paymentId);
+  assert.equal(second.outcome, "installment");
+  assert.equal(db.listPayments().filter((p) => p.invoice_id === inv).length, 1);
+  // A different key is a second payment.
+  const third = db.recordCashPaymentAtomic(inv, 6000, "CASH", "CASH · confirmed by boss2", "key-2f-2");
+  assert.equal(third.ok, true);
+  if (!third.ok) return;
+  assert.equal(third.duplicate, false);
+  assert.equal(third.outcome, "settled");
+  assert.equal(db.listPayments().filter((p) => p.invoice_id === inv).length, 2);
+  // The same key for a different amount is a conflict, not a match.
+  const conflict = db.recordCashPaymentAtomic(inv, 9999, "CASH", "CASH · confirmed by boss2", "key-2f-1");
+  assert.equal(conflict.ok, false);
+});
+
+test("2f: cash route — retry with the same key returns the original; missing key is generated and returned", async () => {
+  const cookie = await bossSession();
+  const shop = db.createShop("Cash Shop 2", "01710000052", 50000);
+  const inv = db.createInvoice(shop, "INV-C2", 10000, "2026-12-20");
+  // No key supplied: the server generates one and returns it.
+  const first = await postJson(
+    cashRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/payments/cash",
+    cookie,
+    { invoiceId: inv, amount: 10000 }
+  );
+  assert.equal(first.res.status, 200);
+  assert.equal(first.body.outcome, "settled");
+  assert.ok(typeof first.body.idempotencyKey === "string" && (first.body.idempotencyKey as string).length > 0);
+  assert.equal(first.res.headers.get("idempotency-key"), first.body.idempotencyKey);
+  // Retry with the generated key, header form: the original result,
+  // no second row — even though the invoice is now SETTLED.
+  const retry = await postJson(
+    cashRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/payments/cash",
+    cookie,
+    { invoiceId: inv, amount: 10000 },
+    { "Idempotency-Key": first.body.idempotencyKey as string }
+  );
+  assert.equal(retry.res.status, 200);
+  assert.equal(retry.body.paymentId, first.body.paymentId);
+  assert.equal(retry.body.duplicate, true);
+  assert.equal(retry.body.outcome, "settled");
+  assert.equal(db.listPayments().filter((p) => p.invoice_id === inv).length, 1);
+  // Body-field key also works, and a different key is a second payment
+  // on a fresh invoice.
+  const inv2 = db.createInvoice(shop, "INV-C3", 5000, "2026-12-20");
+  const a = await postJson(
+    cashRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/payments/cash",
+    cookie,
+    { invoiceId: inv2, amount: 2000, idempotencyKey: "key-2f-body" }
+  );
+  assert.equal(a.res.status, 200);
+  const b = await postJson(
+    cashRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/payments/cash",
+    cookie,
+    { invoiceId: inv2, amount: 2000, idempotencyKey: "key-2f-body" }
+  );
+  assert.equal(b.body.paymentId, a.body.paymentId);
+  assert.equal(db.listPayments().filter((p) => p.invoice_id === inv2).length, 1);
+});
+
+// --- 2d: permissions route records the staff user ---------------------------
+
+test("2d: permissions route records who granted it", async () => {
+  const cookie = await bossSession();
+  const shop = db.createShop("Perm Route Shop", "01710000061", 50000);
+  const { res, body } = await postJson(
+    permissionsRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/permissions",
+    cookie,
+    { shopId: shop, allowed: true }
+  );
+  assert.equal(res.status, 200);
+  assert.equal(body.allowed, true);
+  assert.equal(db.getPermissionRecords().get(shop)?.captured_by, "boss2");
+});

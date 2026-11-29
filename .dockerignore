@@ -1,0 +1,12 @@
+# Keep the Docker build context clean: the Dockerfile installs its own
+# dependencies with `npm ci`, so the host's node_modules (and any local
+# build output or database) must never be copied into the image.
+node_modules
+.next
+data
+*.db
+*.db-shm
+*.db-wal
+.git
+.env
+.DS_Store

@@ -55,7 +55,7 @@ export default function PolicyPanel({
   }
 
   async function toggle(shopId: number) {
-    const next = !(perms.get(shopId) ?? true);
+    const next = !(perms.get(shopId) ?? false);
     setPerms(new Map(perms).set(shopId, next));
     const res = await fetch("/api/permissions", {
       method: "POST",
@@ -132,7 +132,7 @@ export default function PolicyPanel({
       <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-white/60">Contact permission</p>
       <div className="mt-3 space-y-2">
         {shops.map((s) => {
-          const on = perms.get(s.shopId) ?? true;
+          const on = perms.get(s.shopId) ?? false;
           return (
             <div key={s.shopId} className="flex items-center justify-between gap-3">
               <span className="text-sm">{s.shopName}</span>
@@ -151,7 +151,7 @@ export default function PolicyPanel({
 
       <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-white/60">Delivery rules (Two-Way Promise)</p>
       <p className="mt-2 text-xs leading-relaxed text-white/45">
-        How many days the payment date shifts per late delivery day, and the maximum shift. The delay slider follows this rule.
+        How many days the payment date shifts per late delivery day, and the maximum shift. The delay is derived from the confirmed delivery record and follows this rule.
       </p>
       <div className="mt-3 space-y-3">
         {shops.map((s) => {

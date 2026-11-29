@@ -11,10 +11,12 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 //
 // Honest limit, stated plainly: a receipt code is bearer-checkable by
 // design. Whoever holds the code can verify it, and a photocopied receipt
-// checks exactly like the original. The SHA-256 hash only proves the
-// receipt's facts were not tampered with after issue — it does not prove
-// who is holding the paper. Treat the code like the receipt itself: keep
-// it, share it to prove payment, and don't expect it to identify the holder.
+// checks exactly like the original. The HMAC-SHA256 fingerprint (plain
+// SHA-256 on receipts issued before v0.11.0 Phase 3, shown as "legacy")
+// only proves the receipt's facts were not tampered with after issue —
+// it does not prove who is holding the paper. Treat the code like the
+// receipt itself: keep it, share it to prove payment, and don't expect
+// it to identify the holder.
 export default async function VerifyReceiptPage({
   searchParams,
 }: {
@@ -82,7 +84,7 @@ export default async function VerifyReceiptPage({
             <p className="flex justify-between"><span className="text-white/50">Invoice</span><b>{result.invoice_number}</b></p>
             <p className="flex justify-between"><span className="text-white/50">Amount</span><b>{fmt(result.amount)}</b></p>
             <p className="flex justify-between"><span className="text-white/50">Promised</span><b>{result.promised_date}</b></p>
-            <p className="flex justify-between"><span className="text-white/50">Hash</span><b>SHA-256 {result.hashPrefix}…</b></p>
+            <p className="flex justify-between"><span className="text-white/50">Hash</span><b>{result.hashKind === "hmac" ? "HMAC-SHA256" : result.hashKind === "legacy" ? "SHA-256 (legacy)" : "unknown"} {result.hashPrefix}…</b></p>
           </div>
         </div>
       )}

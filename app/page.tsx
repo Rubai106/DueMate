@@ -1,4 +1,5 @@
 import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { getMePayload } from "@/lib/auth";
 import {
   listShops, listInvoices, outstandingTotal, listPayments,
@@ -15,6 +16,7 @@ import PriorityQueue from "./PriorityQueue";
 import CallPanel from "./CallPanel";
 import LiveCall from "./LiveCall";
 import PolicyPanel from "./PolicyPanel";
+import RetailerLinkPanel from "./RetailerLinkPanel";
 import StaffBar from "./StaffBar";
 import { prioritise, shiftDueDate } from "@/lib/rules";
 import { bkashConfigured, bkashSandbox } from "@/lib/bkash";
@@ -39,6 +41,17 @@ function Kicker({ children }: { children: React.ReactNode }) {
 }
 
 export default async function Home() {
+  // Staff-only page (v0.11.0, Phase 1 item 1a-i): the ledger, shops,
+  // invoices and call queue are staff data. Anyone without a staff
+  // session — or whose password still must be changed — goes to /login
+  // before a single row is read. /retailer and /receipts/verify stay
+  // public by design; /admin already gates itself the same way.
+  const me = getMePayload(
+    new Request("http://localhost/", {
+      headers: { cookie: (await cookies()).toString() },
+    })
+  );
+  if (!me.loggedIn || me.mustChangePassword) redirect("/login");
   const shops = listShops();
   const invoices = listInvoices();
   const payments = listPayments();
@@ -125,6 +138,8 @@ export default async function Home() {
       };
     });
 
+  // Default-deny (v0.11.0, Phase 2 item 2d): a shop with no permission
+  // record is NOT callable, so the fallback here is false, not true.
   const permissions = getPermissions();
   const todayISO = new Date().toISOString().slice(0, 10);
   const shopPromiseStats = (shopId: number) => {
@@ -151,7 +166,7 @@ export default async function Home() {
       number: q.inv.number, amount: q.inv.amount, dueDate: q.inv.due_date,
       score: r.score, reason: r.reason, disputed: q.disputeOpen,
       invoiceId: q.inv.id,
-      permission: permissions.get(q.inv.shop_id) ?? true,
+      permission: permissions.get(q.inv.shop_id) ?? false,
       latestCall: latest
         ? { status: latest.status, outcome: latest.outcome, createdAt: latest.created_at }
         : null,
@@ -167,12 +182,12 @@ export default async function Home() {
         number: primary.number, amount: primary.amount,
         disputed: primary.status === "DISPUTED",
         disputeReason: primary.status === "DISPUTED" ? openDisputeReason(primary.id) : null,
-        permission: permissions.get(shop.id) ?? true,
+        permission: permissions.get(shop.id) ?? false,
       };
     })
     .filter((x) => x !== null);
   const policyShops = shops.map((s2) => ({
-    shopId: s2.id, shopName: s2.name, permission: permissions.get(s2.id) ?? true,
+    shopId: s2.id, shopName: s2.name, permission: permissions.get(s2.id) ?? false,
     deliveryRule: getShopRule(s2.id),
   }));
   const openCases = invoices
@@ -345,7 +360,7 @@ export default async function Home() {
               <p className="flex justify-between"><span className="text-[#1c1a15]/55">Promised</span><b>{receipt.promised_date}</b></p>
               <p className="flex justify-between"><span className="text-[#1c1a15]/55">Status</span><b className="text-emerald-700">KEPT ✓</b></p>
               {receipt.hash && (
-                <p className="flex justify-between"><span className="text-[#1c1a15]/55">Hash</span><b>SHA-256 {receipt.hash.slice(0, 12)}…</b></p>
+                <p className="flex justify-between"><span className="text-[#1c1a15]/55">Hash</span><b>{receipt.hashKind === "hmac" ? "HMAC-SHA256" : receipt.hashKind === "legacy" ? "SHA-256 (legacy)" : "unknown"} {receipt.hash.slice(0, 12)}…</b></p>
               )}
             </div>
             <p className="mt-3 text-center font-mono text-[11px]">
@@ -389,6 +404,14 @@ export default async function Home() {
         <div className="mt-3"><AddShopForm /></div>
         <h3 className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-gold">Add an invoice</h3>
         <div className="mt-3"><AddInvoiceForm shops={shops} /></div>
+      </section>
+
+      {/* RETAILER LINKS */}
+      <section className="mx-auto mt-24 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left backdrop-blur-md">
+        <div className="text-center">
+          <Kicker>Retailer links</Kicker>
+        </div>
+        <RetailerLinkPanel shops={shops.map((s) => ({ id: s.id, name: s.name }))} />
       </section>
 
       <footer className="mt-16 font-mono text-[10px] uppercase tracking-[0.22em] text-white/40">

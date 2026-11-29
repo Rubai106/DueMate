@@ -9,7 +9,18 @@ export const runtime = "nodejs";
 // A fake checkout "payment" is minted here; what happens next is real:
 // the rules engine must match it (exact amount + invoice number in the
 // reference) before any invoice is settled.
+//
+// DISABLED IN PRODUCTION (v0.11.0, Phase 1 item 1a-iii): simulated
+// settlement must never run where real money is at stake. In
+// production this route answers 403 before any guard or validation —
+// there is no override flag. Dev/demo keeps it, labelled as before.
 export async function POST(req: Request) {
+  if (process.env.NODE_ENV === "production") {
+    return NextResponse.json(
+      { error: "simulated payments are disabled in production" },
+      { status: 403 }
+    );
+  }
   const staff = requireStaff(req);
   if (staff) return staff;
   const body = await req.json().catch(() => null);

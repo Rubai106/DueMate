@@ -35,7 +35,6 @@ export default function SettlementBlocks({
   const [bkashMsg, setBkashMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [cashInvId, setCashInvId] = useState(openInvoices[0]?.id ?? 0);
   const [cashAmount, setCashAmount] = useState("");
-  const [authorizer, setAuthorizer] = useState("");
   const [cashMsg, setCashMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Selections must survive router.refresh(): if the chosen invoice was just
@@ -91,7 +90,7 @@ export default function SettlementBlocks({
     const res = await fetch("/api/payments/cash", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceId: cashSelId, amount: Number(cashAmount), authorizer }),
+      body: JSON.stringify({ invoiceId: cashSelId, amount: Number(cashAmount) }),
     });
     const data = await res.json();
     setCashMsg(res.ok ? { ok: true, text: data.message } : { ok: false, text: data.error ?? "Failed" });
@@ -180,7 +179,7 @@ export default function SettlementBlocks({
             </option>
           ))}
         </select>
-        <div className="mt-4 grid grid-cols-2 gap-2">
+        <div className="mt-4">
           <input
             className={inputCls}
             type="number"
@@ -189,23 +188,15 @@ export default function SettlementBlocks({
             value={cashAmount}
             onChange={(e) => setCashAmount(e.target.value)}
           />
-          <input
-            className={inputCls}
-            placeholder="Confirmed by (name)"
-            value={authorizer}
-            onChange={(e) => setAuthorizer(e.target.value)}
-          />
         </div>
         <button
           onClick={cashConfirm}
-          disabled={busy !== "" || !authorizer.trim() || !cashAmount}
+          disabled={busy !== "" || !cashAmount}
           className={`${goldBtn} mt-3 w-full`}
         >
           {busy === "cash" ? "Recording…" : "Confirm cash payment"}
         </button>
-        {!authorizer.trim() && (
-          <p className="mt-2 text-xs text-white/40">Stays locked until a confirmer is named.</p>
-        )}
+        <p className="mt-2 text-xs text-white/40">Recorded under your signed-in staff account — no name to type.</p>
         {cashMsg && (
           <p className={`mt-3 text-sm leading-relaxed ${cashMsg.ok ? "text-emerald-300" : "text-red-300"}`}>{cashMsg.text}</p>
         )}

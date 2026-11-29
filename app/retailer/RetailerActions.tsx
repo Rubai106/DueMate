@@ -17,7 +17,7 @@ export const DISPUTE_LABELS: Record<string, string> = {
   OTHER: "Something else",
 };
 
-export function ConfirmForm({ invoiceId, phone, amount }: { invoiceId: number; phone: string; amount: number }) {
+export function ConfirmForm({ invoiceId, amount }: { invoiceId: number; amount: number }) {
   const router = useRouter();
   const [value, setValue] = useState(String(amount));
   const [note, setNote] = useState("");
@@ -30,7 +30,7 @@ export function ConfirmForm({ invoiceId, phone, amount }: { invoiceId: number; p
     const res = await fetch("/api/retailer/confirm", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceId, phone, amount: Number(value), note }),
+      body: JSON.stringify({ invoiceId, amount: Number(value), note }),
     });
     const data = await res.json();
     setMsg(res.ok ? `✓ ${data.message}` : `✕ ${data.error}`);
@@ -54,7 +54,7 @@ export function ConfirmForm({ invoiceId, phone, amount }: { invoiceId: number; p
   );
 }
 
-export function DisputeForm({ invoiceId, phone }: { invoiceId: number; phone: string }) {
+export function DisputeForm({ invoiceId }: { invoiceId: number }) {
   const router = useRouter();
   const [category, setCategory] = useState("WRONG_CHARGE");
   const [detail, setDetail] = useState("");
@@ -67,7 +67,7 @@ export function DisputeForm({ invoiceId, phone }: { invoiceId: number; phone: st
     const res = await fetch("/api/retailer/dispute", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceId, phone, category, reason: detail.trim() || DISPUTE_LABELS[category] }),
+      body: JSON.stringify({ invoiceId, category, reason: detail.trim() || DISPUTE_LABELS[category] }),
     });
     const data = await res.json();
     setMsg(res.ok ? `✓ ${data.message}` : `✕ ${data.error}`);

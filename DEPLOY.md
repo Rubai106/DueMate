@@ -15,6 +15,56 @@ You need three accounts, all free to create:
 3. **Twilio** — the phone calls. Sign up at https://www.twilio.com/try-twilio
    (see the Twilio section below).
 
+## One service, one disk, two processes — read this first
+
+DueMate is **one Render web service** running **two processes** in the
+same container, on **one persistent disk**:
+
+- the Next.js app (`npm start`, the foreground process), and
+- the media bridge (`node server/media-bridge.mjs`, background) — only
+  when `MEDIA_STREAM_URL` is set.
+
+They share one service because two Render services cannot share one
+SQLite file, and the app and the bridge must read the same database.
+`server/start.mjs` is the container's command: it seeds the disk
+database first (idempotent — it exits at once when shops already
+exist), starts the bridge when configured, then runs Next.js. If
+either process exits, the other is stopped and Render restarts the
+service instead of leaving half of it running.
+
+The service builds from the **Dockerfile** at the repo root (Render
+`env: docker`), which provisions what the plain Node runtime does not
+have: **Tesseract** (`tesseract-ocr` + `tesseract-ocr-ben`, Bangla +
+English OCR for the khata import), **ffmpeg** (the bridge transcodes
+spoken replies to 8 kHz mu-law with it), and **python3**.
+
+**Paid plan required.** Render disks are not available on the free
+tier, so this service is on the **Starter plan** (the cheapest plan
+that allows a disk — see `render.yaml`). Do NOT move it back to free:
+the disk — and the data on it — goes with the paid plan. On the free
+tier the SQLite file is ephemeral and lost on redeploy/restart; that is
+why the old free-tier deploy reseeded demo data on every build, and why
+live data must never run on it.
+
+**SQLite, honestly:** the disk makes the one SQLite file durable on
+this one service — data survives redeploys and restarts, which the free
+tier never did. It is still a single SQLite file, not Postgres: one
+writer, one host, no replication, no managed backups. Live payments
+still wait for the Postgres move (see "The database" below).
+
+**Media bridge reachability, honestly:** Render routes public traffic
+only to the service's single public port (`$PORT`, the Next.js app).
+The bridge listens on `$MEDIA_BRIDGE_PORT` (default 8080) *inside*
+the container, so Twilio cannot reach `wss://your-host:8080` on
+Render — a Twilio Media Stream pointed at that URL will not connect.
+The Gather-loop calls (the default) work unchanged on Render. Live
+media-stream calls need the bridge on a host where its port is
+publicly reachable; the co-located bridge on Render keeps the SQLite
+shared and the code identical, but its port is not publicly routed.
+Set `MEDIA_STREAM_URL` to the bridge's public WebSocket URL wherever
+that host is — on Render, leave it empty and the bridge simply does
+not start.
+
 ## Step 1 — Create the web service (recommended path)
 
 Render offers two ways to deploy this repo. Use **this one**: a Web
@@ -38,15 +88,19 @@ is the repo now.)
    | Region | Singapore (closest to Bangladesh) |
    | Branch | `main` |
    | **Root Directory** | leave blank (the app is at the repo root since v0.9.0) |
-   | Runtime | Node |
-   | Build Command | `npm install && npm run build && npm run seed` |
-   | Start Command | `npm start` |
-   | Instance Type | Free |
+   | Runtime | **Docker** (the Dockerfile provisions Tesseract, ffmpeg, python3) |
+   | **Dockerfile Path** | `./Dockerfile` |
+   | Start Command | `node server/start.mjs` |
+   | Instance Type | **Starter** (paid — the cheapest plan that allows a disk) |
+   | **Persistent Disk** | Name `duemate-data`, Mount Path `/app/data`, Size `1 GB` |
 
    Root Directory stays blank: since v0.9.0 the app lives at the
    repository root, and the build/start commands run from there.
-   The Build Command ends with `npm run seed` so the labelled demo
-   dataset is created on first deploy (see "The database" below).
+   There is no Build Command to type in for a Docker service — the
+   Dockerfile runs `npm run build`. The start script seeds the disk
+   database on first boot, so do NOT add `npm run seed` anywhere: the
+   seed runs at container start, against the disk, not at build time
+   against the image.
 
 6. Scroll to **Environment Variables** and add these (leave the
    values empty for now where noted — you fill them in Step 2):
@@ -54,6 +108,7 @@ is the repo now.)
    | Variable | Value |
    | --- | --- |
    | `NODE_VERSION` | `22` |
+   | `DATABASE_FILE` | `/app/data/duemate.db` (the SQLite file on the persistent disk) |
    | `GROQ_API_KEY` | your Groq key |
    | `TWILIO_ACCOUNT_SID` | from the Twilio console (Step 3) |
    | `TWILIO_AUTH_TOKEN` | from the Twilio console (Step 3) — **never share this** |
@@ -64,21 +119,28 @@ is the repo now.)
    | `NEXT_PUBLIC_APP_URL` | leave empty for the first deploy, fill in after Step 2 |
    | `CALL_HOURS_START` | `09:00` (optional — this is the default) |
    | `CALL_HOURS_END` | `20:00` (optional — this is the default) |
-   | `MEDIA_STREAM_URL` | leave empty unless you run the media bridge (see "Live media-stream calls" below) — e.g. `wss://your-host:8080/media` |
+   | `MEDIA_STREAM_URL` | leave empty on Render (see the reachability note above) — e.g. `wss://your-host:8080/media` only when the bridge runs on a host where its port is publicly reachable |
    | `MEDIA_BRIDGE_PORT` | `8080` (optional — the bridge's own port, only when you run it) |
+   | `DUEMATE_ADMIN_PASSWORD` | **required on first deploy** — a strong password (at least 8 characters) for the first admin account. The seed creates the admin only from this variable and only when no users exist yet; there is no default password. Set it before the first deploy, sign in at `/login`, and change the password when asked. |
+   | `RETAILER_LINK_SECRET` | **required** — a long random value (e.g. 32+ random characters) that signs the one-time retailer links. Without it the app falls back to a random per-process secret and logs a warning, and retailer links stop working on restart. Generate one with `openssl rand -hex 32` and paste it here — never into the repo. |
+   | `RECEIPT_HMAC_SECRET` | **required** — a long random value (e.g. 32+ random characters) that keys the HMAC-SHA256 fingerprint on new PromiseProof receipts. Without it the app falls back to a random per-process secret and logs a warning, and receipts issued before a restart stop verifying after it. Generate one with `openssl rand -hex 32` and paste it here — never into the repo. Receipts issued before this secret existed (plain SHA-256, e.g. the seeded DM-1042) keep verifying as "legacy" — changing the secret never invalidates them. |
 
    Never paste a real key into chat, a screenshot, or the repo — only
    into Render's Environment Variables page.
 
-   Staff accounts need no env var: the seed creates the default admin
-   account (`admin` / `changeme`). After the first deploy, sign in at
-   `/login` and **change the admin password immediately after first
-   deploy** — staff routes stay locked until the password is changed
-   (see "Staff accounts" below).
+   Staff accounts need the `DUEMATE_ADMIN_PASSWORD` variable above:
+   the seed creates the first admin only from it, and only when no
+   users exist yet. After the first deploy, sign in at `/login` and
+   **change the admin password immediately after first deploy** — staff
+   routes stay locked until the password is changed (see "Staff
+   accounts" below). If you forget to set it, `/login` says so
+   plainly: set the variable and redeploy (the start script re-runs
+   the seed, which creates the admin then).
 
-7. Click **Create Web Service**. Render builds the app (about 2–4
-   minutes). Watch the Logs tab: you want to see `Build successful`
-   and then `Your service is live 🎉`.
+7. Click **Create Web Service**. Render builds the Docker image (about
+   3–5 minutes — Tesseract and ffmpeg take a while to install). Watch
+   the Logs tab: you want to see the seed line, then `Your service is
+   live 🎉`.
 
 ## Step 2 — Set the public URL and redeploy
 
@@ -125,8 +187,9 @@ webhook URLs on every call it places.
 ## Step 4 — Test a real call
 
 1. Open your Render URL in a browser.
-2. Sign in as admin at `/login` (`admin` / `changeme`, then change the
-   password — staff features stay locked until you do).
+2. Sign in as admin at `/login` with the username `admin` and the
+   `DUEMATE_ADMIN_PASSWORD` you set, then change the password — staff
+   features stay locked until you do.
 3. Find an open invoice in the call queue (section 02) and click
    **📞 Call by phone**.
 4. Answer your verified phone. The Bangla AI greets you, asks about the
@@ -134,6 +197,13 @@ webhook URLs on every call it places.
    Say the bill is wrong — a dispute opens in your words. Say "আর ফোন
    করবেন না" — the shop's permission flips off and no further calls go
    out.
+
+**Calls are default-deny:** a shop can only be called when a staff
+member has explicitly granted it call permission (dashboard section
+07) — a shop with no permission record gets 403 before any Twilio
+call. The demo seed grants permission for the five demo shops, so the
+demo works out of the box; a shop you add yourself needs the grant
+toggled on first.
 
 ## Live media-stream calls (v0.10.0, item D)
 
@@ -144,19 +214,16 @@ WebSocket while the retailer talks, so there is no Gather pause between
 turns. Same brain, same rules (Promise Lock, dispute in the retailer's
 words, "stop calling" flips permission off, 8-turn cap).
 
-**It is a second process.** The bridge is `server/media-bridge.mjs`,
-started separately from the web app:
+**It is a second process, in the same service.** The bridge is
+`server/media-bridge.mjs`, started by `server/start.mjs` next to the
+app — but ONLY when `MEDIA_STREAM_URL` is set. It listens on
+`0.0.0.0:$MEDIA_BRIDGE_PORT` (default `8080`) and reads the same
+SQLite file as the app (`DATABASE_FILE`, same default), so the two
+processes share the database file on the disk. Locally:
 
 ```bash
 npm run ws
 ```
-
-It listens on `0.0.0.0:$MEDIA_BRIDGE_PORT` (default `8080`) and reads
-the same SQLite file as the app (`DATABASE_FILE`, same default), so run
-it on the same host as the app — or on its own host with the database
-file shared. On Render that means a second service (or a host where
-both processes run); the free tier's ephemeral disk caveat applies to
-the bridge exactly as it does to the app.
 
 Two environment variables, on the **app** (the bridge itself only
 needs `MEDIA_BRIDGE_PORT` + `DATABASE_FILE` + `GROQ_API_KEY`):
@@ -165,6 +232,21 @@ needs `MEDIA_BRIDGE_PORT` + `DATABASE_FILE` + `GROQ_API_KEY`):
 | --- | --- |
 | `MEDIA_STREAM_URL` | the bridge's public WebSocket URL, e.g. `wss://your-host:8080/media` — Twilio must be able to reach it, like the app URL |
 | `MEDIA_BRIDGE_PORT` | `8080` (optional — the bridge's own port) |
+
+**The bridge only accepts its configured path** (`/media` from
+`MEDIA_STREAM_URL`, or `MEDIA_BRIDGE_PATH` to override), at most 10
+concurrent streams, and at most 64 KiB per message — anything else is
+closed at once. **The bridge authenticates the stream.** When the call
+row is created, a random 64-hex stream token is minted on it;
+`/api/call/media-twiml` hands the token to Twilio as a `<Stream>`
+custom parameter, and the bridge verifies it (timing-safe compare)
+before accepting the stream — a connection that only knows a CallSid,
+or no token at all, is closed at once, without touching the call row.
+The token value is never logged (only parameter names are). If you
+connect to the bridge yourself for testing, you must present the token
+from the call row (`SELECT stream_token FROM calls WHERE twilio_sid =
+'…'`); `tests/media-harness.mjs` does exactly this, including the
+wrong-path and missing-token rejections.
 
 To place one, call the outbound route with the mode (staff session
 required, same as a normal call):
@@ -184,24 +266,14 @@ call, and **no real Twilio call can be placed without credentials**
 (state plainly: without `TWILIO_*` set, both modes answer 503 and no
 phone ever rings).
 
-**The bridge authenticates the stream.** When the call row is created,
-a random 64-hex stream token is minted on it; `/api/call/media-twiml`
-hands the token to Twilio as a `<Stream>` custom parameter, and the
-bridge verifies it (timing-safe compare) before accepting the stream —
-a connection that only knows a CallSid is closed at once, without
-touching the call row. The token value is never logged (only parameter
-names are). If you connect to the bridge yourself for testing, you must
-present the token from the call row (`SELECT stream_token FROM calls
-WHERE twilio_sid = '…'`); `tests/media-harness.mjs` does exactly this.
-
 **ffmpeg is required on the bridge host for spoken replies.** The
 bridge speaks with gTTS (MP3) and Twilio wants raw 8 kHz mu-law audio,
-so the bridge transcodes with ffmpeg (`apt-get install -y ffmpeg` on
-Debian/Ubuntu; already present on most hosts). If ffmpeg is missing the
-bridge logs a clear error and ends the stream cleanly instead of
-pretending audio was sent — and without `GROQ_API_KEY` it cannot
-transcribe or run the brain at all, so the call ends after the greeting
-attempt. Test the bridge locally without any of that with
+so the bridge transcodes with ffmpeg — on Render the Dockerfile
+installs it; on your own host `apt-get install -y ffmpeg`. If ffmpeg
+is missing the bridge logs a clear error and ends the stream cleanly
+instead of pretending audio was sent — and without `GROQ_API_KEY` it
+cannot transcribe or run the brain at all, so the call ends after the
+greeting attempt. Test the bridge locally without any of that with
 `MEDIA_BRIDGE_TTS_STUB=1` (a test tone instead of real speech) — see
 `tests/media-harness.mjs` (`node tests/media-harness.mjs`).
 
@@ -211,19 +283,22 @@ $0.19 ($0.18 voice + $0.01 streaming).
 
 ## The database — read this before trusting the deploy
 
-DueMate stores everything in a SQLite file (`data/duemate.db`).
-**On Render's free tier that file is ephemeral: it can be lost on a
-redeploy or a restart.** That is why the Build Command runs
-`npm run seed` — every deploy recreates the labelled demo dataset
-(2 distributors, 5 shops, 5 invoices, receipt DM-1042), so the demo always works.
-But anything you add through the UI — new shops, invoices, promises,
-call logs — can disappear without warning.
+DueMate stores everything in a SQLite file (`/app/data/duemate.db` on
+Render, `data/duemate.db` locally — `DATABASE_FILE`, and the seed
+respects the same variable). **On the Starter plan with the disk, that
+file survives redeploys and restarts.** On the free tier it did not —
+that is why the old free-tier deploy reseeded the demo dataset on
+every build, and why live data must never run on free.
 
-**Live payments must wait for the Postgres move.** Do not take real
-money through this deployment. The database move (hosted Postgres,
-e.g. Neon or Supabase free tier) is still pending — the bKash sandbox
-is connected in v0.10.0, but live payments wait for the Postgres move
-plus bKash merchant onboarding (see "bKash sandbox payments" below).
+The disk is durable on this one service, but it is still one SQLite
+file: one writer, one host, no replication, no managed backups. Back
+the file up before any risky change (Render's disk snapshots, or copy
+`data/duemate.db` off the host). **Live payments must wait for the
+Postgres move.** Do not take real money through this deployment. The
+database move (hosted Postgres, e.g. Neon or Supabase free tier) is
+still pending — the bKash sandbox is connected in v0.10.0, but live
+payments wait for the Postgres move plus bKash merchant onboarding
+(see "bKash sandbox payments" below).
 
 ## bKash sandbox payments (v0.10.0)
 
@@ -276,8 +351,13 @@ Staff features (dispute resolution, call permissions, escalations,
 delivery rules, phone calls, bKash create/status) need a staff account —
 the old shared staff PIN is gone. Retailers never sign in.
 
-- The seed (`npm run seed`, part of the Build Command) creates one
-  admin account: username **`admin`**, password **`changeme`**.
+- The seed (`npm run seed`, and the start script on Render) creates the
+  first admin account — username **`admin`** — ONLY from the
+  `DUEMATE_ADMIN_PASSWORD` environment variable, and only when no
+  users exist yet. There is no default password: without the variable
+  the seed creates no admin at all, and `/login` explains that the
+  deployer must set it and re-seed. Setting the variable later, once
+  any user exists, creates or resets nothing.
   **Change the admin password immediately after first deploy** — sign
   in at `/login` and you will be asked to change it before anything
   else works.
@@ -288,28 +368,81 @@ the old shared staff PIN is gone. Retailers never sign in.
 - Sessions last 8 hours; signing out deletes the session. There is no
   password reset by email — if an admin forgets the password, another
   admin creates a fresh account at `/admin` (or re-seed on a fresh
-  database, which recreates the default admin).
+  database with `DUEMATE_ADMIN_PASSWORD` set, which creates a new
+  first admin).
+
+## Retailer links (v0.11.0, Phase 1 item 1b)
+
+Retailers never sign in and never type a phone number: a shop opens
+its bills through a signed one-time link its distributor sends.
+
+- On the staff dashboard, the **Retailer links** section makes a link
+  per shop (`POST /api/retailer/links`, staff-only). Each link works
+  exactly once and lasts 24 hours; opening it consumes the link and
+  opens a retailer session (HttpOnly cookie) bound to that shop, then
+  shows only that shop's invoices at `/retailer`. An expired or
+  already-used link shows an explanation instead — never any data.
+- The link is HMAC-signed with `RETAILER_LINK_SECRET` (set it in
+  Environment Variables — see Step 1). **Without it, the app logs a
+  loud warning at startup and uses a random per-process secret, so
+  links stop working on every restart.** Set the secret once and
+  leave it: changing it invalidates every link minted before the
+  change (existing retailer sessions keep working until they expire).
+- The retailer confirm/dispute routes check the session's shop owns
+  the invoice — a link for one shop cannot touch another shop's bills,
+  and a phone number in a request changes nothing. The old
+  phone-lookup page is gone: without a valid link `/retailer` only
+  explains how to ask the distributor for a new one. Receipt
+  verification (`/receipts/verify`) is unchanged and stays public.
+- Share a link the way you already reach the retailer (SMS, WhatsApp,
+  in person). The link itself carries no phone number and no shop
+  data beyond the signed token; only the token's SHA-256 is stored
+  in the database, never the token itself.
+
+## Receipt fingerprints + AI-endpoint limits (v0.11.0, Phase 3)
+
+- PromiseProof receipts issued now carry an HMAC-SHA256 fingerprint
+  keyed by `RECEIPT_HMAC_SECRET` (set it in Environment Variables —
+  see Step 1). **Without it, the app logs a loud warning at startup
+  and uses a random per-process secret, so receipts issued before a
+  restart stop verifying after it.** Set the secret once and leave
+  it. Receipts issued before this change (plain SHA-256, e.g. the
+  seeded DM-1042) keep verifying as "legacy" whatever the secret is.
+  Receipt codes are random (`DM-` + 6 random alphanumerics), never
+  sequential, so they cannot be guessed from an earlier receipt.
+- The AI call endpoints (`/api/call/respond`, `/api/call/asr`,
+  `/api/call/tts`) are rate-limited per staff session: **30 requests
+  per 10 minutes per endpoint**. A normal demo — one turn per spoken
+  exchange — never comes near it; over the limit answers 429 with a
+  plain message and a `Retry-After` header. Request sizes are capped
+  too: audio uploads at 10 MB and JSON bodies at 64 KB (oversized
+  bodies answer 413). `/api/call/audio` is not limited: it stays
+  public by design, because Twilio fetches it with no session cookie
+  and its 16-hex content-hash id is the bearer token.
 
 ## About render.yaml
 
 `render.yaml` at the repository root is the same service declared as
-code (Blueprint): same build/start commands, same env vars. Since
-v0.9.0 flattened the repo, Render finds it by auto-discovery — New →
-Blueprint → pick Rubai106/DueMate, no Blueprint Path needed. The secret
-env vars (`sync: false` in the file) still have to be filled in on
-Render's dashboard — they are never in the file.
+code (Blueprint): Docker runtime, Starter plan, the persistent disk
+(`duemate-data`, mounted at `/app/data`), `DATABASE_FILE` pointing at
+the disk, and the same env vars. Since v0.9.0 flattened the repo,
+Render finds it by auto-discovery — New → Blueprint → pick
+Rubai106/DueMate, no Blueprint Path needed. The secret env vars
+(`sync: false` in the file) still have to be filled in on Render's
+dashboard — they are never in the file.
 
 ## Troubleshooting
 
 | Symptom | Cause / fix |
 | --- | --- |
 | Build fails on Node version | Check `NODE_VERSION` is `22` in Environment Variables |
-| First page load is very slow | Free tier sleeps after ~15 min idle; the first request wakes it (~30–60 s), then it is fast |
+| First page load is very slow | Paid (Starter) instances do not sleep, unlike free ones — a slow first load is usually the deploy still warming up; check the Logs tab for the seed + `next start` lines |
 | “Phone calls are not configured” (503) | A Twilio variable is missing on Render — check all three, then redeploy |
 | Call button says “sign in required” (401) | Sign in at `/login` with a staff account first |
 | Staff route says “password change required” (403) | Sign in at `/login` and change the password first — staff features stay locked until then |
-| Call button says “Outside call hours” (409) | Calls run 09:00–20:00 Dhaka by default; change `CALL_HOURS_START`/`CALL_HOURS_END` if needed |
-| Call button says “No permission” (403) | That shop opted out — flip it back on in section 07 |
+| Call button says “No permission” (403) | That shop has no call permission — grant it in section 07 (default-deny: no record means no calls) |
 | The shop's phone never rings | On a trial Twilio account, only verified numbers can be called — verify the number or upgrade |
 | Audio says nothing on the call | gTTS needs network to Google on the host; check the Render logs for voice errors |
-| My added shops/invoices vanished | The free disk is ephemeral (see "The database" above) — redeploy reseeds the demo data |
+| My added shops/invoices vanished | The disk is gone or the service is back on free — check the service has the `duemate-data` disk and a paid plan; on the free tier the SQLite file is ephemeral |
+| Media bridge never starts | `MEDIA_STREAM_URL` is empty — on Render leave it empty (see the reachability note above); the bridge only starts when it is set |
+| Docker build fails on apt packages | Render's Docker build needs network to Debian mirrors — retry the deploy; the Dockerfile pins nothing exotic |

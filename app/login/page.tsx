@@ -13,6 +13,7 @@ interface Me {
   username?: string;
   role?: string;
   mustChangePassword?: boolean;
+  usersExist?: boolean;
 }
 
 export default function LoginPage() {
@@ -53,6 +54,7 @@ export default function LoginPage() {
       username: data.username,
       role: data.role,
       mustChangePassword: data.mustChangePassword,
+      usersExist: true,
     });
   }
 
@@ -151,9 +153,17 @@ export default function LoginPage() {
           </>
         ) : (
           <>
-            <p className="text-sm leading-relaxed text-white/60">
+            {me.usersExist === false && (
+              <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-sm text-amber-200">
+                No administrator exists yet — nobody can sign in. The deployer
+                must set <b>DUEMATE_ADMIN_PASSWORD</b> and re-run the seed
+                (or restart) to create the first admin account.
+              </p>
+            )}
+            <p className="mt-4 text-sm leading-relaxed text-white/60">
               Staff accounts only — retailers do not need to sign in.
-              First sign-in uses the default admin account; you will be asked to change its password.
+              First sign-in uses the admin account the deployer created;
+              you will be asked to change its password.
             </p>
             <label className="mt-4 block text-xs text-white/50">
               Username

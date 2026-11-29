@@ -2,8 +2,12 @@
 // route level. Fix 1 — every state-changing route answers 401 without a
 // staff session, 403 for a session that still must change its password,
 // and works with a valid staff session; the public routes (receipt
-// verify, retailer confirm/dispute, call audio, Twilio webhooks) stay
-// public. Fix 2's four signature cases live in tests/calls.test.ts.
+// verify, call audio, Twilio webhooks) stay public. The retailer
+// confirm/dispute routes are NOT public-anonymous: since v0.11.0
+// (Phase 1 item 1b) they require a retailer session opened by a signed
+// one-time link, and check the session's shop owns the invoice — phone
+// numbers are never a credential. Fix 2's four signature cases live in
+// tests/calls.test.ts.
 // Fix 3 (login lockout) lives in tests/auth.test.ts. Fix 4 (Secure
 // cookie in production) and Fix 5 (media-twiml stream token) are here.
 // Same tmpdir-DB pattern as tests/routes.test.ts: handlers called
@@ -28,6 +32,8 @@ delete process.env.GROQ_API_KEY;
 
 const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
+const retailerLinks = await import("../lib/retailer-links.ts");
+process.env.RETAILER_LINK_SECRET = "test-only-retailer-link-secret";
 const shopsRoute = await import("../app/api/shops/route.ts");
 const invoicesRoute = await import("../app/api/invoices/route.ts");
 const promisesRoute = await import("../app/api/promises/route.ts");
@@ -63,6 +69,7 @@ db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOStrin
 void adminId;
 
 const shopA = db.createShop("Security Shop A", "01710000001", 50000);
+db.setPermission(shopA, true); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly
 const shopB = db.createShop("Security Shop B", "01710000002", 50000);
 const invP1 = db.createInvoice(shopA, "INV-S1", 10000, "2026-12-20");
 const invP3 = db.createInvoice(shopA, "INV-S3", 10000, "2026-12-20");
@@ -113,6 +120,15 @@ async function mustChangeSession(): Promise<string> {
   assert.equal(body.mustChangePassword, true);
   assert.ok(cookie);
   return cookie;
+}
+
+/** A retailer session cookie for a shop, via the real link flow:
+ *  mint a signed link, consume it (single-use), open the session. */
+function retailerSessionCookie(shopId: number): string {
+  const { token } = retailerLinks.mintRetailerLink(shopId);
+  assert.equal(retailerLinks.consumeRetailerLinkToken(token), shopId, "link must consume for its shop");
+  const sessionToken = retailerLinks.createRetailerSessionToken(shopId);
+  return `${retailerLinks.RETAILER_COOKIE}=${sessionToken}`;
 }
 
 async function postJsonRaw(
@@ -298,24 +314,39 @@ test("promises close/delay: 401 anon, 403 must-change, work with a staff session
   );
   assert.equal(closed.res.status, 200);
   assert.equal(closed.body.outcome, "KEPT");
-  assert.match(String(closed.body.receiptCode), /^DM-\d+$/);
+  assert.match(String(closed.body.receiptCode), /^DM-[A-Z2-9]{6}$/); // random code (v0.11.0, Phase 3 item 3a)
+  // Delay is DERIVED from a delivery record (v0.11.0, Phase 2 item 2e):
+  // the delivery for promiseP3 was agreed for 2026-12-20 and actually
+  // arrived 2026-12-22 — 2 days late — so the promised date 2026-12-20
+  // shifts by 2 days under the default rule (1 per late day, max 7).
+  const deliveryP3 = db.recordDelivery(promiseP3, "2026-12-22", "20 cartons soap", 1000, "note", "2026-12-20");
   await assertGuarded(
     (c) =>
       postJsonRaw(
         delayRoute.POST as (req: Request) => Promise<Response>,
         "http://localhost/api/promises/delay",
         c,
-        { promiseId: promiseP3, days: 2 }
+        { promiseId: promiseP3, deliveryId: deliveryP3 }
       ),
     mustChange
   );
-  const delayed = await postJson(
+  // The old caller-supplied `days` parameter is removed: 400, even
+  // with a staff session.
+  const daysRejected = await postJson(
     delayRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/promises/delay",
     boss,
     { promiseId: promiseP3, days: 2 }
   );
+  assert.equal(daysRejected.res.status, 400);
+  const delayed = await postJson(
+    delayRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/promises/delay",
+    boss,
+    { promiseId: promiseP3, deliveryId: deliveryP3 }
+  );
   assert.equal(delayed.res.status, 200);
+  assert.equal(delayed.body.daysLate, 2);
   assert.equal(delayed.body.effectiveDate, "2026-12-22");
 });
 
@@ -338,11 +369,23 @@ test("payments cash/simulate: 401 anon, 403 must-change, work with a staff sessi
     cashRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/payments/cash",
     boss,
-    { invoiceId: invC1, amount: 4000, authorizer: "boss" }
+    { invoiceId: invC1, amount: 4000 }
   );
   assert.equal(cash.res.status, 200);
   assert.equal(cash.body.outcome, "installment");
+  // The confirmer is the session user, not a client-supplied name:
+  // no authorizer was sent, and the response names the staff account.
+  assert.equal(cash.body.confirmedBy, "boss");
   assert.equal(db.paidTotalForInvoice(invC1), 4000);
+  const forged = await postJson(
+    cashRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/payments/cash",
+    boss,
+    { invoiceId: invC1, amount: 1000, authorizer: "mallory" }
+  );
+  assert.equal(forged.res.status, 200);
+  assert.equal(forged.body.confirmedBy, "boss", "a client-supplied authorizer is ignored");
+  assert.equal(db.paidTotalForInvoice(invC1), 5000);
   await assertGuarded(
     (c) =>
       postJsonRaw(
@@ -366,7 +409,7 @@ test("payments cash/simulate: 401 anon, 403 must-change, work with a staff sessi
 
 // --- Fix 1: disputes (staff) + retailer dispute (public, phone-checked) ---
 
-test("disputes POST is staff-only; retailer dispute stays public but needs the shop's phone", async () => {
+test("disputes POST is staff-only; retailer dispute needs a retailer session for the owning shop", async () => {
   const mustChange = await mustChangeSession();
   const boss = await bossSession();
   await assertGuarded(
@@ -388,30 +431,32 @@ test("disputes POST is staff-only; retailer dispute stays public but needs the s
   assert.equal(staffDispute.res.status, 201);
   assert.equal(db.listInvoices().find((i) => i.id === invD1)?.status, "DISPUTED");
 
-  // The retailer path needs no session — but it must prove the phone.
-  const wrongPhone = await postJson(
+  // The retailer path needs a signed-link session for the shop that
+  // owns the invoice — no session is 401, another shop's session is
+  // 403, and a phone number in the body changes nothing.
+  const noSession = await postJson(
     retailerDisputeRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/dispute",
     null,
-    { invoiceId: invD2, phone: "01719999999", category: "RETURN", reason: "not my shop" }
+    { invoiceId: invD2, phone: "01710000002", category: "RETURN", reason: "phone only" }
   );
-  assert.equal(wrongPhone.res.status, 403);
-  const noPhone = await postJson(
+  assert.equal(noSession.res.status, 401, "phone-only access is 401, not a dispute");
+  const wrongShop = await postJson(
     retailerDisputeRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/dispute",
-    null,
-    { invoiceId: invD2, category: "RETURN", reason: "no phone" }
+    retailerSessionCookie(shopA),
+    { invoiceId: invD2, category: "RETURN", reason: "not my shop" }
   );
-  assert.equal(noPhone.res.status, 400);
+  assert.equal(wrongShop.res.status, 403, "another shop's invoice is 403");
   const retailerDispute = await postJson(
     retailerDisputeRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/dispute",
-    null,
-    { invoiceId: invD2, phone: "01710000002", category: "RETURN", reason: "goods returned" }
+    retailerSessionCookie(shopB),
+    { invoiceId: invD2, category: "RETURN", reason: "goods returned" }
   );
   assert.equal(retailerDispute.res.status, 201);
   assert.equal(db.listInvoices().find((i) => i.id === invD2)?.status, "DISPUTED");
-  // invD3 is untouched: neither the wrong-phone nor the no-phone attempt froze it.
+  // invD3 is untouched: neither the no-session nor the wrong-shop attempt froze it.
   assert.equal(db.listInvoices().find((i) => i.id === invD3)?.status, "OPEN");
 });
 
@@ -495,13 +540,18 @@ test("call respond/asr/tts: 401 anon, 403 must-change; audio stays public by des
       ),
     mustChange
   );
-  const tts = await postJson(
-    ttsRoute.POST as (req: Request) => Promise<Response>,
-    "http://localhost/api/call/tts",
-    boss,
-    { text: "hello" }
+  // The TTS route answers MP3 bytes when gTTS works and a JSON error
+  // when it does not — either way the point is the guard passed, so
+  // read the raw response and never parse it as JSON (parsing the MP3
+  // as JSON threw when the voice was available).
+  const ttsRes = await ttsRoute.POST(
+    reqWithCookie("http://localhost/api/call/tts", boss, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "hello" }),
+    })
   );
-  assert.ok(tts.res.status !== 401 && tts.res.status !== 403, `tts with session must pass the guard, got ${tts.res.status}`);
+  assert.ok(ttsRes.status !== 401 && ttsRes.status !== 403, `tts with session must pass the guard, got ${ttsRes.status}`);
 
   // /api/call/audio is DELIBERATELY public: Twilio <Play> fetches it with
   // no session cookie. An unknown id is 404, never 401.
@@ -513,17 +563,31 @@ test("call respond/asr/tts: 401 anon, 403 must-change; audio stays public by des
 
 // --- Public routes stay public ----------------------------------------------
 
-test("receipt verify and retailer confirm stay public", async () => {
+test("receipt verify stays public; retailer confirm needs a retailer session for the owning shop", async () => {
   const unknown = await verifyRoute.GET(
     new Request("http://localhost/api/receipts/verify?code=DM-9999")
   );
   assert.equal(unknown.status, 404);
   assert.equal(((await unknown.json()) as Record<string, unknown>).valid, false);
-  const confirmed = await postJson(
+  const noSession = await postJson(
     retailerConfirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/confirm",
     null,
     { invoiceId: invR1, phone: "01710000002", amount: 1000, note: "ok" }
+  );
+  assert.equal(noSession.res.status, 401, "phone-only access is 401");
+  const wrongShop = await postJson(
+    retailerConfirmRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/retailer/confirm",
+    retailerSessionCookie(shopA),
+    { invoiceId: invR1, amount: 1000, note: "ok" }
+  );
+  assert.equal(wrongShop.res.status, 403, "another shop's invoice is 403");
+  const confirmed = await postJson(
+    retailerConfirmRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/retailer/confirm",
+    retailerSessionCookie(shopB),
+    { invoiceId: invR1, amount: 1000, note: "ok" }
   );
   assert.equal(confirmed.res.status, 201);
   assert.match(String(confirmed.body.message), /Balance confirmed/);

@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS shops (
   name TEXT NOT NULL,
   phone TEXT NOT NULL DEFAULT '',
   weekly_cap INTEGER NOT NULL DEFAULT 50000,
-  distributor_id INTEGER NOT NULL DEFAULT 1, -- distributors.id; no FK so a shop can be created before distributors are seeded
+  distributor_id INTEGER NOT NULL DEFAULT 1 REFERENCES distributors(id), -- distributors.id; the FK holds because getDb() inserts the demo distributors (INSERT OR IGNORE) before any shop insert (v0.11.0, Phase 3 item 3e) — the old "no FK so a shop can be created before distributors are seeded" rationale is gone
   -- Per-distributor Two-Way Promise rule (JSON): how many days the payment
   -- date shifts per late delivery day, and the maximum shift in days.
   delivery_rule TEXT NOT NULL DEFAULT '{"shiftPerLateDay":1,"maxShiftDays":7}',
@@ -42,11 +42,27 @@ CREATE TABLE IF NOT EXISTS payments (
   source TEXT NOT NULL DEFAULT 'STRIPE', -- STRIPE | CASH
   reference TEXT NOT NULL DEFAULT '',
   matched INTEGER NOT NULL DEFAULT 0,
+  -- The bKash payment_attempts row this payment settled, when the
+  -- payment came through bKash (v0.11.0, Phase 1 item 1d). NULL for
+  -- cash / simulated payments. Added to old DBs by ensureColumn in
+  -- lib/db.ts — the settlement is recorded with the attempt id so a
+  -- payment can always be traced back to its verified attempt.
+  attempt_id INTEGER REFERENCES payment_attempts(id),
+  -- Client-supplied idempotency key (v0.11.0, Phase 2 item 2f): a
+  -- retried cash submission with the same key returns the original
+  -- payment instead of recording a second one. NULL for payments
+  -- recorded before keys existed (bKash / simulated payments).
+  idempotency_key TEXT,
   -- When the money actually arrived (ISO date). Used for on-time payment
   -- history in prioritisation; defaults to insert time.
   paid_at TEXT NOT NULL DEFAULT (datetime('now')),
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+-- One key, one payment: a repeat submission with the same key is a
+-- duplicate, never a second row. Partial index — NULL keys (pre-key
+-- payments) are exempt.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_idempotency_key
+  ON payments(idempotency_key) WHERE idempotency_key IS NOT NULL;
 CREATE TABLE IF NOT EXISTS disputes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   invoice_id INTEGER NOT NULL REFERENCES invoices(id),
@@ -59,7 +75,13 @@ CREATE TABLE IF NOT EXISTS disputes (
 );
 CREATE TABLE IF NOT EXISTS shop_permissions (
   shop_id INTEGER PRIMARY KEY REFERENCES shops(id),
-  calls_allowed INTEGER NOT NULL DEFAULT 1
+  calls_allowed INTEGER NOT NULL DEFAULT 1,
+  -- Provenance (v0.11.0, Phase 2 item 2d): who granted the permission,
+  -- when, and for what scope. 'legacy' marks rows written before
+  -- provenance existed; the seed writes 'seed'.
+  captured_by TEXT NOT NULL DEFAULT 'legacy',
+  captured_at TEXT,
+  scope TEXT NOT NULL DEFAULT 'ai-calls'
 );
 CREATE TABLE IF NOT EXISTS escalations (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -72,8 +94,11 @@ CREATE TABLE IF NOT EXISTS receipts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   promise_id INTEGER NOT NULL REFERENCES promises(id),
   code TEXT NOT NULL UNIQUE,
-  -- SHA-256 of code|promise_id|amount|promised_date, computed at issue
-  -- time. Anyone can re-check a receipt with GET /api/receipts/verify.
+  -- HMAC-SHA256 of code|promise_id|amount|promised_date, keyed by
+  -- RECEIPT_HMAC_SECRET, computed at issue time (v0.11.0, Phase 3
+  -- item 3a). Receipts issued before that change carry the plain
+  -- SHA-256 of the same facts and still verify as kind "legacy".
+  -- Anyone can re-check a receipt with GET /api/receipts/verify.
   hash TEXT NOT NULL DEFAULT '',
   issued_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -93,6 +118,10 @@ CREATE TABLE IF NOT EXISTS deliveries (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   promise_id INTEGER NOT NULL REFERENCES promises(id),
   delivery_date TEXT NOT NULL,
+  -- The date the delivery was AGREED for (v0.11.0, Phase 2 item 2e):
+  -- the delay endpoint derives lateness as delivery_date minus this
+  -- date, floored at 0 — never from a caller-supplied number of days.
+  expected_delivery_date TEXT NOT NULL DEFAULT '',
   products TEXT NOT NULL DEFAULT '',
   price INTEGER NOT NULL DEFAULT 0,
   evidence TEXT NOT NULL DEFAULT '',
@@ -143,10 +172,38 @@ CREATE TABLE IF NOT EXISTS payment_attempts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   invoice_id INTEGER NOT NULL REFERENCES invoices(id),
   amount INTEGER NOT NULL,
-  bkash_payment_id TEXT,
+  -- UNIQUE (v0.11.0, Phase 1 item 1d): one bKash paymentID belongs to
+  -- exactly one attempt, so two attempts can never claim the same
+  -- checkout. NULL until bKash returns a paymentID at create time.
+  bkash_payment_id TEXT UNIQUE,
   bkash_trx_id TEXT,
   status TEXT NOT NULL DEFAULT 'created', -- created | executed | verified | failed
   idempotency_key TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+-- Retailer access links (v0.11.0, Phase 1 item 1b): one row per signed
+-- one-time link a staff member generates for a shop. Only the SHA-256
+-- of the token is stored — the token itself is never in the database.
+-- A link is single-use (used_at set on first open) and expires after
+-- 24 hours; reuse or expiry fails at the link page, never silently.
+CREATE TABLE IF NOT EXISTS retailer_links (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  shop_id INTEGER NOT NULL REFERENCES shops(id),
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+-- Retailer sessions (v0.11.0, Phase 1 item 1b): opened by consuming a
+-- valid link. The browser cookie holds the raw token; only its SHA-256
+-- is stored here. A session is bound to one shop id — every retailer
+-- route checks the session's shop owns the invoice. Sessions last
+-- 24 hours; there is no password and no phone number involved.
+CREATE TABLE IF NOT EXISTS retailer_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  shop_id INTEGER NOT NULL REFERENCES shops(id),
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 -- Staff accounts (v0.10.0, item C): replaces the shared DUEMATE_STAFF_PIN.
@@ -161,6 +218,18 @@ CREATE TABLE IF NOT EXISTS users (
   password_changed_at TEXT,
   active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+-- AI-endpoint rate limits (v0.11.0, Phase 3 item 3b): one row per
+-- staff session (SHA-256 of the session token — the raw token is never
+-- stored) per endpoint, counting requests in the current 10-minute
+-- window. 30 requests per 10 minutes per session per endpoint; see
+-- lib/ai-rate-limit.ts for the numbers.
+CREATE TABLE IF NOT EXISTS ai_rate_limits (
+  session_hash TEXT NOT NULL,
+  endpoint TEXT NOT NULL,
+  window_start INTEGER NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (session_hash, endpoint)
 );
 -- Login sessions: the browser cookie holds the raw token; only its
 -- SHA-256 is stored here. Sessions expire 8 hours after login.

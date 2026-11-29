@@ -31,6 +31,7 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 // Seed two shops on the throwaway DB: one callable, one do-not-call.
 const shopOk = db.createShop("Test Shop", "01710000001", 50000);
 const invOk = db.createInvoice(shopOk, "INV-T1", 10000, "2026-12-20");
+db.setPermission(shopOk, true); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly
 const shopBlocked = db.createShop("Blocked Shop", "01710000002", 50000);
 const invBlocked = db.createInvoice(shopBlocked, "INV-T2", 5000, "2026-12-20");
 db.setPermission(shopBlocked, false);

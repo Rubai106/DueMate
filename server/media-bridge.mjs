@@ -82,6 +82,32 @@ import {
 
 const PORT = Number(process.env.MEDIA_BRIDGE_PORT ?? 8080);
 const TTS_STUB = process.env.MEDIA_BRIDGE_TTS_STUB === "1";
+// --- Connection hardening (v0.11.0, Phase 2 item 2c) ---------------------
+// PATH: only the path Twilio is configured to hit is accepted. It comes
+// from MEDIA_STREAM_URL (the same env the app's media-twiml route
+// reads — e.g. wss://host:8080/media → "/media"), or from a dedicated
+// MEDIA_BRIDGE_PATH override; default "/media". Anything else is closed
+// at once (1008) before any session exists. The per-call stream token
+// stays the proof of identity — the path only narrows the surface.
+// MAX PAYLOAD: 64 KiB per message (a Twilio media frame is ~160 bytes
+// of audio in a small JSON envelope; 64 KiB is far above any legitimate
+// frame and stops a client flooding the bridge with giant messages).
+// MAX CONNECTIONS: 10 concurrent streams. A distributor's live calls
+// are a handful at most; above that the bridge refuses (1013) instead
+// of letting one client exhaust it.
+const EXPECTED_PATH = (() => {
+  const override = (process.env.MEDIA_BRIDGE_PATH ?? "").trim();
+  if (override) return override.startsWith("/") ? override : `/${override}`;
+  try {
+    const u = (process.env.MEDIA_STREAM_URL ?? "").trim();
+    if (u) return new URL(u).pathname || "/media";
+  } catch {
+    // Unparseable MEDIA_STREAM_URL: fall through to the default.
+  }
+  return "/media";
+})();
+const MAX_PAYLOAD_BYTES = 64 * 1024;
+const MAX_CONNECTIONS = 10;
 const MAX_TURNS = 8;
 // ~0.8 s of silence ends an utterance: 40 frames x 20 ms.
 const SILENCE_FRAMES_TO_END = 40;
@@ -389,7 +415,7 @@ class StreamSession {
     log(`stream ${this.streamSid}: retailer said ${JSON.stringify(text)}`);
 
     if (isStopRequest(text)) {
-      setPermission(this.shopId, false);
+      setPermission(this.shopId, false, { capturedBy: "retailer" });
       setCallOutcome(this.callId, "opted_out");
       await this.speak(GOODBYE_OPT_OUT);
       await this.drainAndClose();
@@ -488,9 +514,29 @@ class StreamSession {
 // Server.
 // ---------------------------------------------------------------------------
 
-const wss = new WebSocketServer({ host: "0.0.0.0", port: PORT });
+const wss = new WebSocketServer({ host: "0.0.0.0", port: PORT, maxPayload: MAX_PAYLOAD_BYTES });
 
 wss.on("connection", (ws, req) => {
+  // Path restriction first: Twilio connects to MEDIA_STREAM_URL, whose
+  // path is EXPECTED_PATH. A connection anywhere else is closed before
+  // any session exists — it never reaches the token check or the brain.
+  let pathname = "";
+  try {
+    pathname = new URL(req.url ?? "/", "http://localhost").pathname;
+  } catch {
+    pathname = "";
+  }
+  if (pathname !== EXPECTED_PATH) {
+    log(`rejecting connection to unexpected path ${JSON.stringify(pathname)} (expected ${EXPECTED_PATH})`);
+    ws.close(1008, "unexpected path");
+    return;
+  }
+  // Connection cap: refuse rather than exhaust.
+  if (wss.clients.size > MAX_CONNECTIONS) {
+    log(`rejecting connection: ${wss.clients.size} streams already open (max ${MAX_CONNECTIONS})`);
+    ws.close(1013, "too many connections");
+    return;
+  }
   const session = new StreamSession(ws);
   log(`new connection from ${req.socket.remoteAddress} (${req.url})`);
   ws.on("message", (data) => {
@@ -504,7 +550,7 @@ wss.on("connection", (ws, req) => {
 });
 
 wss.on("listening", () => {
-  log(`media bridge listening on 0.0.0.0:${PORT} (path: any — Twilio connects to MEDIA_STREAM_URL)`);
+  log(`media bridge listening on 0.0.0.0:${PORT} (path: ${EXPECTED_PATH} only — Twilio connects to MEDIA_STREAM_URL; max ${MAX_CONNECTIONS} streams, max message ${MAX_PAYLOAD_BYTES} bytes)`);
   log(`DATABASE_FILE: ${process.env.DATABASE_FILE ?? "(default data/duemate.db)"}`);
   log(`GROQ_API_KEY: ${process.env.GROQ_API_KEY ? "set" : "MISSING — transcription and the call brain will fail"}`);
   log(`ffmpeg: ${ffmpegAvailable() ? "present — spoken replies will be transcoded" : "MISSING — spoken replies unavailable, streams will end cleanly instead (see DEPLOY.md)"}`);

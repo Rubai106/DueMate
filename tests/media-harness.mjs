@@ -4,7 +4,7 @@
 //   node tests/media-harness.mjs
 //
 // What it does, with no network, no Groq key, no Twilio and no ffmpeg:
-//   1. Seeds a throwaway SQLite DB (shop + invoice + two call rows).
+//   1. Seeds a throwaway SQLite DB (shop + invoice + call rows).
 //   2. Starts the bridge on a test port with MEDIA_BRIDGE_TTS_STUB=1, so
 //      spoken replies are a sine tone instead of gTTS/ffmpeg.
 //   3. Opens a WS client speaking the Twilio Media Streams protocol:
@@ -18,6 +18,12 @@
 //   5. Opens a clean stream, waits for the greeting, sends `stop`, and
 //      asserts the socket closes cleanly and the call row is marked
 //      `completed`.
+//   6. A stream with the WRONG token is closed at once — no greeting,
+//      no conversation, the call row untouched.
+//   7. A connection to a wrong path is rejected at once (v0.11.0,
+//      Phase 2 item 2c: only the MEDIA_STREAM_URL path is accepted).
+//   8. A stream with NO token at all is closed at once, no greeting,
+//      call row untouched (the missing-token case; wrong token is 6).
 //
 // Exit 0 = all assertions passed. Anything else prints the failure and
 // exits 1. The bridge's own stdout/stderr are shown on failure.
@@ -45,10 +51,12 @@ const db = await import("../lib/db.ts");
 const audio = await import("../server/media-audio.mjs");
 
 const shop = db.createShop("Harness Shop", "01710000021", 50000);
+db.setPermission(shop, true); // default-deny (Phase 2 item 2d): the harness shop grants explicitly
 const inv = db.createInvoice(shop, "INV-H1", 10000, "2026-12-20");
 db.recordCall(inv, shop, "CA-harness-1", "in-progress");
 db.recordCall(inv, shop, "CA-harness-3", "in-progress");
 db.recordCall(inv, shop, "CA-harness-4", "in-progress");
+db.recordCall(inv, shop, "CA-harness-5", "in-progress");
 // The stream token is minted with the call row (v0.10.1, security fix
 // 5): a real Twilio stream carries it as a custom parameter, and the
 // bridge closes the socket without it. The harness reads the stored
@@ -99,9 +107,9 @@ try {
   assert.ok(started, `bridge did not start listening within 10 s. Output so far:\n${bridgeOut}`);
   console.log("bridge started");
 
-  const connect = () =>
+  const connect = (wsPath = "/media") =>
     new Promise((resolve, reject) => {
-      const ws = new WebSocket(`ws://127.0.0.1:${PORT}/media`);
+      const ws = new WebSocket(`ws://127.0.0.1:${PORT}${wsPath}`);
       ws.on("open", () => resolve(ws));
       ws.on("error", reject);
       setTimeout(() => reject(new Error("connect timed out")), 5000);
@@ -235,6 +243,48 @@ try {
     await check("conn4: no greeting media is sent to an unauthenticated stream", () => assert.equal(outboundMedia, 0));
     await check("conn4: call row is untouched (no outcome, still in-progress)", () => {
       const row = db.getCallBySid("CA-harness-4");
+      assert.equal(row?.outcome, "");
+      assert.equal(row?.status, "in-progress");
+    });
+  }
+
+  // --- Connection 5: a connection to the WRONG path is rejected at
+  // once (v0.11.0, Phase 2 item 2c) — the bridge only accepts the path
+  // Twilio is configured to hit (/media from MEDIA_STREAM_URL). ------
+  {
+    const ws = await connect("/wrong-path");
+    const closed = await waitClose(ws, 5000);
+    await check("conn5: wrong path is rejected (socket closed)", () => assert.equal(closed, true));
+    await check("conn5: call rows untouched by a wrong-path connection", () => {
+      assert.equal(db.getCallBySid("CA-harness-5")?.outcome, "");
+      assert.equal(db.getCallBySid("CA-harness-5")?.status, "in-progress");
+    });
+  }
+
+  // --- Connection 6: a stream with NO token at all is closed at once —
+  // the token is the proof, and its absence is not a fallback to
+  // CallSid-only trust (the wrong-token case is conn4; this is the
+  // missing-token case). -----------------------------------------------
+  {
+    const ws = await connect();
+    let outboundMedia = 0;
+    ws.on("message", (data) => {
+      try {
+        const msg = JSON.parse(data.toString());
+        if (msg.event === "media") outboundMedia++;
+      } catch { /* ignore */ }
+    });
+    ws.send(JSON.stringify({ event: "connected", protocol: "Call", version: "1.0.0" }));
+    ws.send(JSON.stringify({
+      event: "start",
+      streamSid: "MZ-harness-5",
+      start: { streamSid: "MZ-harness-5", callSid: "CA-harness-5", accountSid: "AC-test", customParameters: {} },
+    }));
+    const closed = await waitClose(ws, 5000);
+    await check("conn6: missing stream token closes the socket", () => assert.equal(closed, true));
+    await check("conn6: no greeting media is sent without a token", () => assert.equal(outboundMedia, 0));
+    await check("conn6: call row is untouched (no outcome, still in-progress)", () => {
+      const row = db.getCallBySid("CA-harness-5");
       assert.equal(row?.outcome, "");
       assert.equal(row?.status, "in-progress");
     });

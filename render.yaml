@@ -6,19 +6,43 @@
 # The dashboard Web Service path in DEPLOY.md Step 1 is the same
 # service, set by hand.
 #
+# DOCKER (v0.11.0, Phase 2 item 2g): the service builds from the
+# Dockerfile at the repo root, which provisions Tesseract (+ Bengali
+# trained data), ffmpeg and python3 — none of which the plain Node
+# runtime has. The Dockerfile runs `npm run build`; the start command
+# (server/start.mjs) seeds the disk database, starts the media bridge
+# when MEDIA_STREAM_URL is set, and runs Next.js in the foreground.
+#
+# ONE SERVICE, ONE DISK: the app AND the media bridge run as two
+# processes in this single service because two Render services cannot
+# share one SQLite file. The disk below is what makes the data survive
+# a redeploy or restart.
+#
+# PAID PLAN REQUIRED: Render disks are not available on the free tier.
+# This service is on the Starter plan (the cheapest plan that allows a
+# disk). Do NOT move it back to free — the disk (and the data on it)
+# goes with the paid plan. The free tier has NO durable disk: on free,
+# the SQLite file is ephemeral and lost on redeploy/restart.
+#
 # Secret env vars are declared with `sync: false`: they are never in
 # this file and must be filled in on Render's dashboard.
 services:
   - type: web
     name: duemate
-    env: node
-    plan: free
+    env: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
     region: singapore
-    buildCommand: npm install && npm run build && npm run seed
-    startCommand: npm start
+    startCommand: node server/start.mjs
+    disk:
+      name: duemate-data
+      mountPath: /app/data
+      sizeGB: 1
     envVars:
       - key: NODE_VERSION
         value: "22"
+      - key: DATABASE_FILE
+        value: /app/data/duemate.db
       - key: GROQ_API_KEY
         sync: false
       - key: TWILIO_ACCOUNT_SID
@@ -27,7 +51,25 @@ services:
         sync: false
       - key: TWILIO_PHONE_NUMBER
         sync: false
+      - key: BKASH_USERNAME
+        sync: false
+      - key: BKASH_PASSWORD
+        sync: false
+      - key: BKASH_APP_KEY
+        sync: false
+      - key: BKASH_APP_SECRET
+        sync: false
+      - key: BKASH_SANDBOX
+        value: "true"
       - key: NEXT_PUBLIC_APP_URL
+        sync: false
+      - key: MEDIA_STREAM_URL
+        sync: false
+      - key: MEDIA_BRIDGE_PORT
+        value: "8080"
+      - key: DUEMATE_ADMIN_PASSWORD
+        sync: false
+      - key: RETAILER_LINK_SECRET
         sync: false
       - key: CALL_HOURS_START
         value: "09:00"

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-import { sheetRowsToDraftRows, type DraftRow } from "@/lib/importRows";
+import { sheetRowsToDraftRows, parseCsvText, type DraftRow } from "@/lib/importRows";
 
 const inputCls =
   "w-full rounded-lg bg-white/5 border border-white/15 px-2 py-1.5 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
@@ -35,34 +35,15 @@ export default function ImportPanel() {
 
   // CSV import: same confirm gate as OCR rows — nothing is saved until the
   // human confirms. Expected columns: shop, invoice number, amount, due date
-  // (yyyy-mm-dd). A header row is detected and skipped. Column handling is
-  // shared with spreadsheets in lib/importRows.ts.
-  function parseCsvLine(line: string): string[] {
-    const out: string[] = [];
-    let cur = "";
-    let quoted = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (ch === '"') {
-        if (quoted && line[i + 1] === '"') { cur += '"'; i++; }
-        else quoted = !quoted;
-      } else if (ch === "," && !quoted) {
-        out.push(cur.trim());
-        cur = "";
-      } else {
-        cur += ch;
-      }
-    }
-    out.push(cur.trim());
-    return out;
-  }
-
+  // (yyyy-mm-dd). A header row is detected and skipped. Parsing is the
+  // shared RFC4180 parser in lib/importRows.ts (parseCsvText) — quoted
+  // fields may contain commas, newlines and doubled quotes — and column
+  // handling is shared with spreadsheets in the same module.
   async function runCsv(file: File) {
     setBusy("csv");
     setMsg(null);
     const text = await file.text();
-    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    const rows = sheetRowsToDraftRows(lines.map(parseCsvLine));
+    const rows = sheetRowsToDraftRows(parseCsvText(text));
     setBusy("");
     setRows(rows);
     if (rows.length === 0) setMsg("No usable rows in that CSV. Need: shop, invoice number, amount, due date.");

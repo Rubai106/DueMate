@@ -16,8 +16,10 @@ const { checkPromiseLock, promiseOptions } = await import("../lib/rules.ts");
 
 // Two distributors, one retailer (same phone 01710000002), cap ৳50,000.
 const conn = db.getDb();
-conn.prepare("INSERT INTO distributors (id, name) VALUES (1, ?)").run("DueMate demo distributor");
-conn.prepare("INSERT INTO distributors (id, name) VALUES (2, ?)").run("Demo Distributor 2");
+// v0.11.0, Phase 3 item 3e: getDb() already ensures distributors 1
+// and 2 exist (same ids and names), so these inserts tolerate them.
+conn.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (1, ?)").run("DueMate demo distributor");
+conn.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (2, ?)").run("Demo Distributor 2");
 const shopA = Number(
   conn.prepare("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES (?, ?, ?, ?)").run("Karim Traders", "01710000002", 50000, 1).lastInsertRowid
 );
@@ -34,12 +36,12 @@ const invB = Number(
 db.createPromise(invA, 30000, "2026-12-12");
 
 test("lockedTotalForShop sums LOCKED promises across distributors sharing a phone", () => {
-  assert.equal(db.lockedTotalForShop(shopA), 30000);
-  assert.equal(db.lockedTotalForShop(shopB), 30000, "distributor 2 sees distributor 1's lock");
+  assert.equal(db.lockedTotalForShop(shopA, "2026-12-12"), 30000);
+  assert.equal(db.lockedTotalForShop(shopB, "2026-12-12"), 30000, "distributor 2 sees distributor 1's lock");
 });
 
 test("a lock that fits one distributor exceeds the shared cap once the other is counted", () => {
-  const shared = db.lockedTotalForShop(shopB);
+  const shared = db.lockedTotalForShop(shopB, "2026-12-12");
   // ৳25,000 more would fit distributor 2 alone (cap 50000, nothing locked
   // there) but exceeds the shared cap once distributor 1's ৳30,000 counts.
   assert.equal(checkPromiseLock(50000, 0, 25000).allowed, true, "fits distributor 2 alone");
@@ -49,7 +51,7 @@ test("a lock that fits one distributor exceeds the shared cap once the other is 
 });
 
 test("promise options for the second distributor are reduced by the first's lock", () => {
-  const shared = db.lockedTotalForShop(shopB);
+  const shared = db.lockedTotalForShop(shopB, "2026-12-12");
   const { options, suggestedAmount } = promiseOptions(
     { amount: 20000, dueDateISO: "2026-12-14" },
     { weeklyCap: 50000, distributorName: "Demo Distributor 2" },
@@ -65,7 +67,7 @@ test("promise options for the second distributor are reduced by the first's lock
 
 test("options shrink when the other distributor locks more", () => {
   db.createPromise(invA, 15000, "2026-12-12"); // shared locked now 45000
-  const shared = db.lockedTotalForShop(shopB);
+  const shared = db.lockedTotalForShop(shopB, "2026-12-12");
   assert.equal(shared, 45000);
   const { options, suggestedAmount } = promiseOptions(
     { amount: 20000, dueDateISO: "2026-12-14" },

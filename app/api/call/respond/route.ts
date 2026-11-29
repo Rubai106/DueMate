@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { runCallTurn } from "@/lib/call";
 import { requireStaff } from "@/lib/auth";
+import { requireAiRateLimit, readJsonBodyWithLimit } from "@/lib/ai-rate-limit";
 
 export const runtime = "nodejs";
 
@@ -19,10 +20,19 @@ export const runtime = "nodejs";
 //
 // The brain lives in lib/call.ts and is shared with the real phone call
 // (/api/call/twiml) — this route is only the browser-demo wrapper.
+//
+// Abuse guard (v0.11.0, Phase 3 item 3b): staff session first, then a
+// per-session rate limit (30 requests / 10 minutes, see
+// lib/ai-rate-limit.ts), then a 64 KB JSON body cap. A normal demo —
+// one turn per spoken exchange — never comes near the limit.
 export async function POST(req: Request) {
   const staff = requireStaff(req);
   if (staff) return staff;
-  const body = await req.json().catch(() => null);
+  const limited = requireAiRateLimit(req, "respond");
+  if (limited) return limited;
+  const parsed = await readJsonBodyWithLimit(req);
+  if ("response" in parsed) return parsed.response;
+  const body = parsed.body as { invoiceId?: unknown; history?: unknown } | null;
   const invoiceId = Number(body?.invoiceId);
   const history = Array.isArray(body?.history) ? body.history : [];
   const result = await runCallTurn(invoiceId, history);

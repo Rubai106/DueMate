@@ -69,6 +69,48 @@ export interface LockResult {
   reason: string;
 }
 
+// ---------------------------------------------------------------------------
+// The weekly Promise Lock window (v0.11.0, Phase 2 item 2a).
+//
+// DEFINITION — a promise consumes cap only in the ISO week (Monday–
+// Sunday) of its promised_date. The locked total for a new promise is
+// the sum of LOCKED promises whose promised_date falls in the SAME ISO
+// week as the new promise's promised_date — a promise in next week's
+// window consumes none of this week's cap, and a promise from last week
+// has already stopped counting. The ISO week is the week containing the
+// Thursday (ISO 8601): week 1 is the week with the year's first
+// Thursday, so a week never straddles two week-numbering years. The
+// key is "YYYY-Www" of the week-numbering year, e.g. 2026-12-12 (a
+// Saturday) and 2026-12-07 (the Monday of that week) are both
+// "2026-W50". lib/db.ts lockedTotalForShop does the filtering; these
+// helpers are the pure, unit-tested definition of the window.
+// ---------------------------------------------------------------------------
+
+/** ISO week key "YYYY-Www" for an ISO yyyy-mm-dd date. An unparseable
+ *  date returns the input itself, so it lands in a bucket of one and
+ *  never silently joins another week's total. */
+export function isoWeekKey(dateISO: string): string {
+  const d = new Date(dateISO + "T00:00:00Z");
+  if (Number.isNaN(d.getTime())) return dateISO;
+  // Monday = 0 … Sunday = 6.
+  const day = (d.getUTCDay() + 6) % 7;
+  // The Thursday of this week decides the week-numbering year.
+  const thursday = new Date(d);
+  thursday.setUTCDate(d.getUTCDate() - day + 3);
+  const year = thursday.getUTCFullYear();
+  const jan1 = new Date(Date.UTC(year, 0, 1));
+  const jan1Day = (jan1.getUTCDay() + 6) % 7;
+  const firstThursday = new Date(jan1);
+  firstThursday.setUTCDate(1 - jan1Day + 3);
+  const week = 1 + Math.round((thursday.getTime() - firstThursday.getTime()) / (7 * 86400000));
+  return `${year}-W${String(week).padStart(2, "0")}`;
+}
+
+/** True when two ISO dates fall in the same ISO week (Mon–Sun). */
+export function sameIsoWeek(aISO: string, bISO: string): boolean {
+  return isoWeekKey(aISO) === isoWeekKey(bISO);
+}
+
 /** Promise Lock: a retailer's locked promises across all distributors may
  *  never exceed the weekly cap the retailer set for themselves. */
 export function checkPromiseLock(
@@ -197,19 +239,45 @@ export interface IncomingPayment {
   reference: string; // e.g. Stripe payment metadata / memo text
 }
 
+/** Split a reference or invoice number into tokens on every
+ *  non-alphanumeric character (hyphens, spaces, slashes, dots, …)
+ *  and lowercase them, so "INV-221", "inv 221" and "INV/221" all
+ *  tokenise the same way. Empty tokens are dropped. */
+export function referenceTokens(value: string): string[] {
+  return value
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length > 0);
+}
+
+/** True when the invoice number's tokens appear as one contiguous run
+ *  inside the reference's tokens: "stripe pm INV-221" matches
+ *  "INV-221" ([inv, 221] at offset 2), but "INV-2210" does not match
+ *  "INV-221" ([inv, 2210] contains no 221 token) — the old substring
+ *  check matched that and could settle the wrong invoice. */
+export function referenceNamesInvoice(reference: string, invoiceNumber: string): boolean {
+  const ref = referenceTokens(reference);
+  const inv = referenceTokens(invoiceNumber);
+  if (inv.length === 0 || ref.length < inv.length) return false;
+  for (let start = 0; start <= ref.length - inv.length; start++) {
+    if (inv.every((t, i) => ref[start + i] === t)) return true;
+  }
+  return false;
+}
+
 /** Verified reconciliation: a payment matches an invoice only when the
- *  amount is exact AND the reference names the invoice number.
+ *  amount is exact AND the reference names the invoice number as a
+ *  whole delimited token (see referenceNamesInvoice).
  *  Anything else is unmatched and must be flagged, never guessed. */
 export function matchPayment(
   payment: IncomingPayment,
   openInvoices: OpenInvoice[]
 ): number | null {
-  const ref = payment.reference.toUpperCase();
   const hit = openInvoices.find(
     (inv) =>
       inv.status === "OPEN" &&
       inv.amount === payment.amount &&
-      ref.includes(inv.number.toUpperCase())
+      referenceNamesInvoice(payment.reference, inv.number)
   );
   return hit ? hit.id : null;
 }

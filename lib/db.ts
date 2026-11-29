@@ -3,8 +3,9 @@ import { randomUUID, randomBytes } from "node:crypto";
 import { readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseDeliveryRule, type DeliveryRule } from "./rules.ts";
-import { receiptHash, verifyReceiptHash } from "./receipts.ts";
+import { parseDeliveryRule, cashOutcome, isoWeekKey, checkPromiseLock, type DeliveryRule } from "./rules.ts";
+import { canonicaliseBDPhone } from "./phones.ts";
+import { receiptHash, verifyReceiptHashKind, generateReceiptCode, type ReceiptHashKind } from "./receipts.ts";
 
 // SQLite for local/dev (zero-config). The schema in lib/schema.sql is plain
 // SQL and the repository functions below are the only data access points, so
@@ -44,6 +45,27 @@ export function getDb(): DatabaseSync {
   db.exec("PRAGMA foreign_keys = ON;");
   const schema = readFileSync(schemaPath(), "utf8");
   db.exec(schema);
+  // v0.11.0, Phase 3 item 3e: the distributors the seed ships must
+  // exist BEFORE any shop insert, or the shops.distributor_id foreign
+  // key fails. INSERT OR IGNORE (same ids and names the seed writes)
+  // makes this safe to run on every open: a database the seed already
+  // filled is untouched, and a fresh database always has distributor
+  // 1 — the default every createShop relies on.
+  db.exec(
+    "INSERT OR IGNORE INTO distributors (id, name) VALUES " +
+      "(1, 'DueMate demo distributor'), (2, 'Demo Distributor 2')"
+  );
+  // Databases created before the FK existed keep working, but say so
+  // loudly once: their shops table cannot enforce distributor_id.
+  const shopFk = db.prepare("PRAGMA foreign_key_list(shops)").all() as unknown as {
+    from: string;
+  }[];
+  if (!shopFk.some((f) => f.from === "distributor_id")) {
+    console.warn(
+      "[DueMate] WARNING: this database predates the shops.distributor_id foreign key " +
+        "(v0.11.0 Phase 3 item 3e) — delete data/duemate.db and re-seed to get it."
+    );
+  }
   // Migrations for DBs created before these columns existed (SQLite has no
   // ADD COLUMN IF NOT EXISTS, so check pragma table_info first).
   ensureColumn("calls", "stream_token", "TEXT NOT NULL DEFAULT ''");
@@ -53,6 +75,49 @@ export function getDb(): DatabaseSync {
   ensureColumn("disputes", "category", "TEXT NOT NULL DEFAULT 'OTHER'");
   ensureColumn("receipts", "hash", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("payments", "paid_at", "TEXT NOT NULL DEFAULT (datetime('now'))");
+  // v0.11.0, Phase 1 item 1d: the bKash attempt a payment settled.
+  ensureColumn("payments", "attempt_id", "INTEGER REFERENCES payment_attempts(id)");
+  // v0.11.0, Phase 1 item 1d: one bKash paymentID per attempt, enforced
+  // at the database level on DBs created before schema.sql declared it
+  // UNIQUE. Partial index (NULL paymentIDs — attempts not yet created
+  // at bKash — are exempt). If an old DB somehow held a duplicate
+  // paymentID this throws at startup, loudly, instead of silently
+  // allowing two attempts to claim one checkout.
+  db!.exec(
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_payment_attempts_bkash_payment_id " +
+      "ON payment_attempts(bkash_payment_id) WHERE bkash_payment_id IS NOT NULL"
+  );
+  // v0.11.0, Phase 2 item 2f: cash idempotency key (client-supplied,
+  // stored UNIQUE so a retried submission can never record twice).
+  ensureColumn("payments", "idempotency_key", "TEXT");
+  db!.exec(
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_idempotency_key " +
+      "ON payments(idempotency_key) WHERE idempotency_key IS NOT NULL"
+  );
+  // v0.11.0, Phase 2 item 2d: permission provenance — who granted the
+  // call permission, when, and for what scope. Pre-existing rows get
+  // captured_by 'legacy' from the column default (their grant predates
+  // provenance); new grants record the signed-in staff username.
+  ensureColumn("shop_permissions", "captured_by", "TEXT NOT NULL DEFAULT 'legacy'");
+  ensureColumn("shop_permissions", "captured_at", "TEXT");
+  ensureColumn("shop_permissions", "scope", "TEXT NOT NULL DEFAULT 'ai-calls'");
+  // v0.11.0, Phase 2 item 2e: the agreed delivery date a delay is
+  // measured against (actual delivery_date minus this date, floor 0).
+  ensureColumn("deliveries", "expected_delivery_date", "TEXT NOT NULL DEFAULT ''");
+  // v0.11.0, Phase 2 item 2a(i): canonicalise phones already stored.
+  // Shops written before canonicalisation may hold +88017… or 88017…;
+  // folding them to the 01… form here makes the cross-distributor sum
+  // (which matches on phone) see one retailer, not three spellings.
+  // No UNIQUE constraint on phones, so two spellings of one retailer
+  // folding together is safe — that IS the shared-cap identity.
+  for (const s of db!
+    .prepare("SELECT id, phone FROM shops")
+    .all() as unknown as { id: number; phone: string }[]) {
+    const canonical = canonicaliseBDPhone(s.phone);
+    if (canonical !== s.phone) {
+      db!.prepare("UPDATE shops SET phone = ? WHERE id = ?").run(canonical, s.id);
+    }
+  }
   return db;
 }
 
@@ -129,9 +194,14 @@ export function listInvoices(): InvoiceRow[] {
 }
 
 export function createShop(name: string, phone: string, weeklyCap: number): number {
+  // Phones are stored canonical (01XXXXXXXXX) at write time — see
+  // lib/phones.ts. An empty phone stays empty: a shop imported with no
+  // phone is unlinked to any retailer (it can never share a cap with
+  // another shop, and the import confirm gate already flags it
+  // uncertain for a human to fix).
   const info = getDb()
     .prepare("INSERT INTO shops (name, phone, weekly_cap) VALUES (?, ?, ?)")
-    .run(name, phone, weeklyCap);
+    .run(name, canonicaliseBDPhone(phone), weeklyCap);
   return Number(info.lastInsertRowid);
 }
 
@@ -156,6 +226,8 @@ export interface PaymentRow {
   source: string;
   reference: string;
   matched: number;
+  attempt_id: number | null;
+  idempotency_key: string | null;
   created_at: string;
 }
 
@@ -165,11 +237,13 @@ export function recordPayment(
   source: string,
   reference: string,
   matched: boolean,
-  paidAt?: string
+  paidAt?: string,
+  attemptId?: number | null,
+  idempotencyKey?: string | null
 ): number {
   const info = getDb()
     .prepare(
-      "INSERT INTO payments (invoice_id, amount, source, reference, matched, paid_at) VALUES (?, ?, ?, ?, ?, ?)"
+      "INSERT INTO payments (invoice_id, amount, source, reference, matched, paid_at, attempt_id, idempotency_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
     )
     .run(
       invoiceId,
@@ -177,9 +251,108 @@ export function recordPayment(
       source,
       reference,
       matched ? 1 : 0,
-      paidAt ?? new Date().toISOString().slice(0, 10)
+      paidAt ?? new Date().toISOString().slice(0, 10),
+      attemptId ?? null,
+      idempotencyKey ?? null
     );
   return Number(info.lastInsertRowid);
+}
+
+export type CashAtomicResult =
+  | {
+      ok: true;
+      duplicate: boolean;
+      paymentId: number;
+      outcome: "installment" | "settled" | "overpaid";
+      paidTotal: number;
+      excess: number;
+      remaining: number;
+    }
+  | { ok: false; reason: string };
+
+/** Atomic cash settlement (v0.11.0, Phase 2 item 2f). Payment insert +
+ *  balance re-check + invoice settle happen in ONE transaction
+ *  (BEGIN IMMEDIATE, same pattern as settleBkashPaymentAtomic), so a
+ *  concurrent cash submission cannot settle on a stale balance, and a
+ *  retried submission with the same idempotency key returns the
+ *  original result instead of a second row: the same paymentId, the
+ *  same outcome — recomputed from the payments that existed at the
+ *  time that payment was recorded (id <= the original row, since
+ *  payments are append-only), so a later installment settling the
+ *  invoice does not rewrite history. A key reused for a DIFFERENT
+ *  invoice/amount is a conflict (ok: false), never a silent match. */
+export function recordCashPaymentAtomic(
+  invoiceId: number,
+  amount: number,
+  source: string,
+  reference: string,
+  idempotencyKey: string,
+  paidAt?: string
+): CashAtomicResult {
+  const conn = getDb();
+  conn.exec("BEGIN IMMEDIATE");
+  try {
+    const existing = conn
+      .prepare("SELECT * FROM payments WHERE idempotency_key = ?")
+      .get(idempotencyKey) as unknown as PaymentRow | undefined;
+    if (existing) {
+      if (existing.invoice_id !== invoiceId || existing.amount !== amount) {
+        conn.exec("ROLLBACK");
+        return { ok: false, reason: "idempotency key already used for a different payment" };
+      }
+      const paidRow = conn
+        .prepare(
+          "SELECT COALESCE(SUM(amount),0) AS total FROM payments WHERE invoice_id = ? AND matched = 1 AND id <= ?"
+        )
+        .get(invoiceId, existing.id) as unknown as { total: number };
+      const invoice = conn
+        .prepare("SELECT * FROM invoices WHERE id = ?")
+        .get(invoiceId) as unknown as InvoiceRow | undefined;
+      const { outcome, excess } = cashOutcome(paidRow.total, invoice?.amount ?? paidRow.total);
+      conn.exec("COMMIT");
+      return {
+        ok: true,
+        duplicate: true,
+        paymentId: existing.id,
+        outcome,
+        paidTotal: paidRow.total,
+        excess,
+        remaining: Math.max(0, (invoice?.amount ?? paidRow.total) - paidRow.total),
+      };
+    }
+    const invoice = conn
+      .prepare("SELECT * FROM invoices WHERE id = ?")
+      .get(invoiceId) as unknown as InvoiceRow | undefined;
+    if (!invoice) {
+      conn.exec("ROLLBACK");
+      return { ok: false, reason: "invoice not found" };
+    }
+    if (invoice.status !== "OPEN") {
+      conn.exec("ROLLBACK");
+      return { ok: false, reason: `invoice is ${invoice.status.toLowerCase()}` };
+    }
+    const paymentId = recordPayment(invoiceId, amount, source, reference, true, paidAt, null, idempotencyKey);
+    const paidTotal = paidTotalForInvoice(invoiceId);
+    const { outcome, excess } = cashOutcome(paidTotal, invoice.amount);
+    if (outcome !== "installment") settleInvoice(invoiceId);
+    conn.exec("COMMIT");
+    return {
+      ok: true,
+      duplicate: false,
+      paymentId,
+      outcome,
+      paidTotal,
+      excess,
+      remaining: Math.max(0, invoice.amount - paidTotal),
+    };
+  } catch (e) {
+    try {
+      conn.exec("ROLLBACK");
+    } catch {
+      // Already rolled back / no transaction — nothing to do.
+    }
+    throw e;
+  }
 }
 
 /** On-time payment history for one shop: matched payments on its invoices,
@@ -266,6 +439,121 @@ export function listPayments(): PaymentRow[] {
   );
 }
 
+/** Conditional attempt transitions (v0.11.0, Phase 1 item 1d). A
+ *  duplicate callback that arrives late must NEVER overwrite a
+ *  'verified' attempt: the live smoke run caught the unconditional
+ *  executed/failed updates doing exactly that (a late callback reset
+ *  a verified attempt to 'executed', then to 'failed'). Both helpers
+ *  move only from created/executed and report whether they moved. */
+export function markPaymentAttemptExecuted(id: number): boolean {
+  const info = getDb()
+    .prepare("UPDATE payment_attempts SET status = 'executed' WHERE id = ? AND status IN ('created', 'executed')")
+    .run(id);
+  return info.changes === 1;
+}
+
+export function markPaymentAttemptFailed(id: number, trxID?: string): boolean {
+  const info =
+    trxID !== undefined
+      ? getDb()
+          .prepare("UPDATE payment_attempts SET status = 'failed', bkash_trx_id = ? WHERE id = ? AND status IN ('created', 'executed')")
+          .run(trxID, id)
+      : getDb()
+          .prepare("UPDATE payment_attempts SET status = 'failed' WHERE id = ? AND status IN ('created', 'executed')")
+          .run(id);
+  return info.changes === 1;
+}
+
+/** Atomic bKash settlement (v0.11.0, Phase 1 item 1d). Records the
+ *  payment AND settles the invoice AND marks the attempt verified
+ *  inside ONE transaction, with a conditional transition: the attempt
+ *  moves to 'verified' only from 'created'/'executed' (the UPDATE's
+ *  affected-row count is checked — 0 rows means another callback
+ *  already verified it, or it failed, and nothing is recorded). The
+ *  invoice's status and remaining balance are re-checked inside the
+ *  transaction: a non-OPEN invoice records nothing, and an amount above
+ *  the remaining balance records nothing. A verified payment settles
+ *  its invoice, as before — a partial bKash payment settling the whole
+ *  invoice is the pre-existing v0.10.0 behaviour (the route test
+ *  asserts it) and is preserved deliberately here, not changed. Two
+ *  concurrent callbacks for the same attempt serialise on
+ *  BEGIN IMMEDIATE, so exactly one payment row is ever produced.
+ *  Returns { settled: true } only when this call recorded the payment.
+ *  { alreadyVerified: true } when the attempt was verified already. */
+export function settleBkashPaymentAtomic(
+  attemptId: number,
+  invoiceId: number,
+  amount: number,
+  trxID: string
+): {
+  settled: boolean;
+  alreadyVerified?: boolean;
+  paymentId?: number;
+  reason?: string;
+} {
+  const conn = getDb();
+  conn.exec("BEGIN IMMEDIATE");
+  try {
+    const attempt = conn
+      .prepare("SELECT * FROM payment_attempts WHERE id = ?")
+      .get(attemptId) as unknown as PaymentAttemptRow | undefined;
+    if (!attempt) {
+      conn.exec("ROLLBACK");
+      return { settled: false, reason: "unknown payment attempt" };
+    }
+    if (attempt.status === "verified") {
+      conn.exec("ROLLBACK");
+      return { settled: false, alreadyVerified: true };
+    }
+    if (attempt.status !== "created" && attempt.status !== "executed") {
+      conn.exec("ROLLBACK");
+      return { settled: false, reason: `payment attempt is ${attempt.status}` };
+    }
+    const invoice = conn
+      .prepare("SELECT * FROM invoices WHERE id = ?")
+      .get(invoiceId) as unknown as InvoiceRow | undefined;
+    if (!invoice) {
+      conn.exec("ROLLBACK");
+      return { settled: false, reason: "invoice not found" };
+    }
+    if (invoice.status !== "OPEN") {
+      conn.exec("ROLLBACK");
+      return { settled: false, reason: `invoice is ${invoice.status.toLowerCase()}` };
+    }
+    const paidRow = conn
+      .prepare(
+        "SELECT COALESCE(SUM(amount),0) AS total FROM payments WHERE invoice_id = ? AND matched = 1"
+      )
+      .get(invoiceId) as unknown as { total: number };
+    const remaining = invoice.amount - paidRow.total;
+    if (amount > remaining) {
+      conn.exec("ROLLBACK");
+      return { settled: false, reason: "amount exceeds the invoice balance" };
+    }
+    // Conditional transition: only created/executed -> verified.
+    const changed = conn
+      .prepare(
+        "UPDATE payment_attempts SET status = 'verified', bkash_trx_id = ? WHERE id = ? AND status IN ('created', 'executed')"
+      )
+      .run(trxID, attemptId);
+    if (changed.changes !== 1) {
+      conn.exec("ROLLBACK");
+      return { settled: false, alreadyVerified: true };
+    }
+    const paymentId = recordPayment(invoiceId, amount, "BKASH", trxID, true, undefined, attemptId);
+    settleInvoice(invoiceId);
+    conn.exec("COMMIT");
+    return { settled: true, paymentId };
+  } catch (e) {
+    try {
+      conn.exec("ROLLBACK");
+    } catch {
+      // Already rolled back / no transaction — nothing to do.
+    }
+    throw e;
+  }
+}
+
 export interface PromiseRow {
   id: number;
   invoice_id: number;
@@ -296,31 +584,47 @@ export function listPromises(): PromiseRow[] {
 /** Total currently LOCKED against one retailer's weekly cap, across ALL
  *  shops sharing that shop's phone number — i.e. across all distributors
  *  the retailer deals with. Retailer identity across distributors is the
- *  shop phone number: same phone = same retailer = one shared cap. */
-export function lockedTotalForShop(shopId: number): number {
+ *  shop phone number, stored canonical (01XXXXXXXXX — see
+ *  lib/phones.ts), so +88017… and 017… spellings of one retailer sum
+ *  together. A shop with no phone sums only its own promises.
+ *
+ *  WEEKLY (v0.11.0, Phase 2 item 2a): when `weekDateISO` is given, only
+ *  LOCKED promises whose promised_date falls in the SAME ISO week
+ *  (Mon–Sun, lib/rules.ts isoWeekKey) as that date count — a promise in
+ *  next week's window consumes none of this week's cap. Production
+ *  callers always pass the new promise's promised_date (the promises
+ *  route) or the date under negotiation (the call brain, which passes
+ *  today when no date is agreed yet). With no date the all-time total
+ *  is returned — kept for diagnostics only, never used for a lock
+ *  decision. */
+export function lockedTotalForShop(shopId: number, weekDateISO?: string): number {
   const shop = getDb()
     .prepare("SELECT phone FROM shops WHERE id = ?")
     .get(shopId) as unknown as { phone: string } | undefined;
-  if (!shop || !shop.phone) {
-    const row = getDb()
-      .prepare(
-        `SELECT COALESCE(SUM(p.amount),0) AS total
-         FROM promises p JOIN invoices i ON i.id = p.invoice_id
-         WHERE i.shop_id = ? AND p.status = 'LOCKED'`
-      )
-      .get(shopId) as unknown as { total: number };
-    return row.total;
-  }
-  const row = getDb()
-    .prepare(
-      `SELECT COALESCE(SUM(p.amount),0) AS total
-       FROM promises p
-       JOIN invoices i ON i.id = p.invoice_id
-       JOIN shops s ON s.id = i.shop_id
-       WHERE s.phone = ? AND p.status = 'LOCKED'`
-    )
-    .get(shop.phone) as unknown as { total: number };
-  return row.total;
+  const weekKey = weekDateISO ? isoWeekKey(weekDateISO) : null;
+  const rows = (
+    !shop || !shop.phone
+      ? getDb()
+          .prepare(
+            `SELECT p.amount AS amount, p.promised_date AS promised_date
+             FROM promises p JOIN invoices i ON i.id = p.invoice_id
+             WHERE i.shop_id = ? AND p.status = 'LOCKED'`
+          )
+          .all(shopId)
+      : getDb()
+          .prepare(
+            `SELECT p.amount AS amount, p.promised_date AS promised_date
+             FROM promises p
+             JOIN invoices i ON i.id = p.invoice_id
+             JOIN shops s ON s.id = i.shop_id
+             WHERE s.phone = ? AND p.status = 'LOCKED'`
+          )
+          .all(shop.phone)
+  ) as unknown as { amount: number; promised_date: string }[];
+  return rows.reduce(
+    (sum, r) => (weekKey === null || isoWeekKey(r.promised_date) === weekKey ? sum + r.amount : sum),
+    0
+  );
 }
 
 export function createPromise(
@@ -334,6 +638,81 @@ export function createPromise(
     )
     .run(invoiceId, amount, promisedDate);
   return Number(info.lastInsertRowid);
+}
+
+/** Atomic promise lock (v0.11.0, Phase 2 item 2a-iii). The cap check
+ *  and the promise insert happen in ONE transaction (BEGIN IMMEDIATE,
+ *  so separate processes/connections serialise — two concurrent locks
+ *  for the same retailer cannot both see the same room and both get
+ *  in). The check uses the ISO week of the new promise's promised_date
+ *  (see lockedTotalForShop). The invoice must be OPEN and the amount
+ *  must not exceed it; anything else is refused with a reason and
+ *  locks nothing. Returns the locked total BEFORE this lock, so the
+ *  caller can still compute offers from it on either outcome. */
+export function lockPromiseAtomic(
+  invoiceId: number,
+  amount: number,
+  promisedDate: string
+): { ok: true; promiseId: number; lockedBefore: number } | { ok: false; error: string; lockedBefore: number } {
+  const conn = getDb();
+  conn.exec("BEGIN IMMEDIATE");
+  try {
+    const invoice = conn
+      .prepare("SELECT * FROM invoices WHERE id = ?")
+      .get(invoiceId) as unknown as InvoiceRow | undefined;
+    if (!invoice) {
+      conn.exec("ROLLBACK");
+      return { ok: false, error: "invoice not found", lockedBefore: 0 };
+    }
+    const shop = conn
+      .prepare("SELECT * FROM shops WHERE id = ?")
+      .get(invoice.shop_id) as unknown as ShopRow | undefined;
+    if (!shop) {
+      conn.exec("ROLLBACK");
+      return { ok: false, error: "shop not found", lockedBefore: 0 };
+    }
+    const lockedBefore = lockedTotalForShop(shop.id, promisedDate);
+    if (invoice.status !== "OPEN") {
+      conn.exec("ROLLBACK");
+      return {
+        ok: false,
+        error:
+          invoice.status === "DISPUTED"
+            ? "Dispute open on this invoice — no new payment promise while it is unresolved."
+            : `invoice is ${invoice.status.toLowerCase()}`,
+        lockedBefore,
+      };
+    }
+    if (!Number.isFinite(amount) || amount <= 0 || amount > invoice.amount) {
+      conn.exec("ROLLBACK");
+      return {
+        ok: false,
+        error:
+          amount > invoice.amount
+            ? `promise of ৳${amount.toLocaleString("en-IN")} exceeds the invoice amount of ৳${invoice.amount.toLocaleString("en-IN")}`
+            : "amount must be a positive number",
+        lockedBefore,
+      };
+    }
+    const check = checkPromiseLock(shop.weekly_cap, lockedBefore, amount);
+    if (!check.allowed) {
+      conn.exec("ROLLBACK");
+      return { ok: false, error: check.reason, lockedBefore };
+    }
+    const info = conn
+      .prepare("INSERT INTO promises (invoice_id, amount, promised_date, status) VALUES (?, ?, ?, 'LOCKED')")
+      .run(invoiceId, amount, promisedDate);
+    const promiseId = Number(info.lastInsertRowid);
+    conn.exec("COMMIT");
+    return { ok: true, promiseId, lockedBefore };
+  } catch (e) {
+    try {
+      conn.exec("ROLLBACK");
+    } catch {
+      // Already rolled back / no transaction — nothing to do.
+    }
+    throw e;
+  }
 }
 
 export function setPromiseDelay(promiseId: number, days: number): void {
@@ -354,6 +733,10 @@ export function paidTotalForInvoice(invoiceId: number): number {
 export interface ReceiptRow {
   code: string;
   hash: string;
+  // Which fingerprint the stored hash is: "hmac" for receipts issued
+  // with RECEIPT_HMAC_SECRET (v0.11.0 Phase 3 item 3a), "legacy" for
+  // the plain-SHA receipts issued before, null when it matches neither.
+  hashKind: ReceiptHashKind | null;
   promise_id: number;
   shop_name: string;
   amount: number;
@@ -362,7 +745,7 @@ export interface ReceiptRow {
 }
 
 export function listReceipts(): ReceiptRow[] {
-  return plain<ReceiptRow>(
+  const rows = plain<ReceiptRow>(
     getDb()
       .prepare(
         `SELECT r.code, r.hash, r.promise_id, s.name AS shop_name, p.amount, p.promised_date, i.number AS invoice_number
@@ -374,14 +757,21 @@ export function listReceipts(): ReceiptRow[] {
       )
       .all()
   );
+  return rows.map((r) => ({
+    ...r,
+    hashKind: verifyReceiptHashKind(r.code, r.promise_id, r.amount, r.promised_date, r.hash),
+  }));
 }
 
 /** Re-check a receipt: look it up, recompute the hash from the stored
  *  promise facts, and say whether it matches. Returns null when no receipt
- *  with that code exists. */
+ *  with that code exists. hashKind is "hmac" for receipts issued with
+ *  RECEIPT_HMAC_SECRET, "legacy" for the plain-SHA receipts issued
+ *  before v0.11.0 Phase 3, and null when the stored hash matches
+ *  neither (valid is false then). */
 export function verifyReceipt(
   code: string
-): { valid: boolean; code: string; shop_name: string; amount: number; promised_date: string; invoice_number: string; hashPrefix: string } | null {
+): { valid: boolean; hashKind: ReceiptHashKind | null; code: string; shop_name: string; amount: number; promised_date: string; invoice_number: string; hashPrefix: string } | null {
   const row = getDb()
     .prepare(
       `SELECT r.code, r.hash, r.promise_id, s.name AS shop_name, p.amount, p.promised_date, i.number AS invoice_number
@@ -393,8 +783,10 @@ export function verifyReceipt(
     )
     .get(code) as unknown as ReceiptRow | undefined;
   if (!row) return null;
+  const hashKind = verifyReceiptHashKind(row.code, row.promise_id, row.amount, row.promised_date, row.hash);
   return {
-    valid: verifyReceiptHash(row.code, row.promise_id, row.amount, row.promised_date, row.hash),
+    valid: hashKind !== null,
+    hashKind,
     code: row.code,
     shop_name: row.shop_name,
     amount: row.amount,
@@ -440,6 +832,10 @@ export interface DeliveryRow {
   id: number;
   promise_id: number;
   delivery_date: string;
+  // The date the delivery was AGREED for (v0.11.0, Phase 2 item 2e):
+  // lateness is actual delivery_date minus this date, floored at 0.
+  // Empty on deliveries recorded before this field existed.
+  expected_delivery_date: string;
   products: string;
   price: number;
   evidence: string;
@@ -447,20 +843,30 @@ export interface DeliveryRow {
 }
 
 /** Record a delivery against a promise, with evidence (a note or a photo
- *  reference supplied by the distributor). */
+ *  reference supplied by the distributor). `expectedDeliveryDate` is the
+ *  date the delivery was agreed for — the delay endpoint derives
+ *  lateness from it, never from a caller-supplied number of days. */
 export function recordDelivery(
   promiseId: number,
   deliveryDate: string,
   products: string,
   price: number,
-  evidence: string
+  evidence: string,
+  expectedDeliveryDate?: string
 ): number {
   const info = getDb()
     .prepare(
-      "INSERT INTO deliveries (promise_id, delivery_date, products, price, evidence) VALUES (?, ?, ?, ?, ?)"
+      "INSERT INTO deliveries (promise_id, delivery_date, products, price, evidence, expected_delivery_date) VALUES (?, ?, ?, ?, ?, ?)"
     )
-    .run(promiseId, deliveryDate, products, price, evidence);
+    .run(promiseId, deliveryDate, products, price, evidence, expectedDeliveryDate ?? "");
   return Number(info.lastInsertRowid);
+}
+
+export function getDeliveryById(id: number): DeliveryRow | null {
+  const row = getDb()
+    .prepare("SELECT * FROM deliveries WHERE id = ?")
+    .get(id) as unknown as DeliveryRow | undefined;
+  return row ? { ...row } : null;
 }
 
 export function getDeliveryForPromise(promiseId: number): DeliveryRow | null {
@@ -490,25 +896,67 @@ export function openDisputeReason(invoiceId: number): string | null {
 
 /** Close a locked promise. KEPT mints a PromiseProof receipt (positive
  *  only, no score) unless one already exists for this promise. The receipt
- *  carries a SHA-256 hash of its own facts, so it can be re-checked later
- *  with GET /api/receipts/verify — the code alone proves nothing. */
+ *  carries an HMAC-SHA256 fingerprint of its own facts (keyed by
+ *  RECEIPT_HMAC_SECRET — v0.11.0, Phase 3 item 3a), so it can be
+ *  re-checked later with GET /api/receipts/verify — the code alone
+ *  proves nothing. The code is random (DM- + 6 random alphanumerics),
+ *  never derived from the receipt count, and the status update +
+ *  receipt insert happen in ONE transaction (BEGIN IMMEDIATE), so a
+ *  close either mints its receipt or mints nothing — never a KEPT
+ *  promise with no receipt. A code collision against the UNIQUE
+ *  constraint retries with a fresh random code (up to 10 tries). */
 export function closePromise(promiseId: number, outcome: "KEPT" | "BROKEN"): { receiptCode: string | null; receiptHash: string | null } {
-  getDb().prepare("UPDATE promises SET status = ? WHERE id = ?").run(outcome, promiseId);
-  if (outcome !== "KEPT") return { receiptCode: null, receiptHash: null };
-  const existing = getDb()
-    .prepare("SELECT code, hash FROM receipts WHERE promise_id = ?")
-    .get(promiseId) as unknown as { code: string; hash: string } | undefined;
-  if (existing) return { receiptCode: existing.code, receiptHash: existing.hash };
-  const promise = getDb()
-    .prepare("SELECT amount, promised_date FROM promises WHERE id = ?")
-    .get(promiseId) as unknown as { amount: number; promised_date: string };
-  const count = (getDb().prepare("SELECT COUNT(*) AS c FROM receipts").get() as unknown as { c: number }).c;
-  const code = `DM-${1042 + count}`;
-  const hash = receiptHash(code, promiseId, promise.amount, promise.promised_date);
-  getDb()
-    .prepare("INSERT INTO receipts (promise_id, code, hash) VALUES (?, ?, ?)")
-    .run(promiseId, code, hash);
-  return { receiptCode: code, receiptHash: hash };
+  const conn = getDb();
+  conn.exec("BEGIN IMMEDIATE");
+  try {
+    conn.prepare("UPDATE promises SET status = ? WHERE id = ?").run(outcome, promiseId);
+    if (outcome !== "KEPT") {
+      conn.exec("COMMIT");
+      return { receiptCode: null, receiptHash: null };
+    }
+    const existing = conn
+      .prepare("SELECT code, hash FROM receipts WHERE promise_id = ?")
+      .get(promiseId) as unknown as { code: string; hash: string } | undefined;
+    if (existing) {
+      conn.exec("COMMIT");
+      return { receiptCode: existing.code, receiptHash: existing.hash };
+    }
+    const promise = conn
+      .prepare("SELECT amount, promised_date FROM promises WHERE id = ?")
+      .get(promiseId) as unknown as { amount: number; promised_date: string } | undefined;
+    if (!promise) {
+      conn.exec("ROLLBACK");
+      throw new Error("promise not found");
+    }
+    let code = "";
+    let hash = "";
+    let inserted = false;
+    for (let attempt = 0; attempt < 10 && !inserted; attempt++) {
+      code = generateReceiptCode();
+      hash = receiptHash(code, promiseId, promise.amount, promise.promised_date);
+      try {
+        conn
+          .prepare("INSERT INTO receipts (promise_id, code, hash) VALUES (?, ?, ?)")
+          .run(promiseId, code, hash);
+        inserted = true;
+      } catch (e) {
+        // A UNIQUE collision on receipts.code just means that random
+        // code is taken — retry with a fresh one. Any other failure
+        // is real and aborts the close (rolled back below).
+        const msg = e instanceof Error ? e.message : "";
+        if (attempt === 9 || !/UNIQUE constraint failed: receipts\.code/.test(msg)) throw e;
+      }
+    }
+    conn.exec("COMMIT");
+    return { receiptCode: code, receiptHash: hash };
+  } catch (e) {
+    try {
+      conn.exec("ROLLBACK");
+    } catch {
+      // Already rolled back / no transaction — nothing to do.
+    }
+    throw e;
+  }
 }
 
 export function getPermissions(): Map<number, boolean> {
@@ -518,12 +966,41 @@ export function getPermissions(): Map<number, boolean> {
   return new Map(rows.map((r) => [r.shop_id, r.calls_allowed === 1]));
 }
 
-export function setPermission(shopId: number, allowed: boolean): void {
+export interface PermissionRow {
+  shop_id: number;
+  calls_allowed: number; // 1 = allowed, 0 = do not call
+  // Who granted it and when (v0.11.0, Phase 2 item 2d): the signed-in
+  // staff username for staff grants, "seed" for the demo seed,
+  // "retailer" when the retailer themself asked to stop, "legacy" for
+  // rows that predate provenance. NULL captured_at on legacy rows.
+  captured_by: string;
+  captured_at: string | null;
+  scope: string; // e.g. "ai-calls" — the only scope today
+}
+
+/** Full permission records, with provenance. */
+export function getPermissionRecords(): Map<number, PermissionRow> {
+  const rows = plain<PermissionRow>(
+    getDb().prepare("SELECT * FROM shop_permissions").all()
+  );
+  return new Map(rows.map((r) => [r.shop_id, r]));
+}
+
+/** Grant or revoke a shop's call permission, recording who did it, when
+ *  and for what scope. `capturedBy` defaults to "system" — the staff
+ *  permissions route passes the signed-in username, the phone-call
+ *  opt-out passes "retailer". */
+export function setPermission(
+  shopId: number,
+  allowed: boolean,
+  opts?: { capturedBy?: string; scope?: string }
+): void {
   getDb()
     .prepare(
-      "INSERT INTO shop_permissions (shop_id, calls_allowed) VALUES (?, ?) ON CONFLICT(shop_id) DO UPDATE SET calls_allowed = excluded.calls_allowed"
+      `INSERT INTO shop_permissions (shop_id, calls_allowed, captured_by, captured_at, scope) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(shop_id) DO UPDATE SET calls_allowed = excluded.calls_allowed, captured_by = excluded.captured_by, captured_at = excluded.captured_at, scope = excluded.scope`
     )
-    .run(shopId, allowed ? 1 : 0);
+    .run(shopId, allowed ? 1 : 0, opts?.capturedBy ?? "system", new Date().toISOString(), opts?.scope ?? "ai-calls");
 }
 
 export interface EscalationRow {
@@ -812,4 +1289,76 @@ export function recordLoginFailure(username: string): boolean {
 
 export function resetLoginFailures(username: string): void {
   getDb().prepare("DELETE FROM login_attempts WHERE username = ?").run(username);
+}
+
+// --- Retailer one-time links + sessions (v0.11.0, Phase 1 item 1b) -----
+// Only SHA-256 hashes of tokens are stored; the raw token is never in
+// the database. A link row is consumed by a conditional UPDATE
+// (used_at IS NULL and not expired) — the affected-row count is the
+// single-use proof, so two simultaneous opens of one link consume it
+// exactly once.
+
+export interface RetailerLinkRow {
+  id: number;
+  shop_id: number;
+  token_hash: string;
+  expires_at: string;
+  used_at: string | null;
+  created_at: string;
+}
+
+export function createRetailerLink(shopId: number, tokenHash: string, expiresAt: string): number {
+  const info = getDb()
+    .prepare("INSERT INTO retailer_links (shop_id, token_hash, expires_at) VALUES (?, ?, ?)")
+    .run(shopId, tokenHash, expiresAt);
+  return Number(info.lastInsertRowid);
+}
+
+export function getRetailerLinkByTokenHash(tokenHash: string): RetailerLinkRow | null {
+  const row = getDb()
+    .prepare("SELECT * FROM retailer_links WHERE token_hash = ?")
+    .get(tokenHash) as unknown as RetailerLinkRow | undefined;
+  return row ? { ...row } : null;
+}
+
+/** Mark a link used, only if it is still unused and unexpired.
+ *  Returns true exactly when this call consumed it. */
+export function consumeRetailerLink(id: number): boolean {
+  const info = getDb()
+    .prepare(
+      "UPDATE retailer_links SET used_at = datetime('now') WHERE id = ? AND used_at IS NULL AND expires_at > datetime('now')"
+    )
+    .run(id);
+  return info.changes === 1;
+}
+
+export interface RetailerSessionRow {
+  id: number;
+  shop_id: number;
+  token_hash: string;
+  expires_at: string;
+  created_at: string;
+}
+
+export function createRetailerSession(shopId: number, tokenHash: string, expiresAt: string): number {
+  const info = getDb()
+    .prepare("INSERT INTO retailer_sessions (shop_id, token_hash, expires_at) VALUES (?, ?, ?)")
+    .run(shopId, tokenHash, expiresAt);
+  return Number(info.lastInsertRowid);
+}
+
+export function getRetailerSessionByTokenHash(tokenHash: string): RetailerSessionRow | null {
+  const row = getDb()
+    .prepare("SELECT * FROM retailer_sessions WHERE token_hash = ?")
+    .get(tokenHash) as unknown as RetailerSessionRow | undefined;
+  if (!row) return null;
+  if (new Date(row.expires_at).getTime() <= Date.now()) {
+    getDb().prepare("DELETE FROM retailer_sessions WHERE token_hash = ?").run(tokenHash);
+    return null;
+  }
+  return { ...row };
+}
+
+export function deleteRetailerSession(tokenHash: string): void {
+  getDb().prepare("DELETE FROM retailer_sessions WHERE token_hash = ?").run(tokenHash);
 }

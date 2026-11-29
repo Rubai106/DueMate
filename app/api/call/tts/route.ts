@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { readFile } from "node:fs/promises";
 import { synthesizeSpeechFile, speechFilePath } from "@/lib/tts-audio";
 import { requireStaff } from "@/lib/auth";
+import { requireAiRateLimit, readJsonBodyWithLimit } from "@/lib/ai-rate-limit";
 
 export const runtime = "nodejs";
 
@@ -10,10 +11,20 @@ export const runtime = "nodejs";
 // with pip --target) so the zip runs without a system install.
 // The audio is saved under a content-hash id (see lib/tts-audio.ts) so the
 // same file can be served to Twilio's <Play> via GET /api/call/audio.
+//
+// Abuse guard (v0.11.0, Phase 3 item 3b): staff session first, then a
+// per-session rate limit (30 requests / 10 minutes, see
+// lib/ai-rate-limit.ts), then a 64 KB JSON body cap. Replies are
+// already truncated to 400 characters, so a normal demo turn never
+// comes near either limit.
 export async function POST(req: Request) {
   const staff = requireStaff(req);
   if (staff) return staff;
-  const body = await req.json().catch(() => null);
+  const limited = requireAiRateLimit(req, "tts");
+  if (limited) return limited;
+  const parsed = await readJsonBodyWithLimit(req);
+  if ("response" in parsed) return parsed.response;
+  const body = parsed.body as { text?: unknown } | null;
   const text = String(body?.text ?? "").trim().slice(0, 400);
   if (!text) return NextResponse.json({ error: "text is required" }, { status: 400 });
   try {

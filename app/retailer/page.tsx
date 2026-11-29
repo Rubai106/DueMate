@@ -1,31 +1,61 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { listShops, listInvoices, listConfirmationsForInvoice, openDisputeReason } from "@/lib/db";
+import { getRetailerShopId } from "@/lib/retailer-links";
 import { ConfirmForm, DisputeForm } from "./RetailerActions";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
-const norm = (p: string) => p.replace(/\D/g, "").slice(-10);
 
-// Retailer side: the shop looks itself up by phone number (+880, 880 and
-// 0 spellings all match) and an optional invoice number, then sees its own
-// invoices — nothing else. It can confirm a balance or report a problem
-// with a structured reason. No login for the demo; the phone number is the
-// key, and only this shop's invoices are ever shown.
+// Retailer side: a shop opens its bills through the signed one-time
+// link its distributor sends (see /retailer/link). The link opens a
+// session bound to that shop — no phone number, no lookup, no data
+// without a valid session. The retailer sees only its own invoices,
+// confirms a balance, or reports a problem with a structured reason.
+// Without a link this page shows nothing but how to get one.
 export default async function RetailerPage({
   searchParams,
 }: {
-  searchParams: Promise<{ phone?: string; number?: string }>;
+  searchParams: Promise<{ number?: string }>;
 }) {
   const params = await searchParams;
-  const phone = (params.phone ?? "").trim();
   const number = (params.number ?? "").trim().toUpperCase();
-
-  const shop = phone ? listShops().find((s) => norm(s.phone) === norm(phone) && norm(phone) !== "") : undefined;
+  const cookieHeader = (await cookies()).toString();
+  const shopId = getRetailerShopId(
+    new Request("http://localhost/retailer", { headers: { cookie: cookieHeader } })
+  );
+  const shop = shopId !== null ? listShops().find((s) => s.id === shopId) : undefined;
   const invoices = shop
     ? listInvoices().filter((i) => i.shop_id === shop.id && (!number || i.number === number))
     : [];
+
+  if (!shop) {
+    return (
+      <main className="relative z-10 mx-auto max-w-2xl px-5 pb-24 pt-16 text-center">
+        <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">DueMate · Retailer</p>
+        <h1 className="mt-5 font-display text-5xl font-black leading-[1.02]">
+          Your bills, <span className="italic text-gold">checked by you.</span>
+        </h1>
+        <div className="mx-auto mt-8 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">
+          <p className="text-sm leading-relaxed text-white/70">
+            To see your invoices, open the secure link your distributor sent
+            you. Each link works once and lasts 24 hours — if yours has
+            expired or you never got one, ask your distributor for a new
+            link.
+          </p>
+          <p className="mt-3 text-sm leading-relaxed text-white/70">
+            Your phone number alone does not open your bills, and it is never
+            typed in here: only the link proves the bills are yours.
+          </p>
+        </div>
+        <p className="mt-10 font-mono text-[10px] uppercase tracking-[0.22em] text-white/40">
+          <Link href="/" className="underline hover:text-white">← Back to the distributor view</Link>
+        </p>
+      </main>
+    );
+  }
 
   return (
     <main className="relative z-10 mx-auto max-w-2xl px-5 pb-24 pt-16 text-center">
@@ -34,23 +64,16 @@ export default async function RetailerPage({
         Your bills, <span className="italic text-gold">checked by you.</span>
       </h1>
       <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-white/60">
-        Look up your shop by phone number to see your invoices, confirm what
-        you owe, or report a missing payment, a return, or a wrong charge.
-        Nothing here is shared with other shops.
+        Showing invoices for <b className="text-white">{shop.name}</b>. Confirm
+        what you owe, or report a missing payment, a return, or a wrong
+        charge. Nothing here is shared with other shops.
       </p>
 
       <form
         method="get"
         className="mx-auto mt-8 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md"
       >
-        <label className="block text-xs uppercase tracking-wider text-white/50">Your phone number</label>
-        <input
-          name="phone"
-          defaultValue={phone}
-          placeholder="0171 000 0001"
-          className="mt-2 w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:border-gold focus:outline-none"
-        />
-        <label className="mt-4 block text-xs uppercase tracking-wider text-white/50">Invoice number (optional)</label>
+        <label className="block text-xs uppercase tracking-wider text-white/50">Invoice number (optional)</label>
         <input
           name="number"
           defaultValue={number}
@@ -58,20 +81,11 @@ export default async function RetailerPage({
           className="mt-2 w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:border-gold focus:outline-none"
         />
         <button className="mt-4 w-full rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft">
-          Show my invoices
+          Find invoice
         </button>
-        <p className="mt-3 text-xs text-white/40">
-          Demo shops: Rahela Store 01710000001, Karim Traders 01710000002, Alam Store 01710000003, New Market Store 01710000004.
-        </p>
       </form>
 
-      {phone && !shop && (
-        <p className="mx-auto mt-6 max-w-md rounded-2xl border border-red-400/40 bg-red-400/10 px-4 py-3 text-sm text-red-200">
-          No shop found for that phone number. Check the number and try again.
-        </p>
-      )}
-
-      {shop && invoices.length === 0 && (
+      {invoices.length === 0 && (
         <p className="mx-auto mt-6 max-w-md rounded-2xl border border-white/12 bg-navy-900/70 px-4 py-3 text-sm text-white/70">
           {number
             ? `No invoice ${number} for ${shop.name}.`
@@ -79,11 +93,8 @@ export default async function RetailerPage({
         </p>
       )}
 
-      {shop && invoices.length > 0 && (
+      {invoices.length > 0 && (
         <div className="mx-auto mt-8 max-w-md space-y-4 text-left">
-          <p className="text-center text-sm text-white/60">
-            Showing invoices for <b className="text-white">{shop.name}</b>
-          </p>
           {invoices.map((inv) => {
             const confirmations = listConfirmationsForInvoice(inv.id);
             const dispute = inv.status === "DISPUTED" ? openDisputeReason(inv.id) : null;
@@ -127,8 +138,8 @@ export default async function RetailerPage({
 
                 {inv.status === "OPEN" && (
                   <>
-                    <ConfirmForm invoiceId={inv.id} phone={phone} amount={inv.amount} />
-                    <DisputeForm invoiceId={inv.id} phone={phone} />
+                    <ConfirmForm invoiceId={inv.id} amount={inv.amount} />
+                    <DisputeForm invoiceId={inv.id} />
                   </>
                 )}
               </div>

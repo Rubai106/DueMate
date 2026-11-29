@@ -3,6 +3,7 @@ import {
   getUserById,
   getSessionByTokenHash,
   deleteSession,
+  listUsers,
   type UserRow,
 } from "./db.ts";
 
@@ -11,8 +12,9 @@ import {
 // gone. Passwords are scrypt hashes (random 16-byte salt, stored as
 // `saltHex:hashHex`); sessions live 8 hours and the browser cookie holds
 // only the raw random token, never a password — the sessions table holds
-// only its SHA-256. No password or default is hardcoded here; the seed
-// creates the one documented default admin (see prisma/seed.mjs).
+// only its SHA-256. No password or default is hardcoded here; the first
+// admin is created only from DUEMATE_ADMIN_PASSWORD at seed time (see
+// lib/admin-bootstrap.mjs) — there is no default password.
 
 export const SESSION_COOKIE = "duemate_session";
 export const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -96,6 +98,15 @@ function resolveSession(req: Request): ResolvedSession | null {
   return { user, mustChangePassword: user.password_changed_at === null };
 }
 
+/** SHA-256 of the request's session token — the per-session key for
+ *  rate limiting (lib/ai-rate-limit.ts). The raw token is never
+ *  stored or used as a key; null when the request carries no session
+ *  cookie. */
+export function sessionKeyForRequest(req: Request): string | null {
+  const token = cookieToken(req);
+  return token ? hashToken(token) : null;
+}
+
 /** The logged-in user, or null. Safe for pages and /api/auth/me. */
 export function getSessionUser(req: Request): SessionUser | null {
   const s = resolveSession(req);
@@ -103,20 +114,28 @@ export function getSessionUser(req: Request): SessionUser | null {
   return { id: s.user.id, username: s.user.username, role: s.user.role };
 }
 
-/** The /api/auth/me payload (also served by /api/auth/status). */
+/** The /api/auth/me payload (also served by /api/auth/status).
+ *  usersExist tells the login page whether any staff account exists
+ *  at all — when false, /login explains that no administrator exists
+ *  yet and the deployer must set DUEMATE_ADMIN_PASSWORD and re-seed
+ *  (v0.11.0, Phase 1 item 1c). It reveals only that count's
+ *  existence, never who the users are. */
 export function getMePayload(req: Request): {
   loggedIn: boolean;
   username?: string;
   role?: string;
   mustChangePassword?: boolean;
+  usersExist: boolean;
 } {
+  const usersExist = listUsers().length > 0;
   const s = resolveSession(req);
-  if (!s) return { loggedIn: false };
+  if (!s) return { loggedIn: false, usersExist };
   return {
     loggedIn: true,
     username: s.user.username,
     role: s.user.role,
     mustChangePassword: s.mustChangePassword,
+    usersExist,
   };
 }
 

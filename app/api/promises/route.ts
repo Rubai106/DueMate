@@ -4,10 +4,10 @@ import {
   listPromises,
   listShops,
   lockedTotalForShop,
-  createPromise,
+  lockPromiseAtomic,
   getDistributorNameForShop,
 } from "@/lib/db";
-import { checkPromiseLock, canAskPayment, validatePromiseAmount, promiseOptions } from "@/lib/rules";
+import { canAskPayment, validatePromiseAmount, promiseOptions } from "@/lib/rules";
 import { requireStaff } from "@/lib/auth";
 
 export const runtime = "nodejs";
@@ -31,7 +31,10 @@ export async function GET(req: Request) {
     const { options, suggestedAmount } = promiseOptions(
       { amount: invoice.amount, dueDateISO: invoice.due_date },
       { weeklyCap: shop.weekly_cap, distributorName: getDistributorNameForShop(shop.id) ?? undefined },
-      lockedTotalForShop(shop.id)
+      // Weekly room (v0.11.0, Phase 2 item 2a): offers are computed
+      // against LOCKED promises in the ISO week of the invoice due date
+      // — the week a promise for this invoice would fall in.
+      lockedTotalForShop(shop.id, invoice.due_date)
     );
     return NextResponse.json({ invoiceId, options, suggestedAmount });
   }
@@ -90,8 +93,11 @@ export async function POST(req: Request) {
   if (!shop) {
     return NextResponse.json({ error: "shop not found" }, { status: 404 });
   }
-  const locked = lockedTotalForShop(shop.id);
-  const check = checkPromiseLock(shop.weekly_cap, locked, amount);
+  // The cap check + insert are ONE atomic transaction
+  // (lockPromiseAtomic, BEGIN IMMEDIATE): two concurrent locks for the
+  // same retailer cannot both see the same room and both get in. The
+  // week is the ISO week of the new promise's promised_date.
+  const lock = lockPromiseAtomic(invoiceId, amount, promisedDate);
   // Offers are computed from the room before this lock and returned on
   // both outcomes — the blocked caller gets alternatives to tap, the
   // successful caller gets what else still fits.
@@ -99,22 +105,23 @@ export async function POST(req: Request) {
     promiseOptions(
       { amount: invoice.amount, dueDateISO: invoice.due_date },
       { weeklyCap: shop.weekly_cap, distributorName: getDistributorNameForShop(shop.id) ?? undefined },
-      lockedTotalForShop(shop.id)
+      lockedTotalForShop(shop.id, promisedDate)
     );
-  if (!check.allowed) {
+  if (!lock.ok) {
     const { options, suggestedAmount } = offers();
+    const amountFault = /exceeds the invoice amount|positive number/.test(lock.error);
     return NextResponse.json(
       {
-        error: check.reason,
+        error: lock.error,
         allowed: false,
         suggestedAmount,
         options,
       },
-      { status: 409 }
+      { status: amountFault ? 400 : 409 }
     );
   }
 
-  const id = createPromise(invoiceId, amount, promisedDate);
+  const id = lock.promiseId;
   const { options, suggestedAmount } = offers();
   return NextResponse.json(
     {

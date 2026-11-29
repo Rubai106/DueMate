@@ -72,8 +72,10 @@ void adminId;
 // Two distributors, one retailer (same phone 01710000002), cap ৳50,000.
 // Distributor 1 already locked ৳30,000, so the shared room is ৳20,000.
 const conn = db.getDb();
-conn.prepare("INSERT INTO distributors (id, name) VALUES (1, ?)").run("DueMate demo distributor");
-conn.prepare("INSERT INTO distributors (id, name) VALUES (2, ?)").run("Demo Distributor 2");
+// v0.11.0, Phase 3 item 3e: getDb() already ensures distributors 1
+// and 2 exist (same ids and names), so these inserts tolerate them.
+conn.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (1, ?)").run("DueMate demo distributor");
+conn.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (2, ?)").run("Demo Distributor 2");
 const shopA = Number(
   conn.prepare("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES (?, ?, ?, ?)").run("Karim Traders", "01710000002", 50000, 1).lastInsertRowid
 );
@@ -81,7 +83,7 @@ const shopB = Number(
   conn.prepare("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES (?, ?, ?, ?)").run("Karim Traders (Distributor 2)", "01710000002", 50000, 2).lastInsertRowid
 );
 const invA = db.createInvoice(shopA, "INV-221", 30000, "2026-12-12");
-const invB = db.createInvoice(shopB, "INV-225", 30000, "2026-12-14");
+const invB = db.createInvoice(shopB, "INV-225", 30000, "2026-12-12");
 db.createPromise(invA, 30000, "2026-12-12"); // shared locked = 30000
 // A second retailer with a fresh cap and an invoice smaller than the
 // room — the suggestedAmount-cap case (room 50000, invoice 8000).
@@ -96,6 +98,7 @@ const invBk3 = db.createInvoice(shopBk, "INV-B3", 20000, "2026-12-20");
 // Call shops: one callable, one do-not-call.
 const shopOk = db.createShop("Call Shop", "01710000001", 50000);
 const invOk = db.createInvoice(shopOk, "INV-T1", 10000, "2026-12-20");
+db.setPermission(shopOk, true); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly
 const shopBlocked = db.createShop("Blocked Shop", "01710000004", 50000);
 const invBlocked = db.createInvoice(shopBlocked, "INV-T2", 5000, "2026-12-20");
 db.setPermission(shopBlocked, false);
@@ -158,8 +161,13 @@ async function postJson(
 // bKash stub: grant/create/execute/query by URL path. Each create returns
 // a fresh paymentID so attempts never collide; the query result is driven
 // by the mutable bkashQuery, so one stub serves the Completed, Failed and
-// wrong-amount cases.
-let bkashQuery: { status: string; amount: string } = { status: "Completed", amount: "15000" };
+// wrong-amount cases. Execute and query answer DIFFERENTLY on purpose
+// (v0.11.0, Phase 1 item 1d): execute reports a non-Completed status
+// with a wrong amount and a different trxID, so a test can only pass
+// when the callback settles on the QUERY response alone — a callback
+// that fell back to execute fields would settle the wrong amount or
+// fail outright.
+let bkashQuery: { status: string; amount: string; currency?: string; trxID?: string } = { status: "Completed", amount: "15000" };
 let bkashCreateCount = 0;
 let bkashFetchCalls: { url: string; body: string }[] = [];
 function stubBkashFetch() {
@@ -176,9 +184,23 @@ function stubBkashFetch() {
       bkashCreateCount++;
       const paymentID = `TR-TEST-${String(bkashCreateCount).padStart(3, "0")}`;
       json = { paymentID, bkashURL: `https://sandbox.bka.sh/checkout/${paymentID}`, statusCode: "0000", statusMessage: "Successful" };
-    } else if (u.includes("/checkout/execute") || u.includes("/payment/status")) {
+    } else if (u.includes("/checkout/execute")) {
       const parsed = JSON.parse(body || "{}") as { paymentID?: string };
-      json = { paymentID: parsed.paymentID ?? "", transactionStatus: bkashQuery.status, amount: bkashQuery.amount, trxID: "TRX-TEST-1", currency: "BDT" };
+      // Deliberately NOT the query's answer: Initiated, wrong amount,
+      // execute-only trxID. The callback must ignore all of this.
+      json = { paymentID: parsed.paymentID ?? "", transactionStatus: "Initiated", amount: "1", trxID: "TRX-EXECUTE-ONLY", currency: "BDT" };
+    } else if (u.includes("/payment/status")) {
+      const parsed = JSON.parse(body || "{}") as { paymentID?: string };
+      json = {
+        paymentID: parsed.paymentID ?? "",
+        transactionStatus: bkashQuery.status,
+        amount: bkashQuery.amount,
+        trxID: bkashQuery.trxID ?? "TRX-TEST-1",
+        currency: bkashQuery.currency ?? "BDT",
+      };
+      // A query that omits transactionStatus is simulated by deleting
+      // the key: bkashQuery.status === "" means "no such field".
+      if (bkashQuery.status === "") delete json.transactionStatus;
     } else {
       throw new Error(`unexpected bKash fetch to ${u}`);
     }
@@ -285,7 +307,7 @@ test("promises POST 201: locks, returns options and the capped suggestedAmount",
   assert.equal(typeof body.id, "number");
   assert.equal(body.suggestedAmount, 8000, "suggestion stays capped at the invoice after the lock");
   assert.ok(Array.isArray(body.options) && (body.options as unknown[]).length > 0);
-  assert.equal(db.lockedTotalForShop(shopS), 5000, "the promise is locked");
+  assert.equal(db.lockedTotalForShop(shopS, "2026-12-20"), 5000, "the promise is locked");
   assert.ok(
     db.listPromises().some((p) => p.id === body.id && p.invoice_id === invS && p.amount === 5000)
   );
@@ -297,7 +319,7 @@ test("promises POST 409: over the shared cap, with the capped suggestion and dis
     promisesRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/promises",
     cookie,
-    { invoiceId: invB, amount: 25000, promisedDate: "2026-12-20" }
+    { invoiceId: invB, amount: 25000, promisedDate: "2026-12-12" }
   );
   assert.equal(res.status, 409);
   assert.equal(body.error, "Exceeds the retailer's weekly cap");
@@ -310,7 +332,7 @@ test("promises POST 409: over the shared cap, with the capped suggestion and dis
   const blob = JSON.stringify(body);
   assert.doesNotMatch(blob, /50000/, "cap number must not appear");
   assert.doesNotMatch(blob, /30000/, "locked total must not appear");
-  assert.equal(db.lockedTotalForShop(shopB), 30000, "the blocked promise locked nothing");
+  assert.equal(db.lockedTotalForShop(shopB, "2026-12-12"), 30000, "the blocked promise locked nothing");
 });
 
 test("promises POST 400: a promise above the invoice amount is refused", async () => {
@@ -323,7 +345,7 @@ test("promises POST 400: a promise above the invoice amount is refused", async (
   );
   assert.equal(res.status, 400);
   assert.match(String(body.error), /exceeds the invoice amount/);
-  assert.equal(db.lockedTotalForShop(shopS), 5000, "the refused promise locked nothing");
+  assert.equal(db.lockedTotalForShop(shopS, "2026-12-20"), 5000, "the refused promise locked nothing");
 });
 
 test("promises GET: unknown invoice is 404", async () => {

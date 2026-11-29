@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { shiftDueDate, type PromiseOption } from "@/lib/rules";
 
@@ -53,20 +53,17 @@ export default function PromisePanel({
 
   const [promiseId, setPromiseId] = useState(lockedPromises[0]?.id ?? 0);
   const selPromiseId = lockedPromises.some((p) => p.id === promiseId) ? promiseId : (lockedPromises[0]?.id ?? 0);
-  const [days, setDays] = useState(lockedPromises[0]?.deliveryLateDays ?? 0);
   const prom = lockedPromises.find((p) => p.id === selPromiseId);
-  // The shift follows the shop's own delivery rule, not a fixed day-for-day.
-  const shiftDays = useMemo(
-    () =>
-      prom
-        ? Math.min(days * prom.ruleShiftPerLateDay, prom.ruleMaxShiftDays)
-        : 0,
-    [prom, days]
-  );
-  const shifted = useMemo(
-    () => (prom ? shiftDueDate(prom.promisedDate, shiftDays) : ""),
-    [prom, shiftDays]
-  );
+  // The delay is DERIVED from a confirmed delivery record (v0.11.0,
+  // Phase 2 item 2e): late days = actual delivery date minus the agreed
+  // date, floored at 0. There is no days slider any more — nobody types
+  // a lateness. The shift shown here is computed from the lateness the
+  // server stored when the delay was applied, under the shop's rule.
+  const days = prom?.deliveryLateDays ?? 0;
+  const shiftDays = prom
+    ? Math.min(days * prom.ruleShiftPerLateDay, prom.ruleMaxShiftDays)
+    : 0;
+  const shifted = prom ? shiftDueDate(prom.promisedDate, shiftDays) : "";
 
   async function lockWith(lockAmount: number, lockDate: string) {
     setBusy(true);
@@ -125,21 +122,32 @@ export default function PromisePanel({
     router.refresh();
   }
 
-  async function saveDelay(newDays: number) {
-    setDays(newDays);
-    await fetch("/api/promises/delay", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ promiseId: selPromiseId, days: newDays }),
-    });
-    router.refresh();
-  }
-
   const [deliveryDate, setDeliveryDate] = useState("");
+  const [expectedDeliveryDate, setExpectedDeliveryDate] = useState("");
   const [products, setProducts] = useState("");
   const [price, setPrice] = useState("");
   const [evidence, setEvidence] = useState("");
   const [deliveryMsg, setDeliveryMsg] = useState<string | null>(null);
+  // The delivery just recorded — its id is what the delay endpoint
+  // derives lateness from. Kept in state (not typed by hand).
+  const [lastDelivery, setLastDelivery] = useState<{ id: number; promiseId: number } | null>(null);
+  const [delayMsg, setDelayMsg] = useState<string | null>(null);
+
+  async function applyDelayFromDelivery() {
+    if (!prom || !lastDelivery || lastDelivery.promiseId !== prom.id) return;
+    const res = await fetch("/api/promises/delay", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ promiseId: prom.id, deliveryId: lastDelivery.id }),
+    });
+    const data = await res.json();
+    setDelayMsg(
+      res.ok
+        ? `✓ Delivery was ${data.daysLate} ${data.daysLate === 1 ? "day" : "days"} late — payment date moved to ${data.effectiveDate}.`
+        : `✕ ${data.error ?? "Could not apply the delay"}`
+    );
+    router.refresh();
+  }
 
   async function recordDelivery() {
     if (!prom) return;
@@ -149,6 +157,7 @@ export default function PromisePanel({
       body: JSON.stringify({
         promiseId: prom.id,
         deliveryDate,
+        expectedDeliveryDate: expectedDeliveryDate || undefined,
         products,
         price: Number(price),
         evidence,
@@ -157,7 +166,10 @@ export default function PromisePanel({
     const data = await res.json();
     setDeliveryMsg(res.ok ? `✓ ${data.message}` : `✕ ${data.error}`);
     if (res.ok) {
+      setLastDelivery({ id: data.id, promiseId: prom.id });
+      setDelayMsg(null);
       setDeliveryDate("");
+      setExpectedDeliveryDate("");
       setProducts("");
       setPrice("");
       setEvidence("");
@@ -228,33 +240,44 @@ export default function PromisePanel({
               className={inputCls + " mt-4"}
               value={selPromiseId}
               onChange={(e) => {
-                const p = lockedPromises.find((x) => x.id === Number(e.target.value));
                 setPromiseId(Number(e.target.value));
-                setDays(p?.deliveryLateDays ?? 0);
               }}
             >
               {lockedPromises.map((p) => (
                 <option key={p.id} value={p.id} className="text-black">{p.label}</option>
               ))}
             </select>
-            <label className="mt-4 block text-xs uppercase tracking-wider text-white/50">
+            <p className="mt-4 text-xs uppercase tracking-wider text-white/50">
               Delivery late by — <b className="text-white">{days} {days === 1 ? "day" : "days"}</b>
-            </label>
-            <input
-              type="range" min="0" max="7" value={days}
-              onChange={(e) => saveDelay(Number(e.target.value))}
-              className="mt-2 w-full accent-gold"
-            />
+              {" "}(from the confirmed delivery record, never typed in)
+            </p>
             <div className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
               <div><b className="block font-display text-xl font-black">{prom?.promisedDate}</b><span className="text-[10px] uppercase tracking-[0.16em] text-white/45">Promised</span></div>
               <div><b className="block font-display text-xl font-black text-gold">{shifted}</b><span className="text-[10px] uppercase tracking-[0.16em] text-white/45">Adjusted</span></div>
               <div><b className="block font-display text-xl font-black">{shiftDays}d</b><span className="text-[10px] uppercase tracking-[0.16em] text-white/45">Shift ({prom?.ruleShiftPerLateDay}d per late day, max {prom?.ruleMaxShiftDays}d)</span></div>
             </div>
+            {lastDelivery && lastDelivery.promiseId === prom?.id && (
+              <>
+                <button onClick={applyDelayFromDelivery} className={`${ghostBtn} mt-4 w-full`}>
+                  Apply delay from the recorded delivery
+                </button>
+                {delayMsg && <p className="mt-2 text-sm leading-relaxed text-white/75">{delayMsg}</p>}
+              </>
+            )}
 
             <p className="mt-5 text-xs uppercase tracking-wider text-white/50">Record the delivery</p>
+            <p className="mt-1 text-xs leading-relaxed text-white/45">
+              The agreed delivery date is what lateness is measured against — actual date minus agreed date, early is never negative.
+            </p>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <input className={inputCls} type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} aria-label="Delivery date" />
               <input className={inputCls} type="number" min="0" placeholder="Price ৳" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Delivery price" />
+            </div>
+            <div className="mt-2">
+              <label className="text-xs text-white/50">
+                Agreed delivery date
+                <input className={inputCls + " mt-1"} type="date" value={expectedDeliveryDate} onChange={(e) => setExpectedDeliveryDate(e.target.value)} aria-label="Agreed delivery date" />
+              </label>
             </div>
             <input className={inputCls + " mt-2"} placeholder="Products delivered (e.g. 20 cartons soap)" value={products} onChange={(e) => setProducts(e.target.value)} />
             <input className={inputCls + " mt-2"} placeholder="Evidence — note or photo reference" value={evidence} onChange={(e) => setEvidence(e.target.value)} />

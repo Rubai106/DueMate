@@ -9,7 +9,6 @@ import {
 } from "@/lib/call";
 import {
   getCallBySid,
-  listCallsForInvoice,
   appendCallTurn,
   getCallHistory,
   setCallOutcome,
@@ -67,15 +66,15 @@ export async function POST(req: Request) {
   const xml = (body: string) =>
     new NextResponse(body, { headers: { "Content-Type": "text/xml" } });
 
-  // Find the call row: by Twilio SID first, else the latest live call for
-  // this invoice. Without a row there is no conversation to continue.
-  const call =
-    (callSid ? getCallBySid(callSid) : null) ??
-    listCallsForInvoice(invoiceId).find((c) =>
-      ["queued", "ringing", "in-progress"].includes(c.status)
-    ) ??
-    null;
-  if (!call) {
+  // Find the call row: ONLY by the CallSid Twilio POSTs, and only when
+  // that call belongs to the invoice in the request (v0.11.0, Phase 2
+  // item 2b). There is deliberately NO fallback to "the latest live
+  // call for this invoice": a request with no CallSid, or with a
+  // CallSid from a different invoice, must not continue any
+  // conversation or lock anything — it gets the polite Hangup, never a
+  // stack trace and never another call's turns.
+  const call = callSid ? getCallBySid(callSid) : null;
+  if (!call || call.invoice_id !== invoiceId) {
     return xml(
       `<?xml version="1.0" encoding="UTF-8"?><Response><Say language="bn-BD">দুঃখিত, সমস্যা হয়েছে।</Say><Hangup/></Response>`
     );
@@ -99,7 +98,9 @@ export async function POST(req: Request) {
     appendCallTurn(call.id, "user", speech);
 
     if (isStopRequest(speech)) {
-      setPermission(call.shop_id, false);
+      // The retailer themself asked to stop: record that provenance —
+      // the grant was revoked by the retailer, not by staff.
+      setPermission(call.shop_id, false, { capturedBy: "retailer" });
       setCallOutcome(call.id, "opted_out");
       const audio = await audioUrlFor(GOODBYE_OPT_OUT);
       return xml(buildClosingTwiml(audio, GOODBYE_OPT_OUT));

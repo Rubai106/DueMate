@@ -9,11 +9,11 @@ import {
   listShops,
   getPermissions,
   lockedTotalForShop,
-  createPromise,
+  lockPromiseAtomic,
   type InvoiceRow,
   type ShopRow,
 } from "./db.ts";
-import { canAskPayment, checkPromiseLock, validatePromiseAmount } from "./rules.ts";
+import { canAskPayment, validatePromiseAmount } from "./rules.ts";
 import { groqChat } from "./groq.ts";
 
 export interface CallTurn {
@@ -33,7 +33,11 @@ export type CallGate =
 /** The gates every call must pass, in order: the invoice must exist, be
  *  OPEN, have no open dispute, and the shop must allow calls. The
  *  do-not-call permission is checked BEFORE any model call and BEFORE any
- *  Twilio call — a blocked shop never reaches either. */
+ *  Twilio call — a blocked shop never reaches either.
+ *
+ *  DEFAULT-DENY (v0.11.0, Phase 2 item 2d): a shop is callable ONLY
+ *  with an explicit permission record saying so. A shop with NO record
+ *  at all — or an explicit false — gets 403. Silence is not consent. */
 export function canPhoneCall(invoiceId: number): CallGate {
   const invoice = listInvoices().find((i) => i.id === invoiceId);
   if (!invoice) return { ok: false, status: 404, error: "invoice not found" };
@@ -45,7 +49,7 @@ export function canPhoneCall(invoiceId: number): CallGate {
   }
   const shop = listShops().find((s) => s.id === invoice.shop_id);
   const perms = getPermissions();
-  if (shop && perms.get(shop.id) === false) {
+  if (!shop || perms.get(shop.id) !== true) {
     return { ok: false, status: 403, error: "No permission — calls blocked for this shop." };
   }
   return { ok: true, invoice, shop };
@@ -55,7 +59,11 @@ export function canPhoneCall(invoiceId: number): CallGate {
  *  the retailer's weekly cap room, the latest acceptable date, and the
  *  allowed installments. */
 export function buildCallSystem(invoice: InvoiceRow, shop: ShopRow | undefined, now: Date = new Date()): string {
-  const locked = shop ? lockedTotalForShop(shop.id) : 0;
+  // Weekly room (v0.11.0, Phase 2 item 2a): the room under the cap is
+  // measured against LOCKED promises in the CURRENT ISO week only — a
+  // promise for next week consumes none of this week's room.
+  const todayISO = now.toISOString().slice(0, 10);
+  const locked = shop ? lockedTotalForShop(shop.id, todayISO) : 0;
   const remainingRoom = shop ? Math.max(0, shop.weekly_cap - locked) : 0;
   const due = new Date(invoice.due_date + "T00:00:00Z");
   due.setUTCDate(due.getUTCDate() + 14);
@@ -177,8 +185,9 @@ export function withinCallHours(now: Date = new Date()): boolean {
 
 /** Lock a promise the retailer agreed on the phone, under the same rules
  *  as the Promise Lock API: amount never above the invoice, never above
- *  the remaining weekly-cap room. A failed lock is reported, never
- *  silently forced. */
+ *  the remaining weekly-cap room (the ISO week of the agreed date).
+ *  The check + insert are one atomic transaction (lockPromiseAtomic) —
+ *  a failed lock is reported, never silently forced. */
 export function lockAgreedPromise(
   invoiceId: number,
   date: string,
@@ -191,8 +200,15 @@ export function lockAgreedPromise(
   const amountError = validatePromiseAmount(amt, invoice.amount);
   if (amountError) return { ok: false, error: amountError };
   if (!shop) return { ok: false, error: "shop not found" };
-  const lock = checkPromiseLock(shop.weekly_cap, lockedTotalForShop(shop.id), amt);
-  if (!lock.allowed) return { ok: false, error: "The agreed amount exceeds the retailer's weekly cap — a person will check it." };
-  const promiseId = createPromise(invoiceId, amt, date);
-  return { ok: true, promiseId };
+  const lock = lockPromiseAtomic(invoiceId, amt, date);
+  if (!lock.ok) {
+    return {
+      ok: false,
+      error:
+        lock.error === "Exceeds the retailer's weekly cap"
+          ? "The agreed amount exceeds the retailer's weekly cap — a person will check it."
+          : lock.error,
+    };
+  }
+  return { ok: true, promiseId: lock.promiseId };
 }

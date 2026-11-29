@@ -51,6 +51,102 @@ export function parseDueDateCell(value: unknown): string {
   return "";
 }
 
+/** RFC4180-style CSV parser (v0.11.0, Phase 3 item 3d-i). A proper
+ *  state machine over the whole text — never split-lines-first, so a
+ *  quoted field may contain embedded commas, embedded newlines and
+ *  doubled quotes ("") without breaking the row. Handles \r\n, \n and
+ *  lone \r line endings; a quote that never closes just runs to the
+ *  end of the text (lenient: the row is kept and flagged uncertain by
+ *  the field checks, not dropped). Returns one string array per row;
+ *  blank rows are dropped. */
+export function parseCsvText(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let quoted = false;
+  let fieldStarted = false; // true once any character (or quote) began this field
+  const endField = () => {
+    row.push(field);
+    field = "";
+    fieldStarted = false;
+  };
+  const endRow = () => {
+    endField();
+    // Drop blank rows (a lone empty line, or a line of empty fields).
+    if (row.some((c) => c !== "")) rows.push(row);
+    row = [];
+  };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"') {
+        // Doubled quote "" inside a quoted field is one literal quote;
+        // a lone quote closes the field.
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          quoted = false;
+        }
+      } else {
+        // Any other character — including commas and newlines — is
+        // literal field content inside quotes.
+        field += ch;
+      }
+      continue;
+    }
+    if (ch === '"' && !fieldStarted) {
+      // An opening quote: only at the very start of a field (after
+      // optional whitespace, which is trimmed below). A quote
+      // mid-field is literal text.
+      quoted = true;
+      fieldStarted = true;
+    } else if (ch === ",") {
+      endField();
+    } else if (ch === "\r") {
+      // \r\n is one ending; a lone \r is also an ending.
+      if (text[i + 1] === "\n") i++;
+      endRow();
+    } else if (ch === "\n") {
+      endRow();
+    } else if ((ch === " " || ch === "\t") && !fieldStarted && field === "") {
+      // Leading whitespace before a field (or its quote) is skipped.
+      continue;
+    } else {
+      field += ch;
+      fieldStarted = true;
+    }
+  }
+  // Trailing field/row when the text does not end with a newline.
+  if (fieldStarted || field !== "" || row.length > 0) endRow();
+  return rows;
+}
+
+/** Confidence is a heuristic, NOT a calibrated probability (v0.11.0,
+ *  Phase 3 item 3d-ii): it scores only how complete and parseable
+ *  one row is — 25 points each for a shop name, an invoice number, a
+ *  valid positive amount and a parseable due date. A fully valid row
+ *  scores 100; a row missing its amount scores 75, and so on. It
+ *  says nothing about whether the row is TRUE — the human confirm
+ *  gate is what checks that. The uncertain threshold is 60 (the same
+ *  threshold the OCR route uses): a row is uncertain when any field
+ *  is missing or invalid, or when its confidence falls below 60. */
+export const IMPORT_CONFIDENCE_UNCERTAIN_BELOW = 60;
+
+export function rowConfidence(
+  shopName: string,
+  number: string,
+  amount: number,
+  dueDate: string
+): number {
+  let score = 0;
+  if (shopName) score += 25;
+  if (number) score += 25;
+  if (amount > 0) score += 25;
+  if (dueDate) score += 25;
+  return score;
+}
+
 function isHeaderRow(cols: string[]): boolean {
   return /shop|invoice|amount|due/i.test(cols[0] ?? "") && !/\d/.test(cols[1] ?? "");
 }
@@ -61,11 +157,14 @@ function cellToString(value: unknown): string {
   return String(value).trim();
 }
 
-/** Raw columns → draft rows. Accepts the output of a CSV line-split or of
- *  XLSX.utils.sheet_to_json(ws, { header: 1 }) — each inner array is one
- *  row: shop, invoice number, amount, due date. Short rows are skipped, a
- *  header row is skipped, and anything unparseable is kept but flagged
- *  uncertain for the human to fix at the confirm step. */
+/** Raw columns → draft rows. Accepts the output of parseCsvText (for
+ *  CSV) or of XLSX.utils.sheet_to_json(ws, { header: 1 }) — each inner
+ *  array is one row: shop, invoice number, amount, due date. Short rows
+ *  are skipped, a header row is skipped, and anything unparseable is
+ *  kept but flagged uncertain for the human to fix at the confirm
+ *  step. Confidence is the completeness heuristic in rowConfidence —
+ *  a fully valid row scores 100, a row missing its amount or with a
+ *  bad date scores lower — never a flat 100. */
 export function sheetRowsToDraftRows(rawRows: unknown[][]): DraftRow[] {
   const rows: DraftRow[] = [];
   for (const raw of rawRows) {
@@ -76,13 +175,15 @@ export function sheetRowsToDraftRows(rawRows: unknown[][]): DraftRow[] {
     if (cols.every((c) => c === "")) continue;
     const amount = parseAmountCell(raw[2]);
     const dueDate = parseDueDateCell(raw[3]);
+    const confidence = rowConfidence(cols[0], cols[1], amount, dueDate);
+    const incomplete = !cols[0] || !cols[1] || !amount || !dueDate;
     rows.push({
       shopName: cols[0],
       number: cols[1].toUpperCase(),
       amount,
       dueDate,
-      confidence: 100,
-      uncertain: !cols[0] || !cols[1] || !amount || !dueDate,
+      confidence,
+      uncertain: incomplete || confidence < IMPORT_CONFIDENCE_UNCERTAIN_BELOW,
       raw: cols.join(", "),
     });
   }

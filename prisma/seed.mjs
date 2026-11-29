@@ -2,31 +2,31 @@
 // Run: npm run seed
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, mkdirSync } from "node:fs";
-import { createHash, randomBytes, scryptSync } from "node:crypto";
+import { createHash } from "node:crypto";
 import path from "node:path";
 
-const DB_PATH = path.join(process.cwd(), "data", "duemate.db");
+// v0.11.0, Phase 2 item 2g-i: the seed respects DATABASE_FILE exactly
+// like the app does (lib/db.ts) — same env var, same default — so
+// seeding a throwaway or Render-disk path writes there, not always to
+// data/duemate.db.
+const DB_PATH = process.env.DATABASE_FILE ?? path.join(process.cwd(), "data", "duemate.db");
 mkdirSync(path.dirname(DB_PATH), { recursive: true });
 const db = new DatabaseSync(DB_PATH);
 db.exec("PRAGMA foreign_keys = ON;");
 db.exec(readFileSync(path.join(process.cwd(), "lib", "schema.sql"), "utf8"));
 
-// Default admin account (v0.10.0): username `admin`, password `changeme`.
-// This is a documented default that MUST be changed on first sign-in —
-// password_changed_at stays NULL so the app forces a change before any
-// staff route answers. Same scrypt format as lib/auth.ts hashPassword
-// (saltHex:hashHex). Idempotent: only created when no `admin` user
-// exists, and never resets an existing password. Runs before the
-// already-seeded early exit below, so older databases get the admin too.
-const adminExists = db.prepare("SELECT id FROM users WHERE username = ?").get("admin");
-if (!adminExists) {
-  const salt = randomBytes(16);
-  const hash = scryptSync("changeme", salt, 64).toString("hex");
-  db.prepare(
-    "INSERT INTO users (username, password_hash, role, password_changed_at) VALUES (?, ?, 'admin', NULL)"
-  ).run("admin", `${salt.toString("hex")}:${hash}`);
-  console.log("Created default admin account (admin / changeme — change the password on first sign-in).");
-}
+// Admin bootstrap (v0.11.0, Phase 1 item 1c): NO default password.
+// The seed creates an admin ONLY when the deployer sets
+// DUEMATE_ADMIN_PASSWORD (at least 8 characters) and no users exist
+// yet — password_changed_at stays NULL so the app forces a change
+// before any staff route answers. Same scrypt format as
+// lib/auth.ts hashPassword (saltHex:hashHex). Once any user exists,
+// bootstrap is disabled: setting the variable later creates or
+// resets nothing. Runs before the already-seeded early exit below,
+// so older databases get the bootstrap too.
+import { bootstrapAdmin } from "../lib/admin-bootstrap.mjs";
+
+bootstrapAdmin(db, process.env);
 
 const existing = db.prepare("SELECT COUNT(*) AS n FROM shops").get();
 if (existing.n > 0) {
@@ -44,8 +44,8 @@ const prom = db.prepare(
   "INSERT INTO promises (invoice_id, amount, promised_date, status) VALUES (?, ?, ?, ?)"
 );
 
-db.prepare("INSERT INTO distributors (id, name) VALUES (1, ?)").run("DueMate demo distributor");
-db.prepare("INSERT INTO distributors (id, name) VALUES (2, ?)").run("Demo Distributor 2");
+db.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (1, ?)").run("DueMate demo distributor");
+db.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (2, ?)").run("Demo Distributor 2");
 
 const rahela = Number(shop.run("Rahela Store", "01710000001", 50000, 1).lastInsertRowid);
 const karim = Number(shop.run("Karim Traders", "01710000002", 50000, 1).lastInsertRowid);
@@ -56,6 +56,15 @@ const newm = Number(shop.run("New Market Store", "01710000004", 60000, 1).lastIn
 // across both distributors (the ৳30,000 LOCKED promise on INV-221 already
 // counts against this shop's room too).
 const karimD2 = Number(shop.run("Karim Traders (Distributor 2)", "01710000002", 50000, 2).lastInsertRowid);
+
+// Default-deny (v0.11.0, Phase 2 item 2d): calls need an explicit
+// permission record, so the seed grants one for every demo shop —
+// captured_by 'seed', scope 'ai-calls' — or the demo call buttons
+// would all answer 403. Real shops get no record until staff grant it.
+const grant = db.prepare(
+  "INSERT INTO shop_permissions (shop_id, calls_allowed, captured_by, captured_at, scope) VALUES (?, 1, 'seed', datetime('now'), 'ai-calls')"
+);
+for (const id of [rahela, karim, alam, newm, karimD2]) grant.run(id);
 
 const invRahela = Number(inv.run(rahela, "INV-219", 12500, "2026-12-05", "DISPUTED").lastInsertRowid);
 const invKarim = Number(inv.run(karim, "INV-221", 30000, "2026-12-12", "OPEN").lastInsertRowid);
