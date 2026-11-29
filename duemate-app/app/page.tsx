@@ -1,0 +1,347 @@
+import {
+  listShops, listInvoices, outstandingTotal, listPayments,
+  listPromises, listReceipts, paymentHistoryForShop, getShopRule,
+  getPermissions, listEscalations, openDisputeReason,
+} from "@/lib/db";
+import { AddShopForm, AddInvoiceForm } from "./AddForms";
+import SettlementBlocks from "./SettlementBlocks";
+import PromisePanel from "./PromisePanel";
+import LedgerCards, { type LedgerCard } from "./LedgerCards";
+import CoinTower from "./CoinTower";
+import ImportPanel from "./ImportPanel";
+import PriorityQueue from "./PriorityQueue";
+import CallPanel from "./CallPanel";
+import LiveCall from "./LiveCall";
+import PolicyPanel from "./PolicyPanel";
+import { prioritise, shiftDueDate } from "@/lib/rules";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
+
+const pillCls: Record<string, string> = {
+  OPEN: "bg-gold/15 text-gold-soft",
+  DISPUTED: "bg-red-400/15 text-red-300",
+  SETTLED: "bg-emerald-400/15 text-emerald-300",
+};
+
+function Kicker({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">{children}</p>
+  );
+}
+
+export default function Home() {
+  const shops = listShops();
+  const invoices = listInvoices();
+  const payments = listPayments();
+  const promises = listPromises();
+  const receipts = listReceipts();
+  const total = outstandingTotal();
+  const shopName = new Map(shops.map((s) => [s.id, s.name]));
+
+  const byShop = new Map<number, typeof invoices>();
+  for (const inv of invoices) {
+    const arr = byShop.get(inv.shop_id) ?? [];
+    arr.push(inv);
+    byShop.set(inv.shop_id, arr);
+  }
+  const promiseFor = (invoiceId: number) => promises.find((p) => p.invoice_id === invoiceId);
+
+  const cards: LedgerCard[] = shops.map((shop) => {
+    const invs = byShop.get(shop.id) ?? [];
+    const primary =
+      invs.find((i) => i.status === "DISPUTED") ??
+      invs.find((i) => i.status === "OPEN") ??
+      invs[0];
+    const outstanding = invs.filter((i) => i.status !== "SETTLED").reduce((s, i) => s + i.amount, 0);
+    if (!primary) {
+      return { shopName: shop.name, amount: 0, pill: "No invoices", pillCls: pillCls.OPEN, meta: "", detail: "No invoices yet for this shop." };
+    }
+    const amount = outstanding > 0 ? outstanding : primary.amount;
+    const prom = promiseFor(primary.id);
+    const meta = `Invoice ${primary.number} · ${fmt(primary.amount)} · due ${primary.due_date}`;
+    if (primary.status === "DISPUTED") {
+      return {
+        shopName: shop.name, amount, pill: "Dispute open · no ask", pillCls: pillCls.DISPUTED, meta,
+        detail: "A dispute is open, so the system stays silent about money. A person reviews the damaged cartons.",
+      };
+    }
+    if (primary.status === "SETTLED") {
+      const r = receipts.find((x) => x.invoice_number === primary.number);
+      return {
+        shopName: shop.name, amount, pill: "Settled · matched", pillCls: pillCls.SETTLED, meta,
+        detail: `Paid in full and matched to its invoice.${r ? ` Receipt #${r.code} issued` : ""} — proof, not a score.`,
+      };
+    }
+    if (prom && prom.status === "LOCKED") {
+      const eff = shiftDueDate(prom.promised_date, prom.delivery_late_days);
+      return {
+        shopName: shop.name, amount, pill: "Promise locked", pillCls: pillCls.OPEN, meta,
+        detail: `Payment promised for ${eff}. One reminder, the day before — then quiet.`,
+      };
+    }
+    return {
+      shopName: shop.name, amount, pill: "In the call queue", pillCls: pillCls.OPEN, meta,
+      detail: "No promise yet. This shop gets the next consent-based Bangla call.",
+    };
+  });
+
+  const openInvoices = invoices
+    .filter((i) => i.status === "OPEN")
+    .map((i) => ({ id: i.id, number: i.number, amount: i.amount, shopName: shopName.get(i.shop_id) ?? "" }));
+
+  // The Lock panel never receives the cap or the locked total — the server
+  // checks those privately and answers only yes/no plus a suggested amount.
+  const lockOptions = invoices
+    .filter((i) => i.status === "OPEN")
+    .map((i) => {
+      const shop = shops.find((s) => s.id === i.shop_id);
+      return {
+        invoiceId: i.id,
+        number: i.number,
+        shopName: shop?.name ?? "",
+      };
+    });
+
+  const lockedPromises = promises
+    .filter((p) => p.status === "LOCKED")
+    .map((p) => {
+      const rule = p.shop_id ? getShopRule(p.shop_id) : { shiftPerLateDay: 1, maxShiftDays: 7 };
+      return {
+        id: p.id,
+        label: `${p.shop_name} · ${p.invoice_number} · ${fmt(p.amount)}`,
+        promisedDate: p.promised_date,
+        deliveryLateDays: p.delivery_late_days,
+        ruleShiftPerLateDay: rule.shiftPerLateDay,
+        ruleMaxShiftDays: rule.maxShiftDays,
+      };
+    });
+
+  const permissions = getPermissions();
+  const todayISO = new Date().toISOString().slice(0, 10);
+  const shopPromiseStats = (shopId: number) => {
+    const ps = promises.filter((p) => p.shop_id === shopId);
+    return { kept: ps.filter((p) => p.status === "KEPT").length, total: ps.length };
+  };
+  const queueInput = invoices
+    .filter((i) => i.status !== "SETTLED")
+    .map((i) => {
+      const st = shopPromiseStats(i.shop_id);
+      const hist = paymentHistoryForShop(i.shop_id);
+      return {
+        amount: i.amount, dueDateISO: i.due_date,
+        keptPromises: st.kept, totalPromises: st.total, disputeOpen: i.status === "DISPUTED",
+        paidOnTime: hist.paidOnTime, totalPaid: hist.totalPaid,
+        inv: i,
+      };
+    });
+  const queueRows = prioritise(queueInput, todayISO).map((r) => {
+    const q = queueInput[r.index];
+    return {
+      shopName: shopName.get(q.inv.shop_id) ?? "",
+      number: q.inv.number, amount: q.inv.amount, dueDate: q.inv.due_date,
+      score: r.score, reason: r.reason, disputed: q.disputeOpen,
+    };
+  });
+  const callShops = shops
+    .map((shop) => {
+      const invs = byShop.get(shop.id) ?? [];
+      const primary = invs.find((i) => i.status === "DISPUTED") ?? invs.find((i) => i.status === "OPEN");
+      if (!primary) return null;
+      return {
+        shopId: shop.id, shopName: shop.name, invoiceId: primary.id,
+        number: primary.number, amount: primary.amount,
+        disputed: primary.status === "DISPUTED",
+        disputeReason: primary.status === "DISPUTED" ? openDisputeReason(primary.id) : null,
+        permission: permissions.get(shop.id) ?? true,
+      };
+    })
+    .filter((x) => x !== null);
+  const policyShops = shops.map((s2) => ({
+    shopId: s2.id, shopName: s2.name, permission: permissions.get(s2.id) ?? true,
+    deliveryRule: getShopRule(s2.id),
+  }));
+  const openCases = invoices
+    .filter((i) => i.status !== "SETTLED")
+    .map((i) => ({ invoiceId: i.id, label: `${shopName.get(i.shop_id)} · ${i.number} · ${fmt(i.amount)}` }));
+  const escalationRows = listEscalations().map((e) => ({
+    id: e.id, shopName: e.shop_name, invoiceNumber: e.invoice_number, summary: e.summary,
+  }));
+
+  const receipt = receipts[0];
+
+  return (
+    <main className="relative z-10 mx-auto max-w-3xl px-5 pb-24 text-center">
+      <CoinTower />
+
+      {/* HERO */}
+      <section className="flex min-h-[94vh] flex-col items-center justify-center">
+        <Kicker>DueMate · SCREWERS · FinSphere</Kicker>
+        <h1 className="mt-5 font-display text-6xl font-black leading-[1.02] sm:text-7xl">
+          Every বাকি,
+          <br />
+          <span className="italic text-gold">accounted for.</span>
+        </h1>
+        <div className="mt-10 flex flex-wrap justify-center gap-3">
+          {[
+            { v: fmt(total), l: "Outstanding" },
+            { v: String(shops.length), l: "Shops" },
+            { v: String(receipts.length), l: "Receipts issued" },
+          ].map((c) => (
+            <div key={c.l} className="rounded-2xl border border-white/12 bg-navy-900/70 px-5 py-3 backdrop-blur-md">
+              <b className="block font-display text-2xl font-black">{c.v}</b>
+              <span className="text-[10px] uppercase tracking-[0.18em] text-white/50">{c.l}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 01 · SMART RECORD IMPORT */}
+      <section className="mt-6">
+        <Kicker>01 · Smart record import</Kicker>
+        <h2 className="mt-3 font-display text-4xl font-black sm:text-5xl">
+          The khata, <span className="italic text-gold">read.</span>
+        </h2>
+        <div className="mt-8">
+          <ImportPanel />
+        </div>
+      </section>
+
+      {/* 02 · PRIORITISATION */}
+      <section className="mt-24">
+        <Kicker>02 · Prioritisation</Kicker>
+        <h2 className="mt-3 font-display text-4xl font-black sm:text-5xl">
+          Who gets called, <span className="italic text-gold">and why.</span>
+        </h2>
+        <div className="mt-8">
+          <PriorityQueue rows={queueRows} />
+        </div>
+      </section>
+
+      {/* 03 · THE LEDGER */}
+      <section className="mt-6">
+        <Kicker>03 · The ledger</Kicker>
+        <h2 className="mt-3 font-display text-4xl font-black sm:text-5xl">
+          Every shop, <span className="italic text-gold">one truth.</span>
+        </h2>
+        <div className="mt-8">
+          <LedgerCards cards={cards} />
+        </div>
+      </section>
+
+      {/* 04 · BANGLA AI CALL */}
+      <section className="mt-24">
+        <Kicker>04 · Bangla AI call</Kicker>
+        <h2 className="mt-3 font-display text-4xl font-black sm:text-5xl">
+          It calls <span className="italic text-gold">in Bangla.</span>
+        </h2>
+        <div className="mt-8 grid gap-4">
+          <LiveCall shops={callShops} />
+          <CallPanel shops={callShops} />
+        </div>
+      </section>
+
+      {/* 05 · SETTLEMENT, MATCHED (simulated payments are labelled simulated) */}
+      <section className="mt-24">
+        <Kicker>05 · Settlement, matched</Kicker>
+        <h2 className="mt-3 font-display text-4xl font-black sm:text-5xl">
+          Settled, <span className="italic text-gold">or flagged.</span>
+        </h2>
+        <div className="mt-8">
+          <SettlementBlocks openInvoices={openInvoices} />
+        </div>
+        {payments.length > 0 && (
+          <div className="mx-auto mt-8 max-w-md text-left">
+            <h3 className="font-mono text-[11px] uppercase tracking-[0.25em] text-gold">Payments on record</h3>
+            {payments.map((p) => (
+              <div key={p.id} className="mt-2 flex items-center justify-between border-t border-dashed border-white/10 pt-2 text-sm">
+                <span className="font-mono text-xs text-white/60">{p.reference || "—"}</span>
+                <span className="flex items-center gap-3">
+                  <b>{fmt(p.amount)}</b>
+                  <span className={p.matched ? "text-emerald-300" : "text-red-300"}>
+                    {p.matched ? "matched" : "unmatched"}
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* 06 · PROMISEPROOF */}
+      <section className="mt-24">
+        <Kicker>06 · PromiseProof</Kicker>
+        <h2 className="mt-3 font-display text-4xl font-black sm:text-5xl">
+          Every promise, <span className="italic text-gold">kept honest.</span>
+        </h2>
+        <div className="mt-8">
+          <PromisePanel lockOptions={lockOptions} lockedPromises={lockedPromises} />
+        </div>
+        {receipt && (
+          <div className="mx-auto mt-6 max-w-md -rotate-1 rounded-md bg-[#f6f1e5] p-7 text-left text-[#1c1a15] shadow-[0_30px_60px_-20px_rgba(0,0,0,0.7)]">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <b className="font-display text-xl font-black">PromiseProof Receipt</b>
+                <p className="mt-0.5 font-mono text-[11px] uppercase tracking-[0.18em] text-[#1c1a15]/55">
+                  Voluntary · positive only · no score
+                </p>
+              </div>
+              <span className="grid h-14 w-14 shrink-0 rotate-6 place-items-center rounded-full border-[3px] border-emerald-700 text-center font-mono text-[9px] font-bold uppercase leading-tight text-emerald-700">
+                Promise<br />kept ✓
+              </span>
+            </div>
+            <div className="mt-4 space-y-1.5 border-t border-dashed border-[#1c1a15]/25 pt-4 font-mono text-[13px]">
+              <p className="flex justify-between"><span className="text-[#1c1a15]/55">Receipt</span><b>#{receipt.code}</b></p>
+              <p className="flex justify-between"><span className="text-[#1c1a15]/55">Shop</span><b>{receipt.shop_name}</b></p>
+              <p className="flex justify-between"><span className="text-[#1c1a15]/55">Invoice</span><b>{receipt.invoice_number}</b></p>
+              <p className="flex justify-between"><span className="text-[#1c1a15]/55">Amount</span><b>{fmt(receipt.amount)}</b></p>
+              <p className="flex justify-between"><span className="text-[#1c1a15]/55">Promised</span><b>{receipt.promised_date}</b></p>
+              <p className="flex justify-between"><span className="text-[#1c1a15]/55">Status</span><b className="text-emerald-700">KEPT ✓</b></p>
+              {receipt.hash && (
+                <p className="flex justify-between"><span className="text-[#1c1a15]/55">Hash</span><b>SHA-256 {receipt.hash.slice(0, 12)}…</b></p>
+              )}
+            </div>
+            <p className="mt-3 text-center font-mono text-[11px]">
+              <a
+                href={`/api/receipts/verify?code=${receipt.code}`}
+                className="text-emerald-800 underline"
+              >
+                Check this receipt — anyone can verify it
+              </a>
+            </p>
+          </div>
+        )}
+      </section>
+
+      {/* 07 · RESPONSIBLE AI */}
+      <section className="mt-24">
+        <Kicker>07 · Responsible AI</Kicker>
+        <h2 className="mt-3 font-display text-4xl font-black sm:text-5xl">
+          A person can <span className="italic text-gold">always step in.</span>
+        </h2>
+        <div className="mt-8">
+          <PolicyPanel shops={policyShops} openCases={openCases} escalations={escalationRows} />
+        </div>
+      </section>
+
+      {/* ADD RECORDS */}
+      <section className="mx-auto mt-24 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left backdrop-blur-md">
+        <div className="text-center">
+          <Kicker>Add records</Kicker>
+        </div>
+        <h3 className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-gold">Add a shop</h3>
+        <div className="mt-3"><AddShopForm /></div>
+        <h3 className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-gold">Add an invoice</h3>
+        <div className="mt-3"><AddInvoiceForm shops={shops} /></div>
+      </section>
+
+      <footer className="mt-16 font-mono text-[10px] uppercase tracking-[0.22em] text-white/40">
+        DueMate — real database build · seeded demo shops
+        <br />
+        <a href="/retailer" className="text-gold underline">Retailer view — check your own bills →</a>
+      </footer>
+    </main>
+  );
+}

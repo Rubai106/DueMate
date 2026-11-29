@@ -1,0 +1,461 @@
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync, mkdirSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseDeliveryRule, type DeliveryRule } from "./rules";
+import { receiptHash, verifyReceiptHash } from "./receipts";
+
+// SQLite for local/dev (zero-config). The schema in lib/schema.sql is plain
+// SQL and the repository functions below are the only data access points, so
+// moving to hosted Postgres (Supabase) later is a db.ts rewrite, not an app rewrite.
+
+const DB_PATH =
+  process.env.DATABASE_FILE ??
+  path.join(process.cwd(), "data", "duemate.db");
+
+let db: DatabaseSync | null = null;
+
+// The schema file sits next to this module. Resolve it relative to the
+// module file first (works no matter which directory the server starts
+// from); fall back to the working-directory path for older runtimes.
+function schemaPath(): string {
+  try {
+    return path.join(path.dirname(fileURLToPath(import.meta.url)), "schema.sql");
+  } catch {
+    return path.join(process.cwd(), "lib", "schema.sql");
+  }
+}
+
+function ensureColumn(table: string, column: string, ddl: string): void {
+  const cols = db!
+    .prepare(`PRAGMA table_info(${table})`)
+    .all() as unknown as { name: string }[];
+  if (!cols.some((c) => c.name === column)) {
+    db!.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+  }
+}
+
+export function getDb(): DatabaseSync {
+  if (db) return db;
+  mkdirSync(path.dirname(DB_PATH), { recursive: true });
+  db = new DatabaseSync(DB_PATH);
+  db.exec("PRAGMA journal_mode = WAL;");
+  db.exec("PRAGMA foreign_keys = ON;");
+  const schema = readFileSync(schemaPath(), "utf8");
+  db.exec(schema);
+  // Migrations for DBs created before these columns existed (SQLite has no
+  // ADD COLUMN IF NOT EXISTS, so check pragma table_info first).
+  ensureColumn("promises", "delivery_late_days", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn("shops", "delivery_rule", `TEXT NOT NULL DEFAULT '{"shiftPerLateDay":1,"maxShiftDays":7}'`);
+  ensureColumn("disputes", "category", "TEXT NOT NULL DEFAULT 'OTHER'");
+  ensureColumn("receipts", "hash", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn("payments", "paid_at", "TEXT NOT NULL DEFAULT (datetime('now'))");
+  return db;
+}
+
+export interface ShopRow {
+  id: number;
+  name: string;
+  phone: string;
+  weekly_cap: number;
+  delivery_rule: string;
+}
+
+/** A shop's Two-Way Promise delivery rule, parsed with a safe fallback. */
+export function getShopRule(shopId: number): DeliveryRule {
+  const row = getDb()
+    .prepare("SELECT delivery_rule FROM shops WHERE id = ?")
+    .get(shopId) as unknown as { delivery_rule: string } | undefined;
+  return parseDeliveryRule(row?.delivery_rule);
+}
+
+export function setShopRule(shopId: number, rule: DeliveryRule): void {
+  getDb()
+    .prepare("UPDATE shops SET delivery_rule = ? WHERE id = ?")
+    .run(JSON.stringify(rule), shopId);
+}
+
+export interface InvoiceRow {
+  id: number;
+  shop_id: number;
+  number: string;
+  amount: number;
+  due_date: string;
+  status: string;
+}
+
+// node:sqlite returns null-prototype row objects, which React Server
+// Components cannot serialize into client-component props. Normalise every
+// row into a plain object before it leaves this module.
+function plain<T>(rows: unknown[]): T[] {
+  return (rows as Record<string, unknown>[]).map((r) => ({ ...r }) as T);
+}
+
+export function listShops(): ShopRow[] {
+  return plain<ShopRow>(getDb().prepare("SELECT * FROM shops ORDER BY id").all());
+}
+
+export function listInvoices(): InvoiceRow[] {
+  return plain<InvoiceRow>(
+    getDb().prepare("SELECT * FROM invoices ORDER BY due_date").all()
+  );
+}
+
+export function createShop(name: string, phone: string, weeklyCap: number): number {
+  const info = getDb()
+    .prepare("INSERT INTO shops (name, phone, weekly_cap) VALUES (?, ?, ?)")
+    .run(name, phone, weeklyCap);
+  return Number(info.lastInsertRowid);
+}
+
+export function createInvoice(
+  shopId: number,
+  number: string,
+  amount: number,
+  dueDate: string
+): number {
+  const info = getDb()
+    .prepare(
+      "INSERT INTO invoices (shop_id, number, amount, due_date) VALUES (?, ?, ?, ?)"
+    )
+    .run(shopId, number, amount, dueDate);
+  return Number(info.lastInsertRowid);
+}
+
+export interface PaymentRow {
+  id: number;
+  invoice_id: number | null;
+  amount: number;
+  source: string;
+  reference: string;
+  matched: number;
+  created_at: string;
+}
+
+export function recordPayment(
+  invoiceId: number | null,
+  amount: number,
+  source: string,
+  reference: string,
+  matched: boolean,
+  paidAt?: string
+): number {
+  const info = getDb()
+    .prepare(
+      "INSERT INTO payments (invoice_id, amount, source, reference, matched, paid_at) VALUES (?, ?, ?, ?, ?, ?)"
+    )
+    .run(
+      invoiceId,
+      amount,
+      source,
+      reference,
+      matched ? 1 : 0,
+      paidAt ?? new Date().toISOString().slice(0, 10)
+    );
+  return Number(info.lastInsertRowid);
+}
+
+/** On-time payment history for one shop: matched payments on its invoices,
+ *  split into paid on/before the invoice due date vs late. */
+export function paymentHistoryForShop(shopId: number): { paidOnTime: number; totalPaid: number } {
+  const row = getDb()
+    .prepare(
+      `SELECT COUNT(*) AS total,
+              COALESCE(SUM(CASE WHEN date(p.paid_at) <= i.due_date THEN 1 ELSE 0 END), 0) AS on_time
+       FROM payments p JOIN invoices i ON i.id = p.invoice_id
+       WHERE i.shop_id = ? AND p.matched = 1`
+    )
+    .get(shopId) as unknown as { total: number; on_time: number };
+  return { paidOnTime: row.on_time, totalPaid: row.total };
+}
+
+export function settleInvoice(invoiceId: number): void {
+  getDb().prepare("UPDATE invoices SET status = 'SETTLED' WHERE id = ?").run(invoiceId);
+}
+
+export function listPayments(): PaymentRow[] {
+  return plain<PaymentRow>(
+    getDb().prepare("SELECT * FROM payments ORDER BY id DESC").all()
+  );
+}
+
+export interface PromiseRow {
+  id: number;
+  invoice_id: number;
+  amount: number;
+  promised_date: string;
+  status: string;
+  created_at: string;
+  delivery_late_days: number;
+  shop_id?: number;
+  invoice_number?: string;
+  shop_name?: string;
+}
+
+export function listPromises(): PromiseRow[] {
+  return plain<PromiseRow>(
+    getDb()
+      .prepare(
+        `SELECT p.*, i.number AS invoice_number, i.shop_id AS shop_id, s.name AS shop_name
+         FROM promises p
+         JOIN invoices i ON i.id = p.invoice_id
+         JOIN shops s ON s.id = i.shop_id
+         ORDER BY p.id DESC`
+      )
+      .all()
+  );
+}
+
+/** Total currently LOCKED against one shop's weekly cap, across all its
+ *  invoices and all participating distributors (here: this one app). */
+export function lockedTotalForShop(shopId: number): number {
+  const row = getDb()
+    .prepare(
+      `SELECT COALESCE(SUM(p.amount),0) AS total
+       FROM promises p JOIN invoices i ON i.id = p.invoice_id
+       WHERE i.shop_id = ? AND p.status = 'LOCKED'`
+    )
+    .get(shopId) as unknown as { total: number };
+  return row.total;
+}
+
+export function createPromise(
+  invoiceId: number,
+  amount: number,
+  promisedDate: string
+): number {
+  const info = getDb()
+    .prepare(
+      "INSERT INTO promises (invoice_id, amount, promised_date, status) VALUES (?, ?, ?, 'LOCKED')"
+    )
+    .run(invoiceId, amount, promisedDate);
+  return Number(info.lastInsertRowid);
+}
+
+export function setPromiseDelay(promiseId: number, days: number): void {
+  getDb()
+    .prepare("UPDATE promises SET delivery_late_days = ? WHERE id = ?")
+    .run(days, promiseId);
+}
+
+export function paidTotalForInvoice(invoiceId: number): number {
+  const row = getDb()
+    .prepare(
+      "SELECT COALESCE(SUM(amount),0) AS total FROM payments WHERE invoice_id = ? AND matched = 1"
+    )
+    .get(invoiceId) as unknown as { total: number };
+  return row.total;
+}
+
+export interface ReceiptRow {
+  code: string;
+  hash: string;
+  promise_id: number;
+  shop_name: string;
+  amount: number;
+  promised_date: string;
+  invoice_number: string;
+}
+
+export function listReceipts(): ReceiptRow[] {
+  return plain<ReceiptRow>(
+    getDb()
+      .prepare(
+        `SELECT r.code, r.hash, r.promise_id, s.name AS shop_name, p.amount, p.promised_date, i.number AS invoice_number
+         FROM receipts r
+         JOIN promises p ON p.id = r.promise_id
+         JOIN invoices i ON i.id = p.invoice_id
+         JOIN shops s ON s.id = i.shop_id
+         ORDER BY r.id DESC`
+      )
+      .all()
+  );
+}
+
+/** Re-check a receipt: look it up, recompute the hash from the stored
+ *  promise facts, and say whether it matches. Returns null when no receipt
+ *  with that code exists. */
+export function verifyReceipt(
+  code: string
+): { valid: boolean; code: string; shop_name: string; amount: number; promised_date: string; invoice_number: string } | null {
+  const row = getDb()
+    .prepare(
+      `SELECT r.code, r.hash, r.promise_id, s.name AS shop_name, p.amount, p.promised_date, i.number AS invoice_number
+       FROM receipts r
+       JOIN promises p ON p.id = r.promise_id
+       JOIN invoices i ON i.id = p.invoice_id
+       JOIN shops s ON s.id = i.shop_id
+       WHERE r.code = ?`
+    )
+    .get(code) as unknown as ReceiptRow | undefined;
+  if (!row) return null;
+  return {
+    valid: verifyReceiptHash(row.code, row.promise_id, row.amount, row.promised_date, row.hash),
+    code: row.code,
+    shop_name: row.shop_name,
+    amount: row.amount,
+    promised_date: row.promised_date,
+    invoice_number: row.invoice_number,
+  };
+}
+
+export const DISPUTE_CATEGORIES = ["MISSING_PAYMENT", "RETURN", "WRONG_CHARGE", "OTHER"] as const;
+export type DisputeCategory = (typeof DISPUTE_CATEGORIES)[number];
+
+export function openDispute(
+  invoiceId: number,
+  reason: string,
+  category: DisputeCategory = "OTHER"
+): number {
+  const info = getDb()
+    .prepare("INSERT INTO disputes (invoice_id, reason, category) VALUES (?, ?, ?)")
+    .run(invoiceId, reason, category);
+  getDb().prepare("UPDATE invoices SET status = 'DISPUTED' WHERE id = ?").run(invoiceId);
+  return Number(info.lastInsertRowid);
+}
+
+/** Retailer balance confirmation: the retailer agrees an amount for an
+ *  invoice. This is an agreement, not a payment. */
+export function confirmBalance(invoiceId: number, amount: number, note: string): number {
+  const info = getDb()
+    .prepare("INSERT INTO confirmations (invoice_id, amount, note) VALUES (?, ?, ?)")
+    .run(invoiceId, amount, note);
+  return Number(info.lastInsertRowid);
+}
+
+export function listConfirmationsForInvoice(invoiceId: number): { amount: number; note: string; created_at: string }[] {
+  return plain<{ amount: number; note: string; created_at: string }>(
+    getDb()
+      .prepare("SELECT amount, note, created_at FROM confirmations WHERE invoice_id = ? ORDER BY id DESC")
+      .all(invoiceId)
+  );
+}
+
+export interface DeliveryRow {
+  id: number;
+  promise_id: number;
+  delivery_date: string;
+  products: string;
+  price: number;
+  evidence: string;
+  created_at: string;
+}
+
+/** Record a delivery against a promise, with evidence (a note or a photo
+ *  reference supplied by the distributor). */
+export function recordDelivery(
+  promiseId: number,
+  deliveryDate: string,
+  products: string,
+  price: number,
+  evidence: string
+): number {
+  const info = getDb()
+    .prepare(
+      "INSERT INTO deliveries (promise_id, delivery_date, products, price, evidence) VALUES (?, ?, ?, ?, ?)"
+    )
+    .run(promiseId, deliveryDate, products, price, evidence);
+  return Number(info.lastInsertRowid);
+}
+
+export function getDeliveryForPromise(promiseId: number): DeliveryRow | null {
+  const row = getDb()
+    .prepare("SELECT * FROM deliveries WHERE promise_id = ? ORDER BY id DESC LIMIT 1")
+    .get(promiseId) as unknown as DeliveryRow | undefined;
+  return row ? { ...row } : null;
+}
+
+export function updateInvoiceDueDate(invoiceId: number, dueDate: string): void {
+  getDb().prepare("UPDATE invoices SET due_date = ? WHERE id = ?").run(dueDate, invoiceId);
+}
+
+export function resolveDispute(invoiceId: number): void {
+  getDb()
+    .prepare("UPDATE disputes SET status = 'RESOLVED' WHERE invoice_id = ? AND status = 'OPEN'")
+    .run(invoiceId);
+  getDb().prepare("UPDATE invoices SET status = 'OPEN' WHERE id = ?").run(invoiceId);
+}
+
+export function openDisputeReason(invoiceId: number): string | null {
+  const row = getDb()
+    .prepare("SELECT reason FROM disputes WHERE invoice_id = ? AND status = 'OPEN' ORDER BY id DESC LIMIT 1")
+    .get(invoiceId) as unknown as { reason: string } | undefined;
+  return row?.reason ?? null;
+}
+
+/** Close a locked promise. KEPT mints a PromiseProof receipt (positive
+ *  only, no score) unless one already exists for this promise. The receipt
+ *  carries a SHA-256 hash of its own facts, so it can be re-checked later
+ *  with GET /api/receipts/verify — the code alone proves nothing. */
+export function closePromise(promiseId: number, outcome: "KEPT" | "BROKEN"): { receiptCode: string | null; receiptHash: string | null } {
+  getDb().prepare("UPDATE promises SET status = ? WHERE id = ?").run(outcome, promiseId);
+  if (outcome !== "KEPT") return { receiptCode: null, receiptHash: null };
+  const existing = getDb()
+    .prepare("SELECT code, hash FROM receipts WHERE promise_id = ?")
+    .get(promiseId) as unknown as { code: string; hash: string } | undefined;
+  if (existing) return { receiptCode: existing.code, receiptHash: existing.hash };
+  const promise = getDb()
+    .prepare("SELECT amount, promised_date FROM promises WHERE id = ?")
+    .get(promiseId) as unknown as { amount: number; promised_date: string };
+  const count = (getDb().prepare("SELECT COUNT(*) AS c FROM receipts").get() as unknown as { c: number }).c;
+  const code = `DM-${1042 + count}`;
+  const hash = receiptHash(code, promiseId, promise.amount, promise.promised_date);
+  getDb()
+    .prepare("INSERT INTO receipts (promise_id, code, hash) VALUES (?, ?, ?)")
+    .run(promiseId, code, hash);
+  return { receiptCode: code, receiptHash: hash };
+}
+
+export function getPermissions(): Map<number, boolean> {
+  const rows = plain<{ shop_id: number; calls_allowed: number }>(
+    getDb().prepare("SELECT * FROM shop_permissions").all()
+  );
+  return new Map(rows.map((r) => [r.shop_id, r.calls_allowed === 1]));
+}
+
+export function setPermission(shopId: number, allowed: boolean): void {
+  getDb()
+    .prepare(
+      "INSERT INTO shop_permissions (shop_id, calls_allowed) VALUES (?, ?) ON CONFLICT(shop_id) DO UPDATE SET calls_allowed = excluded.calls_allowed"
+    )
+    .run(shopId, allowed ? 1 : 0);
+}
+
+export interface EscalationRow {
+  id: number;
+  summary: string;
+  status: string;
+  created_at: string;
+  invoice_number: string;
+  shop_name: string;
+}
+
+export function createEscalation(invoiceId: number, summary: string): number {
+  const info = getDb()
+    .prepare("INSERT INTO escalations (invoice_id, summary) VALUES (?, ?)")
+    .run(invoiceId, summary);
+  return Number(info.lastInsertRowid);
+}
+
+export function listEscalations(): EscalationRow[] {
+  return plain<EscalationRow>(
+    getDb()
+      .prepare(
+        `SELECT e.*, i.number AS invoice_number, s.name AS shop_name
+         FROM escalations e
+         JOIN invoices i ON i.id = e.invoice_id
+         JOIN shops s ON s.id = i.shop_id
+         ORDER BY e.id DESC`
+      )
+      .all()
+  );
+}
+
+export function outstandingTotal(): number {
+  const row = getDb()
+    .prepare(
+      "SELECT COALESCE(SUM(amount),0) AS total FROM invoices WHERE status != 'SETTLED'"
+    )
+    .get() as unknown as { total: number };
+  return row.total;
+}
