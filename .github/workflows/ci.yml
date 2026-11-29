@@ -1,0 +1,24 @@
+# Independent green-build signal: install, unit tests, typecheck, build.
+# Runs on every push and pull request to main. Node 22 matches the
+# repo's engines field (package.json: "node": ">=22").
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm install
+      - run: npm test
+      - run: npx tsc --noEmit
+      - run: npm run build
