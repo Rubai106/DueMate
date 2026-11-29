@@ -1,0 +1,8 @@
+node_modules/
+.next/
+.env
+*.db-shm
+*.db-wal
+__pycache__/
+*.pyc
+tsconfig.tsbuildinfo
