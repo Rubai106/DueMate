@@ -2,12 +2,15 @@ import { NextResponse } from "next/server";
 import { listInvoices, listShops, getPermissions } from "@/lib/db";
 import { canAskPayment } from "@/lib/rules";
 import { groqTranscribe } from "@/lib/groq";
+import { requireStaff } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
 // Speech → text for the live call (Groq Whisper, Bangla). Same guards as
 // the conversation endpoint: disputed or do-not-call means no call at all.
 export async function POST(req: Request) {
+  const staff = requireStaff(req);
+  if (staff) return staff;
   const form = await req.formData().catch(() => null);
   const audio = form?.get("audio");
   const invoiceId = Number(form?.get("invoiceId"));

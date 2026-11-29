@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { buildMediaTwiml, mediaStreamUrl, validateTwilioSignature } from "@/lib/twilio";
+import { getCallBySid } from "@/lib/db";
 
 export const runtime = "nodejs";
 
@@ -11,6 +12,14 @@ export const runtime = "nodejs";
 // the document. Without MEDIA_STREAM_URL it answers 503 — the outbound
 // route already checks this before placing the call, so reaching this
 // 503 means the bridge was unconfigured after the call was placed.
+//
+// The <Stream> carries the per-call token minted when the call row was
+// created (v0.10.1, security fix 5): Twilio forwards it as a custom
+// parameter and the bridge verifies it before accepting the stream, so
+// knowing a CallSid alone cannot impersonate Twilio. The token is read
+// from the call row by the CallSid Twilio POSTs; a GET (no CallSid —
+// Twilio itself POSTs) serves the Stream without a token, and the bridge
+// rejects such a stream.
 function respond(req: Request, params: Record<string, string>) {
   const signature = req.headers.get("x-twilio-signature");
   if (!validateTwilioSignature(req.url, params, signature)) {
@@ -23,7 +32,9 @@ function respond(req: Request, params: Record<string, string>) {
       headers: { "Content-Type": "text/plain" },
     });
   }
-  return new NextResponse(buildMediaTwiml(streamUrl), {
+  const callSid = params.CallSid ?? "";
+  const streamToken = callSid ? getCallBySid(callSid)?.stream_token ?? null : null;
+  return new NextResponse(buildMediaTwiml(streamUrl, streamToken), {
     headers: { "Content-Type": "text/xml" },
   });
 }

@@ -66,6 +66,12 @@ db.setUserPassword(staffId, auth.hashPassword("staffpass1"), new Date().toISOStr
 const offId = db.createUser("off", auth.hashPassword("offpass12"), "staff");
 db.setUserPassword(offId, auth.hashPassword("offpass12"), new Date().toISOString());
 db.setUserActive(offId, false);
+// Lockout fixtures (v0.10.1, security fix 3): dedicated users so the
+// lockout tests never interfere with the admin/rahim flows above.
+const victimId = db.createUser("victim", auth.hashPassword("victimpass1"), "staff");
+db.setUserPassword(victimId, auth.hashPassword("victimpass1"), new Date().toISOString());
+const resetId = db.createUser("resettable", auth.hashPassword("resetpass1"), "staff");
+db.setUserPassword(resetId, auth.hashPassword("resetpass1"), new Date().toISOString());
 
 test("scrypt passwords verify, reject wrong ones, and salt differently", () => {
   const a = auth.hashPassword("correct horse");
@@ -270,6 +276,56 @@ test("the old PIN cookie authorises nothing", async () => {
   assert.equal(list.status, 401);
   const me = await meAs(pinCookie);
   assert.equal(me.loggedIn, false);
+});
+
+test("login lockout: 5 consecutive failures lock the account (429), and the right password is 429 while locked", async () => {
+  for (let i = 1; i <= 4; i++) {
+    const failed = await loginAs("victim", "wrong-password");
+    assert.equal(failed.res.status, 401, `failure ${i} is still 401`);
+    assert.equal(failed.body.error, "invalid username or password");
+  }
+  const fifth = await loginAs("victim", "wrong-password");
+  assert.equal(fifth.res.status, 429, "the 5th consecutive failure trips the lock");
+  assert.match(String(fifth.body.error), /too many failed sign-in attempts/);
+  const correctWhileLocked = await loginAs("victim", "victimpass1");
+  assert.equal(correctWhileLocked.res.status, 429, "even the right password is 429 while locked");
+  const row = db.getLoginAttempt("victim");
+  assert.ok(row, "a lock row exists");
+  assert.equal(row.failures, 5);
+  assert.ok(row.locked_until && new Date(row.locked_until).getTime() > Date.now(), "locked_until is in the future");
+});
+
+test("login lockout: a successful sign-in resets the counter", async () => {
+  for (let i = 0; i < 4; i++) {
+    assert.equal((await loginAs("resettable", "wrong-password")).res.status, 401);
+  }
+  const ok = await loginAs("resettable", "resetpass1");
+  assert.equal(ok.res.status, 200, "4 failures then the right password still signs in");
+  assert.equal(db.getLoginAttempt("resettable"), null, "success clears the record");
+  for (let i = 0; i < 4; i++) {
+    assert.equal((await loginAs("resettable", "wrong-password")).res.status, 401, "after a reset, 4 more failures are still 401, not 429");
+  }
+  assert.equal((await loginAs("resettable", "resetpass1")).res.status, 200);
+});
+
+test("login lockout: an expired lock lets the user in again", async () => {
+  // "victim" is locked by the earlier test. Move the deadline into the
+  // past: the next correct sign-in must succeed and clear the record.
+  assert.equal(db.getLoginAttempt("victim")?.locked_until != null, true, "victim is locked before this test");
+  db.getDb()
+    .prepare("UPDATE login_attempts SET locked_until = ? WHERE username = ?")
+    .run(new Date(Date.now() - 1000).toISOString(), "victim");
+  const ok = await loginAs("victim", "victimpass1");
+  assert.equal(ok.res.status, 200);
+  assert.equal(db.getLoginAttempt("victim"), null, "success after expiry clears the record");
+});
+
+test("login lockout: unknown usernames are never counted", async () => {
+  for (let i = 0; i < 5; i++) {
+    const failed = await loginAs("ghost-user", "whatever123");
+    assert.equal(failed.res.status, 401, "unknown user stays 401, never 429");
+  }
+  assert.equal(db.getLoginAttempt("ghost-user"), null, "no lock row is created for an unknown username");
 });
 
 test("logout deletes the session; the cookie stops working", async () => {

@@ -141,12 +141,19 @@ test("Twilio webhook signatures validate (HMAC-SHA1)", () => {
   try {
     assert.equal(twilio.validateTwilioSignature(url, params, expected), true);
     assert.equal(twilio.validateTwilioSignature(url, params, "bogus"), false);
-    assert.equal(twilio.validateTwilioSignature(url, params, null), true); // no header: allowed (local testing)
+    // Configured + missing header is a forgery, not local testing (v0.10.1,
+    // security fix 2): Twilio always sends the header, so its absence
+    // while keys are set must fail.
+    assert.equal(twilio.validateTwilioSignature(url, params, null), false);
   } finally {
     delete process.env.TWILIO_ACCOUNT_SID;
     delete process.env.TWILIO_AUTH_TOKEN;
     delete process.env.TWILIO_PHONE_NUMBER;
   }
+  // Unconfigured (no keys at all): nothing to check against — allowed,
+  // local development only.
+  assert.equal(twilio.validateTwilioSignature(url, params, null), true);
+  assert.equal(twilio.validateTwilioSignature(url, params, "anything"), true);
 });
 
 test("Outbound refuses a do-not-call shop before any Twilio call", async () => {

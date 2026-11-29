@@ -116,7 +116,23 @@ CREATE TABLE IF NOT EXISTS calls (
   duration INTEGER NOT NULL DEFAULT 0,
   history TEXT NOT NULL DEFAULT '[]',
   no_input INTEGER NOT NULL DEFAULT 0,
+  -- Per-call Media Streams token (v0.10.1, security fix 5): minted when
+  -- the call row is created, handed to Twilio as a <Stream> custom
+  -- parameter, and verified by the bridge before the stream is
+  -- accepted — a bare CallSid alone must never impersonate Twilio.
+  stream_token TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+-- Failed staff sign-ins (v0.10.1, security fix 3): one row per username
+-- that has failed recently. 5 consecutive failures lock the account for
+-- 15 minutes; a successful sign-in deletes the row. Only failures for
+-- existing, active users are recorded — unknown usernames never create
+-- rows, so the table cannot be filled with junk or used to enumerate
+-- accounts.
+CREATE TABLE IF NOT EXISTS login_attempts (
+  username TEXT PRIMARY KEY,
+  failures INTEGER NOT NULL DEFAULT 0,
+  locked_until TEXT
 );
 -- bKash payment attempts (v0.10.0): one row per checkout session. The
 -- idempotency_key is minted per create so a retry never reuses a

@@ -8,10 +8,13 @@ import {
   getDistributorNameForShop,
 } from "@/lib/db";
 import { checkPromiseLock, canAskPayment, validatePromiseAmount, promiseOptions } from "@/lib/rules";
+import { requireStaff } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
 export async function GET(req: Request) {
+  const staff = requireStaff(req);
+  if (staff) return staff;
   const invoiceId = Number(new URL(req.url).searchParams.get("invoiceId") ?? "");
   if (invoiceId) {
     // Privacy-safe offers for one invoice: computed server-side, carrying
@@ -45,6 +48,8 @@ export async function GET(req: Request) {
 // cap, locked total and remaining room are NEVER sent to the caller — the
 // distributor's screen sees only "yes" or "no" plus a suggestion.
 export async function POST(req: Request) {
+  const staff = requireStaff(req);
+  if (staff) return staff;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
   const amount = Number(body?.amount);

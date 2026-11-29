@@ -1,5 +1,12 @@
 import { NextResponse } from "next/server";
-import { getUserByUsername, createSession } from "@/lib/db";
+import {
+  getUserByUsername,
+  createSession,
+  isLoginLocked,
+  recordLoginFailure,
+  resetLoginFailures,
+  LOGIN_LOCK_MINUTES,
+} from "@/lib/db";
 import {
   verifyPassword,
   newSessionToken,
@@ -15,6 +22,11 @@ export const runtime = "nodejs";
 // response never says which half was wrong. On success sets an HttpOnly
 // session cookie (8 hours) and reports whether the user must change
 // their password first (password_changed_at is NULL until they do).
+// Brute-force protection (v0.10.1, security fix 3): 5 consecutive
+// failed sign-ins lock the account for 15 minutes (429 while locked);
+// a successful sign-in clears the counter. Failures for unknown or
+// disabled users are not counted, so the lock cannot be used to probe
+// which accounts exist.
 export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const username = String(body?.username ?? "").trim();
@@ -23,10 +35,19 @@ export async function POST(req: Request) {
     { error: "invalid username or password" },
     { status: 401 }
   );
+  const locked = NextResponse.json(
+    { error: `too many failed sign-in attempts — try again in ${LOGIN_LOCK_MINUTES} minutes` },
+    { status: 429 }
+  );
   if (!username || !password) return generic;
+  if (isLoginLocked(username)) return locked;
   const user = getUserByUsername(username);
   if (!user || user.active !== 1) return generic;
-  if (!verifyPassword(password, user.password_hash)) return generic;
+  if (!verifyPassword(password, user.password_hash)) {
+    if (recordLoginFailure(username)) return locked;
+    return generic;
+  }
+  resetLoginFailures(username);
   const token = newSessionToken();
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
   createSession(user.id, hashToken(token), expiresAt);

@@ -14,6 +14,13 @@
 //   connected -> start (streamSid, CallSid) -> media frames (base64 mu-law
 //   8 kHz) -> stop
 //
+// The `start` event must carry the per-call stream token as a custom
+// parameter (`streamToken`): it was minted when the call row was created
+// and handed to Twilio by /api/call/media-twiml. The bridge verifies it
+// against the stored token before accepting the stream — a connection
+// that only knows a CallSid is closed without touching the call row.
+// The token value is never logged.
+//
 // Audio in: mu-law is decoded to 16-bit PCM, resampled 8 kHz -> 16 kHz
 // (linear interpolation — approximate, phone audio is noisy, so ASR here
 // is worse than the browser-mic demo), buffered until ~0.8 s of silence,
@@ -37,6 +44,7 @@
 // invoice or records a payment.
 
 import { WebSocketServer } from "ws";
+import { timingSafeEqual } from "node:crypto";
 
 import {
   getCallBySid,
@@ -230,11 +238,32 @@ class StreamSession {
     this.streamSid = msg.streamSid ?? null;
     this.callSid = msg.start?.callSid ?? msg.callSid ?? this.callSid;
     const params = msg.start?.customParameters ?? {};
-    log(`stream ${this.streamSid}: started, CallSid ${this.callSid}, params ${JSON.stringify(params)}`);
+    // Log parameter NAMES only — the values include the stream token,
+    // which must never land in a log.
+    log(`stream ${this.streamSid}: started, CallSid ${this.callSid}, params [${Object.keys(params).join(",")}]`);
 
     const call = this.callSid ? getCallBySid(this.callSid) : null;
     if (!call) {
       log(`stream ${this.streamSid}: no call row for CallSid ${this.callSid} — ending stream`);
+      await this.end();
+      return;
+    }
+    // The stream token proves this connection is the Twilio stream for
+    // this call: it was minted when the call row was created and handed
+    // to Twilio as a <Stream> custom parameter by /api/call/media-twiml.
+    // A bare CallSid is not proof — anyone who knows one could otherwise
+    // connect and drive the conversation, locking promises. Missing,
+    // empty or mismatched token: close the socket, touch nothing.
+    const presented = params.streamToken ?? params.stream_token ?? null;
+    const stored = call.stream_token ?? "";
+    const tokenOk =
+      typeof presented === "string" &&
+      presented.length > 0 &&
+      stored.length > 0 &&
+      presented.length === stored.length &&
+      timingSafeEqual(Buffer.from(presented), Buffer.from(stored));
+    if (!tokenOk) {
+      log(`stream ${this.streamSid}: bad or missing stream token for CallSid ${this.callSid} — ending stream`);
       await this.end();
       return;
     }

@@ -1,13 +1,18 @@
 import { NextResponse } from "next/server";
 import { createInvoice, listInvoices } from "@/lib/db";
+import { requireStaff } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
-export async function GET() {
+export async function GET(req: Request) {
+  const staff = requireStaff(req);
+  if (staff) return staff;
   return NextResponse.json(listInvoices());
 }
 
 export async function POST(req: Request) {
+  const staff = requireStaff(req);
+  if (staff) return staff;
   const body = await req.json().catch(() => null);
   const shopId = Number(body?.shopId);
   const number = String(body?.number ?? "").trim();

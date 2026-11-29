@@ -230,8 +230,9 @@ function clearTwilioCreds() {
 // --- promises -------------------------------------------------------------
 
 test("promises GET: second distributor sees the shared room, names in labels, no cap numbers", async () => {
+  const cookie = await bossSession();
   const res = await promisesRoute.GET(
-    new Request(`http://localhost/api/promises?invoiceId=${invB}`)
+    reqWithCookie(`http://localhost/api/promises?invoiceId=${invB}`, cookie)
   );
   assert.equal(res.status, 200);
   const body = (await res.json()) as {
@@ -255,8 +256,9 @@ test("promises GET: second distributor sees the shared room, names in labels, no
 });
 
 test("promises GET: suggestedAmount is capped at the invoice amount when the room is larger", async () => {
+  const cookie = await bossSession();
   const res = await promisesRoute.GET(
-    new Request(`http://localhost/api/promises?invoiceId=${invS}`)
+    reqWithCookie(`http://localhost/api/promises?invoiceId=${invS}`, cookie)
   );
   assert.equal(res.status, 200);
   const body = (await res.json()) as {
@@ -271,10 +273,11 @@ test("promises GET: suggestedAmount is capped at the invoice amount when the roo
 });
 
 test("promises POST 201: locks, returns options and the capped suggestedAmount", async () => {
+  const cookie = await bossSession();
   const { res, body } = await postJson(
     promisesRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/promises",
-    null,
+    cookie,
     { invoiceId: invS, amount: 5000, promisedDate: "2026-12-20" }
   );
   assert.equal(res.status, 201);
@@ -289,10 +292,11 @@ test("promises POST 201: locks, returns options and the capped suggestedAmount",
 });
 
 test("promises POST 409: over the shared cap, with the capped suggestion and distributor names", async () => {
+  const cookie = await bossSession();
   const { res, body } = await postJson(
     promisesRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/promises",
-    null,
+    cookie,
     { invoiceId: invB, amount: 25000, promisedDate: "2026-12-20" }
   );
   assert.equal(res.status, 409);
@@ -310,10 +314,11 @@ test("promises POST 409: over the shared cap, with the capped suggestion and dis
 });
 
 test("promises POST 400: a promise above the invoice amount is refused", async () => {
+  const cookie = await bossSession();
   const { res, body } = await postJson(
     promisesRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/promises",
-    null,
+    cookie,
     { invoiceId: invS, amount: 99999, promisedDate: "2026-12-20" }
   );
   assert.equal(res.status, 400);
@@ -322,8 +327,9 @@ test("promises POST 400: a promise above the invoice amount is refused", async (
 });
 
 test("promises GET: unknown invoice is 404", async () => {
+  const cookie = await bossSession();
   const res = await promisesRoute.GET(
-    new Request("http://localhost/api/promises?invoiceId=99999")
+    reqWithCookie("http://localhost/api/promises?invoiceId=99999", cookie)
   );
   assert.equal(res.status, 404);
   assert.equal(((await res.json()) as Record<string, unknown>).error, "invoice not found");

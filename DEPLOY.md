@@ -184,6 +184,16 @@ call, and **no real Twilio call can be placed without credentials**
 (state plainly: without `TWILIO_*` set, both modes answer 503 and no
 phone ever rings).
 
+**The bridge authenticates the stream.** When the call row is created,
+a random 64-hex stream token is minted on it; `/api/call/media-twiml`
+hands the token to Twilio as a `<Stream>` custom parameter, and the
+bridge verifies it (timing-safe compare) before accepting the stream —
+a connection that only knows a CallSid is closed at once, without
+touching the call row. The token value is never logged (only parameter
+names are). If you connect to the bridge yourself for testing, you must
+present the token from the call row (`SELECT stream_token FROM calls
+WHERE twilio_sid = '…'`); `tests/media-harness.mjs` does exactly this.
+
 **ffmpeg is required on the bridge host for spoken replies.** The
 bridge speaks with gTTS (MP3) and Twilio wants raw 8 kHz mu-law audio,
 so the bridge transcodes with ffmpeg (`apt-get install -y ffmpeg` on

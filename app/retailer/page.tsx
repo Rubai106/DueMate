@@ -128,7 +128,7 @@ export default async function RetailerPage({
                 {inv.status === "OPEN" && (
                   <>
                     <ConfirmForm invoiceId={inv.id} phone={phone} amount={inv.amount} />
-                    <DisputeForm invoiceId={inv.id} />
+                    <DisputeForm invoiceId={inv.id} phone={phone} />
                   </>
                 )}
               </div>

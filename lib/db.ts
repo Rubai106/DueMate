@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes } from "node:crypto";
 import { readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,6 +46,7 @@ export function getDb(): DatabaseSync {
   db.exec(schema);
   // Migrations for DBs created before these columns existed (SQLite has no
   // ADD COLUMN IF NOT EXISTS, so check pragma table_info first).
+  ensureColumn("calls", "stream_token", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("promises", "delivery_late_days", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn("shops", "delivery_rule", `TEXT NOT NULL DEFAULT '{"shiftPerLateDay":1,"maxShiftDays":7}'`);
   ensureColumn("shops", "distributor_id", "INTEGER NOT NULL DEFAULT 1");
@@ -574,16 +575,21 @@ export interface CallRow {
   duration: number;
   history: string;
   no_input: number;
+  stream_token: string;
   created_at: string;
 }
 
 /** Phone-call audit log. One row per outbound Twilio call; the status
  *  webhook only updates status/duration/outcome here — it never settles,
- *  promises, or changes an invoice. */
+ *  promises, or changes an invoice. A fresh random stream token is
+ *  minted per call (v0.10.1, security fix 5): the media-twiml route
+ *  hands it to Twilio as a <Stream> custom parameter and the bridge
+ *  verifies it before accepting the stream. */
 export function recordCall(invoiceId: number, shopId: number, sid: string, status: string): number {
+  const streamToken = randomBytes(32).toString("hex");
   const info = getDb()
-    .prepare("INSERT INTO calls (invoice_id, shop_id, twilio_sid, status) VALUES (?, ?, ?, ?)")
-    .run(invoiceId, shopId, sid, status);
+    .prepare("INSERT INTO calls (invoice_id, shop_id, twilio_sid, status, stream_token) VALUES (?, ?, ?, ?, ?)")
+    .run(invoiceId, shopId, sid, status, streamToken);
   return Number(info.lastInsertRowid);
 }
 
@@ -744,4 +750,66 @@ export function deleteSession(tokenHash: string): void {
 
 export function deleteSessionsForUser(userId: number): void {
   getDb().prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
+}
+
+// --- Login throttling (v0.10.1, security fix 3) --------------------------
+// 5 consecutive failed sign-ins lock the account for 15 minutes; a
+// successful sign-in clears the record. Only failures for an existing,
+// active user are recorded (the login route checks that first) —
+// unknown usernames never create rows. An expired lock is cleared lazily
+// on the next check, and the failure count restarts from 1 after it.
+// While locked, further failures do NOT extend the deadline, so an
+// attacker cannot hold an account locked forever by failing forever.
+export const MAX_LOGIN_FAILURES = 5;
+export const LOGIN_LOCK_MINUTES = 15;
+
+export interface LoginAttemptRow {
+  username: string;
+  failures: number;
+  locked_until: string | null;
+}
+
+export function getLoginAttempt(username: string): LoginAttemptRow | null {
+  const row = getDb()
+    .prepare("SELECT * FROM login_attempts WHERE username = ?")
+    .get(username) as unknown as LoginAttemptRow | undefined;
+  return row ? { ...row } : null;
+}
+
+export function isLoginLocked(username: string): boolean {
+  const row = getLoginAttempt(username);
+  if (!row?.locked_until) return false;
+  if (new Date(row.locked_until).getTime() <= Date.now()) {
+    getDb().prepare("DELETE FROM login_attempts WHERE username = ?").run(username);
+    return false;
+  }
+  return true;
+}
+
+/** Record one failed sign-in. Returns true when this failure trips the
+ *  lock (the 5th consecutive failure). */
+export function recordLoginFailure(username: string): boolean {
+  const db = getDb();
+  const row = getLoginAttempt(username);
+  let failures = (row?.failures ?? 0) + 1;
+  let lockedUntil = row?.locked_until ?? null;
+  if (lockedUntil && new Date(lockedUntil).getTime() <= Date.now()) {
+    // A previous lock has expired: start counting again from 1.
+    failures = 1;
+    lockedUntil = null;
+  }
+  let tripped = false;
+  if (failures >= MAX_LOGIN_FAILURES && !lockedUntil) {
+    lockedUntil = new Date(Date.now() + LOGIN_LOCK_MINUTES * 60 * 1000).toISOString();
+    tripped = true;
+  }
+  db.prepare(
+    `INSERT INTO login_attempts (username, failures, locked_until) VALUES (?, ?, ?)
+     ON CONFLICT(username) DO UPDATE SET failures = excluded.failures, locked_until = excluded.locked_until`
+  ).run(username, failures, lockedUntil);
+  return tripped;
+}
+
+export function resetLoginFailures(username: string): void {
+  getDb().prepare("DELETE FROM login_attempts WHERE username = ?").run(username);
 }

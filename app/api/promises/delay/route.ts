@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { listPromises, listInvoices, listShops, getShopRule, setPromiseDelay, updateInvoiceDueDate } from "@/lib/db";
 import { shiftDueDate, applyDeliveryRule } from "@/lib/rules";
+import { requireStaff } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -10,6 +11,8 @@ export const runtime = "nodejs";
 // the invoice's due_date — the promise and the ledger agree — instead of
 // only changing a displayed date.
 export async function POST(req: Request) {
+  const staff = requireStaff(req);
+  if (staff) return staff;
   const body = await req.json().catch(() => null);
   const promiseId = Number(body?.promiseId);
   const days = Number(body?.days);

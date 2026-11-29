@@ -4,6 +4,7 @@ import { writeFile, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { listShops } from "@/lib/db";
+import { requireStaff } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -11,6 +12,8 @@ export const runtime = "nodejs";
 // Nothing is saved here — the human reviews every row, then confirms.
 // Low-confidence or incomplete rows are flagged, never silently trusted.
 export async function POST(req: Request) {
+  const staff = requireStaff(req);
+  if (staff) return staff;
   const form = await req.formData().catch(() => null);
   const file = form?.get("photo");
   if (!(file instanceof File)) {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { listInvoices, recordPayment, paidTotalForInvoice, settleInvoice } from "@/lib/db";
 import { cashOutcome } from "@/lib/rules";
+import { requireStaff } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -11,6 +12,8 @@ export const runtime = "nodejs";
 // than the invoice still settles it (the money was received) but is
 // reported as "overpaid" with the excess, never silently swallowed.
 export async function POST(req: Request) {
+  const staff = requireStaff(req);
+  if (staff) return staff;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
   const amount = Number(body?.amount);

@@ -161,8 +161,18 @@ test("ffmpeg transcodes an MP3 to 8 kHz mono mu-law", (t) => {
 test("media TwiML is a <Stream> to the bridge URL, XML-escaped", () => {
   const xml = twilio.buildMediaTwiml("wss://example.com:8080/media?token=a&b=c");
   assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?><Response>'));
-  assert.match(xml, /<Stream url="wss:\/\/example\.com:8080\/media\?token=a&amp;b=c"\/>/);
+  assert.match(xml, /<Stream url="wss:\/\/example\.com:8080\/media\?token=a&amp;b=c"><\/Stream>/);
   assert.ok(!xml.includes("?token=a&b"));
+});
+
+test("media TwiML with a stream token passes it as a <Parameter>", () => {
+  const xml = twilio.buildMediaTwiml("wss://example.com:8080/media", "tok-abc-123");
+  assert.ok(
+    xml.includes('<Stream url="wss://example.com:8080/media"><Parameter name="streamToken" value="tok-abc-123"/></Stream>'),
+    "token rides as a Stream custom parameter"
+  );
+  const noToken = twilio.buildMediaTwiml("wss://example.com:8080/media", null);
+  assert.doesNotMatch(noToken, /streamToken/, "no token means no parameter");
 });
 
 test("mediaStreamUrl reads MEDIA_STREAM_URL, null when unset", () => {

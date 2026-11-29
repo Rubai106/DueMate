@@ -54,7 +54,7 @@ export function ConfirmForm({ invoiceId, phone, amount }: { invoiceId: number; p
   );
 }
 
-export function DisputeForm({ invoiceId }: { invoiceId: number }) {
+export function DisputeForm({ invoiceId, phone }: { invoiceId: number; phone: string }) {
   const router = useRouter();
   const [category, setCategory] = useState("WRONG_CHARGE");
   const [detail, setDetail] = useState("");
@@ -64,10 +64,10 @@ export function DisputeForm({ invoiceId }: { invoiceId: number }) {
   async function report() {
     setBusy(true);
     setMsg(null);
-    const res = await fetch("/api/disputes", {
+    const res = await fetch("/api/retailer/dispute", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceId, category, reason: detail.trim() || DISPUTE_LABELS[category] }),
+      body: JSON.stringify({ invoiceId, phone, category, reason: detail.trim() || DISPUTE_LABELS[category] }),
     });
     const data = await res.json();
     setMsg(res.ok ? `✓ ${data.message}` : `✕ ${data.error}`);

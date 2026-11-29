@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { listInvoices, openDispute, DISPUTE_CATEGORIES, type DisputeCategory } from "@/lib/db";
+import { requireStaff } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -7,7 +8,11 @@ export const runtime = "nodejs";
 // Dispute-First Gate on — no payment asks, no new promises, until resolved.
 // The problem is recorded with a structured category (MISSING_PAYMENT,
 // RETURN, WRONG_CHARGE, OTHER) plus free-text detail — never free text alone.
+// Staff-only: a retailer reporting a problem uses /api/retailer/dispute
+// instead, which checks the shop's phone number first.
 export async function POST(req: Request) {
+  const staff = requireStaff(req);
+  if (staff) return staff;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
   const reason = String(body?.reason ?? "").trim();

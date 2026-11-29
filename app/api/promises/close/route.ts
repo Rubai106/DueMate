@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { listPromises, closePromise } from "@/lib/db";
+import { requireStaff } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
 // Close out a locked promise. KEPT mints the PromiseProof receipt.
 export async function POST(req: Request) {
+  const staff = requireStaff(req);
+  if (staff) return staff;
   const body = await req.json().catch(() => null);
   const promiseId = Number(body?.promiseId);
   const outcome = String(body?.outcome ?? "");

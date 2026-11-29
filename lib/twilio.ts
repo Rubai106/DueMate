@@ -91,9 +91,17 @@ export function mediaStreamUrl(): string | null {
 
 /** TwiML for a live-duplex call: instead of the Gather loop, Twilio
  *  opens a Media Stream to the bridge, which talks and listens over the
- *  WebSocket in real time. */
-export function buildMediaTwiml(streamUrl: string): string {
-  return `<?xml version="1.0" encoding="UTF-8"?><Response><Stream url="${escapeXml(streamUrl)}"/></Response>`;
+ *  WebSocket in real time. When a stream token is given it is passed as
+ *  a <Parameter> — the bridge verifies it against the token minted for
+ *  this call at outbound time and closes the socket on mismatch, so a
+ *  bare CallSid alone can never impersonate Twilio (see
+ *  server/media-bridge.mjs). No token means no parameter, and the bridge
+ *  rejects the stream. */
+export function buildMediaTwiml(streamUrl: string, streamToken?: string | null): string {
+  const param = streamToken
+    ? `<Parameter name="streamToken" value="${escapeXml(streamToken)}"/>`
+    : "";
+  return `<?xml version="1.0" encoding="UTF-8"?><Response><Stream url="${escapeXml(streamUrl)}">${param}</Stream></Response>`;
 }
 
 /** End of call: play a closing line, then hang up. */
@@ -141,14 +149,16 @@ export async function placeCall(
 
 // Twilio signs every webhook with HMAC-SHA1 of the full URL plus the
 // sorted POST parameters, base64-encoded in the X-Twilio-Signature
-// header. Validate it whenever the header is present and we have an auth
-// token: without this, anyone who guesses the webhook URL could fake a
-// call turn and lock promises or open disputes. When the header is absent
-// (local testing, not a real Twilio request) the request is allowed —
-// Twilio itself always sends the header.
+// header. Validate it on every webhook. When Twilio is configured, a
+// missing or invalid signature is a forgery — the request is refused.
+// Only when Twilio is NOT configured at all (local development, no keys)
+// is the check skipped, because there is no auth token to check against.
+// A missing header must NEVER pass when keys are set: anyone could fake
+// a call turn and lock promises or open disputes just by omitting it.
 export function validateTwilioSignature(url: string, params: Record<string, string>, signature: string | null): boolean {
   const cfg = twilioConfig();
-  if (!cfg || !signature) return true;
+  if (!cfg) return true;
+  if (!signature) return false;
   const data = Object.keys(params)
     .sort()
     .reduce((acc, k) => acc + k + params[k], url);

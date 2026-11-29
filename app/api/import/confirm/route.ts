@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { listShops, listInvoices, createShop, createInvoice } from "@/lib/db";
+import { requireStaff } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -7,6 +8,8 @@ export const runtime = "nodejs";
 // ৳50,000, which the retailer can change). Duplicate invoice numbers are
 // skipped and reported, never overwritten.
 export async function POST(req: Request) {
+  const staff = requireStaff(req);
+  if (staff) return staff;
   const body = await req.json().catch(() => null);
   const rows = Array.isArray(body?.rows) ? body.rows : null;
   if (!rows || rows.length === 0) {

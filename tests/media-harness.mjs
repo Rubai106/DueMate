@@ -48,12 +48,21 @@ const shop = db.createShop("Harness Shop", "01710000021", 50000);
 const inv = db.createInvoice(shop, "INV-H1", 10000, "2026-12-20");
 db.recordCall(inv, shop, "CA-harness-1", "in-progress");
 db.recordCall(inv, shop, "CA-harness-3", "in-progress");
+db.recordCall(inv, shop, "CA-harness-4", "in-progress");
+// The stream token is minted with the call row (v0.10.1, security fix
+// 5): a real Twilio stream carries it as a custom parameter, and the
+// bridge closes the socket without it. The harness reads the stored
+// tokens and presents them like Twilio would.
+const token1 = db.getCallBySid("CA-harness-1")?.stream_token ?? "";
+const token3 = db.getCallBySid("CA-harness-3")?.stream_token ?? "";
+assert.match(token1, /^[a-f0-9]{64}$/, "harness call 1 has a minted token");
+assert.match(token3, /^[a-f0-9]{64}$/, "harness call 3 has a minted token");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const failures = [];
-const check = (name, fn) => {
+const check = async (name, fn) => {
   try {
-    fn();
+    await fn();
     console.log(`  ok: ${name}`);
   } catch (err) {
     failures.push(`${name}: ${err.message}`);
@@ -123,7 +132,7 @@ try {
     ws.send(JSON.stringify({
       event: "start",
       streamSid: "MZ-harness-1",
-      start: { streamSid: "MZ-harness-1", callSid: "CA-harness-1", accountSid: "AC-test", customParameters: {} },
+      start: { streamSid: "MZ-harness-1", callSid: "CA-harness-1", accountSid: "AC-test", customParameters: { streamToken: token1 } },
     }));
     await sleep(300);
     for (const frame of toneFrames) {
@@ -133,19 +142,28 @@ try {
       ws.send(JSON.stringify({ event: "media", streamSid: "MZ-harness-1", media: { payload: silenceFrame.toString("base64") } }));
     }
     const closed = await waitClose(ws, 15000);
-    check("conn1: bridge closes the stream after the failed turn", () => assert.equal(closed, true));
-    check("conn1: bridge sent outbound media frames (greeting + closing)", () => {
+    await check("conn1: bridge closes the stream after the failed turn", () => assert.equal(closed, true));
+    await check("conn1: bridge sent outbound media frames (greeting + closing)", () => {
       assert.ok(outboundMedia >= 10, `expected >= 10 outbound media frames, got ${outboundMedia}`);
     });
-    check("conn1: call row outcome is 'failed' (ASR down, no Groq key)", () => {
+    await check("conn1: call row outcome is 'failed' (ASR down, no Groq key)", () => {
       assert.equal(db.getCallBySid("CA-harness-1")?.outcome, "failed");
     });
-    check("conn1: call row status is completed after finalise", () => {
+    await check("conn1: call row status is completed after finalise", async () => {
+      // The bridge finalises in its own socket-close handler, which can
+      // land a beat after the client sees the close — poll briefly
+      // instead of asserting on a single read (pre-existing race in the
+      // harness, not the bridge: the row always reaches completed).
+      const deadline = Date.now() + 2000;
+      let row = db.getCallBySid("CA-harness-1");
+      while (row?.status !== "completed" && Date.now() < deadline) {
+        await sleep(50);
+        row = db.getCallBySid("CA-harness-1");
+      }
       // The greeting was the canned fallback (Groq down), which the
       // TwiML route speaks without storing in history — the bridge
       // mirrors that exactly, so history stays empty here by design.
       // What must hold: the row was finalised, outcome 'failed'.
-      const row = db.getCallBySid("CA-harness-1");
       assert.equal(row?.status, "completed");
       assert.deepEqual(db.getCallHistory(row.id), []);
     });
@@ -159,7 +177,7 @@ try {
     ws.send(JSON.stringify({ event: "stop", streamSid: "MZ-never-started" }));
     await waitClose(ws, 5000);
     await sleep(500);
-    check("conn2: unknown streamSid does not crash the bridge", () => {
+    await check("conn2: unknown streamSid does not crash the bridge", () => {
       assert.equal(bridge.exitCode, null, `bridge exited with code ${bridge.exitCode}`);
     });
   }
@@ -178,24 +196,51 @@ try {
     ws.send(JSON.stringify({
       event: "start",
       streamSid: "MZ-harness-3",
-      start: { streamSid: "MZ-harness-3", callSid: "CA-harness-3", accountSid: "AC-test", customParameters: {} },
+      start: { streamSid: "MZ-harness-3", callSid: "CA-harness-3", accountSid: "AC-test", customParameters: { streamToken: token3 } },
     }));
     await sleep(2000); // greeting tone is 0.6 s = 30 frames at 20 ms each
-    check("conn3: greeting media frames arrive after start", () => {
+    await check("conn3: greeting media frames arrive after start", () => {
       assert.ok(outboundMedia >= 1, `expected >= 1 outbound media frame, got ${outboundMedia}`);
     });
     ws.send(JSON.stringify({ event: "stop", streamSid: "MZ-harness-3" }));
     const closed = await waitClose(ws, 5000);
-    check("conn3: stop closes the socket cleanly", () => assert.equal(closed, true));
+    await check("conn3: stop closes the socket cleanly", () => assert.equal(closed, true));
     await sleep(300);
-    check("conn3: call row is marked completed on stop", () => {
+    await check("conn3: call row is marked completed on stop", () => {
       const row = db.getCallBySid("CA-harness-3");
       assert.equal(row?.outcome, "completed");
       assert.equal(row?.status, "completed");
     });
   }
 
-  check("bridge still alive at the end", () => assert.equal(bridge.exitCode, null));
+  // --- Connection 4: a stream with the WRONG token is closed at once —
+  // no greeting, no conversation, the call row untouched. -----------
+  {
+    const ws = await connect();
+    let outboundMedia = 0;
+    ws.on("message", (data) => {
+      try {
+        const msg = JSON.parse(data.toString());
+        if (msg.event === "media") outboundMedia++;
+      } catch { /* ignore */ }
+    });
+    ws.send(JSON.stringify({ event: "connected", protocol: "Call", version: "1.0.0" }));
+    ws.send(JSON.stringify({
+      event: "start",
+      streamSid: "MZ-harness-4",
+      start: { streamSid: "MZ-harness-4", callSid: "CA-harness-4", accountSid: "AC-test", customParameters: { streamToken: "00".repeat(32) } },
+    }));
+    const closed = await waitClose(ws, 5000);
+    await check("conn4: wrong stream token closes the socket", () => assert.equal(closed, true));
+    await check("conn4: no greeting media is sent to an unauthenticated stream", () => assert.equal(outboundMedia, 0));
+    await check("conn4: call row is untouched (no outcome, still in-progress)", () => {
+      const row = db.getCallBySid("CA-harness-4");
+      assert.equal(row?.outcome, "");
+      assert.equal(row?.status, "in-progress");
+    });
+  }
+
+  await check("bridge still alive at the end", () => assert.equal(bridge.exitCode, null));
 } finally {
   if (bridge && bridge.exitCode === null) {
     bridge.kill("SIGTERM");

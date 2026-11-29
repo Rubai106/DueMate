@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { listInvoices, recordPayment, settleInvoice } from "@/lib/db";
 import { matchPayment } from "@/lib/rules";
+import { requireStaff } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -9,6 +10,8 @@ export const runtime = "nodejs";
 // the rules engine must match it (exact amount + invoice number in the
 // reference) before any invoice is settled.
 export async function POST(req: Request) {
+  const staff = requireStaff(req);
+  if (staff) return staff;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
   const mode = body?.mode === "wrong" ? "wrong" : "correct";

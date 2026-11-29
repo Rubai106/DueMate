@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runCallTurn } from "@/lib/call";
+import { requireStaff } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -19,6 +20,8 @@ export const runtime = "nodejs";
 // The brain lives in lib/call.ts and is shared with the real phone call
 // (/api/call/twiml) — this route is only the browser-demo wrapper.
 export async function POST(req: Request) {
+  const staff = requireStaff(req);
+  if (staff) return staff;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
   const history = Array.isArray(body?.history) ? body.history : [];
