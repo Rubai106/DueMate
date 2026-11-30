@@ -87,6 +87,11 @@ export function getDb(): DatabaseSync {
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_payment_attempts_bkash_payment_id " +
       "ON payment_attempts(bkash_payment_id) WHERE bkash_payment_id IS NOT NULL"
   );
+  // v0.11.2, bKash reservations (review P1 1a): a checkout attempt
+  // reserves its amount against the invoice balance for 30 minutes.
+  // Rows created before this column existed have NULL reserved_until
+  // and reserve nothing — no phantom reservations on old databases.
+  ensureColumn("payment_attempts", "reserved_until", "TEXT");
   // v0.11.0, Phase 2 item 2f: cash idempotency key (client-supplied,
   // stored UNIQUE so a retried submission can never record twice).
   ensureColumn("payments", "idempotency_key", "TEXT");
@@ -379,21 +384,123 @@ export interface PaymentAttemptRow {
   amount: number;
   bkash_payment_id: string | null;
   bkash_trx_id: string | null;
-  status: string; // created | executed | verified | failed
+  // created | executed | pending_verification | verified | failed.
+  // pending_verification (v0.11.2) is the retryable state: a transient
+  // verification failure (network/timeout/5xx, or a query saying the
+  // transaction is still pending) parks the attempt here instead of
+  // failing it — see lib/bkash-verify.ts. It is a deliberately
+  // SEPARATE state from created/executed, not a reuse of either:
+  // created/executed describe where the checkout IS in its lifecycle
+  // (session made at bKash / retailer returned and execute ran),
+  // while pending_verification describes a verification OUTCOME —
+  // "bKash was asked and the answer is not known yet". Reusing
+  // 'created' would conflate "never executed" with "execute/query
+  // failed transiently", and reusing 'executed' would lose the fact
+  // that verification was attempted and is awaiting a retry; the
+  // conditional transitions below also need to tell the states apart.
+  status: string;
+  // UTC 'YYYY-MM-DD HH:MM:SS' — the moment this attempt's reservation
+  // of its amount against the invoice balance expires (30 minutes
+  // after creation). NULL on rows predating the column: no reservation.
+  reserved_until: string | null;
   idempotency_key: string;
   created_at: string;
 }
 
 /** Mint a bKash payment attempt. A fresh idempotency key (random UUID)
- *  is generated per create, so a retried create never reuses a paymentID. */
+ *  is generated per create, so a retried create never reuses a paymentID.
+ *  Creating the attempt RESERVES its amount (v0.11.2, review P1 1a):
+ *  reserved_until is 30 minutes after creation, and
+ *  reservedTotalForInvoice counts it against the invoice balance until
+ *  then — or until the attempt leaves created/executed/
+ *  pending_verification (verified/failed hold no reservation). */
 export function createPaymentAttempt(invoiceId: number, amount: number): PaymentAttemptRow {
   const key = randomUUID();
   const info = getDb()
     .prepare(
-      "INSERT INTO payment_attempts (invoice_id, amount, idempotency_key) VALUES (?, ?, ?)"
+      "INSERT INTO payment_attempts (invoice_id, amount, idempotency_key, reserved_until) VALUES (?, ?, ?, datetime('now', '+30 minutes'))"
     )
     .run(invoiceId, amount, key);
   return getPaymentAttempt(Number(info.lastInsertRowid))!;
+}
+
+/** Amount currently RESERVED against one invoice by open bKash
+ *  checkouts (v0.11.2, review P1 1a): the sum of attempt amounts in
+ *  status created/executed/pending_verification whose reserved_until
+ *  is still in the future. Expired reservations no longer count — the
+ *  time comparison alone frees the balance, no cleanup job needed.
+ *  Verified/failed attempts hold no reservation (their status change
+ *  ends it). Available balance = invoice.amount − paidTotal − this. */
+export function reservedTotalForInvoice(invoiceId: number): number {
+  const row = getDb()
+    .prepare(
+      `SELECT COALESCE(SUM(amount),0) AS total FROM payment_attempts
+       WHERE invoice_id = ? AND status IN ('created', 'executed', 'pending_verification')
+         AND reserved_until IS NOT NULL AND reserved_until > datetime('now')`
+    )
+    .get(invoiceId) as unknown as { total: number };
+  return row.total;
+}
+
+/** Atomically reserve + mint a bKash checkout attempt (v0.11.2, review
+ *  P1 1a). The available-balance check and the INSERT run in ONE
+ *  BEGIN IMMEDIATE transaction, so two concurrent creates cannot both
+ *  pass on a stale balance: the second sees the first's reservation.
+ *  Returns { attempt } on success, or { available } when the amount
+ *  exceeds invoice.amount − paidTotal − active reservations — the
+ *  caller surfaces `available` in its error (no other internal
+ *  numbers). The invoice must exist and be OPEN; anything else is a
+ *  caller error, not a reservation failure. */
+export function createReservedPaymentAttempt(
+  invoiceId: number,
+  amount: number
+): { attempt: PaymentAttemptRow } | { available: number } {
+  const conn = getDb();
+  conn.exec("BEGIN IMMEDIATE");
+  try {
+    const invoice = conn
+      .prepare("SELECT * FROM invoices WHERE id = ?")
+      .get(invoiceId) as unknown as InvoiceRow | undefined;
+    if (!invoice || invoice.status !== "OPEN") {
+      conn.exec("ROLLBACK");
+      throw new Error(invoice ? `invoice is ${invoice.status.toLowerCase()}` : "invoice not found");
+    }
+    const paidRow = conn
+      .prepare(
+        "SELECT COALESCE(SUM(amount),0) AS total FROM payments WHERE invoice_id = ? AND matched = 1"
+      )
+      .get(invoiceId) as unknown as { total: number };
+    const reservedRow = conn
+      .prepare(
+        `SELECT COALESCE(SUM(amount),0) AS total FROM payment_attempts
+         WHERE invoice_id = ? AND status IN ('created', 'executed', 'pending_verification')
+           AND reserved_until IS NOT NULL AND reserved_until > datetime('now')`
+      )
+      .get(invoiceId) as unknown as { total: number };
+    const available = invoice.amount - paidRow.total - reservedRow.total;
+    if (amount > available) {
+      conn.exec("ROLLBACK");
+      return { available };
+    }
+    const key = randomUUID();
+    const info = conn
+      .prepare(
+        "INSERT INTO payment_attempts (invoice_id, amount, idempotency_key, reserved_until) VALUES (?, ?, ?, datetime('now', '+30 minutes'))"
+      )
+      .run(invoiceId, amount, key);
+    const attempt = conn
+      .prepare("SELECT * FROM payment_attempts WHERE id = ?")
+      .get(Number(info.lastInsertRowid)) as unknown as PaymentAttemptRow;
+    conn.exec("COMMIT");
+    return { attempt: { ...attempt } };
+  } catch (e) {
+    try {
+      conn.exec("ROLLBACK");
+    } catch {
+      // Already rolled back / no transaction — nothing to do.
+    }
+    throw e;
+  }
 }
 
 export function getPaymentAttempt(id: number): PaymentAttemptRow | null {
@@ -444,10 +551,16 @@ export function listPayments(): PaymentRow[] {
  *  'verified' attempt: the live smoke run caught the unconditional
  *  executed/failed updates doing exactly that (a late callback reset
  *  a verified attempt to 'executed', then to 'failed'). Both helpers
- *  move only from created/executed and report whether they moved. */
+ *  move only from created/executed and report whether they moved.
+ *  v0.11.2: all three transitions also accept 'pending_verification'
+ *  as a starting state — a retry (callback or staff reconcile) must
+ *  be able to move a retryable attempt forward to executed, failed,
+ *  or verified, and a second transient failure must be able to park
+ *  it again. Verified/failed stay terminal: nothing moves out of
+ *  them. */
 export function markPaymentAttemptExecuted(id: number): boolean {
   const info = getDb()
-    .prepare("UPDATE payment_attempts SET status = 'executed' WHERE id = ? AND status IN ('created', 'executed')")
+    .prepare("UPDATE payment_attempts SET status = 'executed' WHERE id = ? AND status IN ('created', 'executed', 'pending_verification')")
     .run(id);
   return info.changes === 1;
 }
@@ -456,11 +569,24 @@ export function markPaymentAttemptFailed(id: number, trxID?: string): boolean {
   const info =
     trxID !== undefined
       ? getDb()
-          .prepare("UPDATE payment_attempts SET status = 'failed', bkash_trx_id = ? WHERE id = ? AND status IN ('created', 'executed')")
+          .prepare("UPDATE payment_attempts SET status = 'failed', bkash_trx_id = ? WHERE id = ? AND status IN ('created', 'executed', 'pending_verification')")
           .run(trxID, id)
       : getDb()
-          .prepare("UPDATE payment_attempts SET status = 'failed' WHERE id = ? AND status IN ('created', 'executed')")
+          .prepare("UPDATE payment_attempts SET status = 'failed' WHERE id = ? AND status IN ('created', 'executed', 'pending_verification')")
           .run(id);
+  return info.changes === 1;
+}
+
+/** Park an attempt as retryable (v0.11.2, review P1 1b): a transient
+ *  verification failure (network/timeout/5xx from bKash, or a query
+ *  saying the transaction is still pending/processing) leaves the
+ *  attempt in 'pending_verification' instead of failing it. Moves
+ *  only from created/executed/pending_verification — a verified or
+ *  failed attempt is never parked. Returns whether it moved. */
+export function markPaymentAttemptPendingVerification(id: number): boolean {
+  const info = getDb()
+    .prepare("UPDATE payment_attempts SET status = 'pending_verification' WHERE id = ? AND status IN ('created', 'executed', 'pending_verification')")
+    .run(id);
   return info.changes === 1;
 }
 
@@ -487,7 +613,20 @@ export function markPaymentAttemptFailed(id: number, trxID?: string): boolean {
  *  ONLY when matched payments now cover it in full (same
  *  cashOutcome rule as the cash path) — a partial bKash payment is
  *  recorded, the attempt is verified, the invoice stays OPEN with the
- *  remaining balance, and a later payment can cover the rest. */
+ *  remaining balance, and a later payment can cover the rest.
+ *  v0.11.2: the starting states gain 'pending_verification' (a
+ *  retryable attempt settles exactly like a created/executed one),
+ *  and verified money that CANNOT be applied is no longer refused
+ *  with nothing recorded: when the amount exceeds the remaining
+ *  balance, or the invoice is no longer OPEN — the two-checkouts-race
+ *  case, where a second checkout was verified after the first covered
+ *  the balance — the payment IS recorded with matched = 0 (so it
+ *  never counts toward the balance) and a payment_reconciliations row
+ *  is opened for staff to resolve (apply when room opens, or resolve
+ *  with a note). The attempt is still marked verified — bKash did
+ *  confirm the money — and the result carries unmatched: true plus
+ *  the reconciliation id, so the caller can say so instead of
+ *  dropping collected money silently. */
 export function settleBkashPaymentAtomic(
   attemptId: number,
   invoiceId: number,
@@ -497,6 +636,8 @@ export function settleBkashPaymentAtomic(
   settled: boolean;
   alreadyVerified?: boolean;
   paymentId?: number;
+  unmatched?: boolean;
+  reconciliationId?: number;
   remaining: number;
   invoiceStatus: string;
   reason?: string;
@@ -515,7 +656,7 @@ export function settleBkashPaymentAtomic(
       conn.exec("ROLLBACK");
       return { settled: false, alreadyVerified: true, remaining: 0, invoiceStatus: "UNKNOWN" };
     }
-    if (attempt.status !== "created" && attempt.status !== "executed") {
+    if (attempt.status !== "created" && attempt.status !== "executed" && attempt.status !== "pending_verification") {
       conn.exec("ROLLBACK");
       return { settled: false, remaining: 0, invoiceStatus: "UNKNOWN", reason: `payment attempt is ${attempt.status}` };
     }
@@ -526,24 +667,49 @@ export function settleBkashPaymentAtomic(
       conn.exec("ROLLBACK");
       return { settled: false, remaining: 0, invoiceStatus: "UNKNOWN", reason: "invoice not found" };
     }
-    if (invoice.status !== "OPEN") {
-      conn.exec("ROLLBACK");
-      return { settled: false, remaining: 0, invoiceStatus: invoice.status, reason: `invoice is ${invoice.status.toLowerCase()}` };
-    }
     const paidRow = conn
       .prepare(
         "SELECT COALESCE(SUM(amount),0) AS total FROM payments WHERE invoice_id = ? AND matched = 1"
       )
       .get(invoiceId) as unknown as { total: number };
     const remaining = invoice.amount - paidRow.total;
-    if (amount > remaining) {
-      conn.exec("ROLLBACK");
-      return { settled: false, remaining, invoiceStatus: invoice.status, reason: "amount exceeds the invoice balance" };
+    if (invoice.status !== "OPEN" || amount > remaining) {
+      // Verified money that cannot be applied — record it unmatched
+      // and open a reconciliation item instead of dropping it. The
+      // attempt is verified (bKash confirmed the money); the payment
+      // row is matched = 0, so paid totals and the invoice balance
+      // are untouched. Staff close the item via the reconcile route.
+      const reason =
+        invoice.status !== "OPEN"
+          ? `invoice is ${invoice.status.toLowerCase()} — payment recorded for reconciliation`
+          : "amount exceeds the invoice balance — recorded for reconciliation";
+      const changed = conn
+        .prepare(
+          "UPDATE payment_attempts SET status = 'verified', bkash_trx_id = ? WHERE id = ? AND status IN ('created', 'executed', 'pending_verification')"
+        )
+        .run(trxID, attemptId);
+      if (changed.changes !== 1) {
+        conn.exec("ROLLBACK");
+        return { settled: false, alreadyVerified: true, remaining, invoiceStatus: invoice.status };
+      }
+      const paymentId = recordPayment(invoiceId, amount, "BKASH", trxID, false, undefined, attemptId);
+      const rec = createPaymentReconciliation(attemptId, invoiceId, paymentId, amount, trxID, reason);
+      conn.exec("COMMIT");
+      return {
+        settled: false,
+        paymentId,
+        unmatched: true,
+        reconciliationId: rec.id,
+        remaining,
+        invoiceStatus: invoice.status,
+        reason,
+      };
     }
-    // Conditional transition: only created/executed -> verified.
+    // Conditional transition: only created/executed/pending_verification
+    // -> verified.
     const changed = conn
       .prepare(
-        "UPDATE payment_attempts SET status = 'verified', bkash_trx_id = ? WHERE id = ? AND status IN ('created', 'executed')"
+        "UPDATE payment_attempts SET status = 'verified', bkash_trx_id = ? WHERE id = ? AND status IN ('created', 'executed', 'pending_verification')"
       )
       .run(trxID, attemptId);
     if (changed.changes !== 1) {
@@ -562,6 +728,163 @@ export function settleBkashPaymentAtomic(
     return {
       settled,
       paymentId,
+      remaining: Math.max(0, invoice.amount - paidTotal),
+      invoiceStatus: settled ? "SETTLED" : "OPEN",
+    };
+  } catch (e) {
+    try {
+      conn.exec("ROLLBACK");
+    } catch {
+      // Already rolled back / no transaction — nothing to do.
+    }
+    throw e;
+  }
+}
+
+export interface PaymentReconciliationRow {
+  id: number;
+  attempt_id: number;
+  invoice_id: number;
+  payment_id: number | null;
+  amount: number;
+  trx_id: string | null;
+  reason: string;
+  status: string; // OPEN | RESOLVED
+  resolution_note: string | null;
+  resolved_at: string | null;
+  created_at: string;
+}
+
+/** Open a reconciliation item for verified-but-unapplied bKash money
+ *  (v0.11.2, review P1 1a). Called inside settleBkashPaymentAtomic's
+ *  transaction — the payment row, the attempt verification and this
+ *  item commit or roll back together, so collected money can never be
+ *  recorded without its trail. */
+export function createPaymentReconciliation(
+  attemptId: number,
+  invoiceId: number,
+  paymentId: number,
+  amount: number,
+  trxID: string,
+  reason: string
+): PaymentReconciliationRow {
+  const info = getDb()
+    .prepare(
+      "INSERT INTO payment_reconciliations (attempt_id, invoice_id, payment_id, amount, trx_id, reason) VALUES (?, ?, ?, ?, ?, ?)"
+    )
+    .run(attemptId, invoiceId, paymentId, amount, trxID, reason);
+  return getPaymentReconciliation(Number(info.lastInsertRowid))!;
+}
+
+export function getPaymentReconciliation(id: number): PaymentReconciliationRow | null {
+  const row = getDb()
+    .prepare("SELECT * FROM payment_reconciliations WHERE id = ?")
+    .get(id) as unknown as PaymentReconciliationRow | undefined;
+  return row ? { ...row } : null;
+}
+
+export function listOpenPaymentReconciliations(): PaymentReconciliationRow[] {
+  return plain<PaymentReconciliationRow>(
+    getDb().prepare("SELECT * FROM payment_reconciliations WHERE status = 'OPEN' ORDER BY id").all()
+  );
+}
+
+/** Resolve an OPEN reconciliation with a note and no ledger change
+ *  (v0.11.2) — e.g. the money was refunded to the retailer offline,
+ *  or written off. The note is required by the route and stored, so
+ *  the item's history says HOW it closed. Conditional on OPEN: a
+ *  second resolve reports false instead of overwriting the first. */
+export function resolvePaymentReconciliation(id: number, note: string): boolean {
+  const info = getDb()
+    .prepare(
+      "UPDATE payment_reconciliations SET status = 'RESOLVED', resolution_note = ?, resolved_at = datetime('now') WHERE id = ? AND status = 'OPEN'"
+    )
+    .run(note, id);
+  return info.changes === 1;
+}
+
+/** Apply an OPEN reconciliation to its invoice (v0.11.2) — the
+ *  unmatched payment becomes a matched one. Atomic (BEGIN
+ *  IMMEDIATE): the invoice must still be OPEN and the remaining
+ *  balance must cover the amount — "room opens" when the invoice is
+ *  corrected upward, or an earlier matched payment is reversed, so
+ *  the check is re-done inside the transaction, never trusted from
+ *  an earlier read. When the payment now covers the invoice in full
+ *  the invoice settles (same cashOutcome rule as the cash/bKash
+ *  paths). Returns { applied: true, ... } on success, or
+ *  { applied: false, reason } when the item is not OPEN or there is
+ *  still no room — the item stays OPEN for a later retry or a
+ *  resolve-with-note. */
+export function applyPaymentReconciliation(
+  id: number
+):
+  | { applied: true; paymentId: number; settled: boolean; remaining: number; invoiceStatus: string }
+  | { applied: false; reason: string } {
+  const conn = getDb();
+  conn.exec("BEGIN IMMEDIATE");
+  try {
+    const rec = conn
+      .prepare("SELECT * FROM payment_reconciliations WHERE id = ?")
+      .get(id) as unknown as PaymentReconciliationRow | undefined;
+    if (!rec) {
+      conn.exec("ROLLBACK");
+      return { applied: false, reason: "reconciliation not found" };
+    }
+    if (rec.status !== "OPEN") {
+      conn.exec("ROLLBACK");
+      return { applied: false, reason: `reconciliation is ${rec.status.toLowerCase()}` };
+    }
+    const payment = rec.payment_id
+      ? (conn.prepare("SELECT * FROM payments WHERE id = ?").get(rec.payment_id) as unknown as PaymentRow | undefined)
+      : undefined;
+    if (!payment || payment.matched !== 0) {
+      conn.exec("ROLLBACK");
+      return { applied: false, reason: "unmatched payment not found" };
+    }
+    const invoice = conn
+      .prepare("SELECT * FROM invoices WHERE id = ?")
+      .get(rec.invoice_id) as unknown as InvoiceRow | undefined;
+    if (!invoice) {
+      conn.exec("ROLLBACK");
+      return { applied: false, reason: "invoice not found" };
+    }
+    if (invoice.status !== "OPEN") {
+      conn.exec("ROLLBACK");
+      return { applied: false, reason: `invoice is ${invoice.status.toLowerCase()} — no room to apply` };
+    }
+    const paidRow = conn
+      .prepare(
+        "SELECT COALESCE(SUM(amount),0) AS total FROM payments WHERE invoice_id = ? AND matched = 1"
+      )
+      .get(rec.invoice_id) as unknown as { total: number };
+    const remaining = invoice.amount - paidRow.total;
+    if (rec.amount > remaining) {
+      conn.exec("ROLLBACK");
+      return { applied: false, reason: `amount exceeds the invoice balance of ৳${remaining.toLocaleString("en-IN")} — no room to apply yet` };
+    }
+    // Conditional: only an unmatched payment flips to matched.
+    const flipped = conn
+      .prepare("UPDATE payments SET matched = 1 WHERE id = ? AND matched = 0")
+      .run(payment.id);
+    if (flipped.changes !== 1) {
+      conn.exec("ROLLBACK");
+      return { applied: false, reason: "payment was already applied" };
+    }
+    const paidTotal = invoice.amount - remaining + rec.amount;
+    const { outcome } = cashOutcome(paidTotal, invoice.amount);
+    const settled = outcome !== "installment";
+    if (settled) settleInvoice(rec.invoice_id);
+    const note = `Applied to invoice ${invoice.number} — room opened after reconciliation.`;
+    conn
+      .prepare(
+        "UPDATE payment_reconciliations SET status = 'RESOLVED', resolution_note = ?, resolved_at = datetime('now') WHERE id = ? AND status = 'OPEN'"
+      )
+      .run(note, id);
+    conn.exec("COMMIT");
+    return {
+      applied: true,
+      paymentId: payment.id,
+      settled,
       remaining: Math.max(0, invoice.amount - paidTotal),
       invoiceStatus: settled ? "SETTLED" : "OPEN",
     };
@@ -925,22 +1248,69 @@ export function openDisputeReason(invoiceId: number): string | null {
  *  receipt insert happen in ONE transaction (BEGIN IMMEDIATE), so a
  *  close either mints its receipt or mints nothing — never a KEPT
  *  promise with no receipt. A code collision against the UNIQUE
- *  constraint retries with a fresh random code (up to 10 tries). */
-export function closePromise(promiseId: number, outcome: "KEPT" | "BROKEN"): { receiptCode: string | null; receiptHash: string | null } {
+ *  constraint retries with a fresh random code (up to 10 tries).
+ *
+ *  CONCURRENT CLOSE (v0.11.2, review item 2a): the status update is
+ *  CONDITIONAL — UPDATE ... WHERE status = 'LOCKED' — and the
+ *  affected-row count is checked. Two closes racing each other
+ *  serialise on BEGIN IMMEDIATE; exactly one changes the row, the
+ *  other gets { ok: false, alreadyClosed: true } and mints nothing, so
+ *  a second close can never overwrite the first close's outcome (a
+ *  KEPT close followed by a BROKEN close used to leave a BROKEN
+ *  promise holding a KEPT receipt). The receipt lookup on the
+ *  already-closed path keeps the old db-level behaviour — closing
+ *  twice returns the same receipt code, no duplicate row — while the
+ *  route answers the second close with 409. */
+export type ClosePromiseResult =
+  | { ok: true; receiptCode: string | null; receiptHash: string | null }
+  | {
+      ok: false;
+      alreadyClosed: true;
+      status: string;
+      receiptCode: string | null;
+      receiptHash: string | null;
+    };
+
+export function closePromise(promiseId: number, outcome: "KEPT" | "BROKEN"): ClosePromiseResult {
   const conn = getDb();
   conn.exec("BEGIN IMMEDIATE");
   try {
-    conn.prepare("UPDATE promises SET status = ? WHERE id = ?").run(outcome, promiseId);
+    // Conditional update: only a still-LOCKED promise moves. 0 rows
+    // changed means a concurrent close already took it (or it was
+    // never LOCKED) — report that instead of overwriting.
+    const changed = conn
+      .prepare("UPDATE promises SET status = ? WHERE id = ? AND status = 'LOCKED'")
+      .run(outcome, promiseId);
+    if (changed.changes !== 1) {
+      const current = conn
+        .prepare("SELECT status FROM promises WHERE id = ?")
+        .get(promiseId) as unknown as { status: string } | undefined;
+      if (!current) {
+        conn.exec("ROLLBACK");
+        throw new Error("promise not found");
+      }
+      const existing = conn
+        .prepare("SELECT code, hash FROM receipts WHERE promise_id = ?")
+        .get(promiseId) as unknown as { code: string; hash: string } | undefined;
+      conn.exec("COMMIT");
+      return {
+        ok: false,
+        alreadyClosed: true,
+        status: current.status,
+        receiptCode: existing?.code ?? null,
+        receiptHash: existing?.hash ?? null,
+      };
+    }
     if (outcome !== "KEPT") {
       conn.exec("COMMIT");
-      return { receiptCode: null, receiptHash: null };
+      return { ok: true, receiptCode: null, receiptHash: null };
     }
     const existing = conn
       .prepare("SELECT code, hash FROM receipts WHERE promise_id = ?")
       .get(promiseId) as unknown as { code: string; hash: string } | undefined;
     if (existing) {
       conn.exec("COMMIT");
-      return { receiptCode: existing.code, receiptHash: existing.hash };
+      return { ok: true, receiptCode: existing.code, receiptHash: existing.hash };
     }
     const promise = conn
       .prepare("SELECT amount, promised_date FROM promises WHERE id = ?")
@@ -969,7 +1339,7 @@ export function closePromise(promiseId: number, outcome: "KEPT" | "BROKEN"): { r
       }
     }
     conn.exec("COMMIT");
-    return { receiptCode: code, receiptHash: hash };
+    return { ok: true, receiptCode: code, receiptHash: hash };
   } catch (e) {
     try {
       conn.exec("ROLLBACK");

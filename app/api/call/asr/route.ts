@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { listInvoices, listShops, getPermissions } from "@/lib/db";
-import { canAskPayment } from "@/lib/rules";
+import { canPhoneCall } from "@/lib/call";
 import { groqTranscribe } from "@/lib/groq";
 import { requireStaff } from "@/lib/auth";
 import {
@@ -12,8 +11,13 @@ import {
 
 export const runtime = "nodejs";
 
-// Speech → text for the live call (Groq Whisper, Bangla). Same guards as
-// the conversation endpoint: disputed or do-not-call means no call at all.
+// Speech → text for the live call (Groq Whisper, Bangla). The shared
+// call gate (lib/call.ts canPhoneCall) runs BEFORE any uploaded audio
+// reaches Groq: the invoice must exist and be OPEN with no open
+// dispute, and the shop must have an explicit call-permission record
+// — a missing record is blocked, exactly like the outbound path, so
+// no audio is ever transcribed for a shop that never consented or an
+// invoice that is settled / disputed / closed.
 //
 // Abuse guard (v0.11.0, Phase 3 item 3b): staff session first, then a
 // per-session rate limit (30 requests / 10 minutes, see
@@ -39,15 +43,9 @@ export async function POST(req: Request) {
   if (audio.size > AI_MAX_AUDIO_BYTES) {
     return aiBodyTooLargeResponse();
   }
-  const invoice = listInvoices().find((i) => i.id === invoiceId);
-  if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
-  if (!canAskPayment(invoice.status === "DISPUTED")) {
-    return NextResponse.json({ error: "Dispute open — the Gate blocks this call." }, { status: 409 });
-  }
-  const shop = listShops().find((s) => s.id === invoice.shop_id);
-  const perms = getPermissions();
-  if (shop && perms.get(shop.id) === false) {
-    return NextResponse.json({ error: "No permission — calls blocked for this shop." }, { status: 403 });
+  const gate = canPhoneCall(invoiceId);
+  if (!gate.ok) {
+    return NextResponse.json({ error: gate.error }, { status: gate.status });
   }
   try {
     const text = await groqTranscribe(Buffer.from(await audio.arrayBuffer()), audio.name || "audio.webm");

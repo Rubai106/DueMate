@@ -7,7 +7,7 @@ import {
   lockPromiseAtomic,
   getDistributorNameForShop,
 } from "@/lib/db";
-import { canAskPayment, validatePromiseAmount, promiseOptions } from "@/lib/rules";
+import { canAskPayment, validatePromiseAmount, validatePromiseDate, promiseOptions } from "@/lib/rules";
 import { requireStaff } from "@/lib/auth";
 
 export const runtime = "nodejs";
@@ -67,6 +67,13 @@ export async function POST(req: Request) {
   const invoice = invoices.find((i) => i.id === invoiceId);
   if (!invoice) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
+  }
+  // Server rule (v0.11.2, review item 2b): promised_date must be a
+  // real calendar date no more than 90 days from today — see
+  // validatePromiseDate in lib/rules.ts for the reasoning.
+  const dateError = validatePromiseDate(promisedDate);
+  if (dateError) {
+    return NextResponse.json({ error: dateError }, { status: 400 });
   }
   if (invoice.status === "SETTLED") {
     return NextResponse.json(

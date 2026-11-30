@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  peekRetailerLinkToken,
   consumeRetailerLinkToken,
   createRetailerSessionToken,
   RETAILER_COOKIE,
@@ -8,22 +9,44 @@ import {
 
 export const runtime = "nodejs";
 
-// Consumes a signed one-time retailer link: GET /retailer/link?token=…
-// A valid link is used up on first open and opens a retailer session
-// (HttpOnly cookie, bound to that shop) before redirecting to
+// A signed one-time retailer link: GET /retailer/link?token=…
+//
+// v0.11.2, review item 2c: GET does NOT consume the link. Link
+// previews and scanners fetch every URL they see, and consuming on
+// GET burned the retailer's one use before they ever tapped. GET only
+// peeks: a valid, unused, unexpired link renders a confirmation page
+// ("Open your bills — this link works once") with a button, and the
+// POST from that button is what consumes the link and opens a retailer
+// session (HttpOnly cookie, bound to that shop) before redirecting to
 // /retailer. An invalid, expired or already-used link gets an
 // explanation page instead — never any shop data.
 //
 // This is a Route Handler, not a page, on purpose: only Route
 // Handlers (and Server Actions) may set cookies in Next.js — a Server
 // Component that calls cookies().set() throws at runtime.
+function invalidLinkPage(): Response {
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DueMate · Retailer link</title></head><body style="background:#0b1020;color:#fff;font-family:system-ui,sans-serif;text-align:center;padding:4rem 1.25rem"><p style="font-family:monospace;font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:#d4a017">DueMate · Retailer</p><h1 style="font-size:2rem;font-weight:900">That link doesn&apos;t work.</h1><div style="max-width:28rem;margin:2rem auto 0;text-align:left;border:1px solid rgba(255,255,255,.12);border-radius:1.5rem;background:rgba(255,255,255,.05);padding:1.5rem"><p style="font-size:.9rem;line-height:1.6;color:rgba(255,255,255,.7)">This retailer link is invalid, has expired, or has already been used — each link works exactly once and lasts 24 hours. Ask your distributor for a new link and open it again.</p><p style="font-size:.9rem;line-height:1.6;color:rgba(255,255,255,.7)">Your phone number alone never opens your bills: only the secure link your distributor sends you does.</p></div><p style="margin-top:2.5rem;font-family:monospace;font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:rgba(255,255,255,.4)"><a href="/retailer" style="color:#d4a017">Retailer view →</a></p></body></html>`;
+  return new Response(html, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
+}
+
 export async function GET(req: Request) {
   const token = new URL(req.url).searchParams.get("token") ?? "";
+  // Peek only — this GET must leave the token usable, however many
+  // times a preview or scanner fetches it.
+  const shopId = token ? peekRetailerLinkToken(token) : null;
+  if (shopId === null) return invalidLinkPage();
+  const action = `/retailer/link?token=${encodeURIComponent(token)}`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DueMate · Retailer link</title></head><body style="background:#0b1020;color:#fff;font-family:system-ui,sans-serif;text-align:center;padding:4rem 1.25rem"><p style="font-family:monospace;font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:#d4a017">DueMate · Retailer</p><h1 style="font-size:2rem;font-weight:900">Open your bills — this link works once.</h1><div style="max-width:28rem;margin:2rem auto 0;text-align:left;border:1px solid rgba(255,255,255,.12);border-radius:1.5rem;background:rgba(255,255,255,.05);padding:1.5rem"><p style="font-size:.9rem;line-height:1.6;color:rgba(255,255,255,.7)">Tap below to open your bills. The link works once and lasts 24 hours — after you open it, ask your distributor for a new link if you need one again.</p><p style="font-size:.9rem;line-height:1.6;color:rgba(255,255,255,.7)">Your phone number alone never opens your bills: only the secure link your distributor sends you does.</p></div><form method="post" action="${action}" style="margin-top:2.5rem"><button type="submit" style="background:#d4a017;color:#231600;border:0;border-radius:.75rem;padding:.9rem 2rem;font-size:1rem;font-weight:700;cursor:pointer">Open your bills</button></form></body></html>`;
+  return new Response(html, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
+}
+
+export async function POST(req: Request) {
+  const token = new URL(req.url).searchParams.get("token") ?? "";
+  // The retailer's tap: this is the one consumption. Two simultaneous
+  // taps still consume exactly once — consumeRetailerLinkToken's
+  // conditional UPDATE is the single-use proof.
   const shopId = token ? consumeRetailerLinkToken(token) : null;
-  if (shopId === null) {
-    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DueMate · Retailer link</title></head><body style="background:#0b1020;color:#fff;font-family:system-ui,sans-serif;text-align:center;padding:4rem 1.25rem"><p style="font-family:monospace;font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:#d4a017">DueMate · Retailer</p><h1 style="font-size:2rem;font-weight:900">That link doesn&apos;t work.</h1><div style="max-width:28rem;margin:2rem auto 0;text-align:left;border:1px solid rgba(255,255,255,.12);border-radius:1.5rem;background:rgba(255,255,255,.05);padding:1.5rem"><p style="font-size:.9rem;line-height:1.6;color:rgba(255,255,255,.7)">This retailer link is invalid, has expired, or has already been used — each link works exactly once and lasts 24 hours. Ask your distributor for a new link and open it again.</p><p style="font-size:.9rem;line-height:1.6;color:rgba(255,255,255,.7)">Your phone number alone never opens your bills: only the secure link your distributor sends you does.</p></div><p style="margin-top:2.5rem;font-family:monospace;font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:rgba(255,255,255,.4)"><a href="/retailer" style="color:#d4a017">Retailer view →</a></p></body></html>`;
-    return new Response(html, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
-  }
+  if (shopId === null) return invalidLinkPage();
   const sessionToken = createRetailerSessionToken(shopId);
   const res = NextResponse.redirect(new URL("/retailer", req.url));
   res.cookies.set(RETAILER_COOKIE, sessionToken, {

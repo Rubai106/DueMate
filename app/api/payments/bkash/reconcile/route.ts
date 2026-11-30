@@ -1,0 +1,126 @@
+import { NextResponse } from "next/server";
+import {
+  getPaymentAttempt,
+  getPaymentReconciliation,
+  applyPaymentReconciliation,
+  resolvePaymentReconciliation,
+} from "@/lib/db";
+import { requireStaff } from "@/lib/auth";
+import { verifyBkashAttempt, bkashVerifyResponse } from "@/lib/bkash-verify";
+
+export const runtime = "nodejs";
+
+// Staff-only bKash reconciliation (v0.11.2, review P1 1a + 1b).
+// Two actions, one endpoint:
+//
+// 1. Re-verify a retryable attempt —
+//    { "action": "reverify", "attemptId": 123 }
+//    Only an attempt in 'pending_verification' can be re-verified: a
+//    transient failure (network/timeout/5xx, or a query saying the
+//    transaction is still pending) parked it there, and this runs the
+//    exact same execute + query verification as the callback
+//    (lib/bkash-verify.ts), so a retry settles exactly like the first
+//    callback would have. Any other status is a 409 — a verified
+//    attempt needs nothing, a failed one was a terminal outcome, and
+//    a created/executed one has not been verified yet (its callback
+//    is still expected, or it never left bKash).
+//
+// 2. Resolve an open reconciliation item —
+//    { "action": "resolve", "reconciliationId": 5,
+//      "resolution": "apply" } — apply the unmatched payment to the
+//      same invoice, but ONLY when room has opened: the invoice must
+//      still be OPEN and the remaining balance must cover the amount
+//      (checked atomically inside applyPaymentReconciliation). Room
+//      opens when the invoice is corrected upward, or an earlier
+//      matched payment is reversed. With no room yet the item stays
+//      OPEN (409) for a later retry — never force-applied over the
+//      balance.
+//    { "action": "resolve", "reconciliationId": 5,
+//      "resolution": "note", "note": "refunded to the retailer
+//      offline on 2026-11-30" } — close the item with a note and no
+//      ledger change (e.g. refunded offline, written off). The note
+//      is required and is stored on the item, so its history says
+//      HOW it closed.
+export async function POST(req: Request) {
+  const staff = requireStaff(req);
+  if (staff) return staff;
+  const body = await req.json().catch(() => null);
+  const action = body?.action;
+
+  if (action === "reverify") {
+    const attemptId = Number(body?.attemptId);
+    if (!attemptId) {
+      return NextResponse.json({ error: "attemptId is required" }, { status: 400 });
+    }
+    const attempt = getPaymentAttempt(attemptId);
+    if (!attempt) {
+      return NextResponse.json({ error: "payment attempt not found" }, { status: 404 });
+    }
+    if (!attempt.bkash_payment_id) {
+      return NextResponse.json(
+        { error: "payment attempt has no bKash paymentID — it never reached bKash" },
+        { status: 409 }
+      );
+    }
+    if (attempt.status !== "pending_verification") {
+      return NextResponse.json(
+        { error: `payment attempt is ${attempt.status} — only a pending_verification attempt can be re-verified` },
+        { status: 409 }
+      );
+    }
+    return bkashVerifyResponse(await verifyBkashAttempt(attempt));
+  }
+
+  if (action === "resolve") {
+    const reconciliationId = Number(body?.reconciliationId);
+    if (!reconciliationId) {
+      return NextResponse.json({ error: "reconciliationId is required" }, { status: 400 });
+    }
+    const rec = getPaymentReconciliation(reconciliationId);
+    if (!rec) {
+      return NextResponse.json({ error: "reconciliation not found" }, { status: 404 });
+    }
+    if (rec.status !== "OPEN") {
+      return NextResponse.json(
+        { error: `reconciliation is ${rec.status.toLowerCase()}` },
+        { status: 409 }
+      );
+    }
+    const resolution = body?.resolution;
+    if (resolution === "apply") {
+      const result = applyPaymentReconciliation(reconciliationId);
+      if (!result.applied) {
+        return NextResponse.json({ ok: false, error: result.reason }, { status: 409 });
+      }
+      return NextResponse.json({
+        ok: true,
+        applied: true,
+        reconciliationId,
+        paymentId: result.paymentId,
+        settled: result.settled,
+        remaining: result.remaining,
+        invoiceStatus: result.invoiceStatus,
+      });
+    }
+    if (resolution === "note") {
+      const note = typeof body?.note === "string" ? body.note.trim() : "";
+      if (!note) {
+        return NextResponse.json(
+          { error: "a note is required to resolve with a note — say how the money was handled" },
+          { status: 400 }
+        );
+      }
+      resolvePaymentReconciliation(reconciliationId, note);
+      return NextResponse.json({ ok: true, resolved: true, reconciliationId });
+    }
+    return NextResponse.json(
+      { error: "resolution must be \"apply\" or \"note\"" },
+      { status: 400 }
+    );
+  }
+
+  return NextResponse.json(
+    { error: "action must be \"reverify\" or \"resolve\"" },
+    { status: 400 }
+  );
+}

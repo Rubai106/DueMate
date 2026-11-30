@@ -50,6 +50,50 @@ export function validatePromiseAmount(amount: number, invoiceAmount: number): st
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// Promise-date validation (v0.11.2, review item 2b).
+//
+// SERVER RULE — a promised_date must be a real calendar date in
+// yyyy-mm-dd form, no more than MAX_PROMISE_DAYS_AHEAD (90) days from
+// today. The choice of 90 days is the server's own outer bound: the AI
+// call prompt (lib/call.ts) states no numeric max of its own — it only
+// lists the next seven days for weekday naming, and caps the date it
+// negotiates at the invoice due date + 14 days — so a promise created
+// through the API needs its own limit, and 90 days is it. A date
+// further out than that is refused with 400, never silently clamped.
+// No lower bound is enforced here: a promise dated in the past is the
+// retailer's problem to argue about, not a validation failure.
+// ---------------------------------------------------------------------------
+
+/** Maximum promised_date: 90 days from today (server rule, see above). */
+export const MAX_PROMISE_DAYS_AHEAD = 90;
+
+/** Validate a promised_date. Returns an error string, or null when the
+ *  date is acceptable. Rejects non-dates ("tomorrow", "2026-13-01"),
+ *  impossible calendar dates (2026-02-30 — the Date constructor would
+ *  silently roll that to 2026-03-02, so the round-trip check matters),
+ *  and dates more than MAX_PROMISE_DAYS_AHEAD from today. */
+export function validatePromiseDate(dateISO: string, todayISO?: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) {
+    return "promisedDate must be a real date in yyyy-mm-dd form";
+  }
+  const [year, month, day] = dateISO.split("-").map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    return "promisedDate must be a real calendar date";
+  }
+  const today = todayISO ?? new Date().toISOString().slice(0, 10);
+  const latest = addDaysISO(today, MAX_PROMISE_DAYS_AHEAD);
+  if (dateISO > latest) {
+    return `promisedDate must be within ${MAX_PROMISE_DAYS_AHEAD} days of today (no later than ${latest})`;
+  }
+  return null;
+}
+
 export type CashOutcome = "installment" | "settled" | "overpaid";
 
 /** Cash settlement outcome from the totals. Overpaying still settles the

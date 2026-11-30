@@ -39,6 +39,17 @@ export async function POST(req: Request) {
   }
   const promise = listPromises().find((p) => p.id === promiseId);
   if (!promise) return NextResponse.json({ error: "promise not found" }, { status: 404 });
+  // A delay shift belongs to a live promise on a live invoice (v0.11.2,
+  // review item 2d): shifting a closed promise — or one whose invoice
+  // already settled — would rewrite a dead promise's dates. Both are
+  // 409, not silent accepts.
+  if (promise.status !== "LOCKED") {
+    return NextResponse.json({ error: `promise is already ${promise.status.toLowerCase()}` }, { status: 409 });
+  }
+  const invoice = listInvoices().find((i) => i.id === promise.invoice_id);
+  if (invoice && invoice.status !== "OPEN") {
+    return NextResponse.json({ error: `invoice is ${invoice.status.toLowerCase()}` }, { status: 409 });
+  }
   const delivery = getDeliveryById(deliveryId);
   if (!delivery) return NextResponse.json({ error: "delivery not found" }, { status: 404 });
   if (delivery.promise_id !== promiseId) {
@@ -58,7 +69,6 @@ export async function POST(req: Request) {
         new Date(expected + "T00:00:00Z").getTime()) / 86400000
     )
   );
-  const invoice = listInvoices().find((i) => i.id === promise.invoice_id);
   const shop = invoice ? listShops().find((s) => s.id === invoice.shop_id) : undefined;
   const rule = shop ? getShopRule(shop.id) : { shiftPerLateDay: 1, maxShiftDays: 7 };
   const shiftDays = applyDeliveryRule(lateDays, rule);

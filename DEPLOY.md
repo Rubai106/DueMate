@@ -122,8 +122,8 @@ is the repo now.)
    | `MEDIA_STREAM_URL` | leave empty on Render (see the reachability note above) — e.g. `wss://your-host:8080/media` only when the bridge runs on a host where its port is publicly reachable |
    | `MEDIA_BRIDGE_PORT` | `8080` (optional — the bridge's own port, only when you run it) |
    | `DUEMATE_ADMIN_PASSWORD` | **required on first deploy** — a strong password (at least 8 characters) for the first admin account. The seed creates the admin only from this variable and only when no users exist yet; there is no default password. Set it before the first deploy, sign in at `/login`, and change the password when asked. |
-   | `RETAILER_LINK_SECRET` | **required** — a long random value (e.g. 32+ random characters) that signs the one-time retailer links. Without it the app falls back to a random per-process secret and logs a warning, and retailer links stop working on restart. Generate one with `openssl rand -hex 32` and paste it here — never into the repo. |
-   | `RECEIPT_HMAC_SECRET` | **required** — a long random value (e.g. 32+ random characters) that keys the HMAC-SHA256 fingerprint on new PromiseProof receipts. Without it the app falls back to a random per-process secret and logs a warning, and receipts issued before a restart stop verifying after it. Generate one with `openssl rand -hex 32` and paste it here — never into the repo. Receipts issued before this secret existed (plain SHA-256, e.g. the seeded DM-1042) keep verifying as "legacy" — changing the secret never invalidates them. |
+   | `RETAILER_LINK_SECRET` | **required** — a long random value (e.g. 32+ random characters) that signs the one-time retailer links. **In production the app refuses to boot without it** (fail-closed); in local dev it falls back to a random per-process secret and logs a warning, and retailer links stop working on restart. Generate one with `openssl rand -hex 32` and paste it here — never into the repo. |
+   | `RECEIPT_HMAC_SECRET` | **required** — a long random value (e.g. 32+ random characters) that keys the HMAC-SHA256 fingerprint on new PromiseProof receipts. **In production the app refuses to boot without it** (fail-closed); in local dev it falls back to a random per-process secret and logs a warning, and receipts issued before a restart stop verifying after it. Generate one with `openssl rand -hex 32` and paste it here — never into the repo. Receipts issued before this secret existed (plain SHA-256, e.g. the seeded DM-1042) keep verifying as "legacy" — changing the secret never invalidates them. |
 
    Never paste a real key into chat, a screenshot, or the repo — only
    into Render's Environment Variables page.
@@ -342,6 +342,30 @@ records nothing twice. The invoice settles only when the recorded
 payments cover it in full. `GET /api/payments/bkash/status?attemptId=…`
 (staff-guarded) shows one attempt.
 
+Reservations, retries, reconciliation (v0.11.2): creating a checkout
+**reserves** its amount against the invoice balance for 30 minutes —
+two checkouts that together exceed the balance cannot both be
+created; the second is refused with the available balance in its
+error, and an expired reservation stops counting on its own. A
+transient verification failure (network/timeout/5xx from bKash, or a
+query saying the transaction is still pending) does **not** fail the
+attempt — it parks in `pending_verification` and the callback answers
+502 so bKash retries; only a terminal outcome (Failed/Cancelled/
+Expired, or a verified mismatch) fails it. Verified money that cannot
+be applied to its invoice (amount above the remaining balance, e.g.
+two checkouts racing) is recorded as an **unmatched** payment
+(`matched = 0`, so it never counts toward the balance) with an OPEN
+row in `payment_reconciliations` — never dropped silently. Staff close
+an open item at `POST /api/payments/bkash/reconcile` (staff-guarded):
+`{ "action": "reverify", "attemptId": … }` re-runs verification for a
+`pending_verification` attempt, and `{ "action": "resolve",
+"reconciliationId": …, "resolution": "apply" }` applies the payment
+to the same invoice once room has opened (refused with 409 while
+there is no room), while `"resolution": "note"` with a `note` closes
+it with no ledger change (e.g. refunded offline). The query must also
+state its currency explicitly — a missing currency settles nothing;
+only an explicit `BDT` settles.
+
 **Going live is Rubai's paperwork, not code:** apply to bKash with a
 trade licence, TIN, NID, bank details and a live website, receive the
 live app key / secret / username / password, flip
@@ -386,11 +410,13 @@ its bills through a signed one-time link its distributor sends.
   shows only that shop's invoices at `/retailer`. An expired or
   already-used link shows an explanation instead — never any data.
 - The link is HMAC-signed with `RETAILER_LINK_SECRET` (set it in
-  Environment Variables — see Step 1). **Without it, the app logs a
-  loud warning at startup and uses a random per-process secret, so
-  links stop working on every restart.** Set the secret once and
-  leave it: changing it invalidates every link minted before the
-  change (existing retailer sessions keep working until they expire).
+  Environment Variables — see Step 1). **In production the app
+  refuses to boot without it** (fail-closed, checked at startup);
+  in local dev it logs a loud warning at startup and uses a random
+  per-process secret, so links stop working on every restart.** Set
+  the secret once and leave it: changing it invalidates every link
+  minted before the change (existing retailer sessions keep working
+  until they expire).
 - The retailer confirm/dispute routes check the session's shop owns
   the invoice — a link for one shop cannot touch another shop's bills,
   and a phone number in a request changes nothing. The old
@@ -406,11 +432,13 @@ its bills through a signed one-time link its distributor sends.
 
 - PromiseProof receipts issued now carry an HMAC-SHA256 fingerprint
   keyed by `RECEIPT_HMAC_SECRET` (set it in Environment Variables —
-  see Step 1). **Without it, the app logs a loud warning at startup
-  and uses a random per-process secret, so receipts issued before a
-  restart stop verifying after it.** Set the secret once and leave
-  it. Receipts issued before this change (plain SHA-256, e.g. the
-  seeded DM-1042) keep verifying as "legacy" whatever the secret is.
+  see Step 1). **In production the app refuses to boot without it**
+  (fail-closed, checked at startup); in local dev it logs a loud
+  warning at startup and uses a random per-process secret, so receipts
+  issued before a restart stop verifying after it.** Set the secret
+  once and leave it. Receipts issued before this change (plain SHA-256,
+  e.g. the seeded DM-1042) keep verifying as "legacy" whatever the
+  secret is.
   Receipt codes are random (`DM-` + 6 random alphanumerics), never
   sequential, so they cannot be guessed from an earlier receipt.
 - The AI call endpoints (`/api/call/respond`, `/api/call/asr`,
@@ -419,9 +447,15 @@ its bills through a signed one-time link its distributor sends.
   exchange — never comes near it; over the limit answers 429 with a
   plain message and a `Retry-After` header. Request sizes are capped
   too: audio uploads at 10 MB and JSON bodies at 64 KB (oversized
-  bodies answer 413). `/api/call/audio` is not limited: it stays
-  public by design, because Twilio fetches it with no session cookie
-  and its 16-hex content-hash id is the bearer token.
+  bodies answer 413). `/api/call/asr` runs the same shared call gate
+  as the conversation endpoint before any uploaded audio reaches
+  Groq: the invoice must be OPEN with no open dispute, and the shop
+  must have an explicit call-permission record — a missing record is
+  blocked, so no audio is ever transcribed for a shop that never
+  consented or an invoice that is settled / disputed / closed.
+  `/api/call/audio` is not limited: it stays public by design,
+  because Twilio fetches it with no session cookie and its 16-hex
+  content-hash id is the bearer token.
 
 ## About render.yaml
 

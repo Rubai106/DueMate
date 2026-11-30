@@ -1,0 +1,118 @@
+// v0.11.2, review item 2b: promise-date validation.
+// Server rule (lib/rules.ts validatePromiseDate): promised_date must
+// be a real calendar date in yyyy-mm-dd form, no more than 90 days
+// from today. The AI call prompt states no numeric max of its own
+// (it only lists the next seven days), so 90 days is the server's own
+// outer bound — documented in lib/rules.ts and README.md.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+register("./auth-hooks.mjs", import.meta.url);
+
+const dir = mkdtempSync(path.join(tmpdir(), "duemate-dates-test-"));
+process.env.DATABASE_FILE = path.join(dir, "test.db");
+
+const db = await import("../lib/db.ts");
+const auth = await import("../lib/auth.ts");
+const rules = await import("../lib/rules.ts");
+const promisesRoute = await import("../app/api/promises/route.ts");
+const loginRoute = await import("../app/api/auth/login/route.ts");
+
+after(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+// Fixed "today" so the 90-day boundary is exact, not clock-dependent:
+// 2026-11-30 + 90 days = 2027-02-28.
+const TODAY = "2026-11-30";
+
+test("2b: validatePromiseDate accepts a real date within 90 days", () => {
+  assert.equal(rules.validatePromiseDate("2026-12-20", TODAY), null);
+  assert.equal(rules.validatePromiseDate("2027-02-28", TODAY), null, "exactly 90 days out is allowed");
+  assert.equal(rules.validatePromiseDate("2026-11-30", TODAY), null, "today is allowed");
+});
+
+test("2b: validatePromiseDate rejects impossible calendar dates and non-dates", () => {
+  assert.match(rules.validatePromiseDate("2026-02-30", TODAY) ?? "", /real calendar date/);
+  assert.match(rules.validatePromiseDate("2026-02-29", TODAY) ?? "", /real calendar date/, "2026 is not a leap year");
+  assert.match(rules.validatePromiseDate("2026-13-01", TODAY) ?? "", /real calendar date/);
+  assert.match(rules.validatePromiseDate("tomorrow", TODAY) ?? "", /yyyy-mm-dd/);
+  assert.match(rules.validatePromiseDate("2026-12-5", TODAY) ?? "", /yyyy-mm-dd/, "unpadded day is not ISO form");
+  assert.match(rules.validatePromiseDate("", TODAY) ?? "", /yyyy-mm-dd/);
+});
+
+test("2b: validatePromiseDate rejects dates more than 90 days out", () => {
+  const err = rules.validatePromiseDate("2027-03-01", TODAY);
+  assert.ok(err, "91 days out must be rejected");
+  assert.match(err, /90 days/);
+  assert.match(rules.validatePromiseDate("2028-01-01", TODAY) ?? "", /90 days/);
+  assert.equal(rules.MAX_PROMISE_DAYS_AHEAD, 90, "the bound is 90 days");
+});
+
+const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+
+const shop = db.createShop("Date Shop", "01710000022", 50000);
+const invoice = db.createInvoice(shop, "INV-D1", 10000, "2026-12-20");
+
+function cookieOf(res: Response): string | null {
+  const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
+  const raw = getSetCookie?.call(res.headers)?.[0] ?? res.headers.get("set-cookie") ?? "";
+  return raw.split(";")[0] || null;
+}
+
+async function bossSession(): Promise<string> {
+  const res = await loginRoute.POST(
+    new Request("http://localhost/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "boss", password: "bosspass1" }),
+    })
+  );
+  assert.equal(res.status, 200, "fixture login as boss must succeed");
+  const cookie = cookieOf(res);
+  assert.ok(cookie, "fixture login must set a session cookie");
+  return cookie;
+}
+
+async function createPromise(
+  cookie: string,
+  promisedDate: string
+): Promise<{ res: Response; body: Record<string, unknown> }> {
+  const res = await promisesRoute.POST(
+    new Request("http://localhost/api/promises", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", cookie },
+      body: JSON.stringify({ invoiceId: invoice, amount: 5000, promisedDate }),
+    })
+  );
+  return { res, body: (await res.json()) as Record<string, unknown> };
+}
+
+function addDaysISO(dateISO: string, days: number): string {
+  const d = new Date(dateISO + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+test("2b: promise creation rejects invalid and far-future dates with 400, accepts a valid one", async () => {
+  const cookie = await bossSession();
+  const today = new Date().toISOString().slice(0, 10);
+  const bad = await createPromise(cookie, "2026-02-30");
+  assert.equal(bad.res.status, 400);
+  assert.match(String(bad.body.error), /real calendar date/);
+  const nonDate = await createPromise(cookie, "next Friday");
+  assert.equal(nonDate.res.status, 400);
+  const far = await createPromise(cookie, addDaysISO(today, 120));
+  assert.equal(far.res.status, 400);
+  assert.match(String(far.body.error), /90 days/);
+  const ok = await createPromise(cookie, addDaysISO(today, 10));
+  assert.equal(ok.res.status, 201, `a date 10 days out must lock: ${JSON.stringify(ok.body)}`);
+  assert.equal(ok.body.allowed, true);
+  // Nothing was locked by the rejected attempts.
+  assert.equal(db.listPromises().filter((p) => p.invoice_id === invoice).length, 1);
+});

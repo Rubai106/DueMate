@@ -3,8 +3,11 @@ import { useState } from "react";
 
 // Staff-only panel (v0.11.0, Phase 1 item 1b): generate a signed
 // one-time retailer link per shop. The link works once, lasts 24
-// hours, and opens that shop's bills — share it with the retailer over
-// whatever channel you already use. No phone number is involved.
+// hours, and opens that shop's bills — the retailer taps once on the
+// confirmation page to open them (v0.11.2, review item 2c: merely
+// opening the link, e.g. a preview, does not use it up). Share it
+// with the retailer over whatever channel you already use. No phone
+// number is involved.
 export default function RetailerLinkPanel({ shops }: { shops: { id: number; name: string }[] }) {
   const [shopId, setShopId] = useState(shops[0]?.id ?? 0);
   const [link, setLink] = useState<string | null>(null);
@@ -54,7 +57,7 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
     <div>
       <h3 className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-gold">Send a shop its bills link</h3>
       <p className="mt-2 text-sm leading-relaxed text-white/60">
-        One link per shop — it opens that shop&apos;s bills once and lasts 24
+        One link per shop — the retailer taps once to open their bills, and the link lasts 24
         hours. Send it to the retailer; their phone number alone never opens
         their bills.
       </p>

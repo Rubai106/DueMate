@@ -8,6 +8,8 @@ export const runtime = "nodejs";
 // Read or set one shop's Two-Way Promise delivery rule. Values are clamped
 // by parseDeliveryRule: shiftPerLateDay 0–3, maxShiftDays 0–14.
 export async function GET(req: Request) {
+  const staff = requireStaff(req);
+  if (staff) return staff;
   const shopId = Number(new URL(req.url).searchParams.get("shopId"));
   if (!shopId) return NextResponse.json({ error: "shopId is required" }, { status: 400 });
   if (!listShops().some((s) => s.id === shopId)) {

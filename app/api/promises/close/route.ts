@@ -16,10 +16,20 @@ export async function POST(req: Request) {
   }
   const promise = listPromises().find((p) => p.id === promiseId);
   if (!promise) return NextResponse.json({ error: "promise not found" }, { status: 404 });
-  if (promise.status !== "LOCKED") {
-    return NextResponse.json({ error: `promise is already ${promise.status.toLowerCase()}` }, { status: 409 });
+  // The LOCKED check lives INSIDE closePromise (v0.11.2, review item
+  // 2a): a check here, outside the transaction, races — two concurrent
+  // closes both see LOCKED and the second overwrites the first's
+  // outcome. closePromise's conditional UPDATE (WHERE status =
+  // 'LOCKED') admits exactly one closer; the loser gets alreadyClosed
+  // and this route answers 409 instead of overwriting.
+  const result = closePromise(promiseId, outcome);
+  if (!result.ok) {
+    return NextResponse.json(
+      { error: `promise is already ${result.status.toLowerCase()}` },
+      { status: 409 }
+    );
   }
-  const { receiptCode } = closePromise(promiseId, outcome);
+  const { receiptCode } = result;
   return NextResponse.json({
     promiseId,
     outcome,

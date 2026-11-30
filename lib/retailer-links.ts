@@ -2,10 +2,18 @@
 //
 // Phone numbers are never a credential and never appear in a URL.
 // Staff generate a link per shop; the link carries an HMAC-signed
-// token, expires after 24 hours, and is single-use — opening it
-// consumes the link row and opens a retailer session (HttpOnly cookie)
-// bound to that shop id. Every retailer route checks the session's
-// shop owns the invoice; no phone matching happens anywhere.
+// token, expires after 24 hours, and is single-use — the retailer
+// opens it, taps once on the confirmation page to use it, and that
+// opens a retailer session (HttpOnly cookie) bound to that shop id.
+// Every retailer route checks the session's shop owns the invoice; no
+// phone matching happens anywhere.
+//
+// v0.11.2, review item 2c: opening the link (GET) does NOT consume
+// it — link previews and scanners fetch every URL they see, and
+// consuming on GET burned the retailer's one use before they ever
+// tapped. GET only peeks (peekRetailerLinkToken); the POST from the
+// confirmation page's button is what consumes it
+// (consumeRetailerLinkToken).
 //
 // Secret: RETAILER_LINK_SECRET from the environment. When it is unset
 // (local dev only) a random per-process secret is used and a loud
@@ -118,6 +126,21 @@ function verifyLinkToken(token: string): LinkPayload | null {
     return null;
   }
   return payload;
+}
+
+/** Check a link token WITHOUT consuming it: verify it, then confirm
+ *  its row is still unused and unexpired. Returns the shop id, or null
+ *  when the token is invalid, expired, already used, or unknown. This
+ *  is what the link's GET page uses — a preview or scanner hitting the
+ *  URL must leave the token usable for the retailer's real tap. */
+export function peekRetailerLinkToken(token: string): number | null {
+  const payload = verifyLinkToken(token);
+  if (!payload) return null;
+  const row = getRetailerLinkByTokenHash(hashToken(token));
+  if (!row || row.shop_id !== payload.shopId) return null;
+  if (row.used_at !== null) return null;
+  if (new Date(row.expires_at).getTime() <= Date.now()) return null;
+  return payload.shopId;
 }
 
 /** Consume a link token: verify it, then mark its row used — exactly

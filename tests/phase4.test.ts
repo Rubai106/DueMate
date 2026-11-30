@@ -19,6 +19,8 @@
 //            added here: query missing amount, and query wrong amount,
 //            both with execute stubbed to return Completed + the exact
 //            amount — the exact defect the review found.
+//            v0.11.2 adds: query missing currency entirely (4-3c) —
+//            no silent default to BDT.
 //   Item  4 (concurrent duplicate bKash callbacks → one payment) —
 //            ALREADY COVERED: tests/phase1.test.ts:548 (plus the
 //            staggered-execute variant at :615).
@@ -133,6 +135,7 @@ void adminId;
 const shopBk = db.createShop("Phase4 bKash Shop", "01710000091", 50000);
 const invBkMissing = db.createInvoice(shopBk, "INV-P4M", 20000, "2026-12-20");
 const invBkWrong = db.createInvoice(shopBk, "INV-P4W", 20000, "2026-12-20");
+const invBkNoCurrency = db.createInvoice(shopBk, "INV-P4CUR", 20000, "2026-12-20");
 
 const shopNoRecord = db.createShop("Phase4 No-Record Shop", "01710000092", 50000);
 const invNoRecord = db.createInvoice(shopNoRecord, "INV-P4N", 5000, "2026-12-20");
@@ -200,8 +203,8 @@ async function postJson(
 // settle. Only the query drives settlement, and the query is driven by
 // the mutable bkashQuery: amount "" means the field is OMITTED from the
 // query response entirely (not sent as "" or 0), status "" means
-// transactionStatus is omitted.
-let bkashQuery: { status: string; amount: string; currency?: string; trxID?: string } = {
+// transactionStatus is omitted, currency null means currency is omitted.
+let bkashQuery: { status: string; amount: string; currency?: string | null; trxID?: string } = {
   status: "Completed",
   amount: "20000",
 };
@@ -235,6 +238,7 @@ function stubBkashFetch() {
       };
       if (bkashQuery.status === "") delete json.transactionStatus;
       if (bkashQuery.amount === "") delete json.amount;
+      if (bkashQuery.currency === null) delete json.currency;
     } else {
       throw new Error(`unexpected bKash fetch to ${u}`);
     }
@@ -312,6 +316,33 @@ test("4-3b: bKash query with the WRONG amount settles nothing even though execut
     assert.equal(db.listInvoices().find((i) => i.id === invBkWrong)?.status, "OPEN");
     assert.equal(db.paidTotalForInvoice(invBkWrong), 0);
     assert.equal(db.listPayments().filter((p) => p.invoice_id === invBkWrong).length, 0);
+    assert.ok(
+      !db.listPayments().some((p) => p.reference === "TRX-EXECUTE-ONLY"),
+      "execute's trxID must never appear in a payment row"
+    );
+  } finally {
+    restore();
+  }
+});
+
+test("4-3c: bKash query with NO currency settles nothing even though execute said Completed + BDT", async () => {
+  const boss = await bossSession();
+  // Execute answers Completed / 20000 / BDT. The query answers
+  // Completed / 20000 too — but with NO currency field at all.
+  // v0.11.2: a missing currency must reject verification — there is
+  // no silent default to BDT.
+  bkashQuery = { status: "Completed", amount: "20000", currency: null };
+  const restore = stubBkashFetch();
+  try {
+    const { attemptId, paymentID } = await createBkashAttempt(boss, invBkNoCurrency, 20000);
+    const { res, body } = await fireCallback(paymentID);
+    assert.equal(res.status, 200);
+    assert.equal(body.ok, false, "a query without a currency must not settle");
+    assert.match(String(body.error), /currency/i);
+    assert.equal(db.getPaymentAttempt(attemptId)?.status, "failed");
+    assert.equal(db.listInvoices().find((i) => i.id === invBkNoCurrency)?.status, "OPEN");
+    assert.equal(db.paidTotalForInvoice(invBkNoCurrency), 0);
+    assert.equal(db.listPayments().filter((p) => p.invoice_id === invBkNoCurrency).length, 0);
     assert.ok(
       !db.listPayments().some((p) => p.reference === "TRX-EXECUTE-ONLY"),
       "execute's trxID must never appear in a payment row"

@@ -168,6 +168,12 @@ CREATE TABLE IF NOT EXISTS login_attempts (
 -- paymentID; status is created | executed | verified | failed. Only a
 -- query-verified attempt (transactionStatus === 'Completed', exact
 -- amount) ever settles an invoice — the callback alone settles nothing.
+-- v0.11.2: status gains pending_verification (a transient verification
+-- failure — network/5xx, or a query saying still pending — leaves the
+-- attempt retryable instead of failed; see lib/bkash-verify.ts), and
+-- reserved_until is the moment the amount this checkout reserves
+-- stops counting against the invoice balance (30 minutes after
+-- creation; verified/failed attempts hold no reservation).
 CREATE TABLE IF NOT EXISTS payment_attempts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   invoice_id INTEGER NOT NULL REFERENCES invoices(id),
@@ -177,8 +183,32 @@ CREATE TABLE IF NOT EXISTS payment_attempts (
   -- checkout. NULL until bKash returns a paymentID at create time.
   bkash_payment_id TEXT UNIQUE,
   bkash_trx_id TEXT,
-  status TEXT NOT NULL DEFAULT 'created', -- created | executed | verified | failed
+  status TEXT NOT NULL DEFAULT 'created', -- created | executed | pending_verification | verified | failed
+  reserved_until TEXT,
   idempotency_key TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+-- bKash payment reconciliations (v0.11.2): money bKash confirmed as
+-- collected that could NOT be applied to its invoice at settle time
+-- (amount above the remaining balance, or the invoice no longer OPEN).
+-- The payment itself is still recorded (matched = 0, so it never
+-- counts toward the balance), and this row is the staff-visible trail:
+-- status OPEN until staff resolve it via POST
+-- /api/payments/bkash/reconcile — either by applying the payment to
+-- the same invoice once room opens, or by resolving it with a note
+-- (e.g. refunded offline). payment_id is the unmatched payment row;
+-- resolution_note / resolved_at record how it was closed.
+CREATE TABLE IF NOT EXISTS payment_reconciliations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  attempt_id INTEGER NOT NULL REFERENCES payment_attempts(id),
+  invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+  payment_id INTEGER REFERENCES payments(id),
+  amount INTEGER NOT NULL,
+  trx_id TEXT,
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'OPEN', -- OPEN | RESOLVED
+  resolution_note TEXT,
+  resolved_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 -- Retailer access links (v0.11.0, Phase 1 item 1b): one row per signed

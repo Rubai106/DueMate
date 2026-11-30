@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { listPromises, recordDelivery } from "@/lib/db";
+import { listInvoices, listPromises, recordDelivery } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 
 export const runtime = "nodejs";
@@ -43,6 +43,17 @@ export async function POST(req: Request) {
   }
   const promise = listPromises().find((p) => p.id === promiseId);
   if (!promise) return NextResponse.json({ error: "promise not found" }, { status: 404 });
+  // A delivery belongs to a live promise on a live invoice (v0.11.2,
+  // review item 2d): recording one after the promise closed — or after
+  // the invoice settled — would move a dead promise's dates. Both are
+  // 409, not silent accepts.
+  if (promise.status !== "LOCKED") {
+    return NextResponse.json({ error: `promise is already ${promise.status.toLowerCase()}` }, { status: 409 });
+  }
+  const invoice = listInvoices().find((i) => i.id === promise.invoice_id);
+  if (invoice && invoice.status !== "OPEN") {
+    return NextResponse.json({ error: `invoice is ${invoice.status.toLowerCase()}` }, { status: 409 });
+  }
   const id = recordDelivery(promiseId, deliveryDate, products, price, evidence, expectedDeliveryDate || undefined);
   return NextResponse.json(
     { id, promiseId, message: `Delivery recorded for ${promise.invoice_number}: ${products} on ${deliveryDate}.` },

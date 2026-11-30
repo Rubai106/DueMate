@@ -590,9 +590,20 @@ test("1d atomicity: amount above the remaining balance settles nothing; exact re
     assert.equal(over.res.status, 200);
     assert.equal(over.body.ok, false);
     assert.match(String(over.body.error), /balance/);
-    assert.equal(db.getPaymentAttempt(overAttempt.id)?.status, "failed");
+    // v0.11.2: verified money above the remaining balance is no
+    // longer dropped — the attempt is verified (bKash confirmed the
+    // money), the payment is recorded UNMATCHED, and an OPEN
+    // reconciliation item is opened for staff.
+    assert.equal(over.body.unmatched, true);
+    assert.equal(typeof over.body.reconciliationId, "number");
+    assert.equal(db.getPaymentAttempt(overAttempt.id)?.status, "verified");
     assert.equal(db.listInvoices().find((i) => i.id === invBk5)?.status, "OPEN");
-    assert.equal(db.paidTotalForInvoice(invBk5), 5000, "no bKash payment recorded");
+    assert.equal(db.paidTotalForInvoice(invBk5), 5000, "the unmatched payment never counts toward the balance");
+    const unmatched = db.listPayments().find((p) => p.invoice_id === invBk5 && p.matched === 0);
+    assert.ok(unmatched, "unmatched payment row recorded");
+    assert.equal(unmatched.amount, 16000);
+    assert.equal(unmatched.attempt_id, overAttempt.id);
+    assert.equal(db.getPaymentReconciliation(over.body.reconciliationId as number)?.status, "OPEN");
     // Exact remaining balance settles.
     bkashQuery = { status: "Completed", amount: "15000" };
     const { attemptId, paymentID } = await createBkashAttempt(boss, invBk5, 15000);
@@ -602,7 +613,7 @@ test("1d atomicity: amount above the remaining balance settles nothing; exact re
     assert.equal(ok.body.settled, true);
     assert.equal(db.listInvoices().find((i) => i.id === invBk5)?.status, "SETTLED");
     assert.equal(db.paidTotalForInvoice(invBk5), 20000);
-    assert.equal(db.listPayments().filter((p) => p.invoice_id === invBk5).length, 2, "cash + bKash");
+    assert.equal(db.listPayments().filter((p) => p.invoice_id === invBk5).length, 3, "cash + unmatched bKash + bKash");
     assert.equal(
       db.listPayments().find((p) => p.source === "BKASH")?.attempt_id,
       attemptId
