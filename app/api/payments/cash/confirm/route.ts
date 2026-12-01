@@ -33,10 +33,12 @@ export async function POST(req: Request) {
     excess: result.excess,
     settled: result.settled,
     message:
-      result.outcome === "overpaid"
-        ? `Overpaid by ৳${result.excess.toLocaleString("en-IN")} — invoice settled, but ৳${result.excess.toLocaleString("en-IN")} too much was taken. Return or credit the excess.`
-        : result.settled
-          ? "Fully paid — invoice settled."
-          : `Confirmed. ৳${result.remaining.toLocaleString("en-IN")} still outstanding on the invoice.`,
+      result.outcome === "confirmed"
+        ? "Confirmed — counted in the totals as unreferenced cash."
+        : result.outcome === "overpaid"
+          ? `Overpaid by ৳${result.excess.toLocaleString("en-IN")} — invoice settled, but ৳${result.excess.toLocaleString("en-IN")} too much was taken. Return or credit the excess.`
+          : result.settled
+            ? "Fully paid — invoice settled."
+            : `Confirmed. ৳${result.remaining.toLocaleString("en-IN")} still outstanding on the invoice.`,
   });
 }

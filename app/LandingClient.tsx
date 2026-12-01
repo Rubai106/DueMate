@@ -139,13 +139,25 @@ export default function LandingClient() {
       group.rotation.x = 0.42;
       scene.add(group);
 
+      // Coin height (v0.11.13): the canvas is the full viewport and the
+      // camera (42° FOV at z 7.2) sees 2.76 units of half-height at the
+      // coin plane. The tilted, spinning rim leans toward the camera,
+      // so perspective magnifies its top — hand math underestimates it.
+      // Proven with the real three r128 projection (desktop 1920x900,
+      // laptop, tablet, mobile, all spins and bob extremes): at the old
+      // y of 1.35 the top reached NDC 1.144, i.e. clipped ~65px; at 1.0
+      // it still reached 1.007, clipped ~3px. At 0.8 the worst case is
+      // NDC 0.929 — clear by ~32px on desktop and ~96px on mobile —
+      // while the coin centre still sits behind the headline.
+      const COIN_Y = 0.8;
+
       const layout = () => {
         const w = window.innerWidth;
         const h = window.innerHeight;
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
-        group.position.y = 1.35;
+        group.position.y = COIN_Y;
         group.position.x = 0;
         const s = w < 640 ? 0.78 : 1;
         group.scale.set(s, s, s);
@@ -175,7 +187,7 @@ export default function LandingClient() {
         if (disposed) return;
         const t = clock.getElapsedTime();
         group.rotation.y = t * 0.45;
-        group.position.y = 1.35 + Math.sin(t * 0.6) * 0.07;
+        group.position.y = COIN_Y + Math.sin(t * 0.6) * 0.07;
         renderer.render(scene, camera);
         if (!reduced) raf = requestAnimationFrame(frame);
       };

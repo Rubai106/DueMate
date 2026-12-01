@@ -9,7 +9,12 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { prioritise } from "../lib/rules.ts";
 
-const app = (p: string) => readFileSync(path.join(process.cwd(), "app", p), "utf8");
+// v0.11.13: normalise CRLF — a Windows checkout has \r\n line endings,
+// so a literal \n in a pin regex never matches (same class as the v0.11.9
+// render.yaml failure). Every source read in this file goes through here,
+// so current and future pins are safe on either checkout.
+const readSrc = (p: string) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
+const app = (p: string) => readSrc(path.join(process.cwd(), "app", p));
 const allTsx: string[] = [];
 (function walk(dir: string) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -66,7 +71,7 @@ test("v0.11.11-12: demo defaults to a callable shop, dropdowns labelled", () => 
 // that waits on input says what is missing.
 test("v0.11.11-13: no faded-gold disabled buttons left; disabled buttons explain themselves", () => {
   for (const f of allTsx) {
-    const src = readFileSync(f, "utf8");
+    const src = readSrc(f);
     assert.doesNotMatch(src, /disabled:opacity-/, `${path.relative(process.cwd(), f)}: no opacity-only disabled treatment`);
   }
   assert.match(app("PromisePanel.tsx"), /Enter an amount first/, "Lock this promise says what is missing");
@@ -82,7 +87,7 @@ test("v0.11.11-13: no faded-gold disabled buttons left; disabled buttons explain
 // (14) Every invoice dropdown is labelled with its method.
 test("v0.11.11-14: settlement and promise dropdowns are labelled", () => {
   const s = app("SettlementBlocks.tsx");
-  assert.match(s, /Invoice — Stripe \(simulated\)/, "Stripe dropdown is labelled");
+  assert.doesNotMatch(s, /Invoice — Stripe/, "no Stripe dropdown — the simulated option is gone (v0.11.13)");
   assert.match(s, /Invoice — Cash/, "Cash dropdown is labelled");
   assert.match(s, /Invoice — bKash note/, "bKash dropdown is labelled");
   const p = app("PromisePanel.tsx");
@@ -102,7 +107,7 @@ test("v0.11.11-15: no negative-zero lateness anywhere", () => {
 // picker that renders mm/dd/yyyy in some locales.
 test("v0.11.11-16: no native date pickers left; every date field shows yyyy-mm-dd", () => {
   for (const f of allTsx) {
-    const src = readFileSync(f, "utf8");
+    const src = readSrc(f);
     assert.doesNotMatch(src, /type="date"/, `${path.relative(process.cwd(), f)}: no native date picker`);
   }
   assert.match(app("AddForms.tsx"), /placeholder="yyyy-mm-dd"/, "Add Invoice shows the format");

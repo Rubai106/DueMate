@@ -38,6 +38,10 @@ CREATE TABLE IF NOT EXISTS promises (
 CREATE TABLE IF NOT EXISTS payments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   invoice_id INTEGER REFERENCES invoices(id),
+  -- The shop that handed over the cash, for payments with no invoice
+  -- to attach to (v0.11.13, offline cash). NULL for invoice-attached
+  -- payments, whose shop is reached through the invoice.
+  shop_id INTEGER REFERENCES shops(id),
   amount INTEGER NOT NULL,
   source TEXT NOT NULL DEFAULT 'STRIPE', -- STRIPE | CASH
   reference TEXT NOT NULL DEFAULT '',

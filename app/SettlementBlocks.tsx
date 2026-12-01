@@ -13,11 +13,13 @@ export interface OpenInvoice {
 }
 
 /** A cash payment staff recorded but the owner has not confirmed yet
- * (v0.11.7): unmatched, counts for nothing until confirmed. */
+ * (v0.11.7): unmatched, counts for nothing until confirmed. The
+ * invoice is NULL for cash received offline with no invoice to attach
+ * it to (v0.11.13) — it shows as unreferenced cash until confirmed. */
 export interface PendingCashItem {
  id: number;
- invoiceId: number;
- invoiceNumber: string;
+ invoiceId: number | null;
+ invoiceNumber: string | null;
  shopName: string;
  amount: number;
  recordedBy: string;
@@ -51,18 +53,20 @@ export default function SettlementBlocks({
  currentUsername = "",
  pendingCash = [],
  trxNotes = [],
+ shops = [],
 }: {
  openInvoices: OpenInvoice[];
  isAdmin?: boolean;
  currentUsername?: string;
  pendingCash?: PendingCashItem[];
  trxNotes?: TrxNoteItem[];
+ shops?: { id: number; name: string }[];
 }) {
  const router = useRouter();
- const [invId, setInvId] = useState(openInvoices[0]?.id ?? 0);
  const [busy, setBusy] = useState("");
- const [stripeMsg, setStripeMsg] = useState<{ ok: boolean; text: string } | null>(null);
- const [unknownMsg, setUnknownMsg] = useState<string | null>(null);
+ const [offlineShopId, setOfflineShopId] = useState(shops[0]?.id ?? 0);
+ const [offlineAmount, setOfflineAmount] = useState("");
+ const [offlineMsg, setOfflineMsg] = useState<{ ok: boolean; text: string } | null>(null);
  const [cashInvId, setCashInvId] = useState(openInvoices[0]?.id ?? 0);
  const [cashAmount, setCashAmount] = useState("");
  const [cashMsg, setCashMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -73,10 +77,10 @@ export default function SettlementBlocks({
 
  // Selections must survive router.refresh(): if the chosen invoice was just
  // settled, fall back to the first open one instead of pointing at nothing.
- const selId = openInvoices.some((i) => i.id === invId) ? invId : (openInvoices[0]?.id ?? 0);
  const cashSelId = openInvoices.some((i) => i.id === cashInvId) ? cashInvId : (openInvoices[0]?.id ?? 0);
  const trxSelId = openInvoices.some((i) => i.id === trxInvId) ? trxInvId : (openInvoices[0]?.id ?? 0);
- const selected = openInvoices.find((i) => i.id === selId);
+ const offlineSelId = shops.some((s) => s.id === offlineShopId) ? offlineShopId : (shops[0]?.id ?? 0);
+ const hasInvoices = openInvoices.length > 0;
 
  // Pending cash the viewer may see: the owner sees every staff
  // member's recorded cash; staff see only the cash they recorded
@@ -84,26 +88,6 @@ export default function SettlementBlocks({
  const visiblePending = isAdmin
  ? pendingCash
  : pendingCash.filter((p) => p.recordedBy === currentUsername);
-
- async function stripePay(mode: "correct" | "wrong") {
- if (!selected) return;
- setBusy(mode);
- if (mode === "correct") setStripeMsg(null); else setUnknownMsg(null);
- await new Promise((r) => setTimeout(r, 800)); // simulated gateway pause; matching is real
- const res = await fetch("/api/payments/simulate", {
- method: "POST",
- headers: { "Content-Type": "application/json" },
- body: JSON.stringify({ invoiceId: selId, mode }),
- });
- const data = await res.json();
- if (mode === "correct") {
- setStripeMsg(res.ok ? { ok: true, text: `✓ ${data.message} (${data.reference})` } : { ok: false, text: data.error ?? "Failed" });
- } else {
- setUnknownMsg(`⚑ ${data.message ?? data.error}`);
- }
- setBusy("");
- router.refresh();
- }
 
  async function cashRecord() {
  if (!cashSelId) return;
@@ -135,6 +119,25 @@ export default function SettlementBlocks({
  router.refresh();
  }
 
+ // Cash received offline with no invoice to attach it to (v0.11.13):
+ // same rule as the invoice Cash block — recorded unmatched, the
+ // owner must confirm it before it counts.
+ async function offlineRecord() {
+ if (!offlineSelId) return;
+ setBusy("offline");
+ setOfflineMsg(null);
+ const res = await fetch("/api/payments/cash/unreferenced", {
+ method: "POST",
+ headers: { "Content-Type": "application/json" },
+ body: JSON.stringify({ shopId: offlineSelId, amount: Number(offlineAmount) }),
+ });
+ const data = await res.json();
+ setOfflineMsg(res.ok ? { ok: true, text: data.message } : { ok: false, text: data.error ?? "Failed" });
+ setBusy("");
+ if (res.ok) setOfflineAmount("");
+ router.refresh();
+ }
+
  async function trxNoteSave() {
  if (!trxSelId || !trxNumber.trim()) return;
  setBusy("trx");
@@ -151,48 +154,73 @@ export default function SettlementBlocks({
  router.refresh();
  }
 
- if (openInvoices.length === 0 && visiblePending.length === 0) {
+ // Offline cash needs no open invoice — a prepayment, or money for
+ // work not yet invoiced — so the panel stays up as long as there is
+ // a shop to record it against or cash waiting for confirmation.
+ if (!hasInvoices && visiblePending.length === 0 && shops.length === 0) {
  return <p className="text-sm text-vault-muted">No open invoices right now.</p>;
  }
 
  return (
  <div className="grid gap-4 sm:gap-5 lg:grid-cols-2">
+ {/* v0.11.13: cash received offline with no invoice to attach it
+     to. Same rule as the invoice Cash block — the owner must confirm
+     it before it counts, and it stays listed as unreferenced cash
+     until then. */}
  <div className={blockCls}>
- <div className="flex items-center justify-between gap-2">
- <span className={blockTitle}>Stripe payment — simulated</span>
- <span className="rounded-full bg-vault-gold/15 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-vault-goldsoft">
- No real money
- </span>
- </div>
+ <span className={blockTitle}>Cash received offline</span>
+ <p className="mt-3 text-sm leading-relaxed text-vault-ink/70">
+ Someone handed over cash with no invoice to attach it to. Record
+ the amount and the shop — it counts only after the owner confirms
+ it, and it stays unreferenced until then.
+ </p>
  <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
- Invoice — Stripe (simulated)
- <select className={inputCls + " mt-2"} value={selId} onChange={(e) => setInvId(Number(e.target.value))}>
- {openInvoices.map((i) => (
- <option key={i.id} value={i.id} className="text-black">
- {i.number} — {i.shopName} — ৳{i.amount.toLocaleString("en-IN")}
+ Shop — cash received offline
+ <select
+ className={inputCls + " mt-2"}
+ value={offlineSelId}
+ onChange={(e) => { setOfflineShopId(Number(e.target.value)); setOfflineMsg(null); }}
+ >
+ {shops.map((s) => (
+ <option key={s.id} value={s.id} className="text-black">
+ {s.name}
  </option>
  ))}
  </select>
  </label>
- <input className={inputCls + " mt-3 font-mono"} defaultValue="4242 4242 4242 4242" readOnly aria-label="Test card" />
- <button onClick={() => stripePay("correct")} disabled={busy !== ""} className={`${goldBtn} mt-4 w-full`}>
- {busy === "correct" ? "Processing…" : `Pay ৳${(selected?.amount ?? 0).toLocaleString("en-IN")}`}
+ <div className="mt-4">
+ <input
+ className={inputCls}
+ type="number"
+ min="1"
+ placeholder="Amount ৳"
+ value={offlineAmount}
+ onChange={(e) => setOfflineAmount(e.target.value)}
+ />
+ </div>
+ <button
+ onClick={offlineRecord}
+ disabled={busy !== "" || !offlineAmount || !offlineSelId}
+ className={`${goldBtn} mt-3 w-full`}
+ >
+ {busy === "offline" ? "Recording…" : "Record cash received offline"}
  </button>
- {stripeMsg && (
- <p className={`mt-3 text-sm leading-relaxed ${stripeMsg.ok ? "text-emerald-300" : "text-red-300"}`}>{stripeMsg.text}</p>
+ {!offlineAmount && busy === "" && offlineSelId !== 0 && (
+ <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+ Enter the amount above first — the button stays grey until there is one.
+ </p>
+ )}
+ {offlineSelId === 0 && (
+ <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+ No shops yet — add a shop first.
+ </p>
+ )}
+ {offlineMsg && (
+ <p className={`mt-3 text-sm leading-relaxed ${offlineMsg.ok ? "text-emerald-300" : "text-red-300"}`}>{offlineMsg.text}</p>
  )}
  </div>
 
- <div className={blockCls}>
- <span className={blockTitle}>Unknown payment</span>
- <div className="mt-4">
- <button onClick={() => stripePay("wrong")} disabled={busy !== ""} className={`${goldBtn} w-full`}>
- {busy === "wrong" ? "Processing…" : "Send unreferenced payment"}
- </button>
- </div>
- {unknownMsg && <p className="mt-3 text-sm leading-relaxed text-red-300">{unknownMsg}</p>}
- </div>
-
+ {hasInvoices && (
  <div className={blockCls}>
  <span className={blockTitle}>Cash — owner confirms</span>
  <p className="mt-3 text-sm leading-relaxed text-vault-ink/70">
@@ -240,6 +268,7 @@ export default function SettlementBlocks({
  <p className={`mt-3 text-sm leading-relaxed ${cashMsg.ok ? "text-emerald-300" : "text-red-300"}`}>{cashMsg.text}</p>
  )}
  </div>
+ )}
 
  <div className={blockCls}>
  <span className={blockTitle}>Cash waiting for owner confirmation</span>
@@ -251,7 +280,7 @@ export default function SettlementBlocks({
  <div key={p.id} className="rounded-xl border border-[rgba(169,178,204,0.18)] bg-vault-navy3 px-4 py-3">
  <div className="flex items-start justify-between gap-3">
  <div>
- <b className="text-sm">{p.shopName} · {p.invoiceNumber}</b>
+ <b className="text-sm">{p.shopName} · {p.invoiceNumber ?? "Unreferenced cash"}</b>
  <p className="mt-0.5 text-xs text-vault-muted">
  Recorded by {p.recordedBy || "staff"} · {p.createdAt.slice(0, 10)}
  </p>
@@ -276,6 +305,7 @@ export default function SettlementBlocks({
  {confirmMsg && <p className="mt-3 text-sm leading-relaxed text-vault-ink/75">{confirmMsg}</p>}
  </div>
 
+ {hasInvoices && (
  <div className={blockCls}>
  <span className={blockTitle}>bKash transaction number</span>
  <p className="mt-3 text-sm leading-relaxed text-vault-ink/70">
@@ -335,6 +365,7 @@ export default function SettlementBlocks({
  </div>
  )}
  </div>
+ )}
  </div>
  );
 }

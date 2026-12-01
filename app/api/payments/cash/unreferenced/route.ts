@@ -1,0 +1,64 @@
+import { NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
+import { listShops, recordUnreferencedCashAtomic } from "@/lib/db";
+import { requireStaff, getSessionUser } from "@/lib/auth";
+
+export const runtime = "nodejs";
+
+// Cash received OFFLINE with no invoice to attach it to (v0.11.13).
+// Someone hands over cash — a prepayment, or money for work not yet
+// invoiced — and staff record the amount and the shop. Same rule as
+// the invoice Cash block: the payment is stored UNMATCHED (matched =
+// 0) and counts for nothing until the owner confirms it at POST
+// /api/payments/cash/confirm, which flips it to matched so it counts
+// in the collected totals. It never settles an invoice, because there
+// is none — and it stays listed as unreferenced cash until then.
+//
+// Same idempotency contract as the invoice cash route: the client
+// supplies an idempotency key as the `Idempotency-Key` header or the
+// `idempotencyKey` body field (header wins); a repeat submission with
+// the same key returns the ORIGINAL result without inserting a second
+// row. A key reused for a different shop or amount is a 409.
+export async function POST(req: Request) {
+  const staff = requireStaff(req);
+  if (staff) return staff;
+  const sessionUser = getSessionUser(req);
+  if (!sessionUser) {
+    return NextResponse.json({ error: "sign in required — staff sign in at /login" }, { status: 401 });
+  }
+  const body = await req.json().catch(() => null);
+  const shopId = Number(body?.shopId);
+  const amount = Number(body?.amount);
+  if (!shopId || !Number.isFinite(amount) || amount <= 0) {
+    return NextResponse.json({ error: "shopId and a positive amount are required" }, { status: 400 });
+  }
+  const shop = listShops().find((s) => s.id === shopId);
+  if (!shop) return NextResponse.json({ error: "shop not found" }, { status: 404 });
+  const headerKey = (req.headers.get("idempotency-key") ?? "").trim();
+  const bodyKey = String(body?.idempotencyKey ?? "").trim();
+  const idempotencyKey = headerKey || bodyKey || randomUUID();
+  const result = recordUnreferencedCashAtomic(
+    shopId,
+    amount,
+    `CASH · recorded by ${sessionUser.username} · unreferenced (${shop.name})`,
+    idempotencyKey
+  );
+  if (!result.ok) {
+    const status = result.reason === "shop not found" ? 404 : 409;
+    return NextResponse.json({ error: result.reason }, { status });
+  }
+  return NextResponse.json(
+    {
+      outcome: "pending",
+      paymentId: result.paymentId,
+      duplicate: result.duplicate,
+      idempotencyKey,
+      recordedBy: sessionUser.username,
+      shopId,
+      shopName: shop.name,
+      amount: result.amount,
+      message: "Recorded — waiting for the owner to confirm before it counts.",
+    },
+    { headers: { "Idempotency-Key": idempotencyKey } }
+  );
+}

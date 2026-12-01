@@ -78,6 +78,9 @@ export function getDb(): DatabaseSync {
   ensureColumn("payments", "paid_at", "TEXT NOT NULL DEFAULT (datetime('now'))");
   // v0.11.0, Phase 1 item 1d: the bKash attempt a payment settled.
   ensureColumn("payments", "attempt_id", "INTEGER REFERENCES payment_attempts(id)");
+  // v0.11.13, offline cash: the shop for invoice-less payments.
+  // Added to old DBs the same way; invoice-attached rows keep NULL.
+  ensureColumn("payments", "shop_id", "INTEGER REFERENCES shops(id)");
   // v0.11.0, Phase 1 item 1d: one bKash paymentID per attempt, enforced
   // at the database level on DBs created before schema.sql declared it
   // UNIQUE. Partial index (NULL paymentIDs — attempts not yet created
@@ -254,6 +257,7 @@ export function createInvoice(
 export interface PaymentRow {
   id: number;
   invoice_id: number | null;
+  shop_id: number | null;
   amount: number;
   source: string;
   reference: string;
@@ -274,14 +278,17 @@ export function recordPayment(
   matched: boolean,
   paidAt?: string,
   attemptId?: number | null,
-  idempotencyKey?: string | null
+  idempotencyKey?: string | null,
+  // v0.11.13, offline cash: the shop for invoice-less payments.
+  shopId?: number | null
 ): number {
   const info = getDb()
     .prepare(
-      "INSERT INTO payments (invoice_id, amount, source, reference, matched, paid_at, attempt_id, idempotency_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      "INSERT INTO payments (invoice_id, shop_id, amount, source, reference, matched, paid_at, attempt_id, idempotency_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
     )
     .run(
       invoiceId,
+      shopId ?? null,
       amount,
       source,
       reference,
@@ -399,11 +406,70 @@ export function recordCashPaymentAtomic(
   }
 }
 
+export type UnreferencedCashResult =
+  | {
+      ok: true;
+      duplicate: boolean;
+      paymentId: number;
+      amount: number;
+    }
+  | { ok: false; reason: string };
+
+/** Atomic record of cash received offline with no invoice to attach
+ *  it to (v0.11.13). Same rules as the invoice Cash block: the
+ *  payment is inserted UNMATCHED (matched = 0) — it counts for
+ *  nothing until the owner confirms it via confirmCashPaymentAtomic,
+ *  which flips it to matched so it counts in the collected totals.
+ *  The shop is stored on the payment row (shop_id) since there is no
+ *  invoice to reach it through. Same idempotency contract as
+ *  recordCashPaymentAtomic: a retried submission with the same key
+ *  returns the original payment instead of a second row; a key reused
+ *  for a different shop or amount is a conflict. */
+export function recordUnreferencedCashAtomic(
+  shopId: number,
+  amount: number,
+  reference: string,
+  idempotencyKey: string
+): UnreferencedCashResult {
+  const conn = getDb();
+  conn.exec("BEGIN IMMEDIATE");
+  try {
+    const existing = conn
+      .prepare("SELECT * FROM payments WHERE idempotency_key = ?")
+      .get(idempotencyKey) as unknown as PaymentRow | undefined;
+    if (existing) {
+      if (existing.shop_id !== shopId || existing.amount !== amount || existing.invoice_id !== null) {
+        conn.exec("ROLLBACK");
+        return { ok: false, reason: "idempotency key already used for a different payment" };
+      }
+      conn.exec("COMMIT");
+      return { ok: true, duplicate: true, paymentId: existing.id, amount: existing.amount };
+    }
+    const shop = conn
+      .prepare("SELECT * FROM shops WHERE id = ?")
+      .get(shopId) as unknown as ShopRow | undefined;
+    if (!shop) {
+      conn.exec("ROLLBACK");
+      return { ok: false, reason: "shop not found" };
+    }
+    const paymentId = recordPayment(null, amount, "CASH", reference, false, undefined, null, idempotencyKey, shopId);
+    conn.exec("COMMIT");
+    return { ok: true, duplicate: false, paymentId, amount };
+  } catch (e) {
+    try {
+      conn.exec("ROLLBACK");
+    } catch {
+      // Already rolled back / no transaction — nothing to do.
+    }
+    throw e;
+  }
+}
+
 export type ConfirmCashResult =
   | {
       ok: true;
       paymentId: number;
-      outcome: "installment" | "settled" | "overpaid";
+      outcome: "installment" | "settled" | "overpaid" | "confirmed";
       paidTotal: number;
       excess: number;
       remaining: number;
@@ -420,7 +486,10 @@ export type ConfirmCashResult =
  *  now cover it in full (same cashOutcome rule as the bKash path);
  *  paying more than the balance still settles it and reports the
  *  excess, never silently swallowed. Conditional on matched = 0, so
- *  two concurrent confirms give one success and one 409. */
+ *  two concurrent confirms give one success and one 409. An
+ *  unreferenced cash payment (v0.11.13, no invoice) confirms the
+ *  same way but settles nothing — it just counts in the collected
+ *  totals. */
 export function confirmCashPaymentAtomic(paymentId: number): ConfirmCashResult {
   const conn = getDb();
   conn.exec("BEGIN IMMEDIATE");
@@ -439,6 +508,29 @@ export function confirmCashPaymentAtomic(paymentId: number): ConfirmCashResult {
     if (payment.matched !== 0) {
       conn.exec("ROLLBACK");
       return { ok: false, reason: "payment is already confirmed" };
+    }
+    // Unreferenced cash (v0.11.13): no invoice to settle against —
+    // confirming it just counts it in the collected totals. The flip
+    // is still conditional on matched = 0, so two concurrent confirms
+    // give one success and one 409.
+    if (payment.invoice_id === null) {
+      const flipped = conn
+        .prepare("UPDATE payments SET matched = 1 WHERE id = ? AND matched = 0")
+        .run(paymentId);
+      if (flipped.changes !== 1) {
+        conn.exec("ROLLBACK");
+        return { ok: false, reason: "payment is already confirmed" };
+      }
+      conn.exec("COMMIT");
+      return {
+        ok: true,
+        paymentId,
+        outcome: "confirmed",
+        paidTotal: payment.amount,
+        excess: 0,
+        remaining: 0,
+        settled: false,
+      };
     }
     const invoice = conn
       .prepare("SELECT * FROM invoices WHERE id = ?")
@@ -484,8 +576,9 @@ export function confirmCashPaymentAtomic(paymentId: number): ConfirmCashResult {
 
 export interface PendingCashRow {
   id: number;
-  invoiceId: number;
-  invoiceNumber: string;
+  // NULL for unreferenced cash (v0.11.13): no invoice to attach to.
+  invoiceId: number | null;
+  invoiceNumber: string | null;
   shopName: string;
   amount: number;
   recordedBy: string;
@@ -496,12 +589,14 @@ export interface PendingCashRow {
  *  (v0.11.7): unmatched CASH payments, newest first. `recorded_by`
  *  is parsed from the payment reference ("CASH · recorded by
  *  <username>") — the recorder is the authenticated session user,
- *  never a free-text name from the client. */
+ *  never a free-text name from the client. Unreferenced cash
+ *  (v0.11.13) has no invoice, so the joins are LEFT joins and the
+ *  shop comes from the payment row itself. */
 export function listPendingCashPayments(): PendingCashRow[] {
   const rows = plain<{
     id: number;
-    invoice_id: number;
-    invoice_number: string;
+    invoice_id: number | null;
+    invoice_number: string | null;
     shop_name: string;
     amount: number;
     reference: string;
@@ -512,8 +607,8 @@ export function listPendingCashPayments(): PendingCashRow[] {
         `SELECT p.id, p.invoice_id, i.number AS invoice_number, s.name AS shop_name,
                 p.amount, p.reference, p.created_at
          FROM payments p
-         JOIN invoices i ON i.id = p.invoice_id
-         JOIN shops s ON s.id = i.shop_id
+         LEFT JOIN invoices i ON i.id = p.invoice_id
+         LEFT JOIN shops s ON s.id = COALESCE(i.shop_id, p.shop_id)
          WHERE p.source = 'CASH' AND p.matched = 0
          ORDER BY p.id DESC`
       )
@@ -521,11 +616,14 @@ export function listPendingCashPayments(): PendingCashRow[] {
   );
   return rows.map((r) => ({
     id: r.id,
-    invoiceId: r.invoice_id,
-    invoiceNumber: r.invoice_number,
+    invoiceId: r.invoice_id ?? null,
+    invoiceNumber: r.invoice_number ?? null,
     shopName: r.shop_name,
     amount: r.amount,
-    recordedBy: r.reference.replace(/^CASH · recorded by /, "").trim(),
+    recordedBy: r.reference
+      .replace(/^CASH · recorded by /, "")
+      .replace(/ · unreferenced.*$/, "")
+      .trim(),
     createdAt: r.created_at,
   }));
 }

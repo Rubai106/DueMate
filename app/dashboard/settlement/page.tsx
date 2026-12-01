@@ -56,9 +56,14 @@ export default async function SettlementPage() {
           {/* The matched line is one template string (v0.11.11, review
               item 17): the arrows and spaces live inside the string,
               so no extractor can drop the spaces between the pieces. */}
-          {latestMatched && latestMatchedInvoice ? (
+          {latestMatched ? (
             <p className="mt-2 text-[0.9rem] leading-relaxed text-vault-muted">
-              {`${sourceLabel(latestMatched.source)} ${fmt(latestMatched.amount)} → ${shopName.get(latestMatchedInvoice.shop_id) ?? ""} → ${latestMatchedInvoice.number} → `}
+              {/* One template string (v0.11.11, review item 17): the
+                  arrows and spaces live inside the string. An
+                  unreferenced cash payment has no invoice (v0.11.13),
+                  so its shop comes from the payment row itself and it
+                  reads as "Unreferenced cash" instead of a number. */}
+              {`${sourceLabel(latestMatched.source)} ${fmt(latestMatched.amount)} → ${shopName.get(latestMatched.shop_id ?? latestMatchedInvoice?.shop_id ?? -1) ?? ""} → ${latestMatchedInvoice ? latestMatchedInvoice.number : "Unreferenced cash"} → `}
               <b className="font-semibold text-emerald-300">Verified.</b>
               {pendingCash.length > 0 && (
                 <>
@@ -96,6 +101,7 @@ export default async function SettlementPage() {
               currentUsername={me.username ?? ""}
               pendingCash={listPendingCashPayments()}
               trxNotes={listBkashTrxNotes()}
+              shops={shops.map((s) => ({ id: s.id, name: s.name }))}
             />
           </div>
           {payments.length > 0 && (

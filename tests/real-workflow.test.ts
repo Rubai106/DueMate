@@ -176,10 +176,16 @@ test("1: the staff bKash create route is gone, and no dashboard code calls it", 
   assert.doesNotMatch(settlementSrc, /bkashConfigured|bkashSandbox/, "no bKash props left on the dashboard blocks");
   const pageSrc = readFileSync(path.join(process.cwd(), "app", "dashboard", "settlement", "page.tsx"), "utf8");
   assert.doesNotMatch(pageSrc, /bkashConfigured|bkashSandbox/, "the home page no longer wires bKash into the dashboard");
-  // The honestly-labelled demo blocks are untouched.
-  assert.match(settlementSrc, /Stripe payment — simulated/, "simulated Stripe block stays");
-  assert.match(settlementSrc, /No real money/, "simulated label stays");
-  assert.match(settlementSrc, /Unknown payment/, "unknown-payment demo block stays");
+  // The simulated Stripe option is gone (v0.11.13, Rubai's call): no
+  // Stripe block, no "No real money" label, no stripePay handler. The
+  // old "Unknown payment" heading is gone too — that spot is now a
+  // working offline-cash entry (cash with no invoice to attach it to).
+  assert.doesNotMatch(settlementSrc, /Stripe payment — simulated/, "simulated Stripe block is gone");
+  assert.doesNotMatch(settlementSrc, /No real money/, "simulated label is gone with the block");
+  assert.doesNotMatch(settlementSrc, /stripePay/, "no simulated-payment handler left");
+  assert.doesNotMatch(settlementSrc, /Unknown payment/, "no unknown-payment heading left");
+  assert.match(settlementSrc, /Cash received offline/, "offline-cash entry takes that spot");
+  assert.match(settlementSrc, /\/api\/payments\/cash\/unreferenced/, "offline cash posts to its own route");
 });
 
 // --- 2: the retailer starts the payment ------------------------------------
