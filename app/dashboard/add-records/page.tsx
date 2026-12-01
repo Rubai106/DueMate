@@ -37,7 +37,7 @@ export default async function AddRecordsPage() {
         <section className="mt-12">
           <Kicker>Smart record import</Kicker>
           <SectionHeading>
-            The khata,{" "}<span className="italic text-vault-gold">read.</span>
+            The khata,{" "}read.
           </SectionHeading>
           <div className="mt-6">
             <ImportPanel />

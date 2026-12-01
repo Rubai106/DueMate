@@ -84,7 +84,7 @@ export default async function DisputesPage() {
         <section className="mt-12">
           <Kicker>Responsible AI</Kicker>
           <SectionHeading>
-            A person can{" "}<span className="italic text-vault-gold">always step in.</span>
+            A person can{" "}always step in.
           </SectionHeading>
           <div className="mt-6">
             <PolicyPanel shops={policyShops} openCases={openCases} escalations={escalationRows} staffNames={staffNames} />

@@ -17,7 +17,7 @@ export interface LedgerCard {
 
 // Design 1 "Vault Sidebar" ledger (v0.11.8): flat rows, not tilt cards —
 // the premium-dashboard research is explicit that a working ledger stays
-// flat. Row: name + meta left, pill + Spectral amount right. Clicking a
+// flat. Row: name + meta left, pill + Manrope amount right. Clicking a
 // row expands its detail directly underneath it (v0.11.11, review item
 // 7 — the detail used to appear below the whole list, past the fold,
 // so a click looked like it did nothing), with a link to the section

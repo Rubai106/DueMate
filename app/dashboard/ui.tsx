@@ -10,7 +10,7 @@ export const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 export const sourceLabel = (source: string) =>
   source === "BKASH" ? "bKash" : source === "CASH" ? "Cash" : source;
 
-// Design 1 "Vault Sidebar" (v0.11.8): section labels are Space Mono,
+// Design 1 "Vault Sidebar" (v0.11.8): section labels are Manrope,
 // gold, wide-tracked — the same .label atom as the mockup.
 export function Kicker({ children }: { children: React.ReactNode }) {
   return (

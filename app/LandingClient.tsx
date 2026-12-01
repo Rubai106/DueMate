@@ -91,9 +91,17 @@ export default function LandingClient() {
       rim.position.set(-4, -2, 3);
       scene.add(rim);
 
-      const faceTexture = () => {
-        const c = document.createElement("canvas");
-        c.width = c.height = 512;
+      const faceCanvas = document.createElement("canvas");
+      faceCanvas.width = faceCanvas.height = 512;
+      // Hind Siliguri comes from next/font/google (v0.11.15) — its
+      // family name is hashed, so read it from the
+      // --font-hind-siliguri variable on <html> (set in layout.tsx).
+      const hindFamily =
+        getComputedStyle(document.documentElement)
+          .getPropertyValue("--font-hind-siliguri")
+          .trim() || "'Hind Siliguri', sans-serif";
+      const drawFace = () => {
+        const c = faceCanvas;
         const x = c.getContext("2d")!;
         const g = x.createRadialGradient(190, 170, 40, 256, 256, 260);
         g.addColorStop(0, "#f7dd8e");
@@ -113,13 +121,30 @@ export default function LandingClient() {
         x.arc(256, 256, 196, 0, 7);
         x.stroke();
         x.fillStyle = "rgba(90,66,8,.8)";
-        x.font = "700 250px Georgia, serif";
+        x.font = `700 250px ${hindFamily}`;
         x.textAlign = "center";
         x.textBaseline = "middle";
         x.fillText("৳", 256, 268);
-        return new THREE.CanvasTexture(c);
       };
-      const face = faceTexture();
+      drawFace();
+      const face = new THREE.CanvasTexture(faceCanvas);
+      // The ৳ on the coin face uses Hind Siliguri (v0.11.15) — load
+      // that face explicitly and redraw once it is ready, so the coin
+      // does not keep a system-font fallback glyph if init ran before
+      // the webfont finished loading. If the load fails, the first
+      // draw stands. The family name is hashed by next/font, so load
+      // the first entry of the --font-hind-siliguri stack.
+      if (document.fonts?.load) {
+        void document.fonts
+          .load(`700 250px ${hindFamily.split(",")[0].trim()}`, "৳")
+          .then(() => {
+            drawFace();
+            face.needsUpdate = true;
+          })
+          .catch(() => {
+            /* keep the first draw */
+          });
+      }
       const sideMat = new THREE.MeshStandardMaterial({ color: 0xb8860b, metalness: 0.9, roughness: 0.38 });
       const faceMat = new THREE.MeshStandardMaterial({ map: face, metalness: 0.75, roughness: 0.34 });
       const coinGeo = new THREE.CylinderGeometry(1.55, 1.55, 0.22, 72);

@@ -26,13 +26,22 @@ export default {
         },
       },
       fontFamily: {
-        display: ["Fraunces", "Noto Sans Bengali", "serif"],
-        body: ["Inter", "sans-serif"],
-        mono: ["'Space Mono'", "monospace"],
-        // Design 1 type (v0.11.8): Spectral headings/totals, Archivo
-        // body, Space Mono labels — with Bengali fallbacks.
-        vault: ["Spectral", "'Noto Serif Bengali'", "Georgia", "serif"],
-        vaultbody: ["Archivo", "'Noto Sans Bengali'", "system-ui", "sans-serif"],
+        // v0.11.15: ONE sans throughout — Manrope (English) + Hind
+        // Siliguri (Bangla), Option 3 from the font choices, via
+        // next/font/google (variables set in app/layout.tsx). The
+        // Spectral serif headlines and the Fraunces display face are
+        // gone everywhere; the mono eyebrow labels are Manrope
+        // semibold uppercase with the tracking the classes already
+        // apply, so the label texture stays without a third Latin
+        // face in play. Bangla glyphs fall through to Hind Siliguri
+        // (Manrope has none). All five tokens resolve to the same
+        // stack on purpose — the class names stay put, only the
+        // faces change.
+        display: ["var(--font-manrope)", "var(--font-hind-siliguri)", "sans-serif"],
+        body: ["var(--font-manrope)", "var(--font-hind-siliguri)", "sans-serif"],
+        mono: ["var(--font-manrope)", "var(--font-hind-siliguri)", "sans-serif"],
+        vault: ["var(--font-manrope)", "var(--font-hind-siliguri)", "sans-serif"],
+        vaultbody: ["var(--font-manrope)", "var(--font-hind-siliguri)", "sans-serif"],
       },
     },
   },

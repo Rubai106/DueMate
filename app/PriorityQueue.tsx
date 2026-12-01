@@ -19,7 +19,7 @@ type Mode = "rule" | "amount" | "due";
 const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
 // Design 1 "Vault Sidebar" queue (v0.11.8): flat rows under the mockup's
-// .q-row shape — Spectral gold rank, name, mono reason pill, amount
+// .q-row shape — Manrope gold rank, name, mono reason pill, amount
 // right. Disputed rows stay dimmed at the bottom: resolve first, no
 // money ask. Sorting and the call button are unchanged.
 export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {

@@ -88,7 +88,7 @@ export default function LoginPage() {
     <main className="relative z-10 mx-auto max-w-md px-5 pb-24 pt-16 text-center">
       <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">DueMate · Staff sign in</p>
       <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">
-        Staff{" "}<span className="italic text-gold">sign in.</span>
+        Staff{" "}sign in.
       </h1>
 
       <div className="mt-8 rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">

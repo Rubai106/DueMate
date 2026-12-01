@@ -2,6 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Fonts (v0.11.15): Manrope (English) + Hind Siliguri (Bangla)
+   via next/font/google, defined in app/layout.tsx — fetched once at
+   build time and bundled into the deployed app, so the repo carries
+   no binary font files and visitors need no runtime Google fetch.
+   The --font-manrope / --font-hind-siliguri variables are what the
+   Tailwind tokens read; Bangla glyphs (incl. the ৳ taka sign U+09F3)
+   fall through to Hind Siliguri, since Manrope has none. */
+
 body {
   background:
     radial-gradient(60% 50% at 50% 0%, rgba(217, 164, 65, 0.08) 0%, transparent 60%),
@@ -33,7 +41,7 @@ select option {
    bits Tailwind cannot express: the hero glow, the CSS coin fallback,
    the 3D-tilted figure card, and the scroll-reveal rise. */
 .landing-mono {
-  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-family: var(--font-manrope), var(--font-hind-siliguri), sans-serif;
 }
 .landing-hero-glow {
   position: absolute;
@@ -75,7 +83,7 @@ select option {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: Georgia, serif;
+  font-family: var(--font-hind-siliguri), sans-serif;
   font-size: 7rem;
   font-weight: 700;
   color: rgba(90, 66, 8, 0.4);

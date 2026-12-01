@@ -98,7 +98,7 @@ export default async function QueuePage() {
         <section id="calling-server" className="mt-12 scroll-mt-4">
           <Kicker>Calling server — live</Kicker>
           <SectionHeading>
-            The worker,{" "}<span className="italic text-vault-gold">as it dials.</span>
+            The worker,{" "}as it dials.
           </SectionHeading>
           <div className="mt-6">
             <AutoCallLive />
@@ -114,7 +114,7 @@ export default async function QueuePage() {
         <section id="call" className="mt-12 scroll-mt-4">
           <Kicker>Bangla AI call — demo</Kicker>
           <SectionHeading>
-            Try the Bangla call{" "}<span className="italic text-vault-gold">in your browser.</span>
+            Try the Bangla call{" "}in your browser.
           </SectionHeading>
           <div className="mt-6 grid gap-4 lg:grid-cols-2">
             <LiveCall shops={callShops} />

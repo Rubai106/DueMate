@@ -144,18 +144,22 @@ test("v0.11.11-234: landing has no Pricing link, honest sign-in, real footer", (
   assert.match(landing, /© 2026 DueMate/, "the footer has a copyright line");
 });
 
-// (5)/(20) Headings built from spans keep their spaces, explicitly.
+// (5)/(20) Headings keep their spaces, explicitly. v0.11.15 removed
+// the gold-italic accent spans, so the headings are plain text now —
+// the {" "} joins still carry the spaces (the old "Staffsign in" bug
+// must not come back in the plain form either).
 test("v0.11.11-520: span-built headings keep their spaces", () => {
-  assert.match(app("login/page.tsx"), /Staff\{" "\}<span/, "login heading keeps its space");
+  assert.match(app("login/page.tsx"), /Staff\{" "\}sign in\./, "login heading keeps its space");
   assert.match(app("login/page.tsx"), /Signed in as\{" "\}<b>/, "login signed-in line keeps its space");
-  assert.match(app("admin/page.tsx"), /Staff\{" "\}<span/, "admin heading keeps its space");
-  assert.match(app("retailer/page.tsx"), /Your bills,\{" "\}<span/, "retailer heading keeps its space");
+  assert.match(app("admin/page.tsx"), /Staff\{" "\}accounts\./, "admin heading keeps its space");
+  assert.match(app("retailer/page.tsx"), /Your bills,\{" "\}checked by you\./, "retailer heading keeps its space");
   assert.match(app("StaffBar.tsx"), /Signed in as\{" "\}<b/, "sidebar signed-in line keeps its space");
   assert.match(app("PolicyPanel.tsx"), /Signed in as\{" "\}<b>/, "policy signed-in line keeps its space");
   assert.match(app("PolicyPanel.tsx"), /Save rule for\{" "\}\{s\.shopName\}/, "Save rule keeps its space");
-  assert.match(app("dashboard/queue/page.tsx"), /Try the Bangla call\{" "\}<span/, "queue heading keeps its space");
-  assert.match(app("dashboard/add-records/page.tsx"), /The khata,\{" "\}<span/, "add-records heading keeps its space");
-  assert.match(app("dashboard/disputes/page.tsx"), /A person can\{" "\}<span/, "disputes heading keeps its space");
+  assert.match(app("dashboard/queue/page.tsx"), /The worker,\{" "\}as it dials\./, "calling-server heading keeps its space");
+  assert.match(app("dashboard/queue/page.tsx"), /Try the Bangla call\{" "\}in your browser\./, "queue heading keeps its space");
+  assert.match(app("dashboard/add-records/page.tsx"), /The khata,\{" "\}read\./, "add-records heading keeps its space");
+  assert.match(app("dashboard/disputes/page.tsx"), /A person can\{" "\}always step in\./, "disputes heading keeps its space");
 });
 
 // (6) Disabling an account is two taps, warns on a lone admin, and

@@ -38,7 +38,7 @@ export default async function RetailerPage({
       <main className="relative z-10 mx-auto max-w-2xl px-5 pb-24 pt-16 text-center">
         <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">DueMate · Retailer</p>
         <h1 className="mt-5 font-display text-5xl font-black leading-[1.02]">
-          Your bills,{" "}<span className="italic text-gold">checked by you.</span>
+          Your bills,{" "}checked by you.
         </h1>
         <div className="mx-auto mt-8 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">
           <p className="text-sm leading-relaxed text-white/70">
@@ -77,7 +77,7 @@ export default async function RetailerPage({
     <main className="relative z-10 mx-auto max-w-2xl px-5 pb-24 pt-16 text-center">
       <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">DueMate · Retailer</p>
       <h1 className="mt-5 font-display text-5xl font-black leading-[1.02]">
-        Your bills,{" "}<span className="italic text-gold">checked by you.</span>
+        Your bills,{" "}checked by you.
       </h1>
       <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-white/60">
         Showing invoices for <b className="text-white">{shop.name}</b>. Confirm
