@@ -56,7 +56,7 @@ export default async function AdminPage() {
       </div>
 
       <p className="mt-6 font-mono text-[10px] uppercase tracking-[0.22em] text-white/40">
-        <a href="/" className="text-gold underline">← Back to the dashboard</a>
+        <a href="/dashboard" className="text-gold underline">← Back to the dashboard</a>
       </p>
     </main>
   );

@@ -52,7 +52,7 @@ export default async function RetailerPage({
           </p>
         </div>
         <p className="mt-10 font-mono text-[10px] uppercase tracking-[0.22em] text-white/40">
-          <Link href="/" className="underline hover:text-white">← Back to the distributor view</Link>
+          <Link href="/dashboard" className="underline hover:text-white">← Back to the distributor view</Link>
         </p>
       </main>
     );
@@ -168,7 +168,7 @@ export default async function RetailerPage({
       )}
 
       <p className="mt-10 font-mono text-[10px] uppercase tracking-[0.22em] text-white/40">
-        <Link href="/" className="underline hover:text-white">← Back to the distributor view</Link>
+        <Link href="/dashboard" className="underline hover:text-white">← Back to the distributor view</Link>
       </p>
     </main>
   );

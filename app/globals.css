@@ -27,3 +27,90 @@ select option {
   background-color: #ffffff;
   color: #111827;
 }
+
+/* Landing page (v0.11.10) — Direction A "The Vault", from the approved
+   duemate-homepage artifact. The page itself is Tailwind; these are the
+   bits Tailwind cannot express: the hero glow, the CSS coin fallback,
+   the 3D-tilted figure card, and the scroll-reveal rise. */
+.landing-mono {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+.landing-hero-glow {
+  position: absolute;
+  left: 50%;
+  top: 300px;
+  transform: translateX(-50%);
+  width: 900px;
+  height: 560px;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 55% 50% at 50% 55%,
+    rgba(233, 185, 73, 0.3),
+    rgba(217, 164, 65, 0.08) 55%,
+    transparent 75%
+  );
+}
+.landing-coin-fallback {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 44px;
+  transform: translateX(-50%);
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle at 36% 30%, #f7dd8e, #d9a92f 55%, #9a7414 88%);
+  border: 3px solid #8a680f;
+  box-shadow:
+    inset 0 0 0 14px rgba(122, 92, 13, 0.35),
+    inset 0 0 60px rgba(122, 92, 13, 0.45),
+    0 30px 80px rgba(0, 0, 0, 0.5);
+  opacity: 0.32;
+}
+.landing-coin-fallback::after {
+  content: "৳";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: Georgia, serif;
+  font-size: 7rem;
+  font-weight: 700;
+  color: rgba(90, 66, 8, 0.4);
+}
+body.no-webgl .landing-coin-fallback {
+  display: block;
+}
+.landing-fig-card {
+  transform: rotateX(7deg);
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.landing-fig-stage:hover .landing-fig-card {
+  transform: rotateX(2deg);
+}
+/* Reveal — content is visible by default; the rise plays once when
+   scrolled into view. */
+.rv.in {
+  animation: rise 0.6s ease both;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rv.in {
+    animation: none;
+  }
+  .landing-fig-card {
+    transform: none;
+    transition: none;
+  }
+}

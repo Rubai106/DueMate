@@ -1,0 +1,224 @@
+"use client";
+
+import { useEffect } from "react";
+
+const THREE_CDN =
+  "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
+
+// Landing-page behaviour from the approved duemate-homepage artifact:
+// scroll reveals, the hero card's pointer tilt, and the 3D gold taka coin
+// (Three.js, with a CSS coin fallback when WebGL is unavailable).
+// The coin cannot be verified spinning in the sandbox — the CDN script
+// and WebGL are only exercised in a real browser.
+export default function LandingClient() {
+  useEffect(() => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    // --- scroll reveals: content is visible by default; the rise plays once
+    const items = document.querySelectorAll(".rv");
+    if (reduced || !("IntersectionObserver" in window)) {
+      items.forEach((el) => el.classList.add("in"));
+    } else {
+      const io = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((e) => {
+            if (e.isIntersecting) {
+              e.target.classList.add("in");
+              io.unobserve(e.target);
+            }
+          });
+        },
+        { threshold: 0.12 }
+      );
+      items.forEach((el) => io.observe(el));
+    }
+
+    // --- hero card tilt follows the pointer, desktop only
+    const card = document.getElementById("figCard");
+    const fine = window.matchMedia("(pointer: fine)").matches;
+    let onMove: ((ev: PointerEvent) => void) | null = null;
+    let onLeave: (() => void) | null = null;
+    if (card && fine && !reduced) {
+      const stage = card.parentElement;
+      onMove = (ev: PointerEvent) => {
+        const r = card.getBoundingClientRect();
+        const x = (ev.clientX - r.left) / r.width - 0.5;
+        const y = (ev.clientY - r.top) / r.height - 0.5;
+        card.style.transform = `rotateX(${7 - y * 5}deg) rotateY(${x * 5}deg)`;
+      };
+      onLeave = () => {
+        card.style.transform = "rotateX(7deg)";
+      };
+      stage?.addEventListener("pointermove", onMove);
+      stage?.addEventListener("pointerleave", onLeave);
+    }
+
+    // --- 3D coin
+    let raf = 0;
+    let renderer: any = null;
+    let disposed = false;
+    let coinCleanup: (() => void) | null = null;
+    const fail = () => document.body.classList.add("no-webgl");
+
+    const initCoin = () => {
+      const THREE = (window as any).THREE;
+      if (!THREE) {
+        fail();
+        return;
+      }
+      const canvas = document.getElementById("gl") as HTMLCanvasElement | null;
+      if (!canvas) {
+        fail();
+        return;
+      }
+      try {
+        renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+      } catch {
+        fail();
+        return;
+      }
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+      camera.position.set(0, 0, 7.2);
+
+      scene.add(new THREE.AmbientLight(0xffe9b0, 0.35));
+      const key = new THREE.DirectionalLight(0xfff2c8, 0.9);
+      key.position.set(3, 4, 5);
+      scene.add(key);
+      const rim = new THREE.DirectionalLight(0xd9a441, 0.7);
+      rim.position.set(-4, -2, 3);
+      scene.add(rim);
+
+      const faceTexture = () => {
+        const c = document.createElement("canvas");
+        c.width = c.height = 512;
+        const x = c.getContext("2d")!;
+        const g = x.createRadialGradient(190, 170, 40, 256, 256, 260);
+        g.addColorStop(0, "#f7dd8e");
+        g.addColorStop(0.55, "#d9a92f");
+        g.addColorStop(1, "#9a7414");
+        x.fillStyle = g;
+        x.beginPath();
+        x.arc(256, 256, 256, 0, 7);
+        x.fill();
+        x.strokeStyle = "rgba(122,92,13,.65)";
+        x.lineWidth = 10;
+        x.beginPath();
+        x.arc(256, 256, 218, 0, 7);
+        x.stroke();
+        x.lineWidth = 3;
+        x.beginPath();
+        x.arc(256, 256, 196, 0, 7);
+        x.stroke();
+        x.fillStyle = "rgba(90,66,8,.8)";
+        x.font = "700 250px Georgia, serif";
+        x.textAlign = "center";
+        x.textBaseline = "middle";
+        x.fillText("৳", 256, 268);
+        return new THREE.CanvasTexture(c);
+      };
+      const face = faceTexture();
+      const sideMat = new THREE.MeshStandardMaterial({ color: 0xb8860b, metalness: 0.9, roughness: 0.38 });
+      const faceMat = new THREE.MeshStandardMaterial({ map: face, metalness: 0.75, roughness: 0.34 });
+      const coinGeo = new THREE.CylinderGeometry(1.55, 1.55, 0.22, 72);
+      const coin = new THREE.Mesh(coinGeo, [sideMat, faceMat, faceMat]);
+      coin.rotation.x = Math.PI / 2;
+
+      const group = new THREE.Group();
+      group.add(coin);
+      const ringGeo = new THREE.TorusGeometry(1.55, 0.045, 12, 90);
+      const ringMat = new THREE.MeshStandardMaterial({ color: 0xe9b949, metalness: 0.95, roughness: 0.25 });
+      const r1 = new THREE.Mesh(ringGeo, ringMat);
+      r1.position.z = 0.11;
+      const r2 = new THREE.Mesh(ringGeo, ringMat);
+      r2.position.z = -0.11;
+      group.add(r1);
+      group.add(r2);
+      group.rotation.x = 0.42;
+      scene.add(group);
+
+      const layout = () => {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        group.position.y = 1.35;
+        group.position.x = 0;
+        const s = w < 640 ? 0.78 : 1;
+        group.scale.set(s, s, s);
+      };
+      layout();
+      window.addEventListener("resize", layout);
+
+      let ticking = false;
+      const onScroll = () => {
+        if (ticking) return;
+        ticking = true;
+        requestAnimationFrame(() => {
+          const y = window.scrollY || 0;
+          canvas.style.opacity = String(Math.max(0.18, 1 - y / 1100));
+          ticking = false;
+        });
+      };
+      window.addEventListener("scroll", onScroll, { passive: true });
+
+      const clock = new THREE.Clock();
+      const frame = () => {
+        if (disposed) return;
+        const t = clock.getElapsedTime();
+        group.rotation.y = t * 0.45;
+        group.position.y = 1.35 + Math.sin(t * 0.6) * 0.07;
+        renderer.render(scene, camera);
+        if (!reduced) raf = requestAnimationFrame(frame);
+      };
+      frame();
+
+      coinCleanup = () => {
+        window.removeEventListener("resize", layout);
+        window.removeEventListener("scroll", onScroll);
+      };
+    };
+
+    const loadThree = () => {
+      if ((window as any).THREE) {
+        initCoin();
+        return;
+      }
+      const script = document.createElement("script");
+      script.src = THREE_CDN;
+      script.async = true;
+      script.onload = () => initCoin();
+      script.onerror = () => fail();
+      document.head.appendChild(script);
+    };
+    loadThree();
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(raf);
+      if (onMove || onLeave) {
+        const stage = card?.parentElement;
+        if (onMove) stage?.removeEventListener("pointermove", onMove);
+        if (onLeave) stage?.removeEventListener("pointerleave", onLeave);
+      }
+      coinCleanup?.();
+      try {
+        renderer?.dispose?.();
+      } catch {
+        /* already gone */
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <canvas
+      id="gl"
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 z-0 h-full w-full"
+    />
+  );
+}

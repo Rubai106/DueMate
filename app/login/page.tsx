@@ -138,7 +138,7 @@ export default function LoginPage() {
               ✓ Signed in as <b>{me.username}</b> ({me.role}).
             </p>
             <div className="mt-4 flex flex-col gap-2">
-              <a href="/" className={`${goldBtn} text-center`}>
+              <a href="/dashboard" className={`${goldBtn} text-center`}>
                 Go to the dashboard
               </a>
               {me.role === "admin" && (
@@ -199,7 +199,7 @@ export default function LoginPage() {
       </div>
 
       <p className="mt-6 font-mono text-[10px] uppercase tracking-[0.22em] text-white/40">
-        <a href="/" className="text-gold underline">← Back to the dashboard</a>
+        <a href="/dashboard" className="text-gold underline">← Back to the dashboard</a>
       </p>
     </main>
   );

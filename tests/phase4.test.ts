@@ -64,17 +64,20 @@
 //            MISSING and added here: the same claim at the login route
 //            (admin/changeme → 401; the real seeded password → 200 with
 //            mustChangePassword).
-//   Item 15 (homepage redirects unauthenticated visitors to /login) —
-//            NOT covered anywhere. Added here as a wiring test: the
-//            gate inputs are tested behaviourally (getMePayload with no
-//            cookie / with a must-change session), and the exact
-//            redirect line in app/page.tsx is pinned, including that it
-//            runs before any data is read. A render-level assertion is
-//            impossible under `node --test`: Node cannot import a .tsx
-//            file (ERR_UNKNOWN_FILE_EXTENSION, verified 2026-11-30), so
-//            the page component itself cannot be loaded by the suite.
-//            The live redirect is verified separately against the built
-//            server (see the Phase 4 report).
+//   Item 15 (dashboard gate; / is public) — the gate moved to
+//            /dashboard in v0.11.10 and / became the public landing
+//            page. Added here as a wiring test: the gate inputs are
+//            tested behaviourally (getMePayload with no cookie / with a
+//            must-change session), and the exact redirect line in
+//            app/dashboard/page.tsx is pinned, including that it runs
+//            before any data is read. The landing page is pinned the
+//            other way: no redirect, no data read, both entry buttons
+//            to /login. A render-level assertion is impossible under
+//            `node --test`: Node cannot import a .tsx file
+//            (ERR_UNKNOWN_FILE_EXTENSION, verified 2026-11-30), so the
+//            page component itself cannot be loaded by the suite. The
+//            live behaviour is verified separately against the built
+//            server.
 //
 // Same tmpdir-DB + handler-direct pattern as tests/phase1.test.ts.
 import { test, after } from "node:test";
@@ -539,10 +542,11 @@ test("4-14: login as admin with 'changeme' fails; the real seeded password works
   assert.equal(auth.verifyPassword("changeme", stored.password_hash), false);
 });
 
-// --- Item 15: homepage redirects unauthenticated visitors to /login ------
+// --- Item 15: the dashboard gate moved to /dashboard; / is public --------
+// (v0.11.10: opening / shows the public landing page, not a login bounce.)
 
-test("4-15: homepage gate — no session and must-change sessions both redirect to /login before any data is read", async () => {
-  // Behavioural half: the exact inputs app/page.tsx checks.
+test("4-15: dashboard gate — no session and must-change sessions both redirect to /login before any data is read, and / is public", async () => {
+  // Behavioural half: the exact inputs app/dashboard/page.tsx checks.
   const anon = auth.getMePayload(new Request("http://localhost/", { headers: {} }));
   assert.equal(anon.loggedIn, false, "no cookie means not logged in");
   const { cookie: mustChangeCookie } = await loginAs("admin", "adminpass1");
@@ -558,18 +562,33 @@ test("4-15: homepage gate — no session and must-change sessions both redirect 
   assert.equal(boss.loggedIn, true);
   assert.equal(boss.mustChangePassword, false, "a normal staff session passes the gate");
 
-  // Wiring half: pin the redirect itself in the page source — the exact
-  // condition, the exact target, and its position BEFORE the first data
-  // read (listShops). Node cannot import a .tsx file under `node
+  // Wiring half: pin the redirect itself in the dashboard source — the
+  // exact condition, the exact target, and its position BEFORE the first
+  // data read (listShops). Node cannot import a .tsx file under `node
   // --test` (ERR_UNKNOWN_FILE_EXTENSION), so the component cannot be
   // rendered by this suite; this pins the guard instead, and the live
-  // redirect is verified against the built server (Phase 4 report).
-  const src = readFileSync(path.join(process.cwd(), "app", "page.tsx"), "utf8");
+  // redirect is verified against the built server.
+  const src = readFileSync(path.join(process.cwd(), "app", "dashboard", "page.tsx"), "utf8");
   const guard = 'if (!me.loggedIn || me.mustChangePassword) redirect("/login");';
-  assert.ok(src.includes(guard), "homepage must redirect unauthenticated and must-change visitors to /login");
+  assert.ok(src.includes(guard), "dashboard must redirect unauthenticated and must-change visitors to /login");
   assert.ok(
     src.indexOf(guard) < src.indexOf("listShops()"),
     "the redirect runs before any ledger data is read"
   );
   assert.ok(!src.includes('redirect("/login")') || src.indexOf(guard) >= 0, "single redirect target");
+
+  // The landing page at / is public: no gate, no data read, and both
+  // entry buttons go to /login.
+  const landing = readFileSync(path.join(process.cwd(), "app", "page.tsx"), "utf8");
+  assert.doesNotMatch(landing, /redirect\("\/login"\)/, "the landing page never bounces to /login");
+  assert.doesNotMatch(
+    landing,
+    /listShops\(\)|listInvoices\(\)|getMePayload/,
+    "the landing page reads no ledger data and checks no session"
+  );
+  assert.match(landing, /Working capital, without the wait\./, "the landing hero is the approved Vault copy");
+  assert.match(landing, /href="\/login"[^>]*>\s*Get started/, "Get started goes to /login");
+  assert.match(landing, /href="\/login"[^>]*>\s*Sign in/, "Sign in goes to /login");
+  assert.match(landing, /href="\/login"[^>]*>\s*Start with your khata/, "the closing button goes to /login");
+  assert.doesNotMatch(landing, /credit limit/i, "no credit-limit wording anywhere on the landing page");
 });
