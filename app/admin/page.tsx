@@ -17,10 +17,10 @@ export default async function AdminPage() {
   const me = getMePayload(req);
 
   return (
-    <main className="relative z-10 mx-auto max-w-md px-5 pb-24 pt-16 text-center">
+    <main className="relative z-10 mx-auto max-w-2xl px-5 pb-24 pt-16 text-center">
       <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">DueMate · Staff admin</p>
       <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">
-        Staff <span className="italic text-gold">accounts.</span>
+        Staff{" "}<span className="italic text-gold">accounts.</span>
       </h1>
 
       <div className="mt-8">
@@ -55,9 +55,14 @@ export default async function AdminPage() {
         )}
       </div>
 
-      <p className="mt-6 font-mono text-[10px] uppercase tracking-[0.22em] text-white/40">
-        <a href="/dashboard" className="text-gold underline">← Back to the dashboard</a>
-      </p>
+      <div className="mt-6">
+        <a
+          href="/dashboard"
+          className="inline-block rounded-lg border border-white/20 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white"
+        >
+          ← Back to the dashboard
+        </a>
+      </div>
     </main>
   );
 }

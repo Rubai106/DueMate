@@ -260,6 +260,9 @@ export interface PaymentRow {
   matched: number;
   attempt_id: number | null;
   idempotency_key: string | null;
+  // When the money actually arrived (ISO date) — the column exists in
+  // schema.sql and listPayments selects *, so it is present at runtime.
+  paid_at: string;
   created_at: string;
 }
 

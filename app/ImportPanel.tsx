@@ -7,9 +7,9 @@ import { sheetRowsToDraftRows, parseCsvText, type DraftRow } from "@/lib/importR
 const inputCls =
  "w-full min-w-0 rounded-lg bg-vault-navy3 border border-[rgba(169,178,204,0.28)] px-2 py-1.5 text-sm text-vault-ink placeholder:text-vault-muted/60 focus:outline-none focus:border-vault-gold";
 const goldBtn =
- "rounded-lg bg-vault-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-vault-goldsoft disabled:opacity-50";
+ "rounded-lg bg-vault-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-vault-goldsoft disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40";
 const ghostBtn =
- "rounded-lg border border-[rgba(169,178,204,0.28)] px-5 py-2.5 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:opacity-50";
+ "rounded-lg border border-[rgba(169,178,204,0.28)] px-5 py-2.5 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:cursor-not-allowed disabled:border-white/10 disabled:text-white/40";
 
 export default function ImportPanel() {
  const router = useRouter();
@@ -142,7 +142,7 @@ export default function ImportPanel() {
  <input className={inputCls} value={r.shopName} onChange={(e) => edit(i, "shopName", e.target.value)} aria-label="Shop" />
  <input className={inputCls} value={r.number} onChange={(e) => edit(i, "number", e.target.value)} aria-label="Invoice number" />
  <input className={inputCls} type="number" value={r.amount || ""} onChange={(e) => edit(i, "amount", e.target.value)} aria-label="Amount" />
- <input className={inputCls} type="date" value={r.dueDate} onChange={(e) => edit(i, "dueDate", e.target.value)} aria-label="Due date" />
+ <input className={inputCls} type="text" placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" value={r.dueDate} onChange={(e) => edit(i, "dueDate", e.target.value)} aria-label="Due date" />
  {r.uncertain && (
  <p className="col-span-2 text-xs text-amber-300 sm:col-span-4">Not sure — check this row ({r.confidence}% confident).</p>
  )}

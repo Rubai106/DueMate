@@ -69,7 +69,7 @@
 //            page. Added here as a wiring test: the gate inputs are
 //            tested behaviourally (getMePayload with no cookie / with a
 //            must-change session), and the exact redirect line in
-//            app/dashboard/page.tsx is pinned, including that it runs
+//            app/dashboard/layout.tsx is pinned, including that it runs
 //            before any data is read. The landing page is pinned the
 //            other way: no redirect, no data read, both entry buttons
 //            to /login. A render-level assertion is impossible under
@@ -84,7 +84,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { createHmac } from "node:crypto";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -562,13 +562,16 @@ test("4-15: dashboard gate — no session and must-change sessions both redirect
   assert.equal(boss.loggedIn, true);
   assert.equal(boss.mustChangePassword, false, "a normal staff session passes the gate");
 
-  // Wiring half: pin the redirect itself in the dashboard source — the
-  // exact condition, the exact target, and its position BEFORE the first
-  // data read (listShops). Node cannot import a .tsx file under `node
-  // --test` (ERR_UNKNOWN_FILE_EXTENSION), so the component cannot be
+  // Wiring half: pin the redirect itself in the dashboard layout —
+  // the exact condition, the exact target, and its position BEFORE
+  // the first data read (listShops). The gate lives in
+  // app/dashboard/layout.tsx since the v0.11.11 routing split, so it
+  // covers every /dashboard/* route, not just the overview. Node
+  // cannot import a .tsx file under `node --test`
+  // (ERR_UNKNOWN_FILE_EXTENSION), so the component cannot be
   // rendered by this suite; this pins the guard instead, and the live
   // redirect is verified against the built server.
-  const src = readFileSync(path.join(process.cwd(), "app", "dashboard", "page.tsx"), "utf8");
+  const src = readFileSync(path.join(process.cwd(), "app", "dashboard", "layout.tsx"), "utf8");
   const guard = 'if (!me.loggedIn || me.mustChangePassword) redirect("/login");';
   assert.ok(src.includes(guard), "dashboard must redirect unauthenticated and must-change visitors to /login");
   assert.ok(
@@ -578,7 +581,9 @@ test("4-15: dashboard gate — no session and must-change sessions both redirect
   assert.ok(!src.includes('redirect("/login")') || src.indexOf(guard) >= 0, "single redirect target");
 
   // The landing page at / is public: no gate, no data read, and both
-  // entry buttons go to /login.
+  // entry buttons go to /login. The hero button says "Sign in" (there
+  // is no signup flow — staff accounts are created by the
+  // distributor's admin, and the page says so next to the buttons).
   const landing = readFileSync(path.join(process.cwd(), "app", "page.tsx"), "utf8");
   assert.doesNotMatch(landing, /redirect\("\/login"\)/, "the landing page never bounces to /login");
   assert.doesNotMatch(
@@ -587,8 +592,53 @@ test("4-15: dashboard gate — no session and must-change sessions both redirect
     "the landing page reads no ledger data and checks no session"
   );
   assert.match(landing, /Working capital, without the wait\./, "the landing hero is the approved Vault copy");
-  assert.match(landing, /href="\/login"[^>]*>\s*Get started/, "Get started goes to /login");
   assert.match(landing, /href="\/login"[^>]*>\s*Sign in/, "Sign in goes to /login");
   assert.match(landing, /href="\/login"[^>]*>\s*Start with your khata/, "the closing button goes to /login");
+  assert.match(landing, /Staff sign in with the account their distributor/, "the page says who creates staff accounts");
+  assert.doesNotMatch(landing, /href="#pricing"/, "no Pricing nav link — the pricing line is a statement, not a destination");
+  assert.match(landing, /© 2026 DueMate/, "the footer carries a copyright line");
   assert.doesNotMatch(landing, /credit limit/i, "no credit-limit wording anywhere on the landing page");
+});
+
+// --- v0.11.11 routing split: every sidebar item is its own route ------
+// Overview = header + stats + charts (no stacked sections); every other
+// route shows only its own section. The gate lives in the layout, so no
+// route file carries its own redirect.
+test("4-15b: routing split — each dashboard route exists, gates once in the layout, and shows only its own section", () => {
+  const routes = ["ledger", "queue", "add-records", "settlement", "promises", "disputes"];
+  for (const r of routes) {
+    const p = path.join(process.cwd(), "app", "dashboard", r, "page.tsx");
+    assert.ok(existsSync(p), `/${r} route exists`);
+    const src = readFileSync(p, "utf8");
+    assert.doesNotMatch(src, /redirect\("\/login"\)/, `/${r} does not gate itself — the layout does`);
+  }
+  const layout = readFileSync(path.join(process.cwd(), "app", "dashboard", "layout.tsx"), "utf8");
+  assert.match(layout, /redirect\("\/login"\)/, "the layout gates every /dashboard/* route");
+
+  const overview = readFileSync(path.join(process.cwd(), "app", "dashboard", "page.tsx"), "utf8");
+  assert.match(overview, /Collections over time/, "the Overview shows charts, not stacked sections");
+  assert.match(overview, /Outstanding vs collected/, "the Overview has an outstanding-vs-collected chart");
+  assert.match(overview, /Open invoices by due date/, "the Overview has an aging chart");
+  assert.doesNotMatch(overview, /Who owes what/, "the Overview does not stack the ledger");
+  assert.doesNotMatch(overview, /In this order/, "the Overview does not stack the call queue");
+  assert.doesNotMatch(overview, /Payments matched to invoices/, "the Overview does not stack settlement");
+  assert.doesNotMatch(overview, /A promise you can prove/, "the Overview does not stack promises");
+  assert.doesNotMatch(overview, /always step in/, "the Overview does not stack disputes");
+
+  const ledger = readFileSync(path.join(process.cwd(), "app", "dashboard", "ledger", "page.tsx"), "utf8");
+  assert.match(ledger, /Who owes what/, "the ledger route shows the ledger");
+  const queue = readFileSync(path.join(process.cwd(), "app", "dashboard", "queue", "page.tsx"), "utf8");
+  assert.match(queue, /In this order/, "the queue route shows the call queue");
+  const settlement = readFileSync(path.join(process.cwd(), "app", "dashboard", "settlement", "page.tsx"), "utf8");
+  assert.match(settlement, /Payments matched to invoices/, "the settlement route shows settlement");
+  const promises = readFileSync(path.join(process.cwd(), "app", "dashboard", "promises", "page.tsx"), "utf8");
+  assert.match(promises, /A promise you can prove/, "the promises route shows promises");
+  const disputes = readFileSync(path.join(process.cwd(), "app", "dashboard", "disputes", "page.tsx"), "utf8");
+  assert.match(disputes, /always step in/, "the disputes route shows disputes");
+
+  const sidebar = readFileSync(path.join(process.cwd(), "app", "DashboardSidebar.tsx"), "utf8");
+  for (const r of routes) {
+    assert.ok(sidebar.includes(`"/dashboard/${r}"`), `the sidebar links to /dashboard/${r}`);
+  }
+  assert.doesNotMatch(sidebar, /href="#ledger"|href="#queue"|href="#settlement"|href="#promises"|href="#disputes"/, "no anchor nav left in the sidebar");
 });

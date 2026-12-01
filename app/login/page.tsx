@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 const inputCls =
   "w-full rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
 const goldBtn =
-  "rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft disabled:opacity-50";
+  "rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40";
 const ghostBtn =
   "rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white";
 
@@ -88,7 +88,7 @@ export default function LoginPage() {
     <main className="relative z-10 mx-auto max-w-md px-5 pb-24 pt-16 text-center">
       <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">DueMate · Staff sign in</p>
       <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">
-        Staff <span className="italic text-gold">sign in.</span>
+        Staff{" "}<span className="italic text-gold">sign in.</span>
       </h1>
 
       <div className="mt-8 rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">
@@ -97,7 +97,7 @@ export default function LoginPage() {
         ) : me.loggedIn && me.mustChangePassword ? (
           <>
             <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-sm text-amber-200">
-              Signed in as <b>{me.username}</b> — change your password to continue.
+              Signed in as{" "}<b>{me.username}</b> — change your password to continue.
               Staff features stay locked until then.
             </p>
             <label className="mt-4 block text-xs text-white/50">
@@ -135,7 +135,7 @@ export default function LoginPage() {
         ) : me.loggedIn ? (
           <>
             <p className="rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-2.5 text-sm text-emerald-200">
-              ✓ Signed in as <b>{me.username}</b> ({me.role}).
+              ✓ Signed in as{" "}<b>{me.username}</b> ({me.role}).
             </p>
             <div className="mt-4 flex flex-col gap-2">
               <a href="/dashboard" className={`${goldBtn} text-center`}>
@@ -198,9 +198,11 @@ export default function LoginPage() {
         {msg && <p className="mt-3 text-sm text-white/70">{msg}</p>}
       </div>
 
-      <p className="mt-6 font-mono text-[10px] uppercase tracking-[0.22em] text-white/40">
-        <a href="/dashboard" className="text-gold underline">← Back to the dashboard</a>
-      </p>
+      <div className="mt-6">
+        <a href="/dashboard" className={`${ghostBtn} inline-block`}>
+          ← Back to the dashboard
+        </a>
+      </div>
     </main>
   );
 }

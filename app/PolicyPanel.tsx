@@ -7,6 +7,9 @@ export interface PolicyShop {
  shopName: string;
  permission: boolean;
  deliveryRule: { shiftPerLateDay: number; maxShiftDays: number };
+ // An open dispute on this shop (v0.11.11, review item 22): the
+ // toggle below never calls such a shop, whatever it says.
+ hasOpenDispute?: boolean;
 }
 export interface OpenCase { invoiceId: number; label: string }
 export interface Escalation { id: number; shopName: string; invoiceNumber: string; summary: string; assignee: string }
@@ -14,7 +17,7 @@ export interface Escalation { id: number; shopName: string; invoiceNumber: strin
 const inputCls =
  "w-full min-w-0 rounded-lg bg-vault-navy3 border border-[rgba(169,178,204,0.28)] px-3 py-2 text-sm text-vault-ink placeholder:text-vault-muted/60 focus:outline-none focus:border-vault-gold";
 const ghostBtn =
- "rounded-lg border border-[rgba(169,178,204,0.28)] px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:opacity-50";
+ "rounded-lg border border-[rgba(169,178,204,0.28)] px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:cursor-not-allowed disabled:border-white/10 disabled:text-white/40";
 
 export default function PolicyPanel({
  shops,
@@ -126,7 +129,7 @@ export default function PolicyPanel({
  ) : me.loggedIn ? (
  <div className="mt-3 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-2.5 text-sm text-emerald-200">
  <p>
- ✓ Signed in as <b>{me.username}</b> ({me.role}) — dispute resolution, permissions
+ ✓ Signed in as{" "}<b>{me.username}</b> ({me.role}) — dispute resolution, permissions
  and escalations are available.
  </p>
  {me.mustChangePassword && (
@@ -147,15 +150,28 @@ export default function PolicyPanel({
  )}
 
  <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">Contact permission</p>
+ {/* What the switch does (v0.11.11, review item 22): it only
+     controls whether staff may call. An open dispute blocks calls
+     anyway, and switching calls off never closes a dispute. */}
+ <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+ This switch only controls whether staff may call the shop. An open
+ dispute blocks calls anyway — the Gate stays silent about money until
+ a person resolves it — and turning calls off never closes a dispute.
+ </p>
  <div className="mt-3 space-y-2">
  {shops.map((s) => {
  const on = perms.get(s.shopId) ?? false;
  return (
  <div key={s.shopId} className="flex items-center justify-between gap-3">
- <span className="text-sm">{s.shopName}</span>
+ <span className="text-sm">
+ {s.shopName}
+ {s.hasOpenDispute && (
+ <span className="block text-xs leading-relaxed text-red-300">Dispute open — never called</span>
+ )}
+ </span>
  <button
  onClick={() => toggle(s.shopId)}
- className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${
+ className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${
  on ? "bg-emerald-400/20 text-emerald-300" : "bg-red-400/20 text-red-300"
  }`}
  >
@@ -208,7 +224,7 @@ export default function PolicyPanel({
  </label>
  </div>
  <button onClick={() => saveRule(s.shopId)} className={`${ghostBtn} mt-3 w-full`}>
- Save rule for {s.shopName}
+ Save rule for{" "}{s.shopName}
  </button>
  </div>
  );
@@ -228,6 +244,11 @@ export default function PolicyPanel({
  Escalate
  </button>
  </div>
+ {!summary.trim() && (
+ <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+ Type one line for the human first — the button stays grey until there is one.
+ </p>
+ )}
  <label className="mt-3 block text-xs text-vault-muted">
  Hand it to
  <select className={inputCls + " mt-1"} value={assignee} onChange={(e) => setAssignee(e.target.value)}>

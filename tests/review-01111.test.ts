@@ -1,0 +1,240 @@
+// v0.11.11 browser-review fixes (2026-12-01): every issue from
+// ~/workspace/duemate-v01110-browser-review.md, pinned so it cannot
+// quietly come back. Source-level pins (the repo's established pattern
+// for .tsx, which node --test cannot import) plus one behavioural pin
+// for the queue reason, which lives in a plain lib function.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { prioritise } from "../lib/rules.ts";
+
+const app = (p: string) => readFileSync(path.join(process.cwd(), "app", p), "utf8");
+const allTsx: string[] = [];
+(function walk(dir: string) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walk(p);
+    else if (e.name.endsWith(".tsx")) allTsx.push(p);
+  }
+})(path.join(process.cwd(), "app"));
+
+// (11) The queue reason no longer repeats the amount: the row already
+// shows it right-aligned. Behavioural, not source-level.
+test("v0.11.11-11: queue reason carries no amount — the row shows it once", () => {
+  const out = prioritise(
+    [
+      { amount: 30000, dueDateISO: "2026-11-28", keptPromises: 3, totalPromises: 3, disputeOpen: false },
+      { amount: 8200, dueDateISO: "2026-12-20", keptPromises: 0, totalPromises: 0, disputeOpen: false },
+    ],
+    "2026-11-29"
+  );
+  for (const r of out) assert.doesNotMatch(r.reason, /৳/, "no amount in the reason pill");
+  assert.match(out[0].reason, /overdue/, "the reason still explains why it is first");
+  // A reason is never empty: a row with nothing else to say falls
+  // back to its due date, so no empty pill renders.
+  const plain = prioritise(
+    [{ amount: 30000, dueDateISO: "2026-12-12", keptPromises: 0, totalPromises: 0, disputeOpen: false }],
+    "2026-12-01"
+  );
+  assert.equal(plain[0].reason, "due in 11d", "a plain row still has a reason");
+});
+
+// (11) "Rule order" is "Recommended", explained, and remembered.
+test("v0.11.11-11b: queue sort is Recommended, explained, and persisted", () => {
+  const q = app("PriorityQueue.tsx");
+  assert.match(q, /Recommended/, "the default sort is labelled Recommended");
+  assert.doesNotMatch(q, /Rule order/, "no unexplained 'Rule order' left");
+  assert.match(q, /overdue and due-soon first/, "the Recommended caption explains the order");
+  assert.match(q, /duemate-queue-sort/, "the sort choice is remembered in localStorage");
+});
+
+// (12) The Bangla demo defaults to a callable shop, and each dropdown
+// is labelled so the two identical selects are distinguishable.
+test("v0.11.11-12: demo defaults to a callable shop, dropdowns labelled", () => {
+  const queue = app("dashboard/queue/page.tsx");
+  assert.match(queue, /Callable shops first/, "callShops is sorted callable-first");
+  const live = app("LiveCall.tsx");
+  assert.match(live, /shops\.find\(\(s\) => !s\.disputed && s\.permission\)/, "LiveCall defaults to a callable shop");
+  assert.match(live, /Shop for the demo call/, "LiveCall dropdown is labelled");
+  const panel = app("CallPanel.tsx");
+  assert.match(panel, /shops\.find\(\(s\) => !s\.disputed && s\.permission\)/, "CallPanel defaults to a callable shop");
+  assert.match(panel, /Shop for this call script/, "CallPanel dropdown is labelled");
+});
+
+// (13) Disabled buttons are unmistakably grey everywhere, and each one
+// that waits on input says what is missing.
+test("v0.11.11-13: no faded-gold disabled buttons left; disabled buttons explain themselves", () => {
+  for (const f of allTsx) {
+    const src = readFileSync(f, "utf8");
+    assert.doesNotMatch(src, /disabled:opacity-/, `${path.relative(process.cwd(), f)}: no opacity-only disabled treatment`);
+  }
+  assert.match(app("PromisePanel.tsx"), /Enter an amount first/, "Lock this promise says what is missing");
+  assert.match(app("PromisePanel.tsx"), /Enter the delivery date and the products first/, "Record delivery says what is missing");
+  assert.match(app("SettlementBlocks.tsx"), /Enter the amount above first/, "Record cash collected says what is missing");
+  assert.match(app("SettlementBlocks.tsx"), /Enter the bKash transaction number above first/, "Save transaction number says what is missing");
+  assert.match(app("CallPanel.tsx"), /Disabled — a dispute is open on this invoice/, "Play the call says why it is disabled");
+  assert.match(app("CallPanel.tsx"), /Type the reason first/, "Raise dispute says what is missing");
+  assert.match(app("PolicyPanel.tsx"), /Type one line for the human first/, "Escalate says what is missing");
+  assert.match(app("admin/AdminPanel.tsx"), /Enter a username and a password of at least 8 characters/, "Create account says what is missing");
+});
+
+// (14) Every invoice dropdown is labelled with its method.
+test("v0.11.11-14: settlement and promise dropdowns are labelled", () => {
+  const s = app("SettlementBlocks.tsx");
+  assert.match(s, /Invoice — Stripe \(simulated\)/, "Stripe dropdown is labelled");
+  assert.match(s, /Invoice — Cash/, "Cash dropdown is labelled");
+  assert.match(s, /Invoice — bKash note/, "bKash dropdown is labelled");
+  const p = app("PromisePanel.tsx");
+  assert.match(p, /Invoice to lock/, "lock dropdown is labelled");
+  assert.match(p, /Locked promise/, "two-way dropdown is labelled");
+  assert.match(p, /Promise to close out/, "close-out dropdown is labelled");
+});
+
+// (15) Zero days late is "on time", never "late by — 0 days".
+test("v0.11.11-15: no negative-zero lateness anywhere", () => {
+  const p = app("PromisePanel.tsx");
+  assert.match(p, /Delivery.*on time/, "zero late days reads as on time");
+  assert.doesNotMatch(p, /late by — \{days\}/, "no unconditional 'late by N days' line");
+});
+
+// (16) Dates are yyyy-mm-dd text fields everywhere, never a native
+// picker that renders mm/dd/yyyy in some locales.
+test("v0.11.11-16: no native date pickers left; every date field shows yyyy-mm-dd", () => {
+  for (const f of allTsx) {
+    const src = readFileSync(f, "utf8");
+    assert.doesNotMatch(src, /type="date"/, `${path.relative(process.cwd(), f)}: no native date picker`);
+  }
+  assert.match(app("AddForms.tsx"), /placeholder="yyyy-mm-dd"/, "Add Invoice shows the format");
+  assert.match(app("PromisePanel.tsx"), /placeholder="yyyy-mm-dd"/, "promise dates show the format");
+  assert.match(app("ImportPanel.tsx"), /due date \(yyyy-mm-dd\)/, "the khata hint still states the format");
+});
+
+// (17) The Latest matched line is one template string — its spaces
+// cannot be dropped between JSX fragments.
+test("v0.11.11-17: Latest matched is a single template string", () => {
+  const s = app("dashboard/settlement/page.tsx");
+  assert.doesNotMatch(s, /→\{" "\}/, "no fragment-joined arrows left");
+  assert.match(s, /→ \$\{shopName/, "the arrows and spaces live inside one string");
+});
+
+// (1) The coin fades out fully past the hero, and anchor jumps scroll
+// smoothly instead of landing dim and then fading in.
+test("v0.11.11-1: hero coin fades to nothing on scroll; smooth anchor jumps", () => {
+  const client = app("LandingClient.tsx");
+  assert.match(client, /1 - y \/ 700/, "the coin fades out by 700px of scroll");
+  assert.match(client, /visibility.*hidden/, "the faded coin is hidden, not painted at 0 opacity");
+  assert.doesNotMatch(client, /Math\.max\(0\.18/, "no 18% floor keeping the coin behind sections");
+  assert.match(app("globals.css"), /scroll-behavior: smooth/, "anchor jumps scroll smoothly");
+});
+
+// (2)/(3)/(4) Landing: no Pricing destination, honest sign-in CTAs,
+// a footer with a Sign in link and a copyright line.
+test("v0.11.11-234: landing has no Pricing link, honest sign-in, real footer", () => {
+  const landing = app("page.tsx");
+  assert.doesNotMatch(landing, /href="#pricing"/, "no Pricing nav link");
+  assert.doesNotMatch(landing, />\s*Get started</, "no 'Get started' — there is no signup to start");
+  assert.match(landing, /Staff sign in with the account their distributor/, "the page says who creates accounts");
+  assert.match(landing, /Sign in with the staff account your distributor/, "the closing section says so too");
+  assert.match(landing, /© 2026 DueMate/, "the footer has a copyright line");
+});
+
+// (5)/(20) Headings built from spans keep their spaces, explicitly.
+test("v0.11.11-520: span-built headings keep their spaces", () => {
+  assert.match(app("login/page.tsx"), /Staff\{" "\}<span/, "login heading keeps its space");
+  assert.match(app("login/page.tsx"), /Signed in as\{" "\}<b>/, "login signed-in line keeps its space");
+  assert.match(app("admin/page.tsx"), /Staff\{" "\}<span/, "admin heading keeps its space");
+  assert.match(app("retailer/page.tsx"), /Your bills,\{" "\}<span/, "retailer heading keeps its space");
+  assert.match(app("StaffBar.tsx"), /Signed in as\{" "\}<b/, "sidebar signed-in line keeps its space");
+  assert.match(app("PolicyPanel.tsx"), /Signed in as\{" "\}<b>/, "policy signed-in line keeps its space");
+  assert.match(app("PolicyPanel.tsx"), /Save rule for\{" "\}\{s\.shopName\}/, "Save rule keeps its space");
+  assert.match(app("dashboard/queue/page.tsx"), /Try the Bangla call\{" "\}<span/, "queue heading keeps its space");
+  assert.match(app("dashboard/add-records/page.tsx"), /The khata,\{" "\}<span/, "add-records heading keeps its space");
+  assert.match(app("dashboard/disputes/page.tsx"), /A person can\{" "\}<span/, "disputes heading keeps its space");
+});
+
+// (6) Disabling an account is two taps, warns on a lone admin, and
+// Create account is visibly grey while it waits for input.
+test("v0.11.11-6: admin Disable confirms, warns on the lone admin", () => {
+  const a = app("admin/AdminPanel.tsx");
+  assert.match(a, /Confirm disable/, "the second tap confirms");
+  assert.match(a, /only active admin/, "a lone admin is warned");
+  assert.match(a, /disabled:bg-white\/10 disabled:text-white\/40/, "disabled buttons are grey, not faded gold");
+  assert.match(app("admin/page.tsx"), /max-w-2xl/, "the admin page is wider than a narrow centred column");
+});
+
+// (7)/(8) Ledger rows expand in place with a link to their section;
+// a settled primary invoice is not listed under "who owes what".
+test("v0.11.11-78: ledger rows expand in place; settled invoices are not listed as owed", () => {
+  const cards = app("LedgerCards.tsx");
+  assert.match(cards, /aria-expanded/, "rows are real buttons with expanded state");
+  assert.match(cards, /hrefLabel \?\? "Open in its section →"/, "expanded rows link to their section");
+  const ledger = app("dashboard/ledger/page.tsx");
+  assert.match(ledger, /Open the dispute →/, "disputed rows link to disputes");
+  assert.match(ledger, /Open the promise →/, "locked rows link to promises");
+  assert.match(ledger, /Open the call queue →/, "open rows link to the queue");
+  assert.match(ledger, /primary\?\.status !== "SETTLED"/, "a settled primary invoice is filtered out");
+  assert.doesNotMatch(ledger, /Settled · matched/, "no settled card is built");
+});
+
+// (9)/(10) The Promise Lock foot names its window and stacks its two
+// lines, so a next-week promise reading ৳0 this week is explained.
+test("v0.11.11-910: Promise Lock foot names the week and stacks its lines", () => {
+  const s = app("DashboardSidebar.tsx");
+  assert.match(s, /Promise Lock · this week/, "the foot names its window");
+  assert.match(s, /left of this week&apos;s cap/, "the remainder names the same window");
+  assert.doesNotMatch(s, /promised this week ·/, "no single cramped line left");
+});
+
+// (18) Promises: panel and receipt side by side on wide screens.
+test("v0.11.11-18: promises page lays the panel and receipt side by side", () => {
+  const p = app("dashboard/promises/page.tsx");
+  assert.match(p, /xl:grid-cols-\[1\.55fr_1fr\]/, "panel and receipt share the wide row");
+  assert.doesNotMatch(p, /mx-auto mt-6 max-w-md -rotate-1/, "the receipt is no longer a narrow centred column");
+});
+
+// (19) Disputes leads with the open disputes, each linking to its card.
+test("v0.11.11-19: disputes page leads with the open disputes", () => {
+  const d = app("dashboard/disputes/page.tsx");
+  assert.match(d, /Open disputes/, "an Open disputes section leads the page");
+  assert.match(d, /What needs a person/, "the section says what it is");
+  assert.match(d, /\/dashboard\/queue#call/, "each dispute links to its card on the queue page");
+  assert.match(d, /openDisputeReason/, "the reason comes from the dispute record");
+});
+
+// (21) The receipt hash is SHA-256, shown in full, with a copy button.
+test("v0.11.11-21: receipt hash is SHA-256 in full, with a copy button", () => {
+  const p = app("dashboard/promises/page.tsx");
+  assert.doesNotMatch(p, /SHA-256 \(legacy\)/, "no 'legacy' label on the hash");
+  assert.doesNotMatch(p, /hash\.slice\(0, 12\)/, "no truncated hash");
+  assert.match(p, /CopyHashButton/, "a copy button copies the full hash");
+  assert.match(p, /break-all/, "the full hash wraps instead of truncating");
+});
+
+// (22) Contact permission explains itself, and disputed shops are
+// marked never-called.
+test("v0.11.11-22: contact permission explains the dispute gate", () => {
+  const p = app("PolicyPanel.tsx");
+  assert.match(p, /An open\n dispute blocks calls anyway/, "the explainer names the dispute gate");
+  assert.match(p, /Dispute open — never called/, "disputed shops are marked never-called");
+  const d = app("dashboard/disputes/page.tsx");
+  assert.match(d, /hasOpenDispute/, "the disputes page supplies the flag");
+});
+
+// (23) The retailer page takes a pasted link or token.
+test("v0.11.11-23: retailer page accepts a pasted link", () => {
+  const r = app("retailer/page.tsx");
+  assert.match(r, /PasteLinkForm/, "the no-link state has a paste form");
+  const form = app("retailer/PasteLinkForm.tsx");
+  assert.match(form, /\/retailer\/link\?token=/, "a pasted link opens the link route");
+  assert.match(form, /searchParams\.get\("token"\)/, "a full URL is parsed for its token");
+  assert.match(r, /confirm what you owe, report a/, "the page lists what the retailer can do here");
+});
+
+// (24) The retailer view is a visible button on the Overview, not
+// only a footer link.
+test("v0.11.11-24: Overview carries a visible retailer-view button", () => {
+  const o = app("dashboard/page.tsx");
+  assert.match(o, /Retailer view — check your own bills →/, "the button is on the Overview");
+  assert.match(o, /border-vault-gold\/60/, "it is a button, not footer text");
+});

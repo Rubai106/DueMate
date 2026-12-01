@@ -1,0 +1,121 @@
+// Shared dashboard atoms (v0.11.11): the Vault Sidebar design tokens and
+// the top bar, used by /dashboard and every /dashboard/* route page so
+// each page renders the same frame without duplicating markup.
+import { cookies } from "next/headers";
+import { getMePayload } from "@/lib/auth";
+import StaffBar from "../StaffBar";
+
+export const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
+
+export const sourceLabel = (source: string) =>
+  source === "BKASH" ? "bKash" : source === "CASH" ? "Cash" : source;
+
+// Design 1 "Vault Sidebar" (v0.11.8): section labels are Space Mono,
+// gold, wide-tracked — the same .label atom as the mockup.
+export function Kicker({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-vault-gold">{children}</p>
+  );
+}
+
+export function SectionHeading({ children }: { children: React.ReactNode }) {
+  return (
+    <h2 className="mt-2 font-vault text-[1.5rem] font-semibold leading-tight tracking-[-0.01em] text-vault-ink">
+      {children}
+    </h2>
+  );
+}
+
+// Flat Design 1 card: panel bg, 1px hairline border, 16px radius.
+// No blur, no shadow — separation comes from borders and background
+// steps only, per the premium-dashboard research.
+export const cardCls =
+  "rounded-2xl border border-[rgba(169,178,204,0.18)] bg-vault-panel p-5";
+
+// The mockup's frame bar, live: address + identity. Each route page
+// renders it with its own section name.
+export async function TopBar({ section }: { section: string }) {
+  const me = getMePayload(
+    new Request("http://localhost/", {
+      headers: { cookie: (await cookies()).toString() },
+    })
+  );
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[rgba(169,178,204,0.18)] px-5 py-3">
+      <p className="font-mono text-[0.68rem] tracking-[0.08em] text-vault-muted2">
+        duemate · dashboard / {section}
+      </p>
+      <StaffBar initialMe={me} />
+    </div>
+  );
+}
+
+// --- Simple CSS charts for the Overview (v0.11.11) -----------------------
+// No chart library, no new dependencies: plain divs in the Vault palette.
+// Every value comes from real rows — a chart with no data shows a plain
+// "nothing yet" line, never an invented figure.
+
+// One horizontal bar: label, track, value. `max` is the scale.
+export function HBar({
+  label,
+  value,
+  max,
+  display,
+  barClass = "bg-vault-gold",
+}: {
+  label: string;
+  value: number;
+  max: number;
+  display: string;
+  barClass?: string;
+}) {
+  const pct = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
+  return (
+    <div className="flex items-center gap-3">
+      <span className="w-28 shrink-0 font-mono text-[0.68rem] uppercase tracking-[0.08em] text-vault-muted">
+        {label}
+      </span>
+      <div className="h-3 min-w-0 flex-1 overflow-hidden rounded-full bg-[rgba(169,178,204,0.15)]">
+        <div className={`h-full rounded-full ${barClass}`} style={{ width: `${pct}%` }} />
+      </div>
+      <span className="w-24 shrink-0 text-right font-mono text-[0.78rem] text-vault-ink">{display}</span>
+    </div>
+  );
+}
+
+export interface VBar {
+  label: string;
+  value: number;
+  display: string;
+  sub?: string;
+}
+
+// Vertical bars with a value label above and a date/bucket label below.
+export function VBarChart({ bars }: { bars: VBar[] }) {
+  const max = Math.max(0, ...bars.map((b) => b.value));
+  if (max === 0) {
+    return <p className="text-[0.9rem] leading-relaxed text-vault-muted">Nothing to show yet.</p>;
+  }
+  return (
+    <div className="flex items-end gap-3">
+      {bars.map((b) => (
+        <div key={b.label} className="flex min-w-0 flex-1 flex-col items-center justify-end">
+          <span className="font-mono text-[0.65rem] text-vault-muted">{b.display}</span>
+          <div
+            className="mt-1.5 w-full max-w-[52px] rounded-t-[6px] bg-vault-gold"
+            style={{ height: `${Math.max(4, Math.round((b.value / max) * 128))}px` }}
+          />
+          <span className="mt-1.5 text-center font-mono text-[0.62rem] leading-tight text-vault-muted">
+            {b.label}
+            {b.sub ? (
+              <>
+                <br />
+                {b.sub}
+              </>
+            ) : null}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}

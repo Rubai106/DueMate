@@ -9,8 +9,12 @@ export const metadata: Metadata = {
 
 // Public landing page (v0.11.10) — Direction A "The Vault", from the
 // approved duemate-homepage artifact. No session needed, no data read:
-// the dashboard moved to /dashboard. "Get started" and "Sign in" both
-// go to /login; there is no signup flow.
+// the dashboard moved to /dashboard. Both entry buttons go to /login;
+// there is no signup flow — staff accounts are created by the
+// distributor's admin, and the page says so next to the buttons
+// (v0.11.11, review items 2–3). "Pricing" has no nav link: the pricing
+// line states the model (subscription + usage-based calls) without
+// amounts, so it is a statement, not a destination.
 export default function LandingPage() {
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-[#070d1d] font-body text-[#c3ccd9] antialiased">
@@ -28,9 +32,6 @@ export default function LandingPage() {
             </a>
             <a href="#features" className="inline-flex min-h-[2.75rem] items-center px-0.5 text-[0.92rem] font-medium text-[#8493a8] hover:text-white">
               Features
-            </a>
-            <a href="#pricing" className="inline-flex min-h-[2.75rem] items-center px-0.5 text-[0.92rem] font-medium text-[#8493a8] hover:text-white">
-              Pricing
             </a>
             <a href="/login" className="inline-flex min-h-[2.75rem] items-center px-0.5 text-[0.92rem] font-medium text-[#8493a8] hover:text-white">
               Sign in
@@ -62,7 +63,7 @@ export default function LandingPage() {
                 href="/login"
                 className="inline-flex items-center justify-center gap-2 rounded-md bg-[#e9b949] px-8 py-[15px] text-base font-bold text-[#241a02] shadow-[0_8px_24px_rgba(217,164,65,0.22)] transition hover:bg-[#f5d67b] active:translate-y-[1px]"
               >
-                Get started
+                Sign in
               </a>
               <a
                 href="#how"
@@ -71,6 +72,10 @@ export default function LandingPage() {
                 See how it works
               </a>
             </div>
+            <p className="relative z-[2] mx-auto mt-5 max-w-[480px] text-[0.88rem] leading-[1.6] text-[#8493a8]">
+              Staff sign in with the account their distributor&apos;s admin created — new here? Ask your
+              distributor&apos;s admin to create one for you.
+            </p>
           </div>
 
           {/* floating account card — FIG 0.1 */}
@@ -185,6 +190,9 @@ export default function LandingPage() {
               Start with your khata
             </a>
           </div>
+          <p className="mx-auto mt-5 max-w-[480px] text-[0.88rem] leading-[1.6] text-[#8493a8]">
+            Sign in with the staff account your distributor&apos;s admin created.
+          </p>
         </section>
       </main>
 
@@ -200,12 +208,12 @@ export default function LandingPage() {
             <a href="#features" className="inline-flex min-h-[2.25rem] items-center py-2 text-[0.88rem] text-[#8493a8] hover:text-white">
               Features
             </a>
-            <a href="#pricing" className="inline-flex min-h-[2.25rem] items-center py-2 text-[0.88rem] text-[#8493a8] hover:text-white">
-              Pricing
+            <a href="/login" className="inline-flex min-h-[2.25rem] items-center py-2 text-[0.88rem] text-[#8493a8] hover:text-white">
+              Sign in
             </a>
           </nav>
           <p className="landing-mono mt-[14px] w-full text-[0.64rem] uppercase tracking-[0.14em] text-[#5d6d84]">
-            DueMate
+            © 2026 DueMate
           </p>
         </div>
       </footer>

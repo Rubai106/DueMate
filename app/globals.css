@@ -91,9 +91,13 @@ body.no-webgl .landing-coin-fallback {
   transform: rotateX(2deg);
 }
 /* Reveal — content is visible by default; the rise plays once when
-   scrolled into view. */
+   scrolled into view. Anchor jumps scroll smoothly (v0.11.11, review
+   item 1) so a section never lands dim and then fades in. */
+html {
+  scroll-behavior: smooth;
+}
 .rv.in {
-  animation: rise 0.6s ease both;
+  animation: rise 0.45s ease both;
 }
 @keyframes rise {
   from {

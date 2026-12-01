@@ -24,9 +24,9 @@ const blockCls =
  "rounded-2xl border border-[rgba(169,178,204,0.18)] bg-vault-panel p-5 text-left sm:p-6";
 const blockTitle = "font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted";
 const goldBtn =
- "rounded-lg bg-vault-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-vault-goldsoft disabled:opacity-50";
+ "rounded-lg bg-vault-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-vault-goldsoft disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40";
 const ghostBtn =
- "rounded-lg border border-[rgba(169,178,204,0.28)] px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:opacity-50";
+ "rounded-lg border border-[rgba(169,178,204,0.28)] px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:cursor-not-allowed disabled:border-white/10 disabled:text-white/40";
 const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
 export default function PromisePanel({
@@ -187,20 +187,28 @@ export default function PromisePanel({
  left — the answer is only yes or no, plus a suggested amount
  that fits.
  </p>
- <select className={inputCls + " mt-4"} value={selInvId} onChange={(e) => { setInvId(Number(e.target.value)); setVerdict(null); }}>
+ <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ Invoice to lock
+ <select className={inputCls + " mt-2"} value={selInvId} onChange={(e) => { setInvId(Number(e.target.value)); setVerdict(null); }}>
  {lockOptions.map((o) => (
  <option key={o.invoiceId} value={o.invoiceId} className="text-black">
  {o.number} — {o.shopName}
  </option>
  ))}
  </select>
+ </label>
  <div className="mt-3 grid grid-cols-2 gap-2">
  <input className={inputCls} type="number" min="1" placeholder="Promise ৳" value={amount} onChange={(e) => setAmount(e.target.value)} />
- <input className={inputCls} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+ <input className={inputCls} type="text" placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Promise date" />
  </div>
  <button onClick={lock} disabled={busy || !amount} className={`${goldBtn} mt-3 w-full`}>
  {busy ? "Checking the Lock…" : "Lock this promise"}
  </button>
+ {!amount && !busy && (
+ <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+ Enter an amount first — the button stays grey until there is one.
+ </p>
+ )}
  {options.length > 0 && (
  <div className="mt-4">
  <p className="text-xs uppercase tracking-wider text-vault-muted">Ways to pay that fit</p>
@@ -210,7 +218,7 @@ export default function PromisePanel({
  key={i}
  onClick={() => lockWith(o.amount, o.date)}
  disabled={busy}
- className="w-full rounded-lg border border-vault-gold/40 bg-vault-gold/10 px-3 py-2 text-left text-sm font-semibold text-vault-goldsoft transition-colors hover:border-vault-gold hover:bg-vault-gold/20 disabled:opacity-50"
+ className="w-full rounded-lg border border-vault-gold/40 bg-vault-gold/10 px-3 py-2 text-left text-sm font-semibold text-vault-goldsoft transition-colors hover:border-vault-gold hover:bg-vault-gold/20 disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/10 disabled:text-white/40"
  >
  {o.label}
  </button>
@@ -232,8 +240,10 @@ export default function PromisePanel({
  <p className="mt-3 text-sm text-vault-muted">No locked promises yet.</p>
  ) : (
  <>
+ <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ Locked promise
  <select
- className={inputCls + " mt-4"}
+ className={inputCls + " mt-2"}
  value={selPromiseId}
  onChange={(e) => {
  setPromiseId(Number(e.target.value));
@@ -243,9 +253,16 @@ export default function PromisePanel({
  <option key={p.id} value={p.id} className="text-black">{p.label}</option>
  ))}
  </select>
+ </label>
+ {/* Lateness is never negative (v0.11.11, review item 15): with no
+     recorded delay the line used to read "DELIVERY LATE BY —0DAYS".
+     Zero days late is on time, and the line says so. */}
  <p className="mt-4 text-xs uppercase tracking-wider text-vault-muted">
- Delivery late by — <b className="text-vault-ink">{days} {days === 1 ? "day" : "days"}</b>
- {" "}(from the confirmed delivery record, never typed in)
+ {days === 0 ? (
+ <>Delivery <b className="text-vault-ink">on time</b> (from the confirmed delivery record, never typed in)</>
+ ) : (
+ <>Delivery late by — <b className="text-vault-ink">{days} {days === 1 ? "day" : "days"}</b> (from the confirmed delivery record, never typed in)</>
+ )}
  </p>
  <div className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
  <div><b className="block font-vault text-xl font-black">{prom?.promisedDate}</b><span className="text-[10px] uppercase tracking-[0.16em] text-vault-muted">Promised</span></div>
@@ -259,13 +276,13 @@ export default function PromisePanel({
  The agreed delivery date is what lateness is measured against — actual date minus agreed date, early is never negative.
  </p>
  <div className="mt-3 grid grid-cols-2 gap-2">
- <input className={inputCls} type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} aria-label="Delivery date" />
+ <input className={inputCls} type="text" placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} aria-label="Delivery date" />
  <input className={inputCls} type="number" min="0" placeholder="Price ৳" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Delivery price" />
  </div>
  <div className="mt-3">
  <label className="text-xs text-vault-muted">
  Agreed delivery date
- <input className={inputCls + " mt-1"} type="date" value={expectedDeliveryDate} onChange={(e) => setExpectedDeliveryDate(e.target.value)} aria-label="Agreed delivery date" />
+ <input className={inputCls + " mt-1"} type="text" placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" value={expectedDeliveryDate} onChange={(e) => setExpectedDeliveryDate(e.target.value)} aria-label="Agreed delivery date" />
  </label>
  </div>
  <input className={inputCls + " mt-3"} placeholder="Products delivered (e.g. 20 cartons soap)" value={products} onChange={(e) => setProducts(e.target.value)} />
@@ -273,6 +290,11 @@ export default function PromisePanel({
  <button onClick={recordDelivery} disabled={!deliveryDate || !products} className={`${ghostBtn} mt-3 w-full`}>
  Record delivery
  </button>
+ {(!deliveryDate || !products) && (
+ <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+ Enter the delivery date and the products first — the button stays grey until both are there.
+ </p>
+ )}
  {deliveryMsg && <p className="mt-3 text-sm leading-relaxed text-vault-ink/75">{deliveryMsg}</p>}
  </>
  )}
@@ -284,11 +306,14 @@ export default function PromisePanel({
  <p className="mt-3 text-sm text-vault-muted">No locked promises to close.</p>
  ) : (
  <>
- <select className={inputCls + " mt-4"} value={selCloseId} onChange={(e) => { setCloseId(Number(e.target.value)); setCloseMsg(null); }}>
+ <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ Promise to close out
+ <select className={inputCls + " mt-2"} value={selCloseId} onChange={(e) => { setCloseId(Number(e.target.value)); setCloseMsg(null); }}>
  {lockedPromises.map((p) => (
  <option key={p.id} value={p.id} className="text-black">{p.label}</option>
  ))}
  </select>
+ </label>
  <div className="mt-3 grid grid-cols-2 gap-2">
  <button onClick={() => closeOut("KEPT")} className={goldBtn}>
  Kept — issue receipt

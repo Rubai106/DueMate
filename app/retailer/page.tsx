@@ -4,6 +4,7 @@ import { listShops, listInvoices, listConfirmationsForInvoice, openDisputeReason
 import { getRetailerShopId } from "@/lib/retailer-links";
 import { bkashSandbox } from "@/lib/bkash";
 import { ConfirmForm, DisputeForm, PayWithBkash, WeeklyCapForm } from "./RetailerActions";
+import PasteLinkForm from "./PasteLinkForm";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -37,7 +38,7 @@ export default async function RetailerPage({
       <main className="relative z-10 mx-auto max-w-2xl px-5 pb-24 pt-16 text-center">
         <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">DueMate · Retailer</p>
         <h1 className="mt-5 font-display text-5xl font-black leading-[1.02]">
-          Your bills, <span className="italic text-gold">checked by you.</span>
+          Your bills,{" "}<span className="italic text-gold">checked by you.</span>
         </h1>
         <div className="mx-auto mt-8 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">
           <p className="text-sm leading-relaxed text-white/70">
@@ -51,8 +52,22 @@ export default async function RetailerPage({
             typed in here: only the link proves the bills are yours.
           </p>
         </div>
-        <p className="mt-10 font-mono text-[10px] uppercase tracking-[0.22em] text-white/40">
-          <Link href="/dashboard" className="underline hover:text-white">← Back to the distributor view</Link>
+        {/* Paste-a-link (v0.11.11, review item 23): a retailer who has
+            the link in another app can paste it here instead of
+            tapping it — it opens the same confirmation page. */}
+        <PasteLinkForm />
+        <p className="mx-auto mt-6 max-w-md text-left text-xs leading-relaxed text-white/50">
+          Once your bills are open you can confirm what you owe, report a
+          missing payment, a return, or a wrong charge, pay with bKash, and
+          set your own weekly promise cap.
+        </p>
+        <p className="mt-10">
+          <Link
+            href="/dashboard"
+            className="inline-block rounded-lg border border-white/20 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white"
+          >
+            ← Back to the distributor view
+          </Link>
         </p>
       </main>
     );
@@ -62,7 +77,7 @@ export default async function RetailerPage({
     <main className="relative z-10 mx-auto max-w-2xl px-5 pb-24 pt-16 text-center">
       <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">DueMate · Retailer</p>
       <h1 className="mt-5 font-display text-5xl font-black leading-[1.02]">
-        Your bills, <span className="italic text-gold">checked by you.</span>
+        Your bills,{" "}<span className="italic text-gold">checked by you.</span>
       </h1>
       <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-white/60">
         Showing invoices for <b className="text-white">{shop.name}</b>. Confirm

@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import PhoneCallButton, { type LatestCall } from "./PhoneCallButton";
 
 export interface QueueRow {
@@ -23,7 +23,19 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 // right. Disputed rows stay dimmed at the bottom: resolve first, no
 // money ask. Sorting and the call button are unchanged.
 export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
-  const [mode, setMode] = useState<Mode>("rule");
+  // The sort choice is remembered on this device (v0.11.11, review
+  // item 11): it used to reset to the default on every navigation
+  // and reload. Read in an effect so the server render and the first
+  // client paint agree (no hydration mismatch).
+  const [mode, setModeState] = useState<Mode>("rule");
+  useEffect(() => {
+    const saved = localStorage.getItem("duemate-queue-sort");
+    if (saved === "amount" || saved === "due" || saved === "rule") setModeState(saved);
+  }, []);
+  const setMode = (m: Mode) => {
+    setModeState(m);
+    localStorage.setItem("duemate-queue-sort", m);
+  };
   const sorted = useMemo(() => {
     const live = rows.filter((r) => !r.disputed);
     const held = rows.filter((r) => r.disputed);
@@ -37,7 +49,7 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
       <div className="flex flex-wrap gap-2">
         {(
           [
-            ["rule", "Rule order"],
+            ["rule", "Recommended"],
             ["amount", "Biggest first"],
             ["due", "Due first"],
           ] as [Mode, string][]
@@ -55,6 +67,11 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
           </button>
         ))}
       </div>
+      <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+        Recommended — overdue and due-soon first, bigger amounts and shops
+        that kept their promises ranked up. Biggest first sorts by amount
+        only; Due first by due date only.
+      </p>
       <div className="mt-2 text-left">
         {sorted.map((r, i) => (
           <div

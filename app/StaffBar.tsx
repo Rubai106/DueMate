@@ -41,7 +41,7 @@ export default function StaffBar({ initialMe }: { initialMe?: Me | null }) {
  {(me.username ?? "?").slice(0, 1).toUpperCase()}
  </span>
  <span className="min-w-0 truncate text-vault-ink/70">
- Signed in as <b className="text-vault-ink">{me.username}</b>
+ Signed in as{" "}<b className="text-vault-ink">{me.username}</b>
  </span>
  <span
  className={

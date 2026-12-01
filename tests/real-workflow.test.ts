@@ -174,7 +174,7 @@ test("1: the staff bKash create route is gone, and no dashboard code calls it", 
   // dashboard button by that name any more.
   assert.doesNotMatch(settlementSrc, /Pay with bKash —/, "no Pay with bKash button on the dashboard");
   assert.doesNotMatch(settlementSrc, /bkashConfigured|bkashSandbox/, "no bKash props left on the dashboard blocks");
-  const pageSrc = readFileSync(path.join(process.cwd(), "app", "dashboard", "page.tsx"), "utf8");
+  const pageSrc = readFileSync(path.join(process.cwd(), "app", "dashboard", "settlement", "page.tsx"), "utf8");
   assert.doesNotMatch(pageSrc, /bkashConfigured|bkashSandbox/, "the home page no longer wires bKash into the dashboard");
   // The honestly-labelled demo blocks are untouched.
   assert.match(settlementSrc, /Stripe payment — simulated/, "simulated Stripe block stays");
@@ -483,7 +483,7 @@ test("5: idempotent re-record returns the original payment, no duplicate", async
 });
 
 test("5: dashboard shows the pending list with an owner-only Confirm, and staff see only their own wait", () => {
-  const pageSrc = readFileSync(path.join(process.cwd(), "app", "dashboard", "page.tsx"), "utf8");
+  const pageSrc = readFileSync(path.join(process.cwd(), "app", "dashboard", "settlement", "page.tsx"), "utf8");
   assert.match(pageSrc, /isAdmin=\{me\.role === "admin"\}/, "owner flag comes from the session role");
   assert.match(pageSrc, /pendingCash=\{listPendingCashPayments\(\)\}/, "owner pending list is loaded server-side");
   assert.match(pageSrc, /trxNotes=\{listBkashTrxNotes\(\)\}/, "noted transaction numbers are loaded server-side");
@@ -559,7 +559,7 @@ test("demo label: the browser voice call says it is a demo, not a phone call", (
   assert.match(liveSrc, /Real AI · speaks Bangla/, "the real-AI fact stays — the Groq AI is real");
   assert.match(liveSrc, /Start the demo call/, "the start button says demo");
   assert.doesNotMatch(liveSrc, /Live voice call/, "no 'live voice call' badge left");
-  const pageSrc = readFileSync(path.join(process.cwd(), "app", "dashboard", "page.tsx"), "utf8");
+  const pageSrc = readFileSync(path.join(process.cwd(), "app", "dashboard", "queue", "page.tsx"), "utf8");
   assert.doesNotMatch(pageSrc, /It calls/, "section heading no longer reads as if the site places calls");
   assert.match(pageSrc, /Try the Bangla call/, "heading is now a try-it-yourself demo");
   assert.match(pageSrc, /Demo — browser only, not a phone call/, "page copy says demo too");

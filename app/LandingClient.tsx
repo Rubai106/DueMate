@@ -159,7 +159,12 @@ export default function LandingClient() {
         ticking = true;
         requestAnimationFrame(() => {
           const y = window.scrollY || 0;
-          canvas.style.opacity = String(Math.max(0.18, 1 - y / 1100));
+          // The coin belongs to the hero only (v0.11.11, review item 1):
+          // fade it out fully once the user scrolls past the hero so it
+          // never sits behind the section headings below.
+          const opacity = Math.max(0, 1 - y / 700);
+          canvas.style.opacity = String(opacity);
+          canvas.style.visibility = opacity === 0 ? "hidden" : "visible";
           ticking = false;
         });
       };

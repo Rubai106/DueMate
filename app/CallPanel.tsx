@@ -27,14 +27,20 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
 const inputCls =
  "w-full min-w-0 rounded-lg bg-vault-navy3 border border-[rgba(169,178,204,0.28)] px-3 py-2 text-sm text-vault-ink placeholder:text-vault-muted/60 focus:outline-none focus:border-vault-gold";
 const goldBtn =
- "rounded-lg bg-vault-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-vault-goldsoft disabled:opacity-50";
+ "rounded-lg bg-vault-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-vault-goldsoft disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40";
 const ghostBtn =
- "rounded-lg border border-[rgba(169,178,204,0.28)] px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:opacity-50";
+ "rounded-lg border border-[rgba(169,178,204,0.28)] px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:cursor-not-allowed disabled:border-white/10 disabled:text-white/40";
 const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
-export default function CallPanel({ shops }: { shops: CallShop[] }) {
+ export default function CallPanel({ shops }: { shops: CallShop[] }) {
  const router = useRouter();
- const [shopId, setShopId] = useState(shops[0]?.shopId ?? 0);
+ // Default to the first shop that can actually be called (v0.11.11,
+ // review item 12) — same as LiveCall: the disputed invoice used to
+ // be the default, so the script opened on the one shop that cannot
+ // be called.
+ const [shopId, setShopId] = useState(
+ () => shops.find((s) => !s.disputed && s.permission)?.shopId ?? shops[0]?.shopId ?? 0
+ );
  const [step, setStep] = useState(-1);
  const [reason, setReason] = useState("");
  const [msg, setMsg] = useState<string | null>(null);
@@ -118,8 +124,10 @@ export default function CallPanel({ shops }: { shops: CallShop[] }) {
 
  return (
  <div className="rounded-2xl border border-[rgba(169,178,204,0.18)] bg-vault-panel p-5 text-left sm:p-6">
+ <label className="block text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ Shop for this call script
  <select
- className={inputCls}
+ className={inputCls + " mt-2"}
  value={shopId}
  onChange={(e) => { setShopId(Number(e.target.value)); setStep(-1); setMsg(null); setNote(""); setResolved(null); }}
  >
@@ -129,6 +137,7 @@ export default function CallPanel({ shops }: { shops: CallShop[] }) {
  </option>
  ))}
  </select>
+ </label>
 
  {shop?.disputed && (
  <div className="mt-4 rounded-2xl border border-red-400/40 bg-red-400/10 p-4 text-left">
@@ -192,6 +201,15 @@ export default function CallPanel({ shops }: { shops: CallShop[] }) {
  <button onClick={play} disabled={blocked || (step >= 0 && step < script.length - 1)} className={`${goldBtn} mt-4 w-full`}>
  {step >= 0 && step < script.length - 1 ? "Calling…" : step >= script.length - 1 ? "Call again" : "▶ Play the call"}
  </button>
+ {blocked && (
+ <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+ {shop?.disputed
+ ? "Disabled — a dispute is open on this invoice. Pick another shop to hear the script."
+ : !shop?.permission
+ ? "Disabled — calls are paused for this shop. Pick another shop to hear the script."
+ : "Pick a shop above to hear the script."}
+ </p>
+ )}
 
  {step >= 0 && (
  <div className="mt-4 space-y-3">
@@ -215,11 +233,18 @@ export default function CallPanel({ shops }: { shops: CallShop[] }) {
 
  <div className="mt-4 border-t border-dashed border-[rgba(169,178,204,0.18)] pt-4">
  {!shop?.disputed && (
+ <div>
  <div className="flex gap-2">
  <input className={inputCls} placeholder="Dispute reason (e.g. 2 cartons damaged)" value={reason} onChange={(e) => setReason(e.target.value)} />
  <button onClick={raiseDispute} disabled={!reason.trim()} className={`${ghostBtn} shrink-0 whitespace-nowrap`}>
  Raise dispute
  </button>
+ </div>
+ {!reason.trim() && (
+ <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+ Type the reason first — the button stays grey until there is one.
+ </p>
+ )}
  </div>
  )}
  {msg && <p className="mt-3 text-sm text-vault-ink/70">{msg}</p>}

@@ -4,9 +4,9 @@ import { useState } from "react";
 const inputCls =
   "w-full rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
 const ghostBtn =
-  "rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white disabled:opacity-50";
+  "rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white disabled:cursor-not-allowed disabled:border-white/10 disabled:text-white/40";
 const goldBtn =
-  "rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft disabled:opacity-50";
+  "rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40";
 
 export interface AdminUser {
   id: number;
@@ -24,6 +24,8 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
   const [role, setRole] = useState("staff");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const [confirmingId, setConfirmingId] = useState<number | null>(null);
 
   async function refresh() {
     const res = await fetch("/api/users").catch(() => null);
@@ -54,6 +56,16 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
   }
 
   async function toggleActive(user: AdminUser) {
+    // Disabling is two taps (v0.11.11, review item 6): the first tap
+    // arms the button and shows what disabling does; the second tap
+    // does it. Disabling a lone admin is warned, not blocked — the
+    // owner may still do it, knowingly.
+    if (user.active && confirmingId !== user.id) {
+      setConfirmingId(user.id);
+      setMsg(null);
+      return;
+    }
+    setConfirmingId(null);
     setMsg(null);
     const res = await fetch(`/api/users/${user.id}`, {
       method: "PATCH",
@@ -78,26 +90,39 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
       <div className="rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left backdrop-blur-md">
         <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-white/60">Staff accounts</p>
         <div className="mt-3 space-y-2">
-          {users.map((u) => (
-            <div
-              key={u.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 px-4 py-3"
-            >
-              <div className="text-sm">
-                <b>{u.username}</b>{" "}
-                <span className="text-white/50">· {u.role}</span>{" "}
-                <span className={u.active ? "text-emerald-300" : "text-red-300"}>
-                  · {u.active ? "enabled" : "disabled"}
-                </span>{" "}
-                <span className="text-white/50">
-                  · {u.passwordChanged ? "password set" : "must change password"}
-                </span>
+          {users.map((u) => {
+            const soleAdmin =
+              u.active &&
+              u.role === "admin" &&
+              users.filter((x) => x.active && x.role === "admin").length === 1;
+            const confirming = confirmingId === u.id;
+            return (
+              <div key={u.id} className="rounded-xl border border-white/10 px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-sm">
+                    <b>{u.username}</b>{" "}
+                    <span className="text-white/50">· {u.role}</span>{" "}
+                    <span className={u.active ? "text-emerald-300" : "text-red-300"}>
+                      · {u.active ? "enabled" : "disabled"}
+                    </span>{" "}
+                    <span className="text-white/50">
+                      · {u.passwordChanged ? "password set" : "must change password"}
+                    </span>
+                  </div>
+                  <button onClick={() => toggleActive(u)} className={ghostBtn}>
+                    {u.active ? (confirming ? "Confirm disable" : "Disable") : "Enable"}
+                  </button>
+                </div>
+                {confirming && (
+                  <p className="mt-2 text-xs leading-relaxed text-amber-200">
+                    {soleAdmin
+                      ? "This is the only active admin — disabling it leaves nobody able to manage accounts. Tap “Confirm disable” again to do it anyway."
+                      : "Disabling signs this account out everywhere. Tap “Confirm disable” again to do it."}
+                  </p>
+                )}
               </div>
-              <button onClick={() => toggleActive(u)} className={ghostBtn}>
-                {u.active ? "Disable" : "Enable"}
-              </button>
-            </div>
-          ))}
+            );
+          })}
           {users.length === 0 && (
             <p className="text-sm text-white/60">No staff accounts yet.</p>
           )}
@@ -148,6 +173,11 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
         >
           Create account
         </button>
+        {(!username || password.length < 8) && (
+          <p className="mt-2 text-xs leading-relaxed text-white/50">
+            Enter a username and a password of at least 8 characters to create the account.
+          </p>
+        )}
       </div>
     </div>
   );

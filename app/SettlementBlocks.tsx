@@ -43,7 +43,7 @@ const blockCls =
 const blockTitle =
  "font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted";
 const goldBtn =
- "rounded-lg bg-vault-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-vault-goldsoft disabled:opacity-50";
+ "rounded-lg bg-vault-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-vault-goldsoft disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40";
 
 export default function SettlementBlocks({
  openInvoices,
@@ -164,13 +164,16 @@ export default function SettlementBlocks({
  No real money
  </span>
  </div>
- <select className={inputCls + " mt-4"} value={selId} onChange={(e) => setInvId(Number(e.target.value))}>
+ <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ Invoice — Stripe (simulated)
+ <select className={inputCls + " mt-2"} value={selId} onChange={(e) => setInvId(Number(e.target.value))}>
  {openInvoices.map((i) => (
  <option key={i.id} value={i.id} className="text-black">
  {i.number} — {i.shopName} — ৳{i.amount.toLocaleString("en-IN")}
  </option>
  ))}
  </select>
+ </label>
  <input className={inputCls + " mt-3 font-mono"} defaultValue="4242 4242 4242 4242" readOnly aria-label="Test card" />
  <button onClick={() => stripePay("correct")} disabled={busy !== ""} className={`${goldBtn} mt-4 w-full`}>
  {busy === "correct" ? "Processing…" : `Pay ৳${(selected?.amount ?? 0).toLocaleString("en-IN")}`}
@@ -196,8 +199,10 @@ export default function SettlementBlocks({
  Record the cash you collected. The owner must confirm it before
  the invoice counts it as paid — recording alone settles nothing.
  </p>
+ <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ Invoice — Cash
  <select
- className={inputCls + " mt-4"}
+ className={inputCls + " mt-2"}
  value={cashSelId}
  onChange={(e) => { setCashInvId(Number(e.target.value)); setCashMsg(null); }}
  >
@@ -207,6 +212,7 @@ export default function SettlementBlocks({
  </option>
  ))}
  </select>
+ </label>
  <div className="mt-4">
  <input
  className={inputCls}
@@ -224,6 +230,11 @@ export default function SettlementBlocks({
  >
  {busy === "cash" ? "Recording…" : "Record cash collected"}
  </button>
+ {!cashAmount && busy === "" && (
+ <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+ Enter the amount above first — the button stays grey until there is one.
+ </p>
+ )}
  <p className="mt-3 text-xs text-vault-muted">Recorded under your signed-in staff account — no name to type.</p>
  {cashMsg && (
  <p className={`mt-3 text-sm leading-relaxed ${cashMsg.ok ? "text-emerald-300" : "text-red-300"}`}>{cashMsg.text}</p>
@@ -274,8 +285,10 @@ export default function SettlementBlocks({
  never marks anything paid. The owner checks it against the
  bKash statement.
  </p>
+ <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ Invoice — bKash note
  <select
- className={inputCls + " mt-4"}
+ className={inputCls + " mt-2"}
  value={trxSelId}
  onChange={(e) => { setTrxInvId(Number(e.target.value)); setTrxMsg(null); }}
  >
@@ -285,6 +298,7 @@ export default function SettlementBlocks({
  </option>
  ))}
  </select>
+ </label>
  <div className="mt-4">
  <input
  className={inputCls}
@@ -301,6 +315,11 @@ export default function SettlementBlocks({
  >
  {busy === "trx" ? "Saving…" : "Save transaction number"}
  </button>
+ {!trxNumber.trim() && busy === "" && (
+ <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+ Enter the bKash transaction number above first — the button stays grey until there is one.
+ </p>
+ )}
  {trxMsg && (
  <p className={`mt-3 text-sm leading-relaxed ${trxMsg.ok ? "text-emerald-300" : "text-red-300"}`}>{trxMsg.text}</p>
  )}

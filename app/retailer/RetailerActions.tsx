@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 const inputCls =
   "w-full rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
 const goldBtn =
-  "rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft disabled:opacity-50";
+  "rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40";
 const ghostBtn =
-  "rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white disabled:opacity-50";
+  "rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white disabled:cursor-not-allowed disabled:border-white/10 disabled:text-white/40";
 const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
 export const DISPUTE_LABELS: Record<string, string> = {
@@ -48,6 +48,9 @@ export function ConfirmForm({ invoiceId, amount }: { invoiceId: number; amount: 
       <button onClick={confirm} disabled={busy || !Number(value)} className={`${goldBtn} mt-2 w-full`}>
         {busy ? "Confirming…" : `Confirm ${fmt(Number(value) || 0)} — this is correct`}
       </button>
+      {!Number(value) && !busy && (
+        <p className="mt-2 text-xs text-white/40">Enter the amount above first — the button stays grey until there is one.</p>
+      )}
       <p className="mt-2 text-xs text-white/40">Confirming records an agreement, not a payment. Money still moves through settlement.</p>
       {msg && <p className="mt-2 text-sm leading-relaxed text-white/75">{msg}</p>}
     </div>
@@ -116,10 +119,16 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox }: { invoic
             return !Number.isFinite(payAmount) || payAmount < 1 || payAmount > remaining;
           })()
         }
-        className="mt-2 w-full rounded-lg bg-[#e2136e] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#c0105e] disabled:opacity-50"
+        className="mt-2 w-full rounded-lg bg-[#e2136e] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#c0105e] disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40"
       >
         {busy ? "Opening bKash…" : `Pay with bKash — ${fmt(Number(value) || 0)}`}
       </button>
+      {(() => {
+        const payAmount = Number(value);
+        return (!Number.isFinite(payAmount) || payAmount < 1 || payAmount > remaining) && !busy ? (
+          <p className="mt-2 text-xs text-white/40">Enter an amount between ৳1 and {fmt(remaining)}.</p>
+        ) : null;
+      })()}
       {msg && <p className="mt-2 text-sm leading-relaxed text-white/75">{msg}</p>}
     </div>
   );
@@ -212,6 +221,9 @@ export function WeeklyCapForm({ currentCap }: { currentCap: number }) {
       >
         {busy ? "Saving…" : "Save my weekly cap"}
       </button>
+      {(!Number.isFinite(Number(value)) || Number(value) < 0) && !busy && (
+        <p className="mt-2 text-xs text-white/40">Enter a cap of ৳0 or more first.</p>
+      )}
       {msg && <p className="mt-2 text-sm leading-relaxed text-white/75">{msg}</p>}
     </div>
   );

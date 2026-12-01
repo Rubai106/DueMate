@@ -365,7 +365,9 @@ export function prioritise(
       const bits: string[] = [];
       if (daysToDue < 0) bits.push(`overdue ${Math.abs(daysToDue)}d`);
       else if (daysToDue <= 3) bits.push(`due in ${daysToDue}d`);
-      bits.push(`৳${inv.amount.toLocaleString("en-IN")}`);
+      // No amount in the reason (v0.11.11, review item 11): the row
+      // already shows the amount right-aligned, so repeating it in
+      // the pill only said the same number twice.
       if (trust) bits.push(`kept ${inv.keptPromises} of ${inv.totalPromises} promises`);
       if (totalPaid > 0) {
         bits.push(
@@ -374,6 +376,11 @@ export function prioritise(
             : `paid on time ${paidOnTime} of ${totalPaid} — late before`
         );
       }
+      // A reason is never empty (v0.11.11, review item 11 follow-up):
+      // removing the amount bit left rows with nothing to say (not
+      // overdue, not due soon, no promise or payment history) rendering
+      // an empty pill. The due date is always known, so it fills in.
+      if (bits.length === 0) bits.push(`due in ${daysToDue}d`);
       return { index, score, reason: bits.join(" · ") };
     })
     .sort((a, b) => b.score - a.score);

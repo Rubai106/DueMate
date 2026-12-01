@@ -68,7 +68,11 @@ export function AddInvoiceForm({ shops }: { shops: { id: number; name: string }[
  </select>
  <input name="number" required placeholder="INV-230" className={`${inputCls} min-w-[120px] flex-1`} />
  <input name="amount" type="number" min="1" required placeholder="Amount ৳" className={`${inputCls} min-w-[120px] flex-1`} />
- <input name="dueDate" type="date" required className={`${inputCls} min-w-[150px] flex-1`} />
+ {/* Text date, not a native date picker (v0.11.11, review item 16):
+     the picker rendered mm/dd/yyyy in some locales and was marked
+     invalid before being touched, while the server only accepts
+     yyyy-mm-dd — so the field now shows the format it must be. */}
+ <input name="dueDate" type="text" required placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" className={`${inputCls} min-w-[150px] flex-1`} />
  <button disabled={busy} className={btnCls}>Add invoice</button>
  </form>
  );
