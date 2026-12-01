@@ -113,6 +113,7 @@ is the repo now.)
    | `TWILIO_ACCOUNT_SID` | from the Twilio console (Step 3) |
    | `TWILIO_AUTH_TOKEN` | from the Twilio console (Step 3) — **never share this** |
    | `TWILIO_PHONE_NUMBER` | the number you rent on Twilio, e.g. `+1…` (Step 3) |
+   | `AUTO_CALL_TICK_SECRET` | a long random value (e.g. `openssl rand -hex 32`) that the external ping uses to authenticate the auto-call tick (see "Auto-call (calling server)" below). Without it, only a signed-in staff member can run a tick — the automatic trigger cannot authenticate. **Never share this.** |
    | `BKASH_USERNAME` / `BKASH_PASSWORD` / `BKASH_APP_KEY` / `BKASH_APP_SECRET` | bKash sandbox credentials from developer.bka.sh (see "bKash sandbox payments" below) — leave empty and the bKash button stays hidden |
    | `BKASH_SANDBOX` | `true` |
    | `BKASH_CALLBACK_URL` | leave empty (defaults to `NEXT_PUBLIC_APP_URL` + `/api/payments/bkash/callback`) |
@@ -204,6 +205,38 @@ member has explicitly granted it call permission (dashboard section
 call. The demo seed grants permission for the five demo shops, so the
 demo works out of the box; a shop you add yourself needs the grant
 toggled on first.
+
+## Auto-call (calling server, v0.11.14)
+
+The calling server dials overdue invoices on its own — no one has to
+keep the dashboard open. The admin sets the timing on the call queue
+page (**Calling server — live** → Auto-call timing): on/off, the
+call window (default 10:00–18:00 Dhaka), days overdue before the
+first auto-call (default 1), max auto-calls per invoice per day
+(default 1). The same gates as a manual call apply, plus the
+once-per-day cap and an active-promise block. Every attempt is logged
+with its real outcome.
+
+**The trigger, honestly:** Render's free tier sleeps after ~15
+minutes idle, so no in-app timer can be trusted to wake it. The
+automatic trigger is a free external ping:
+
+1. Set `AUTO_CALL_TICK_SECRET` in Render's Environment Variables
+   (a long random value, e.g. `openssl rand -hex 32`).
+2. Create a free monitor at cron-job.org (or UptimeRobot) that hits
+   `GET https://<your-app>.onrender.com/api/calls/auto/tick?token=<the secret>`
+   every 15 minutes. The ping both wakes the instance and runs the
+   tick. A wrong token is refused (403); no token and no staff
+   session is a 401.
+3. Watch it work on the call queue page — **Calling server — live**
+   shows the queue, the live status, and every attempt with its
+   receipt (Twilio SID when a provider is live). Without Twilio
+   configured, attempts are logged as failed with the reason "no
+   calling provider configured", never as completed.
+
+No paid cron service is needed. If the ping is never set up, the
+server still works — auto-calls just only run when a staff member
+presses **Run now** on the same page.
 
 ## Live media-stream calls (v0.10.0, item D)
 

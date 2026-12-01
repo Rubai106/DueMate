@@ -5,6 +5,7 @@ import {
 import PriorityQueue from "../../PriorityQueue";
 import CallPanel from "../../CallPanel";
 import LiveCall from "../../LiveCall";
+import AutoCallLive from "../../AutoCallLive";
 import { prioritise } from "@/lib/rules";
 import { cardCls, Kicker, SectionHeading, TopBar } from "../ui";
 
@@ -91,6 +92,22 @@ export default async function QueuePage() {
           <div className="mt-4">
             <PriorityQueue rows={queueRows} />
           </div>
+        </section>
+
+        {/* CALLING SERVER — LIVE (v0.11.14) */}
+        <section id="calling-server" className="mt-12 scroll-mt-4">
+          <Kicker>Calling server — live</Kicker>
+          <SectionHeading>
+            The worker,{" "}<span className="italic text-vault-gold">as it dials.</span>
+          </SectionHeading>
+          <div className="mt-6">
+            <AutoCallLive />
+          </div>
+          <p className="mx-auto mt-6 max-w-md text-xs leading-relaxed text-vault-muted/70">
+            The calling server dials overdue invoices on its own, inside the hours the admin
+            sets, and only where calls are allowed. Every attempt is logged with its real
+            outcome — a call that never reached a phone is shown as failed, with the reason.
+          </p>
         </section>
 
         {/* BANGLA AI CALL — DEMO */}

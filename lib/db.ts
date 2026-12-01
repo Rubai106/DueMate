@@ -69,6 +69,9 @@ export function getDb(): DatabaseSync {
   // Migrations for DBs created before these columns existed (SQLite has no
   // ADD COLUMN IF NOT EXISTS, so check pragma table_info first).
   ensureColumn("calls", "stream_token", "TEXT NOT NULL DEFAULT ''");
+  // v0.11.14, auto-call: who placed the call (manual tap vs calling
+  // server). Pre-existing rows keep 'manual' from the column default.
+  ensureColumn("calls", "source", "TEXT NOT NULL DEFAULT 'manual'");
   ensureColumn("promises", "delivery_late_days", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn("shops", "delivery_rule", `TEXT NOT NULL DEFAULT '{"shiftPerLateDay":1,"maxShiftDays":7}'`);
   ensureColumn("shops", "distributor_id", "INTEGER NOT NULL DEFAULT 1");
@@ -1867,6 +1870,7 @@ export interface CallRow {
   history: string;
   no_input: number;
   stream_token: string;
+  source: string; // 'manual' | 'auto' (v0.11.14)
   created_at: string;
 }
 
@@ -1875,12 +1879,25 @@ export interface CallRow {
  *  promises, or changes an invoice. A fresh random stream token is
  *  minted per call (v0.10.1, security fix 5): the media-twiml route
  *  hands it to Twilio as a <Stream> custom parameter and the bridge
- *  verifies it before accepting the stream. */
-export function recordCall(invoiceId: number, shopId: number, sid: string, status: string): number {
+ *  verifies it before accepting the stream. `opts.source` marks who
+ *  placed the call (v0.11.14: 'auto' for the calling server); `opts.outcome`
+ *  records a failure the dial never reached (e.g. no provider) — a
+ *  failed attempt is still a row, never a silent nothing. */
+export function recordCall(
+  invoiceId: number,
+  shopId: number,
+  sid: string,
+  status: string,
+  opts?: { source?: string; outcome?: string }
+): number {
   const streamToken = randomBytes(32).toString("hex");
+  const source = opts?.source === "auto" ? "auto" : "manual";
+  const outcome = opts?.outcome ?? "";
   const info = getDb()
-    .prepare("INSERT INTO calls (invoice_id, shop_id, twilio_sid, status, stream_token) VALUES (?, ?, ?, ?, ?)")
-    .run(invoiceId, shopId, sid, status, streamToken);
+    .prepare(
+      "INSERT INTO calls (invoice_id, shop_id, twilio_sid, status, outcome, stream_token, source) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    )
+    .run(invoiceId, shopId, sid, status, outcome, streamToken, source);
   return Number(info.lastInsertRowid);
 }
 
@@ -1900,6 +1917,106 @@ export function listCallsForInvoice(invoiceId: number): CallRow[] {
   return plain<CallRow>(
     getDb().prepare("SELECT * FROM calls WHERE invoice_id = ? ORDER BY id DESC LIMIT 5").all(invoiceId)
   );
+}
+
+/** The latest calls across all invoices, newest first — the live
+ *  showcase view (v0.11.14). Shop and invoice are joined in so the
+ *  view never needs a second query per row. */
+export function listRecentCalls(limit: number): (CallRow & { shop_name: string; invoice_number: string })[] {
+  const n = Math.max(1, Math.min(50, Math.floor(limit) || 10));
+  return plain<CallRow & { shop_name: string; invoice_number: string }>(
+    getDb()
+      .prepare(
+        `SELECT c.*, s.name AS shop_name, i.number AS invoice_number
+         FROM calls c
+         JOIN shops s ON s.id = c.shop_id
+         JOIN invoices i ON i.id = c.invoice_id
+         ORDER BY c.id DESC LIMIT ?`
+      )
+      .all(n)
+  );
+}
+
+// --- Auto-call settings (v0.11.14) ---
+
+export interface AutoCallSettings {
+  enabled: boolean;
+  windowStart: string; // HH:MM, Asia/Dhaka
+  windowEnd: string; // HH:MM, Asia/Dhaka
+  daysOverdue: number;
+  maxPerDay: number;
+}
+
+export const DEFAULT_AUTO_CALL_SETTINGS: AutoCallSettings = {
+  enabled: true,
+  windowStart: "10:00",
+  windowEnd: "18:00",
+  daysOverdue: 1,
+  maxPerDay: 1,
+};
+
+/** The calling server's settings (one row, id = 1). Missing or
+ *  malformed values fall back to the defaults — a bad row never
+ *  disables the worker silently or widens its window. */
+export function getAutoCallSettings(): AutoCallSettings {
+  const row = getDb()
+    .prepare("SELECT * FROM auto_call_settings WHERE id = 1")
+    .get() as unknown as
+    | { enabled: number; window_start: string; window_end: string; days_overdue: number; max_per_day: number }
+    | undefined;
+  if (!row) return { ...DEFAULT_AUTO_CALL_SETTINGS };
+  const hhmm = (v: string, fallback: string) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : fallback);
+  const days = Number.isFinite(row.days_overdue) ? Math.max(0, Math.min(30, Math.floor(row.days_overdue))) : 1;
+  const max = Number.isFinite(row.max_per_day) ? Math.max(1, Math.min(5, Math.floor(row.max_per_day))) : 1;
+  return {
+    enabled: row.enabled === 1,
+    windowStart: hhmm(row.window_start, "10:00"),
+    windowEnd: hhmm(row.window_end, "18:00"),
+    daysOverdue: days,
+    maxPerDay: max,
+  };
+}
+
+/** Admin-only write (the route enforces the role). Values are clamped
+ *  to the same ranges getAutoCallSettings defends with, so a stored row
+ *  is always in range. Partial updates keep the other fields. */
+export function saveAutoCallSettings(patch: Partial<AutoCallSettings>): AutoCallSettings {
+  const cur = getAutoCallSettings();
+  const next: AutoCallSettings = {
+    enabled: typeof patch.enabled === "boolean" ? patch.enabled : cur.enabled,
+    windowStart:
+      typeof patch.windowStart === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(patch.windowStart)
+        ? patch.windowStart
+        : cur.windowStart,
+    windowEnd:
+      typeof patch.windowEnd === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(patch.windowEnd)
+        ? patch.windowEnd
+        : cur.windowEnd,
+    daysOverdue:
+      typeof patch.daysOverdue === "number" && Number.isFinite(patch.daysOverdue)
+        ? Math.max(0, Math.min(30, Math.floor(patch.daysOverdue)))
+        : cur.daysOverdue,
+    maxPerDay:
+      typeof patch.maxPerDay === "number" && Number.isFinite(patch.maxPerDay)
+        ? Math.max(1, Math.min(5, Math.floor(patch.maxPerDay)))
+        : cur.maxPerDay,
+  };
+  getDb()
+    .prepare(
+      "INSERT INTO auto_call_settings (id, enabled, window_start, window_end, days_overdue, max_per_day, updated_at) " +
+        "VALUES (1, ?, ?, ?, ?, ?, datetime('now')) " +
+        "ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, window_start = excluded.window_start, " +
+        "window_end = excluded.window_end, days_overdue = excluded.days_overdue, max_per_day = excluded.max_per_day, " +
+        "updated_at = excluded.updated_at"
+    )
+    .run(
+      next.enabled ? 1 : 0,
+      next.windowStart,
+      next.windowEnd,
+      next.daysOverdue,
+      next.maxPerDay
+    );
+  return next;
 }
 
 export function updateCallStatus(sid: string, status: string, duration?: number): void {

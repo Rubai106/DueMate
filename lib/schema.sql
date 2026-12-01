@@ -155,6 +155,10 @@ CREATE TABLE IF NOT EXISTS calls (
   duration INTEGER NOT NULL DEFAULT 0,
   history TEXT NOT NULL DEFAULT '[]',
   no_input INTEGER NOT NULL DEFAULT 0,
+  -- Who placed the call (v0.11.14, auto-call): 'manual' for a staff
+  -- tap on Call by phone, 'auto' for the calling server. Added to old
+  -- DBs by ensureColumn in lib/db.ts — pre-existing rows are manual.
+  source TEXT NOT NULL DEFAULT 'manual',
   -- Per-call Media Streams token (v0.10.1, security fix 5): minted when
   -- the call row is created, handed to Twilio as a <Stream> custom
   -- parameter, and verified by the bridge before the stream is
@@ -162,6 +166,21 @@ CREATE TABLE IF NOT EXISTS calls (
   stream_token TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+-- Auto-call settings (v0.11.14): one row (id = 1), edited by the admin
+-- from the dashboard. enabled = the calling server runs at all;
+-- window_start/end = the Dhaka hours auto-calls may run (HH:MM);
+-- days_overdue = how many days past the due date before the first
+-- auto-call; max_per_day = the cap on auto-calls per invoice per day.
+CREATE TABLE IF NOT EXISTS auto_call_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  enabled INTEGER NOT NULL DEFAULT 1,
+  window_start TEXT NOT NULL DEFAULT '10:00',
+  window_end TEXT NOT NULL DEFAULT '18:00',
+  days_overdue INTEGER NOT NULL DEFAULT 1,
+  max_per_day INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+INSERT OR IGNORE INTO auto_call_settings (id) VALUES (1);
 -- Failed staff sign-ins (v0.10.1, security fix 3): one row per username
 -- that has failed recently. 5 consecutive failures lock the account for
 -- 15 minutes; a successful sign-in deletes the row. Only failures for
