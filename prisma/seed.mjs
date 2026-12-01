@@ -9,6 +9,15 @@ import path from "node:path";
 // like the app does (lib/db.ts) — same env var, same default — so
 // seeding a throwaway or Render-disk path writes there, not always to
 // data/duemate.db.
+// v0.11.3: plain Node does not read `.env` — only Next.js does —
+// so without this the seed never saw DUEMATE_ADMIN_PASSWORD from
+// the file and silently created no admin. Load it first, before
+// anything below reads process.env. A missing .env is a no-op and
+// real environment variables always win (see lib/load-env.mjs).
+import { loadEnvFile } from "../lib/load-env.mjs";
+
+loadEnvFile();
+
 const DB_PATH = process.env.DATABASE_FILE ?? path.join(process.cwd(), "data", "duemate.db");
 mkdirSync(path.dirname(DB_PATH), { recursive: true });
 const db = new DatabaseSync(DB_PATH);
