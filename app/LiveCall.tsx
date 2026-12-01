@@ -10,7 +10,7 @@ type Action =
   | { type: "DISPUTE"; detail?: string };
 
 const inputCls =
-  "w-full rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
+  "w-full min-w-0 rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
 const goldBtn =
   "rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft disabled:opacity-50";
 const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
@@ -146,7 +146,7 @@ export default function LiveCall({ shops }: { shops: CallShop[] }) {
   }
 
   return (
-    <div className="mx-auto max-w-md rounded-3xl border border-gold/40 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">
+    <div className="rounded-3xl border border-gold/40 bg-navy-900/70 p-5 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md sm:p-6">
       <div className="flex items-center justify-between">
         <span className="font-mono text-[11px] uppercase tracking-[0.25em] text-gold">Live voice call</span>
         <span className="rounded-full bg-red-400/15 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-red-300">
@@ -183,7 +183,7 @@ export default function LiveCall({ shops }: { shops: CallShop[] }) {
         </button>
       ) : (
         <>
-          <div className="mt-5 max-h-80 space-y-3 overflow-y-auto pr-1">
+          <div className="mt-4 max-h-80 space-y-3 overflow-y-auto pr-1">
             {turns.map((t, i) => (
               <div key={i} className={t.role === "assistant" ? "pr-8" : "pl-8 text-right"}>
                 <p className={`inline-block rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed ${
@@ -207,20 +207,20 @@ export default function LiveCall({ shops }: { shops: CallShop[] }) {
           </button>
 
           {action.type === "PROMISE" && (
-            <button onClick={lockPromise} className="mt-2 w-full rounded-lg bg-emerald-400 px-5 py-2.5 text-sm font-bold text-[#062b16]">
+            <button onClick={lockPromise} className="mt-3 w-full rounded-lg bg-emerald-400 px-5 py-2.5 text-sm font-bold text-[#062b16]">
               {action.amount && action.amount > 0 && action.amount < (shop?.amount ?? 0)
                 ? `Lock a partial promise — ${fmt(action.amount)} on ${action.date} (${fmt((shop?.amount ?? 0) - action.amount)} still outstanding)`
                 : `Lock the promise — ${fmt(shop?.amount ?? 0)} on ${action.date}`}
             </button>
           )}
           {action.type === "DISPUTE" && (
-            <button onClick={raiseDispute} className="mt-2 w-full rounded-lg bg-red-400 px-5 py-2.5 text-sm font-bold text-[#2b0603]">
+            <button onClick={raiseDispute} className="mt-3 w-full rounded-lg bg-red-400 px-5 py-2.5 text-sm font-bold text-[#2b0603]">
               Raise the dispute — hand to a person
             </button>
           )}
           <button
             onClick={() => { setLive(false); setTurns([]); setAction({ type: "NONE" }); }}
-            className="mt-2 w-full rounded-lg border border-white/20 px-5 py-2 text-sm font-semibold text-white/70"
+            className="mt-3 w-full rounded-lg border border-white/20 px-5 py-2 text-sm font-semibold text-white/70"
           >
             End call
           </button>

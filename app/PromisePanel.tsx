@@ -19,9 +19,9 @@ export interface LockedPromise {
 }
 
 const inputCls =
-  "w-full rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
+  "w-full min-w-0 rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
 const blockCls =
-  "rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md";
+  "rounded-3xl border border-white/12 bg-navy-900/70 p-5 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md sm:p-6";
 const blockTitle = "font-mono text-[11px] uppercase tracking-[0.25em] text-white/60";
 const goldBtn =
   "rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft disabled:opacity-50";
@@ -178,7 +178,7 @@ export default function PromisePanel({
   }
 
   return (
-    <div className="mx-auto grid max-w-md gap-4">
+    <div className="grid gap-4 sm:gap-5 lg:grid-cols-2">
       <div className={blockCls}>
         <span className={blockTitle}>Promise Lock</span>
         {lockOptions.length === 0 ? (
@@ -198,7 +198,7 @@ export default function PromisePanel({
                 </option>
               ))}
             </select>
-            <div className="mt-2 grid grid-cols-2 gap-2">
+            <div className="mt-3 grid grid-cols-2 gap-2">
               <input className={inputCls} type="number" min="1" placeholder="Promise ৳" value={amount} onChange={(e) => setAmount(e.target.value)} />
               <input className={inputCls} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
             </div>
@@ -208,7 +208,7 @@ export default function PromisePanel({
             {options.length > 0 && (
               <div className="mt-4">
                 <p className="text-xs uppercase tracking-wider text-white/50">Ways to pay that fit</p>
-                <div className="mt-2 space-y-2">
+                <div className="mt-3 space-y-2">
                   {options.map((o, i) => (
                     <button
                       key={i}
@@ -220,7 +220,7 @@ export default function PromisePanel({
                     </button>
                   ))}
                 </div>
-                <p className="mt-2 text-xs text-white/40">Tap one to lock it — same check as above, no cap shown.</p>
+                <p className="mt-3 text-xs text-white/40">Tap one to lock it — same check as above, no cap shown.</p>
               </div>
             )}
             {verdict && (
@@ -230,7 +230,7 @@ export default function PromisePanel({
         )}
       </div>
 
-      <div className={blockCls}>
+      <div className={blockCls + " lg:col-span-2"}>
         <span className={blockTitle}>Two-way promise</span>
         {lockedPromises.length === 0 ? (
           <p className="mt-3 text-sm text-white/50">No locked promises yet.</p>
@@ -261,30 +261,30 @@ export default function PromisePanel({
                 <button onClick={applyDelayFromDelivery} className={`${ghostBtn} mt-4 w-full`}>
                   Apply delay from the recorded delivery
                 </button>
-                {delayMsg && <p className="mt-2 text-sm leading-relaxed text-white/75">{delayMsg}</p>}
+                {delayMsg && <p className="mt-3 text-sm leading-relaxed text-white/75">{delayMsg}</p>}
               </>
             )}
 
-            <p className="mt-5 text-xs uppercase tracking-wider text-white/50">Record the delivery</p>
+            <p className="mt-4 text-xs uppercase tracking-wider text-white/50">Record the delivery</p>
             <p className="mt-1 text-xs leading-relaxed text-white/45">
               The agreed delivery date is what lateness is measured against — actual date minus agreed date, early is never negative.
             </p>
-            <div className="mt-2 grid grid-cols-2 gap-2">
+            <div className="mt-3 grid grid-cols-2 gap-2">
               <input className={inputCls} type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} aria-label="Delivery date" />
               <input className={inputCls} type="number" min="0" placeholder="Price ৳" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Delivery price" />
             </div>
-            <div className="mt-2">
+            <div className="mt-3">
               <label className="text-xs text-white/50">
                 Agreed delivery date
                 <input className={inputCls + " mt-1"} type="date" value={expectedDeliveryDate} onChange={(e) => setExpectedDeliveryDate(e.target.value)} aria-label="Agreed delivery date" />
               </label>
             </div>
-            <input className={inputCls + " mt-2"} placeholder="Products delivered (e.g. 20 cartons soap)" value={products} onChange={(e) => setProducts(e.target.value)} />
-            <input className={inputCls + " mt-2"} placeholder="Evidence — note or photo reference" value={evidence} onChange={(e) => setEvidence(e.target.value)} />
-            <button onClick={recordDelivery} disabled={!deliveryDate || !products} className={`${ghostBtn} mt-2 w-full`}>
+            <input className={inputCls + " mt-3"} placeholder="Products delivered (e.g. 20 cartons soap)" value={products} onChange={(e) => setProducts(e.target.value)} />
+            <input className={inputCls + " mt-3"} placeholder="Evidence — note or photo reference" value={evidence} onChange={(e) => setEvidence(e.target.value)} />
+            <button onClick={recordDelivery} disabled={!deliveryDate || !products} className={`${ghostBtn} mt-3 w-full`}>
               Record delivery
             </button>
-            {deliveryMsg && <p className="mt-2 text-sm leading-relaxed text-white/75">{deliveryMsg}</p>}
+            {deliveryMsg && <p className="mt-3 text-sm leading-relaxed text-white/75">{deliveryMsg}</p>}
           </>
         )}
       </div>

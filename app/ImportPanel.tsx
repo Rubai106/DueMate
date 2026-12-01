@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { sheetRowsToDraftRows, parseCsvText, type DraftRow } from "@/lib/importRows";
 
 const inputCls =
-  "w-full rounded-lg bg-white/5 border border-white/15 px-2 py-1.5 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
+  "w-full min-w-0 rounded-lg bg-white/5 border border-white/15 px-2 py-1.5 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
 const goldBtn =
   "rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft disabled:opacity-50";
 const ghostBtn =
@@ -112,7 +112,7 @@ export default function ImportPanel() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">
+    <div className="rounded-3xl border border-white/12 bg-navy-900/70 p-5 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md sm:p-6">
       <div className="flex flex-wrap items-center gap-3">
         <label className={`${goldBtn} cursor-pointer`}>
           {busy === "ocr" ? "Reading…" : busy === "csv" ? "Reading CSV…" : busy === "xlsx" ? "Reading spreadsheet…" : "Photograph the khata or upload a CSV / spreadsheet"}
@@ -135,7 +135,7 @@ export default function ImportPanel() {
             {rows.map((r, i) => (
               <div
                 key={i}
-                className={`grid grid-cols-[1fr_92px_96px_128px] items-center gap-2 rounded-xl border p-2 ${
+                className={`grid grid-cols-2 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_92px_96px_128px] rounded-xl border p-2 ${
                   r.uncertain ? "border-amber-400/60 bg-amber-400/5" : "border-white/10"
                 }`}
               >
@@ -144,7 +144,7 @@ export default function ImportPanel() {
                 <input className={inputCls} type="number" value={r.amount || ""} onChange={(e) => edit(i, "amount", e.target.value)} aria-label="Amount" />
                 <input className={inputCls} type="date" value={r.dueDate} onChange={(e) => edit(i, "dueDate", e.target.value)} aria-label="Due date" />
                 {r.uncertain && (
-                  <p className="col-span-4 text-xs text-amber-300">Not sure — check this row ({r.confidence}% confident).</p>
+                  <p className="col-span-2 text-xs text-amber-300 sm:col-span-4">Not sure — check this row ({r.confidence}% confident).</p>
                 )}
               </div>
             ))}

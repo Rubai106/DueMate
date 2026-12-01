@@ -33,7 +33,7 @@ export default function StaffBar({ initialMe }: { initialMe?: Me | null }) {
   return (
     <div className="flex justify-end pt-4 text-xs text-white/60">
       {me.loggedIn ? (
-        <span className="flex flex-wrap items-center justify-end gap-3">
+        <span className="flex min-w-0 flex-wrap items-center justify-end gap-3">
           <span>
             Signed in as <b className="text-white/85">{me.username}</b> ({me.role})
             {me.mustChangePassword ? " — change your password to unlock staff features" : ""}

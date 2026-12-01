@@ -3,9 +3,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 const inputCls =
-  "w-full rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
+  "w-full min-w-0 rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
 const btnCls =
-  "rounded-lg bg-gold px-4 py-2 text-sm font-bold text-[#231600] hover:bg-gold-soft transition-colors";
+  "shrink-0 whitespace-nowrap rounded-lg bg-gold px-4 py-2 text-sm font-bold text-[#231600] hover:bg-gold-soft transition-colors";
 
 export function AddShopForm() {
   const router = useRouter();
@@ -28,10 +28,10 @@ export function AddShopForm() {
     router.refresh();
   }
   return (
-    <form onSubmit={onSubmit} className="grid gap-2 sm:grid-cols-[1fr_1fr_140px_auto]">
-      <input name="name" required placeholder="Shop name" className={inputCls} />
-      <input name="phone" placeholder="Phone" className={inputCls} />
-      <input name="weeklyCap" type="number" min="0" step="500" placeholder="Weekly cap ৳" className={inputCls} />
+    <form onSubmit={onSubmit} className="flex flex-wrap gap-2 sm:gap-3">
+      <input name="name" required placeholder="Shop name" className={`${inputCls} min-w-[120px] flex-1`} />
+      <input name="phone" placeholder="Phone" className={`${inputCls} min-w-[120px] flex-1`} />
+      <input name="weeklyCap" type="number" min="0" step="500" placeholder="Weekly cap ৳" className={`${inputCls} min-w-[120px] flex-1`} />
       <button disabled={busy} className={btnCls}>Add shop</button>
     </form>
   );
@@ -59,16 +59,16 @@ export function AddInvoiceForm({ shops }: { shops: { id: number; name: string }[
     router.refresh();
   }
   return (
-    <form onSubmit={onSubmit} className="grid gap-2 sm:grid-cols-[1fr_130px_130px_150px_auto]">
-      <select name="shopId" required className={inputCls} defaultValue="">
+    <form onSubmit={onSubmit} className="flex flex-wrap gap-2 sm:gap-3">
+      <select name="shopId" required className={`${inputCls} min-w-[120px] flex-1`} defaultValue="">
         <option value="" disabled>Choose shop…</option>
         {shops.map((s) => (
           <option key={s.id} value={s.id} className="text-black">{s.name}</option>
         ))}
       </select>
-      <input name="number" required placeholder="INV-230" className={inputCls} />
-      <input name="amount" type="number" min="1" required placeholder="Amount ৳" className={inputCls} />
-      <input name="dueDate" type="date" required className={inputCls} />
+      <input name="number" required placeholder="INV-230" className={`${inputCls} min-w-[120px] flex-1`} />
+      <input name="amount" type="number" min="1" required placeholder="Amount ৳" className={`${inputCls} min-w-[120px] flex-1`} />
+      <input name="dueDate" type="date" required className={`${inputCls} min-w-[150px] flex-1`} />
       <button disabled={busy} className={btnCls}>Add invoice</button>
     </form>
   );

@@ -13,9 +13,9 @@ export interface OpenInvoice {
 }
 
 const inputCls =
-  "w-full rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
+  "w-full min-w-0 rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
 const blockCls =
-  "rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md";
+  "rounded-3xl border border-white/12 bg-navy-900/70 p-5 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md sm:p-6";
 const blockTitle =
   "font-mono text-[11px] uppercase tracking-[0.25em] text-white/60";
 const goldBtn =
@@ -121,7 +121,7 @@ export default function SettlementBlocks({
   }
 
   return (
-    <div className="mx-auto grid max-w-md gap-4">
+    <div className="grid gap-4 sm:gap-5 lg:grid-cols-2">
       <div className={blockCls}>
         <div className="flex items-center justify-between gap-2">
           <span className={blockTitle}>Stripe payment — simulated</span>
@@ -239,7 +239,7 @@ export default function SettlementBlocks({
         >
           {busy === "cash" ? "Recording…" : "Confirm cash payment"}
         </button>
-        <p className="mt-2 text-xs text-white/40">Recorded under your signed-in staff account — no name to type.</p>
+        <p className="mt-3 text-xs text-white/40">Recorded under your signed-in staff account — no name to type.</p>
         {cashMsg && (
           <p className={`mt-3 text-sm leading-relaxed ${cashMsg.ok ? "text-emerald-300" : "text-red-300"}`}>{cashMsg.text}</p>
         )}

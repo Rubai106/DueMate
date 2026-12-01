@@ -1,4 +1,6 @@
-# DueMate — real build (v0.11.3) — all seven pitch acts real, plus a LIVE AI voice call
+# DueMate — real build (v0.11.4) — all seven pitch acts real, plus a LIVE AI voice call
+
+v0.11.4 (2026-12-01): dashboard UI/UX polish, layout/styling only — one max-w-5xl container and one spacing rhythm (mt-16/20 sections, mt-6/8 content), compact hero (~1,100px shorter at 1440px), two-column grids at lg (calls, settlement 2×2, Promise Lock + Close out, Add Records shop/invoice side by side with a divider), forms that wrap instead of overflowing — the date field and Add invoice button now stay inside the Add Records card at 1440px and 390px — and unified card padding. No routes, API, DB, auth, logic, labels or copy changed; dark navy + gold theme untouched. Tests: 234 total; 0 overflowing elements at 1440px and 390px.
 
 v0.11.3 (2026-12-01): admin-bootstrap fix, found live on a Windows laptop — the seed never saw `DUEMATE_ADMIN_PASSWORD` from `.env` (plain `node prisma/seed.mjs` does not read `.env`, only Next.js does), so a deployer who followed the docs got "No administrator exists yet" and could not sign in at all, and a restart never helped because the bootstrap runs only in the seed. The seed now loads `.env` itself first (`lib/load-env.mjs`: missing file is a no-op, real environment always wins, plain `KEY=value` lines with quotes/`export`/comments), so `npm run seed` creates the first admin from the file; the login page and the bootstrap's own log no longer claim a restart creates the admin. Tests: 234 total (5 new in `tests/env-loading.test.ts`).
 

@@ -29,7 +29,7 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
   }, [rows, mode]);
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div>
       <div className="flex justify-center gap-2">
         {(
           [
@@ -49,7 +49,7 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
           </button>
         ))}
       </div>
-      <div className="mt-5 space-y-2 text-left">
+      <div className="mt-4 space-y-2 text-left">
         {sorted.map((r, i) => (
           <div
             key={r.number}
@@ -61,15 +61,15 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
           >
             <b className="font-display text-2xl font-black text-gold">{r.disputed ? "—" : i + 1 - sorted.slice(0, i).filter((x) => x.disputed).length}</b>
             <div className="min-w-0 flex-1">
-              <b className="font-display text-lg font-black">{r.shopName}</b>
+              <b className="block truncate font-display text-lg font-black">{r.shopName}</b>
               <p className={`truncate text-xs ${r.disputed ? "text-red-300" : "text-white/50"}`}>{r.reason}</p>
               {!r.disputed && (
                 <PhoneCallButton invoiceId={r.invoiceId} permission={r.permission} latestCall={r.latestCall} />
               )}
             </div>
             <div className="text-right">
-              <b className="block">{fmt(r.amount)}</b>
-              <span className="font-mono text-[11px] text-white/45">{r.number}</span>
+              <b className="block whitespace-nowrap">{fmt(r.amount)}</b>
+              <span className="whitespace-nowrap font-mono text-[11px] text-white/45">{r.number}</span>
             </div>
           </div>
         ))}

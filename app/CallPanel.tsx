@@ -14,7 +14,7 @@ export interface CallShop {
 }
 
 const inputCls =
-  "w-full rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
+  "w-full min-w-0 rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
 const goldBtn =
   "rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft disabled:opacity-50";
 const ghostBtn =
@@ -87,7 +87,7 @@ export default function CallPanel({ shops }: { shops: CallShop[] }) {
   }
 
   return (
-    <div className="mx-auto max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">
+    <div className="rounded-3xl border border-white/12 bg-navy-900/70 p-5 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md sm:p-6">
       <select
         className={inputCls}
         value={shopId}
@@ -116,7 +116,7 @@ export default function CallPanel({ shops }: { shops: CallShop[] }) {
       </button>
 
       {step >= 0 && (
-        <div className="mt-5 space-y-3">
+        <div className="mt-4 space-y-3">
           {script.slice(0, step + 1).map((l, i) => (
             <div key={i} className={l.who === "ai" ? "pr-8" : "pl-8 text-right"}>
               <p
@@ -135,7 +135,7 @@ export default function CallPanel({ shops }: { shops: CallShop[] }) {
         </div>
       )}
 
-      <div className="mt-5 border-t border-dashed border-white/10 pt-4">
+      <div className="mt-4 border-t border-dashed border-white/10 pt-4">
         {shop?.disputed ? (
           <button onClick={resolveDispute} className={`${ghostBtn} w-full`}>
             A person resolved it — reopen the invoice
@@ -143,7 +143,7 @@ export default function CallPanel({ shops }: { shops: CallShop[] }) {
         ) : (
           <div className="flex gap-2">
             <input className={inputCls} placeholder="Dispute reason (e.g. 2 cartons damaged)" value={reason} onChange={(e) => setReason(e.target.value)} />
-            <button onClick={raiseDispute} disabled={!reason.trim()} className={`${ghostBtn} shrink-0`}>
+            <button onClick={raiseDispute} disabled={!reason.trim()} className={`${ghostBtn} shrink-0 whitespace-nowrap`}>
               Raise dispute
             </button>
           </div>

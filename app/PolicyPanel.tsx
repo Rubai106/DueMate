@@ -12,7 +12,7 @@ export interface OpenCase { invoiceId: number; label: string }
 export interface Escalation { id: number; shopName: string; invoiceNumber: string; summary: string }
 
 const inputCls =
-  "w-full rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
+  "w-full min-w-0 rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
 const ghostBtn =
   "rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white disabled:opacity-50";
 
@@ -102,7 +102,7 @@ export default function PolicyPanel({
   }
 
   return (
-    <div className="mx-auto max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">
+    <div className="rounded-3xl border border-white/12 bg-navy-900/70 p-5 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md sm:p-6">
       <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-white/60">Staff access</p>
       {me === null ? (
         <p className="mt-3 text-sm text-white/60">Checking who is signed in…</p>
@@ -159,7 +159,7 @@ export default function PolicyPanel({
           return (
             <div key={s.shopId} className="rounded-xl border border-white/10 p-3">
               <p className="text-sm font-semibold">{s.shopName}</p>
-              <div className="mt-2 grid grid-cols-2 gap-2">
+              <div className="mt-3 grid grid-cols-2 gap-2">
                 <label className="text-xs text-white/50">
                   Days shifted per late day
                   <select
@@ -189,14 +189,14 @@ export default function PolicyPanel({
                   </select>
                 </label>
               </div>
-              <button onClick={() => saveRule(s.shopId)} className={`${ghostBtn} mt-2 w-full`}>
+              <button onClick={() => saveRule(s.shopId)} className={`${ghostBtn} mt-3 w-full`}>
                 Save rule for {s.shopName}
               </button>
             </div>
           );
         })}
       </div>
-      {ruleMsg && <p className="mt-2 text-sm text-white/70">{ruleMsg}</p>}
+      {ruleMsg && <p className="mt-3 text-sm text-white/70">{ruleMsg}</p>}
 
       <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-white/60">Escalate to a person</p>
       <select className={inputCls + " mt-3"} value={selCaseId} onChange={(e) => setCaseId(Number(e.target.value))}>
@@ -204,9 +204,9 @@ export default function PolicyPanel({
           <option key={c.invoiceId} value={c.invoiceId} className="text-black">{c.label}</option>
         ))}
       </select>
-      <div className="mt-2 flex gap-2">
+      <div className="mt-3 flex gap-2">
         <input className={inputCls} placeholder="One line for the human" value={summary} onChange={(e) => setSummary(e.target.value)} />
-        <button onClick={escalate} disabled={!summary.trim()} className={`${ghostBtn} shrink-0`}>
+        <button onClick={escalate} disabled={!summary.trim()} className={`${ghostBtn} shrink-0 whitespace-nowrap`}>
           Escalate
         </button>
       </div>
@@ -215,7 +215,7 @@ export default function PolicyPanel({
       {escalations.length > 0 && (
         <>
           <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-gold">With human review</p>
-          <div className="mt-2 space-y-2">
+          <div className="mt-3 space-y-2">
             {escalations.map((e) => (
               <p key={e.id} className="rounded-xl border border-white/10 px-4 py-2.5 text-sm leading-relaxed text-white/75">
                 <b className="text-white">{e.shopName}</b> · {e.invoiceNumber} — {e.summary}

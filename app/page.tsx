@@ -236,7 +236,7 @@ export default async function Home() {
     : "";
 
   return (
-    <main className="relative z-10 mx-auto max-w-3xl px-5 pb-24 text-center">
+    <main className="relative z-10 mx-auto w-full max-w-5xl px-4 sm:px-6 pb-24 text-center">
       <StaffBar
         initialMe={getMePayload(
           new Request("http://localhost/", {
@@ -247,7 +247,7 @@ export default async function Home() {
       <CoinTower />
 
       {/* HERO */}
-      <section className="flex min-h-[94vh] flex-col items-center justify-center">
+      <section className="flex flex-col items-center py-14 sm:py-20">
         <Kicker>DueMate · SCREWERS · FinSphere</Kicker>
         <h1 className="mt-5 font-display text-6xl font-black leading-[1.02] sm:text-7xl">
           Every বাকি,
@@ -269,45 +269,45 @@ export default async function Home() {
       </section>
 
       {/* 01 · SMART RECORD IMPORT */}
-      <section className="mt-6">
+      <section className="mt-16 sm:mt-20">
         <Kicker>01 · Smart record import</Kicker>
-        <h2 className="mt-3 font-display text-4xl font-black sm:text-5xl">
+        <h2 className="mt-3 font-display text-3xl font-black sm:text-4xl">
           The khata, <span className="italic text-gold">read.</span>
         </h2>
-        <div className="mt-8">
+        <div className="mt-6 sm:mt-8">
           <ImportPanel />
         </div>
       </section>
 
       {/* 02 · PRIORITISATION */}
-      <section className="mt-24">
+      <section className="mt-16 sm:mt-20">
         <Kicker>02 · Prioritisation</Kicker>
-        <h2 className="mt-3 font-display text-4xl font-black sm:text-5xl">
+        <h2 className="mt-3 font-display text-3xl font-black sm:text-4xl">
           Who gets called, <span className="italic text-gold">and why.</span>
         </h2>
-        <div className="mt-8">
+        <div className="mt-6 sm:mt-8">
           <PriorityQueue rows={queueRows} />
         </div>
       </section>
 
       {/* 03 · THE LEDGER */}
-      <section className="mt-6">
+      <section className="mt-16 sm:mt-20">
         <Kicker>03 · The ledger</Kicker>
-        <h2 className="mt-3 font-display text-4xl font-black sm:text-5xl">
+        <h2 className="mt-3 font-display text-3xl font-black sm:text-4xl">
           Every shop, <span className="italic text-gold">one truth.</span>
         </h2>
-        <div className="mt-8">
+        <div className="mt-6 sm:mt-8">
           <LedgerCards cards={cards} />
         </div>
       </section>
 
       {/* 04 · BANGLA AI CALL */}
-      <section className="mt-24">
+      <section className="mt-16 sm:mt-20">
         <Kicker>04 · Bangla AI call</Kicker>
-        <h2 className="mt-3 font-display text-4xl font-black sm:text-5xl">
+        <h2 className="mt-3 font-display text-3xl font-black sm:text-4xl">
           It calls <span className="italic text-gold">in Bangla.</span>
         </h2>
-        <div className="mt-8 grid gap-4">
+        <div className="mt-6 sm:mt-8 grid gap-4 sm:gap-5 lg:grid-cols-2">
           <LiveCall shops={callShops} />
           <CallPanel shops={callShops} />
         </div>
@@ -319,12 +319,12 @@ export default async function Home() {
       </section>
 
       {/* 05 · SETTLEMENT, MATCHED (simulated payments are labelled simulated) */}
-      <section className="mt-24">
+      <section className="mt-16 sm:mt-20">
         <Kicker>05 · Settlement, matched</Kicker>
-        <h2 className="mt-3 font-display text-4xl font-black sm:text-5xl">
+        <h2 className="mt-3 font-display text-3xl font-black sm:text-4xl">
           Settled, <span className="italic text-gold">or flagged.</span>
         </h2>
-        <div className="mt-8">
+        <div className="mt-6 sm:mt-8">
           <SettlementBlocks
             openInvoices={openInvoices}
             bkashConfigured={bkashConfigured()}
@@ -332,7 +332,7 @@ export default async function Home() {
           />
         </div>
         {payments.length > 0 && (
-          <div className="mx-auto mt-8 max-w-md text-left">
+          <div className="mt-8 text-left">
             <h3 className="font-mono text-[11px] uppercase tracking-[0.25em] text-gold">Payments on record</h3>
             {payments.map((p) => (
               <div key={p.id} className="mt-2 flex items-center justify-between border-t border-dashed border-white/10 pt-2 text-sm">
@@ -350,12 +350,12 @@ export default async function Home() {
       </section>
 
       {/* 06 · PROMISEPROOF */}
-      <section className="mt-24">
+      <section className="mt-16 sm:mt-20">
         <Kicker>06 · PromiseProof</Kicker>
-        <h2 className="mt-3 font-display text-4xl font-black sm:text-5xl">
+        <h2 className="mt-3 font-display text-3xl font-black sm:text-4xl">
           Every promise, <span className="italic text-gold">kept honest.</span>
         </h2>
-        <div className="mt-8">
+        <div className="mt-6 sm:mt-8">
           <PromisePanel lockOptions={lockOptions} lockedPromises={lockedPromises} />
         </div>
         {receipt && (
@@ -404,29 +404,35 @@ export default async function Home() {
       </section>
 
       {/* 07 · RESPONSIBLE AI */}
-      <section className="mt-24">
+      <section className="mt-16 sm:mt-20">
         <Kicker>07 · Responsible AI</Kicker>
-        <h2 className="mt-3 font-display text-4xl font-black sm:text-5xl">
+        <h2 className="mt-3 font-display text-3xl font-black sm:text-4xl">
           A person can <span className="italic text-gold">always step in.</span>
         </h2>
-        <div className="mt-8">
+        <div className="mt-6 sm:mt-8">
           <PolicyPanel shops={policyShops} openCases={openCases} escalations={escalationRows} />
         </div>
       </section>
 
       {/* ADD RECORDS */}
-      <section className="mx-auto mt-24 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left backdrop-blur-md">
+      <section className="mt-16 sm:mt-20 rounded-3xl border border-white/12 bg-navy-900/70 p-5 text-left backdrop-blur-md sm:p-6">
         <div className="text-center">
           <Kicker>Add records</Kicker>
         </div>
-        <h3 className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-gold">Add a shop</h3>
-        <div className="mt-3"><AddShopForm /></div>
-        <h3 className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-gold">Add an invoice</h3>
-        <div className="mt-3"><AddInvoiceForm shops={shops} /></div>
+        <div className="mt-6 grid gap-8 sm:mt-8 lg:grid-cols-2 lg:gap-0">
+          <div className="lg:pr-8">
+            <h3 className="font-mono text-[11px] uppercase tracking-[0.25em] text-gold">Add a shop</h3>
+            <div className="mt-3"><AddShopForm /></div>
+          </div>
+          <div className="border-t border-white/10 pt-8 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
+            <h3 className="font-mono text-[11px] uppercase tracking-[0.25em] text-gold">Add an invoice</h3>
+            <div className="mt-3"><AddInvoiceForm shops={shops} /></div>
+          </div>
+        </div>
       </section>
 
       {/* RETAILER LINKS */}
-      <section className="mx-auto mt-24 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left backdrop-blur-md">
+      <section className="mt-16 sm:mt-20 rounded-3xl border border-white/12 bg-navy-900/70 p-5 text-left backdrop-blur-md sm:p-6">
         <div className="text-center">
           <Kicker>Retailer links</Kicker>
         </div>
