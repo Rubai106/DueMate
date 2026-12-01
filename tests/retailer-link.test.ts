@@ -11,6 +11,15 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+// Static import (not a mid-file top-level await): phones.ts is a pure
+// module with no imports. A `const phones = await import(...)` after
+// test() definitions used to sit below the 2c tests, and Node 22's
+// test runner can run already-registered tests AND the after() hook
+// (which deletes this file's throwaway DB) while module evaluation
+// pauses at that await — test 216 then minted against a fresh, empty
+// DB and failed with a foreign-key error. Static imports resolve
+// before any test is registered, so no such pause exists.
+import * as phones from "../lib/phones.ts";
 
 register("./auth-hooks.mjs", import.meta.url);
 
@@ -108,8 +117,8 @@ test("2c: POST of an already-used link does not open a session", async () => {
 // -> 8801XXXXXXXXX. Any stored spelling (+880/880/01) folds to the
 // same chat. No usable phone -> null, and the panel disables the
 // button instead of linking a wrong number.
-
-const phones = await import("../lib/phones.ts");
+// (phones is a static import at the top of this file — see the note
+// there. It must not be a mid-file top-level await.)
 
 test("wa.me: 01, +880 and 880 spellings all fold to the same 880 number", () => {
   assert.equal(phones.toWaMeNumber("01710000001"), "8801710000001");
