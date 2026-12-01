@@ -4,7 +4,8 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { mkdtempSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -33,7 +34,7 @@ const asrRoute = await import("../app/api/call/asr/route.ts");
 const ttsRoute = await import("../app/api/call/tts/route.ts");
 const verifyRoute = await import("../app/api/receipts/verify/route.ts");
 
-after(() => rmSync(dir, { recursive: true, force: true }));
+after(() => removeTestDir(dir, db));
 
 // --- fixtures -------------------------------------------------------------
 

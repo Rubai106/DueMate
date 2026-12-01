@@ -5,7 +5,8 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
+import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -20,7 +21,7 @@ const ruleRoute = await import("../app/api/shops/rule/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
 after(() => {
-  rmSync(dir, { recursive: true, force: true });
+  removeTestDir(dir, db);
 });
 
 const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");

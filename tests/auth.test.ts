@@ -7,7 +7,8 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
+import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -26,7 +27,7 @@ const changePwRoute = await import("../app/api/auth/change-password/route.ts");
 const usersRoute = await import("../app/api/users/route.ts");
 const userIdRoute = await import("../app/api/users/[id]/route.ts");
 
-after(() => rmSync(dir, { recursive: true, force: true }));
+after(() => removeTestDir(dir, db));
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;

@@ -1,0 +1,5 @@
+# v0.11.9: render.yaml must stay LF — the secrets-boot test matches
+# `sync: false` on the line after each secret key, and a CRLF checkout
+# (Windows) broke that match. Pinned narrowly to this one file so
+# nothing else is re-normalised.
+render.yaml text eol=lf

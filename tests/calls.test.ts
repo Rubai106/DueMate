@@ -1,7 +1,8 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
+import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHmac } from "node:crypto";
@@ -35,7 +36,7 @@ const phone = await import("../lib/phone.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 const resolveRoute = await import("../app/api/disputes/resolve/route.ts");
 
-after(() => rmSync(dir, { recursive: true, force: true }));
+after(() => removeTestDir(dir, db));
 
 // Seed two shops on the throwaway DB: one callable, one do-not-call.
 const shopOk = db.createShop("Test Shop", "01710000001", 50000);

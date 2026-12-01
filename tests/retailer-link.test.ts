@@ -7,7 +7,8 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { mkdtempSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -21,7 +22,7 @@ const retailerLinks = await import("../lib/retailer-links.ts");
 const linkRoute = await import("../app/retailer/link/route.ts");
 
 after(() => {
-  rmSync(dir, { recursive: true, force: true });
+  removeTestDir(dir, db);
 });
 
 const shop = db.createShop("Link Shop", "01710000023", 50000);

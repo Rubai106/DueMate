@@ -107,13 +107,17 @@ test("1d: the check reads process.env by default (production, secrets unset)", (
 });
 
 test("1d: render.yaml declares both secrets (sync: false, same style)", () => {
-  const yaml = readFileSync(path.join(root, "render.yaml"), "utf8");
+  // Normalise CRLF: a Windows checkout of render.yaml has \r\n line
+  // endings, so a literal \n in the regex never matches (v0.11.9).
+  // .gitattributes pins render.yaml to LF so this cannot recur on a
+  // fresh checkout, but the test stays tolerant either way.
+  const yaml = readFileSync(path.join(root, "render.yaml"), "utf8").replace(/\r\n/g, "\n");
   assert.match(yaml, /- key: RETAILER_LINK_SECRET\n\s+sync: false/);
   assert.match(yaml, /- key: RECEIPT_HMAC_SECRET\n\s+sync: false/);
 });
 
 test("1d: .env.example declares both secrets with empty values", () => {
-  const example = readFileSync(path.join(root, ".env.example"), "utf8");
+  const example = readFileSync(path.join(root, ".env.example"), "utf8").replace(/\r\n/g, "\n");
   assert.match(example, /^RETAILER_LINK_SECRET=$/m);
   assert.match(example, /^RECEIPT_HMAC_SECRET=$/m);
 });

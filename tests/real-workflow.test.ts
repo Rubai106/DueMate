@@ -6,7 +6,8 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { mkdtempSync, rmSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, existsSync } from "node:fs";
+import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -48,7 +49,7 @@ after(() => {
   delete process.env.CALL_HOURS_START;
   delete process.env.CALL_HOURS_END;
   delete process.env.RETAILER_LINK_SECRET;
-  rmSync(dir, { recursive: true, force: true });
+  removeTestDir(dir, db);
 });
 
 // --- fixtures -------------------------------------------------------------

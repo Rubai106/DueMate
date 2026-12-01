@@ -129,6 +129,19 @@ export function getDb(): DatabaseSync {
   return db;
 }
 
+// Close the singleton connection (v0.11.9). Tests call this in their
+// `after` hooks before deleting their throwaway temp dir: on Windows an
+// open SQLite file cannot be deleted (Linux happily unlinks open
+// files), so the connection must be closed first. Safe to call when no
+// connection was opened, and safe to call twice — getDb() simply
+// reopens on next use.
+export function closeDb(): void {
+  if (db) {
+    db.close();
+    db = null;
+  }
+}
+
 export interface ShopRow {
   id: number;
   name: string;

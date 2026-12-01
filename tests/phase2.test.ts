@@ -4,7 +4,8 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
+import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -33,7 +34,7 @@ const cashConfirmRoute = await import("../app/api/payments/cash/confirm/route.ts
 const permissionsRoute = await import("../app/api/permissions/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
-after(() => rmSync(dir, { recursive: true, force: true }));
+after(() => removeTestDir(dir, db));
 
 // --- 2a: phone canonicalisation ------------------------------------------
 

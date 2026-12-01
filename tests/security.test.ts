@@ -15,7 +15,8 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
+import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -56,7 +57,7 @@ const loginRoute = await import("../app/api/auth/login/route.ts");
 
 after(() => {
   delete process.env.MEDIA_STREAM_URL;
-  rmSync(dir, { recursive: true, force: true });
+  removeTestDir(dir, db);
 });
 
 // --- fixtures -------------------------------------------------------------

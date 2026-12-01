@@ -1,6 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
+import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -22,7 +23,7 @@ const twilio = await import("../lib/twilio.ts");
 const db = await import("../lib/db.ts");
 const phone = await import("../lib/phone.ts");
 
-after(() => rmSync(dir, { recursive: true, force: true }));
+after(() => removeTestDir(dir, db));
 
 // Seed: one callable shop, one do-not-call shop, one settled invoice.
 const shopOk = db.createShop("Media Test Shop", "01710000011", 50000);

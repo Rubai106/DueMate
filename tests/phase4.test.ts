@@ -81,7 +81,8 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { createHmac } from "node:crypto";
-import { mkdtempSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -121,7 +122,7 @@ after(() => {
   delete process.env.BKASH_APP_SECRET;
   delete process.env.CALL_HOURS_START;
   delete process.env.CALL_HOURS_END;
-  rmSync(dir, { recursive: true, force: true });
+  removeTestDir(dir, db);
 });
 
 // --- fixtures -------------------------------------------------------------

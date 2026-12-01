@@ -10,7 +10,8 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
+import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -57,7 +58,7 @@ after(() => {
   delete process.env.TWILIO_AUTH_TOKEN;
   delete process.env.TWILIO_PHONE_NUMBER;
   delete process.env.MEDIA_STREAM_URL;
-  rmSync(dir, { recursive: true, force: true });
+  removeTestDir(dir, db);
 });
 
 // --- fixtures -------------------------------------------------------------

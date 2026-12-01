@@ -8,6 +8,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync, rmSync, symlinkSync, readFileSync } from "node:fs";
+import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -54,7 +55,7 @@ after(() => {
   delete process.env.CALL_HOURS_START;
   delete process.env.CALL_HOURS_END;
   delete process.env.RETAILER_LINK_SECRET;
-  rmSync(dir, { recursive: true, force: true });
+  removeTestDir(dir, db);
 });
 
 // --- fixtures -------------------------------------------------------------
@@ -433,7 +434,14 @@ test("1b retailer routes: phone-only access fails, wrong-shop invoice rejected, 
 test("1c seed bootstrap: no env var -> zero users; env var -> one admin, must-change; second run with a different value changes nothing", async () => {
   const seedDir = mkdtempSync(path.join(tmpdir(), "duemate-phase1-seed-"));
   try {
-    symlinkSync(path.join(process.cwd(), "lib"), path.join(seedDir, "lib"));
+    // The seed reads lib/schema.sql relative to its working directory
+    // (prisma/seed.mjs: readFileSync(path.join(process.cwd(), "lib",
+    // "schema.sql"))), so the throwaway seed cwd needs a lib/ inside
+    // it. Link the repo's lib/ in — as a directory JUNCTION, not a
+    // symlink: junctions work on Windows without privileges, and
+    // creating a symlink there needs admin / Developer Mode (EPERM).
+    // On Linux/macOS the type is ignored and this is a plain symlink.
+    symlinkSync(path.join(process.cwd(), "lib"), path.join(seedDir, "lib"), "junction");
     const repoRoot = process.cwd();
     const runSeed = (env: Record<string, string>) => {
       const childEnv: Record<string, string | undefined> = { ...process.env };
