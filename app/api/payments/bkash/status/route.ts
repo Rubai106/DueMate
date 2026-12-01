@@ -6,6 +6,10 @@ export const runtime = "nodejs";
 
 // Staff-guarded status check for one bKash payment attempt. Returns the
 // attempt row only — it holds no credentials, and none are ever exposed.
+// Deliberately staff-readable (v0.11.7): it is read-only, mutates
+// nothing, and staff already see the same payment rows on the
+// dashboard — only the actions that move money (reconcile, cash
+// confirm) are owner-only.
 export async function GET(req: Request) {
   const staff = requireStaff(req);
   if (staff) return staff;

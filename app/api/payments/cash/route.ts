@@ -5,15 +5,19 @@ import { requireStaff, getSessionUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
-// Cash settlement: real money changes hands offline, so the signed-in
-// staff member's own account confirms it — the confirmer is the
-// authenticated session user, never a free-text name from the client
-// (v0.11.0, Phase 1 item 1a-ii: a client-supplied `authorizer` value
-// is ignored entirely). Partial payments accumulate as installments;
-// the invoice settles only when matched payments cover it in full.
-// Paying MORE than the invoice still settles it (the money was
-// received) but is reported as "overpaid" with the excess, never
-// silently swallowed.
+// Cash RECORD (v0.11.7: staff record, owner confirms — this route no
+// longer settles anything). Real money changes hands offline, so the
+// signed-in staff member's own account records it — the recorder is
+// the authenticated session user, never a free-text name from the
+// client (v0.11.0, Phase 1 item 1a-ii: a client-supplied `authorizer`
+// value is ignored entirely). The payment is stored UNMATCHED
+// (matched = 0): it does NOT count toward the invoice's paid total
+// and does NOT settle the invoice until the owner confirms it at
+// POST /api/payments/cash/confirm. Partial payments accumulate as
+// installments once confirmed; the invoice settles only when matched
+// payments cover it in full. Paying MORE than the invoice still
+// settles it on confirm (the money was received) but is reported as
+// "overpaid" with the excess, never silently swallowed.
 //
 // IDEMPOTENCY (v0.11.0, Phase 2 item 2f): the client supplies an
 // idempotency key as the `Idempotency-Key` header or the
@@ -24,9 +28,9 @@ export const runtime = "nodejs";
 // amount is a 409, never a silent match. When the client sends no key
 // the server generates one and returns it (header + body), so the
 // client can retry the same submission safely. Payment insert +
-// balance re-check + invoice settle happen in ONE transaction
-// (recordCashPaymentAtomic), so a concurrent submission cannot settle
-// on a stale balance.
+// balance re-check happen in ONE transaction
+// (recordCashPaymentAtomic), so a concurrent submission cannot
+// record on a stale balance.
 export async function POST(req: Request) {
   const staff = requireStaff(req);
   if (staff) return staff;
@@ -43,10 +47,10 @@ export async function POST(req: Request) {
   const invoice = listInvoices().find((i) => i.id === invoiceId);
   if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   // No OPEN pre-check here on purpose: a retry with the same key must
-  // return the ORIGINAL result even after the first payment settled the
-  // invoice. recordCashPaymentAtomic looks the key up first (duplicate
-  // → original result) and only then re-checks OPEN inside the
-  // transaction for genuinely new payments.
+  // return the ORIGINAL result even after the first payment was
+  // confirmed and settled the invoice. recordCashPaymentAtomic looks
+  // the key up first (duplicate → original result) and only then
+  // re-checks OPEN inside the transaction for genuinely new payments.
   const headerKey = (req.headers.get("idempotency-key") ?? "").trim();
   const bodyKey = String(body?.idempotencyKey ?? "").trim();
   const idempotencyKey = headerKey || bodyKey || randomUUID();
@@ -54,7 +58,7 @@ export async function POST(req: Request) {
     invoiceId,
     amount,
     "CASH",
-    `CASH · confirmed by ${sessionUser.username}`,
+    `CASH · recorded by ${sessionUser.username}`,
     idempotencyKey
   );
   if (!result.ok) {
@@ -68,16 +72,18 @@ export async function POST(req: Request) {
       paymentId: result.paymentId,
       duplicate: result.duplicate,
       idempotencyKey,
-      confirmedBy: sessionUser.username,
+      recordedBy: sessionUser.username,
       paidTotal,
       remaining: Math.max(0, invoice.amount - paidTotal),
       excess,
       message:
-        outcome === "overpaid"
-          ? `Overpaid by ৳${excess.toLocaleString("en-IN")} — invoice settled, but ৳${excess.toLocaleString("en-IN")} too much was taken. Return or credit the excess.`
-          : outcome === "settled"
-            ? "Fully paid — invoice settled."
-            : `Installment recorded. ৳${(invoice.amount - paidTotal).toLocaleString("en-IN")} still outstanding.`,
+        outcome === "pending"
+          ? "Recorded — waiting for the owner to confirm before it counts as paid."
+          : outcome === "overpaid"
+            ? `Overpaid by ৳${excess.toLocaleString("en-IN")} — invoice settled, but ৳${excess.toLocaleString("en-IN")} too much was taken. Return or credit the excess.`
+            : outcome === "settled"
+              ? "Fully paid — invoice settled."
+              : `Installment recorded. ৳${(invoice.amount - paidTotal).toLocaleString("en-IN")} still outstanding.`,
     },
     { headers: { "Idempotency-Key": idempotencyKey } }
   );

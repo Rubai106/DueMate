@@ -40,7 +40,8 @@ const simulateRoute = await import("../app/api/payments/simulate/route.ts");
 const linksRoute = await import("../app/api/retailer/links/route.ts");
 const retailerConfirmRoute = await import("../app/api/retailer/confirm/route.ts");
 const retailerDisputeRoute = await import("../app/api/retailer/dispute/route.ts");
-const bkashCreateRoute = await import("../app/api/payments/bkash/create/route.ts");
+const retailerBkashCreateRoute = await import("../app/api/retailer/payments/bkash/create/route.ts");
+const cashConfirmRoute = await import("../app/api/payments/cash/confirm/route.ts");
 const bkashCallbackRoute = await import("../app/api/payments/bkash/callback/route.ts");
 
 const realFetch = globalThis.fetch;
@@ -191,11 +192,13 @@ function stubBkashFetch() {
   };
 }
 
-async function createBkashAttempt(cookie: string, invoiceId: number, amount: number) {
+async function createBkashAttempt(invoiceId: number, amount: number) {
+  // v0.11.7: the checkout starts from the owning shop's retailer
+  // session, not a staff session.
   const created = await postJson(
-    bkashCreateRoute.POST as (req: Request) => Promise<Response>,
-    "http://localhost/api/payments/bkash/create",
-    cookie,
+    retailerBkashCreateRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/retailer/payments/bkash/create",
+    retailerSessionCookie(shopBk),
     { invoiceId, amount }
   );
   assert.equal(created.res.status, 200, `create attempt must succeed: ${JSON.stringify(created.body)}`);
@@ -216,7 +219,7 @@ async function fireCallback(paymentID: string) {
 
 // --- 1a: authorisation completion ------------------------------------------
 
-test("1a-ii cash: no authorizer needed, the session user is the confirmer, a forged authorizer is ignored", async () => {
+test("1a-ii cash: no authorizer needed, the session user is the recorder, a forged authorizer is ignored — and the record is pending until the owner confirms (v0.11.7)", async () => {
   const boss = await bossSession();
   const anon = await postJson(
     cashRoute.POST as (req: Request) => Promise<Response>,
@@ -232,8 +235,14 @@ test("1a-ii cash: no authorizer needed, the session user is the confirmer, a for
     { invoiceId: invCash, amount: 4000 }
   );
   assert.equal(paid.res.status, 200);
-  assert.equal(paid.body.outcome, "installment");
-  assert.equal(paid.body.confirmedBy, "boss");
+  assert.equal(paid.body.outcome, "pending", "recording alone settles nothing — the owner confirms");
+  assert.equal(paid.body.recordedBy, "boss");
+  assert.equal(db.paidTotalForInvoice(invCash), 0, "an unconfirmed record counts for nothing");
+  assert.equal(
+    db.listInvoices().find((i) => i.id === invCash)?.status,
+    "OPEN",
+    "the invoice stays open until the owner confirms"
+  );
   const forged = await postJson(
     cashRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/payments/cash",
@@ -241,11 +250,23 @@ test("1a-ii cash: no authorizer needed, the session user is the confirmer, a for
     { invoiceId: invCash, amount: 1000, authorizer: "mallory" }
   );
   assert.equal(forged.res.status, 200);
-  assert.equal(forged.body.confirmedBy, "boss", "client-supplied authorizer must not become the confirmer");
+  assert.equal(forged.body.recordedBy, "boss", "client-supplied authorizer must not become the recorder");
   const payment = db.listPayments().find((p) => p.invoice_id === invCash && p.amount === 1000);
   assert.ok(payment, "forged-authorizer payment recorded");
+  assert.equal(payment.matched, 0, "still pending, not matched");
   assert.match(payment.reference, /boss/, "reference names the session user");
   assert.doesNotMatch(payment.reference, /mallory/);
+  // The owner confirms the 4000 record: now it counts.
+  const confirmed = await postJson(
+    cashConfirmRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/payments/cash/confirm",
+    boss,
+    { paymentId: paid.body.paymentId }
+  );
+  assert.equal(confirmed.res.status, 200);
+  assert.equal(confirmed.body.outcome, "installment");
+  assert.equal(confirmed.body.settled, false);
+  assert.equal(db.paidTotalForInvoice(invCash), 4000);
 });
 
 test("1a-iii simulate: 403 in production even with a staff session, works in dev", async () => {
@@ -491,7 +512,7 @@ test("1d callback settles ONLY from the query: execute's perfect answer is ignor
   bkashQuery = { status: "Completed", amount: "20000" };
   const restore = stubBkashFetch();
   try {
-    const { attemptId, paymentID } = await createBkashAttempt(boss, invBk1, 20000);
+    const { attemptId, paymentID } = await createBkashAttempt(invBk1, 20000);
     const { res, body } = await fireCallback(paymentID);
     assert.equal(res.status, 200);
     assert.equal(body.ok, true);
@@ -513,7 +534,7 @@ test("1d callback with a query missing transactionStatus settles nothing (execut
   bkashQuery = { status: "", amount: "20000" };
   const restore = stubBkashFetch();
   try {
-    const { attemptId, paymentID } = await createBkashAttempt(boss, invBk2, 20000);
+    const { attemptId, paymentID } = await createBkashAttempt(invBk2, 20000);
     const { res, body } = await fireCallback(paymentID);
     assert.equal(res.status, 200);
     assert.equal(body.ok, false);
@@ -532,7 +553,7 @@ test("1d callback with a non-BDT query currency settles nothing", async () => {
   bkashQuery = { status: "Completed", amount: "20000", currency: "USD" };
   const restore = stubBkashFetch();
   try {
-    const { attemptId, paymentID } = await createBkashAttempt(boss, invBk3, 20000);
+    const { attemptId, paymentID } = await createBkashAttempt(invBk3, 20000);
     const { res, body } = await fireCallback(paymentID);
     assert.equal(res.status, 200);
     assert.equal(body.ok, false);
@@ -550,7 +571,7 @@ test("1d duplicate concurrent callbacks produce exactly one payment", async () =
   bkashQuery = { status: "Completed", amount: "20000" };
   const restore = stubBkashFetch();
   try {
-    const { attemptId, paymentID } = await createBkashAttempt(boss, invBk4, 20000);
+    const { attemptId, paymentID } = await createBkashAttempt(invBk4, 20000);
     const [first, second] = await Promise.all([fireCallback(paymentID), fireCallback(paymentID)]);
     assert.equal(first.res.status, 200);
     assert.equal(second.res.status, 200);
@@ -570,7 +591,8 @@ test("1d duplicate concurrent callbacks produce exactly one payment", async () =
 
 test("1d atomicity: amount above the remaining balance settles nothing; exact remaining balance settles", async () => {
   const boss = await bossSession();
-  // invBk5: cash pays 5000 first, so the remaining balance is 15000.
+  // invBk5: cash pays 5000 first — recorded pending, then confirmed
+  // by the owner (v0.11.7) — so the remaining balance is 15000.
   const cash = await postJson(
     cashRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/payments/cash",
@@ -578,7 +600,17 @@ test("1d atomicity: amount above the remaining balance settles nothing; exact re
     { invoiceId: invBk5, amount: 5000 }
   );
   assert.equal(cash.res.status, 200);
-  assert.equal(cash.body.outcome, "installment");
+  assert.equal(cash.body.outcome, "pending", "recording alone counts for nothing");
+  assert.equal(db.paidTotalForInvoice(invBk5), 0, "unconfirmed cash is not in the paid total");
+  const confirmed = await postJson(
+    cashConfirmRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/payments/cash/confirm",
+    boss,
+    { paymentId: cash.body.paymentId }
+  );
+  assert.equal(confirmed.res.status, 200);
+  assert.equal(confirmed.body.outcome, "installment");
+  assert.equal(db.paidTotalForInvoice(invBk5), 5000);
   // Attempt for 16000 — above the remaining 15000 — created directly
   // (the create route would refuse it), then the query confirms it.
   const overAttempt = db.createPaymentAttempt(invBk5, 16000);
@@ -606,7 +638,7 @@ test("1d atomicity: amount above the remaining balance settles nothing; exact re
     assert.equal(db.getPaymentReconciliation(over.body.reconciliationId as number)?.status, "OPEN");
     // Exact remaining balance settles.
     bkashQuery = { status: "Completed", amount: "15000" };
-    const { attemptId, paymentID } = await createBkashAttempt(boss, invBk5, 15000);
+    const { attemptId, paymentID } = await createBkashAttempt(invBk5, 15000);
     const ok = await fireCallback(paymentID);
     assert.equal(ok.res.status, 200);
     assert.equal(ok.body.ok, true);
@@ -667,7 +699,7 @@ test("1d late duplicate callback cannot clobber a verification (staggered execut
     return new Response(JSON.stringify(json), { status: 200, headers: { "Content-Type": "application/json" } });
   }) as typeof fetch;
   try {
-    const { attemptId, paymentID } = await createBkashAttempt(boss, invBk6, 20000);
+    const { attemptId, paymentID } = await createBkashAttempt(invBk6, 20000);
     assert.equal(paymentID, "TR-P1-STAGGER");
     const first = fireCallback(paymentID);
     await executeStarted;

@@ -372,11 +372,12 @@ test("payments cash/simulate: 401 anon, 403 must-change, work with a staff sessi
     { invoiceId: invC1, amount: 4000 }
   );
   assert.equal(cash.res.status, 200);
-  assert.equal(cash.body.outcome, "installment");
-  // The confirmer is the session user, not a client-supplied name:
+  assert.equal(cash.body.outcome, "pending", "v0.11.7: recording alone settles nothing — the owner confirms");
+  // The recorder is the session user, not a client-supplied name:
   // no authorizer was sent, and the response names the staff account.
-  assert.equal(cash.body.confirmedBy, "boss");
-  assert.equal(db.paidTotalForInvoice(invC1), 4000);
+  assert.equal(cash.body.recordedBy, "boss");
+  assert.equal(db.paidTotalForInvoice(invC1), 0, "an unconfirmed record counts for nothing");
+  assert.equal(db.listInvoices().find((i) => i.id === invC1)?.status, "OPEN");
   const forged = await postJson(
     cashRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/payments/cash",
@@ -384,8 +385,8 @@ test("payments cash/simulate: 401 anon, 403 must-change, work with a staff sessi
     { invoiceId: invC1, amount: 1000, authorizer: "mallory" }
   );
   assert.equal(forged.res.status, 200);
-  assert.equal(forged.body.confirmedBy, "boss", "a client-supplied authorizer is ignored");
-  assert.equal(db.paidTotalForInvoice(invC1), 5000);
+  assert.equal(forged.body.recordedBy, "boss", "a client-supplied authorizer is ignored");
+  assert.equal(db.paidTotalForInvoice(invC1), 0);
   await assertGuarded(
     (c) =>
       postJsonRaw(

@@ -54,6 +54,77 @@ export function ConfirmForm({ invoiceId, amount }: { invoiceId: number; amount: 
   );
 }
 
+export function PayWithBkash({ invoiceId, amount, remaining, sandbox }: { invoiceId: number; amount: number; remaining: number; sandbox: boolean }) {
+  const router = useRouter();
+  const [value, setValue] = useState(String(remaining));
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function pay() {
+    const payAmount = Number(value);
+    if (!Number.isFinite(payAmount) || payAmount < 1 || payAmount > remaining) return;
+    setBusy(true);
+    setMsg(null);
+    const res = await fetch("/api/retailer/payments/bkash/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ invoiceId, amount: payAmount }),
+    });
+    const data = await res.json();
+    if (res.ok && data.bkashURL) {
+      // bKash hosts the checkout: you pay there with your own wallet,
+      // OTP and PIN — DueMate never sees them.
+      window.location.href = data.bkashURL as string;
+      return;
+    }
+    setMsg(`✕ ${data.error ?? "bKash payment could not be started."}`);
+    setBusy(false);
+    router.refresh();
+  }
+
+  return (
+    <div className="mt-3">
+      <p className="text-xs uppercase tracking-wider text-white/50">Pay with bKash — from your own phone</p>
+      {sandbox && (
+        <p className="mt-2 rounded-xl border border-pink-400/40 bg-pink-400/10 px-4 py-3 text-sm text-pink-200">
+          Sandbox — test payment, no real money moves.
+        </p>
+      )}
+      <p className="mt-2 text-sm leading-relaxed text-white/70">
+        You will be taken to bKash to pay with your own wallet, OTP and
+        PIN. You can pay part now: the bill settles only once it is fully
+        paid. {fmt(remaining)} still outstanding on this invoice.
+      </p>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <input
+          className={inputCls}
+          type="number"
+          min="1"
+          max={remaining}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          aria-label="bKash amount"
+        />
+        <span className="self-center text-sm text-white/50">of {fmt(amount)} total</span>
+      </div>
+      <button
+        onClick={pay}
+        disabled={
+          busy ||
+          (() => {
+            const payAmount = Number(value);
+            return !Number.isFinite(payAmount) || payAmount < 1 || payAmount > remaining;
+          })()
+        }
+        className="mt-2 w-full rounded-lg bg-[#e2136e] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#c0105e] disabled:opacity-50"
+      >
+        {busy ? "Opening bKash…" : `Pay with bKash — ${fmt(Number(value) || 0)}`}
+      </button>
+      {msg && <p className="mt-2 text-sm leading-relaxed text-white/75">{msg}</p>}
+    </div>
+  );
+}
+
 export function DisputeForm({ invoiceId }: { invoiceId: number }) {
   const router = useRouter();
   const [category, setCategory] = useState("WRONG_CHARGE");

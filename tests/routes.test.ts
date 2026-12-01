@@ -36,8 +36,9 @@ delete process.env.NEXT_PUBLIC_APP_URL;
 
 const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
+const retailerLinks = await import("../lib/retailer-links.ts");
 const promisesRoute = await import("../app/api/promises/route.ts");
-const bkashCreateRoute = await import("../app/api/payments/bkash/create/route.ts");
+const retailerBkashCreateRoute = await import("../app/api/retailer/payments/bkash/create/route.ts");
 const bkashCallbackRoute = await import("../app/api/payments/bkash/callback/route.ts");
 const verifyRoute = await import("../app/api/receipts/verify/route.ts");
 const outboundRoute = await import("../app/api/call/outbound/route.ts");
@@ -139,6 +140,16 @@ async function bossSession(): Promise<string> {
   assert.ok(cookie, "fixture login must set a session cookie");
   return cookie;
 }
+/** A retailer session cookie for a shop, via the real link flow
+ *  (v0.11.7: bKash checkouts start from the retailer session, not a
+ *  staff session). */
+function retailerCookieForShop(shopId: number): string {
+  const { token } = retailerLinks.mintRetailerLink(shopId);
+  assert.equal(retailerLinks.consumeRetailerLinkToken(token), shopId);
+  const sessionToken = retailerLinks.createRetailerSessionToken(shopId);
+  return `${retailerLinks.RETAILER_COOKIE}=${sessionToken}`;
+}
+
 
 async function postJson(
   handler: (req: Request, ...args: never[]) => Promise<Response>,
@@ -359,27 +370,27 @@ test("promises GET: unknown invoice is 404", async () => {
 
 // --- bKash ----------------------------------------------------------------
 
-test("bKash create without a staff session is 401", async () => {
+test("bKash create without a retailer session is 401 (v0.11.7: the retailer starts it)", async () => {
   const { res, body } = await postJson(
-    bkashCreateRoute.POST as (req: Request) => Promise<Response>,
-    "http://localhost/api/payments/bkash/create",
+    retailerBkashCreateRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/retailer/payments/bkash/create",
     null,
     { invoiceId: invBk1, amount: 15000 }
   );
   assert.equal(res.status, 401);
-  assert.match(String(body.error), /sign in required/);
+  assert.match(String(body.error), /retailer link/);
 });
 
 test("bKash create without credentials is a clean 503, not a crash", async () => {
-  const cookie = await bossSession();
+  const cookie = retailerCookieForShop(shopBk);
   delete process.env.BKASH_USERNAME;
   delete process.env.BKASH_PASSWORD;
   delete process.env.BKASH_APP_KEY;
   delete process.env.BKASH_APP_SECRET;
   try {
     const { res, body } = await postJson(
-      bkashCreateRoute.POST as (req: Request) => Promise<Response>,
-      "http://localhost/api/payments/bkash/create",
+      retailerBkashCreateRoute.POST as (req: Request) => Promise<Response>,
+      "http://localhost/api/retailer/payments/bkash/create",
       cookie,
       { invoiceId: invBk1, amount: 15000 }
     );
@@ -397,13 +408,13 @@ let bkashPaymentId1 = "";
 let bkashAttemptId1 = 0;
 
 test("bKash create returns bkashURL and stores the attempt", async () => {
-  const cookie = await bossSession();
+  const cookie = retailerCookieForShop(shopBk);
   bkashQuery = { status: "Completed", amount: "15000" };
   const restore = stubBkashFetch();
   try {
     const { res, body } = await postJson(
-      bkashCreateRoute.POST as (req: Request) => Promise<Response>,
-      "http://localhost/api/payments/bkash/create",
+      retailerBkashCreateRoute.POST as (req: Request) => Promise<Response>,
+      "http://localhost/api/retailer/payments/bkash/create",
       cookie,
       { invoiceId: invBk1, amount: 15000 }
     );
@@ -479,15 +490,15 @@ test("bKash duplicate callback does not double-settle", async () => {
 });
 
 test("bKash partial then rest settles: 15000 of 20000 leaves OPEN, the last 5000 settles", async () => {
-  const cookie = await bossSession();
+  const cookie = retailerCookieForShop(shopBk);
   const invP = db.createInvoice(shopBk, "INV-BP", 20000, "2026-12-20");
   bkashQuery = { status: "Completed", amount: "15000" };
   const restore = stubBkashFetch();
   try {
     // First installment: 15000 of 20000.
     const first = await postJson(
-      bkashCreateRoute.POST as (req: Request) => Promise<Response>,
-      "http://localhost/api/payments/bkash/create",
+      retailerBkashCreateRoute.POST as (req: Request) => Promise<Response>,
+      "http://localhost/api/retailer/payments/bkash/create",
       cookie,
       { invoiceId: invP, amount: 15000 }
     );
@@ -510,8 +521,8 @@ test("bKash partial then rest settles: 15000 of 20000 leaves OPEN, the last 5000
     // Second installment: the remaining 5000.
     bkashQuery = { status: "Completed", amount: "5000" };
     const second = await postJson(
-      bkashCreateRoute.POST as (req: Request) => Promise<Response>,
-      "http://localhost/api/payments/bkash/create",
+      retailerBkashCreateRoute.POST as (req: Request) => Promise<Response>,
+      "http://localhost/api/retailer/payments/bkash/create",
       cookie,
       { invoiceId: invP, amount: 5000 }
     );
@@ -538,15 +549,15 @@ test("bKash partial then rest settles: 15000 of 20000 leaves OPEN, the last 5000
 });
 
 test("bKash amount above the remaining balance is refused at create and in the atomic settle", async () => {
-  const cookie = await bossSession();
+  const cookie = retailerCookieForShop(shopBk);
   const invO = db.createInvoice(shopBk, "INV-BO", 10000, "2026-12-20");
   bkashQuery = { status: "Completed", amount: "6000" };
   const restore = stubBkashFetch();
   try {
     // Partial first: 6000 of 10000 leaves 4000 outstanding.
     const first = await postJson(
-      bkashCreateRoute.POST as (req: Request) => Promise<Response>,
-      "http://localhost/api/payments/bkash/create",
+      retailerBkashCreateRoute.POST as (req: Request) => Promise<Response>,
+      "http://localhost/api/retailer/payments/bkash/create",
       cookie,
       { invoiceId: invO, amount: 6000 }
     );
@@ -562,8 +573,8 @@ test("bKash amount above the remaining balance is refused at create and in the a
     assert.equal(cb1.body.remaining, 4000);
     // The create route refuses 6000 more (only 4000 left).
     const refused = await postJson(
-      bkashCreateRoute.POST as (req: Request) => Promise<Response>,
-      "http://localhost/api/payments/bkash/create",
+      retailerBkashCreateRoute.POST as (req: Request) => Promise<Response>,
+      "http://localhost/api/retailer/payments/bkash/create",
       cookie,
       { invoiceId: invO, amount: 6000 }
     );
@@ -583,14 +594,14 @@ test("bKash amount above the remaining balance is refused at create and in the a
 });
 
 test("bKash duplicate callback on a partial payment records exactly one payment", async () => {
-  const cookie = await bossSession();
+  const cookie = retailerCookieForShop(shopBk);
   const invD = db.createInvoice(shopBk, "INV-BD", 20000, "2026-12-20");
   bkashQuery = { status: "Completed", amount: "8000" };
   const restore = stubBkashFetch();
   try {
     const created = await postJson(
-      bkashCreateRoute.POST as (req: Request) => Promise<Response>,
-      "http://localhost/api/payments/bkash/create",
+      retailerBkashCreateRoute.POST as (req: Request) => Promise<Response>,
+      "http://localhost/api/retailer/payments/bkash/create",
       cookie,
       { invoiceId: invD, amount: 8000 }
     );
@@ -625,13 +636,13 @@ test("bKash duplicate callback on a partial payment records exactly one payment"
 });
 
 test("bKash callback with a failed query marks the attempt failed and settles nothing", async () => {
-  const cookie = await bossSession();
+  const cookie = retailerCookieForShop(shopBk);
   bkashQuery = { status: "Completed", amount: "12000" };
   const restore = stubBkashFetch();
   try {
     const created = await postJson(
-      bkashCreateRoute.POST as (req: Request) => Promise<Response>,
-      "http://localhost/api/payments/bkash/create",
+      retailerBkashCreateRoute.POST as (req: Request) => Promise<Response>,
+      "http://localhost/api/retailer/payments/bkash/create",
       cookie,
       { invoiceId: invBk2, amount: 12000 }
     );
@@ -662,13 +673,13 @@ test("bKash callback with a failed query marks the attempt failed and settles no
 });
 
 test("bKash callback with a Completed query for the wrong amount marks failed and settles nothing", async () => {
-  const cookie = await bossSession();
+  const cookie = retailerCookieForShop(shopBk);
   bkashQuery = { status: "Completed", amount: "12000" };
   const restore = stubBkashFetch();
   try {
     const created = await postJson(
-      bkashCreateRoute.POST as (req: Request) => Promise<Response>,
-      "http://localhost/api/payments/bkash/create",
+      retailerBkashCreateRoute.POST as (req: Request) => Promise<Response>,
+      "http://localhost/api/retailer/payments/bkash/create",
       cookie,
       { invoiceId: invBk3, amount: 12000 }
     );

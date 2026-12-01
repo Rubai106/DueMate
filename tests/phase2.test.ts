@@ -29,6 +29,7 @@ const twimlRoute = await import("../app/api/call/twiml/route.ts");
 const delayRoute = await import("../app/api/promises/delay/route.ts");
 const confirmRoute = await import("../app/api/deliveries/confirm/route.ts");
 const cashRoute = await import("../app/api/payments/cash/route.ts");
+const cashConfirmRoute = await import("../app/api/payments/cash/confirm/route.ts");
 const permissionsRoute = await import("../app/api/permissions/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
@@ -330,31 +331,58 @@ test("2e: deliveries/confirm accepts the agreed date and returns the delivery id
 
 // --- 2f: cash idempotency ---------------------------------------------------
 
-test("2f: same idempotency key twice at the db layer → one payment, same id", () => {
+test("2f: same idempotency key twice at the db layer → one payment, same id (v0.11.7: records are pending until the owner confirms)", () => {
   const shop = db.createShop("Cash Shop", "01710000051", 50000);
   const inv = db.createInvoice(shop, "INV-C1", 10000, "2026-12-20");
-  const first = db.recordCashPaymentAtomic(inv, 4000, "CASH", "CASH · confirmed by boss2", "key-2f-1");
+  const first = db.recordCashPaymentAtomic(inv, 4000, "CASH", "CASH · recorded by boss2", "key-2f-1");
   assert.equal(first.ok, true);
   if (!first.ok) return;
   assert.equal(first.duplicate, false);
-  assert.equal(first.outcome, "installment");
-  const second = db.recordCashPaymentAtomic(inv, 4000, "CASH", "CASH · confirmed by boss2", "key-2f-1");
+  assert.equal(first.outcome, "pending", "a fresh record is pending, not an installment");
+  assert.equal(db.paidTotalForInvoice(inv), 0, "pending cash counts for nothing");
+  assert.equal(db.listInvoices().find((i) => i.id === inv)?.status, "OPEN");
+  const second = db.recordCashPaymentAtomic(inv, 4000, "CASH", "CASH · recorded by boss2", "key-2f-1");
   assert.equal(second.ok, true);
   if (!second.ok) return;
   assert.equal(second.duplicate, true);
   assert.equal(second.paymentId, first.paymentId);
-  assert.equal(second.outcome, "installment");
+  assert.equal(second.outcome, "pending");
   assert.equal(db.listPayments().filter((p) => p.invoice_id === inv).length, 1);
-  // A different key is a second payment.
-  const third = db.recordCashPaymentAtomic(inv, 6000, "CASH", "CASH · confirmed by boss2", "key-2f-2");
+  // A different key is a second payment — also pending.
+  const third = db.recordCashPaymentAtomic(inv, 6000, "CASH", "CASH · recorded by boss2", "key-2f-2");
   assert.equal(third.ok, true);
   if (!third.ok) return;
   assert.equal(third.duplicate, false);
-  assert.equal(third.outcome, "settled");
+  assert.equal(third.outcome, "pending");
   assert.equal(db.listPayments().filter((p) => p.invoice_id === inv).length, 2);
+  assert.equal(db.paidTotalForInvoice(inv), 0, "two pending records still count for nothing");
   // The same key for a different amount is a conflict, not a match.
-  const conflict = db.recordCashPaymentAtomic(inv, 9999, "CASH", "CASH · confirmed by boss2", "key-2f-1");
+  const conflict = db.recordCashPaymentAtomic(inv, 9999, "CASH", "CASH · recorded by boss2", "key-2f-1");
   assert.equal(conflict.ok, false);
+  // The owner confirms both: 4000 is an installment, 6000 settles.
+  const c1 = db.confirmCashPaymentAtomic(first.paymentId);
+  assert.equal(c1.ok, true);
+  if (!c1.ok) return;
+  assert.equal(c1.outcome, "installment");
+  assert.equal(c1.settled, false);
+  assert.equal(db.paidTotalForInvoice(inv), 4000);
+  assert.equal(db.listInvoices().find((i) => i.id === inv)?.status, "OPEN");
+  const c2 = db.confirmCashPaymentAtomic(third.paymentId);
+  assert.equal(c2.ok, true);
+  if (!c2.ok) return;
+  assert.equal(c2.outcome, "settled");
+  assert.equal(c2.settled, true);
+  assert.equal(db.paidTotalForInvoice(inv), 10000);
+  assert.equal(db.listInvoices().find((i) => i.id === inv)?.status, "SETTLED");
+  // A duplicate re-record of the now-confirmed first payment reports
+  // the confirmed outcome instead of "pending".
+  const after = db.recordCashPaymentAtomic(inv, 4000, "CASH", "CASH · recorded by boss2", "key-2f-1");
+  assert.equal(after.ok, true);
+  if (!after.ok) return;
+  assert.equal(after.duplicate, true);
+  assert.equal(after.paymentId, first.paymentId);
+  assert.equal(after.outcome, "installment", "confirmed duplicate reports its confirmed outcome");
+  assert.equal(db.listPayments().filter((p) => p.invoice_id === inv).length, 2, "still two rows");
 });
 
 test("2f: cash route — retry with the same key returns the original; missing key is generated and returned", async () => {
@@ -369,11 +397,13 @@ test("2f: cash route — retry with the same key returns the original; missing k
     { invoiceId: inv, amount: 10000 }
   );
   assert.equal(first.res.status, 200);
-  assert.equal(first.body.outcome, "settled");
+  assert.equal(first.body.outcome, "pending", "v0.11.7: the record is pending until the owner confirms");
   assert.ok(typeof first.body.idempotencyKey === "string" && (first.body.idempotencyKey as string).length > 0);
   assert.equal(first.res.headers.get("idempotency-key"), first.body.idempotencyKey);
+  assert.equal(db.paidTotalForInvoice(inv), 0, "pending cash counts for nothing");
+  assert.equal(db.listInvoices().find((i) => i.id === inv)?.status, "OPEN");
   // Retry with the generated key, header form: the original result,
-  // no second row — even though the invoice is now SETTLED.
+  // no second row — even though the record is still pending.
   const retry = await postJson(
     cashRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/payments/cash",
@@ -384,7 +414,33 @@ test("2f: cash route — retry with the same key returns the original; missing k
   assert.equal(retry.res.status, 200);
   assert.equal(retry.body.paymentId, first.body.paymentId);
   assert.equal(retry.body.duplicate, true);
-  assert.equal(retry.body.outcome, "settled");
+  assert.equal(retry.body.outcome, "pending");
+  assert.equal(db.listPayments().filter((p) => p.invoice_id === inv).length, 1);
+  // The owner confirms it: now it counts, and the invoice settles.
+  const confirmed = await postJson(
+    cashConfirmRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/payments/cash/confirm",
+    cookie,
+    { paymentId: first.body.paymentId }
+  );
+  assert.equal(confirmed.res.status, 200);
+  assert.equal(confirmed.body.outcome, "settled");
+  assert.equal(confirmed.body.settled, true);
+  assert.equal(db.paidTotalForInvoice(inv), 10000);
+  assert.equal(db.listInvoices().find((i) => i.id === inv)?.status, "SETTLED");
+  // A retry of the same key after confirmation returns the original
+  // payment with its confirmed outcome — still no second row.
+  const retryAfter = await postJson(
+    cashRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/payments/cash",
+    cookie,
+    { invoiceId: inv, amount: 10000 },
+    { "Idempotency-Key": first.body.idempotencyKey as string }
+  );
+  assert.equal(retryAfter.res.status, 200);
+  assert.equal(retryAfter.body.paymentId, first.body.paymentId);
+  assert.equal(retryAfter.body.duplicate, true);
+  assert.equal(retryAfter.body.outcome, "settled");
   assert.equal(db.listPayments().filter((p) => p.invoice_id === inv).length, 1);
   // Body-field key also works, and a different key is a second payment
   // on a fresh invoice.

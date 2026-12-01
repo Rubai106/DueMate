@@ -303,10 +303,12 @@ payments wait for the Postgres move plus bKash merchant onboarding
 ## bKash sandbox payments (v0.10.0)
 
 bKash Tokenized Checkout is connected on the **sandbox only**. The
-"Pay with bKash" button appears on the settlement block only once the
-`BKASH_*` variables below are set; until then it stays hidden and the
-simulated settlement is the only payment path. The button carries a
-visible "Sandbox — test payment" badge, and no real money moves.
+"Pay with bKash" button appears on the retailer's own bills page
+(v0.11.7: the retailer starts the payment on their own phone from
+their one-time link — the dashboard has no Pay button any more, and
+there is no staff bKash route at all). The button carries a visible
+"Sandbox — test payment, no real money moves" label, and no real
+money moves.
 
 1. Create the sandbox credentials at https://developer.bka.sh
    (free, open to everyone): an app key, app secret, username and
@@ -332,7 +334,8 @@ visible "Sandbox — test payment" badge, and no real money moves.
    alone never settles anything, and the invoice settles only once
    matched payments cover it in full.
 
-How it works: `POST /api/payments/bkash/create` (staff-guarded) mints
+How it works: `POST /api/retailer/payments/bkash/create` (retailer
+session, v0.11.7 — the staff route is deleted) mints
 a `payment_attempts` row and returns bKash's checkout URL; the
 retailer pays there; bKash calls `POST /api/payments/bkash/callback`
 (public), which runs execute and then **always** runs the query API
@@ -356,7 +359,7 @@ be applied to its invoice (amount above the remaining balance, e.g.
 two checkouts racing) is recorded as an **unmatched** payment
 (`matched = 0`, so it never counts toward the balance) with an OPEN
 row in `payment_reconciliations` — never dropped silently. Staff close
-an open item at `POST /api/payments/bkash/reconcile` (staff-guarded):
+an open item at `POST /api/payments/bkash/reconcile` (admin-only, v0.11.7):
 `{ "action": "reverify", "attemptId": … }` re-runs verification for a
 `pending_verification` attempt, and `{ "action": "resolve",
 "reconciliationId": …, "resolution": "apply" }` applies the payment

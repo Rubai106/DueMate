@@ -1,0 +1,47 @@
+import { NextResponse } from "next/server";
+import { listInvoices } from "@/lib/db";
+import { requireRetailer } from "@/lib/retailer-links";
+import { startBkashCheckout } from "@/lib/bkash-create";
+
+export const runtime = "nodejs";
+
+// Retailer-started bKash Tokenized Checkout (v0.11.7, sandbox by
+// default). The retailer — on their own phone, from their own
+// one-time link session — starts the payment; staff never start one
+// (the old staff route is deleted). Creates a payment_attempts row
+// first, then asks bKash for a checkout link; the retailer is
+// redirected to bkashURL to pay with their own wallet, OTP and PIN.
+// No real money moves here — the callback + query round-trip settles.
+//
+// Guards, in order: a valid retailer session (401 otherwise); the
+// invoice must belong to the session shop — an invoice of another
+// shop is a 404, exactly like a missing one, so no shop's invoices
+// leak to another shop. The checkout itself (OPEN check, balance
+// check incl. reservations, atomic reserve, bKash grant/create) is
+// the shared helper in lib/bkash-create.ts.
+export async function POST(req: Request) {
+  const retailer = requireRetailer(req);
+  if (retailer instanceof Response) return retailer;
+  const body = await req.json().catch(() => null);
+  const invoiceId = Number(body?.invoiceId);
+  const amount = Number(body?.amount);
+  if (!invoiceId || !Number.isFinite(amount)) {
+    return NextResponse.json({ error: "invoiceId and amount are required" }, { status: 400 });
+  }
+  const invoice = listInvoices().find((i) => i.id === invoiceId);
+  if (!invoice || invoice.shop_id !== retailer.shopId) {
+    return NextResponse.json({ error: "invoice not found" }, { status: 404 });
+  }
+  const result = await startBkashCheckout(invoiceId, amount);
+  if (!result.ok) {
+    return NextResponse.json(
+      { error: result.error, ...(result.attemptId !== undefined ? { attemptId: result.attemptId } : {}) },
+      { status: result.status }
+    );
+  }
+  return NextResponse.json({
+    attemptId: result.attemptId,
+    bkashURL: result.bkashURL,
+    sandbox: result.sandbox,
+  });
+}

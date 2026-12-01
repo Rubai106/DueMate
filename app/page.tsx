@@ -5,7 +5,8 @@ import {
   listShops, listInvoices, outstandingTotal, listPayments,
   listPromises, listReceipts, paymentHistoryForShop, getShopRule,
   getPermissions, listEscalations, openDisputeReason, listCallsForInvoice,
-  paidTotalForInvoice, getResolutionNote,
+  paidTotalForInvoice, getResolutionNote, listPendingCashPayments,
+  listBkashTrxNotes,
 } from "@/lib/db";
 import { AddShopForm, AddInvoiceForm } from "./AddForms";
 import SettlementBlocks from "./SettlementBlocks";
@@ -20,7 +21,6 @@ import PolicyPanel from "./PolicyPanel";
 import RetailerLinkPanel from "./RetailerLinkPanel";
 import StaffBar from "./StaffBar";
 import { prioritise, shiftDueDate } from "@/lib/rules";
-import { bkashConfigured, bkashSandbox } from "@/lib/bkash";
 import { resolveAppBaseUrl } from "@/lib/urls";
 import QRCode from "qrcode";
 
@@ -307,19 +307,21 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* 04 · BANGLA AI CALL */}
+      {/* 04 · BANGLA AI CALL — DEMO */}
       <section className="mt-16 sm:mt-20">
-        <Kicker>04 · Bangla AI call</Kicker>
+        <Kicker>04 · Bangla AI call — demo</Kicker>
         <h2 className="mt-3 text-balance font-display text-3xl font-bold leading-[1.15] tracking-[-0.01em] sm:text-4xl">
-          It calls <span className="italic text-gold">in Bangla.</span>
+          Try the Bangla call <span className="italic text-gold">in your browser.</span>
         </h2>
         <div className="mt-6 sm:mt-8 grid gap-4 sm:gap-5 lg:grid-cols-2">
           <LiveCall shops={callShops} />
           <CallPanel shops={callShops} />
         </div>
         <p className="mx-auto mt-6 max-w-md text-xs leading-relaxed text-white/40">
-          Real phone calls: use the “Call by phone” button on a row in the call queue above.
-          Twilio rings the shop&apos;s real number and the same Bangla AI talks.
+          Demo — browser only, not a phone call. You play the retailer and
+          the real AI answers in Bangla. No live phone calls yet — no
+          provider has verified a number, so the call queue&apos;s
+          &ldquo;Call by phone&rdquo; button is not a working call either.
         </p>
       </section>
 
@@ -332,8 +334,10 @@ export default async function Home() {
         <div className="mt-6 sm:mt-8">
           <SettlementBlocks
             openInvoices={openInvoices}
-            bkashConfigured={bkashConfigured()}
-            bkashSandbox={bkashSandbox()}
+            isAdmin={me.role === "admin"}
+            currentUsername={me.username ?? ""}
+            pendingCash={listPendingCashPayments()}
+            trxNotes={listBkashTrxNotes()}
           />
         </div>
         {payments.length > 0 && (

@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { listShops, listInvoices, listConfirmationsForInvoice, openDisputeReason, getResolutionNote } from "@/lib/db";
+import { listShops, listInvoices, listConfirmationsForInvoice, openDisputeReason, getResolutionNote, paidTotalForInvoice } from "@/lib/db";
 import { getRetailerShopId } from "@/lib/retailer-links";
-import { ConfirmForm, DisputeForm } from "./RetailerActions";
+import { bkashSandbox } from "@/lib/bkash";
+import { ConfirmForm, DisputeForm, PayWithBkash } from "./RetailerActions";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -146,6 +147,12 @@ export default async function RetailerPage({
 
                 {inv.status === "OPEN" && (
                   <>
+                    <PayWithBkash
+                      invoiceId={inv.id}
+                      amount={inv.amount}
+                      remaining={Math.max(0, inv.amount - paidTotalForInvoice(inv.id))}
+                      sandbox={bkashSandbox()}
+                    />
                     <ConfirmForm invoiceId={inv.id} amount={inv.amount} />
                     <DisputeForm invoiceId={inv.id} />
                   </>

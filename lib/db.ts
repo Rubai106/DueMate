@@ -269,24 +269,27 @@ export type CashAtomicResult =
       ok: true;
       duplicate: boolean;
       paymentId: number;
-      outcome: "installment" | "settled" | "overpaid";
+      outcome: "pending" | "installment" | "settled" | "overpaid";
       paidTotal: number;
       excess: number;
       remaining: number;
     }
   | { ok: false; reason: string };
 
-/** Atomic cash settlement (v0.11.0, Phase 2 item 2f). Payment insert +
- *  balance re-check + invoice settle happen in ONE transaction
- *  (BEGIN IMMEDIATE, same pattern as settleBkashPaymentAtomic), so a
- *  concurrent cash submission cannot settle on a stale balance, and a
- *  retried submission with the same idempotency key returns the
- *  original result instead of a second row: the same paymentId, the
- *  same outcome — recomputed from the payments that existed at the
- *  time that payment was recorded (id <= the original row, since
- *  payments are append-only), so a later installment settling the
- *  invoice does not rewrite history. A key reused for a DIFFERENT
- *  invoice/amount is a conflict (ok: false), never a silent match. */
+/** Atomic cash RECORD (v0.11.0, Phase 2 item 2f; pending-confirm in
+ *  v0.11.7). Staff record cash they collected; the payment is inserted
+ *  UNMATCHED (matched = 0) — it does NOT settle the invoice and does
+ *  NOT count in paidTotalForInvoice until the owner confirms it via
+ *  confirmCashPaymentAtomic. Insert + invoice check happen in ONE
+ *  transaction (BEGIN IMMEDIATE), so a concurrent submission cannot
+ *  record on a stale balance, and a retried submission with the same
+ *  idempotency key returns the original result instead of a second
+ *  row: the same paymentId — a key reused for a DIFFERENT
+ *  invoice/amount is a conflict (ok: false), never a silent match.
+ *  A duplicate of a payment the owner has since confirmed reports
+ *  the confirmed outcome (installment/settled/overpaid) instead of
+ *  "pending"; a duplicate of a still-pending payment reports
+ *  "pending". */
 export function recordCashPaymentAtomic(
   invoiceId: number,
   amount: number,
@@ -314,7 +317,13 @@ export function recordCashPaymentAtomic(
       const invoice = conn
         .prepare("SELECT * FROM invoices WHERE id = ?")
         .get(invoiceId) as unknown as InvoiceRow | undefined;
-      const { outcome, excess } = cashOutcome(paidRow.total, invoice?.amount ?? paidRow.total);
+      const invoiceAmount = invoice?.amount ?? paidRow.total;
+      // A still-pending record is "pending"; one the owner has since
+      // confirmed reports its confirmed outcome.
+      const { outcome, excess } =
+        existing.matched === 1
+          ? cashOutcome(paidRow.total, invoiceAmount)
+          : { outcome: "pending" as const, excess: 0 };
       conn.exec("COMMIT");
       return {
         ok: true,
@@ -323,7 +332,7 @@ export function recordCashPaymentAtomic(
         outcome,
         paidTotal: paidRow.total,
         excess,
-        remaining: Math.max(0, (invoice?.amount ?? paidRow.total) - paidRow.total),
+        remaining: Math.max(0, invoiceAmount - paidRow.total),
       };
     }
     const invoice = conn
@@ -337,18 +346,18 @@ export function recordCashPaymentAtomic(
       conn.exec("ROLLBACK");
       return { ok: false, reason: `invoice is ${invoice.status.toLowerCase()}` };
     }
-    const paymentId = recordPayment(invoiceId, amount, source, reference, true, paidAt, null, idempotencyKey);
+    // Pending by design (v0.11.7): matched = 0, no settle — the
+    // owner confirms it separately (confirmCashPaymentAtomic).
+    const paymentId = recordPayment(invoiceId, amount, source, reference, false, paidAt, null, idempotencyKey);
     const paidTotal = paidTotalForInvoice(invoiceId);
-    const { outcome, excess } = cashOutcome(paidTotal, invoice.amount);
-    if (outcome !== "installment") settleInvoice(invoiceId);
     conn.exec("COMMIT");
     return {
       ok: true,
       duplicate: false,
       paymentId,
-      outcome,
+      outcome: "pending",
       paidTotal,
-      excess,
+      excess: 0,
       remaining: Math.max(0, invoice.amount - paidTotal),
     };
   } catch (e) {
@@ -359,6 +368,197 @@ export function recordCashPaymentAtomic(
     }
     throw e;
   }
+}
+
+export type ConfirmCashResult =
+  | {
+      ok: true;
+      paymentId: number;
+      outcome: "installment" | "settled" | "overpaid";
+      paidTotal: number;
+      excess: number;
+      remaining: number;
+      settled: boolean;
+    }
+  | { ok: false; reason: string };
+
+/** Owner confirmation of a staff-recorded cash payment (v0.11.7).
+ *  Atomically flips ONE unmatched CASH payment to matched = 1, with
+ *  the invoice balance re-checked inside the transaction: the payment
+ *  must exist, be a cash payment, and still be unconfirmed, and the
+ *  invoice must still be OPEN — anything else is a 409 reason, never
+ *  a silent apply. The invoice settles only when matched payments
+ *  now cover it in full (same cashOutcome rule as the bKash path);
+ *  paying more than the balance still settles it and reports the
+ *  excess, never silently swallowed. Conditional on matched = 0, so
+ *  two concurrent confirms give one success and one 409. */
+export function confirmCashPaymentAtomic(paymentId: number): ConfirmCashResult {
+  const conn = getDb();
+  conn.exec("BEGIN IMMEDIATE");
+  try {
+    const payment = conn
+      .prepare("SELECT * FROM payments WHERE id = ?")
+      .get(paymentId) as unknown as PaymentRow | undefined;
+    if (!payment) {
+      conn.exec("ROLLBACK");
+      return { ok: false, reason: "payment not found" };
+    }
+    if (payment.source !== "CASH") {
+      conn.exec("ROLLBACK");
+      return { ok: false, reason: "payment is not a cash payment" };
+    }
+    if (payment.matched !== 0) {
+      conn.exec("ROLLBACK");
+      return { ok: false, reason: "payment is already confirmed" };
+    }
+    const invoice = conn
+      .prepare("SELECT * FROM invoices WHERE id = ?")
+      .get(payment.invoice_id) as unknown as InvoiceRow | undefined;
+    if (!invoice) {
+      conn.exec("ROLLBACK");
+      return { ok: false, reason: "invoice not found" };
+    }
+    if (invoice.status !== "OPEN") {
+      conn.exec("ROLLBACK");
+      return { ok: false, reason: `invoice is ${invoice.status.toLowerCase()} — a confirmed payment cannot be applied to it` };
+    }
+    const flipped = conn
+      .prepare("UPDATE payments SET matched = 1 WHERE id = ? AND matched = 0")
+      .run(paymentId);
+    if (flipped.changes !== 1) {
+      conn.exec("ROLLBACK");
+      return { ok: false, reason: "payment is already confirmed" };
+    }
+    const paidTotal = paidTotalForInvoice(payment.invoice_id!);
+    const { outcome, excess } = cashOutcome(paidTotal, invoice.amount);
+    const settled = outcome !== "installment";
+    if (settled) settleInvoice(payment.invoice_id!);
+    conn.exec("COMMIT");
+    return {
+      ok: true,
+      paymentId,
+      outcome,
+      paidTotal,
+      excess,
+      remaining: Math.max(0, invoice.amount - paidTotal),
+      settled,
+    };
+  } catch (e) {
+    try {
+      conn.exec("ROLLBACK");
+    } catch {
+      // Already rolled back / no transaction — nothing to do.
+    }
+    throw e;
+  }
+}
+
+export interface PendingCashRow {
+  id: number;
+  invoiceId: number;
+  invoiceNumber: string;
+  shopName: string;
+  amount: number;
+  recordedBy: string;
+  createdAt: string;
+}
+
+/** Cash the staff recorded but the owner has not confirmed yet
+ *  (v0.11.7): unmatched CASH payments, newest first. `recorded_by`
+ *  is parsed from the payment reference ("CASH · recorded by
+ *  <username>") — the recorder is the authenticated session user,
+ *  never a free-text name from the client. */
+export function listPendingCashPayments(): PendingCashRow[] {
+  const rows = plain<{
+    id: number;
+    invoice_id: number;
+    invoice_number: string;
+    shop_name: string;
+    amount: number;
+    reference: string;
+    created_at: string;
+  }>(
+    getDb()
+      .prepare(
+        `SELECT p.id, p.invoice_id, i.number AS invoice_number, s.name AS shop_name,
+                p.amount, p.reference, p.created_at
+         FROM payments p
+         JOIN invoices i ON i.id = p.invoice_id
+         JOIN shops s ON s.id = i.shop_id
+         WHERE p.source = 'CASH' AND p.matched = 0
+         ORDER BY p.id DESC`
+      )
+      .all()
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    invoiceId: r.invoice_id,
+    invoiceNumber: r.invoice_number,
+    shopName: r.shop_name,
+    amount: r.amount,
+    recordedBy: r.reference.replace(/^CASH · recorded by /, "").trim(),
+    createdAt: r.created_at,
+  }));
+}
+
+export interface BkashTrxNoteRow {
+  id: number;
+  invoiceId: number;
+  invoiceNumber: string;
+  shopName: string;
+  trxNumber: string;
+  recordedBy: string;
+  createdAt: string;
+}
+
+/** A bKash transaction number staff wrote down after the retailer
+ *  paid on their own phone (v0.11.7). The number is a human note
+ *  only — it never settles or verifies anything; only the owner
+ *  checking it against the bKash statement and marking paid does
+ *  that. `recorded_by` is the authenticated session username. */
+export function recordBkashTrxNote(
+  invoiceId: number,
+  trxNumber: string,
+  recordedBy: string
+): number {
+  const info = getDb()
+    .prepare(
+      "INSERT INTO bkash_trx_notes (invoice_id, trx_number, recorded_by) VALUES (?, ?, ?)"
+    )
+    .run(invoiceId, trxNumber, recordedBy);
+  return Number(info.lastInsertRowid);
+}
+
+export function listBkashTrxNotes(): BkashTrxNoteRow[] {
+  const rows = plain<{
+    id: number;
+    invoice_id: number;
+    invoice_number: string;
+    shop_name: string;
+    trx_number: string;
+    recorded_by: string;
+    created_at: string;
+  }>(
+    getDb()
+      .prepare(
+        `SELECT n.id, n.invoice_id, i.number AS invoice_number, s.name AS shop_name,
+                n.trx_number, n.recorded_by, n.created_at
+         FROM bkash_trx_notes n
+         JOIN invoices i ON i.id = n.invoice_id
+         JOIN shops s ON s.id = i.shop_id
+         ORDER BY n.id DESC`
+      )
+      .all()
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    invoiceId: r.invoice_id,
+    invoiceNumber: r.invoice_number,
+    shopName: r.shop_name,
+    trxNumber: r.trx_number,
+    recordedBy: r.recorded_by,
+    createdAt: r.created_at,
+  }));
 }
 
 /** On-time payment history for one shop: matched payments on its invoices,

@@ -216,6 +216,20 @@ CREATE TABLE IF NOT EXISTS payment_reconciliations (
   resolved_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+-- bKash transaction numbers staff wrote down (v0.11.7): after the
+-- retailer pays on their own phone, staff note the bKash transaction
+-- number the retailer shows them, with the invoice, the staff
+-- username who noted it, and when. A note only — it never settles or
+-- verifies anything; the owner checks it against the bKash statement
+-- and marks paid. Declared here so fresh databases get it; getDb()
+-- runs this schema on every open, so old databases gain it too.
+CREATE TABLE IF NOT EXISTS bkash_trx_notes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+  trx_number TEXT NOT NULL,
+  recorded_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 -- Retailer access links (v0.11.0, Phase 1 item 1b): one row per signed
 -- one-time link a staff member generates for a shop. Only the SHA-256
 -- of the token is stored — the token itself is never in the database.

@@ -105,7 +105,7 @@ export default function LiveCall({ shops }: { shops: CallShop[] }) {
       rec.start();
       setRecording(true);
     } catch {
-      setNote("Microphone access is needed for the live call.");
+      setNote("Microphone access is needed for the demo call.");
     }
   }
 
@@ -148,11 +148,15 @@ export default function LiveCall({ shops }: { shops: CallShop[] }) {
   return (
     <div className="rounded-3xl border border-gold/40 bg-navy-900/70 p-5 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md sm:p-6">
       <div className="flex items-center justify-between">
-        <span className="font-mono text-[11px] uppercase tracking-[0.25em] text-gold">Live voice call</span>
+        <span className="font-mono text-[11px] uppercase tracking-[0.25em] text-gold">Demo voice call</span>
         <span className="rounded-full bg-red-400/15 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-red-300">
           Real AI · speaks Bangla
         </span>
       </div>
+      <p className="mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-200">
+        Demo — browser only, not a phone call. You play the retailer here;
+        the AI is real, the call is not a phone call.
+      </p>
 
       <select
         className={inputCls + " mt-4"}
@@ -179,7 +183,7 @@ export default function LiveCall({ shops }: { shops: CallShop[] }) {
 
       {!live ? (
         <button onClick={start} disabled={blocked || busy !== ""} className={`${goldBtn} mt-4 w-full`}>
-          {busy ? "Connecting…" : "📞 Start the call — talk to the AI"}
+          {busy ? "Connecting…" : "📞 Start the demo call — talk to the AI"}
         </button>
       ) : (
         <>

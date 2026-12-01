@@ -5,12 +5,14 @@ import {
   applyPaymentReconciliation,
   resolvePaymentReconciliation,
 } from "@/lib/db";
-import { requireStaff } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { verifyBkashAttempt, bkashVerifyResponse } from "@/lib/bkash-verify";
 
 export const runtime = "nodejs";
 
-// Staff-only bKash reconciliation (v0.11.2, review P1 1a + 1b).
+// Owner-only bKash reconciliation (v0.11.7: was staff-only; verify /
+// mark-paid is the owner's job alone — staff get 403, logged-out
+// gets 401, via requireAdmin).
 // Two actions, one endpoint:
 //
 // 1. Re-verify a retryable attempt —
@@ -42,8 +44,8 @@ export const runtime = "nodejs";
 //      is required and is stored on the item, so its history says
 //      HOW it closed.
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
+  const admin = requireAdmin(req);
+  if (admin) return admin;
   const body = await req.json().catch(() => null);
   const action = body?.action;
 

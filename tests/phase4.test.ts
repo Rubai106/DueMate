@@ -104,9 +104,10 @@ delete process.env.GROQ_API_KEY;
 
 const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
+const retailerLinks = await import("../lib/retailer-links.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 const closeRoute = await import("../app/api/promises/close/route.ts");
-const bkashCreateRoute = await import("../app/api/payments/bkash/create/route.ts");
+const retailerBkashCreateRoute = await import("../app/api/retailer/payments/bkash/create/route.ts");
 const bkashCallbackRoute = await import("../app/api/payments/bkash/callback/route.ts");
 const outboundRoute = await import("../app/api/call/outbound/route.ts");
 const twimlRoute = await import("../app/api/call/twiml/route.ts");
@@ -180,6 +181,16 @@ async function bossSession(): Promise<string> {
   assert.ok(cookie);
   return cookie;
 }
+/** A retailer session cookie for a shop, via the real link flow
+ *  (v0.11.7: bKash checkouts start from the retailer session, not a
+ *  staff session). */
+function retailerCookieForShop(shopId: number): string {
+  const { token } = retailerLinks.mintRetailerLink(shopId);
+  assert.equal(retailerLinks.consumeRetailerLinkToken(token), shopId);
+  const sessionToken = retailerLinks.createRetailerSessionToken(shopId);
+  return `${retailerLinks.RETAILER_COOKIE}=${sessionToken}`;
+}
+
 
 async function postJson(
   handler: (req: Request, ...args: never[]) => Promise<Response>,
@@ -249,11 +260,13 @@ function stubBkashFetch() {
   };
 }
 
-async function createBkashAttempt(cookie: string, invoiceId: number, amount: number) {
+async function createBkashAttempt(invoiceId: number, amount: number) {
+  // v0.11.7: the checkout starts from the owning shop's retailer
+  // session, not a staff session.
   const created = await postJson(
-    bkashCreateRoute.POST as (req: Request) => Promise<Response>,
-    "http://localhost/api/payments/bkash/create",
-    cookie,
+    retailerBkashCreateRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/retailer/payments/bkash/create",
+    retailerCookieForShop(shopBk),
     { invoiceId, amount }
   );
   assert.equal(created.res.status, 200, `create attempt must succeed: ${JSON.stringify(created.body)}`);
@@ -281,7 +294,7 @@ test("4-3a: bKash query with NO amount settles nothing even though execute said 
   bkashQuery = { status: "Completed", amount: "" };
   const restore = stubBkashFetch();
   try {
-    const { attemptId, paymentID } = await createBkashAttempt(boss, invBkMissing, 20000);
+    const { attemptId, paymentID } = await createBkashAttempt(invBkMissing, 20000);
     const { res, body } = await fireCallback(paymentID);
     assert.equal(res.status, 200);
     assert.equal(body.ok, false, "a query without an amount must not settle");
@@ -307,7 +320,7 @@ test("4-3b: bKash query with the WRONG amount settles nothing even though execut
   bkashQuery = { status: "Completed", amount: "19999" };
   const restore = stubBkashFetch();
   try {
-    const { attemptId, paymentID } = await createBkashAttempt(boss, invBkWrong, 20000);
+    const { attemptId, paymentID } = await createBkashAttempt(invBkWrong, 20000);
     const { res, body } = await fireCallback(paymentID);
     assert.equal(res.status, 200);
     assert.equal(body.ok, false, "a query with a mismatched amount must not settle");
@@ -334,7 +347,7 @@ test("4-3c: bKash query with NO currency settles nothing even though execute sai
   bkashQuery = { status: "Completed", amount: "20000", currency: null };
   const restore = stubBkashFetch();
   try {
-    const { attemptId, paymentID } = await createBkashAttempt(boss, invBkNoCurrency, 20000);
+    const { attemptId, paymentID } = await createBkashAttempt(invBkNoCurrency, 20000);
     const { res, body } = await fireCallback(paymentID);
     assert.equal(res.status, 200);
     assert.equal(body.ok, false, "a query without a currency must not settle");
