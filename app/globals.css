@@ -7,3 +7,23 @@ body {
     radial-gradient(60% 50% at 50% 0%, rgba(217, 164, 65, 0.08) 0%, transparent 60%),
     #060d1f;
 }
+
+/* Native <select> popups: pin them to the light scheme so the option list
+   stays readable on Windows Chrome in both OS themes. The selects are
+   styled dark (white text on a translucent dark box) and their options
+   carry text-black with no background; with no color-scheme declared, a
+   dark OS theme draws the popup dark and the options render black-on-dark
+   (invisible) — that is the reported dropdown issue on the LiveCall shop
+   picker and the "Escalate to a person" picker, and every other select
+   here shares the same pattern. color-scheme: light pins the popup to a
+   white background, and the explicit option colours cover the one
+   placeholder option ("Choose shop…") that inherits white text. The
+   closed box keeps its dark Tailwind styling. */
+select {
+  color-scheme: light;
+}
+
+select option {
+  background-color: #ffffff;
+  color: #111827;
+}

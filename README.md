@@ -1,4 +1,6 @@
-# DueMate — real build (v0.11.4) — all seven pitch acts real, plus a LIVE AI voice call
+# DueMate — real build (v0.11.5) — all seven pitch acts real, plus a LIVE AI voice call
+
+v0.11.5 (2026-12-01): dropdown fix — native `<select>` popups had no `color-scheme`, so on Windows Chrome in dark mode the popup drew dark while option text stayed black (invisible options) on the LiveCall shop picker, the "Escalate to a person" picker, and all 20 dashboard selects. One rule in `app/globals.css` pins every select popup to the light scheme with explicit white option backgrounds; the closed boxes keep their dark styling. No routes, API, DB, auth, logic, labels or copy changed. Tests: 234 total; build passes. Note: the dark-popup state could not be reproduced in the Linux sandbox, so confirm on Windows Chrome in dark mode.
 
 v0.11.4 (2026-12-01): dashboard UI/UX polish, layout/styling only — one max-w-5xl container and one spacing rhythm (mt-16/20 sections, mt-6/8 content), compact hero (~1,100px shorter at 1440px), two-column grids at lg (calls, settlement 2×2, Promise Lock + Close out, Add Records shop/invoice side by side with a divider), forms that wrap instead of overflowing — the date field and Add invoice button now stay inside the Add Records card at 1440px and 390px — and unified card padding. No routes, API, DB, auth, logic, labels or copy changed; dark navy + gold theme untouched. Tests: 234 total; 0 overflowing elements at 1440px and 390px.
 
