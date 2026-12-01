@@ -5,7 +5,7 @@ import {
   listShops, listInvoices, outstandingTotal, listPayments,
   listPromises, listReceipts, paymentHistoryForShop, getShopRule,
   getPermissions, listEscalations, openDisputeReason, listCallsForInvoice,
-  paidTotalForInvoice,
+  paidTotalForInvoice, getResolutionNote,
 } from "@/lib/db";
 import { AddShopForm, AddInvoiceForm } from "./AddForms";
 import SettlementBlocks from "./SettlementBlocks";
@@ -91,28 +91,33 @@ export default async function Home() {
       primary.status === "OPEN" && primaryPaid > 0
         ? `Invoice ${primary.number} · ${fmt(primary.amount)} · ${fmt(primaryPaid)} paid, ${fmt(primaryRemaining)} left · due ${primary.due_date}`
         : `Invoice ${primary.number} · ${fmt(primary.amount)} · due ${primary.due_date}`;
+    // What was agreed when a dispute was resolved (smooth dispute flow):
+    // shown under the invoice on the staff dashboard. A still-open
+    // dispute shows no note — only a resolved one does.
+    const resolutionNote = primary.status !== "DISPUTED" ? getResolutionNote(primary.id) : null;
+    const metaWithNote = resolutionNote ? `${meta} · Agreed: “${resolutionNote}”` : meta;
     if (primary.status === "DISPUTED") {
       return {
-        shopName: shop.name, amount, pill: "Dispute open · no ask", pillCls: pillCls.DISPUTED, meta,
+        shopName: shop.name, amount, pill: "Dispute open · no ask", pillCls: pillCls.DISPUTED, meta: metaWithNote,
         detail: "A dispute is open, so the system stays silent about money. A person reviews the damaged cartons.",
       };
     }
     if (primary.status === "SETTLED") {
       const r = receipts.find((x) => x.invoice_number === primary.number);
       return {
-        shopName: shop.name, amount, pill: "Settled · matched", pillCls: pillCls.SETTLED, meta,
+        shopName: shop.name, amount, pill: "Settled · matched", pillCls: pillCls.SETTLED, meta: metaWithNote,
         detail: `Paid in full and matched to its invoice.${r ? ` Receipt #${r.code} issued` : ""} — proof, not a score.`,
       };
     }
     if (prom && prom.status === "LOCKED") {
       const eff = shiftDueDate(prom.promised_date, prom.delivery_late_days);
       return {
-        shopName: shop.name, amount, pill: "Promise locked", pillCls: pillCls.OPEN, meta,
+        shopName: shop.name, amount, pill: "Promise locked", pillCls: pillCls.OPEN, meta: metaWithNote,
         detail: `Payment promised for ${eff}. One reminder, the day before — then quiet.`,
       };
     }
     return {
-      shopName: shop.name, amount, pill: "In the call queue", pillCls: pillCls.OPEN, meta,
+      shopName: shop.name, amount, pill: "In the call queue", pillCls: pillCls.OPEN, meta: metaWithNote,
       detail: "No promise yet. This shop gets the next consent-based Bangla call.",
     };
   });
@@ -202,6 +207,7 @@ export default async function Home() {
         disputed: primary.status === "DISPUTED",
         disputeReason: primary.status === "DISPUTED" ? openDisputeReason(primary.id) : null,
         permission: permissions.get(shop.id) ?? false,
+        phone: shop.phone,
       };
     })
     .filter((x) => x !== null);
@@ -249,8 +255,8 @@ export default async function Home() {
       {/* HERO */}
       <section className="flex flex-col items-center py-14 sm:py-20">
         <Kicker>DueMate · SCREWERS · FinSphere</Kicker>
-        <h1 className="mt-5 font-display text-6xl font-black leading-[1.02] sm:text-7xl">
-          Every বাকি,
+        <h1 className="mt-5 text-balance font-display text-6xl font-extrabold leading-[1.05] tracking-[-0.02em] sm:text-7xl">
+          Every taka owed,
           <br />
           <span className="italic text-gold">accounted for.</span>
         </h1>
@@ -271,7 +277,7 @@ export default async function Home() {
       {/* 01 · SMART RECORD IMPORT */}
       <section className="mt-16 sm:mt-20">
         <Kicker>01 · Smart record import</Kicker>
-        <h2 className="mt-3 font-display text-3xl font-black sm:text-4xl">
+        <h2 className="mt-3 text-balance font-display text-3xl font-bold leading-[1.15] tracking-[-0.01em] sm:text-4xl">
           The khata, <span className="italic text-gold">read.</span>
         </h2>
         <div className="mt-6 sm:mt-8">
@@ -282,8 +288,8 @@ export default async function Home() {
       {/* 02 · PRIORITISATION */}
       <section className="mt-16 sm:mt-20">
         <Kicker>02 · Prioritisation</Kicker>
-        <h2 className="mt-3 font-display text-3xl font-black sm:text-4xl">
-          Who gets called, <span className="italic text-gold">and why.</span>
+        <h2 className="mt-3 text-balance font-display text-3xl font-bold leading-[1.15] tracking-[-0.01em] sm:text-4xl">
+          Who gets the next call.
         </h2>
         <div className="mt-6 sm:mt-8">
           <PriorityQueue rows={queueRows} />
@@ -293,8 +299,8 @@ export default async function Home() {
       {/* 03 · THE LEDGER */}
       <section className="mt-16 sm:mt-20">
         <Kicker>03 · The ledger</Kicker>
-        <h2 className="mt-3 font-display text-3xl font-black sm:text-4xl">
-          Every shop, <span className="italic text-gold">one truth.</span>
+        <h2 className="mt-3 text-balance font-display text-3xl font-bold leading-[1.15] tracking-[-0.01em] sm:text-4xl">
+          One ledger for every shop.
         </h2>
         <div className="mt-6 sm:mt-8">
           <LedgerCards cards={cards} />
@@ -304,7 +310,7 @@ export default async function Home() {
       {/* 04 · BANGLA AI CALL */}
       <section className="mt-16 sm:mt-20">
         <Kicker>04 · Bangla AI call</Kicker>
-        <h2 className="mt-3 font-display text-3xl font-black sm:text-4xl">
+        <h2 className="mt-3 text-balance font-display text-3xl font-bold leading-[1.15] tracking-[-0.01em] sm:text-4xl">
           It calls <span className="italic text-gold">in Bangla.</span>
         </h2>
         <div className="mt-6 sm:mt-8 grid gap-4 sm:gap-5 lg:grid-cols-2">
@@ -313,16 +319,15 @@ export default async function Home() {
         </div>
         <p className="mx-auto mt-6 max-w-md text-xs leading-relaxed text-white/40">
           Real phone calls: use the “Call by phone” button on a row in the call queue above.
-          Twilio rings the shop&apos;s real number and the same Bangla AI talks — sign in as staff
-          first (the “Staff sign in” link at the top of the page).
+          Twilio rings the shop&apos;s real number and the same Bangla AI talks.
         </p>
       </section>
 
       {/* 05 · SETTLEMENT, MATCHED (simulated payments are labelled simulated) */}
       <section className="mt-16 sm:mt-20">
         <Kicker>05 · Settlement, matched</Kicker>
-        <h2 className="mt-3 font-display text-3xl font-black sm:text-4xl">
-          Settled, <span className="italic text-gold">or flagged.</span>
+        <h2 className="mt-3 text-balance font-display text-3xl font-bold leading-[1.15] tracking-[-0.01em] sm:text-4xl">
+          Payments matched to invoices.
         </h2>
         <div className="mt-6 sm:mt-8">
           <SettlementBlocks
@@ -352,8 +357,8 @@ export default async function Home() {
       {/* 06 · PROMISEPROOF */}
       <section className="mt-16 sm:mt-20">
         <Kicker>06 · PromiseProof</Kicker>
-        <h2 className="mt-3 font-display text-3xl font-black sm:text-4xl">
-          Every promise, <span className="italic text-gold">kept honest.</span>
+        <h2 className="mt-3 text-balance font-display text-3xl font-bold leading-[1.15] tracking-[-0.01em] sm:text-4xl">
+          A promise you can prove.
         </h2>
         <div className="mt-6 sm:mt-8">
           <PromisePanel lockOptions={lockOptions} lockedPromises={lockedPromises} />
@@ -406,7 +411,7 @@ export default async function Home() {
       {/* 07 · RESPONSIBLE AI */}
       <section className="mt-16 sm:mt-20">
         <Kicker>07 · Responsible AI</Kicker>
-        <h2 className="mt-3 font-display text-3xl font-black sm:text-4xl">
+        <h2 className="mt-3 text-balance font-display text-3xl font-bold leading-[1.15] tracking-[-0.01em] sm:text-4xl">
           A person can <span className="italic text-gold">always step in.</span>
         </h2>
         <div className="mt-6 sm:mt-8">
@@ -436,7 +441,7 @@ export default async function Home() {
         <div className="text-center">
           <Kicker>Retailer links</Kicker>
         </div>
-        <RetailerLinkPanel shops={shops.map((s) => ({ id: s.id, name: s.name }))} />
+        <RetailerLinkPanel shops={shops.map((s) => ({ id: s.id, name: s.name, phone: s.phone }))} />
       </section>
 
       <footer className="mt-16 font-mono text-[10px] uppercase tracking-[0.22em] text-white/40">

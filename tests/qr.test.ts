@@ -91,3 +91,30 @@ test("Different receipt codes render different QR codes", async () => {
   const b = await QRCode.toString(verifyUrl("DM-1043"), { type: "svg", margin: 1 });
   assert.notEqual(a, b);
 });
+
+// --- retailer-link QR (v0.11.5) -------------------------------------------
+// The panel generates the QR client-side from the SAME signed link it
+// shows (QRCode.toDataURL in a useEffect), so the QR and the copied
+// link can never drift apart. Same dep, same margin as the receipt QR.
+
+const retailerLink = (token: string) => `http://localhost:3101/retailer/link?token=${token}`;
+
+test("QR for a retailer link renders as a PNG data URL (the panel's <img> src)", async () => {
+  const url = await QRCode.toDataURL(retailerLink("abc123"), { margin: 1, width: 192 });
+  assert.ok(url.startsWith("data:image/png;base64,"), "toDataURL gives a PNG data URL");
+  assert.ok(url.length > 1000, "a real QR, not an empty image");
+});
+
+test("QR for a retailer link is deterministic and changes with the link", async () => {
+  const a = await QRCode.toDataURL(retailerLink("abc123"), { margin: 1, width: 192 });
+  const b = await QRCode.toDataURL(retailerLink("abc123"), { margin: 1, width: 192 });
+  const c = await QRCode.toDataURL(retailerLink("xyz789"), { margin: 1, width: 192 });
+  assert.equal(a, b, "same link always renders the same QR");
+  assert.notEqual(a, c, "a different token renders a different QR");
+});
+
+test("QR for a retailer link also renders as inline SVG (in-repo receipt pattern)", async () => {
+  const svg = await QRCode.toString(retailerLink("abc123"), { type: "svg", margin: 1 });
+  assert.ok(svg.startsWith("<svg"), "SVG output starts with <svg");
+  assert.ok(svg.includes("<path"), "SVG output contains path data");
+});

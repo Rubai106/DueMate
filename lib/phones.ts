@@ -27,3 +27,25 @@ export function canonicaliseBDPhone(phone: string): string {
   // stored as-is — never crash, never silently rewrite it.
   return raw;
 }
+
+/** wa.me form of a Bangladeshi number: 01XXXXXXXXX -> 8801XXXXXXXXX
+ *  (international form WITHOUT the '+', exactly what wa.me wants).
+ *  Folds +880/880 spellings through canonicaliseBDPhone first, so a
+ *  shop phone stored in any of the three forms still opens the right
+ *  WhatsApp chat. Returns null when there is no usable BD mobile
+ *  number — the caller disables the WhatsApp button instead of
+ *  building a link to a wrong number. Pure and client-safe. */
+export function toWaMeNumber(phone: string | null | undefined): string | null {
+  const canonical = canonicaliseBDPhone(phone ?? "");
+  if (!/^01\d{9}$/.test(canonical)) return null;
+  return "880" + canonical.slice(1);
+}
+
+/** Full wa.me send link for a message, or null when the shop has no
+ *  usable phone. The message goes through encodeURIComponent verbatim
+ *  — the link inside it is never altered, only encoded. */
+export function whatsappUrl(phone: string | null | undefined, text: string): string | null {
+  const number = toWaMeNumber(phone);
+  if (!number) return null;
+  return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
+}

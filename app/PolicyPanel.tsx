@@ -151,7 +151,8 @@ export default function PolicyPanel({
 
       <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-white/60">Delivery rules (Two-Way Promise)</p>
       <p className="mt-2 text-xs leading-relaxed text-white/45">
-        How many days the payment date shifts per late delivery day, and the maximum shift. The delay is derived from the confirmed delivery record and follows this rule.
+        Each late delivery day moves the payment date by the days below, up to the maximum.
+        Lateness comes from the confirmed delivery record — never typed in.
       </p>
       <div className="mt-3 space-y-3">
         {shops.map((s) => {

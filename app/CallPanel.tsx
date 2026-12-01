@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { whatsappUrl } from "../lib/phones.ts";
 
 export interface CallShop {
   shopId: number;
@@ -11,6 +12,16 @@ export interface CallShop {
   disputed: boolean;
   disputeReason: string | null;
   permission: boolean;
+  phone: string | null;
+}
+
+/** The pre-filled WhatsApp text for the dispute card's "Talk to them"
+ *  button. Person-to-person about the dispute only — it names the shop
+ *  and the invoice and never asks for payment (no "pay"/"payment"/
+ *  "owe" wording anywhere). The message contract is pinned by a test in
+ *  tests/retailer-link.test.ts, which mirrors this exact text. */
+export function disputeWhatsAppText(shopName: string, invoiceNumber: string): string {
+  return `Hello ${shopName} — this is DueMate, about the dispute on invoice ${invoiceNumber}. Can we talk it through?`;
 }
 
 const inputCls =
@@ -27,10 +38,22 @@ export default function CallPanel({ shops }: { shops: CallShop[] }) {
   const [step, setStep] = useState(-1);
   const [reason, setReason] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
+  // "What we agreed" note for the dispute card, and the confirmation
+  // shown after a resolve lands (the card itself unmounts once the
+  // invoice is OPEN again, so the confirmation lives outside it).
+  const [note, setNote] = useState("");
+  const [resolved, setResolved] = useState<{ note: string | null } | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const shop = shops.find((s) => s.shopId === shopId);
   const blocked = !shop || shop.disputed || !shop.permission;
+  // WhatsApp works DURING a dispute: a human chat about the dispute,
+  // never a payment ask — so it is not part of the `blocked` gate
+  // above, and the payment-ask call buttons stay greyed out.
+  const waHref =
+    shop?.disputed
+      ? whatsappUrl(shop.phone, disputeWhatsAppText(shop.shopName, shop.number))
+      : null;
 
   const script: { who: "ai" | "shop"; bn: string; en: string }[] = shop
     ? [
@@ -76,13 +99,20 @@ export default function CallPanel({ shops }: { shops: CallShop[] }) {
 
   async function resolveDispute() {
     if (!shop) return;
+    const agreed = note.trim();
     const res = await fetch("/api/disputes/resolve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceId: shop.invoiceId }),
+      body: JSON.stringify({ invoiceId: shop.invoiceId, note: agreed }),
     });
     const data = await res.json();
     setMsg(res.ok ? data.message : data.error);
+    if (res.ok) {
+      setResolved({ note: agreed || null });
+      setNote("");
+      setReason("");
+      setStep(-1);
+    }
     router.refresh();
   }
 
@@ -91,7 +121,7 @@ export default function CallPanel({ shops }: { shops: CallShop[] }) {
       <select
         className={inputCls}
         value={shopId}
-        onChange={(e) => { setShopId(Number(e.target.value)); setStep(-1); setMsg(null); }}
+        onChange={(e) => { setShopId(Number(e.target.value)); setStep(-1); setMsg(null); setNote(""); setResolved(null); }}
       >
         {shops.map((s) => (
           <option key={s.shopId} value={s.shopId} className="text-black">
@@ -101,8 +131,56 @@ export default function CallPanel({ shops }: { shops: CallShop[] }) {
       </select>
 
       {shop?.disputed && (
-        <p className="mt-4 rounded-xl border border-red-400/40 bg-red-400/10 px-4 py-3 text-sm leading-relaxed text-red-200">
-          Dispute open — no payment ask.{shop.disputeReason ? ` “${shop.disputeReason}”` : ""} A person reviews it.
+        <div className="mt-4 rounded-2xl border border-red-400/40 bg-red-400/10 p-4 text-left">
+          <p className="text-sm font-bold text-red-200">Dispute open — no payment ask</p>
+          <p className="mt-2 break-words text-sm leading-relaxed text-white/85">
+            <b>{shop.shopName}</b> · {shop.number} · {fmt(shop.amount)}
+          </p>
+          {shop.disputeReason && (
+            <p className="mt-1 break-words text-sm leading-relaxed text-red-200">“{shop.disputeReason}”</p>
+          )}
+          {waHref ? (
+            <a
+              href={waHref}
+              target="_blank"
+              rel="noreferrer"
+              className={`${ghostBtn} mt-3 block w-full text-center`}
+            >
+              💬 Talk to them on WhatsApp
+            </a>
+          ) : (
+            <>
+              <button disabled className={`${ghostBtn} mt-3 w-full`}>
+                💬 Talk to them on WhatsApp
+              </button>
+              <p className="mt-2 text-xs leading-relaxed text-white/55">
+                No usable phone saved for this shop — ask for their WhatsApp number.
+              </p>
+            </>
+          )}
+          <p className="mt-1.5 text-xs leading-relaxed text-white/55">
+            A person-to-person chat about the dispute — never a payment ask.
+          </p>
+          <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-white/60">
+            What we agreed
+          </label>
+          <input
+            className={`${inputCls} mt-2`}
+            placeholder="e.g. 2 cartons damaged — deduct ৳400"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <button onClick={resolveDispute} className={`${goldBtn} mt-3 w-full`}>
+            Resolve &amp; reopen
+          </button>
+        </div>
+      )}
+      {resolved && !shop?.disputed && (
+        <p className="mt-4 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm leading-relaxed text-emerald-200">
+          ✓ Resolved by a person — invoice open again
+          {resolved.note ? (
+            <span className="block mt-1 text-white/80">Agreed: “{resolved.note}”</span>
+          ) : null}
         </p>
       )}
       {shop && !shop.permission && !shop.disputed && (
@@ -136,11 +214,7 @@ export default function CallPanel({ shops }: { shops: CallShop[] }) {
       )}
 
       <div className="mt-4 border-t border-dashed border-white/10 pt-4">
-        {shop?.disputed ? (
-          <button onClick={resolveDispute} className={`${ghostBtn} w-full`}>
-            A person resolved it — reopen the invoice
-          </button>
-        ) : (
+        {!shop?.disputed && (
           <div className="flex gap-2">
             <input className={inputCls} placeholder="Dispute reason (e.g. 2 cartons damaged)" value={reason} onChange={(e) => setReason(e.target.value)} />
             <button onClick={raiseDispute} disabled={!reason.trim()} className={`${ghostBtn} shrink-0 whitespace-nowrap`}>

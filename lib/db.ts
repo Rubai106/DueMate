@@ -73,6 +73,7 @@ export function getDb(): DatabaseSync {
   ensureColumn("shops", "delivery_rule", `TEXT NOT NULL DEFAULT '{"shiftPerLateDay":1,"maxShiftDays":7}'`);
   ensureColumn("shops", "distributor_id", "INTEGER NOT NULL DEFAULT 1");
   ensureColumn("disputes", "category", "TEXT NOT NULL DEFAULT 'OTHER'");
+  ensureColumn("disputes", "resolution_note", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("receipts", "hash", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("payments", "paid_at", "TEXT NOT NULL DEFAULT (datetime('now'))");
   // v0.11.0, Phase 1 item 1d: the bKash attempt a payment settled.
@@ -1224,11 +1225,26 @@ export function updateInvoiceDueDate(invoiceId: number, dueDate: string): void {
   getDb().prepare("UPDATE invoices SET due_date = ? WHERE id = ?").run(dueDate, invoiceId);
 }
 
-export function resolveDispute(invoiceId: number): void {
+/** Resolve the open dispute on an invoice: the dispute row becomes
+ *  RESOLVED and the invoice returns to OPEN. `note` is the optional
+ *  "what we agreed" text, stored on the dispute row being resolved —
+ *  trimmed, capped at 500 chars, "" when absent or empty. */
+export function resolveDispute(invoiceId: number, note?: string): void {
+  const clean = (note ?? "").trim().slice(0, 500);
   getDb()
-    .prepare("UPDATE disputes SET status = 'RESOLVED' WHERE invoice_id = ? AND status = 'OPEN'")
-    .run(invoiceId);
+    .prepare("UPDATE disputes SET status = 'RESOLVED', resolution_note = ? WHERE invoice_id = ? AND status = 'OPEN'")
+    .run(clean, invoiceId);
   getDb().prepare("UPDATE invoices SET status = 'OPEN' WHERE id = ?").run(invoiceId);
+}
+
+/** The "what we agreed" note from the most recently RESOLVED dispute
+ *  for an invoice, or null when there is none or the note is empty. */
+export function getResolutionNote(invoiceId: number): string | null {
+  const row = getDb()
+    .prepare("SELECT resolution_note FROM disputes WHERE invoice_id = ? AND status = 'RESOLVED' ORDER BY id DESC LIMIT 1")
+    .get(invoiceId) as unknown as { resolution_note: string } | undefined;
+  const note = row?.resolution_note ?? "";
+  return note === "" ? null : note;
 }
 
 export function openDisputeReason(invoiceId: number): string | null {

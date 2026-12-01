@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { listShops, listInvoices, listConfirmationsForInvoice, openDisputeReason } from "@/lib/db";
+import { listShops, listInvoices, listConfirmationsForInvoice, openDisputeReason, getResolutionNote } from "@/lib/db";
 import { getRetailerShopId } from "@/lib/retailer-links";
 import { ConfirmForm, DisputeForm } from "./RetailerActions";
 
@@ -98,6 +98,9 @@ export default async function RetailerPage({
           {invoices.map((inv) => {
             const confirmations = listConfirmationsForInvoice(inv.id);
             const dispute = inv.status === "DISPUTED" ? openDisputeReason(inv.id) : null;
+            // What was agreed when a dispute was resolved (smooth dispute
+            // flow): shown on the invoice card once it is open again.
+            const resolutionNote = inv.status !== "DISPUTED" ? getResolutionNote(inv.id) : null;
             return (
               <div
                 key={inv.id}
@@ -133,6 +136,11 @@ export default async function RetailerPage({
                 {dispute && (
                   <p className="mt-3 rounded-xl border border-red-400/40 bg-red-400/10 px-4 py-3 text-sm text-red-200">
                     Dispute open — “{dispute}”. No payment asks until a person resolves it.
+                  </p>
+                )}
+                {resolutionNote && (
+                  <p className="mt-3 text-sm text-white/70">
+                    Agreed: “{resolutionNote}”
                   </p>
                 )}
 

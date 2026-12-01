@@ -1,14 +1,28 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import QRCode from "qrcode";
+import { toWaMeNumber, whatsappUrl } from "../lib/phones.ts";
 
 // Staff-only panel (v0.11.0, Phase 1 item 1b): generate a signed
 // one-time retailer link per shop. The link works once, lasts 24
 // hours, and opens that shop's bills — the retailer taps once on the
 // confirmation page to open them (v0.11.2, review item 2c: merely
-// opening the link, e.g. a preview, does not use it up). Share it
-// with the retailer over whatever channel you already use. No phone
-// number is involved.
-export default function RetailerLinkPanel({ shops }: { shops: { id: number; name: string }[] }) {
+// opening the link, e.g. a preview, does not use it up). No phone
+// number is involved in opening the link itself — the phone is only
+// used to address the WhatsApp send option (v0.11.5).
+//
+// Send options (v0.11.5, direct-send): ONE tap on "Make a one-time
+// link and send on WhatsApp" creates the link AND opens WhatsApp
+// with the shop's phone and a short Bangla message carrying the link
+// verbatim (same lib/phones.ts whatsappUrl() helper, same message
+// wording as before). "Copy link" copies the link value to the
+// clipboard (making one first if there is none yet). The link value
+// itself is NEVER rendered as text anywhere in this panel — no link
+// box, no monospace URL, no WhatsApp URL as text (the WhatsApp URL
+// lives only in the window.open handler, never in rendered output). A QR code of the SAME link renders after
+// a link is made, for the retailer to scan at the shop. The link
+// itself is unchanged.
+export default function RetailerLinkPanel({ shops }: { shops: { id: number; name: string; phone?: string }[] }) {
   const [shopId, setShopId] = useState(shops[0]?.id ?? 0);
   const [link, setLink] = useState<string | null>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
@@ -16,36 +30,120 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [qr, setQr] = useState<string | null>(null);
 
-  async function generate() {
-    if (!shopId) return;
+  const shop = shops.find((s) => s.id === shopId);
+  // WhatsApp only works when the shop has a usable BD mobile number;
+  // without one the one-tap button stays disabled (see below).
+  const waUsable = toWaMeNumber(shop?.phone) !== null;
+
+  // Short friendly Bangla message, link inside verbatim.
+  function waText(shopName: string, linkValue: string): string {
+    return `আসসালামু আলাইকুম ${shopName}, আপনার DueMate বিলের লিংক: ${linkValue} — একবার ব্যবহার করা যাবে, ২৪ ঘণ্টা বৈধ।`;
+  }
+
+  // QR of the same link, generated client-side once the link exists
+  // (the link is made by a client fetch, so no server round-trip).
+  // Same `qrcode` dep and margin as the receipt QR in page.tsx.
+  useEffect(() => {
+    let cancelled = false;
+    setQr(null);
+    if (!link) return;
+    QRCode.toDataURL(link, { margin: 1, width: 192 })
+      .then((url) => { if (!cancelled) setQr(url); })
+      .catch(() => { if (!cancelled) setQr(null); });
+    return () => { cancelled = true; };
+  }, [link]);
+
+  // Create one link via the API. Returns the link, or null on failure
+  // (with the error in `msg`). Shared by both send options.
+  async function makeLink(): Promise<string | null> {
+    if (!shopId) return null;
     setBusy(true);
     setMsg(null);
     setLink(null);
-    const res = await fetch("/api/retailer/links", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ shopId }),
-    });
-    const data = await res.json().catch(() => ({}));
-    setBusy(false);
-    if (!res.ok) {
-      setMsg(`✕ ${data.error ?? "Could not make a link."}`);
-      return;
-    }
-    setLink(data.link as string);
-    setExpiresAt(data.expiresAt as string);
-    setSecretConfigured(data.secretConfigured !== false);
     setCopied(false);
+    try {
+      const res = await fetch("/api/retailer/links", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ shopId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setMsg(`✕ ${data.error ?? "Could not make a link."}`);
+        return null;
+      }
+      const made = data.link as string;
+      setLink(made);
+      setExpiresAt(data.expiresAt as string);
+      setSecretConfigured(data.secretConfigured !== false);
+      return made;
+    } catch {
+      setMsg("✕ Could not make a link — check your connection and try again.");
+      return null;
+    } finally {
+      setBusy(false);
+    }
   }
 
+  // One tap: make the link, then immediately open WhatsApp with it.
+  // The tab is opened synchronously inside the tap gesture so the
+  // open can never be blocked as a popup while the link is being made
+  // (the fetch is async and may outlive the tap's activation, e.g. on
+  // a slow connection); it is navigated to WhatsApp once the link
+  // exists, and closed again if making the link fails. No features
+  // argument on window.open: in this Chromium a features string makes
+  // the call return null even on a real tap, so the opener link is cut
+  // with win.opener = null instead (the programmatic equivalent of
+  // the usual no-opener flag). The WhatsApp URL is never rendered as
+  // text — it only lives in this handler. If the browser blocks the
+  // open anyway, say so plainly instead of claiming success.
+  async function makeAndSend() {
+    if (busy || !shopId || !waUsable || !shop) return;
+    const win = window.open("about:blank", "_blank");
+    if (win) {
+      try { win.opener = null; } catch { /* keep going — navigation still works */ }
+    }
+    const made = await makeLink();
+    if (!made) {
+      win?.close();
+      return;
+    }
+    const href = whatsappUrl(shop.phone, waText(shop.name, made));
+    if (!href) {
+      win?.close();
+      setMsg("Add the shop's phone number to send on WhatsApp.");
+      return;
+    }
+    if (win) {
+      win.location.href = href;
+      setMsg(`Link made — WhatsApp opened for ${shop.name}.`);
+      return;
+    }
+    const fallback = window.open(href, "_blank");
+    if (fallback) {
+      try { fallback.opener = null; } catch { /* keep going */ }
+      setMsg(`Link made — WhatsApp opened for ${shop.name}.`);
+    } else {
+      setMsg("Link made — but WhatsApp didn't open (popup blocked). Tap Copy link and send it to the retailer.");
+    }
+  }
+
+  // Copy the link value to the clipboard. With no link yet, make one
+  // first, then copy it. The link is never shown on the page.
   async function copy() {
-    if (!link) return;
+    if (busy) return;
+    let value = link;
+    if (!value) {
+      value = await makeLink();
+      if (!value) return;
+    }
     try {
-      await navigator.clipboard.writeText(link);
+      await navigator.clipboard.writeText(value);
       setCopied(true);
     } catch {
-      setMsg("Copy the link from the box below.");
+      setMsg("Could not copy automatically — try again.");
     }
   }
 
@@ -64,28 +162,45 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
       <select
         className="mt-4 w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white focus:border-gold focus:outline-none"
         value={shopId}
-        onChange={(e) => { setShopId(Number(e.target.value)); setLink(null); setMsg(null); }}
+        onChange={(e) => { setShopId(Number(e.target.value)); setLink(null); setMsg(null); setCopied(false); }}
       >
         {shops.map((s) => (
           <option key={s.id} value={s.id} className="text-black">{s.name}</option>
         ))}
       </select>
       <button
-        onClick={generate}
-        disabled={busy || !shopId}
-        className="mt-3 w-full rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft disabled:opacity-50"
+        onClick={makeAndSend}
+        disabled={busy || !shopId || !waUsable}
+        className="mt-3 w-full rounded-lg bg-[#25D366] px-5 py-2.5 text-sm font-bold text-[#062b16] transition-colors hover:bg-[#1eb856] disabled:opacity-50"
       >
-        {busy ? "Making a link…" : "Make a one-time link"}
+        {busy ? "Making link…" : "Make a one-time link and send on WhatsApp"}
+      </button>
+      {!waUsable && (
+        <p className="mt-1 text-xs text-white/40">Add the shop&apos;s phone number to send on WhatsApp.</p>
+      )}
+      <button
+        onClick={copy}
+        disabled={busy || !shopId}
+        className="mt-2 w-full rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white disabled:opacity-50"
+      >
+        {copied && link ? "✓ Copied — send it to the retailer" : "Copy link"}
       </button>
       {link && (
         <div className="mt-4">
-          <p className="break-all rounded-lg border border-white/15 bg-white/5 px-3 py-2 font-mono text-xs text-white/80">{link}</p>
-          <button
-            onClick={copy}
-            className="mt-2 w-full rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white"
-          >
-            {copied ? "✓ Copied — send it to the retailer" : "Copy link"}
-          </button>
+          {qr && (
+            <div className="mt-4 text-center">
+              <img
+                src={qr}
+                alt="QR code — the retailer scans this at the shop to open their bills link"
+                width={192}
+                height={192}
+                className="mx-auto rounded-lg border border-white/15 bg-white p-2"
+              />
+              <p className="mt-2 text-xs text-white/50">
+                Or scan this QR at the shop — it opens the same one-time link.
+              </p>
+            </div>
+          )}
           <p className="mt-2 text-xs text-white/40">
             Single-use, expires {expiresAt ? new Date(expiresAt).toLocaleString() : "in 24 hours"}.
             {!secretConfigured && " Warning: RETAILER_LINK_SECRET is not set — this link dies when the server restarts."}

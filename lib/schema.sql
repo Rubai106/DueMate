@@ -71,6 +71,11 @@ CREATE TABLE IF NOT EXISTS disputes (
   -- lives in `reason`. MISSING_PAYMENT | RETURN | WRONG_CHARGE | OTHER
   category TEXT NOT NULL DEFAULT 'OTHER',
   status TEXT NOT NULL DEFAULT 'OPEN', -- OPEN | RESOLVED
+  -- "What we agreed" note, written when staff resolve the dispute
+  -- (v0.11.6: the dispute card's note box). Kept in ensureColumn in
+  -- lib/db.ts too, so databases created before this column existed
+  -- still gain it at startup.
+  resolution_note TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS shop_permissions (

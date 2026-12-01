@@ -1,9 +1,15 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import { register } from "node:module";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHmac } from "node:crypto";
+
+// Route handlers run under plain node via the next/server stub + @/
+// alias (same pattern as tests/phase2.test.ts) — needed for the
+// resolve-route tests below; the lib-level tests do not need it.
+register("./auth-hooks.mjs", import.meta.url);
 
 // The DB path is read when lib/db.ts is first imported, so the temp DB
 // must be chosen BEFORE any app module is loaded — hence dynamic imports
@@ -23,8 +29,11 @@ delete process.env.TWILIO_PHONE_NUMBER;
 const twilio = await import("../lib/twilio.ts");
 const call = await import("../lib/call.ts");
 const db = await import("../lib/db.ts");
+const auth = await import("../lib/auth.ts");
 const ttsAudio = await import("../lib/tts-audio.ts");
 const phone = await import("../lib/phone.ts");
+const loginRoute = await import("../app/api/auth/login/route.ts");
+const resolveRoute = await import("../app/api/disputes/resolve/route.ts");
 
 after(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -264,4 +273,174 @@ test("Greeting fallback composes into valid TwiML without Groq or gTTS", () => {
   assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?><Response>'));
   assert.match(xml, /<Gather input="speech" language="bn-BD"/);
   assert.match(xml, /আসসালামু আলাইকুম/);
+});
+
+// --- Dispute resolve with a "what we agreed" note --------------------------
+// (smooth dispute flow, 2026-12-01: resolving records the agreement and
+// reopens the invoice; the Dispute-First Gate is untouched — payment-ask
+// calls stay blocked while a dispute is open.)
+
+const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+
+function cookieOf(res: Response): string | null {
+  const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
+  const raw = getSetCookie?.call(res.headers)?.[0] ?? res.headers.get("set-cookie") ?? "";
+  return raw.split(";")[0] || null;
+}
+
+async function bossSession(): Promise<string> {
+  const res = await loginRoute.POST(
+    new Request("http://localhost/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "boss", password: "bosspass1" }),
+    })
+  );
+  assert.equal(res.status, 200, "fixture login must succeed");
+  const cookie = cookieOf(res);
+  assert.ok(cookie);
+  return cookie as string;
+}
+
+function reqWithCookie(url: string, cookie: string, init: RequestInit = {}): Request {
+  const headers = new Headers(init.headers ?? {});
+  headers.set("cookie", cookie);
+  return new Request(url, { ...init, headers });
+}
+
+function disputedFixture(number: string): { shop: number; inv: number } {
+  const shop = db.createShop(`Dispute Shop ${number}`, "01710000021", 50000);
+  const inv = db.createInvoice(shop, number, 8000, "2026-12-20");
+  db.setPermission(shop, true); // permission granted, so the dispute is the only blocker
+  db.openDispute(inv, "goods were damaged", "OTHER");
+  return { shop, inv };
+}
+
+test("Dispute resolve with a note persists it and reopens the invoice", () => {
+  const { inv } = disputedFixture("INV-D1");
+  assert.equal(db.listInvoices().find((i) => i.id === inv)?.status, "DISPUTED");
+  db.resolveDispute(inv, "2 cartons damaged — deduct ৳400");
+  assert.equal(db.getResolutionNote(inv), "2 cartons damaged — deduct ৳400");
+  assert.equal(db.listInvoices().find((i) => i.id === inv)?.status, "OPEN");
+  // The gate lifts with the invoice: payment-ask calls are allowed again.
+  assert.equal(call.canPhoneCall(inv).ok, true);
+});
+
+test("Dispute resolve trims the note and caps it at 500 chars", () => {
+  const { inv } = disputedFixture("INV-D2");
+  db.resolveDispute(inv, "  padded note  ");
+  assert.equal(db.getResolutionNote(inv), "padded note");
+  const { inv: invLong } = disputedFixture("INV-D3");
+  db.resolveDispute(invLong, "x".repeat(600));
+  assert.equal(db.getResolutionNote(invLong)?.length, 500);
+});
+
+test("Dispute resolve without a note still works and stores nothing", () => {
+  const { inv } = disputedFixture("INV-D4");
+  db.resolveDispute(inv);
+  assert.equal(db.getResolutionNote(inv), null);
+  assert.equal(db.listInvoices().find((i) => i.id === inv)?.status, "OPEN");
+  // Whitespace-only is the same as no note.
+  const { inv: invBlank } = disputedFixture("INV-D5");
+  db.resolveDispute(invBlank, "   ");
+  assert.equal(db.getResolutionNote(invBlank), null);
+  assert.equal(db.listInvoices().find((i) => i.id === invBlank)?.status, "OPEN");
+});
+
+test("Resolve route stores the note; non-string notes are ignored", async () => {
+  const cookie = await bossSession();
+  const { inv } = disputedFixture("INV-D6");
+  const res = await resolveRoute.POST(
+    reqWithCookie("http://localhost/api/disputes/resolve", cookie, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ invoiceId: inv, note: "2 cartons damaged — deduct ৳400" }),
+    })
+  );
+  assert.equal(res.status, 200);
+  assert.equal(db.getResolutionNote(inv), "2 cartons damaged — deduct ৳400");
+  assert.equal(db.listInvoices().find((i) => i.id === inv)?.status, "OPEN");
+
+  // A non-string note is ignored, not stored — resolve still succeeds.
+  const { inv: invNum } = disputedFixture("INV-D7");
+  const resNum = await resolveRoute.POST(
+    reqWithCookie("http://localhost/api/disputes/resolve", cookie, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ invoiceId: invNum, note: 123 }),
+    })
+  );
+  assert.equal(resNum.status, 200);
+  assert.equal(db.getResolutionNote(invNum), null);
+});
+
+test("Resolve route still 409s on a non-disputed invoice and 404s on an unknown one", async () => {
+  const cookie = await bossSession();
+  // OPEN, never disputed.
+  const resOpen = await resolveRoute.POST(
+    reqWithCookie("http://localhost/api/disputes/resolve", cookie, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ invoiceId: invOk }),
+    })
+  );
+  assert.equal(resOpen.status, 409);
+  assert.match((await resOpen.json()).error, /no open dispute/);
+  // Already resolved once: a second resolve is a 409, not a silent no-op.
+  const { inv } = disputedFixture("INV-D8");
+  const first = await resolveRoute.POST(
+    reqWithCookie("http://localhost/api/disputes/resolve", cookie, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ invoiceId: inv }),
+    })
+  );
+  assert.equal(first.status, 200);
+  const second = await resolveRoute.POST(
+    reqWithCookie("http://localhost/api/disputes/resolve", cookie, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ invoiceId: inv }),
+    })
+  );
+  assert.equal(second.status, 409);
+  // Unknown invoice.
+  const resMissing = await resolveRoute.POST(
+    reqWithCookie("http://localhost/api/disputes/resolve", cookie, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ invoiceId: 999999 }),
+    })
+  );
+  assert.equal(resMissing.status, 404);
+});
+
+test("Dispute-First Gate still blocks payment-ask calls while disputed", async () => {
+  const { inv } = disputedFixture("INV-D9");
+  // The shared gate itself: not-ok, 409, "Dispute open".
+  const gate = call.canPhoneCall(inv);
+  assert.equal(gate.ok, false);
+  if (gate.ok) return;
+  assert.equal(gate.status, 409);
+  assert.match(gate.error, /Dispute open/);
+  // The outbound path runs the same gate first — Twilio is never reached.
+  const realFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = (async () => {
+    fetchCalls++;
+    throw new Error("fetch must not be called for a disputed invoice");
+  }) as typeof fetch;
+  try {
+    const req = new Request("http://localhost:3000/api/call/outbound", { method: "POST" });
+    const result = await phone.requestPhoneCall(inv, req);
+    assert.equal(result.status, 409);
+    assert.match(String(result.body.error), /Dispute open/);
+    assert.equal(fetchCalls, 0);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  // After a human resolves it, the gate lifts — the call path is open again.
+  db.resolveDispute(inv, "agreed to deduct ৳400");
+  assert.equal(call.canPhoneCall(inv).ok, true);
 });

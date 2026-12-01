@@ -18,6 +18,9 @@ export async function POST(req: Request) {
   if (invoice.status !== "DISPUTED") {
     return NextResponse.json({ error: "invoice has no open dispute" }, { status: 409 });
   }
-  resolveDispute(invoiceId);
+  // Optional "what we agreed" note — string only; anything else is
+  // ignored rather than stored.
+  const note = typeof body?.note === "string" ? body.note : undefined;
+  resolveDispute(invoiceId, note);
   return NextResponse.json({ invoiceId, message: "Dispute resolved by a person. The invoice is open again." });
 }
