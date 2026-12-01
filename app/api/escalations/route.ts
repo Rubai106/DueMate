@@ -1,11 +1,20 @@
 import { NextResponse } from "next/server";
 import { listInvoices, createEscalation } from "@/lib/db";
+import { resolveAssignee, escalationNotify } from "@/lib/escalations";
 import { requireStaff } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
 // Hand a case to a human. The summary is one line; a person takes it from
 // the staff list, not the AI. Staff-only: escalation is an authorised-staff action.
+//
+// v0.11.8, gap 3: an escalation now has an ASSIGNEE — a staff username
+// passed as `assignee` ('' or omitted = unassigned, visible to all
+// staff). The assignee must name an ACTIVE staff/admin account, or the
+// request is 400: handing a case to someone who cannot open it would
+// lose it. The notify payload (lib/escalations.ts) names the dashboard
+// channel: the assignee sees the case in their "Assigned to you" list.
+
 export async function POST(req: Request) {
   const staff = requireStaff(req);
   if (staff) return staff;
@@ -18,6 +27,13 @@ export async function POST(req: Request) {
   if (!listInvoices().some((i) => i.id === invoiceId)) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   }
-  const id = createEscalation(invoiceId, summary);
-  return NextResponse.json({ id, invoiceId, message: "With human review now." }, { status: 201 });
+  const resolved = resolveAssignee(body?.assignee);
+  if ("error" in resolved) {
+    return NextResponse.json({ error: resolved.error }, { status: 400 });
+  }
+  const id = createEscalation(invoiceId, summary, resolved.assignee);
+  return NextResponse.json(
+    { id, invoiceId, assignee: resolved.assignee, message: "With human review now.", notify: escalationNotify(resolved.assignee) },
+    { status: 201 }
+  );
 }

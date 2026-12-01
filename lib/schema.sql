@@ -92,6 +92,7 @@ CREATE TABLE IF NOT EXISTS escalations (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   invoice_id INTEGER NOT NULL REFERENCES invoices(id),
   summary TEXT NOT NULL,
+  assignee TEXT NOT NULL DEFAULT '', -- staff username the case is handed to (v0.11.8, gap 3); '' = unassigned, visible to all staff
   status TEXT NOT NULL DEFAULT 'OPEN', -- OPEN | DONE
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

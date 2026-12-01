@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { listPromises, listInvoices, listShops, getShopRule, setPromiseDelay, updateInvoiceDueDate, getDeliveryById } from "@/lib/db";
-import { shiftDueDate, applyDeliveryRule } from "@/lib/rules";
+import { listPromises, listInvoices, getDeliveryById, applyDeliveryShift } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 
 export const runtime = "nodejs";
@@ -8,12 +7,11 @@ export const runtime = "nodejs";
 // Two-Way Promise: lateness is DERIVED from a confirmed delivery
 // record, never from a caller-supplied number of days (v0.11.0, Phase 2
 // item 2e). The endpoint takes a deliveryId, loads that delivery, and
-// computes late days as actual delivery_date minus the AGREED
-// expected_delivery_date, floored at 0 — an early delivery is not
-// negative lateness. The payment date then shifts following the shop's
-// own delivery rule (days per late day, capped at a maximum), computed
-// from the original date, and the shift also moves the invoice's
-// due_date — the promise and the ledger agree.
+// applies the shift through applyDeliveryShift (lib/db.ts) — the same
+// computation /api/deliveries/confirm now runs the moment a delivery is
+// recorded (v0.11.8, gap 1). This endpoint stays for deliveries recorded
+// before the auto-shift existed, and re-applying is idempotent: the
+// shift is always computed from the promise's original promised date.
 //
 // The old `days` parameter is REMOVED: a request that supplies `days`
 // gets 400, with or without a deliveryId — a caller-supplied lateness
@@ -62,28 +60,16 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  const lateDays = Math.max(
-    0,
-    Math.round(
-      (new Date(delivery.delivery_date + "T00:00:00Z").getTime() -
-        new Date(expected + "T00:00:00Z").getTime()) / 86400000
-    )
-  );
-  const shop = invoice ? listShops().find((s) => s.id === invoice.shop_id) : undefined;
-  const rule = shop ? getShopRule(shop.id) : { shiftPerLateDay: 1, maxShiftDays: 7 };
-  const shiftDays = applyDeliveryRule(lateDays, rule);
-  const effectiveDate = shiftDueDate(promise.promised_date, shiftDays);
-  setPromiseDelay(promiseId, lateDays);
-  if (invoice) updateInvoiceDueDate(invoice.id, effectiveDate);
+  const shift = applyDeliveryShift(promiseId, deliveryId);
   return NextResponse.json({
     promiseId,
     deliveryId,
     deliveryDate: delivery.delivery_date,
     expectedDeliveryDate: expected,
-    originalDate: promise.promised_date,
-    effectiveDate,
-    daysLate: lateDays,
-    shiftDays,
-    rule,
+    originalDate: shift.originalDate,
+    effectiveDate: shift.effectiveDate,
+    daysLate: shift.daysLate,
+    shiftDays: shift.shiftDays,
+    rule: shift.rule,
   });
 }

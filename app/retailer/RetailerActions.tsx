@@ -125,8 +125,7 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox }: { invoic
   );
 }
 
-export function DisputeForm({ invoiceId }: { invoiceId: number }) {
-  const router = useRouter();
+export function DisputeForm({ invoiceId }: { invoiceId: number }) {  const router = useRouter();
   const [category, setCategory] = useState("WRONG_CHARGE");
   const [detail, setDetail] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
@@ -157,6 +156,61 @@ export function DisputeForm({ invoiceId }: { invoiceId: number }) {
       <input className={inputCls + " mt-2"} placeholder="What happened? (e.g. paid ৳5,000 on 2 Dec, not showing)" value={detail} onChange={(e) => setDetail(e.target.value)} />
       <button onClick={report} disabled={busy} className={`${ghostBtn} mt-2 w-full`}>
         {busy ? "Reporting…" : "Report it — a person reviews, no calls until then"}
+      </button>
+      {msg && <p className="mt-2 text-sm leading-relaxed text-white/75">{msg}</p>}
+    </div>
+  );
+}
+
+export function WeeklyCapForm({ currentCap }: { currentCap: number }) {
+  const router = useRouter();
+  const [value, setValue] = useState(String(currentCap));
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    const cap = Number(value);
+    if (!Number.isFinite(cap) || cap < 0) return;
+    setBusy(true);
+    setMsg(null);
+    const res = await fetch("/api/retailer/cap", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ weeklyCap: cap }),
+    });
+    const data = await res.json();
+    setMsg(res.ok ? `✓ ${data.message}` : `✕ ${data.error}`);
+    setBusy(false);
+    if (res.ok) router.refresh();
+  }
+
+  return (
+    <div className="mt-3">
+      <p className="text-xs uppercase tracking-wider text-white/50">Your weekly promise cap — you set it</p>
+      <p className="mt-2 text-sm leading-relaxed text-white/70">
+        Promises in any one week cannot total more than this cap. It is
+        yours to set — the distributor cannot raise it for you, and a
+        promise above it is refused with a smaller amount suggested
+        instead. Current cap: <b className="text-white">{fmt(currentCap)}</b> per week.
+      </p>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <input
+          className={inputCls}
+          type="number"
+          min="0"
+          step="1"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          aria-label="Weekly promise cap in taka"
+        />
+        <span className="self-center text-sm text-white/50">taka per week</span>
+      </div>
+      <button
+        onClick={save}
+        disabled={busy || !Number.isFinite(Number(value)) || Number(value) < 0}
+        className={`${goldBtn} mt-2 w-full`}
+      >
+        {busy ? "Saving…" : "Save my weekly cap"}
       </button>
       {msg && <p className="mt-2 text-sm leading-relaxed text-white/75">{msg}</p>}
     </div>

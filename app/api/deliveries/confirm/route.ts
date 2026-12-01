@@ -1,14 +1,20 @@
 import { NextResponse } from "next/server";
-import { listInvoices, listPromises, recordDelivery } from "@/lib/db";
+import { listInvoices, listPromises, recordDelivery, applyDeliveryShift } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
 // Record a delivery against a locked promise: what was delivered, when,
 // for how much, and the evidence (a note or a photo reference). This is the
-// delivery half of a Two-Way Promise — the date shift in
-// /api/promises/delay is computed from the rule, and the delivery record
-// is what a person checks when the shift is questioned.
+// delivery half of a Two-Way Promise — and since v0.11.8 (gap 1) the
+// date shift is applied HERE, in the same call, when the delivery
+// carries an agreed date: lateness is derived from the delivery record
+// (actual minus agreed, floored at 0) and the invoice's due date moves
+// under the shop's rule, via applyDeliveryShift (lib/db.ts) — the same
+// computation /api/promises/delay runs for older deliveries. No staff
+// second step: confirming the delivery IS the shift. Without an agreed
+// date the delivery is recorded but nothing can be derived from it,
+// so no shift is applied (the response carries no `shift`).
 // `expectedDeliveryDate` (optional, yyyy-mm-dd) is the date the delivery
 // was AGREED for: /api/promises/delay derives lateness as actual minus
 // agreed, floored at 0. Without it the delivery is recorded but no delay
@@ -55,8 +61,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: `invoice is ${invoice.status.toLowerCase()}` }, { status: 409 });
   }
   const id = recordDelivery(promiseId, deliveryDate, products, price, evidence, expectedDeliveryDate || undefined);
+  // Gap 1 (v0.11.8): the shift happens here, on confirm — when the
+  // delivery has an agreed date, the due date moves in this same call.
+  const shift = expectedDeliveryDate ? applyDeliveryShift(promiseId, id) : null;
   return NextResponse.json(
-    { id, promiseId, message: `Delivery recorded for ${promise.invoice_number}: ${products} on ${deliveryDate}.` },
+    {
+      id,
+      promiseId,
+      message: `Delivery recorded for ${promise.invoice_number}: ${products} on ${deliveryDate}.`,
+      ...(shift ? { shift } : {}),
+    },
     { status: 201 }
   );
 }

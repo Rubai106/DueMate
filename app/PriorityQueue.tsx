@@ -18,6 +18,10 @@ export interface QueueRow {
 type Mode = "rule" | "amount" | "due";
 const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
+// Design 1 "Vault Sidebar" queue (v0.11.8): flat rows under the mockup's
+// .q-row shape — Spectral gold rank, name, mono reason pill, amount
+// right. Disputed rows stay dimmed at the bottom: resolve first, no
+// money ask. Sorting and the call button are unchanged.
 export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
   const [mode, setMode] = useState<Mode>("rule");
   const sorted = useMemo(() => {
@@ -30,7 +34,7 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
 
   return (
     <div>
-      <div className="flex justify-center gap-2">
+      <div className="flex flex-wrap gap-2">
         {(
           [
             ["rule", "Rule order"],
@@ -42,38 +46,46 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
             key={m}
             onClick={() => setMode(m)}
             className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
-              mode === m ? "bg-gold text-[#231600]" : "border border-white/20 text-white/70 hover:border-gold"
+              mode === m
+                ? "bg-vault-gold text-[#241a02]"
+                : "border border-[rgba(169,178,204,0.28)] text-vault-muted hover:border-vault-gold"
             }`}
           >
             {label}
           </button>
         ))}
       </div>
-      <div className="mt-4 space-y-2 text-left">
+      <div className="mt-2 text-left">
         {sorted.map((r, i) => (
           <div
             key={r.number}
-            className={`flex items-center gap-4 rounded-2xl border px-5 py-3.5 backdrop-blur-md ${
-              r.disputed
-                ? "border-red-400/30 bg-navy-900/50 opacity-70"
-                : "border-white/12 bg-navy-900/70"
+            className={`flex items-start gap-3 border-b border-[rgba(169,178,204,0.1)] py-3 last:border-b-0 ${
+              r.disputed ? "opacity-70" : ""
             }`}
           >
-            <b className="font-display text-2xl font-black text-gold">{r.disputed ? "—" : i + 1 - sorted.slice(0, i).filter((x) => x.disputed).length}</b>
+            <b className="w-6 shrink-0 pt-[2px] text-center font-vault text-[1.25rem] font-semibold leading-none text-vault-gold">
+              {r.disputed ? "—" : i + 1 - sorted.slice(0, i).filter((x) => x.disputed).length}
+            </b>
             <div className="min-w-0 flex-1">
-              <b className="block truncate font-display text-lg font-black">{r.shopName}</b>
-              <p className={`truncate text-xs ${r.disputed ? "text-red-300" : "text-white/50"}`}>{r.reason}</p>
+              <b className="block truncate text-[0.92rem] font-semibold text-vault-ink">{r.shopName}</b>
+              <span
+                className={`mt-1 inline-block rounded-full border border-[rgba(169,178,204,0.28)] px-2 py-[3px] font-mono text-[0.62rem] leading-relaxed ${
+                  r.disputed ? "text-red-300" : "text-vault-muted"
+                }`}
+              >
+                {r.reason}
+              </span>
               {!r.disputed && (
                 <PhoneCallButton invoiceId={r.invoiceId} permission={r.permission} latestCall={r.latestCall} />
               )}
             </div>
-            <div className="text-right">
-              <b className="block whitespace-nowrap">{fmt(r.amount)}</b>
-              <span className="whitespace-nowrap font-mono text-[11px] text-white/45">{r.number}</span>
+            <div className="shrink-0 text-right">
+              <b className="block whitespace-nowrap text-[0.95rem] font-semibold text-vault-ink">{fmt(r.amount)}</b>
+              <span className="whitespace-nowrap font-mono text-[11px] text-vault-muted">{r.number}</span>
             </div>
           </div>
         ))}
-        {sorted.length === 0 && <p className="text-center text-sm text-white/50">Nothing outstanding.</p>}
+        {sorted.length === 0 && <p className="py-3 text-sm text-vault-muted">Nothing outstanding.</p>}
       </div>
     </div>
   );

@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { listShops, listInvoices, listConfirmationsForInvoice, openDisputeReason, getResolutionNote, paidTotalForInvoice } from "@/lib/db";
 import { getRetailerShopId } from "@/lib/retailer-links";
 import { bkashSandbox } from "@/lib/bkash";
-import { ConfirmForm, DisputeForm, PayWithBkash } from "./RetailerActions";
+import { ConfirmForm, DisputeForm, PayWithBkash, WeeklyCapForm } from "./RetailerActions";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -69,6 +69,10 @@ export default async function RetailerPage({
         what you owe, or report a missing payment, a return, or a wrong
         charge. Nothing here is shared with other shops.
       </p>
+
+      <div className="mx-auto mt-8 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">
+        <WeeklyCapForm currentCap={shop.weekly_cap} />
+      </div>
 
       <form
         method="get"

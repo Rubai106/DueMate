@@ -3,7 +3,7 @@ import { randomUUID, randomBytes } from "node:crypto";
 import { readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseDeliveryRule, cashOutcome, isoWeekKey, checkPromiseLock, type DeliveryRule } from "./rules.ts";
+import { parseDeliveryRule, cashOutcome, isoWeekKey, checkPromiseLock, shiftDueDate, applyDeliveryRule, type DeliveryRule } from "./rules.ts";
 import { canonicaliseBDPhone } from "./phones.ts";
 import { receiptHash, verifyReceiptHashKind, generateReceiptCode, type ReceiptHashKind } from "./receipts.ts";
 
@@ -107,6 +107,8 @@ export function getDb(): DatabaseSync {
   ensureColumn("shop_permissions", "captured_by", "TEXT NOT NULL DEFAULT 'legacy'");
   ensureColumn("shop_permissions", "captured_at", "TEXT");
   ensureColumn("shop_permissions", "scope", "TEXT NOT NULL DEFAULT 'ai-calls'");
+  // v0.11.8, gap 3: escalations get an assignee (a staff username).
+  ensureColumn("escalations", "assignee", "TEXT NOT NULL DEFAULT ''");
   // v0.11.0, Phase 2 item 2e: the agreed delivery date a delay is
   // measured against (actual delivery_date minus this date, floor 0).
   ensureColumn("deliveries", "expected_delivery_date", "TEXT NOT NULL DEFAULT ''");
@@ -165,6 +167,17 @@ export function getShopRule(shopId: number): DeliveryRule {
     .prepare("SELECT delivery_rule FROM shops WHERE id = ?")
     .get(shopId) as unknown as { delivery_rule: string } | undefined;
   return parseDeliveryRule(row?.delivery_rule);
+}
+
+/** The retailer's own weekly Promise Lock cap (v0.11.8, gap 2): the
+ *  retailer sets it for their own shop — staff only set the starting
+ *  value when the shop is created. The lock in /api/promises reads
+ *  shops.weekly_cap live, so a new cap applies to the very next
+ *  promise. Whole taka only; callers validate non-negative first. */
+export function setShopWeeklyCap(shopId: number, weeklyCap: number): void {
+  getDb()
+    .prepare("UPDATE shops SET weekly_cap = ? WHERE id = ?")
+    .run(Math.floor(weeklyCap), shopId);
 }
 
 export function setShopRule(shopId: number, rule: DeliveryRule): void {
@@ -1421,6 +1434,59 @@ export function getDeliveryForPromise(promiseId: number): DeliveryRow | null {
   return row ? { ...row } : null;
 }
 
+export interface DeliveryShiftResult {
+  daysLate: number;
+  shiftDays: number;
+  effectiveDate: string;
+  originalDate: string;
+  rule: DeliveryRule;
+}
+
+/** Two-Way Promise shift, derived from one confirmed delivery record —
+ *  lateness is actual delivery_date minus the AGREED expected date,
+ *  floored at 0, then shifted under the shop's own delivery rule. This
+ *  is the ONE computation both call sites use: /api/deliveries/confirm
+ *  applies it the moment a delivery is recorded (v0.11.8, gap 1 — the
+ *  due date moves on confirm, no staff second step), and
+ *  /api/promises/delay re-applies the same shift for deliveries
+ *  recorded before the auto-shift existed. Re-applying is idempotent:
+ *  the shift is always computed from the promise's ORIGINAL promised
+ *  date, so a second call lands on the same effective date.
+ *
+ *  Callers must already have checked the promise is LOCKED and the
+ *  invoice OPEN (both routes do) — shifting a closed promise or a
+ *  settled invoice would rewrite dead dates. Throws when the promise
+ *  or delivery is missing, or when the delivery has no agreed date to
+ *  measure lateness against. */
+export function applyDeliveryShift(promiseId: number, deliveryId: number): DeliveryShiftResult {
+  const promise = listPromises().find((p) => p.id === promiseId);
+  if (!promise) throw new Error("promise not found");
+  const delivery = getDeliveryById(deliveryId);
+  if (!delivery) throw new Error("delivery not found");
+  if (delivery.promise_id !== promiseId) {
+    throw new Error("delivery does not belong to this promise");
+  }
+  const expected = delivery.expected_delivery_date?.trim() ?? "";
+  if (!expected || !/^\d{4}-\d{2}-\d{2}$/.test(expected)) {
+    throw new Error("delivery has no agreed delivery date");
+  }
+  const daysLate = Math.max(
+    0,
+    Math.round(
+      (new Date(delivery.delivery_date + "T00:00:00Z").getTime() -
+        new Date(expected + "T00:00:00Z").getTime()) / 86400000
+    )
+  );
+  const invoice = listInvoices().find((i) => i.id === promise.invoice_id);
+  const shop = invoice ? listShops().find((s) => s.id === invoice.shop_id) : undefined;
+  const rule = shop ? getShopRule(shop.id) : { shiftPerLateDay: 1, maxShiftDays: 7 };
+  const shiftDays = applyDeliveryRule(daysLate, rule);
+  const effectiveDate = shiftDueDate(promise.promised_date, shiftDays);
+  setPromiseDelay(promiseId, daysLate);
+  if (invoice) updateInvoiceDueDate(invoice.id, effectiveDate);
+  return { daysLate, shiftDays, effectiveDate, originalDate: promise.promised_date, rule };
+}
+
 export function updateInvoiceDueDate(invoiceId: number, dueDate: string): void {
   getDb().prepare("UPDATE invoices SET due_date = ? WHERE id = ?").run(dueDate, invoiceId);
 }
@@ -1613,17 +1679,37 @@ export function setPermission(
 export interface EscalationRow {
   id: number;
   summary: string;
+  assignee: string; // staff username the case is handed to; '' = unassigned
   status: string;
   created_at: string;
   invoice_number: string;
   shop_name: string;
 }
 
-export function createEscalation(invoiceId: number, summary: string): number {
+export function createEscalation(invoiceId: number, summary: string, assignee = ""): number {
   const info = getDb()
-    .prepare("INSERT INTO escalations (invoice_id, summary) VALUES (?, ?)")
-    .run(invoiceId, summary);
+    .prepare("INSERT INTO escalations (invoice_id, summary, assignee) VALUES (?, ?, ?)")
+    .run(invoiceId, summary, assignee);
   return Number(info.lastInsertRowid);
+}
+
+export function getEscalationById(id: number): EscalationRow | null {
+  const row = getDb()
+    .prepare(
+      `SELECT e.*, i.number AS invoice_number, s.name AS shop_name
+       FROM escalations e
+       JOIN invoices i ON i.id = e.invoice_id
+       JOIN shops s ON s.id = i.shop_id
+       WHERE e.id = ?`
+    )
+    .get(id) as unknown as EscalationRow | undefined;
+  return row ? { ...row } : null;
+}
+
+/** Hand an escalation to a staff member (or clear it with ""). The
+ *  caller validates the assignee names an active user first. */
+export function assignEscalation(id: number, assignee: string): void {
+  getDb().prepare("UPDATE escalations SET assignee = ? WHERE id = ?").run(assignee, id);
 }
 
 export function listEscalations(): EscalationRow[] {
