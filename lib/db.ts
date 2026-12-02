@@ -113,6 +113,16 @@ export function getDb(): DatabaseSync {
   ensureColumn("shop_permissions", "captured_by", "TEXT NOT NULL DEFAULT 'legacy'");
   ensureColumn("shop_permissions", "captured_at", "TEXT");
   ensureColumn("shop_permissions", "scope", "TEXT NOT NULL DEFAULT 'ai-calls'");
+  // v0.11.16, tenant isolation (review P0): every staff account
+  // belongs to exactly one distributor; the column defaults to 1 so
+  // accounts created before it existed keep working as distributor 1.
+  ensureColumn("users", "distributor_id", "INTEGER NOT NULL DEFAULT 1");
+  // v0.11.16, consent provenance (review P1 item 5): how the calling
+  // permission was captured, and when a grant was withdrawn. Pre-existing
+  // rows keep 'staff-toggle' (the only channel that existed) and NULL
+  // withdrawn_at (a grant that was never revoked).
+  ensureColumn("shop_permissions", "channel", "TEXT NOT NULL DEFAULT 'staff-toggle'");
+  ensureColumn("shop_permissions", "withdrawn_at", "TEXT");
   // v0.11.8, gap 3: escalations get an assignee (a staff username).
   ensureColumn("escalations", "assignee", "TEXT NOT NULL DEFAULT ''");
   // v0.11.0, Phase 2 item 2e: the agreed delivery date a delay is
@@ -221,25 +231,46 @@ function plain<T>(rows: unknown[]): T[] {
   return (rows as Record<string, unknown>[]).map((r) => ({ ...r }) as T);
 }
 
-export function listShops(): ShopRow[] {
-  return plain<ShopRow>(getDb().prepare("SELECT * FROM shops ORDER BY id").all());
-}
-
-export function listInvoices(): InvoiceRow[] {
-  return plain<InvoiceRow>(
-    getDb().prepare("SELECT * FROM invoices ORDER BY due_date").all()
+export function listShops(distributorId?: number): ShopRow[] {
+  // v0.11.16, tenant isolation (review P0): a distributor's staff see
+  // only their own distributor's shops. No argument keeps the old
+  // global read — used only by server internals that are not
+  // tenant-scoped (the retailer page, the cross-tenant Lock sum) and
+  // by tests; every staff-facing route/page must pass the session
+  // user's distributor id.
+  if (distributorId === undefined) {
+    return plain<ShopRow>(getDb().prepare("SELECT * FROM shops ORDER BY id").all());
+  }
+  return plain<ShopRow>(
+    getDb().prepare("SELECT * FROM shops WHERE distributor_id = ? ORDER BY id").all(distributorId)
   );
 }
 
-export function createShop(name: string, phone: string, weeklyCap: number): number {
+export function listInvoices(distributorId?: number): InvoiceRow[] {
+  if (distributorId === undefined) {
+    return plain<InvoiceRow>(
+      getDb().prepare("SELECT * FROM invoices ORDER BY due_date").all()
+    );
+  }
+  return plain<InvoiceRow>(
+    getDb()
+      .prepare(
+        `SELECT i.* FROM invoices i JOIN shops s ON s.id = i.shop_id
+         WHERE s.distributor_id = ? ORDER BY i.due_date`
+      )
+      .all(distributorId)
+  );
+}
+
+export function createShop(name: string, phone: string, weeklyCap: number, distributorId = 1): number {
   // Phones are stored canonical (01XXXXXXXXX) at write time — see
   // lib/phones.ts. An empty phone stays empty: a shop imported with no
   // phone is unlinked to any retailer (it can never share a cap with
   // another shop, and the import confirm gate already flags it
   // uncertain for a human to fix).
   const info = getDb()
-    .prepare("INSERT INTO shops (name, phone, weekly_cap) VALUES (?, ?, ?)")
-    .run(name, canonicaliseBDPhone(phone), weeklyCap);
+    .prepare("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES (?, ?, ?, ?)")
+    .run(name, canonicaliseBDPhone(phone), weeklyCap, distributorId);
   return Number(info.lastInsertRowid);
 }
 
@@ -595,7 +626,29 @@ export interface PendingCashRow {
  *  never a free-text name from the client. Unreferenced cash
  *  (v0.11.13) has no invoice, so the joins are LEFT joins and the
  *  shop comes from the payment row itself. */
-export function listPendingCashPayments(): PendingCashRow[] {
+export function listPendingCashPayments(distributorId?: number): PendingCashRow[] {
+  // v0.11.16, tenant isolation (review P0): scoped to one
+  // distributor's shops when an id is given; the unscoped read stays
+  // for server internals only. The shop join is COALESCE(invoice's
+  // shop, payment's own shop) so unreferenced cash (no invoice) still
+  // resolves to its shop.
+  const sql =
+    distributorId === undefined
+      ? `SELECT p.id, p.invoice_id, i.number AS invoice_number, s.name AS shop_name,
+                p.amount, p.reference, p.created_at
+         FROM payments p
+         LEFT JOIN invoices i ON i.id = p.invoice_id
+         LEFT JOIN shops s ON s.id = COALESCE(i.shop_id, p.shop_id)
+         WHERE p.source = 'CASH' AND p.matched = 0
+         ORDER BY p.id DESC`
+      : `SELECT p.id, p.invoice_id, i.number AS invoice_number, s.name AS shop_name,
+                p.amount, p.reference, p.created_at
+         FROM payments p
+         LEFT JOIN invoices i ON i.id = p.invoice_id
+         LEFT JOIN shops s ON s.id = COALESCE(i.shop_id, p.shop_id)
+         WHERE p.source = 'CASH' AND p.matched = 0 AND s.distributor_id = ?
+         ORDER BY p.id DESC`;
+  const args = distributorId === undefined ? [] : [distributorId];
   const rows = plain<{
     id: number;
     invoice_id: number | null;
@@ -606,16 +659,8 @@ export function listPendingCashPayments(): PendingCashRow[] {
     created_at: string;
   }>(
     getDb()
-      .prepare(
-        `SELECT p.id, p.invoice_id, i.number AS invoice_number, s.name AS shop_name,
-                p.amount, p.reference, p.created_at
-         FROM payments p
-         LEFT JOIN invoices i ON i.id = p.invoice_id
-         LEFT JOIN shops s ON s.id = COALESCE(i.shop_id, p.shop_id)
-         WHERE p.source = 'CASH' AND p.matched = 0
-         ORDER BY p.id DESC`
-      )
-      .all()
+      .prepare(sql)
+      .all(...args)
   );
   return rows.map((r) => ({
     id: r.id,
@@ -659,7 +704,25 @@ export function recordBkashTrxNote(
   return Number(info.lastInsertRowid);
 }
 
-export function listBkashTrxNotes(): BkashTrxNoteRow[] {
+export function listBkashTrxNotes(distributorId?: number): BkashTrxNoteRow[] {
+  // v0.11.16, tenant isolation (review P0): scoped to one
+  // distributor's shops when an id is given.
+  const sql =
+    distributorId === undefined
+      ? `SELECT n.id, n.invoice_id, i.number AS invoice_number, s.name AS shop_name,
+                n.trx_number, n.recorded_by, n.created_at
+         FROM bkash_trx_notes n
+         JOIN invoices i ON i.id = n.invoice_id
+         JOIN shops s ON s.id = i.shop_id
+         ORDER BY n.id DESC`
+      : `SELECT n.id, n.invoice_id, i.number AS invoice_number, s.name AS shop_name,
+                n.trx_number, n.recorded_by, n.created_at
+         FROM bkash_trx_notes n
+         JOIN invoices i ON i.id = n.invoice_id
+         JOIN shops s ON s.id = i.shop_id
+         WHERE s.distributor_id = ?
+         ORDER BY n.id DESC`;
+  const args = distributorId === undefined ? [] : [distributorId];
   const rows = plain<{
     id: number;
     invoice_id: number;
@@ -670,15 +733,8 @@ export function listBkashTrxNotes(): BkashTrxNoteRow[] {
     created_at: string;
   }>(
     getDb()
-      .prepare(
-        `SELECT n.id, n.invoice_id, i.number AS invoice_number, s.name AS shop_name,
-                n.trx_number, n.recorded_by, n.created_at
-         FROM bkash_trx_notes n
-         JOIN invoices i ON i.id = n.invoice_id
-         JOIN shops s ON s.id = i.shop_id
-         ORDER BY n.id DESC`
-      )
-      .all()
+      .prepare(sql)
+      .all(...args)
   );
   return rows.map((r) => ({
     id: r.id,
@@ -871,9 +927,21 @@ export function updatePaymentAttempt(
   getDb().prepare(`UPDATE payment_attempts SET ${sets.join(", ")} WHERE id = ?`).run(...values);
 }
 
-export function listPayments(): PaymentRow[] {
+export function listPayments(distributorId?: number): PaymentRow[] {
+  if (distributorId === undefined) {
+    return plain<PaymentRow>(
+      getDb().prepare("SELECT * FROM payments ORDER BY id DESC").all()
+    );
+  }
   return plain<PaymentRow>(
-    getDb().prepare("SELECT * FROM payments ORDER BY id DESC").all()
+    getDb()
+      .prepare(
+        `SELECT p.* FROM payments p
+         LEFT JOIN invoices i ON i.id = p.invoice_id
+         LEFT JOIN shops s ON s.id = COALESCE(i.shop_id, p.shop_id)
+         WHERE s.distributor_id = ? ORDER BY p.id DESC`
+      )
+      .all(distributorId)
   );
 }
 
@@ -1242,18 +1310,26 @@ export interface PromiseRow {
   shop_name?: string;
 }
 
-export function listPromises(): PromiseRow[] {
-  return plain<PromiseRow>(
-    getDb()
-      .prepare(
-        `SELECT p.*, i.number AS invoice_number, i.shop_id AS shop_id, s.name AS shop_name
+export function listPromises(distributorId?: number): PromiseRow[] {
+  // v0.11.16, tenant isolation (review P0): scoped to one distributor's
+  // shops when an id is given. The shared Promise Lock sum
+  // (lockedTotalForShop) deliberately stays cross-tenant — see its
+  // comment — but this LIST never is.
+  const sql =
+    distributorId === undefined
+      ? `SELECT p.*, i.number AS invoice_number, i.shop_id AS shop_id, s.name AS shop_name
          FROM promises p
          JOIN invoices i ON i.id = p.invoice_id
          JOIN shops s ON s.id = i.shop_id
          ORDER BY p.id DESC`
-      )
-      .all()
-  );
+      : `SELECT p.*, i.number AS invoice_number, i.shop_id AS shop_id, s.name AS shop_name
+         FROM promises p
+         JOIN invoices i ON i.id = p.invoice_id
+         JOIN shops s ON s.id = i.shop_id
+         WHERE s.distributor_id = ?
+         ORDER BY p.id DESC`;
+  const args = distributorId === undefined ? [] : [distributorId];
+  return plain<PromiseRow>(getDb().prepare(sql).all(...args));
 }
 
 /** Total currently LOCKED against one retailer's weekly cap, across ALL
@@ -1321,14 +1397,22 @@ export function createPromise(
  *  for the same retailer cannot both see the same room and both get
  *  in). The check uses the ISO week of the new promise's promised_date
  *  (see lockedTotalForShop). The invoice must be OPEN and the amount
- *  must not exceed it; anything else is refused with a reason and
- *  locks nothing. Returns the locked total BEFORE this lock, so the
- *  caller can still compute offers from it on either outcome. */
+ *  must not exceed the OUTSTANDING balance (invoice amount minus
+ *  matched payments — v0.11.16, review P1 item 4); anything else is
+ *  refused with a reason and locks nothing. Returns the locked total
+ *  BEFORE this lock, so the caller can still compute offers from it on
+ *  either outcome.
+ *
+ *  v0.11.16, review P1 item 3: ONE active promise per invoice. The
+ *  duplicate check runs inside the same transaction, so two concurrent
+ *  locks for one invoice serialise and exactly one wins — the second
+ *  gets a conflict (duplicate: true), never a second LOCKED row. A
+ *  KEPT/BROKEN promise does not block: only LOCKED counts as active. */
 export function lockPromiseAtomic(
   invoiceId: number,
   amount: number,
   promisedDate: string
-): { ok: true; promiseId: number; lockedBefore: number } | { ok: false; error: string; lockedBefore: number } {
+): { ok: true; promiseId: number; lockedBefore: number } | { ok: false; error: string; lockedBefore: number; duplicate?: boolean } {
   const conn = getDb();
   conn.exec("BEGIN IMMEDIATE");
   try {
@@ -1358,13 +1442,38 @@ export function lockPromiseAtomic(
         lockedBefore,
       };
     }
-    if (!Number.isFinite(amount) || amount <= 0 || amount > invoice.amount) {
+    // One active promise per invoice (v0.11.16, review P1 item 3):
+    // a LOCKED promise already on this invoice is a conflict, checked
+    // inside the transaction so a race cannot lock twice.
+    const existing = conn
+      .prepare("SELECT id FROM promises WHERE invoice_id = ? AND status = 'LOCKED' LIMIT 1")
+      .get(invoiceId) as unknown as { id: number } | undefined;
+    if (existing) {
+      conn.exec("ROLLBACK");
+      return {
+        ok: false,
+        error: "A payment promise is already locked for this invoice — close it before locking a new one.",
+        lockedBefore,
+        duplicate: true,
+      };
+    }
+    // Outstanding balance (v0.11.16, review P1 item 4): what is still
+    // owed — the invoice amount minus matched payments, re-checked
+    // inside the transaction, never trusted from an earlier read. A
+    // promise can never exceed what is still owed.
+    const paidRow = conn
+      .prepare(
+        "SELECT COALESCE(SUM(amount),0) AS total FROM payments WHERE invoice_id = ? AND matched = 1"
+      )
+      .get(invoiceId) as unknown as { total: number };
+    const outstanding = invoice.amount - paidRow.total;
+    if (!Number.isFinite(amount) || amount <= 0 || amount > outstanding) {
       conn.exec("ROLLBACK");
       return {
         ok: false,
         error:
-          amount > invoice.amount
-            ? `promise of ৳${amount.toLocaleString("en-IN")} exceeds the invoice amount of ৳${invoice.amount.toLocaleString("en-IN")}`
+          amount > outstanding
+            ? `promise of ৳${amount.toLocaleString("en-IN")} exceeds the outstanding balance of ৳${outstanding.toLocaleString("en-IN")}`
             : "amount must be a positive number",
         lockedBefore,
       };
@@ -1419,19 +1528,24 @@ export interface ReceiptRow {
   invoice_number: string;
 }
 
-export function listReceipts(): ReceiptRow[] {
-  const rows = plain<ReceiptRow>(
-    getDb()
-      .prepare(
-        `SELECT r.code, r.hash, r.promise_id, s.name AS shop_name, p.amount, p.promised_date, i.number AS invoice_number
+export function listReceipts(distributorId?: number): ReceiptRow[] {
+  const sql =
+    distributorId === undefined
+      ? `SELECT r.code, r.hash, r.promise_id, s.name AS shop_name, p.amount, p.promised_date, i.number AS invoice_number
          FROM receipts r
          JOIN promises p ON p.id = r.promise_id
          JOIN invoices i ON i.id = p.invoice_id
          JOIN shops s ON s.id = i.shop_id
          ORDER BY r.id DESC`
-      )
-      .all()
-  );
+      : `SELECT r.code, r.hash, r.promise_id, s.name AS shop_name, p.amount, p.promised_date, i.number AS invoice_number
+         FROM receipts r
+         JOIN promises p ON p.id = r.promise_id
+         JOIN invoices i ON i.id = p.invoice_id
+         JOIN shops s ON s.id = i.shop_id
+         WHERE s.distributor_id = ?
+         ORDER BY r.id DESC`;
+  const args = distributorId === undefined ? [] : [distributorId];
+  const rows = plain<ReceiptRow>(getDb().prepare(sql).all(...args));
   return rows.map((r) => ({
     ...r,
     hashKind: verifyReceiptHashKind(r.code, r.promise_id, r.amount, r.promised_date, r.hash),
@@ -1642,7 +1756,7 @@ export function openDisputeReason(invoiceId: number): string | null {
  *  carries an HMAC-SHA256 fingerprint of its own facts (keyed by
  *  RECEIPT_HMAC_SECRET — v0.11.0, Phase 3 item 3a), so it can be
  *  re-checked later with GET /api/receipts/verify — the code alone
- *  proves nothing. The code is random (DM- + 6 random alphanumerics),
+ *  proves nothing. The code is random (DM- + 16 random characters),
  *  never derived from the receipt count, and the status update +
  *  receipt insert happen in ONE transaction (BEGIN IMMEDIATE), so a
  *  close either mints its receipt or mints nothing — never a KEPT
@@ -1766,6 +1880,16 @@ export interface PermissionRow {
   captured_by: string;
   captured_at: string | null;
   scope: string; // e.g. "ai-calls" — the only scope today
+  // Consent provenance (v0.11.16, review P1 item 5): HOW the permission
+  // was captured, and WHEN a grant was withdrawn. channel is one of
+  // 'staff-toggle' (staff set it from the dashboard — recorded as a
+  // staff grant, NEVER as verified retailer consent), 'retailer-phone'
+  // (the retailer said so on a call), 'retailer-in-person', or
+  // 'seed-demo' (the demo seed — a fixture, not consent). withdrawn_at
+  // is set when a grant is revoked and cleared when it is granted
+  // again, so the history says when consent was withdrawn too.
+  channel: string;
+  withdrawn_at: string | null;
 }
 
 /** Full permission records, with provenance. */
@@ -1776,21 +1900,43 @@ export function getPermissionRecords(): Map<number, PermissionRow> {
   return new Map(rows.map((r) => [r.shop_id, r]));
 }
 
-/** Grant or revoke a shop's call permission, recording who did it, when
- *  and for what scope. `capturedBy` defaults to "system" — the staff
- *  permissions route passes the signed-in username, the phone-call
- *  opt-out passes "retailer". */
+/** True when a permission record is retailer consent — the retailer
+ *  themself granted it through a retailer channel. A staff toggle
+ *  ('staff-toggle') or a seed fixture ('seed-demo') is NOT retailer
+ *  consent, however it is labelled in the UI: only the channel proves
+ *  who granted it. */
+export function isRetailerVerifiedConsent(record: PermissionRow | undefined): boolean {
+  if (!record || record.calls_allowed !== 1) return false;
+  return record.channel === "retailer-phone" || record.channel === "retailer-in-person";
+}
+
+/** Grant or revoke a shop's call permission, recording who did it, when,
+ *  through what channel and for what scope. `capturedBy` defaults to
+ *  "system" — the staff permissions route passes the signed-in
+ *  username, the phone-call opt-out passes "retailer". `channel`
+ *  defaults to "staff-toggle" unless the caller says otherwise (the
+ *  phone-call opt-out passes "retailer-phone"). Revoking sets
+ *  withdrawn_at; granting again clears it. */
 export function setPermission(
   shopId: number,
   allowed: boolean,
-  opts?: { capturedBy?: string; scope?: string }
+  opts?: { capturedBy?: string; scope?: string; channel?: string }
 ): void {
+  const channel = opts?.channel ?? (opts?.capturedBy === "retailer" ? "retailer-phone" : "staff-toggle");
   getDb()
     .prepare(
-      `INSERT INTO shop_permissions (shop_id, calls_allowed, captured_by, captured_at, scope) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(shop_id) DO UPDATE SET calls_allowed = excluded.calls_allowed, captured_by = excluded.captured_by, captured_at = excluded.captured_at, scope = excluded.scope`
+      `INSERT INTO shop_permissions (shop_id, calls_allowed, captured_by, captured_at, scope, channel, withdrawn_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(shop_id) DO UPDATE SET calls_allowed = excluded.calls_allowed, captured_by = excluded.captured_by, captured_at = excluded.captured_at, scope = excluded.scope, channel = excluded.channel, withdrawn_at = excluded.withdrawn_at`
     )
-    .run(shopId, allowed ? 1 : 0, opts?.capturedBy ?? "system", new Date().toISOString(), opts?.scope ?? "ai-calls");
+    .run(
+      shopId,
+      allowed ? 1 : 0,
+      opts?.capturedBy ?? "system",
+      new Date().toISOString(),
+      opts?.scope ?? "ai-calls",
+      channel,
+      allowed ? null : new Date().toISOString()
+    );
 }
 
 export interface EscalationRow {
@@ -1829,33 +1975,43 @@ export function assignEscalation(id: number, assignee: string): void {
   getDb().prepare("UPDATE escalations SET assignee = ? WHERE id = ?").run(assignee, id);
 }
 
-export function listEscalations(): EscalationRow[] {
-  return plain<EscalationRow>(
-    getDb()
-      .prepare(
-        `SELECT e.*, i.number AS invoice_number, s.name AS shop_name
+export function listEscalations(distributorId?: number): EscalationRow[] {
+  const sql =
+    distributorId === undefined
+      ? `SELECT e.*, i.number AS invoice_number, s.name AS shop_name
          FROM escalations e
          JOIN invoices i ON i.id = e.invoice_id
          JOIN shops s ON s.id = i.shop_id
          ORDER BY e.id DESC`
-      )
-      .all()
-  );
+      : `SELECT e.*, i.number AS invoice_number, s.name AS shop_name
+         FROM escalations e
+         JOIN invoices i ON i.id = e.invoice_id
+         JOIN shops s ON s.id = i.shop_id
+         WHERE s.distributor_id = ?
+         ORDER BY e.id DESC`;
+  const args = distributorId === undefined ? [] : [distributorId];
+  return plain<EscalationRow>(getDb().prepare(sql).all(...args));
 }
 
-export function outstandingTotal(): number {
+export function outstandingTotal(distributorId?: number): number {
   // What is actually still owed (v0.11.1): matched payments already
   // made against an OPEN invoice reduce what is outstanding — a
   // partially-paid invoice counts only its remaining balance.
-  const row = getDb()
-    .prepare(
-      `SELECT COALESCE(SUM(i.amount - COALESCE(p.paid, 0)), 0) AS total
+  const sql =
+    distributorId === undefined
+      ? `SELECT COALESCE(SUM(i.amount - COALESCE(p.paid, 0)), 0) AS total
        FROM invoices i
        LEFT JOIN (SELECT invoice_id, SUM(amount) AS paid FROM payments WHERE matched = 1 GROUP BY invoice_id) p
          ON p.invoice_id = i.id
        WHERE i.status != 'SETTLED'`
-    )
-    .get() as unknown as { total: number };
+      : `SELECT COALESCE(SUM(i.amount - COALESCE(p.paid, 0)), 0) AS total
+       FROM invoices i
+       JOIN shops s ON s.id = i.shop_id
+       LEFT JOIN (SELECT invoice_id, SUM(amount) AS paid FROM payments WHERE matched = 1 GROUP BY invoice_id) p
+         ON p.invoice_id = i.id
+       WHERE i.status != 'SETTLED' AND s.distributor_id = ?`;
+  const args = distributorId === undefined ? [] : [distributorId];
+  const row = getDb().prepare(sql).get(...args) as unknown as { total: number };
   return row.total;
 }
 
@@ -1922,18 +2078,24 @@ export function listCallsForInvoice(invoiceId: number): CallRow[] {
 /** The latest calls across all invoices, newest first — the live
  *  showcase view (v0.11.14). Shop and invoice are joined in so the
  *  view never needs a second query per row. */
-export function listRecentCalls(limit: number): (CallRow & { shop_name: string; invoice_number: string })[] {
+export function listRecentCalls(limit: number, distributorId?: number): (CallRow & { shop_name: string; invoice_number: string })[] {
   const n = Math.max(1, Math.min(50, Math.floor(limit) || 10));
-  return plain<CallRow & { shop_name: string; invoice_number: string }>(
-    getDb()
-      .prepare(
-        `SELECT c.*, s.name AS shop_name, i.number AS invoice_number
+  const sql =
+    distributorId === undefined
+      ? `SELECT c.*, s.name AS shop_name, i.number AS invoice_number
          FROM calls c
          JOIN shops s ON s.id = c.shop_id
          JOIN invoices i ON i.id = c.invoice_id
          ORDER BY c.id DESC LIMIT ?`
-      )
-      .all(n)
+      : `SELECT c.*, s.name AS shop_name, i.number AS invoice_number
+         FROM calls c
+         JOIN shops s ON s.id = c.shop_id
+         JOIN invoices i ON i.id = c.invoice_id
+         WHERE s.distributor_id = ?
+         ORDER BY c.id DESC LIMIT ?`;
+  const args = distributorId === undefined ? [n] : [distributorId, n];
+  return plain<CallRow & { shop_name: string; invoice_number: string }>(
+    getDb().prepare(sql).all(...args)
   );
 }
 
@@ -1948,7 +2110,11 @@ export interface AutoCallSettings {
 }
 
 export const DEFAULT_AUTO_CALL_SETTINGS: AutoCallSettings = {
-  enabled: true,
+  // v0.11.16, review P1: auto-call is OFF by default. A seeded demo
+  // with real Twilio credentials plus an external tick trigger must
+  // never start phoning retailers on its own — the distributor's admin
+  // turns it on explicitly from the dashboard.
+  enabled: false,
   windowStart: "10:00",
   windowEnd: "18:00",
   daysOverdue: 1,
@@ -2071,6 +2237,12 @@ export interface UserRow {
   username: string;
   password_hash: string;
   role: string; // admin | staff
+  // v0.11.16, tenant isolation (review P0): the ONE distributor this
+  // account belongs to. The admin is scoped like any staff account —
+  // a distributor's owner sees only their own distributor's data, never
+  // another distributor's. Rows written before the column existed read
+  // as distributor 1 (the column default); see getSessionUser.
+  distributor_id: number;
   password_changed_at: string | null;
   active: number; // 1 = enabled, 0 = disabled
   created_at: string;
@@ -2081,6 +2253,7 @@ export function toPublicUser(u: UserRow): {
   id: number;
   username: string;
   role: string;
+  distributorId: number;
   active: boolean;
   passwordChanged: boolean;
   created_at: string;
@@ -2089,17 +2262,25 @@ export function toPublicUser(u: UserRow): {
     id: u.id,
     username: u.username,
     role: u.role,
+    distributorId: u.distributor_id ?? 1,
     active: u.active === 1,
     passwordChanged: u.password_changed_at !== null,
     created_at: u.created_at,
   };
 }
 
-export function createUser(username: string, passwordHash: string, role: string): number {
+export function createUser(username: string, passwordHash: string, role: string, distributorId = 1): number {
   const info = getDb()
-    .prepare("INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)")
-    .run(username, passwordHash, role);
+    .prepare("INSERT INTO users (username, password_hash, role, distributor_id) VALUES (?, ?, ?, ?)")
+    .run(username, passwordHash, role, distributorId);
   return Number(info.lastInsertRowid);
+}
+
+/** Move a staff account to another distributor (admin action). The
+ *  account's sessions keep working, but from the next request the user
+ *  sees only the new distributor's data. */
+export function setUserDistributor(id: number, distributorId: number): void {
+  getDb().prepare("UPDATE users SET distributor_id = ? WHERE id = ?").run(distributorId, id);
 }
 
 export function getUserByUsername(username: string): UserRow | null {
@@ -2116,8 +2297,18 @@ export function getUserById(id: number): UserRow | null {
   return row ? { ...row } : null;
 }
 
-export function listUsers(): UserRow[] {
-  return plain<UserRow>(getDb().prepare("SELECT * FROM users ORDER BY id").all());
+export function listUsers(distributorId?: number): UserRow[] {
+  // v0.11.16, tenant isolation (review P0): an admin sees only their
+  // own distributor's accounts. No argument keeps the old global read
+  // — used only by server internals (auth's usersExist check) and
+  // tests; every staff-facing route/page must pass the session user's
+  // distributor id.
+  if (distributorId === undefined) {
+    return plain<UserRow>(getDb().prepare("SELECT * FROM users ORDER BY id").all());
+  }
+  return plain<UserRow>(
+    getDb().prepare("SELECT * FROM users WHERE distributor_id = ? ORDER BY id").all(distributorId)
+  );
 }
 
 export function setUserActive(id: number, active: boolean): void {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getEscalationById, assignEscalation } from "@/lib/db";
-import { requireStaff } from "@/lib/auth";
+import { listEscalations, assignEscalation } from "@/lib/db";
+import { requireStaffUser } from "@/lib/auth";
 import { resolveAssignee, escalationNotify } from "@/lib/escalations";
 
 export const runtime = "nodejs";
@@ -10,19 +10,24 @@ export const runtime = "nodejs";
 // creation (v0.11.8, gap 3): the name must belong to an ACTIVE
 // staff/admin account. The notification is the same dashboard channel:
 // the new assignee sees the case in their "Assigned to you" list.
+//
+// v0.11.16, tenant isolation (review P0): the escalation must belong
+// to the caller's distributor, and the assignee must name an active
+// account in that same distributor. Another distributor's escalation
+// answers 404, the same as a missing one.
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const escalationId = Number(body?.escalationId);
   if (!escalationId) {
     return NextResponse.json({ error: "escalationId is required" }, { status: 400 });
   }
-  const escalation = getEscalationById(escalationId);
+  const escalation = listEscalations(session.distributorId).find((e) => e.id === escalationId);
   if (!escalation) {
     return NextResponse.json({ error: "escalation not found" }, { status: 404 });
   }
-  const resolved = resolveAssignee(body?.assignee);
+  const resolved = resolveAssignee(body?.assignee, session.distributorId);
   if ("error" in resolved) {
     return NextResponse.json({ error: resolved.error }, { status: 400 });
   }

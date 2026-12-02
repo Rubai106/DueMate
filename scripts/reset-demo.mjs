@@ -1,0 +1,34 @@
+// Reset the demo database to the freshly seeded fixture (v0.11.16,
+// review item 9): delete the SQLite file (and its -wal/-shm sidecars)
+// and re-run the seed. The seed exits at once when shops already
+// exist, so deleting the file first is what makes this a real reset.
+//
+// Usage: node scripts/reset-demo.mjs
+//   DATABASE_FILE may point at another database (it defaults to
+//   data/duemate.db, the same default the app and the seed use).
+//   On Render the file lives on the persistent disk
+//   (/app/data/duemate.db) — run this from a Render shell, not from
+//   your laptop, or it resets the local file instead.
+//   This deletes ALL data in that database — demo shops, invoices,
+//   promises, calls, users — and replaces it with the seeded demo
+//   fixture. Back it up first (DEPLOY.md, "Back up and restore the
+//   database") if anything in it matters.
+//   The seed creates the first admin only when DUEMATE_ADMIN_PASSWORD
+//   is set in the environment (or .env); without it, no admin exists
+//   after the reset and /login says so — same as a first deploy.
+import { rmSync, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+
+const dbFile = process.env.DATABASE_FILE ?? path.join(process.cwd(), "data", "duemate.db");
+
+for (const suffix of ["", "-wal", "-shm"]) {
+  rmSync(dbFile + suffix, { force: true });
+}
+console.log(`Deleted ${dbFile} (and any -wal/-shm sidecars). Re-seeding…`);
+execFileSync(process.execPath, ["prisma/seed.mjs"], { stdio: "inherit" });
+console.log(
+  existsSync(dbFile)
+    ? `Reset done — ${dbFile} is the freshly seeded demo database.`
+    : "Seed finished, but the database file is not where expected — check DATABASE_FILE."
+);

@@ -173,9 +173,16 @@ test("1: the staff bKash create route is gone, and no dashboard code calls it", 
   // staff the retailer taps it on their own bills link — there is no
   // dashboard button by that name any more.
   assert.doesNotMatch(settlementSrc, /Pay with bKash —/, "no Pay with bKash button on the dashboard");
-  assert.doesNotMatch(settlementSrc, /bkashConfigured|bkashSandbox/, "no bKash props left on the dashboard blocks");
+  assert.doesNotMatch(settlementSrc, /bkashConfigured/, "no bKash credentials/config left on the dashboard blocks");
+  // v0.11.16, review item 10/settlement: bkashSandbox returns ONLY as a
+  // display label (sandbox vs live) — no checkout, no credentials, no
+  // create call. The block takes it as a boolean prop and renders it as
+  // text; it never calls the bKash config itself.
+  assert.match(settlementSrc, /bkashSandbox\?: boolean/, "the sandbox flag is a display-only prop on the block");
+  assert.doesNotMatch(settlementSrc, /bkashSandbox\(\)/, "the block never calls the bKash config itself");
   const pageSrc = readFileSync(path.join(process.cwd(), "app", "dashboard", "settlement", "page.tsx"), "utf8");
-  assert.doesNotMatch(pageSrc, /bkashConfigured|bkashSandbox/, "the home page no longer wires bKash into the dashboard");
+  assert.doesNotMatch(pageSrc, /bkashConfigured/, "the settlement page wires no bKash credentials");
+  assert.match(pageSrc, /bkashSandbox\(\)/, "the page reads the sandbox flag only to label it");
   // The simulated Stripe option is gone (v0.11.13, Rubai's call): no
   // Stripe block, no "No real money" label, no stripePay handler. The
   // old "Unknown payment" heading is gone too — that spot is now a
@@ -491,8 +498,8 @@ test("5: idempotent re-record returns the original payment, no duplicate", async
 test("5: dashboard shows the pending list with an owner-only Confirm, and staff see only their own wait", () => {
   const pageSrc = readFileSync(path.join(process.cwd(), "app", "dashboard", "settlement", "page.tsx"), "utf8");
   assert.match(pageSrc, /isAdmin=\{me\.role === "admin"\}/, "owner flag comes from the session role");
-  assert.match(pageSrc, /pendingCash=\{listPendingCashPayments\(\)\}/, "owner pending list is loaded server-side");
-  assert.match(pageSrc, /trxNotes=\{listBkashTrxNotes\(\)\}/, "noted transaction numbers are loaded server-side");
+  assert.match(pageSrc, /pendingCash=\{listPendingCashPayments\(distributorId\)\}/, "owner pending list is loaded server-side, tenant-scoped (v0.11.16)");
+  assert.match(pageSrc, /trxNotes=\{listBkashTrxNotes\(distributorId\)\}/, "noted transaction numbers are loaded server-side, tenant-scoped (v0.11.16)");
   const settlementSrc = readFileSync(path.join(process.cwd(), "app", "SettlementBlocks.tsx"), "utf8");
   assert.match(settlementSrc, /Cash waiting for owner confirmation/, "pending-cash section exists");
   assert.match(settlementSrc, /Confirm — count it as paid/, "owner Confirm button exists");

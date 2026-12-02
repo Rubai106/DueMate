@@ -3,6 +3,8 @@
 // NOTE: this module is imported by client components (PromisePanel), so it
 // must not import any node:* module. Receipt hashing lives in
 // lib/receipts.ts (server-only) for exactly that reason.
+// lib/dates is pure (no node:* imports), so it is safe here too.
+import { formatDateBD } from "./dates.ts";
 
 export interface DeliveryRule {
   shiftPerLateDay: number;
@@ -40,12 +42,17 @@ export function applyDeliveryRule(lateDays: number, rule: DeliveryRule): number 
   return Math.min(Math.max(0, Math.floor(lateDays)) * rule.shiftPerLateDay, rule.maxShiftDays);
 }
 
-/** A promise may never exceed the invoice it promises against. Returns an
- *  error string, or null when the amount is acceptable. */
-export function validatePromiseAmount(amount: number, invoiceAmount: number): string | null {
+/** A promise may never exceed what is still owed on the invoice.
+ *  `outstandingBalance` is the invoice amount minus matched payments
+ *  (lib/db.ts paidTotalForInvoice) — NOT the original invoice total.
+ *  Callers must pass the outstanding balance; passing the original
+ *  total would let a promise exceed what is still owed (v0.11.16,
+ *  review P1 item 4). Returns an error string, or null when the amount
+ *  is acceptable. */
+export function validatePromiseAmount(amount: number, outstandingBalance: number): string | null {
   if (!Number.isFinite(amount) || amount <= 0) return "amount must be a positive number";
-  if (amount > invoiceAmount) {
-    return `promise of ৳${amount.toLocaleString("en-IN")} exceeds the invoice amount of ৳${invoiceAmount.toLocaleString("en-IN")}`;
+  if (amount > outstandingBalance) {
+    return `promise of ৳${amount.toLocaleString("en-IN")} exceeds the outstanding balance of ৳${outstandingBalance.toLocaleString("en-IN")}`;
   }
   return null;
 }
@@ -201,19 +208,30 @@ export interface PromiseOption {
  * Promise Lock offers: up to 3 ways to pay that fit, computed server-side.
  *
  * PRIVACY — absolute: an option may only ever carry the invoice's own
- * amount/date and the permitted suggestedAmount (the room left under the
- * cap, capped at the invoice amount — an amount above the invoice can
- * never fit, so it is never suggested). The weekly cap, the locked total
- * and the remaining room are NEVER in a label, an amount or a date — a
- * number that only exists because of the cap must not appear. The caller
- * sees offers, never the cap.
+ * amount/date. The weekly cap, the locked total and the remaining room
+ * are NEVER in a label, an amount or a date — a number that only exists
+ * because of the cap must not appear. In particular the partial-payment
+ * label carries NO amount (v0.11.16, review P1 item 2): the room is the
+ * partial amount, so printing it in the label would print the room.
+ * The amount lives in the option's `amount` field only — the offer the
+ * retailer would actually pay — and the label says only when it is due.
+ *
+ * suggestedAmount (the room, capped at the invoice amount) is still
+ * computed here, but it is INTERNAL ONLY: no distributor-visible
+ * response may return it (v0.11.16, review P1 item 2 — the promises
+ * GET/POST routes drop it). Callers that need a number for the next
+ * step must use the options, never this field.
  *
  * (a) pay in full by the invoice due date — only when it fits;
- * (b) the suggested partial amount by a near date — only when the room is
+ * (b) a partial payment by a near date — only when the room is
  *     positive but smaller than the invoice;
  * (c) installments splitting the invoice into 2–3 payments, first
  *     installment at least ceil(amount / 3) — the same minimum the AI
  *     call negotiates with — only when that first installment fits.
+ *     The label says FIRST instalment and names the rest as still to
+ *     arrange: only the first instalment is locked and stored when the
+ *     retailer picks it (v0.11.16, review P1 item 4 decision) — the
+ *     later amounts are the schedule, not locked promises.
  */
 export function promiseOptions(
   invoice: { amount: number; dueDateISO: string },
@@ -226,9 +244,11 @@ export function promiseOptions(
   const amount = invoice.amount;
   // The suggestion is "the amount that would fit": the room under the cap,
   // but never more than the invoice itself — an amount above the invoice
-  // can never fit (v0.10.0, item E). The model's room in buildCallSystem
-  // (lib/call.ts) stays uncapped: it computes the true room inline and
-  // never goes through here.
+  // can never fit (v0.10.0, item E). INTERNAL ONLY (v0.11.16, review P1
+  // item 2): no distributor-visible response may return it. The model
+  // never sees the room either — buildCallSystem (lib/call.ts) gets no
+  // room number at all; the server validates the agreed amount after
+  // the retailer agrees.
   const suggestedAmount = Math.min(room, amount);
   const dueDate = invoice.dueDateISO;
   const nearDate =
@@ -240,10 +260,13 @@ export function promiseOptions(
   const options: PromiseOption[] = [];
 
   if (amount > 0 && amount <= room) {
-    options.push({ label: `Pay in full — ${fmt(amount)} by ${dueDate}${dist}`, amount, date: dueDate });
+    options.push({ label: `Pay in full — ${fmt(amount)} by ${formatDateBD(dueDate)}${dist}`, amount, date: dueDate });
   }
   if (room > 0 && room < amount) {
-    options.push({ label: `Partial payment — ${fmt(room)} by ${nearDate}${dist}`, amount: room, date: nearDate });
+    // No amount in the label (v0.11.16, review P1 item 2): the partial
+    // amount IS the room, so printing it here would print the room.
+    // The amount rides in the option's `amount` field — the offer.
+    options.push({ label: `Partial payment by ${formatDateBD(nearDate)}${dist}`, amount: room, date: nearDate });
   }
   const minFirst = Math.ceil(amount / 3);
   if (amount > 0 && minFirst > 0 && minFirst <= room) {
@@ -251,11 +274,14 @@ export function promiseOptions(
     const second = Math.ceil(remainder / 2);
     const amounts = [minFirst, second, remainder - second].filter((n) => n > 0);
     if (amounts.length >= 2) {
+      // First-instalment wording (v0.11.16, review P1 item 4 decision):
+      // only this first amount is locked when the retailer picks the
+      // option; the rest is the schedule, explicitly still to arrange.
       options.push({
         label:
           amounts.length === 3
-            ? `${amounts.length} payments — first ${fmt(amounts[0])} by ${dueDate}, then ${fmt(amounts[1])} + ${fmt(amounts[2])}${dist}`
-            : `2 payments — first ${fmt(amounts[0])} by ${dueDate}, then ${fmt(amounts[1])}${dist}`,
+            ? `First of 3 payments — ${fmt(amounts[0])} by ${formatDateBD(dueDate)}, then ${fmt(amounts[1])} + ${fmt(amounts[2])} still to arrange${dist}`
+            : `First of 2 payments — ${fmt(amounts[0])} by ${formatDateBD(dueDate)}, then ${fmt(amounts[1])} still to arrange${dist}`,
         amount: amounts[0],
         date: dueDate,
         installments: { count: amounts.length, amounts },

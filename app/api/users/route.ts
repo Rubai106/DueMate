@@ -5,24 +5,31 @@ import {
   listUsers,
   toPublicUser,
 } from "@/lib/db";
-import { hashPassword, requireAdmin } from "@/lib/auth";
+import { hashPassword, requireAdminUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
 // Admin-only staff accounts. New users start with password_changed_at
 // NULL, so they must change their password at /login before any staff
 // route answers. Responses never include a password hash.
+//
+// v0.11.16, tenant isolation (review P0): an admin lists and creates
+// accounts in their OWN distributor only — another distributor's
+// accounts are never listed, and a new account is created there.
+// Usernames stay globally unique (sign-in is by username alone), so
+// a name taken anywhere still answers 409; that reveals only that
+// the name is taken, never whose account it is.
 export async function GET(req: Request) {
-  const admin = requireAdmin(req);
-  if (admin) return admin;
-  return NextResponse.json({ users: listUsers().map(toPublicUser) });
+  const session = requireAdminUser(req);
+  if (session instanceof Response) return session;
+  return NextResponse.json({ users: listUsers(session.distributorId).map(toPublicUser) });
 }
 
 const USERNAME_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 
 export async function POST(req: Request) {
-  const admin = requireAdmin(req);
-  if (admin) return admin;
+  const session = requireAdminUser(req);
+  if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const username = String(body?.username ?? "").trim();
   const password = String(body?.password ?? "");
@@ -51,8 +58,8 @@ export async function POST(req: Request) {
       { status: 409 }
     );
   }
-  const id = createUser(username, hashPassword(password), role);
-  const created = listUsers().find((u) => u.id === id);
+  const id = createUser(username, hashPassword(password), role, session.distributorId);
+  const created = listUsers(session.distributorId).find((u) => u.id === id);
   return NextResponse.json(
     { user: created ? toPublicUser(created) : { id, username, role, active: true, passwordChanged: false } },
     { status: 201 }

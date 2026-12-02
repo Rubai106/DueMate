@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { verifyReceipt } from "@/lib/db";
+import { formatDateBD } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -31,12 +32,21 @@ export default async function VerifyReceiptPage({
       <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">DueMate · PromiseProof</p>
       <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">Check a receipt</h1>
 
-      <form method="get" className="mx-auto mt-8 flex max-w-md gap-2">
+      {/* Programmatic label (v0.11.16, review item 10): the input used
+          to have a placeholder but no label. The focus ring is a real
+          visible ring, not just a border change — the default outline
+          is removed, so focus must not rely on the border alone. */}
+      <label htmlFor="receipt-code" className="mx-auto mt-8 block max-w-md text-left text-sm font-semibold text-white/80">
+        Receipt code
+      </label>
+      <form method="get" className="mx-auto mt-2 flex max-w-md gap-2">
         <input
+          id="receipt-code"
           name="code"
           defaultValue={code}
-          placeholder="Receipt code, e.g. DM-1042"
-          className="w-full rounded-lg bg-white/5 border border-white/15 px-3 py-2.5 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold"
+          aria-label="Receipt code"
+          placeholder="Receipt code, e.g. DM-K7M2QX9P4R8T3W6Z"
+          className="w-full rounded-lg bg-white/5 border border-white/15 px-3 py-2.5 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-black"
         />
         <button
           type="submit"
@@ -83,7 +93,7 @@ export default async function VerifyReceiptPage({
             <p className="flex justify-between"><span className="text-white/50">Shop</span><b>{result.shop_name}</b></p>
             <p className="flex justify-between"><span className="text-white/50">Invoice</span><b>{result.invoice_number}</b></p>
             <p className="flex justify-between"><span className="text-white/50">Amount</span><b>{fmt(result.amount)}</b></p>
-            <p className="flex justify-between"><span className="text-white/50">Promised</span><b>{result.promised_date}</b></p>
+            <p className="flex justify-between"><span className="text-white/50">Promised</span><b>{formatDateBD(result.promised_date)}</b></p>
             <p className="flex justify-between"><span className="text-white/50">Hash</span><b>{result.hashKind === "hmac" ? "HMAC-SHA256" : result.hashKind === "legacy" ? "SHA-256 (legacy)" : "unknown"} {result.hashPrefix}…</b></p>
           </div>
         </div>

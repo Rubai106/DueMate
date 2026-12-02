@@ -4,8 +4,9 @@ import {
   getPaymentReconciliation,
   applyPaymentReconciliation,
   resolvePaymentReconciliation,
+  listInvoices,
 } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdminUser } from "@/lib/auth";
 import { verifyBkashAttempt, bkashVerifyResponse } from "@/lib/bkash-verify";
 
 export const runtime = "nodejs";
@@ -13,6 +14,12 @@ export const runtime = "nodejs";
 // Owner-only bKash reconciliation (v0.11.7: was staff-only; verify /
 // mark-paid is the owner's job alone — staff get 403, logged-out
 // gets 401, via requireAdmin).
+//
+// v0.11.16, tenant isolation (review P0): the attempt or the
+// reconciliation item must belong to the admin's own distributor —
+// another distributor's attempt/item answers 404, the same as a
+// missing one, so no other distributor's bKash money is ever
+// re-verified or applied from here.
 // Two actions, one endpoint:
 //
 // 1. Re-verify a retryable attempt —
@@ -44,10 +51,14 @@ export const runtime = "nodejs";
 //      is required and is stored on the item, so its history says
 //      HOW it closed.
 export async function POST(req: Request) {
-  const admin = requireAdmin(req);
-  if (admin) return admin;
+  const session = requireAdminUser(req);
+  if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const action = body?.action;
+  // Tenant check, shared by both actions: the row's invoice must be
+  // one of this admin's distributor's invoices.
+  const invoiceIsMine = (invoiceId: number) =>
+    listInvoices(session.distributorId).some((i) => i.id === invoiceId);
 
   if (action === "reverify") {
     const attemptId = Number(body?.attemptId);
@@ -55,7 +66,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "attemptId is required" }, { status: 400 });
     }
     const attempt = getPaymentAttempt(attemptId);
-    if (!attempt) {
+    if (!attempt || !invoiceIsMine(attempt.invoice_id)) {
       return NextResponse.json({ error: "payment attempt not found" }, { status: 404 });
     }
     if (!attempt.bkash_payment_id) {
@@ -79,7 +90,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "reconciliationId is required" }, { status: 400 });
     }
     const rec = getPaymentReconciliation(reconciliationId);
-    if (!rec) {
+    if (!rec || !invoiceIsMine(rec.invoice_id)) {
       return NextResponse.json({ error: "reconciliation not found" }, { status: 404 });
     }
     if (rec.status !== "OPEN") {

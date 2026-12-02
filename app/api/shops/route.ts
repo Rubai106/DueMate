@@ -1,24 +1,27 @@
 import { NextResponse } from "next/server";
 import { createShop, listShops } from "@/lib/db";
-import { requireStaff } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
+// v0.11.16, tenant isolation (review P0): a staff member lists only
+// their own distributor's shops, and a shop they create lands in
+// their own distributor — never another's.
 export async function GET(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
-  return NextResponse.json(listShops());
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
+  return NextResponse.json(listShops(session.distributorId));
 }
 
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const name = String(body?.name ?? "").trim();
   if (!name) return NextResponse.json({ error: "name is required" }, { status: 400 });
   const weeklyCap = Number(body?.weeklyCap ?? 50000);
   if (!Number.isFinite(weeklyCap) || weeklyCap < 0)
     return NextResponse.json({ error: "weeklyCap must be a non-negative number" }, { status: 400 });
-  const id = createShop(name, String(body?.phone ?? ""), weeklyCap);
+  const id = createShop(name, String(body?.phone ?? ""), weeklyCap, session.distributorId);
   return NextResponse.json({ id }, { status: 201 });
 }

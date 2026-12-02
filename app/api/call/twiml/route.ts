@@ -115,7 +115,16 @@ export async function POST(req: Request) {
     appendCallTurn(call.id, "assistant", turn.reply);
 
     if (turn.action.type === "PROMISE") {
-      const lock = lockAgreedPromise(invoiceId, turn.action.date, turn.action.amount);
+      // v0.11.16, tenant isolation follow-up (CORE handoff): pass the
+      // full transcript — history plus this turn's user speech and the
+      // assistant's reply — so the repeat-back gate inside
+      // lockAgreedPromise has the retailer's confirmation to check
+      // against. Without it the gate can never see a confirmation.
+      const lock = lockAgreedPromise(invoiceId, turn.action.date, turn.action.amount, [
+        ...history,
+        { role: "user" as const, content: speech },
+        { role: "assistant" as const, content: turn.reply },
+      ]);
       if (lock.ok) {
         setCallOutcome(call.id, "promise_locked");
         const audio = await audioUrlFor(turn.reply);

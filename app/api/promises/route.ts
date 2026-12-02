@@ -6,39 +6,51 @@ import {
   lockedTotalForShop,
   lockPromiseAtomic,
   getDistributorNameForShop,
+  paidTotalForInvoice,
 } from "@/lib/db";
 import { canAskPayment, validatePromiseAmount, validatePromiseDate, promiseOptions } from "@/lib/rules";
-import { requireStaff } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
+// v0.11.16, tenant isolation (review P0): every read and write here is
+// scoped to the signed-in user's distributor. An invoice that belongs
+// to another distributor answers 404 — the same as a missing invoice —
+// so one distributor's staff can neither see nor lock the other's
+// records. The shared Promise Lock sum (lockedTotalForShop) is the ONE
+// cross-tenant read, and it never leaves the server as a number: the
+// responses below carry only the offers, never the cap, the locked
+// total, the remaining room, or the suggestedAmount (review P1).
+
 export async function GET(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
+  const distributorId = session.distributorId;
   const invoiceId = Number(new URL(req.url).searchParams.get("invoiceId") ?? "");
   if (invoiceId) {
     // Privacy-safe offers for one invoice: computed server-side, carrying
-    // only the invoice's own figures and the permitted suggestedAmount.
-    // Never the cap, the locked total or the remaining room.
-    const invoice = listInvoices().find((i) => i.id === invoiceId);
+    // only the invoice's own figures and the offers. Never the cap, the
+    // locked total, the remaining room, or a suggested amount.
+    const invoice = listInvoices(distributorId).find((i) => i.id === invoiceId);
     if (!invoice) {
       return NextResponse.json({ error: "invoice not found" }, { status: 404 });
     }
-    const shop = listShops().find((s) => s.id === invoice.shop_id);
+    const shop = listShops(distributorId).find((s) => s.id === invoice.shop_id);
     if (!shop) {
       return NextResponse.json({ error: "shop not found" }, { status: 404 });
     }
-    const { options, suggestedAmount } = promiseOptions(
-      { amount: invoice.amount, dueDateISO: invoice.due_date },
+    const outstanding = invoice.amount - paidTotalForInvoice(invoice.id);
+    const { options } = promiseOptions(
+      { amount: outstanding, dueDateISO: invoice.due_date },
       { weeklyCap: shop.weekly_cap, distributorName: getDistributorNameForShop(shop.id) ?? undefined },
       // Weekly room (v0.11.0, Phase 2 item 2a): offers are computed
       // against LOCKED promises in the ISO week of the invoice due date
       // — the week a promise for this invoice would fall in.
       lockedTotalForShop(shop.id, invoice.due_date)
     );
-    return NextResponse.json({ invoiceId, options, suggestedAmount });
+    return NextResponse.json({ invoiceId, options });
   }
-  return NextResponse.json(listPromises());
+  return NextResponse.json(listPromises(distributorId));
 }
 
 // Create a payment promise. The server — not the UI — enforces the Lock:
@@ -47,12 +59,14 @@ export async function GET(req: Request) {
 // A disputed invoice refuses outright (Dispute-First Gate).
 //
 // Privacy: the reply reveals only whether the promise was accepted and,
-// when blocked, a suggested amount that would fit. The retailer's weekly
-// cap, locked total and remaining room are NEVER sent to the caller — the
-// distributor's screen sees only "yes" or "no" plus a suggestion.
+// when blocked, a generic next step — never a number. The retailer's
+// weekly cap, locked total, remaining room and any suggested amount are
+// NEVER sent to the caller — the distributor's screen sees only "yes"
+// or "no" plus the offers.
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
+  const distributorId = session.distributorId;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
   const amount = Number(body?.amount);
@@ -63,7 +77,7 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  const invoices = listInvoices();
+  const invoices = listInvoices(distributorId);
   const invoice = invoices.find((i) => i.id === invoiceId);
   if (!invoice) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
@@ -90,13 +104,16 @@ export async function POST(req: Request) {
       { status: 409 }
     );
   }
-  // A promise may never exceed the invoice it promises against.
-  const amountError = validatePromiseAmount(amount, invoice.amount);
+  // A promise may never exceed what is still owed on the invoice
+  // (v0.11.16, review P1 item 4): the outstanding balance — the
+  // invoice amount minus matched payments — not the original total.
+  const outstanding = invoice.amount - paidTotalForInvoice(invoice.id);
+  const amountError = validatePromiseAmount(amount, outstanding);
   if (amountError) {
     return NextResponse.json({ error: amountError }, { status: 400 });
   }
 
-  const shop = listShops().find((s) => s.id === invoice.shop_id);
+  const shop = listShops(distributorId).find((s) => s.id === invoice.shop_id);
   if (!shop) {
     return NextResponse.json({ error: "shop not found" }, { status: 404 });
   }
@@ -107,21 +124,23 @@ export async function POST(req: Request) {
   const lock = lockPromiseAtomic(invoiceId, amount, promisedDate);
   // Offers are computed from the room before this lock and returned on
   // both outcomes — the blocked caller gets alternatives to tap, the
-  // successful caller gets what else still fits.
+  // successful caller gets what else still fits. The offers carry
+  // amounts to pay, never the cap, the locked total or the room.
   const offers = () =>
     promiseOptions(
-      { amount: invoice.amount, dueDateISO: invoice.due_date },
+      { amount: outstanding, dueDateISO: invoice.due_date },
       { weeklyCap: shop.weekly_cap, distributorName: getDistributorNameForShop(shop.id) ?? undefined },
       lockedTotalForShop(shop.id, promisedDate)
     );
   if (!lock.ok) {
-    const { options, suggestedAmount } = offers();
-    const amountFault = /exceeds the invoice amount|positive number/.test(lock.error);
+    const { options } = offers();
+    const amountFault = /exceeds the (invoice amount|outstanding balance)|positive number/.test(lock.error);
     return NextResponse.json(
       {
         error: lock.error,
         allowed: false,
-        suggestedAmount,
+        nextStep:
+          "Try a smaller amount or a later date, or ask a person to check it with the retailer.",
         options,
       },
       { status: amountFault ? 400 : 409 }
@@ -129,13 +148,12 @@ export async function POST(req: Request) {
   }
 
   const id = lock.promiseId;
-  const { options, suggestedAmount } = offers();
+  const { options } = offers();
   return NextResponse.json(
     {
       id,
       allowed: true,
       message: `Promise locked: ৳${amount.toLocaleString("en-IN")} for ${invoice.number} on ${promisedDate}.`,
-      suggestedAmount,
       options,
     },
     { status: 201 }

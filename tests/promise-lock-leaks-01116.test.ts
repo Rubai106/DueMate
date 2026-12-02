@@ -1,0 +1,123 @@
+// Promise Lock leaks (v0.11.16, review P1 item 2): no distributor-visible
+// response carries the suggestedAmount, the cap, the locked total or the
+// remaining room — and the AI call prompt never sees the room number
+// either. The server validates the agreed amount after the retailer
+// agrees; the model only knows a cap exists.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import { mkdtempSync } from "node:fs";
+import { removeTestDir } from "./test-helpers.ts";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+register("./auth-hooks.mjs", import.meta.url);
+
+const dir = mkdtempSync(path.join(tmpdir(), "duemate-lockleaks-01116-"));
+process.env.DATABASE_FILE = path.join(dir, "test.db");
+
+const db = await import("../lib/db.ts");
+const auth = await import("../lib/auth.ts");
+const { promiseOptions } = await import("../lib/rules.ts");
+const call = await import("../lib/call.ts");
+const promisesRoute = await import("../app/api/promises/route.ts");
+const loginRoute = await import("../app/api/auth/login/route.ts");
+
+after(() => removeTestDir(dir, db));
+
+const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+
+// Cap 50000, locked 30000 in the same week: room is 20000.
+const shop = db.createShop("Leak Shop", "01710000041", 50000);
+const inv = db.createInvoice(shop, "INV-L1", 30000, "2026-12-12");
+db.createPromise(inv, 30000, "2026-12-12");
+const inv2 = db.createInvoice(shop, "INV-L2", 25000, "2026-12-20");
+
+function cookieOf(res: Response): string | null {
+  const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
+  const raw = getSetCookie?.call(res.headers)?.[0] ?? res.headers.get("set-cookie") ?? "";
+  return raw.split(";")[0] || null;
+}
+
+async function bossSession(): Promise<string> {
+  const res = await loginRoute.POST(
+    new Request("http://localhost/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "boss", password: "bosspass1" }),
+    })
+  );
+  assert.equal(res.status, 200);
+  return cookieOf(res)!;
+}
+
+test("promiseOptions: the partial label carries no room number", () => {
+  const { options } = promiseOptions(
+    { amount: 25000, dueDateISO: "2026-12-20" },
+    { weeklyCap: 50000, distributorName: "DueMate demo distributor" },
+    30000,
+    "2026-12-01"
+  );
+  const partial = options.find((o) => o.amount === 20000 && !o.installments);
+  assert.ok(partial, "partial option offered at the room");
+  assert.doesNotMatch(partial.label, /20,000|20000/, "the label must not print the room");
+  assert.doesNotMatch(partial.label, /৳/, "the partial label carries no amount at all");
+  assert.match(partial.label, /Partial payment by 4 Dec 2026/);
+  assert.match(partial.label, /\(DueMate demo distributor\)$/);
+});
+
+test("promiseOptions: instalments are labelled first-instalment, rest still to arrange", () => {
+  const { options } = promiseOptions(
+    { amount: 9000, dueDateISO: "2026-12-20" },
+    { weeklyCap: 50000 },
+    10000,
+    "2026-12-01"
+  );
+  const inst = options.find((o) => o.installments);
+  assert.ok(inst, "installment option offered");
+  assert.match(inst.label, /^First of 3 payments/);
+  assert.match(inst.label, /still to arrange/);
+  assert.equal(inst.installments!.amounts.reduce((a, b) => a + b, 0), 9000, "the full schedule is still shown");
+});
+
+test("buildCallSystem never shows the cap, the locked total or the room", () => {
+  const invoice = db.listInvoices().find((i) => i.id === inv)!;
+  const shopRow = db.listShops().find((s) => s.id === shop)!;
+  const prompt = call.buildCallSystem(invoice, shopRow, new Date("2026-12-01T10:00:00+06:00"));
+  // Invoice 30000, cap 50000, locked 30000, room 20000. Only the
+  // invoice's own 30000 may appear; the cap and the room must not.
+  assert.match(prompt, /30,000/, "the invoice amount is the prompt's own number");
+  assert.doesNotMatch(prompt, /50,000/, "the cap must not appear");
+  assert.doesNotMatch(prompt, /20,000/, "the room must not appear");
+  assert.match(prompt, /weekly promise cap/i, "the model still knows a cap exists");
+  assert.doesNotMatch(prompt, /room/i, "the word room carries the number's meaning — it stays out too");
+});
+
+test("promises GET/POST responses carry no suggestedAmount and no cap numbers", async () => {
+  const cookie = await bossSession();
+  const get = await promisesRoute.GET(
+    new Request(`http://localhost/api/promises?invoiceId=${inv2}`, { headers: { cookie } })
+  );
+  assert.equal(get.status, 200);
+  const getBody = (await get.json()) as Record<string, unknown>;
+  assert.equal("suggestedAmount" in getBody, false);
+  assert.doesNotMatch(JSON.stringify(getBody), /50000/, "cap must not appear");
+  assert.doesNotMatch(JSON.stringify(getBody), /30000/, "locked total must not appear");
+  assert.doesNotMatch(JSON.stringify(getBody), /suggestedAmount|remaining/i, "no leak field names");
+
+  const post = await promisesRoute.POST(
+    new Request("http://localhost/api/promises", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", cookie },
+      body: JSON.stringify({ invoiceId: inv2, amount: 25000, promisedDate: "2026-12-12" }),
+    })
+  );
+  assert.equal(post.status, 409, "25000 over the 20000 room is refused");
+  const postBody = (await post.json()) as Record<string, unknown>;
+  assert.equal("suggestedAmount" in postBody, false);
+  assert.doesNotMatch(JSON.stringify(postBody), /50000/, "cap must not appear");
+  assert.doesNotMatch(JSON.stringify(postBody), /30000/, "locked total must not appear");
+  assert.equal(typeof postBody.nextStep, "string");
+  assert.doesNotMatch(String(postBody.nextStep), /\d/, "the next step is non-numeric");
+});

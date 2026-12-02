@@ -75,7 +75,7 @@ test("Prioritisation puts disputes last and overdue first, with reasons", () => 
 test("A promise may never exceed its invoice amount", () => {
   assert.equal(validatePromiseAmount(8200, 8200), null);
   assert.equal(validatePromiseAmount(5000, 8200), null);
-  assert.match(validatePromiseAmount(99999, 8200) ?? "", /exceeds the invoice amount/);
+  assert.match(validatePromiseAmount(99999, 8200) ?? "", /exceeds the outstanding balance/);
   assert.match(validatePromiseAmount(0, 8200) ?? "", /positive/);
   assert.match(validatePromiseAmount(-5, 8200) ?? "", /positive/);
 });
@@ -250,7 +250,7 @@ test("Promise options carry the distributor name in every label", () => {
     assert.match(o.label, /\(DueMate demo distributor\)$/);
   }
   const full = options.find((o) => o.amount === 9000 && !o.installments);
-  assert.equal(full?.label, "Pay in full — ৳9,000 by 2026-12-20 (DueMate demo distributor)");
+  assert.equal(full?.label, "Pay in full — ৳9,000 by 20 Dec 2026 (DueMate demo distributor)");
 });
 
 test("Promise options without a distributor name have no trailing label", () => {
@@ -261,7 +261,7 @@ test("Promise options without a distributor name have no trailing label", () => 
     "2026-12-01"
   );
   const full = options.find((o) => o.amount === 9000 && !o.installments);
-  assert.equal(full?.label, "Pay in full — ৳9,000 by 2026-12-20");
+  assert.equal(full?.label, "Pay in full — ৳9,000 by 20 Dec 2026");
 });
 
 test("Promise options with a distributor name still never leak cap numbers", () => {

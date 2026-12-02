@@ -74,6 +74,12 @@ export interface SessionUser {
   id: number;
   username: string;
   role: string;
+  // v0.11.16, tenant isolation (review P0): the ONE distributor this
+  // account belongs to. Every staff-facing read must scope to it — see
+  // listShops/listInvoices/listPromises in lib/db.ts. The admin is
+  // scoped like any staff account (no global view). Rows written
+  // before the column existed read as distributor 1.
+  distributorId: number;
 }
 
 interface ResolvedSession {
@@ -111,7 +117,32 @@ export function sessionKeyForRequest(req: Request): string | null {
 export function getSessionUser(req: Request): SessionUser | null {
   const s = resolveSession(req);
   if (!s) return null;
-  return { id: s.user.id, username: s.user.username, role: s.user.role };
+  return {
+    id: s.user.id,
+    username: s.user.username,
+    role: s.user.role,
+    distributorId: s.user.distributor_id ?? 1,
+  };
+}
+
+/** Like requireStaff, but returns the resolved session user when the
+ *  guard passes, so a route can scope its reads to the user's
+ *  distributor without resolving the session twice. Returns the
+ *  401/403 Response when the guard fails — the route returns it
+ *  directly, exactly like requireStaff's result. */
+export function requireStaffUser(req: Request): SessionUser | Response {
+  const err = requireStaff(req);
+  if (err) return err;
+  return getSessionUser(req)!;
+}
+
+/** Like requireAdmin, but returns the resolved session user when the
+ *  guard passes (the admin is scoped to their distributor like any
+ *  staff account — see SessionUser). */
+export function requireAdminUser(req: Request): SessionUser | Response {
+  const err = requireAdmin(req);
+  if (err) return err;
+  return getSessionUser(req)!;
 }
 
 /** The /api/auth/me payload (also served by /api/auth/status).
@@ -124,6 +155,7 @@ export function getMePayload(req: Request): {
   loggedIn: boolean;
   username?: string;
   role?: string;
+  distributorId?: number;
   mustChangePassword?: boolean;
   usersExist: boolean;
 } {
@@ -134,6 +166,7 @@ export function getMePayload(req: Request): {
     loggedIn: true,
     username: s.user.username,
     role: s.user.role,
+    distributorId: s.user.distributor_id ?? 1,
     mustChangePassword: s.mustChangePassword,
     usersExist,
   };

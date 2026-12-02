@@ -4,7 +4,9 @@ import {
 } from "@/lib/db";
 import LedgerCards, { type LedgerCard } from "../../LedgerCards";
 import { shiftDueDate } from "@/lib/rules";
+import { formatDateBD } from "@/lib/dates";
 import { fmt, cardCls, Kicker, TopBar } from "../ui";
+import { dashboardDistributorId } from "../tenant";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,9 +20,11 @@ const pillCls: Record<string, string> = {
 // Ledger (v0.11.11): this page shows only the ledger — the same rows the
 // old stacked dashboard showed, on their own route.
 export default async function LedgerPage() {
-  const shops = listShops();
-  const invoices = listInvoices();
-  const promises = listPromises();
+  // v0.11.16, tenant isolation (review P0): this distributor's rows only.
+  const distributorId = await dashboardDistributorId();
+  const shops = listShops(distributorId);
+  const invoices = listInvoices(distributorId);
+  const promises = listPromises(distributorId);
 
   const byShop = new Map<number, typeof invoices>();
   for (const inv of invoices) {
@@ -64,8 +68,8 @@ export default async function LedgerPage() {
     const primaryRemaining = Math.max(0, primary.amount - primaryPaid);
     const meta =
       primary.status === "OPEN" && primaryPaid > 0
-        ? `Invoice ${primary.number} · ${fmt(primary.amount)} · ${fmt(primaryPaid)} paid, ${fmt(primaryRemaining)} left · due ${primary.due_date}`
-        : `Invoice ${primary.number} · ${fmt(primary.amount)} · due ${primary.due_date}`;
+        ? `Invoice ${primary.number} · ${fmt(primary.amount)} · ${fmt(primaryPaid)} paid, ${fmt(primaryRemaining)} left · due ${formatDateBD(primary.due_date)}`
+        : `Invoice ${primary.number} · ${fmt(primary.amount)} · due ${formatDateBD(primary.due_date)}`;
     // What was agreed when a dispute was resolved (smooth dispute flow):
     // shown under the invoice on the staff dashboard. A still-open
     // dispute shows no note — only a resolved one does.

@@ -1,0 +1,360 @@
+// v0.11.16 review batch — Promises + Settlement + receipts (PromisePanel,
+// Promises page, Settlement, proof + accessibility, date formatting).
+//
+// Same tmpdir-DB + handler-direct pattern as tests/phase3.test.ts.
+// .tsx components cannot be imported under `node --test` (see
+// tests/phase4.test.ts header), so client-component behaviour is pinned
+// by reading the component source (the repo's established pattern for
+// .tsx), and everything reachable from lib/ or a route handler is
+// tested behaviourally.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { removeTestDir } from "./test-helpers.ts";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+register("./auth-hooks.mjs", import.meta.url);
+
+const dir = mkdtempSync(path.join(tmpdir(), "duemate-promise-settle-01116-test-"));
+process.env.DATABASE_FILE = path.join(dir, "test.db");
+process.env.CALL_HOURS_START = "00:00";
+process.env.CALL_HOURS_END = "23:59";
+process.env.RECEIPT_HMAC_SECRET = "test-secret-for-01116-promise-settlement";
+
+const db = await import("../lib/db.ts");
+const auth = await import("../lib/auth.ts");
+const receipts = await import("../lib/receipts.ts");
+const verifyRoute = await import("../app/api/receipts/verify/route.ts");
+const loginRoute = await import("../app/api/auth/login/route.ts");
+const closeRoute = await import("../app/api/promises/close/route.ts");
+
+after(() => removeTestDir(dir, db));
+
+function cookieOf(res: Response): string | null {
+  const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
+  const raw = getSetCookie?.call(res.headers)?.[0] ?? res.headers.get("set-cookie") ?? "";
+  return raw.split(";")[0] || null;
+}
+
+async function loginAs(username: string, password: string): Promise<string> {
+  const res = await loginRoute.POST(
+    new Request("http://localhost/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    })
+  );
+  assert.equal(res.status, 200, `fixture login as ${username} must succeed`);
+  const cookie = cookieOf(res);
+  assert.ok(cookie);
+  return cookie;
+}
+
+const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const bossCookie = await loginAs("boss", "bosspass1");
+
+function reqWithCookie(url: string, cookie: string, init: RequestInit = {}): Request {
+  const headers = new Headers(init.headers ?? {});
+  headers.set("cookie", cookie);
+  return new Request(url, { ...init, headers });
+}
+
+function verifyReq(code: string, ip: string): Request {
+  return new Request(`http://localhost/api/receipts/verify?code=${code}`, {
+    headers: { "x-forwarded-for": ip },
+  });
+}
+
+function src(rel: string): string {
+  return readFileSync(path.join(process.cwd(), ...rel.split("/")), "utf8");
+}
+
+// --- Item 1: PromisePanel (review item 7) ---------------------------------
+
+test("item 1: PromisePanel has no suggestedAmount branch — the API no longer returns it", () => {
+  const panel = src("app/PromisePanel.tsx");
+  assert.doesNotMatch(panel, /suggestedAmount/, "dead data.suggestedAmount branch must be gone");
+  assert.doesNotMatch(panel, /Suggested amount that fits/, "no suggested-amount copy anywhere");
+});
+
+test("item 1: PromisePanel swallows no fetch error — no .catch(() => {}) and a visible options error", () => {
+  const panel = src("app/PromisePanel.tsx");
+  assert.doesNotMatch(panel, /\.catch\(\(\) => \{\}\)/, "no silent error swallowing");
+  assert.match(panel, /optionsError/, "options fetch failures are held in state");
+  assert.match(panel, /Couldn't load the ways to pay/, "a failed options fetch shows the user why");
+  assert.match(panel, /Retry loading the ways to pay/, "the user can retry the options fetch");
+});
+
+test("item 1: every PromisePanel handler resets busy / reports network failure (try/catch/finally)", () => {
+  const panel = src("app/PromisePanel.tsx");
+  // lockWith: the one handler with a busy flag — finally must clear it.
+  const lockWith = panel.slice(panel.indexOf("async function lockWith"));
+  assert.match(lockWith, /try \{/, "lockWith guards the fetch");
+  assert.match(lockWith, /finally \{\s*setBusy\(false\);/, "lockWith always re-enables the controls");
+  assert.match(lockWith, /Couldn't reach the server/, "a network failure shows a plain-language verdict");
+  // closeOut and recordDelivery have no busy flag, but a failed fetch
+  // must still surface instead of throwing unhandled.
+  assert.match(panel, /async function closeOut[\s\S]*?catch \{\s*setCloseMsg\("Couldn't reach the server/, "closeOut reports a network failure");
+  assert.match(panel, /async function recordDelivery[\s\S]*?catch \{\s*setDeliveryMsg\("✕ Couldn't reach the server/, "recordDelivery reports a network failure");
+});
+
+test("item 1: default promise date is dynamic (today + 3 days), never hard-coded, never in the past", () => {
+  const panel = src("app/PromisePanel.tsx");
+  assert.doesNotMatch(panel, /useState\("2026-12-19"\)/, "no hard-coded default date");
+  assert.doesNotMatch(panel, /"2026-12-19"/, "no hard-coded 2026-12-19 anywhere in the panel");
+  assert.match(panel, /useState\(\(\) => defaultPromiseDateISO\(\)\)/, "the default date is computed at render");
+  assert.match(panel, /setUTCDate\(d\.getUTCDate\(\) \+ 3\)/, "the default is today + 3 days");
+  // The arithmetic itself, on the same UTC-day basis the helper uses:
+  // today + 3 days is always strictly after today, including across
+  // month and year boundaries.
+  for (const today of ["2026-12-02", "2026-12-30", "2026-12-31", "2027-02-27"]) {
+    const d = new Date(`${today}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 3);
+    const def = d.toISOString().slice(0, 10);
+    assert.ok(def > today, `${def} must be after ${today}`);
+  }
+});
+
+test("item 1: instalment options show the first instalment AND the remaining balance as still to arrange", () => {
+  const panel = src("app/PromisePanel.tsx");
+  assert.match(panel, /instalmentStillToArrange/, "the panel derives the remainder from the option's installments data");
+  assert.match(
+    panel,
+    /First instalment only — .* is locked now; .* still to arrange, not locked and not promised yet/,
+    "an instalment option states what is locked and what is still to arrange"
+  );
+  // The remainder arithmetic, on the same data the helper reads
+  // (installments.amounts sum to the outstanding balance):
+  const amounts = [5000, 2500, 2500];
+  const total = amounts.reduce((s, n) => s + n, 0);
+  assert.equal(total - amounts[0], 5000, "remaining after the first instalment is the rest of the outstanding balance");
+});
+
+// --- Item 2: Promises page -------------------------------------------------
+
+test("item 2: Promise Lock explainer reveals no other distributor's data", () => {
+  const page = src("app/dashboard/promises/page.tsx");
+  assert.match(page, /shared across every distributor they deal with/, "the shared capacity is explained");
+  assert.match(page, /never the limit, never another distributor/, "the explainer says what is never shown");
+  // The rendered explainer paragraph itself (not code comments) must
+  // carry no cap total, no room number, and no other distributor's
+  // amount — it must contain no digits at all.
+  const start = page.indexOf("The retailer sets one weekly limit");
+  assert.ok(start > 0, "the explainer paragraph is rendered");
+  const paragraph = page.slice(start, page.indexOf("</p>", start));
+  assert.doesNotMatch(paragraph, /[0-9৳]/, "the explainer shows no numbers — no cap totals, room numbers, or amounts");
+});
+
+test("item 2: each locked promise shows the exact promise amount, the outstanding balance, and the promised date", () => {
+  const page = src("app/dashboard/promises/page.tsx");
+  assert.match(page, /paidTotalForInvoice/, "the outstanding balance is wired from matched payments");
+  assert.match(page, /outstanding = invoice \? Math\.max\(0, invoice\.amount - paidTotalForInvoice\(invoice\.id\)\)/, "outstanding is invoice amount minus matched payments");
+  assert.match(page, /Promised <b>\{fmt\(p\.amount\)\}<\/b>/, "the exact promise amount is shown");
+  assert.match(page, /Still owed on the invoice <b>\{fmt\(p\.outstanding\)\}<\/b>/, "the actual remaining balance is shown");
+  assert.match(page, /Promised for <b>\{formatDateBD\(p\.promisedDate\)\}<\/b>/, "the promised date is shown, formatted");
+});
+
+test("item 2: outstanding balance is the invoice amount minus matched payments (behaviour)", () => {
+  const shopId = db.createShop("Outstanding Shop", "01710000002", 50000);
+  const invId = db.createInvoice(shopId, "INV-OUT-1", 20000, "2026-12-20");
+  const promiseId = db.createPromise(invId, 8000, "2026-12-19");
+  // A matched payment of 5000 leaves 15000 outstanding — the promise
+  // (8000) is well inside it, and the page's figure must be 15000,
+  // not the 20000 invoice total.
+  db.recordPayment(invId, 5000, "CASH", "cash-1", true);
+  const outstanding = 20000 - db.paidTotalForInvoice(invId);
+  assert.equal(outstanding, 15000);
+  const promise = db.listPromises().find((p) => p.id === promiseId);
+  assert.ok(promise);
+  assert.equal(promise.amount, 8000, "the exact promise amount is stored");
+  assert.equal(promise.promised_date, "2026-12-19");
+});
+
+// --- Item 3: Settlement -----------------------------------------------------
+
+test("item 3: no 'simulated card' in the settlement story — simulated payments are labelled simulated", () => {
+  const page = src("app/dashboard/settlement/page.tsx");
+  const blocks = src("app/SettlementBlocks.tsx");
+  assert.doesNotMatch(page, /simulated card/i, "the settlement page never calls a payment a simulated card");
+  assert.doesNotMatch(blocks, /simulated card/i, "SettlementBlocks never calls a payment a simulated card");
+  const overview = src("app/dashboard/page.tsx");
+  assert.doesNotMatch(overview, /simulated card/i, "the Overview never calls a payment a simulated card");
+  assert.match(overview, /Matched payments only — /, "the collections-by-source caption lists only the sources actually present");
+  assert.match(page, /Simulated — no real money/, "a simulated payment carries a Simulated tag");
+  assert.match(page, /Matched \(simulated — no real money moved\)/, "the latest-matched line never calls a simulated payment Verified");
+});
+
+test("item 3: each payment reads as exactly one of recorded / confirmed / matched / settled", () => {
+  const page = src("app/dashboard/settlement/page.tsx");
+  for (const state of ["Recorded", "Confirmed", "Matched", "Settled"]) {
+    assert.match(page, new RegExp(`state: "${state}"`), `paymentState can answer ${state}`);
+  }
+  assert.match(page, /Recorded — written down, counts for nothing yet/, "the legend defines Recorded");
+  assert.match(page, /Confirmed — the owner confirmed the cash/, "the legend defines Confirmed");
+  assert.match(page, /Matched — verified and linked to an invoice/, "the legend defines Matched");
+  assert.match(page, /Settled — the payment closed the invoice/, "the legend defines Settled");
+  assert.doesNotMatch(page, /matched" : "unmatched"|p\.matched \? "matched" : "unmatched"/, "the old matched/unmatched pill is gone");
+});
+
+test("item 3: settlement shows the sandbox status and the demo-data indicator", () => {
+  const page = src("app/dashboard/settlement/page.tsx");
+  assert.match(page, /Demo data — seeded shops · Sandbox payments/, "the exact demo-data indicator is on the Settlement page");
+  assert.match(page, /bKash: Sandbox — test payments only, no real money moves/, "sandbox bKash is unmistakable");
+  assert.match(page, /bKash: Live — real payments/, "live bKash is labelled the other way");
+  const blocks = src("app/SettlementBlocks.tsx");
+  assert.match(blocks, /bkashSandbox/, "the sandbox flag reaches SettlementBlocks");
+  assert.match(blocks, /bKash: Sandbox — test payments only/, "the bKash block states the sandbox");
+});
+
+test("item 3: the four payment states follow from the stored rows (behaviour)", () => {
+  const shopId = db.createShop("Settlement Shop", "01710000003", 50000);
+  const invId = db.createInvoice(shopId, "INV-SET-1", 10000, "2026-12-20");
+  // Recorded: cash recorded, unmatched, waiting for the owner.
+  const recorded = db.recordCashPaymentAtomic(invId, 4000, "CASH", "cash-set-1", "idem-set-1");
+  assert.equal(recorded.ok, true);
+  if (!recorded.ok) throw new Error("fixture cash record must succeed");
+  let row = db.listPayments().find((p) => p.id === recorded.paymentId);
+  assert.ok(row);
+  assert.equal(row.matched, 0, "a recorded cash payment is unmatched — it counts for nothing yet");
+  // Confirmed: the owner confirms it — matched from here on.
+  const confirmed = db.confirmCashPaymentAtomic(recorded.paymentId);
+  assert.equal(confirmed.ok, true);
+  row = db.listPayments().find((p) => p.id === recorded.paymentId);
+  assert.equal(row.matched, 1, "a confirmed cash payment is matched");
+  // Matched: a bKash payment verified against bKash, linked to the invoice.
+  const bkashId = db.recordPayment(invId, 6000, "BKASH", "bkash-trx-1", true);
+  row = db.listPayments().find((p) => p.id === bkashId);
+  assert.equal(row.matched, 1);
+  assert.equal(row.source, "BKASH");
+  // Settled: the invoice is fully paid (4000 + 6000 = 10000) and settled.
+  db.settleInvoice(invId);
+  const inv = db.listInvoices().find((i) => i.id === invId);
+  assert.equal(inv.status, "SETTLED", "the fully-paid invoice is settled — its payments read Settled");
+  assert.equal(10000 - db.paidTotalForInvoice(invId), 0, "nothing is still owed");
+});
+
+// --- Item 4: Proof + accessibility (review item 10) ------------------------
+
+test("item 4a: receipt codes are DM- + 16 random characters", () => {
+  const codes = new Set(Array.from({ length: 50 }, () => receipts.generateReceiptCode()));
+  assert.equal(codes.size, 50, "50 generated codes must all differ");
+  for (const code of codes) {
+    assert.match(code, /^DM-[A-Z2-9]{16}$/, "16 characters after DM-, no ambiguous 0/O/1/I");
+  }
+  assert.ok(!codes.has("DM-1042"), "a generated code is never the seeded legacy code");
+});
+
+test("item 4b: verifier rate limiting — 30 checks allowed, the 31st gets a clear 429", async () => {
+  receipts.resetReceiptVerifyRateLimiter();
+  const ip = "203.0.113.10";
+  for (let i = 0; i < 30; i++) {
+    const res = await verifyRoute.GET(verifyReq("DM-NOSUCHCODE0001", ip));
+    assert.equal(res.status, 404, `check ${i + 1} must reach the lookup (404 unknown code), not the limiter`);
+  }
+  const limited = await verifyRoute.GET(verifyReq("DM-NOSUCHCODE0001", ip));
+  assert.equal(limited.status, 429, "the 31st check in the window is refused");
+  const body = (await limited.json()) as { error: string };
+  assert.match(body.error, /Too many receipt checks/, "the 429 says what happened, plainly");
+  assert.ok(limited.headers.get("Retry-After"), "the 429 carries Retry-After");
+  assert.ok(Number(limited.headers.get("Retry-After")) >= 1, "Retry-After is a positive number of seconds");
+  // Another client is unaffected — the limit is per client, not global.
+  const other = await verifyRoute.GET(verifyReq("DM-NOSUCHCODE0001", "203.0.113.11"));
+  assert.equal(other.status, 404, "a different client is not locked out by the first client's flood");
+  // And the limiter resets on demand (tests) — the first client can check again.
+  receipts.resetReceiptVerifyRateLimiter();
+  const afterReset = await verifyRoute.GET(verifyReq("DM-NOSUCHCODE0001", ip));
+  assert.equal(afterReset.status, 404, "after a reset the client checks again");
+});
+
+test("item 4c: the receipt verifier input has a programmatic label and a visible keyboard focus", () => {
+  const page = src("app/receipts/verify/page.tsx");
+  assert.match(page, /<label htmlFor="receipt-code"/, "a <label> names the input");
+  assert.match(page, /id="receipt-code"/, "the input has the id the label points at");
+  assert.match(page, /aria-label="Receipt code"/, "the input also carries an aria-label");
+  assert.match(page, /focus-visible:ring-2 focus-visible:ring-gold/, "keyboard focus is a visible ring, not just a border change");
+  assert.match(page, /focus-visible:ring-offset-2/, "the ring is offset so it reads on the dark background");
+});
+
+test("item 4d: closing a promise as KEPT generates a FRESH HMAC receipt that verifies through the verify route", async () => {
+  receipts.resetReceiptVerifyRateLimiter();
+  const shopId = db.createShop("Receipt Shop", "01710000004", 50000);
+  const invId = db.createInvoice(shopId, "INV-RCPT-1", 15000, "2026-11-25");
+  const promiseId = db.createPromise(invId, 15000, "2026-11-25");
+  // The demo path: the PromisePanel's close-out posts to /api/promises/close.
+  const closeRes = await closeRoute.POST(
+    reqWithCookie("http://localhost/api/promises/close", bossCookie, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ promiseId, outcome: "KEPT" }),
+    })
+  );
+  assert.equal(closeRes.status, 200, "closing as KEPT must succeed");
+  const closed = (await closeRes.json()) as { receiptCode: string };
+  assert.ok(closed.receiptCode, "the close mints a receipt code");
+  assert.match(closed.receiptCode, /^DM-[A-Z2-9]{16}$/, "the fresh receipt uses the new 16-character format");
+  assert.notEqual(closed.receiptCode, "DM-1042", "the demo path never relies on the seeded legacy code");
+  // The verifier must verify it — via the database and via the route.
+  const dbVerified = db.verifyReceipt(closed.receiptCode);
+  assert.ok(dbVerified);
+  assert.equal(dbVerified.valid, true);
+  assert.equal(dbVerified.hashKind, "hmac", "the fresh receipt is HMAC, not legacy");
+  const routeRes = await verifyRoute.GET(verifyReq(closed.receiptCode, "203.0.113.12"));
+  assert.equal(routeRes.status, 200, "the verify route answers the fresh code");
+  const routeBody = (await routeRes.json()) as { valid: boolean; hashKind: string; code: string };
+  assert.equal(routeBody.valid, true);
+  assert.equal(routeBody.hashKind, "hmac");
+  assert.equal(routeBody.code, closed.receiptCode);
+});
+
+test("item 4d: the seeded DM-1042 stays a labelled legacy example only — it still verifies, as legacy", async () => {
+  receipts.resetReceiptVerifyRateLimiter();
+  const shopId = db.createShop("Legacy Shop", "01710000005", 50000);
+  const invId = db.createInvoice(shopId, "INV-LEG-1", 15000, "2026-11-25");
+  const promiseId = db.createPromise(invId, 15000, "2026-11-25");
+  db.getDb().prepare("UPDATE promises SET status = 'KEPT' WHERE id = ?").run(promiseId);
+  const legacyHash = receipts.legacyReceiptHash("DM-1042", promiseId, 15000, "2026-11-25");
+  db.getDb()
+    .prepare("INSERT INTO receipts (promise_id, code, hash) VALUES (?, ?, ?)")
+    .run(promiseId, "DM-1042", legacyHash);
+  const res = await verifyRoute.GET(verifyReq("DM-1042", "203.0.113.13"));
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { valid: boolean; hashKind: string };
+  assert.equal(body.valid, true);
+  assert.equal(body.hashKind, "legacy", "DM-1042 verifies — as the legacy SHA-256 example it is");
+});
+
+// --- Item 5: Date formatting on these pages -------------------------------
+
+test("item 5: every rendered date on the promises, settlement and verifier pages is formatted, never ISO", () => {
+  // PromisePanel: promised + adjusted dates and the delivery-shift message.
+  const panel = src("app/PromisePanel.tsx");
+  assert.match(panel, /\{prom \? formatDateBD\(prom\.promisedDate\)/, "the Promised date is formatted");
+  assert.match(panel, /\{shifted \? formatDateBD\(shifted\)/, "the Adjusted date is formatted");
+  assert.match(panel, /formatDateLongBD\(s\.effectiveDate\)/, "the delivery-shift message uses the long format");
+  assert.doesNotMatch(panel, /\{prom\?\.promisedDate\}|\{shifted\}/, "no raw ISO date is rendered in the panel");
+  // Promises page: receipt date and the per-promise date.
+  const promises = src("app/dashboard/promises/page.tsx");
+  assert.match(promises, /\{formatDateBD\(receipt\.promised_date\)\}/, "the receipt date is formatted");
+  assert.match(promises, /\{formatDateBD\(p\.promisedDate\)\}/, "each locked promise's date is formatted");
+  // Settlement: payment dates, pending-cash dates, trx-note dates.
+  const settlement = src("app/dashboard/settlement/page.tsx");
+  assert.match(settlement, /\{formatDateBD\(p\.paid_at\.slice\(0, 10\)\)\}/, "each payment's date is formatted");
+  const blocks = src("app/SettlementBlocks.tsx");
+  assert.match(blocks, /formatDateBD\(p\.createdAt\.slice\(0, 10\)\)/, "pending-cash dates are formatted");
+  assert.match(blocks, /formatDateBD\(n\.createdAt\.slice\(0, 10\)\)/, "transaction-note dates are formatted");
+  assert.doesNotMatch(blocks, /\.createdAt\.slice\(0, 10\)\}/, "no raw ISO date is rendered in the blocks");
+  // Verifier page: the promised date.
+  const verify = src("app/receipts/verify/page.tsx");
+  assert.match(verify, /\{formatDateBD\(result\.promised_date\)\}/, "the verifier's promised date is formatted");
+  assert.doesNotMatch(verify, /\{result\.promised_date\}/, "no raw ISO date is rendered on the verifier");
+});
+
+test("item 5: formatDateBD / formatDateLongBD render Bangladeshi human-readable dates (behaviour)", async () => {
+  const dates = await import("../lib/dates.ts");
+  assert.equal(dates.formatDateBD("2026-12-19"), "19 Dec 2026");
+  assert.equal(dates.formatDateLongBD("2026-12-19"), "Saturday, 19 December 2026");
+  assert.equal(dates.formatDateBD("not-a-date"), "not-a-date", "an unparseable date passes through unchanged");
+});

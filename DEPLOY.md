@@ -113,7 +113,7 @@ is the repo now.)
    | `TWILIO_ACCOUNT_SID` | from the Twilio console (Step 3) |
    | `TWILIO_AUTH_TOKEN` | from the Twilio console (Step 3) — **never share this** |
    | `TWILIO_PHONE_NUMBER` | the number you rent on Twilio, e.g. `+1…` (Step 3) |
-   | `AUTO_CALL_TICK_SECRET` | a long random value (e.g. `openssl rand -hex 32`) that the external ping uses to authenticate the auto-call tick (see "Auto-call (calling server)" below). Without it, only a signed-in staff member can run a tick — the automatic trigger cannot authenticate. **Never share this.** |
+   | `AUTO_CALL_TICK_SECRET` | a long random value (e.g. `openssl rand -hex 32`) that the external ping sends as an `x-auto-call-secret` header to authenticate the auto-call tick (see "Auto-call (calling server)" below; `?token=` still works for UptimeRobot free, which cannot send headers). Without it, only a signed-in staff member can run a tick — the automatic trigger cannot authenticate. **Never share this.** |
    | `BKASH_USERNAME` / `BKASH_PASSWORD` / `BKASH_APP_KEY` / `BKASH_APP_SECRET` | bKash sandbox credentials from developer.bka.sh (see "bKash sandbox payments" below) — leave empty and the bKash button stays hidden |
    | `BKASH_SANDBOX` | `true` |
    | `BKASH_CALLBACK_URL` | leave empty (defaults to `NEXT_PUBLIC_APP_URL` + `/api/payments/bkash/callback`) |
@@ -224,10 +224,19 @@ automatic trigger is a free external ping:
 1. Set `AUTO_CALL_TICK_SECRET` in Render's Environment Variables
    (a long random value, e.g. `openssl rand -hex 32`).
 2. Create a free monitor at cron-job.org (or UptimeRobot) that hits
+   `GET https://<your-app>.onrender.com/api/calls/auto/tick` every
+   15 minutes, sending the secret as an `x-auto-call-secret` header
+   (cron-job.org: Advanced → Request headers) — the header is the
+   documented method. UptimeRobot's free plan cannot send custom
+   headers (headers are a paid Solo+ feature there), so on UptimeRobot
+   free use the query token instead:
    `GET https://<your-app>.onrender.com/api/calls/auto/tick?token=<the secret>`
-   every 15 minutes. The ping both wakes the instance and runs the
-   tick. A wrong token is refused (403); no token and no staff
-   session is a 401.
+   — it still works, kept for exactly that reason. Say it plainly: a
+   token in the query string can appear in access logs (Render logs
+   request URLs); a header never does. Prefer the header, and rotate
+   the secret if a log ever leaks it. The ping both wakes the
+   instance and runs the tick. A wrong token is refused (403); no
+   token and no staff session is a 401.
 3. Watch it work on the call queue page — **Calling server — live**
    shows the queue, the live status, and every attempt with its
    receipt (Twilio SID when a provider is live). Without Twilio
@@ -332,6 +341,64 @@ database move (hosted Postgres, e.g. Neon or Supabase free tier) is
 still pending — the bKash sandbox is connected in v0.10.0, but live
 payments wait for the Postgres move plus bKash merchant onboarding
 (see "bKash sandbox payments" below).
+
+## Back up and restore the database (v0.11.16)
+
+The whole database is one SQLite file, so a backup is a file copy —
+but copy it while the app is stopped, or the copy can catch a write
+half-done (SQLite's -wal sidecar holds uncheckpointed writes).
+
+**Locally:**
+
+```bash
+# Stop the app first (Ctrl-C on `npm run dev` / `npm start`).
+cp data/duemate.db "data/duemate.db.bak-$(date +%Y%m%d)"
+cp data/duemate.db-wal "data/duemate.db-wal.bak-$(date +%Y%m%d)" 2>/dev/null || true
+cp data/duemate.db-shm "data/duemate.db-shm.bak-$(date +%Y%m%d)" 2>/dev/null || true
+```
+
+**On Render** (the file is `/app/data/duemate.db` on the
+`duemate-data` disk): open the service's **Shell** tab, stop the
+service first (Manual Deploy → the service must not be running while
+you copy), then copy the file to a second name on the same disk:
+
+```bash
+cp /app/data/duemate.db "/app/data/duemate.db.bak-$(date +%Y%m%d)"
+```
+
+A disk copy is not an off-site backup — it dies with the disk. For
+anything that matters, download the backup file from the shell
+(`cat` it out, or copy it somewhere durable) as well. Render's own
+disk snapshots are the other option, on the service's disk page.
+
+**Restore:** stop the app/service, replace the live file with the
+backup (including its -wal/-shm sidecars if you kept them — or delete
+any live -wal/-shm first so a stale sidecar cannot resurrect old
+writes), then start the app again. The start script re-runs the seed,
+which exits at once when shops already exist, so a restore is never
+double-seeded.
+
+## Reset the demo database (v0.11.16)
+
+To put the demo back to its freshly seeded state (the five demo
+shops, five invoices, one dispute, two promises, the DM-1042 receipt,
+demo staff `demo-staff-d1` / `demo-staff-d2`):
+
+```bash
+node scripts/reset-demo.mjs
+```
+
+That deletes the SQLite file (and its -wal/-shm sidecars) and re-runs
+`prisma/seed.mjs`. It deletes EVERYTHING in that database — your
+added shops, invoices, promises, calls and users — so back it up
+first (above) if anything in it matters. `DATABASE_FILE` may point
+it at another database; it defaults to `data/duemate.db`. On Render,
+run it from the service's **Shell** tab so it resets the disk file
+(`/app/data/duemate.db`), not your laptop's copy — and stop the
+service first, so the app is not writing while the file is deleted.
+The seed creates the first admin only when `DUEMATE_ADMIN_PASSWORD`
+is set (in the environment or `.env`); without it, no admin exists
+after the reset and `/login` says so — same as a first deploy.
 
 ## bKash sandbox payments (v0.10.0)
 
@@ -503,6 +570,53 @@ Render finds it by auto-discovery — New → Blueprint → pick
 Rubai106/DueMate, no Blueprint Path needed. The secret env vars
 (`sync: false` in the file) still have to be filled in on Render's
 dashboard — they are never in the file.
+
+## Demo-day fallbacks (v0.11.16) — when the venue fights back
+
+Check first, before the audience arrives: `GET /api/health` on the
+deployed app reports, per provider (Groq, Twilio, bKash sandbox),
+whether its credentials are configured and whether its endpoint is
+reachable — no secrets in the response, so it is safe to open on the
+projector. If a provider shows `configured: true, reachable: false`,
+the provider is down or the venue network is blocking it; if it
+shows `configured: false`, the key is missing on Render, not the
+network.
+
+**Venue Wi-Fi is down or flaky.** The app itself is hosted on
+Render, so a dead venue network only breaks the presenter's laptop,
+not the app. Tether from a phone and keep presenting — the demo URL
+is unchanged. If even tethering fails, say so and move to the
+recorded walkthrough (below); do not pretend a live demo is running.
+
+**Twilio is unavailable (or not configured).** The phone call is not
+the only demo: the **in-browser demo call** on the dashboard needs no
+Twilio at all — it talks to Groq directly from the browser and runs
+the same gates, the same Bangla brain and the same promise/dispute
+flow as a phone call, with the same call log. Use it. The call queue
+page says so honestly when no provider is configured: attempts are
+logged as failed with the reason "no calling provider configured",
+never as completed calls.
+
+**Groq is down.** The phone call still dials and still greets: when
+the AI turn fails, the TwiML falls back to the canned Bangla greeting
+(`greetingFallback` in `lib/call.ts`) and the gates and the call log
+still work — say the AI line is unavailable and move on. The
+in-browser demo call needs Groq to converse; without it, narrate the
+call queue and the receipts instead.
+
+**The database is in a bad state.** Reset it to the seeded demo
+fixture with `node scripts/reset-demo.mjs` (see "Reset the demo
+database" above) — from the Render shell for the deployed app — and
+re-open the dashboard. It takes seconds; the seed is the same five
+shops, five invoices, one dispute and two promises every time.
+
+**Recorded walkthrough — record it before demo day.** There is no
+recorded walkthrough in this repo yet: do not claim one exists. Before
+demo day, record a 2-minute screen capture of the happy path (sign
+in → call queue → in-browser demo call → promise locks → receipt
+verifies) and keep the file on the presenting laptop. It is the last
+fallback — when nothing is reachable, play it and narrate — and it is
+only honest if it was recorded from this exact deployed version.
 
 ## Troubleshooting
 

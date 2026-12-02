@@ -129,10 +129,21 @@ Code: `app/api/call/respond/route.ts`, `lib/call.ts`
 One tick of the calling server: it picks the due invoices and dials
 them (see `lib/auto-call.ts`). Two ways to call it:
 
-- **External free ping** (the automatic trigger): `GET
-  /api/calls/auto/tick?token=<AUTO_CALL_TICK_SECRET>` — or the same
-  token as an `x-auto-call-secret` header. A supplied but wrong token
+- **External free ping** (the automatic trigger): send the tick
+  secret as an `x-auto-call-secret` header — that is the documented
+  method, and it wins when both are sent. `GET
+  /api/calls/auto/tick` with that header. A supplied but wrong token
   is a 403.
+- **The query token, kept for UptimeRobot free:**
+  `GET /api/calls/auto/tick?token=<AUTO_CALL_TICK_SECRET>` still
+  works, because UptimeRobot's free plan cannot send custom headers
+  (headers are a paid Solo+ feature there) while cron-job.org's free
+  plan can — dropping `?token=` would break the documented free
+  UptimeRobot setup. Say it plainly: a token in the query string can
+  appear in access logs (Render logs request URLs); a header never
+  does. Prefer the header; use the query token only when the ping
+  service cannot send headers, and rotate the secret if a log ever
+  leaks it.
 - **A signed-in staff member** (the admin "Run now" button): no
   token needed. No token and no session is a 401.
 
@@ -156,8 +167,16 @@ When `AUTO_CALL_TICK_SECRET` is unset, token auth is unavailable
 Render's free tier sleeps after ~15 minutes idle, so no in-app timer
 can be trusted to wake it — the ping both wakes the instance and
 runs the tick. There is no `setInterval` pretending otherwise. Setup:
-a free cron-job.org (or UptimeRobot) monitor hitting the URL above
-every 15 minutes. See DEPLOY.md ("Auto-call (calling server)").
+a free cron-job.org (or UptimeRobot) monitor hitting the tick every
+15 minutes — send the secret as an `x-auto-call-secret` header
+(cron-job.org: Advanced → Request headers), which is the documented
+method. UptimeRobot's free plan cannot send custom headers, so there
+the query token is the only free option:
+`GET /api/calls/auto/tick?token=<AUTO_CALL_TICK_SECRET>` — kept
+working for exactly that reason. A token in the query string can
+appear in access logs (Render logs request URLs); a header never
+does. Prefer the header, and rotate the secret if a log ever leaks
+it. See DEPLOY.md ("Auto-call (calling server)").
 
 Code: `app/api/calls/auto/tick/route.ts`, `lib/auto-call.ts`
 (`runAutoCallTick`, `selectAutoCallCandidates`).

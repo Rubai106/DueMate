@@ -4,11 +4,66 @@ import {
   listShops, listInvoices, listPayments, paidTotalForInvoice,
   listPendingCashPayments, listBkashTrxNotes,
 } from "@/lib/db";
+import { bkashSandbox } from "@/lib/bkash";
 import SettlementBlocks from "../../SettlementBlocks";
 import { fmt, sourceLabel, cardCls, Kicker, SectionHeading, TopBar } from "../ui";
+import { formatDateBD } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+
+// One payment, one state (v0.11.16): recorded, confirmed, matched or
+// settled — never two at once, and each with a plain-language meaning.
+//   Recorded — written down, but not yet confirmed or matched: it
+//     counts for nothing yet. (Unmatched cash, or a simulated payment
+//     with no invoice to attach to.)
+//   Confirmed — cash the owner confirmed: it counts against the
+//     invoice from here on.
+//   Matched — verified and linked to an invoice: it counts against
+//     what is still owed. (bKash verified against bKash; a simulated
+//     payment matched by amount + reference.)
+//   Settled — this payment closed the invoice: nothing more is owed
+//     on it.
+// A simulated payment keeps its state AND a "Simulated" tag: the
+// state says what the matching did, the tag says no real money moved.
+export type PaymentState = "Recorded" | "Confirmed" | "Matched" | "Settled";
+
+function paymentState(p: {
+  source: string;
+  matched: number;
+  invoice_id: number | null;
+}, invoiceSettled: boolean): { state: PaymentState; meaning: string } {
+  if (invoiceSettled) {
+    return {
+      state: "Settled",
+      meaning: "This payment closed the invoice — nothing more is owed on it.",
+    };
+  }
+  if (p.matched === 1 && p.source === "CASH") {
+    return {
+      state: "Confirmed",
+      meaning: "The owner confirmed this cash — it counts against the invoice.",
+    };
+  }
+  if (p.matched === 1) {
+    return {
+      state: "Matched",
+      meaning: "Verified and linked to an invoice — it counts against what is still owed.",
+    };
+  }
+  return {
+    state: "Recorded",
+    meaning: "Written down, but not yet confirmed or matched — it counts for nothing yet.",
+  };
+}
+
+/** Plain-language source for the latest-matched line. A simulated
+ *  payment is never presented as a card payment in the main story:
+ *  it reads as a simulated payment, demo only. */
+function settlementSourceLabel(source: string): string {
+  if (source === "STRIPE_SIM") return "Simulated payment";
+  return sourceLabel(source);
+}
 
 // Settlement (v0.11.11): this page shows only settlement — the latest
 // matched payment, the full settlement panel, and the payments on
@@ -19,9 +74,12 @@ export default async function SettlementPage() {
       headers: { cookie: (await cookies()).toString() },
     })
   );
-  const shops = listShops();
-  const invoices = listInvoices();
-  const payments = listPayments();
+  // v0.11.16, tenant isolation (review P0): every row on this page
+  // is the signed-in admin/staff user's distributor's only.
+  const distributorId = me.loggedIn ? (me.distributorId ?? 1) : -1;
+  const shops = listShops(distributorId);
+  const invoices = listInvoices(distributorId);
+  const payments = listPayments(distributorId);
   const shopName = new Map(shops.map((s) => [s.id, s.name]));
 
   const openInvoices = invoices
@@ -37,22 +95,46 @@ export default async function SettlementPage() {
       shopName: shopName.get(i.shop_id) ?? "",
     }));
 
-  const pendingCash = listPendingCashPayments();
+  const pendingCash = listPendingCashPayments(distributorId);
   const latestMatched = payments
     .filter((p) => p.matched === 1)
     .sort((a, b) => b.id - a.id)[0];
   const latestMatchedInvoice = latestMatched
     ? invoices.find((i) => i.id === latestMatched.invoice_id)
     : undefined;
+  // bKash sandbox vs live (v0.11.16): sandbox is the default unless
+  // BKASH_SANDBOX is exactly "false" — the page must say so plainly.
+  const isBkashSandbox = bkashSandbox();
+  // Whether each invoice is settled, for the one-state-per-payment
+  // mapping below (a payment on a settled invoice reads "Settled").
+  const invoiceSettled = new Map(
+    invoices.map((i) => [
+      i.id,
+      i.status === "SETTLED" || Math.max(0, i.amount - paidTotalForInvoice(i.id)) === 0,
+    ])
+  );
 
   return (
     <>
       <TopBar section="settlement" />
 
       <div className="px-5 pb-24 pt-6 min-[901px]:px-7 min-[901px]:pt-[26px]">
+        {/* Compact demo/sandbox indicator (v0.11.16) — the same text
+            sits on the dashboard, so the two match. */}
+        <p className="mb-4 inline-block rounded-full border border-[rgba(169,178,204,0.28)] px-3 py-1 font-mono text-[0.65rem] uppercase tracking-[0.12em] text-vault-muted">
+          Demo data — seeded shops · Sandbox payments
+        </p>
         <section aria-label="Settlement" className={cardCls}>
           <Kicker>Settlement</Kicker>
           <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">Latest matched</h2>
+          {/* bKash sandbox vs live must be unmistakable (v0.11.16):
+              sandbox is the default; live only when BKASH_SANDBOX
+              is exactly "false". */}
+          <p className="mt-2">
+            <span className={`inline-block rounded-full border px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] ${isBkashSandbox ? "border-amber-300/50 bg-amber-400/10 text-amber-200" : "border-emerald-300/50 bg-emerald-400/10 text-emerald-300"}`}>
+              {isBkashSandbox ? "bKash: Sandbox — test payments only, no real money moves" : "bKash: Live — real payments"}
+            </span>
+          </p>
           {/* The matched line is one template string (v0.11.11, review
               item 17): the arrows and spaces live inside the string,
               so no extractor can drop the spaces between the pieces. */}
@@ -62,9 +144,16 @@ export default async function SettlementPage() {
                   arrows and spaces live inside the string. An
                   unreferenced cash payment has no invoice (v0.11.13),
                   so its shop comes from the payment row itself and it
-                  reads as "Unreferenced cash" instead of a number. */}
-              {`${sourceLabel(latestMatched.source)} ${fmt(latestMatched.amount)} → ${shopName.get(latestMatched.shop_id ?? latestMatchedInvoice?.shop_id ?? -1) ?? ""} → ${latestMatchedInvoice ? latestMatchedInvoice.number : "Unreferenced cash"} → `}
-              <b className="font-semibold text-emerald-300">Verified.</b>
+                  reads as "Unreferenced cash" instead of a number.
+                  A simulated payment is labelled as simulated, never
+                  as a card payment, and never "Verified" — no real
+                  money moved (v0.11.16). */}
+              {`${settlementSourceLabel(latestMatched.source)} ${fmt(latestMatched.amount)} → ${shopName.get(latestMatched.shop_id ?? latestMatchedInvoice?.shop_id ?? -1) ?? ""} → ${latestMatchedInvoice ? latestMatchedInvoice.number : "Unreferenced cash"} → `}
+              {latestMatched.source === "STRIPE_SIM" ? (
+                <b className="font-semibold text-amber-200">Matched (simulated — no real money moved).</b>
+              ) : (
+                <b className="font-semibold text-emerald-300">Verified.</b>
+              )}
               {pendingCash.length > 0 && (
                 <>
                   {" "}Cash {fmt(pendingCash[0].amount)} from {pendingCash[0].shopName} still needs the
@@ -99,23 +188,41 @@ export default async function SettlementPage() {
               openInvoices={openInvoices}
               isAdmin={me.role === "admin"}
               currentUsername={me.username ?? ""}
-              pendingCash={listPendingCashPayments()}
-              trxNotes={listBkashTrxNotes()}
+              pendingCash={listPendingCashPayments(distributorId)}
+              trxNotes={listBkashTrxNotes(distributorId)}
               shops={shops.map((s) => ({ id: s.id, name: s.name }))}
+              bkashSandbox={isBkashSandbox}
             />
           </div>
           {payments.length > 0 && (
             <div className="mt-8 text-left">
               <h3 className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-vault-gold">Payments on record</h3>
-              {payments.map((p) => (
+              {/* One state per payment (v0.11.16) — recorded, confirmed,
+                  matched or settled — with what each one means. */}
+              <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+                Recorded — written down, counts for nothing yet. Confirmed — the owner confirmed the cash, it counts.
+                Matched — verified and linked to an invoice, it counts. Settled — the payment closed the invoice, nothing more is owed.
+                Simulated payments carry a Simulated tag: the matching is real, the money is not.
+              </p>
+              {payments.map((p) => {
+                const st = paymentState(p, p.invoice_id !== null && (invoiceSettled.get(p.invoice_id) ?? false));
+                return (
                 <div key={p.id} className="mt-2 flex flex-wrap items-center gap-x-3 border-t border-dashed border-white/10 pt-2 text-sm">
                   <span className="font-mono text-xs text-vault-muted">{p.reference || "—"}</span>
                   <b>{fmt(p.amount)}</b>
-                  <span className={`shrink-0 rounded-full border border-[rgba(169,178,204,0.28)] px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] ${p.matched ? "bg-emerald-400/15 text-emerald-300" : "bg-red-400/15 text-red-300"}`}>
-                    {p.matched ? "matched" : "unmatched"}
+                  <span className={`shrink-0 rounded-full border border-[rgba(169,178,204,0.28)] px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] ${st.state === "Settled" ? "bg-emerald-400/15 text-emerald-300" : st.state === "Matched" ? "bg-emerald-400/15 text-emerald-300" : st.state === "Confirmed" ? "bg-sky-400/15 text-sky-300" : "bg-amber-400/15 text-amber-200"}`}>
+                    {st.state}
                   </span>
+                  {p.source === "STRIPE_SIM" && (
+                    <span className="shrink-0 rounded-full border border-amber-300/50 bg-amber-400/10 px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] text-amber-200">
+                      Simulated — no real money
+                    </span>
+                  )}
+                  <span className="text-xs text-vault-muted">{st.meaning}</span>
+                  {p.paid_at && <span className="text-xs text-vault-muted">{formatDateBD(p.paid_at.slice(0, 10))}</span>}
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>

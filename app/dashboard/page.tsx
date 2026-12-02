@@ -2,6 +2,8 @@ import {
   listShops, listInvoices, listPayments, listPromises,
   outstandingTotal, paidTotalForInvoice,
 } from "@/lib/db";
+import { dashboardDistributorId } from "./tenant";
+import { getPilotEvidence } from "@/lib/pilot-evidence";
 import RetailerLinkPanel from "../RetailerLinkPanel";
 import { fmt, sourceLabel, cardCls, Kicker, TopBar, HBar, VBarChart, type VBar } from "./ui";
 
@@ -14,16 +16,22 @@ export const runtime = "nodejs";
 // Every chart labels its source honestly; a chart with no data says so
 // instead of showing an invented figure.
 export default async function Dashboard() {
-  const shops = listShops();
-  const invoices = listInvoices();
-  const payments = listPayments();
-  const promises = listPromises();
-  const total = outstandingTotal();
+  // v0.11.16, tenant isolation (review P0): every row on this page
+  // is the signed-in user's distributor's only — see tenant.ts.
+  const distributorId = await dashboardDistributorId();
+  const shops = listShops(distributorId);
+  const invoices = listInvoices(distributorId);
+  const payments = listPayments(distributorId);
+  const promises = listPromises(distributorId);
+  const total = outstandingTotal(distributorId);
   const todayISO = new Date().toISOString().slice(0, 10);
 
   const keptCount = promises.filter((p) => p.status === "KEPT").length;
   const keptPct = promises.length > 0 ? Math.round((keptCount / promises.length) * 100) : null;
   const disputeCount = invoices.filter((i) => i.status === "DISPUTED").length;
+  // Pilot evidence (v0.11.16, review item 8): real pilot data when
+  // present, honest empty state otherwise — see lib/pilot-evidence.ts.
+  const pilot = getPilotEvidence();
   // The mockup's static "Tuesday" becomes the real Dhaka day/date.
   const dayLabel = new Date().toLocaleDateString("en-GB", {
     weekday: "long", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dhaka",
@@ -106,6 +114,32 @@ export default async function Dashboard() {
           </a>
         </div>
 
+        {/* First step + demo-data indicator (v0.11.16, review item 8):
+            a first-time distributor's first step is unmistakable —
+            import a khata — and the seeded demo data is labelled as
+            demo data, not passed off as real. */}
+        <section aria-label="First step" className="mt-5 rounded-[14px] border border-[rgba(233,185,73,0.4)] bg-[rgba(233,185,73,0.08)] p-5">
+          <Kicker>First step</Kicker>
+          <h2 className="mt-2 font-vault text-[1.25rem] font-semibold">Import a khata</h2>
+          <p className="mt-1 max-w-xl text-[0.9rem] leading-relaxed text-vault-muted">
+            Bring in a shop&apos;s paper khata or a spreadsheet — DueMate reads it and the
+            queue, ledger and promises fill in from there.
+          </p>
+          <p className="mt-4">
+            <a
+              href="/dashboard/add-records"
+              className="inline-flex min-h-[44px] items-center rounded-[10px] bg-vault-gold px-5 py-2.5 text-[0.9rem] font-bold text-[#241a02] transition-colors hover:bg-vault-goldsoft"
+            >
+              Import a khata →
+            </a>
+          </p>
+        </section>
+        <p className="mt-3">
+          <span className="inline-block rounded-full border border-[rgba(169,178,204,0.28)] px-3 py-1 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-vault-muted">
+            Demo data — seeded shops · Sandbox payments
+          </span>
+        </p>
+
         {/* Stat row */}
         <div className="mt-[22px] grid grid-cols-1 gap-3 min-[481px]:grid-cols-2 min-[901px]:grid-cols-4">
           {stats.map((s) => (
@@ -161,7 +195,9 @@ export default async function Dashboard() {
               )}
             </div>
             <p className="mt-4 text-[0.85rem] leading-relaxed text-vault-muted">
-              Matched payments only — bKash, cash, and simulated card.
+              {sourceRows.length > 0
+                ? `Matched payments only — ${sourceRows.map(([label]) => label).join(", ")}.`
+                : "Matched payments, by source."}
             </p>
           </section>
 
@@ -177,9 +213,64 @@ export default async function Dashboard() {
           </section>
         </div>
 
+        {/* PILOT EVIDENCE (v0.11.16, review item 8): real pilot data
+            when present, honest "no pilot data yet" otherwise. The
+            numbers below come ONLY from lib/pilot-evidence.ts — never
+            invented, never an LOI or a quote made up to fill the box. */}
+        <section aria-label="Pilot evidence" className={`mt-3.5 ${cardCls}`}>
+          <Kicker>Pilot evidence</Kicker>
+          <h2 className="mt-2 font-vault text-[1.18rem] font-semibold">Tested with real shops?</h2>
+          {pilot.hasData ? (
+            <div className="mt-4">
+              {pilot.note && (
+                <p className="text-[0.9rem] leading-relaxed text-vault-muted">{pilot.note}</p>
+              )}
+              <div className="mt-3 flex flex-wrap gap-3">
+                {typeof pilot.distributorCount === "number" && (
+                  <p className="text-sm text-vault-ink">
+                    <b>{pilot.distributorCount}</b> distributor{pilot.distributorCount === 1 ? "" : "s"} in the pilot
+                  </p>
+                )}
+                {typeof pilot.shopCount === "number" && (
+                  <p className="text-sm text-vault-ink">
+                    <b>{pilot.shopCount}</b> shop{pilot.shopCount === 1 ? "" : "s"} in the pilot
+                  </p>
+                )}
+                {typeof pilot.collectedTotal === "number" && (
+                  <p className="text-sm text-vault-ink">
+                    <b>{fmt(pilot.collectedTotal)}</b> collected in the pilot
+                  </p>
+                )}
+                {typeof pilot.promiseKeptPct === "number" && (
+                  <p className="text-sm text-vault-ink">
+                    <b>{pilot.promiseKeptPct}%</b> of pilot promises kept
+                  </p>
+                )}
+              </div>
+              {pilot.quotes && pilot.quotes.length > 0 && (
+                <div className="mt-4 space-y-2">
+                  {pilot.quotes.map((q, i) => (
+                    <p key={i} className="text-sm leading-relaxed text-vault-ink/85">
+                      “{q.text}” <span className="text-vault-muted">— {q.shop}</span>
+                    </p>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="mt-4 text-[0.9rem] leading-relaxed text-vault-muted">
+              No pilot data yet — no distributor has run DueMate with real shops, so there are
+              no pilot numbers, LOIs or quotes to show here. When a real pilot runs, its measured
+              results will appear in this panel.
+            </p>
+          )}
+        </section>
+
         {/* RETAILER LINKS — with a visible button to the retailer
             view (v0.11.11, review item 24): the link used to sit only
-            in the footer at the very bottom of the page. */}
+            in the footer at the very bottom of the page. The footer
+            is gone (v0.11.16): this button is the way to the retailer
+            view now. */}
         <section id="retailer-links" className={`mt-12 ${cardCls}`}>
           <div className="text-left">
             <Kicker>Retailer links</Kicker>
@@ -194,12 +285,6 @@ export default async function Dashboard() {
             </a>
           </p>
         </section>
-
-        <footer className="mt-12 font-mono text-[10px] uppercase tracking-[0.22em] text-vault-muted/70">
-          DueMate — real database build · seeded demo shops
-          <br />
-          <a href="/retailer" className="text-vault-gold underline">Retailer view — check your own bills →</a>
-        </footer>
       </div>
     </>
   );

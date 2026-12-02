@@ -66,9 +66,15 @@ after(() => {
 // Users: "admin" is still on changeme (the forced-change fixture);
 // "boss" is a second admin whose password is already changed, so the
 // staff-guarded route tests never depend on the change-password flow.
+// "boss2" is the distributor-2 admin (v0.11.16, tenant isolation): the
+// cross-distributor fixtures below log in as the distributor that owns
+// the invoice — a distributor-1 session must NOT see distributor 2's
+// invoices at all.
 const adminId = db.createUser("admin", auth.hashPassword("changeme"), "admin");
 const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
 db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const boss2Id = db.createUser("boss2", auth.hashPassword("boss2pass1"), "admin", 2);
+db.setUserPassword(boss2Id, auth.hashPassword("boss2pass1"), new Date().toISOString());
 void adminId;
 
 // Two distributors, one retailer (same phone 01710000002), cap ৳50,000.
@@ -138,6 +144,13 @@ async function loginAs(username: string, password: string) {
 async function bossSession(): Promise<string> {
   const { res, cookie } = await loginAs("boss", "bosspass1");
   assert.equal(res.status, 200, "fixture login as boss must succeed");
+  assert.ok(cookie, "fixture login must set a session cookie");
+  return cookie;
+}
+/** The distributor-2 admin's session (v0.11.16, tenant isolation). */
+async function boss2Session(): Promise<string> {
+  const { res, cookie } = await loginAs("boss2", "boss2pass1");
+  assert.equal(res.status, 200, "fixture login as boss2 must succeed");
   assert.ok(cookie, "fixture login must set a session cookie");
   return cookie;
 }
@@ -264,7 +277,7 @@ function clearTwilioCreds() {
 // --- promises -------------------------------------------------------------
 
 test("promises GET: second distributor sees the shared room, names in labels, no cap numbers", async () => {
-  const cookie = await bossSession();
+  const cookie = await boss2Session();
   const res = await promisesRoute.GET(
     reqWithCookie(`http://localhost/api/promises?invoiceId=${invB}`, cookie)
   );
@@ -272,11 +285,13 @@ test("promises GET: second distributor sees the shared room, names in labels, no
   const body = (await res.json()) as {
     invoiceId: number;
     options: { label: string; amount: number }[];
-    suggestedAmount: number;
   };
   assert.equal(body.invoiceId, invB);
-  // Room is 50000 − 30000 = 20000, invoice is 30000: suggestion is the room.
-  assert.equal(body.suggestedAmount, 20000);
+  // v0.11.16, review P1 item 2: the response carries no suggestedAmount
+  // at all — the shared room is never a number in a distributor-visible
+  // response. The offers are the only numbers, and they are amounts to
+  // pay, never the room.
+  assert.equal("suggestedAmount" in body, false, "no suggestedAmount in the response");
   assert.ok(body.options.length > 0);
   assert.ok(!body.options.some((o) => o.amount === 30000 && !("installments" in o)), "no full option above the shared room");
   const partial = body.options.find((o) => o.amount === 20000);
@@ -289,7 +304,7 @@ test("promises GET: second distributor sees the shared room, names in labels, no
   assert.doesNotMatch(blob, /30000/, "locked total must not appear");
 });
 
-test("promises GET: suggestedAmount is capped at the invoice amount when the room is larger", async () => {
+test("promises GET: no suggestedAmount when the room is larger than the invoice", async () => {
   const cookie = await bossSession();
   const res = await promisesRoute.GET(
     reqWithCookie(`http://localhost/api/promises?invoiceId=${invS}`, cookie)
@@ -297,16 +312,16 @@ test("promises GET: suggestedAmount is capped at the invoice amount when the roo
   assert.equal(res.status, 200);
   const body = (await res.json()) as {
     options: { label: string; amount: number }[];
-    suggestedAmount: number;
   };
-  // Room is 50000, invoice is 8000: the suggestion is 8000, not 50000.
-  assert.equal(body.suggestedAmount, 8000);
+  // Room is 50000, invoice is 8000 — and no suggestion number is
+  // returned at all (v0.11.16, review P1 item 2).
+  assert.equal("suggestedAmount" in body, false, "no suggestedAmount in the response");
   const full = body.options.find((o) => o.amount === 8000);
   assert.ok(full, "full option offered");
   assert.doesNotMatch(JSON.stringify(body), /50000/, "cap number must not appear");
 });
 
-test("promises POST 201: locks, returns options and the capped suggestedAmount", async () => {
+test("promises POST 201: locks, returns options, no suggestedAmount", async () => {
   const cookie = await bossSession();
   const { res, body } = await postJson(
     promisesRoute.POST as (req: Request) => Promise<Response>,
@@ -317,7 +332,7 @@ test("promises POST 201: locks, returns options and the capped suggestedAmount",
   assert.equal(res.status, 201);
   assert.equal(body.allowed, true);
   assert.equal(typeof body.id, "number");
-  assert.equal(body.suggestedAmount, 8000, "suggestion stays capped at the invoice after the lock");
+  assert.equal("suggestedAmount" in body, false, "no suggestedAmount in the response");
   assert.ok(Array.isArray(body.options) && (body.options as unknown[]).length > 0);
   assert.equal(db.lockedTotalForShop(shopS, "2026-12-20"), 5000, "the promise is locked");
   assert.ok(
@@ -325,8 +340,8 @@ test("promises POST 201: locks, returns options and the capped suggestedAmount",
   );
 });
 
-test("promises POST 409: over the shared cap, with the capped suggestion and distributor names", async () => {
-  const cookie = await bossSession();
+test("promises POST 409: over the shared cap, generic next step, no numbers", async () => {
+  const cookie = await boss2Session();
   const { res, body } = await postJson(
     promisesRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/promises",
@@ -336,7 +351,9 @@ test("promises POST 409: over the shared cap, with the capped suggestion and dis
   assert.equal(res.status, 409);
   assert.equal(body.error, "Exceeds the retailer's weekly cap");
   assert.equal(body.allowed, false);
-  assert.equal(body.suggestedAmount, 20000);
+  assert.equal("suggestedAmount" in body, false, "no suggestedAmount in the response");
+  assert.equal(typeof body.nextStep, "string", "a generic next step is offered");
+  assert.doesNotMatch(String(body.nextStep), /\d/, "the next step carries no number");
   assert.ok(Array.isArray(body.options) && (body.options as unknown[]).length > 0);
   for (const o of body.options as { label: string }[]) {
     assert.match(o.label, /\(Demo Distributor 2\)$/);
@@ -347,7 +364,7 @@ test("promises POST 409: over the shared cap, with the capped suggestion and dis
   assert.equal(db.lockedTotalForShop(shopB, "2026-12-12"), 30000, "the blocked promise locked nothing");
 });
 
-test("promises POST 400: a promise above the invoice amount is refused", async () => {
+test("promises POST 400: a promise above the outstanding balance is refused", async () => {
   const cookie = await bossSession();
   const { res, body } = await postJson(
     promisesRoute.POST as (req: Request) => Promise<Response>,
@@ -356,7 +373,7 @@ test("promises POST 400: a promise above the invoice amount is refused", async (
     { invoiceId: invS, amount: 99999, promisedDate: "2026-12-20" }
   );
   assert.equal(res.status, 400);
-  assert.match(String(body.error), /exceeds the invoice amount/);
+  assert.match(String(body.error), /exceeds the outstanding balance/);
   assert.equal(db.lockedTotalForShop(shopS, "2026-12-20"), 5000, "the refused promise locked nothing");
 });
 

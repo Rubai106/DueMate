@@ -1,6 +1,23 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { formatDateBD } from "@/lib/dates";
+
+// Consent provenance (v0.11.16, review item 8): who granted calling
+// permission, when, through what channel, for what scope, and whether
+// it was withdrawn. The page builds this from getPermissionRecords()
+// (lib/db.ts) — the route and the permission functions are untouched.
+// A staff-recorded grant is labelled exactly that, never as verified
+// retailer consent: only a retailer channel counts, decided by
+// isRetailerVerifiedConsent() on the server side.
+export interface ConsentProvenance {
+  grantedBy: string;
+  grantedAt: string | null;
+  channel: string;
+  scope: string;
+  withdrawnAt: string | null;
+  verifiedRetailerConsent: boolean;
+}
 
 export interface PolicyShop {
  shopId: number;
@@ -10,6 +27,9 @@ export interface PolicyShop {
  // An open dispute on this shop (v0.11.11, review item 22): the
  // toggle below never calls such a shop, whatever it says.
  hasOpenDispute?: boolean;
+ // Consent provenance for this shop, or null when no permission
+ // record exists at all (default-deny: calls blocked).
+ provenance?: ConsentProvenance | null;
 }
 export interface OpenCase { invoiceId: number; label: string }
 export interface Escalation { id: number; shopName: string; invoiceNumber: string; summary: string; assignee: string }
@@ -61,17 +81,37 @@ export default function PolicyPanel({
  }
 
  async function toggle(shopId: number) {
- const next = !(perms.get(shopId) ?? false);
+ // Optimistic, WITH a rollback path (v0.11.16, review item 8): the
+ // switch flips at once, but any server failure — a 401/403, any
+ // other error status, or the server being unreachable — puts it
+ // back where it was and says so. No stuck wrong state.
+ const prev = perms.get(shopId) ?? false;
+ const next = !prev;
  setPerms(new Map(perms).set(shopId, next));
- const res = await fetch("/api/permissions", {
+ let res: Response | null = null;
+ try {
+ res = await fetch("/api/permissions", {
  method: "POST",
  headers: { "Content-Type": "application/json" },
  body: JSON.stringify({ shopId, allowed: next }),
  });
- if (res.status === 401) setMsg("Sign in first — staff actions need a staff account (see above).");
- if (res.status === 403) {
+ } catch {
+ setPerms(new Map(perms).set(shopId, prev));
+ setMsg("Couldn't reach the server — the switch is back where it was. Try again.");
+ return;
+ }
+ if (!res.ok) {
+ setPerms(new Map(perms).set(shopId, prev));
+ if (res.status === 401) {
+ setMsg("Sign in first — staff actions need a staff account (see above).");
+ } else if (res.status === 403) {
  const data = await res.json().catch(() => null);
  setMsg(data?.error ?? "Not allowed.");
+ } else {
+ const data = await res.json().catch(() => null);
+ setMsg(data?.error ?? "The switch didn't save — it is back where it was.");
+ }
+ return;
  }
  router.refresh();
  }
@@ -121,6 +161,25 @@ export default function PolicyPanel({
  router.refresh();
  }
 
+ const channelLabel = (channel: string) =>
+ channel === "retailer-phone" ? "by phone" :
+ channel === "retailer-in-person" ? "in person" :
+ channel === "staff-toggle" ? "staff toggle" :
+ channel === "seed-demo" ? "demo seed" : channel;
+
+ const provenanceLine = (p: ConsentProvenance): string => {
+ const verdict = p.verifiedRetailerConsent
+ ? "Verified retailer consent"
+ : p.channel === "seed-demo"
+ ? "Demo seed — a fixture, not consent"
+ : p.channel === "staff-toggle"
+ ? "Staff-recorded grant — not verified retailer consent"
+ : "Recorded grant — not verified retailer consent";
+ const when = p.grantedAt ? formatDateBD(p.grantedAt.slice(0, 10)) : "date not recorded";
+ const withdrawn = p.withdrawnAt ? ` · Withdrawn ${formatDateBD(p.withdrawnAt.slice(0, 10))}` : "";
+ return `${verdict} · granted by ${p.grantedBy} · ${when} · via ${channelLabel(p.channel)} · scope ${p.scope}${withdrawn}`;
+ };
+
  return (
  <div className="rounded-2xl border border-[rgba(169,178,204,0.18)] bg-vault-panel p-5 text-left sm:p-6">
  <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">Staff access</p>
@@ -162,11 +221,16 @@ export default function PolicyPanel({
  {shops.map((s) => {
  const on = perms.get(s.shopId) ?? false;
  return (
- <div key={s.shopId} className="flex items-center justify-between gap-3">
+ <div key={s.shopId} className="flex items-start justify-between gap-3">
  <span className="text-sm">
  {s.shopName}
  {s.hasOpenDispute && (
  <span className="block text-xs leading-relaxed text-red-300">Dispute open — never called</span>
+ )}
+ {s.provenance ? (
+ <span className="mt-0.5 block text-xs leading-relaxed text-vault-muted">{provenanceLine(s.provenance)}</span>
+ ) : (
+ <span className="mt-0.5 block text-xs leading-relaxed text-vault-muted">No permission record — calls blocked by default.</span>
  )}
  </span>
  <button

@@ -1,0 +1,190 @@
+// Spoken promise confirmation + consent provenance (v0.11.16,
+// review P1 item 5): the AI must repeat the amount and date back in
+// Bangla and get an unambiguous confirmation before a promise marker
+// is accepted — and a permission record must say who granted it, when,
+// through what channel, for what scope, and whether it was withdrawn.
+// A staff-set toggle is NEVER verified retailer consent.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import { mkdtempSync } from "node:fs";
+import { removeTestDir } from "./test-helpers.ts";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+register("./auth-hooks.mjs", import.meta.url);
+
+const dir = mkdtempSync(path.join(tmpdir(), "duemate-repeatback-01116-"));
+process.env.DATABASE_FILE = path.join(dir, "test.db");
+process.env.GROQ_API_KEY = "test-key";
+
+const db = await import("../lib/db.ts");
+const call = await import("../lib/call.ts");
+
+after(() => {
+  delete process.env.GROQ_API_KEY;
+  removeTestDir(dir, db);
+});
+
+const shop = db.createShop("Repeat Shop", "01710000071", 50000);
+const inv = db.createInvoice(shop, "INV-R1", 10000, "2026-12-20");
+db.setPermission(shop, true);
+const inv2 = db.createInvoice(shop, "INV-R2", 10000, "2026-12-20");
+
+// 2026-12-11 is a Friday (শুক্রবার) — the prompt's own example day.
+const CONFIRMED: { role: "assistant" | "user"; content: string }[] = [
+  { role: "assistant", content: "আসসালামু আলাইকুম, আমি DueMate থেকে বলছি।" },
+  { role: "user", content: "হ্যাঁ, হিসাবটা ঠিক আছে। শুক্রবার দিতে পারব।" },
+  { role: "assistant", content: "আপনি কি নিশ্চিত, শুক্রবার ৫,০০০ টাকা দেবেন?" },
+  { role: "user", content: "হ্যাঁ, ঠিক আছে।" },
+];
+
+test("hasRepeatBackConfirmation: the prompt's example dance passes", () => {
+  assert.equal(call.hasRepeatBackConfirmation(CONFIRMED, 5000, "2026-12-11"), true);
+});
+
+test("hasRepeatBackConfirmation: ISO date + Latin digits also pass", () => {
+  const history = [
+    { role: "assistant" as const, content: "আপনি কি নিশ্চিত, 2026-12-11 তারিখে 5000 টাকা দেবেন?" },
+    { role: "user" as const, content: "জি, নিশ্চিত।" },
+  ];
+  assert.equal(call.hasRepeatBackConfirmation(history, 5000, "2026-12-11"), true);
+});
+
+test("hasRepeatBackConfirmation: no repeat-back, wrong amount, wrong date, or a no all fail", () => {
+  assert.equal(call.hasRepeatBackConfirmation([], 5000, "2026-12-11"), false, "empty transcript");
+  assert.equal(
+    call.hasRepeatBackConfirmation(
+      [
+        { role: "assistant" as const, content: "কবে দিতে পারবেন?" },
+        { role: "user" as const, content: "হ্যাঁ, শুক্রবার দেব।" },
+      ],
+      5000,
+      "2026-12-11"
+    ),
+    false,
+    "agreement without a repeat-back is not a confirmation"
+  );
+  assert.equal(call.hasRepeatBackConfirmation(CONFIRMED, 6000, "2026-12-11"), false, "wrong amount");
+  assert.equal(call.hasRepeatBackConfirmation(CONFIRMED, 5000, "2026-12-12"), false, "wrong date");
+  assert.equal(
+    call.hasRepeatBackConfirmation(
+      [
+        { role: "assistant" as const, content: "আপনি কি নিশ্চিত, শুক্রবার ৫,০০০ টাকা দেবেন?" },
+        { role: "user" as const, content: "না, শনিবার দেব।" },
+      ],
+      5000,
+      "2026-12-11"
+    ),
+    false,
+    "a no vetoes the confirmation"
+  );
+  assert.equal(
+    call.hasRepeatBackConfirmation(
+      [
+        { role: "user" as const, content: "হ্যাঁ, ঠিক আছে।" },
+        { role: "assistant" as const, content: "আপনি কি নিশ্চিত, শুক্রবার ৫,০০০ টাকা দেবেন?" },
+      ],
+      5000,
+      "2026-12-11"
+    ),
+    false,
+    "a yes spoken BEFORE the repeat-back does not count"
+  );
+});
+
+// --- runCallTurn gate (Groq stubbed at fetch) ------------------------------
+
+function stubGroq(reply: string) {
+  const prev = globalThis.fetch;
+  globalThis.fetch = (async (url: unknown) => {
+    if (String(url).includes("api.groq.com")) {
+      return new Response(JSON.stringify({ choices: [{ message: { content: reply } }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    throw new Error(`unexpected fetch to ${String(url)}`);
+  }) as typeof fetch;
+  return () => {
+    globalThis.fetch = prev;
+  };
+}
+
+test("runCallTurn: a PROMISE marker with no repeat-back is downgraded to NONE", async () => {
+  const restore = stubGroq("ধন্যবাদ। [PROMISE:2026-12-11:5000]");
+  try {
+    const result = await call.runCallTurn(inv, [
+      { role: "user", content: "শুক্রবার ৫,০০০ টাকা দেব।" },
+    ]);
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.equal(result.action.type, "NONE", "the unconfirmed marker must not become a promise");
+    assert.equal(db.listPromises().filter((p) => p.invoice_id === inv).length, 0);
+  } finally {
+    restore();
+  }
+});
+
+test("runCallTurn: a PROMISE marker after a confirmed repeat-back is honoured", async () => {
+  const restore = stubGroq("ধন্যবাদ, নিশ্চিত হয়েছে। [PROMISE:2026-12-11:5000]");
+  try {
+    const result = await call.runCallTurn(inv, CONFIRMED);
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.deepEqual(result.action, { type: "PROMISE", date: "2026-12-11", amount: 5000 });
+  } finally {
+    restore();
+  }
+});
+
+test("lockAgreedPromise: with a transcript, no confirmed repeat-back means no lock", () => {
+  const refused = call.lockAgreedPromise(inv2, "2026-12-11", 5000, [
+    { role: "user", content: "শুক্রবার ৫,০০০ টাকা দেব।" },
+  ]);
+  assert.equal(refused.ok, false);
+  if (refused.ok) return;
+  assert.match(refused.error, /has not confirmed the amount and date/);
+  assert.equal(db.listPromises().filter((p) => p.invoice_id === inv2).length, 0);
+
+  const locked = call.lockAgreedPromise(inv2, "2026-12-11", 5000, CONFIRMED);
+  assert.equal(locked.ok, true, "the confirmed repeat-back locks");
+});
+
+// --- Consent provenance -----------------------------------------------------
+
+test("setPermission records who, when, channel, scope — and a withdrawal", () => {
+  const s2 = db.createShop("Consent Shop", "01710000072", 50000);
+  db.setPermission(s2, true, { capturedBy: "boss", channel: "staff-toggle" });
+  const granted = db.getPermissionRecords().get(s2)!;
+  assert.equal(granted.calls_allowed, 1);
+  assert.equal(granted.captured_by, "boss");
+  assert.ok(granted.captured_at, "when is recorded");
+  assert.equal(granted.channel, "staff-toggle");
+  assert.equal(granted.scope, "ai-calls");
+  assert.equal(granted.withdrawn_at, null, "nothing withdrawn yet");
+  assert.equal(db.isRetailerVerifiedConsent(granted), false, "a staff toggle is NOT retailer consent");
+
+  db.setPermission(s2, false, { capturedBy: "retailer", channel: "retailer-phone" });
+  const revoked = db.getPermissionRecords().get(s2)!;
+  assert.equal(revoked.calls_allowed, 0);
+  assert.ok(revoked.withdrawn_at, "the withdrawal is timestamped");
+  assert.equal(db.isRetailerVerifiedConsent(revoked), false, "a revoked grant is not consent");
+
+  db.setPermission(s2, true, { capturedBy: "retailer", channel: "retailer-phone" });
+  const regranted = db.getPermissionRecords().get(s2)!;
+  assert.equal(regranted.withdrawn_at, null, "re-granting clears the withdrawal");
+  assert.equal(db.isRetailerVerifiedConsent(regranted), true, "the retailer themself granting it IS consent");
+
+  db.setPermission(s2, true, { capturedBy: "seed", channel: "seed-demo" });
+  assert.equal(
+    db.isRetailerVerifiedConsent(db.getPermissionRecords().get(s2)),
+    false,
+    "a seed fixture grant is NOT retailer consent"
+  );
+});
+
+test("auto-call is OFF by default on a fresh database", () => {
+  assert.equal(db.getAutoCallSettings().enabled, false, "safe default: no auto-calls until the admin turns them on");
+  assert.equal(db.DEFAULT_AUTO_CALL_SETTINGS.enabled, false);
+});

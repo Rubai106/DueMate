@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { formatDateBD } from "@/lib/dates";
 
 const inputCls =
   "w-full min-w-0 rounded-lg bg-vault-navy3 border border-[rgba(169,178,204,0.28)] px-3 py-2 text-sm text-vault-ink placeholder:text-vault-muted/60 focus:outline-none focus:border-vault-gold";
@@ -217,7 +218,7 @@ export default function AutoCallLive() {
               <span className="text-vault-muted">{q.number}</span>
               <span className="text-vault-ink">{fmt(q.amount)}</span>
               <span className="text-xs text-vault-muted">
-                {q.daysOverdue} day{q.daysOverdue === 1 ? "" : "s"} overdue (due {q.dueDate})
+                {q.daysOverdue} day{q.daysOverdue === 1 ? "" : "s"} overdue (due {formatDateBD(q.dueDate)})
               </span>
             </li>
           ))}

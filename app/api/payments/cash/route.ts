@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { listInvoices, recordCashPaymentAtomic } from "@/lib/db";
-import { requireStaff, getSessionUser } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -31,20 +31,21 @@ export const runtime = "nodejs";
 // balance re-check happen in ONE transaction
 // (recordCashPaymentAtomic), so a concurrent submission cannot
 // record on a stale balance.
+//
+// v0.11.16, tenant isolation (review P0): the invoice must belong to
+// the caller's distributor — another distributor's invoice answers
+// 404, the same as a missing one. The recorder is the session user
+// (requireStaffUser), never a second session resolution.
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
-  const sessionUser = getSessionUser(req);
-  if (!sessionUser) {
-    return NextResponse.json({ error: "sign in required — staff sign in at /login" }, { status: 401 });
-  }
+  const sessionUser = requireStaffUser(req);
+  if (sessionUser instanceof Response) return sessionUser;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
   const amount = Number(body?.amount);
   if (!invoiceId || !Number.isFinite(amount) || amount <= 0) {
     return NextResponse.json({ error: "invoiceId and a positive amount are required" }, { status: 400 });
   }
-  const invoice = listInvoices().find((i) => i.id === invoiceId);
+  const invoice = listInvoices(sessionUser.distributorId).find((i) => i.id === invoiceId);
   if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   // No OPEN pre-check here on purpose: a retry with the same key must
   // return the ORIGINAL result even after the first payment was

@@ -280,15 +280,18 @@ test("promises GET/POST: 401 anon, 403 must-change, works with a staff session",
         promisesRoute.POST as (req: Request) => Promise<Response>,
         "http://localhost/api/promises",
         c,
-        { invoiceId: invP1, amount: 2000, promisedDate: "2026-12-20" }
+        { invoiceId: invC1, amount: 2000, promisedDate: "2026-12-20" }
       ),
     mustChange
   );
+  // The lock goes on invC1, not invP1: invP1 already holds the
+  // fixture's LOCKED promise, and one active promise per invoice
+  // (v0.11.16, review P1 item 3) would refuse a second lock with 409.
   const locked = await postJson(
     promisesRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/promises",
     boss,
-    { invoiceId: invP1, amount: 2000, promisedDate: "2026-12-20" }
+    { invoiceId: invC1, amount: 2000, promisedDate: "2026-12-20" }
   );
   assert.equal(locked.res.status, 201);
   assert.equal(locked.body.allowed, true);
@@ -315,7 +318,7 @@ test("promises close/delay: 401 anon, 403 must-change, work with a staff session
   );
   assert.equal(closed.res.status, 200);
   assert.equal(closed.body.outcome, "KEPT");
-  assert.match(String(closed.body.receiptCode), /^DM-[A-Z2-9]{6}$/); // random code (v0.11.0, Phase 3 item 3a)
+  assert.match(String(closed.body.receiptCode), /^DM-[A-Z2-9]{16}$/); // random code (v0.11.0, Phase 3 item 3a)
   // Delay is DERIVED from a delivery record (v0.11.0, Phase 2 item 2e):
   // the delivery for promiseP3 was agreed for 2026-12-20 and actually
   // arrived 2026-12-22 — 2 days late — so the promised date 2026-12-20

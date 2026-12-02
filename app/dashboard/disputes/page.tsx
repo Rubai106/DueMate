@@ -1,9 +1,12 @@
 import {
-  listShops, listInvoices, getPermissions, getShopRule,
+  listShops, listInvoices, getPermissions, getPermissionRecords,
+  isRetailerVerifiedConsent, getShopRule,
   listEscalations, listUsers, openDisputeReason,
 } from "@/lib/db";
 import PolicyPanel from "../../PolicyPanel";
+import DisputeResolveCard from "../../DisputeResolveCard";
 import { fmt, cardCls, Kicker, SectionHeading, TopBar } from "../ui";
+import { dashboardDistributorId } from "../tenant";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -11,35 +14,63 @@ export const runtime = "nodejs";
 // Disputes (v0.11.11): this page shows only Responsible AI — disputes
 // and escalations — nothing else.
 export default async function DisputesPage() {
-  const shops = listShops();
-  const invoices = listInvoices();
+  // v0.11.16, tenant isolation (review P0): this distributor's rows
+  // only. getPermissions() stays global — it is looked up by these
+  // scoped shop ids only. The staff list for escalation assignment is
+  // this distributor's active accounts only.
+  const distributorId = await dashboardDistributorId();
+  const shops = listShops(distributorId);
+  const invoices = listInvoices(distributorId);
 
   // Default-deny (v0.11.0, Phase 2 item 2d): a shop with no permission
   // record is NOT callable, so the fallback here is false, not true.
   const permissions = getPermissions();
-  const policyShops = shops.map((s2) => ({
-    shopId: s2.id, shopName: s2.name, permission: permissions.get(s2.id) ?? false,
-    deliveryRule: getShopRule(s2.id),
-    hasOpenDispute: invoices.some((i) => i.shop_id === s2.id && i.status === "DISPUTED"),
-  }));
+  const permissionRecords = getPermissionRecords();
+  const policyShops = shops.map((s2) => {
+    const rec = permissionRecords.get(s2.id);
+    return {
+      shopId: s2.id, shopName: s2.name, permission: permissions.get(s2.id) ?? false,
+      deliveryRule: getShopRule(s2.id),
+      hasOpenDispute: invoices.some((i) => i.shop_id === s2.id && i.status === "DISPUTED"),
+      // Consent provenance (v0.11.16, review item 8): who granted it,
+      // when, through what channel, for what scope, whether withdrawn
+      // — and whether it counts as verified retailer consent, decided
+      // by the canonical helper, never by the label. Looked up by
+      // these scoped shop ids only, like the boolean map above.
+      provenance: rec
+        ? {
+            grantedBy: rec.captured_by,
+            grantedAt: rec.captured_at,
+            channel: rec.channel,
+            scope: rec.scope,
+            withdrawnAt: rec.withdrawn_at,
+            verifiedRetailerConsent: isRetailerVerifiedConsent(rec),
+          }
+        : null,
+    };
+  });
   const openDisputes = invoices
     .filter((i) => i.status === "DISPUTED")
-    .map((i) => ({
-      invoiceId: i.id,
-      shopName: shops.find((s) => s.id === i.shop_id)?.name ?? "",
-      number: i.number,
-      amount: i.amount,
-      reason: openDisputeReason(i.id),
-    }));
+    .map((i) => {
+      const shop = shops.find((s) => s.id === i.shop_id);
+      return {
+        invoiceId: i.id,
+        shopName: shop?.name ?? "",
+        number: i.number,
+        amount: i.amount,
+        reason: openDisputeReason(i.id),
+        phone: shop?.phone ?? null,
+      };
+    });
   const openCases = invoices
     .filter((i) => i.status !== "SETTLED")
     .map((i) => ({ invoiceId: i.id, label: `${shops.find((s) => s.id === i.shop_id)?.name ?? ""} · ${i.number} · ${fmt(i.amount)}` }));
-  const escalationRows = listEscalations().map((e) => ({
+  const escalationRows = listEscalations(distributorId).map((e) => ({
     id: e.id, shopName: e.shop_name, invoiceNumber: e.invoice_number, summary: e.summary,
     assignee: e.assignee ?? "",
   }));
   // Staff who can take an escalation (v0.11.8, gap 3): active accounts only.
-  const staffNames = listUsers().filter((u) => u.active === 1).map((u) => u.username);
+  const staffNames = listUsers(distributorId).filter((u) => u.active === 1).map((u) => u.username);
 
   return (
     <>
@@ -48,9 +79,13 @@ export default async function DisputesPage() {
       <div className="px-5 pb-24 pt-6 min-[901px]:px-7 min-[901px]:pt-[26px]">
         {/* OPEN DISPUTES — first (v0.11.11, review item 19): this nav
             item used to land on the policy block while the open
-            dispute itself lived on the Call Queue page. The dispute
-            card (reason, WhatsApp, "what we agreed", resolve) is on
-            the queue page, linked from each row below. */}
+            dispute itself lived on the Call Queue page. v0.11.16,
+            review item 8: the resolution card lives HERE now — the
+            reason, the human action (WhatsApp + what we agreed), the
+            resolution note and the resulting invoice state are all on
+            this page. A dispute is resolved without navigating to
+            another section; the queue page's card is only a demoted
+            sample-script leftover. */}
         <section aria-label="Open disputes" className={cardCls}>
           <Kicker>Open disputes</Kicker>
           <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">What needs a person</h2>
@@ -59,22 +94,15 @@ export default async function DisputesPage() {
           ) : (
             <div className="mt-4 space-y-3">
               {openDisputes.map((d) => (
-                <div key={d.invoiceId} className="rounded-xl border border-red-400/40 bg-red-400/10 px-4 py-3">
-                  <p className="text-sm font-semibold text-vault-ink">
-                    {d.shopName} · {d.number} · {fmt(d.amount)}
-                  </p>
-                  {d.reason && (
-                    <p className="mt-1 text-sm leading-relaxed text-red-200">“{d.reason}”</p>
-                  )}
-                  <p className="mt-2 text-sm">
-                    <a
-                      href="/dashboard/queue#call"
-                      className="font-semibold text-vault-gold underline underline-offset-2 hover:text-vault-goldsoft"
-                    >
-                      Open the dispute card →
-                    </a>
-                  </p>
-                </div>
+                <DisputeResolveCard
+                  key={d.invoiceId}
+                  invoiceId={d.invoiceId}
+                  shopName={d.shopName}
+                  number={d.number}
+                  amount={fmt(d.amount)}
+                  reason={d.reason}
+                  phone={d.phone}
+                />
               ))}
             </div>
           )}

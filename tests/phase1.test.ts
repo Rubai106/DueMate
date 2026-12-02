@@ -468,22 +468,37 @@ test("1c seed bootstrap: no env var -> zero users; env var -> one admin, must-ch
     };
     const out1 = runSeed({});
     assert.match(out1, /No administrator exists yet/);
-    assert.equal(countUsers().length, 0, "seed with no env var creates zero users");
+    // v0.11.16: the seed now ships two DEMO staff accounts (one per
+    // distributor, so the fixture proves tenant isolation both ways),
+    // but still zero admins without DUEMATE_ADMIN_PASSWORD — no admin
+    // is created on its own.
+    const seeded1 = countUsers();
+    assert.equal(seeded1.length, 2, "seed with no env var creates only the two demo staff users");
+    assert.deepEqual(
+      seeded1.map((u) => [u.username, u.role, u.distributor_id]).sort(),
+      [
+        ["demo-staff-d1", "staff", 1],
+        ["demo-staff-d2", "staff", 2],
+      ]
+    );
+    assert.equal(seeded1.filter((u) => u.role === "admin").length, 0, "no admin without the env var");
     const out2 = runSeed({ DUEMATE_ADMIN_PASSWORD: "first-admin-pass" });
     assert.match(out2, /Created the first admin account/);
     const users = countUsers();
-    assert.equal(users.length, 1, "exactly one admin");
-    assert.equal(users[0].username, "admin");
-    assert.equal(users[0].role, "admin");
-    assert.equal(users[0].password_changed_at, null, "forced password change still applies");
-    assert.equal(auth.verifyPassword("first-admin-pass", String(users[0].password_hash)), true);
-    assert.equal(auth.verifyPassword("changeme", String(users[0].password_hash)), false, "no known default password");
+    assert.equal(users.length, 3, "the admin joins the two demo staff users");
+    const admin = users.find((u) => u.username === "admin");
+    assert.ok(admin, "the admin was created");
+    assert.equal(admin.role, "admin");
+    assert.equal(admin.password_changed_at, null, "forced password change still applies");
+    assert.equal(auth.verifyPassword("first-admin-pass", String(admin.password_hash)), true);
+    assert.equal(auth.verifyPassword("changeme", String(admin.password_hash)), false, "no known default password");
     const out3 = runSeed({ DUEMATE_ADMIN_PASSWORD: "a-different-pass" });
     assert.match(out3, /Already seeded/);
     const usersAfter = countUsers();
-    assert.equal(usersAfter.length, 1, "second seed run creates no second admin");
-    assert.equal(auth.verifyPassword("first-admin-pass", String(usersAfter[0].password_hash)), true, "admin password unchanged");
-    assert.equal(auth.verifyPassword("a-different-pass", String(usersAfter[0].password_hash)), false, "later env value does not reset the admin");
+    assert.equal(usersAfter.length, 3, "second seed run creates no second admin");
+    const adminAfter = usersAfter.find((u) => u.username === "admin");
+    assert.equal(auth.verifyPassword("first-admin-pass", String(adminAfter.password_hash)), true, "admin password unchanged");
+    assert.equal(auth.verifyPassword("a-different-pass", String(adminAfter.password_hash)), false, "later env value does not reset the admin");
   } finally {
     rmSync(seedDir, { recursive: true, force: true });
   }

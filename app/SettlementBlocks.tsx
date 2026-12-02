@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { formatDateBD } from "@/lib/dates";
 
 export interface OpenInvoice {
  id: number;
@@ -54,6 +55,7 @@ export default function SettlementBlocks({
  pendingCash = [],
  trxNotes = [],
  shops = [],
+ bkashSandbox = true,
 }: {
  openInvoices: OpenInvoice[];
  isAdmin?: boolean;
@@ -61,6 +63,9 @@ export default function SettlementBlocks({
  pendingCash?: PendingCashItem[];
  trxNotes?: TrxNoteItem[];
  shops?: { id: number; name: string }[];
+ /** bKash sandbox vs live, from the server (v0.11.16): sandbox is the
+  *  default — the bKash block must say so plainly. */
+ bkashSandbox?: boolean;
 }) {
  const router = useRouter();
  const [busy, setBusy] = useState("");
@@ -93,6 +98,7 @@ export default function SettlementBlocks({
  if (!cashSelId) return;
  setBusy("cash");
  setCashMsg(null);
+ try {
  const res = await fetch("/api/payments/cash", {
  method: "POST",
  headers: { "Content-Type": "application/json" },
@@ -100,14 +106,19 @@ export default function SettlementBlocks({
  });
  const data = await res.json();
  setCashMsg(res.ok ? { ok: true, text: data.message } : { ok: false, text: data.error ?? "Failed" });
- setBusy("");
  if (res.ok) setCashAmount("");
  router.refresh();
+ } catch {
+ setCashMsg({ ok: false, text: "Couldn't reach the server — check the connection and try again" });
+ } finally {
+ setBusy("");
+ }
  }
 
  async function cashConfirm(paymentId: number) {
  setBusy(`confirm-${paymentId}`);
  setConfirmMsg(null);
+ try {
  const res = await fetch("/api/payments/cash/confirm", {
  method: "POST",
  headers: { "Content-Type": "application/json" },
@@ -115,8 +126,12 @@ export default function SettlementBlocks({
  });
  const data = await res.json();
  setConfirmMsg(res.ok ? `✓ ${data.message}` : `✕ ${data.error ?? "Failed"}`);
- setBusy("");
  router.refresh();
+ } catch {
+ setConfirmMsg("✕ Couldn't reach the server — check the connection and try again");
+ } finally {
+ setBusy("");
+ }
  }
 
  // Cash received offline with no invoice to attach it to (v0.11.13):
@@ -126,6 +141,7 @@ export default function SettlementBlocks({
  if (!offlineSelId) return;
  setBusy("offline");
  setOfflineMsg(null);
+ try {
  const res = await fetch("/api/payments/cash/unreferenced", {
  method: "POST",
  headers: { "Content-Type": "application/json" },
@@ -133,15 +149,20 @@ export default function SettlementBlocks({
  });
  const data = await res.json();
  setOfflineMsg(res.ok ? { ok: true, text: data.message } : { ok: false, text: data.error ?? "Failed" });
- setBusy("");
  if (res.ok) setOfflineAmount("");
  router.refresh();
+ } catch {
+ setOfflineMsg({ ok: false, text: "Couldn't reach the server — check the connection and try again" });
+ } finally {
+ setBusy("");
+ }
  }
 
  async function trxNoteSave() {
  if (!trxSelId || !trxNumber.trim()) return;
  setBusy("trx");
  setTrxMsg(null);
+ try {
  const res = await fetch("/api/payments/bkash/trx-note", {
  method: "POST",
  headers: { "Content-Type": "application/json" },
@@ -149,9 +170,13 @@ export default function SettlementBlocks({
  });
  const data = await res.json();
  setTrxMsg(res.ok ? { ok: true, text: data.message } : { ok: false, text: data.error ?? "Failed" });
- setBusy("");
  if (res.ok) setTrxNumber("");
  router.refresh();
+ } catch {
+ setTrxMsg({ ok: false, text: "Couldn't reach the server — check the connection and try again" });
+ } finally {
+ setBusy("");
+ }
  }
 
  // Offline cash needs no open invoice — a prepayment, or money for
@@ -282,7 +307,7 @@ export default function SettlementBlocks({
  <div>
  <b className="text-sm">{p.shopName} · {p.invoiceNumber ?? "Unreferenced cash"}</b>
  <p className="mt-0.5 text-xs text-vault-muted">
- Recorded by {p.recordedBy || "staff"} · {p.createdAt.slice(0, 10)}
+ Recorded — waiting for owner confirmation · Recorded by {p.recordedBy || "staff"} · {formatDateBD(p.createdAt.slice(0, 10))}
  </p>
  </div>
  <b className="font-vault text-lg font-black">৳{p.amount.toLocaleString("en-IN")}</b>
@@ -314,6 +339,12 @@ export default function SettlementBlocks({
  transaction number they show you. This is a note only: it
  never marks anything paid. The owner checks it against the
  bKash statement.
+ </p>
+ {/* bKash sandbox vs live, unmistakable (v0.11.16). */}
+ <p className="mt-2 text-xs font-semibold leading-relaxed text-amber-200">
+ {bkashSandbox
+ ? "bKash: Sandbox — test payments only, no real money moves."
+ : "bKash: Live — real payments."}
  </p>
  <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
  Invoice — bKash note
@@ -359,7 +390,7 @@ export default function SettlementBlocks({
  {trxNotes.map((n) => (
  <p key={n.id} className="text-sm text-vault-ink/75">
  <span className="font-mono text-xs text-vault-muted">{n.trxNumber}</span>
- {" — "}{n.shopName} · {n.invoiceNumber} · noted by {n.recordedBy || "staff"} · {n.createdAt.slice(0, 10)}
+ {" — "}{n.shopName} · {n.invoiceNumber} · noted by {n.recordedBy || "staff"} · {formatDateBD(n.createdAt.slice(0, 10))}
  </p>
  ))}
  </div>

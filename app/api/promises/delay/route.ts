@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { listPromises, listInvoices, getDeliveryById, applyDeliveryShift } from "@/lib/db";
-import { requireStaff } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -20,9 +20,13 @@ export const runtime = "nodejs";
 // empty — deliveries recorded before that field existed) also gets 400:
 // lateness cannot be derived without an agreed date to measure
 // against; record the delivery again with its agreed date.
+//
+// v0.11.16, tenant isolation (review P0): the promise — and the invoice
+// behind it — must belong to the caller's distributor. Another
+// distributor's promise answers 404, the same as a missing one.
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const promiseId = Number(body?.promiseId);
   const deliveryId = Number(body?.deliveryId);
@@ -35,7 +39,7 @@ export async function POST(req: Request) {
   if (!promiseId || !deliveryId) {
     return NextResponse.json({ error: "promiseId and deliveryId are required" }, { status: 400 });
   }
-  const promise = listPromises().find((p) => p.id === promiseId);
+  const promise = listPromises(session.distributorId).find((p) => p.id === promiseId);
   if (!promise) return NextResponse.json({ error: "promise not found" }, { status: 404 });
   // A delay shift belongs to a live promise on a live invoice (v0.11.2,
   // review item 2d): shifting a closed promise — or one whose invoice
@@ -44,7 +48,7 @@ export async function POST(req: Request) {
   if (promise.status !== "LOCKED") {
     return NextResponse.json({ error: `promise is already ${promise.status.toLowerCase()}` }, { status: 409 });
   }
-  const invoice = listInvoices().find((i) => i.id === promise.invoice_id);
+  const invoice = listInvoices(session.distributorId).find((i) => i.id === promise.invoice_id);
   if (invoice && invoice.status !== "OPEN") {
     return NextResponse.json({ error: `invoice is ${invoice.status.toLowerCase()}` }, { status: 409 });
   }

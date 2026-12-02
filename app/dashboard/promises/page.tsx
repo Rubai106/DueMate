@@ -1,10 +1,12 @@
 import { headers } from "next/headers";
-import { listShops, listInvoices, listPromises, getShopRule, listReceipts } from "@/lib/db";
+import { listShops, listInvoices, listPromises, getShopRule, listReceipts, paidTotalForInvoice } from "@/lib/db";
 import PromisePanel from "../../PromisePanel";
 import CopyHashButton from "./CopyHashButton";
 import { resolveAppBaseUrl } from "@/lib/urls";
 import QRCode from "qrcode";
 import { fmt, Kicker, SectionHeading, TopBar } from "../ui";
+import { dashboardDistributorId } from "../tenant";
+import { formatDateBD } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -12,12 +14,17 @@ export const runtime = "nodejs";
 // Promises (v0.11.11): this page shows only PromiseProof — the lock
 // panel and the receipt — nothing else.
 export default async function PromisesPage() {
-  const shops = listShops();
-  const invoices = listInvoices();
-  const promises = listPromises();
+  // v0.11.16, tenant isolation (review P0): this distributor's rows
+  // only — including the receipt, so another distributor's latest
+  // PromiseProof never renders here.
+  const distributorId = await dashboardDistributorId();
+  const shops = listShops(distributorId);
+  const invoices = listInvoices(distributorId);
+  const promises = listPromises(distributorId);
 
   // The Lock panel never receives the cap or the locked total — the server
-  // checks those privately and answers only yes/no plus a suggested amount.
+  // checks those privately and answers only yes or no, plus other ways
+  // to pay that fit.
   const lockOptions = invoices
     .filter((i) => i.status === "OPEN")
     .map((i) => {
@@ -33,6 +40,11 @@ export default async function PromisesPage() {
     .filter((p) => p.status === "LOCKED")
     .map((p) => {
       const rule = p.shop_id ? getShopRule(p.shop_id) : { shiftPerLateDay: 1, maxShiftDays: 7 };
+      // Outstanding balance (v0.11.16): what is still owed on this
+      // invoice — the invoice amount minus matched payments — so the
+      // page can show the exact promise against what is actually left.
+      const invoice = invoices.find((i) => i.id === p.invoice_id);
+      const outstanding = invoice ? Math.max(0, invoice.amount - paidTotalForInvoice(invoice.id)) : p.amount;
       return {
         id: p.id,
         label: `${p.shop_name} · ${p.invoice_number} · ${fmt(p.amount)}`,
@@ -40,10 +52,14 @@ export default async function PromisesPage() {
         deliveryLateDays: p.delivery_late_days,
         ruleShiftPerLateDay: rule.shiftPerLateDay,
         ruleMaxShiftDays: rule.maxShiftDays,
+        amount: p.amount,
+        outstanding,
+        invoiceNumber: p.invoice_number ?? invoice?.number ?? "",
+        shopName: p.shop_name ?? "",
       };
     });
 
-  const receipts = listReceipts();
+  const receipts = listReceipts(distributorId);
   const receipt = receipts[0];
   // QR for the latest receipt: an inline SVG generated server-side with the
   // `qrcode` package — no external service, no image host. It encodes the
@@ -75,6 +91,22 @@ export default async function PromisesPage() {
         <section>
           <Kicker>PromiseProof</Kicker>
           <SectionHeading>A promise you can prove.</SectionHeading>
+          {/* How the Lock works, without revealing anyone else's
+              numbers (v0.11.16): the retailer sets one weekly limit
+              for how much can be promised to them in a week, shared
+              across every distributor they deal with. This screen
+              shows only your own invoices and your own promises —
+              never the limit itself, never what other distributors
+              have promised, never how much room is left. A blocked
+              promise answers only yes or no, plus other ways to pay
+              that fit your invoice. */}
+          <p className="mt-4 max-w-2xl text-[0.9rem] leading-relaxed text-vault-muted">
+            The retailer sets one weekly limit on how much can be promised to them in a week,
+            shared across every distributor they deal with. You see only your own invoices and
+            your own promises here — never the limit, never another distributor&apos;s promises,
+            and never how much room is left. If a promise is blocked, the answer is just yes
+            or no, plus other ways to pay that fit.
+          </p>
           <div className="mt-6 grid gap-4 xl:grid-cols-[1.55fr_1fr] xl:items-start">
             <PromisePanel lockOptions={lockOptions} lockedPromises={lockedPromises} />
           {receipt && (
@@ -95,7 +127,7 @@ export default async function PromisesPage() {
                 <p className="flex justify-between"><span className="text-[#1c1a15]/55">Shop</span><b>{receipt.shop_name}</b></p>
                 <p className="flex justify-between"><span className="text-[#1c1a15]/55">Invoice</span><b>{receipt.invoice_number}</b></p>
                 <p className="flex justify-between"><span className="text-[#1c1a15]/55">Amount</span><b>{fmt(receipt.amount)}</b></p>
-                <p className="flex justify-between"><span className="text-[#1c1a15]/55">Promised</span><b>{receipt.promised_date}</b></p>
+                <p className="flex justify-between"><span className="text-[#1c1a15]/55">Promised</span><b>{formatDateBD(receipt.promised_date)}</b></p>
                 <p className="flex justify-between"><span className="text-[#1c1a15]/55">Status</span><b className="text-emerald-700">KEPT ✓</b></p>
                 {receipt.hash && (
                   <>
@@ -129,6 +161,30 @@ export default async function PromisesPage() {
             </div>
           )}
           </div>
+        </section>
+
+        {/* Locked promises — the exact promise against what is actually
+            still owed (v0.11.16): the promise amount, the invoice's
+            outstanding balance, and the promised date, per promise. */}
+        <section aria-label="Locked promises" className="mt-12">
+          <Kicker>Locked promises</Kicker>
+          <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">What is promised, and what is still owed</h2>
+          {lockedPromises.length === 0 ? (
+            <p className="mt-3 text-[0.9rem] leading-relaxed text-vault-muted">
+              No locked promises yet — lock one above and it shows here with its amount, its date, and what is still owed on the invoice.
+            </p>
+          ) : (
+            <div className="mt-4 space-y-2">
+              {lockedPromises.map((p) => (
+                <div key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-dashed border-white/10 pt-3 text-sm">
+                  <b>{p.shopName} · {p.invoiceNumber}</b>
+                  <span>Promised <b>{fmt(p.amount)}</b></span>
+                  <span>Still owed on the invoice <b>{fmt(p.outstanding)}</b></span>
+                  <span>Promised for <b>{formatDateBD(p.promisedDate)}</b></span>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       </div>
     </>

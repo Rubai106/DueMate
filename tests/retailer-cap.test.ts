@@ -101,10 +101,16 @@ test("gap2: the new cap is live in the promise lock on the next promise", async 
   const body = (await res.json()) as Record<string, unknown>;
   assert.equal(res.status, 409, `a ৳5,000 promise over a ৳1,000 cap must be refused: ${JSON.stringify(body)}`);
   assert.equal(body.allowed, false);
-  assert.ok(
-    typeof body.suggestedAmount === "number" && (body.suggestedAmount as number) <= 1000,
-    "the refusal suggests an amount that fits the retailer's cap"
-  );
+  // v0.11.16, review P1 item 2: the refusal carries NO suggestedAmount
+  // — the shared room is never a number in a distributor-visible
+  // response. It offers fitting alternatives instead: the options are
+  // amounts to pay, and every one fits the retailer's ৳1,000 cap.
+  assert.equal("suggestedAmount" in body, false, "no suggestedAmount in the refusal");
+  assert.equal(typeof body.nextStep, "string", "a generic next step is offered");
+  assert.doesNotMatch(String(body.nextStep), /\d/, "the next step carries no number");
+  const options = body.options as { amount: number }[];
+  assert.ok(Array.isArray(options) && options.length > 0, "fitting alternatives are offered");
+  assert.ok(options.every((o) => o.amount <= 1000), "every offered amount fits the retailer's cap");
   // And a promise inside the new cap is accepted.
   const ok = await promisesRoute.POST(
     new Request("http://localhost/api/promises", {

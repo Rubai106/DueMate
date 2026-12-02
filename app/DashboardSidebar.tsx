@@ -4,12 +4,14 @@ import { usePathname } from "next/navigation";
 // Design 1 "Vault Sidebar" (v0.11.8 dashboard rebuild) — the left menu
 // from the picked gold design. 216px on desktop, a wrapping top row on
 // narrow screens (Promise Lock foot hidden there). Nav items are real
-// routes (v0.11.11), not anchors to one long page: Overview, Ledger,
-// Call Queue, Add Records, Settlement, Promises, Disputes. The active
-// item follows the current path. Counts are live (shops, due invoices,
-// open disputes). The foot shows this week's Promise Lock live: LOCKED
-// promises this ISO week against the shops' weekly caps — never the
-// mockup's ৳50,000.
+// routes (v0.11.11), not anchors to one long page. The order follows
+// the seven acts (v0.11.16, review item 8): Overview, then Import
+// (Add Records), Call Queue (prioritisation + calling), Ledger,
+// Settlement, Promises (PromiseProof), Disputes (Responsible AI).
+// The active item follows the current path. Counts are live (shops,
+// due invoices, open disputes). The foot shows this week's Promise
+// Lock live: LOCKED promises this ISO week against the shops' weekly
+// caps — never the mockup's ৳50,000.
 export interface SidebarCounts {
   shops: number;
   due: number;
@@ -25,9 +27,9 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
 const NAV: { href: string; label: string; countKey?: keyof SidebarCounts }[] = [
   { href: "/dashboard", label: "Overview" },
-  { href: "/dashboard/ledger", label: "Ledger", countKey: "shops" },
-  { href: "/dashboard/queue", label: "Call Queue", countKey: "due" },
   { href: "/dashboard/add-records", label: "Add Records" },
+  { href: "/dashboard/queue", label: "Call Queue", countKey: "due" },
+  { href: "/dashboard/ledger", label: "Ledger", countKey: "shops" },
   { href: "/dashboard/settlement", label: "Settlement" },
   { href: "/dashboard/promises", label: "Promises" },
   { href: "/dashboard/disputes", label: "Disputes", countKey: "disputes" },

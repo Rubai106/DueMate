@@ -1,29 +1,38 @@
 import { NextResponse } from "next/server";
 import { listShops, setPermission } from "@/lib/db";
-import { requireStaff, getSessionUser } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
 // Contact permission, per shop. OFF means DueMate never calls that shop —
-// the call UI blocks, and this is the record of the retailer's choice.
-// Staff-only: toggling a shop's call permission is an authorised-staff action.
-// The grant records WHO did it and WHEN (captured_by / captured_at on the
-// row, v0.11.0 Phase 2 item 2d): the signed-in staff username from the
-// session — never a client-supplied name. DEFAULT-DENY: a shop with no
-// permission record is NOT callable; staff must grant it explicitly here.
+// the call UI blocks. Staff-only: toggling a shop's call permission is
+// an authorised-staff action, and it is recorded as exactly that — a
+// STAFF-RECORDED grant, not verified retailer consent. Only a record
+// whose channel shows the retailer themself granted it (e.g.
+// 'retailer-phone', 'retailer-in-person') counts as retailer consent;
+// a staff toggle never is. The grant records WHO did it, WHEN, through
+// WHAT CHANNEL and for WHAT SCOPE (captured_by / captured_at / channel
+// / scope on the row, v0.11.0 Phase 2 item 2d + v0.11.16 review P1
+// item 5): the signed-in staff username from the session — never a
+// client-supplied name. A revocation records withdrawn_at, so the
+// history says when consent was withdrawn too. DEFAULT-DENY: a shop
+// with no permission record is NOT callable; staff must grant it
+// explicitly here.
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const shopId = Number(body?.shopId);
   const allowed = body?.allowed;
   if (!shopId || typeof allowed !== "boolean") {
     return NextResponse.json({ error: "shopId and allowed (boolean) are required" }, { status: 400 });
   }
-  if (!listShops().some((s) => s.id === shopId)) {
+  // v0.11.16, tenant isolation (review P0): a distributor's staff may
+  // only touch their own distributor's shops — another distributor's
+  // shop answers 404, the same as a missing shop.
+  if (!listShops(session.distributorId).some((s) => s.id === shopId)) {
     return NextResponse.json({ error: "shop not found" }, { status: 404 });
   }
-  const sessionUser = getSessionUser(req);
-  setPermission(shopId, allowed, { capturedBy: sessionUser?.username ?? "staff" });
-  return NextResponse.json({ shopId, allowed });
+  setPermission(shopId, allowed, { capturedBy: session.username, channel: "staff-toggle" });
+  return NextResponse.json({ shopId, allowed, capturedBy: session.username, channel: "staff-toggle", scope: "ai-calls" });
 }

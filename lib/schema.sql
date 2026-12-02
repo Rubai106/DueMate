@@ -90,7 +90,13 @@ CREATE TABLE IF NOT EXISTS shop_permissions (
   -- provenance existed; the seed writes 'seed'.
   captured_by TEXT NOT NULL DEFAULT 'legacy',
   captured_at TEXT,
-  scope TEXT NOT NULL DEFAULT 'ai-calls'
+  scope TEXT NOT NULL DEFAULT 'ai-calls',
+  -- Consent provenance (v0.11.16, review P1 item 5): how it was
+  -- captured ('staff-toggle' | 'retailer-phone' | 'retailer-in-person'
+  -- | 'seed-demo') and when a grant was withdrawn. Old databases gain
+  -- both columns via ensureColumn in lib/db.ts.
+  channel TEXT NOT NULL DEFAULT 'staff-toggle',
+  withdrawn_at TEXT
 );
 CREATE TABLE IF NOT EXISTS escalations (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -173,7 +179,15 @@ CREATE TABLE IF NOT EXISTS calls (
 -- auto-call; max_per_day = the cap on auto-calls per invoice per day.
 CREATE TABLE IF NOT EXISTS auto_call_settings (
   id INTEGER PRIMARY KEY CHECK (id = 1),
-  enabled INTEGER NOT NULL DEFAULT 1,
+  -- v0.11.16, review P1: OFF by default (was 1). A seeded demo with
+  -- real Twilio credentials plus an external tick trigger must never
+  -- start phoning retailers on its own — the admin turns it on
+  -- explicitly. The schema inserts the row on every fresh database,
+  -- so this default IS the fresh-deploy behaviour; the
+  -- DEFAULT_AUTO_CALL_SETTINGS constant in lib/db.ts is only the
+  -- fallback when no row exists. Databases that already stored
+  -- enabled = 1 keep it — the admin toggles it off from the dashboard.
+  enabled INTEGER NOT NULL DEFAULT 0,
   window_start TEXT NOT NULL DEFAULT '10:00',
   window_end TEXT NOT NULL DEFAULT '18:00',
   days_overdue INTEGER NOT NULL DEFAULT 1,
@@ -288,6 +302,14 @@ CREATE TABLE IF NOT EXISTS users (
   username TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'staff', -- admin | staff
+  -- Tenant (v0.11.16, review P0): the ONE distributor this account
+  -- belongs to. The admin is scoped like any staff account — no global
+  -- view of another distributor's data. No REFERENCES clause here on
+  -- purpose: the admin bootstrap (lib/admin-bootstrap.mjs) inserts the
+  -- first admin before the distributors rows are ensured, and a foreign
+  -- key would fail that insert on a fresh database. Old databases gain
+  -- the column via ensureColumn in lib/db.ts (default 1).
+  distributor_id INTEGER NOT NULL DEFAULT 1,
   password_changed_at TEXT,
   active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))

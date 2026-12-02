@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { listInvoices, createEscalation } from "@/lib/db";
 import { resolveAssignee, escalationNotify } from "@/lib/escalations";
-import { requireStaff } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -15,19 +15,22 @@ export const runtime = "nodejs";
 // lose it. The notify payload (lib/escalations.ts) names the dashboard
 // channel: the assignee sees the case in their "Assigned to you" list.
 
+// v0.11.16, tenant isolation (review P0): the invoice must belong
+// to the caller's distributor (404 otherwise), and the assignee must
+// name an active account in that same distributor.
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
   const summary = String(body?.summary ?? "").trim();
   if (!invoiceId || !summary) {
     return NextResponse.json({ error: "invoiceId and a one-line summary are required" }, { status: 400 });
   }
-  if (!listInvoices().some((i) => i.id === invoiceId)) {
+  if (!listInvoices(session.distributorId).some((i) => i.id === invoiceId)) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   }
-  const resolved = resolveAssignee(body?.assignee);
+  const resolved = resolveAssignee(body?.assignee, session.distributorId);
   if ("error" in resolved) {
     return NextResponse.json({ error: resolved.error }, { status: 400 });
   }

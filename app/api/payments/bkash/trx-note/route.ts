@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { listInvoices, recordBkashTrxNote } from "@/lib/db";
-import { requireStaff, getSessionUser } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -12,13 +12,13 @@ export const runtime = "nodejs";
 // the owner checking it against the bKash statement and marking paid
 // does that. Staff-guarded (any signed-in user may note one);
 // the owner sees the noted numbers on the dashboard.
+//
+// v0.11.16, tenant isolation (review P0): the invoice must belong to
+// the caller's distributor — another distributor's invoice answers
+// 404, the same as a missing one.
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
-  const sessionUser = getSessionUser(req);
-  if (!sessionUser) {
-    return NextResponse.json({ error: "sign in required — staff sign in at /login" }, { status: 401 });
-  }
+  const sessionUser = requireStaffUser(req);
+  if (sessionUser instanceof Response) return sessionUser;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
   const trxNumber = typeof body?.trxNumber === "string" ? body.trxNumber.trim() : "";
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   if (trxNumber.length > 100) {
     return NextResponse.json({ error: "transaction number is too long" }, { status: 400 });
   }
-  const invoice = listInvoices().find((i) => i.id === invoiceId);
+  const invoice = listInvoices(sessionUser.distributorId).find((i) => i.id === invoiceId);
   if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   const noteId = recordBkashTrxNote(invoiceId, trxNumber, sessionUser.username);
   return NextResponse.json({

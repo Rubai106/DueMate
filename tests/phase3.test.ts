@@ -97,11 +97,11 @@ test("3a: new receipts are HMAC and legacy plain-SHA receipts still verify", () 
   assert.equal(receipts.verifyReceiptHash("DM-ABCDEF", 7, 14000, "2026-11-25", hmac), false);
 });
 
-test("3a: generated receipt codes are random DM- + 6 alphanumerics", () => {
+test("3a: generated receipt codes are random DM- + 16 alphanumerics", () => {
   const codes = new Set(Array.from({ length: 50 }, () => receipts.generateReceiptCode()));
   assert.equal(codes.size, 50, "50 generated codes must all differ");
   for (const code of codes) {
-    assert.match(code, /^DM-[A-Z2-9]{6}$/);
+    assert.match(code, /^DM-[A-Z2-9]{16}$/);
   }
 });
 
@@ -109,7 +109,7 @@ test("3a: closePromise mints a random HMAC receipt, verifies as hmac, and is ide
   const promiseId = db.createPromise(invKept, 15000, "2026-11-25");
   const first = db.closePromise(promiseId, "KEPT");
   assert.ok(first.receiptCode);
-  assert.match(first.receiptCode, /^DM-[A-Z2-9]{6}$/);
+  assert.match(first.receiptCode, /^DM-[A-Z2-9]{16}$/);
   assert.notEqual(first.receiptCode, "DM-1042");
   const verified = db.verifyReceipt(first.receiptCode);
   assert.ok(verified);

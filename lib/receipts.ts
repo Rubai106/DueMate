@@ -113,16 +113,75 @@ export function verifyReceiptHash(
   return verifyReceiptHashKind(code, promiseId, amount, promisedDate, hash) !== null;
 }
 
-// Receipt codes are random, never sequential: DM- + 6 random
-// alphanumerics (ambiguous 0/O/1/I left out so a code read off paper
-// cannot be mis-copied into a different valid code). The receipts.code
+// Receipt codes are random, never sequential: DM- + 16 random
+// alphanumerics (v0.11.16, review item 10 — up from 6: a 6-character
+// code is short enough to guess by trying codes against the public
+// verifier). Ambiguous 0/O/1/I are left out so a code read off paper
+// cannot be mis-copied into a different valid code. The receipts.code
 // UNIQUE constraint is the backstop — closePromise retries on
 // collision — so codes are unguessable and never repeat.
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 export function generateReceiptCode(): string {
-  const bytes = randomBytes(6);
+  const bytes = randomBytes(16);
   let code = "DM-";
   for (const b of bytes) code += CODE_ALPHABET[b % CODE_ALPHABET.length];
   return code;
+}
+
+// ---------------------------------------------------------------------------
+// Receipt-verifier rate limit (v0.11.16, review item 10). Lives here —
+// not in the route — because a route file may only export handlers:
+// Next's route-type check rejects any other export. The verifier is
+// PUBLIC by design, so a short code could be guessed by trying codes
+// against it. The longer 16-character codes above are the main defence;
+// this limiter is the second: 30 checks per 10 minutes per client, then
+// a clear 429 with Retry-After, never a silent failure.
+//
+// The AI-endpoint limiter (lib/ai-rate-limit.ts) does NOT fit: it keys
+// on a staff session, and the verifier has no session — an
+// unauthenticated caller never reaches its counter. So this keeps its
+// own small in-memory limiter, keyed on the client IP from
+// x-forwarded-for (first hop) with "unknown" as the fallback. It is
+// per-process and resets on restart — enough to stop casual guessing
+// against a public demo verifier, not a defence against a distributed
+// flood (that needs an edge rate limit, out of scope here).
+
+/** Checks allowed per client per window. */
+export const RECEIPT_VERIFY_RATE_LIMIT_MAX = 30;
+/** Window length in milliseconds (10 minutes). */
+export const RECEIPT_VERIFY_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+
+const verifyAttempts = new Map<string, { windowStart: number; count: number }>();
+
+/** Test-only reset: clears all counters so tests can hammer the limit
+ *  without leaking state into the next test. */
+export function resetReceiptVerifyRateLimiter(): void {
+  verifyAttempts.clear();
+}
+
+/** The client a verify attempt is counted against: the first hop of
+ *  x-forwarded-for, or "unknown" when the request carries none. */
+export function receiptVerifyClientKey(req: Request): string {
+  const forwarded = req.headers.get("x-forwarded-for");
+  const first = forwarded?.split(",")[0]?.trim();
+  return first || "unknown";
+}
+
+export function checkReceiptVerifyRateLimit(
+  key: string,
+  now: number = Date.now()
+): { allowed: boolean; resetAt: number } {
+  const row = verifyAttempts.get(key);
+  if (!row || now - row.windowStart >= RECEIPT_VERIFY_RATE_LIMIT_WINDOW_MS) {
+    verifyAttempts.set(key, { windowStart: now, count: 1 });
+    return { allowed: true, resetAt: now + RECEIPT_VERIFY_RATE_LIMIT_WINDOW_MS };
+  }
+  if (row.count >= RECEIPT_VERIFY_RATE_LIMIT_MAX) {
+    // Over the limit: deny WITHOUT incrementing, so a flood cannot
+    // push the window further out.
+    return { allowed: false, resetAt: row.windowStart + RECEIPT_VERIFY_RATE_LIMIT_WINDOW_MS };
+  }
+  row.count += 1;
+  return { allowed: true, resetAt: row.windowStart + RECEIPT_VERIFY_RATE_LIMIT_WINDOW_MS };
 }

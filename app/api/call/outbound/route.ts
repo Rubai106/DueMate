@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
 import { requestPhoneCall } from "@/lib/phone";
 
 export const runtime = "nodejs";
@@ -14,10 +14,15 @@ export const runtime = "nodejs";
 // Body: { invoiceId, mode? } — mode "media-stream" places a live-duplex
 // call through the Media Streams bridge (Twilio gets a <Stream> instead
 // of the Gather loop); anything else is the Gather loop, unchanged.
+//
+// v0.11.16, tenant isolation (review P0): the invoice's shop must
+// belong to the caller's distributor — the tenant check runs inside
+// requestPhoneCall (lib/phone.ts) before any gate or Twilio call, so
+// another distributor's retailer is never phoned from here.
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
-  const result = await requestPhoneCall(Number(body?.invoiceId), req, body?.mode);
+  const result = await requestPhoneCall(Number(body?.invoiceId), req, body?.mode, "manual", session.distributorId);
   return NextResponse.json(result.body, { status: result.status });
 }

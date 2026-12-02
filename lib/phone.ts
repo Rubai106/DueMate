@@ -2,7 +2,7 @@
 // Next.js imports, so they are unit-testable under plain node. The API
 // routes in app/api/call/ are thin wrappers around these.
 import { canPhoneCall, withinCallHours, callHours } from "./call.ts";
-import { recordCall, getCallBySid, updateCallStatus, setCallOutcome } from "./db.ts";
+import { recordCall, getCallBySid, updateCallStatus, setCallOutcome, listInvoices } from "./db.ts";
 import { twilioConfig, toE164BD, placeCall, appBaseUrl, mediaStreamUrl } from "./twilio.ts";
 
 export interface PhoneCallResult {
@@ -20,15 +20,33 @@ export interface PhoneCallResult {
  *  503). `mode: "media-stream"` gives Twilio a <Stream> to the live
  *  media bridge instead of the turn-by-turn Gather loop; any other mode
  *  (or none) is the Gather loop, unchanged. `source` marks who placed
- *  the call in the log (v0.11.14: 'auto' for the calling server). */
+ *  the call in the log (v0.11.14: 'auto' for the calling server).
+ *  v0.11.16, tenant isolation (review P0): when `distributorId` is
+ *  given (a staff tap), the invoice's shop must belong to that
+ *  distributor — another distributor's invoice answers 404, the same
+ *  as a missing one, before any gate or Twilio call. The auto-call
+ *  tick passes nothing: it runs on the server secret with no staff
+ *  session and dials for all distributors, by design. */
 export async function requestPhoneCall(
   invoiceId: number,
   req: Request,
   mode?: string,
-  source?: "manual" | "auto"
+  source?: "manual" | "auto",
+  distributorId?: number
 ): Promise<PhoneCallResult> {
   const mediaMode = mode === "media-stream";
   if (!invoiceId) return { status: 400, body: { error: "invoiceId is required" } };
+
+  // v0.11.16, tenant isolation (review P0): when `distributorId` is
+  // given (a staff tap), the invoice must belong to that distributor —
+  // and the check runs FIRST, before the call gate, so a blocked
+  // cross-tenant invoice answers 404 instead of leaking its gate
+  // state with a 403. The auto-call tick passes nothing: it runs on
+  // the server secret with no staff session and dials for all
+  // distributors, by design.
+  if (distributorId !== undefined && !listInvoices(distributorId).some((i) => i.id === invoiceId)) {
+    return { status: 404, body: { error: "invoice not found" } };
+  }
 
   const gate = canPhoneCall(invoiceId);
   if (!gate.ok) return { status: gate.status, body: { error: gate.error } };

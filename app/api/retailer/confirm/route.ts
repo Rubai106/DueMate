@@ -34,6 +34,17 @@ export async function POST(req: Request) {
   if (invoice.status === "SETTLED") {
     return NextResponse.json({ error: "invoice is already settled" }, { status: 409 });
   }
+  // v0.11.16, review item 6 follow-up: a disputed invoice is not
+  // agreed either. Confirming a balance while the bill itself is
+  // contested would record an agreement the retailer is disputing —
+  // resolve the dispute first. Route-level only: confirmBalance in
+  // lib/db.ts is untouched.
+  if (invoice.status === "DISPUTED") {
+    return NextResponse.json(
+      { error: "invoice is disputed — resolve the dispute before confirming a balance" },
+      { status: 409 }
+    );
+  }
   if (amount > invoice.amount) {
     return NextResponse.json(
       { error: `confirmed amount exceeds the invoice amount of ৳${invoice.amount.toLocaleString("en-IN")}` },

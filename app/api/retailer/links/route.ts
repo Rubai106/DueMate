@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { listShops } from "@/lib/db";
-import { requireStaff } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
 import { mintRetailerLink, retailerLinkSecretIsConfigured } from "@/lib/retailer-links";
 
 export const runtime = "nodejs";
@@ -14,15 +14,20 @@ export const runtime = "nodejs";
 // carries no phone number and no shop data beyond the signed token.
 // When RETAILER_LINK_SECRET is unset the response says so plainly:
 // the dev fallback secret is in use and links die on restart.
+//
+// v0.11.16, tenant isolation (review P0): the shop must belong to the
+// caller's distributor — minting a link for another distributor's
+// shop would open that shop's bills to whoever holds the link, so it
+// answers 404, the same as a missing shop.
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const shopId = Number(body?.shopId);
   if (!shopId) {
     return NextResponse.json({ error: "shopId is required" }, { status: 400 });
   }
-  const shop = listShops().find((s) => s.id === shopId);
+  const shop = listShops(session.distributorId).find((s) => s.id === shopId);
   if (!shop) return NextResponse.json({ error: "shop not found" }, { status: 404 });
   const { token, expiresAt } = mintRetailerLink(shopId);
   const origin = new URL(req.url).origin;

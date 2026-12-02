@@ -202,12 +202,16 @@ test("v0.11.11-18: promises page lays the panel and receipt side by side", () =>
   assert.doesNotMatch(p, /mx-auto mt-6 max-w-md -rotate-1/, "the receipt is no longer a narrow centred column");
 });
 
-// (19) Disputes leads with the open disputes, each linking to its card.
+// (19) Disputes leads with the open disputes, each carrying its
+// resolution card on this page (v0.11.16, review item 8: the card
+// used to live on the Call Queue page, linked from each row —
+// resolving now happens here, without navigating away).
 test("v0.11.11-19: disputes page leads with the open disputes", () => {
   const d = app("dashboard/disputes/page.tsx");
   assert.match(d, /Open disputes/, "an Open disputes section leads the page");
   assert.match(d, /What needs a person/, "the section says what it is");
-  assert.match(d, /\/dashboard\/queue#call/, "each dispute links to its card on the queue page");
+  assert.match(d, /DisputeResolveCard/, "each dispute carries its resolution card on this page");
+  assert.doesNotMatch(d, /\/dashboard\/queue#call/, "no link out to the queue page to resolve");
   assert.match(d, /openDisputeReason/, "the reason comes from the dispute record");
 });
 

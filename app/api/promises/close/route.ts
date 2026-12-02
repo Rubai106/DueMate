@@ -1,20 +1,24 @@
 import { NextResponse } from "next/server";
 import { listPromises, closePromise } from "@/lib/db";
-import { requireStaff } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
 // Close out a locked promise. KEPT mints the PromiseProof receipt.
+//
+// v0.11.16, tenant isolation (review P0): the promise must belong to
+// the caller's distributor — another distributor's promise answers
+// 404, the same as a missing one.
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const promiseId = Number(body?.promiseId);
   const outcome = String(body?.outcome ?? "");
   if (!promiseId || (outcome !== "KEPT" && outcome !== "BROKEN")) {
     return NextResponse.json({ error: "promiseId and outcome KEPT|BROKEN are required" }, { status: 400 });
   }
-  const promise = listPromises().find((p) => p.id === promiseId);
+  const promise = listPromises(session.distributorId).find((p) => p.id === promiseId);
   if (!promise) return NextResponse.json({ error: "promise not found" }, { status: 404 });
   // The LOCKED check lives INSIDE closePromise (v0.11.2, review item
   // 2a): a check here, outside the transaction, races — two concurrent

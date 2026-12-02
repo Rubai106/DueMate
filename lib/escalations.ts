@@ -7,13 +7,22 @@ import { getUserByUsername } from "./db.ts";
 // this module.
 
 /** The assignee, validated: '' when unassigned, the canonical username
- *  when it names an active user — or an error string when it does not. */
-export function resolveAssignee(raw: unknown): { assignee: string } | { error: string } {
+ *  when it names an active user — or an error string when it does not.
+ *  v0.11.16, tenant isolation (review P0): when a distributor id is
+ *  given, the assignee must belong to that distributor — assigning a
+ *  case to another distributor's staff would hand them a case they
+ *  cannot open, and would confirm that account exists. The error
+ *  message stays the same either way, so no cross-tenant account is
+ *  confirmed or denied. */
+export function resolveAssignee(raw: unknown, distributorId?: number): { assignee: string } | { error: string } {
   const assignee = String(raw ?? "").trim();
   if (!assignee) return { assignee: "" };
   const user = getUserByUsername(assignee);
   if (!user) return { error: `no staff account named "${assignee}"` };
   if (user.active !== 1) return { error: `"${assignee}" is disabled` };
+  if (distributorId !== undefined && (user.distributor_id ?? 1) !== distributorId) {
+    return { error: `no staff account named "${assignee}"` };
+  }
   return { assignee: user.username };
 }
 

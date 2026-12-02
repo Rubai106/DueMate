@@ -64,9 +64,9 @@ function mkCallable(number: string, dueISO: string, amount = 10000): { shop: num
   return { shop, inv };
 }
 
-test("Auto-call settings default to 10:00–18:00, 1 day overdue, 1 per day, enabled", () => {
+test("Auto-call settings default to 10:00–18:00, 1 day overdue, 1 per day, DISABLED (v0.11.16: safe default)", () => {
   assert.deepEqual(db.getAutoCallSettings(), {
-    enabled: true,
+    enabled: false,
     windowStart: "10:00",
     windowEnd: "18:00",
     daysOverdue: 1,

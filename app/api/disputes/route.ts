@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { listInvoices, openDispute, DISPUTE_CATEGORIES, type DisputeCategory } from "@/lib/db";
-import { requireStaff } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -10,9 +10,13 @@ export const runtime = "nodejs";
 // RETURN, WRONG_CHARGE, OTHER) plus free-text detail — never free text alone.
 // Staff-only: a retailer reporting a problem uses /api/retailer/dispute
 // instead, which checks the shop's phone number first.
+//
+// v0.11.16, tenant isolation (review P0): the invoice must belong to
+// the caller's distributor — another distributor's invoice answers
+// 404, the same as a missing one.
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
   const reason = String(body?.reason ?? "").trim();
@@ -26,7 +30,7 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  const invoice = listInvoices().find((i) => i.id === invoiceId);
+  const invoice = listInvoices(session.distributorId).find((i) => i.id === invoiceId);
   if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   if (invoice.status !== "OPEN") {
     return NextResponse.json({ error: `invoice is ${invoice.status.toLowerCase()}` }, { status: 409 });

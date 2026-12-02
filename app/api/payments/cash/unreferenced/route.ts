@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { listShops, recordUnreferencedCashAtomic } from "@/lib/db";
-import { requireStaff, getSessionUser } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -19,20 +19,20 @@ export const runtime = "nodejs";
 // `idempotencyKey` body field (header wins); a repeat submission with
 // the same key returns the ORIGINAL result without inserting a second
 // row. A key reused for a different shop or amount is a 409.
+//
+// v0.11.16, tenant isolation (review P0): the shop must belong to the
+// caller's distributor — another distributor's shop answers 404, the
+// same as a missing one.
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
-  const sessionUser = getSessionUser(req);
-  if (!sessionUser) {
-    return NextResponse.json({ error: "sign in required — staff sign in at /login" }, { status: 401 });
-  }
+  const sessionUser = requireStaffUser(req);
+  if (sessionUser instanceof Response) return sessionUser;
   const body = await req.json().catch(() => null);
   const shopId = Number(body?.shopId);
   const amount = Number(body?.amount);
   if (!shopId || !Number.isFinite(amount) || amount <= 0) {
     return NextResponse.json({ error: "shopId and a positive amount are required" }, { status: 400 });
   }
-  const shop = listShops().find((s) => s.id === shopId);
+  const shop = listShops(sessionUser.distributorId).find((s) => s.id === shopId);
   if (!shop) return NextResponse.json({ error: "shop not found" }, { status: 404 });
   const headerKey = (req.headers.get("idempotency-key") ?? "").trim();
   const bodyKey = String(body?.idempotencyKey ?? "").trim();

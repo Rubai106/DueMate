@@ -170,10 +170,21 @@ export interface AutoCallTickResult {
  *  the call queued and failing with its real reason instead of
  *  pretending it happened. A dial that throws (Twilio 502) is logged
  *  the same way with outcome 'failed'. Returns the counts the tick
- *  endpoint reports. */
+ *  endpoint reports.
+ *
+ *  v0.11.16, tenant isolation (review P0): when `distributorId` is
+ *  given, the tick dials ONLY that distributor's due invoices — the
+ *  attempts it returns carry that distributor's invoice numbers and
+ *  nothing else. That is the staff-triggered path (the dashboard
+ *  "Run now" button): a staff member's click must never dial another
+ *  distributor's retailers or report their invoice numbers back.
+ *  With no distributor id the tick is the server worker — triggered
+ *  by the deployer's own ping secret — and dials for all distributors,
+ *  as before. */
 export async function runAutoCallTick(
   now: Date = new Date(),
-  dial?: (invoiceId: number, req: Request) => Promise<{ status: number; body: Record<string, unknown> }>
+  dial?: (invoiceId: number, req: Request) => Promise<{ status: number; body: Record<string, unknown> }>,
+  distributorId?: number
 ): Promise<AutoCallTickResult> {
   const settings = getAutoCallSettings();
   if (!settings.enabled) {
@@ -190,11 +201,15 @@ export async function runAutoCallTick(
     };
   }
   const { due } = selectAutoCallCandidates(now, settings);
+  const myDue =
+    distributorId === undefined
+      ? due
+      : due.filter((d) => (d.shop?.distributor_id ?? 1) === distributorId);
   const attempts: AutoCallTickResult["attempts"] = [];
   let placed = 0;
   let failed = 0;
   const dialFn = dial ?? ((invoiceId: number, req: Request) => requestPhoneCall(invoiceId, req, undefined, "auto"));
-  for (const { invoice } of due) {
+  for (const { invoice } of myDue) {
     // A tick runs without a browser request; requestPhoneCall needs a
     // Request only to derive the public base URL for Twilio's webhooks,
     // which comes from NEXT_PUBLIC_APP_URL on the deployed host.

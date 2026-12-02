@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { listInvoices, recordPayment, settleInvoice } from "@/lib/db";
 import { matchPayment } from "@/lib/rules";
-import { requireStaff } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -14,6 +14,10 @@ export const runtime = "nodejs";
 // settlement must never run where real money is at stake. In
 // production this route answers 403 before any guard or validation —
 // there is no override flag. Dev/demo keeps it, labelled as before.
+//
+// v0.11.16, tenant isolation (review P0): the invoice — and the
+// matching pool — are the caller's distributor's only. Another
+// distributor's invoice answers 404, the same as a missing one.
 export async function POST(req: Request) {
   if (process.env.NODE_ENV === "production") {
     return NextResponse.json(
@@ -21,15 +25,15 @@ export async function POST(req: Request) {
       { status: 403 }
     );
   }
-  const staff = requireStaff(req);
-  if (staff) return staff;
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
   const mode = body?.mode === "wrong" ? "wrong" : "correct";
   if (!invoiceId) {
     return NextResponse.json({ error: "invoiceId is required" }, { status: 400 });
   }
-  const invoices = listInvoices();
+  const invoices = listInvoices(session.distributorId);
   const target = invoices.find((i) => i.id === invoiceId);
   if (!target) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });

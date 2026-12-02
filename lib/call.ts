@@ -8,8 +8,8 @@ import {
   listInvoices,
   listShops,
   getPermissions,
-  lockedTotalForShop,
   lockPromiseAtomic,
+  paidTotalForInvoice,
   type InvoiceRow,
   type ShopRow,
 } from "./db.ts";
@@ -55,20 +55,23 @@ export function canPhoneCall(invoiceId: number): CallGate {
   return { ok: true, invoice, shop };
 }
 
-/** Distributor rules the model must negotiate inside: the invoice amount,
- *  the retailer's weekly cap room, the latest acceptable date, and the
- *  allowed installments. */
+/** Distributor rules the model must negotiate inside: the OUTSTANDING
+ *  balance (invoice amount minus matched payments — v0.11.16, review
+ *  P1 item 4), the latest acceptable date, and the allowed installments.
+ *
+ *  v0.11.16, review P1 item 2: the model NEVER sees the weekly-cap room
+ *  as a number. The server validates the proposed amount against the
+ *  shared cap AFTER the retailer agrees — the model only knows a cap
+ *  exists and that a person checks any amount that does not fit. */
 export function buildCallSystem(invoice: InvoiceRow, shop: ShopRow | undefined, now: Date = new Date()): string {
-  // Weekly room (v0.11.0, Phase 2 item 2a): the room under the cap is
-  // measured against LOCKED promises in the CURRENT ISO week only — a
-  // promise for next week consumes none of this week's room.
-  const todayISO = now.toISOString().slice(0, 10);
-  const locked = shop ? lockedTotalForShop(shop.id, todayISO) : 0;
-  const remainingRoom = shop ? Math.max(0, shop.weekly_cap - locked) : 0;
+  // What is still owed (v0.11.16, review P1 item 4): the model
+  // negotiates the outstanding balance, never the original total — a
+  // partially-paid invoice is only ever asked for what is left.
+  const outstanding = invoice.amount - paidTotalForInvoice(invoice.id);
   const due = new Date(invoice.due_date + "T00:00:00Z");
   due.setUTCDate(due.getUTCDate() + 14);
   const latestDate = due.toISOString().slice(0, 10);
-  const minInstallment = Math.ceil(invoice.amount / 3);
+  const minInstallment = Math.ceil(outstanding / 3);
 
   const today = now.toISOString().slice(0, 10);
   const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -79,13 +82,14 @@ export function buildCallSystem(invoice: InvoiceRow, shop: ShopRow | undefined, 
   }).join(", ");
   return [
     `You are DueMate, a polite AI caller phoning a Bangladeshi retail shop about an unpaid wholesale invoice. Today is ${dayNames[now.getUTCDay()]} ${today}. The next seven days are: ${weekAhead}. Use these exact dates when the retailer names a weekday.`,
-    `Shop: ${shop?.name}. Invoice: ${invoice.number}. Amount due: ৳${invoice.amount.toLocaleString("en-IN")}. Due date: ${invoice.due_date}.`,
-    `Distributor rules you must stay inside — never agree beyond them: (1) never agree a payment date later than ${latestDate}; (2) the retailer may pay in up to 3 installments, but the first installment must be at least ৳${minInstallment.toLocaleString("en-IN")}; (3) the retailer's weekly promise cap leaves ৳${remainingRoom.toLocaleString("en-IN")} of room — never lock a promise larger than that; (4) never offer a discount or change the amount owed. If they ask for something outside these rules, say a person will check it.`,
+    `Shop: ${shop?.name}. Invoice: ${invoice.number}. Amount due: ৳${outstanding.toLocaleString("en-IN")}. Due date: ${invoice.due_date}.`,
+    `Distributor rules you must stay inside — never agree beyond them: (1) never agree a payment date later than ${latestDate}; (2) the retailer may pay in up to 3 installments, but the first installment must be at least ৳${minInstallment.toLocaleString("en-IN")}; (3) the retailer has a weekly promise cap — never promise an amount above what they agree to pay, and if the amount they agree does not fit the cap, say a person will check it (the server checks the cap after they agree — you never see the cap number); (4) never offer a discount or change the amount owed. If they ask for something outside these rules, say a person will check it.`,
     `Speak ONLY in Bangla (Bengali script), in short natural spoken sentences — one or two per reply. Never speak English except the invoice number.`,
     `Your goals, in order: greet and say you are DueMate calling with permission; ask them to confirm the balance is correct; if they confirm, ask when they can pay; accept a specific day/date they offer, or a partial payment of at least the minimum installment with a date; thank them and close politely.`,
+    `REPEAT-BACK (v0.11.16, review P1 item 5): before you mark a promise, repeat the agreed amount and date back in Bangla and ask them to confirm — for example: "আপনি কি নিশ্চিত, শুক্রবার ৫,০০০ টাকা দেবেন?" — and mark [PROMISE:...] ONLY after they say yes clearly in their next reply. If they do not confirm, or they change the amount or date, repeat the new amount and date back and ask again. Never mark a promise on the same turn you first state the amount and date.`,
     `If they say the goods were damaged, short, or the bill is wrong, apologise, say a person will review it, and do not press for payment.`,
     `Never threaten, never shame, never mention scores. If they ask you to stop calling, apologise and end.`,
-    `End EVERY reply with exactly one marker on its own: [PROMISE:YYYY-MM-DD] if they agreed a payment date for the full amount, [PROMISE:YYYY-MM-DD:amount] if they agreed a partial amount on a date (amount in taka, whole number), [DISPUTE] if they raised a problem, otherwise [NONE]. The marker is not spoken.`,
+    `End EVERY reply with exactly one marker on its own: [PROMISE:YYYY-MM-DD] if they agreed a payment date for the full amount, [PROMISE:YYYY-MM-DD:amount] if they agreed a partial amount on a date (amount in taka, whole number), [DISPUTE] if they raised a problem, otherwise [NONE]. The marker is not spoken. A [PROMISE:...] marker is only allowed on a turn AFTER the retailer confirmed the repeat-back (see REPEAT-BACK above) — the server refuses a promise marker with no confirmed repeat-back behind it.`,
   ].join("\n");
 }
 
@@ -128,16 +132,99 @@ export async function runCallTurn(
   ];
   try {
     const raw = await groqChat(messages);
-    return { ok: true, ...parseCallAction(raw, history) };
+    const parsed = parseCallAction(raw, history);
+    // Repeat-back gate (v0.11.16, review P1 item 5): a PROMISE marker
+    // is only honoured when the transcript already holds the
+    // repeat-back + unambiguous confirmation for that amount and date.
+    // Otherwise the marker is downgraded to NONE — the conversation
+    // continues, the model repeats the amount and date back, and the
+    // retailer gets another chance to confirm. Nothing is locked on a
+    // marker the retailer never confirmed.
+    if (parsed.action.type === "PROMISE") {
+      const outstanding = invoice.amount - paidTotalForInvoice(invoice.id);
+      const amt = parsed.action.amount ?? outstanding;
+      if (!hasRepeatBackConfirmation(history, amt, parsed.action.date)) {
+        return { ok: true, reply: parsed.reply, action: { type: "NONE" } };
+      }
+    }
+    return { ok: true, ...parsed };
   } catch {
     return { ok: false, status: 502, error: "The AI line is unavailable right now." };
   }
 }
 
+// ---------------------------------------------------------------------------
+// Spoken promise confirmation (v0.11.16, review P1 item 5).
+//
+// A promise marker is only accepted when the transcript shows the
+// repeat-back dance: an assistant turn that repeats the agreed amount
+// AND date back (with "নিশ্চিত" — "are you sure"), followed by a user
+// turn that confirms unambiguously. The amount is matched on digits
+// (Bangla digits ০-৯ are folded to Latin first, commas stripped), and
+// the date on the ISO date or the weekday name in Bangla or English —
+// the prompt's example repeat-back ("আপনি কি নিশ্চিত, শুক্রবার ৫,০০০
+// টাকা দেবেন?") carries the weekday + the amount in digits, so that is
+// what is checked. LIMIT: an amount spelled out in Bangla words
+// ("পাঁচ হাজার") is NOT recognised — the model is instructed to use
+// digits, and a word-only repeat-back fails closed (no lock, the call
+// continues). A "না" standing on its own in the confirming turn vetoes
+// it — a "no" is never read as a yes.
+// ---------------------------------------------------------------------------
+
+const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
+const BN_WEEKDAYS = ["রবিবার", "সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার"];
+const EN_WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const CONFIRM_RE = /হ্যাঁ|হ্যা|জি|ঠিক আছে|নিশ্চিত|yes|okay|\bok\b|confirm/i;
+const NO_TOKEN_RE = /(^|[\s,।])না([\s,।]|$)/;
+
+function digitGroups(text: string): number[] {
+  const latin = text.replace(/[০-৯]/g, (d) => String(BN_DIGITS.indexOf(d)));
+  return (latin.match(/\d[\d,]*/g) ?? [])
+    .map((g) => Number(g.replace(/,/g, "")))
+    .filter((n) => Number.isFinite(n));
+}
+
+/** True when the transcript holds a repeat-back of this amount and date
+ *  (an assistant turn with "নিশ্চিত" + the amount's digits + the ISO
+ *  date or its weekday name) followed by an unambiguous user
+ *  confirmation. */
+export function hasRepeatBackConfirmation(history: CallTurn[], amount: number, dateISO: string): boolean {
+  const d = new Date(dateISO + "T00:00:00Z");
+  if (Number.isNaN(d.getTime())) return false;
+  const weekday = d.getUTCDay();
+  const bnDay = BN_WEEKDAYS[weekday];
+  const enDay = EN_WEEKDAYS[weekday];
+  for (let i = 0; i < history.length; i++) {
+    const turn = history[i];
+    if (turn.role !== "assistant" || typeof turn.content !== "string") continue;
+    const text = turn.content;
+    if (!text.includes("নিশ্চিত")) continue;
+    if (!digitGroups(text).includes(amount)) continue;
+    if (
+      !(
+        text.includes(dateISO) ||
+        text.includes(bnDay) ||
+        text.toLowerCase().includes(enDay)
+      )
+    ) {
+      continue;
+    }
+    for (let j = i + 1; j < history.length; j++) {
+      const later = history[j];
+      if (later.role !== "user" || typeof later.content !== "string") continue;
+      if (CONFIRM_RE.test(later.content) && !NO_TOKEN_RE.test(later.content)) return true;
+    }
+  }
+  return false;
+}
+
 /** Fallback greeting when the model cannot be reached (Groq down): the
- *  phone call still starts with a real Bangla greeting instead of dying. */
+ *  phone call still starts with a real Bangla greeting instead of dying.
+ *  States the OUTSTANDING balance (v0.11.16, review P1 item 4), never
+ *  the original total. */
 export function greetingFallback(invoice: InvoiceRow, shop: ShopRow | undefined): string {
-  return `আসসালামু আলাইকুম, আমি DueMate থেকে বলছি। ${shop?.name ?? "আপনার দোকানের"} ${invoice.number} নম্বর চালানে ৳${invoice.amount.toLocaleString("en-IN")} বাকি আছে। হিসাবটা কি ঠিক আছে?`;
+  const outstanding = invoice.amount - paidTotalForInvoice(invoice.id);
+  return `আসসালামু আলাইকুম, আমি DueMate থেকে বলছি। ${shop?.name ?? "আপনার দোকানের"} ${invoice.number} নম্বর চালানে ৳${outstanding.toLocaleString("en-IN")} বাকি আছে। হিসাবটা কি ঠিক আছে?`;
 }
 
 // Phrases (Bangla + English) that mean "stop calling me". Checked against
@@ -184,20 +271,40 @@ export function withinCallHours(now: Date = new Date()): boolean {
 }
 
 /** Lock a promise the retailer agreed on the phone, under the same rules
- *  as the Promise Lock API: amount never above the invoice, never above
- *  the remaining weekly-cap room (the ISO week of the agreed date).
+ *  as the Promise Lock API: amount never above the OUTSTANDING balance
+ *  (v0.11.16, review P1 item 4), never above the remaining weekly-cap
+ *  room (the ISO week of the agreed date).
  *  The check + insert are one atomic transaction (lockPromiseAtomic) —
- *  a failed lock is reported, never silently forced. */
+ *  a failed lock is reported, never silently forced.
+ *
+ *  Repeat-back (v0.11.16, review P1 item 5): when the caller passes the
+ *  call transcript (`history`), the lock is refused unless the
+ *  transcript holds the repeat-back + unambiguous confirmation for this
+ *  amount and date. Callers MUST pass the transcript — the TwiML route
+ *  passes the call row's history. `history` is optional only so older
+ *  direct callers keep working during the migration; a call with no
+ *  transcript skips this check, and that path must not be used for a
+ *  live call. runCallTurn already gates the marker itself, so a
+ *  PROMISE action can only reach here after a confirmed repeat-back. */
 export function lockAgreedPromise(
   invoiceId: number,
   date: string,
-  amount?: number
+  amount?: number,
+  history?: CallTurn[]
 ): { ok: true; promiseId: number } | { ok: false; error: string } {
   const gate = canPhoneCall(invoiceId);
   if (!gate.ok) return { ok: false, error: gate.error };
   const { invoice, shop } = gate;
-  const amt = amount && amount > 0 ? Math.min(amount, invoice.amount) : invoice.amount;
-  const amountError = validatePromiseAmount(amt, invoice.amount);
+  const outstanding = invoice.amount - paidTotalForInvoice(invoice.id);
+  const amt = amount && amount > 0 ? Math.min(amount, outstanding) : outstanding;
+  if (history !== undefined && !hasRepeatBackConfirmation(history, amt, date)) {
+    return {
+      ok: false,
+      error:
+        "The retailer has not confirmed the amount and date yet — repeat them back in Bangla and ask for confirmation first.",
+    };
+  }
+  const amountError = validatePromiseAmount(amt, outstanding);
   if (amountError) return { ok: false, error: amountError };
   if (!shop) return { ok: false, error: "shop not found" };
   const lock = lockPromiseAtomic(invoiceId, amt, date);

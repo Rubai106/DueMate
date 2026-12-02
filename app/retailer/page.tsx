@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { listShops, listInvoices, listConfirmationsForInvoice, openDisputeReason, getResolutionNote, paidTotalForInvoice } from "@/lib/db";
 import { getRetailerShopId } from "@/lib/retailer-links";
 import { bkashSandbox } from "@/lib/bkash";
+import { formatDateBD } from "@/lib/dates";
 import { ConfirmForm, DisputeForm, PayWithBkash, WeeklyCapForm } from "./RetailerActions";
 import PasteLinkForm from "./PasteLinkForm";
 
@@ -129,7 +130,7 @@ export default async function RetailerPage({
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <b className="font-display text-xl font-black">{inv.number}</b>
-                    <p className="mt-0.5 text-sm text-white/60">Due {inv.due_date}</p>
+                    <p className="mt-0.5 text-sm text-white/60">Due {formatDateBD(inv.due_date)}</p>
                   </div>
                   <div className="text-right">
                     <b className="block font-display text-2xl font-black">{fmt(inv.amount)}</b>
@@ -150,7 +151,7 @@ export default async function RetailerPage({
                 {confirmations.length > 0 && (
                   <p className="mt-3 text-sm text-emerald-300">
                     ✓ You confirmed {fmt(confirmations[0].amount)}
-                    {confirmations[0].note ? ` — “${confirmations[0].note}”` : ""} ({confirmations[0].created_at.slice(0, 10)})
+                    {confirmations[0].note ? ` — “${confirmations[0].note}”` : ""} ({formatDateBD(confirmations[0].created_at.slice(0, 10))})
                   </p>
                 )}
                 {dispute && (

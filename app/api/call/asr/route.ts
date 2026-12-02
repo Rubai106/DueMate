@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { canPhoneCall } from "@/lib/call";
 import { groqTranscribe } from "@/lib/groq";
-import { requireStaff } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
+import { listInvoices } from "@/lib/db";
 import {
   requireAiRateLimit,
   aiBodyTooLargeResponse,
@@ -25,9 +26,13 @@ export const runtime = "nodejs";
 // answers 413, checked on Content-Length before the body is read and
 // again on the parsed file's own size. A normal demo turn is a few
 // seconds of speech, far under the cap.
+//
+// v0.11.16, tenant isolation (review P0): the invoice must belong to
+// the caller's distributor — another distributor's invoice answers
+// 404 before the gate or any audio reaches Groq.
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
   const limited = requireAiRateLimit(req, "asr");
   if (limited) return limited;
   const declared = req.headers.get("content-length");
@@ -42,6 +47,9 @@ export async function POST(req: Request) {
   }
   if (audio.size > AI_MAX_AUDIO_BYTES) {
     return aiBodyTooLargeResponse();
+  }
+  if (!listInvoices(session.distributorId).some((i) => i.id === invoiceId)) {
+    return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   }
   const gate = canPhoneCall(invoiceId);
   if (!gate.ok) {

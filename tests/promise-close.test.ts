@@ -79,7 +79,7 @@ test("2a: two simultaneous closes of one promise — one succeeds, one 409, exac
   const winner = first.res.status === 200 ? first : second;
   const loser = first.res.status === 409 ? first : second;
   assert.equal(winner.body.outcome, "KEPT");
-  assert.match(String(winner.body.receiptCode), /^DM-[A-Z2-9]{6}$/);
+  assert.match(String(winner.body.receiptCode), /^DM-[A-Z2-9]{16}$/);
   assert.match(String(loser.body.error), /already kept/i, "loser is told the promise is already closed");
   assert.equal(db.listReceipts().filter((r) => r.promise_id === promiseId).length, 1, "exactly one receipt minted");
   assert.equal(db.listPromises().find((p) => p.id === promiseId)?.status, "KEPT");

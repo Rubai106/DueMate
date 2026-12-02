@@ -5,6 +5,22 @@
 // through here, and nothing is saved until the human confirms (see
 // /api/import/confirm).
 
+import { validatePromiseDate } from "./rules.ts";
+
+/** True when a yyyy-mm-dd string is a real calendar date — the same
+ *  round-trip check lib/rules.ts validatePromiseDate uses (regex +
+ *  Date.UTC round-trip, so 2026-02-31 and 2026-13-01 fail instead of
+ *  silently rolling over). validatePromiseDate also enforces its own
+ *  90-day-ahead bound for promises; an import due date has no such
+ *  bound — an invoice due 120 days out is a real date — so only the
+ *  form/calendar errors count here. The "within 90 days" error means
+ *  the date itself is real, which is all an import needs. */
+export function isRealCalendarDate(iso: string): boolean {
+  const err = validatePromiseDate(iso);
+  if (err === null) return true;
+  return err.startsWith("promisedDate must be within");
+}
+
 export interface DraftRow {
   shopName: string;
   number: string;
@@ -33,7 +49,10 @@ export function excelSerialToISO(serial: number): string {
 }
 
 /** Due date from a cell: ISO text, dd/mm/yyyy or dd.mm.yyyy text, an
- *  Excel serial number, or a JS Date. Anything else is "" (uncertain). */
+ *  Excel serial number, or a JS Date. Anything else is "" (uncertain).
+ *  An impossible calendar date (2026-02-31, 31/02/2026) is "" too —
+ *  the Date constructor would silently roll it to March, so the
+ *  round-trip check in isRealCalendarDate matters. */
 export function parseDueDateCell(value: unknown): string {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     return value.toISOString().slice(0, 10);
@@ -42,11 +61,11 @@ export function parseDueDateCell(value: unknown): string {
     return excelSerialToISO(value);
   }
   const s = String(value ?? "").trim();
-  if (ISO_DATE.test(s)) return s;
+  if (ISO_DATE.test(s)) return isRealCalendarDate(s) ? s : "";
   const m = s.match(/(\d{2})[/.](\d{2})[/.](\d{4})/);
   if (m) {
     const iso = `${m[3]}-${m[2]}-${m[1]}`;
-    return ISO_DATE.test(iso) && !Number.isNaN(new Date(iso + "T00:00:00Z").getTime()) ? iso : "";
+    return isRealCalendarDate(iso) ? iso : "";
   }
   return "";
 }

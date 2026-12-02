@@ -264,8 +264,8 @@ test("direct-send: copy option makes a link first when there is none, then copie
   const copyAt = panelSrc.indexOf("async function copy()");
   assert.ok(copyAt > -1, "copy handler exists");
   const makeFirst = panelSrc.indexOf("value = await makeLink()", copyAt);
-  const writeAt = panelSrc.indexOf("navigator.clipboard.writeText(value)", copyAt);
-  assert.ok(makeFirst > -1 && makeFirst < writeAt, "copy with no link yet makes one first, then copies");
+  const writeAt = panelSrc.indexOf("await copyText(value)", copyAt);
+  assert.ok(makeFirst > -1 && makeFirst < writeAt, "copy with no link yet makes one first, then copies (via the lib/clipboard.ts helper, v0.11.16)");
   assert.doesNotMatch(panelSrc, /Copy the link from the box below/, "old fallback naming the removed link box is gone");
 });
 

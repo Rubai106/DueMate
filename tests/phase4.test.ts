@@ -488,7 +488,7 @@ test("4-10: closing several promises concurrently through the route mints distin
   for (const { res, body } of results) {
     assert.equal(res.status, 200, `close must succeed: ${JSON.stringify(body)}`);
     assert.equal(body.outcome, "KEPT");
-    assert.match(String(body.receiptCode), /^DM-[A-Z2-9]{6}$/);
+    assert.match(String(body.receiptCode), /^DM-[A-Z2-9]{16}$/);
     codes.push(String(body.receiptCode));
   }
   assert.equal(new Set(codes).size, 6, "six concurrent closes must mint six distinct receipt codes");
@@ -575,7 +575,7 @@ test("4-15: dashboard gate — no session and must-change sessions both redirect
   const guard = 'if (!me.loggedIn || me.mustChangePassword) redirect("/login");';
   assert.ok(src.includes(guard), "dashboard must redirect unauthenticated and must-change visitors to /login");
   assert.ok(
-    src.indexOf(guard) < src.indexOf("listShops()"),
+    src.indexOf(guard) < src.indexOf("listShops("),
     "the redirect runs before any ledger data is read"
   );
   assert.ok(!src.includes('redirect("/login")') || src.indexOf(guard) >= 0, "single redirect target");

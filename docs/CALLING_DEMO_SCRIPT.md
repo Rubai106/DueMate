@@ -70,9 +70,13 @@ Same page, **Calling server — live** section.
   button. An auto-call is the same call, placed by the server.
 - Show the trigger honestly: Render's free tier sleeps, so no
   in-app timer is claimed — a free cron-job.org ping hits
-  `GET /api/calls/auto/tick?token=…` every 15 minutes and wakes
-  the instance. `AUTO_CALL_TICK_SECRET` is the only credential,
-  and the tick refuses a wrong token (403).
+  `GET /api/calls/auto/tick` every 15 minutes with the secret as an
+  `x-auto-call-secret` header, and wakes the instance.
+  `AUTO_CALL_TICK_SECRET` is the only credential, and the tick
+  refuses a wrong token (403). (`?token=…` still works, kept for
+  UptimeRobot's free plan, which cannot send custom headers — but a
+  query token can appear in access logs, so the header is the
+  documented method.)
 
 ## 4. Close (15 seconds)
 

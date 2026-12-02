@@ -4,16 +4,20 @@ import { writeFile, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { listShops } from "@/lib/db";
-import { requireStaff } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
 // Khata photo → draft rows. Real OCR (Tesseract, Bangla + English).
 // Nothing is saved here — the human reviews every row, then confirms.
 // Low-confidence or incomplete rows are flagged, never silently trusted.
+//
+// v0.11.16, tenant isolation (review P0): the shop-name matching
+// below only ever sees the caller's distributor's shops, so another
+// distributor's shop names never leak into the drafts.
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
   const form = await req.formData().catch(() => null);
   const file = form?.get("photo");
   if (!(file instanceof File)) {
@@ -52,7 +56,7 @@ export async function POST(req: Request) {
     lines.set(key, entry);
   }
 
-  const shops = listShops();
+  const shops = listShops(session.distributorId);
   const drafts = [...lines.values()]
     .map(({ words, confs }) => {
       const raw = words.join(" ").replace(/\s+/g, " ").trim();

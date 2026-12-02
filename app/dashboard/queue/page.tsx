@@ -8,16 +8,36 @@ import LiveCall from "../../LiveCall";
 import AutoCallLive from "../../AutoCallLive";
 import { prioritise } from "@/lib/rules";
 import { cardCls, Kicker, SectionHeading, TopBar } from "../ui";
+import { dashboardDistributorId } from "../tenant";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 // Call Queue (v0.11.11): this page shows only the call queue and the
 // Bangla call demo that belongs with it — nothing else.
+//
+// v0.11.16, review item 8 — demo flow: the page is two distinct
+// halves, in this order. (1) PRIORITISATION: the ranked list of who
+// to call first, and nothing else. (2) CALLING CONTROLS: how the
+// calls go out — the auto-call worker with its settings, the live AI
+// demo, phone-call status, and the scripted call. The scripted call
+// (CallPanel) is DEMOTED, not removed: it now lives inside a
+// collapsed "Sample script" details block. Why demoted, not removed:
+// the script is a fixed, canned preview — keeping it as a labelled
+// sample lets staff preview the exact wording, and the panel also
+// still carries the dispute card until the Disputes page carries
+// resolution itself (item 3). The one primary AI demo interaction is
+// the real browser AI conversation (LiveCall), expanded and on its
+// own. Nothing here is a live phone call.
 export default async function QueuePage() {
-  const shops = listShops();
-  const invoices = listInvoices();
-  const promises = listPromises();
+  // v0.11.16, tenant isolation (review P0): this distributor's rows
+  // only. getPermissions() stays global — it is looked up by these
+  // scoped shop ids only, so no other distributor's shop is ever
+  // named here.
+  const distributorId = await dashboardDistributorId();
+  const shops = listShops(distributorId);
+  const invoices = listInvoices(distributorId);
+  const promises = listPromises(distributorId);
 
   // Default-deny (v0.11.0, Phase 2 item 2d): a shop with no permission
   // record is NOT callable, so the fallback here is false, not true.
@@ -86,46 +106,104 @@ export default async function QueuePage() {
       <TopBar section="call queue" />
 
       <div className="px-5 pb-24 pt-6 min-[901px]:px-7 min-[901px]:pt-[26px]">
-        <section aria-label="Call queue" className={cardCls}>
-          <Kicker>Call Queue · Call first</Kicker>
+        {/* 1 · PRIORITISATION — who to call first, and nothing else.
+            The order is the decision; how the calls go out lives in
+            the Calling controls section below. */}
+        <section aria-label="Prioritisation" className={cardCls}>
+          <Kicker>Prioritisation · Call first</Kicker>
           <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">In this order</h2>
           <div className="mt-4">
             <PriorityQueue rows={queueRows} />
           </div>
         </section>
 
-        {/* CALLING SERVER — LIVE (v0.11.14) */}
-        <section id="calling-server" className="mt-12 scroll-mt-4">
-          <Kicker>Calling server — live</Kicker>
+        {/* 2 · CALLING CONTROLS — how the calls go out. Three parts,
+            in order: the auto-call worker (with its settings), the
+            live AI demo (the one primary demo interaction), and
+            phone-call status. The scripted call is demoted to a
+            collapsed sample at the bottom of this section. */}
+        <section aria-label="Calling controls" className="mt-12">
+          <Kicker>Calling controls</Kicker>
           <SectionHeading>
-            The worker,{" "}as it dials.
+            How the calls{" "}go out.
           </SectionHeading>
-          <div className="mt-6">
-            <AutoCallLive />
-          </div>
-          <p className="mx-auto mt-6 max-w-md text-xs leading-relaxed text-vault-muted/70">
-            The calling server dials overdue invoices on its own, inside the hours the admin
-            sets, and only where calls are allowed. Every attempt is logged with its real
-            outcome — a call that never reached a phone is shown as failed, with the reason.
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-vault-muted">
+            The order above is who to call. This section is how: the
+            worker that dials on its own, the live AI demo you can try
+            in your browser, and the real status of every phone call.
           </p>
-        </section>
 
-        {/* BANGLA AI CALL — DEMO */}
-        <section id="call" className="mt-12 scroll-mt-4">
-          <Kicker>Bangla AI call — demo</Kicker>
-          <SectionHeading>
-            Try the Bangla call{" "}in your browser.
-          </SectionHeading>
-          <div className="mt-6 grid gap-4 lg:grid-cols-2">
-            <LiveCall shops={callShops} />
-            <CallPanel shops={callShops} />
-          </div>
-          <p className="mx-auto mt-6 max-w-md text-xs leading-relaxed text-vault-muted/70">
-            Demo — browser only, not a phone call. You play the retailer and
-            the real AI answers in Bangla. No live phone calls yet — no
-            provider has verified a number, so the call queue&apos;s
-            &ldquo;Call by phone&rdquo; button is not a working call either.
-          </p>
+          {/* 2a · AUTO-CALL WORKER + SETTINGS (v0.11.14) */}
+          <section id="calling-server" aria-label="Auto-call worker" className="mt-8 scroll-mt-4">
+            <Kicker>Calling server — live</Kicker>
+            <SectionHeading>
+              The worker,{" "}as it dials.
+            </SectionHeading>
+            <div className="mt-6">
+              <AutoCallLive />
+            </div>
+            <p className="mx-auto mt-6 max-w-md text-xs leading-relaxed text-vault-muted/70">
+              The calling server dials overdue invoices on its own, inside the hours the admin
+              sets, and only where calls are allowed. Every attempt is logged with its real
+              outcome — a call that never reached a phone is shown as failed, with the reason.
+            </p>
+          </section>
+
+          {/* 2b · AI DEMO — the one primary demo interaction: the real
+              browser AI conversation (LiveCall), expanded and on its
+              own. The scripted call is NOT beside it any more. */}
+          <section aria-label="AI demo" className="mt-12 scroll-mt-4">
+            <Kicker>Bangla AI call — demo</Kicker>
+            <SectionHeading>
+              Try the Bangla call{" "}in your browser.
+            </SectionHeading>
+            <div className="mt-6 max-w-2xl">
+              <LiveCall shops={callShops} />
+            </div>
+            <p className="mx-auto mt-6 max-w-md text-xs leading-relaxed text-vault-muted/70">
+              Demo — browser only, not a phone call. You play the retailer and
+              the real AI answers in Bangla. No live phone calls yet — no
+              provider has verified a number, so the call queue&apos;s
+              &ldquo;Call by phone&rdquo; button is not a working call either.
+            </p>
+          </section>
+
+          {/* 2c · PHONE-CALL STATUS — where a call's real outcome
+              lives. Nothing here dials: it points at the two places
+              status is already shown. */}
+          <section aria-label="Phone-call status" className="mt-12">
+            <Kicker>Phone-call status</Kicker>
+            <h3 className="mt-2 font-vault text-[1.05rem] font-semibold">Every call leaves a real outcome.</h3>
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-vault-muted">
+              Each row in the prioritisation list above shows the last real
+              call for that invoice — its outcome, or the button to place
+              one. The auto-call worker above shows the same for the calls
+              it placed, with the live status of each attempt. A call that
+              never reached a phone is shown as failed, with the reason.
+            </p>
+          </section>
+
+          {/* 2d · SAMPLE SCRIPT — demoted (v0.11.16, review item 8).
+              A fixed, scripted preview of the call wording — not a
+              live call and not the demo. Collapsed on purpose: the
+              real demo is the AI conversation above. The panel also
+              still carries the dispute card (reason, WhatsApp, what
+              we agreed, resolve) until the Disputes page carries
+              resolution itself. */}
+          <details id="call" className="mt-12 scroll-mt-4 rounded-2xl border border-[rgba(169,178,204,0.18)] bg-vault-panel p-5 sm:p-6">
+            <summary className="cursor-pointer text-sm font-semibold text-vault-ink">
+              Sample script — a fixed preview of the call wording
+            </summary>
+            <p className="mt-3 text-sm leading-relaxed text-vault-muted">
+              This is a scripted sample: the same lines every time, played
+              back in the browser. It is not the demo — the real demo is
+              the AI conversation above, where the AI answers what you
+              actually say. Open this only to preview the wording.
+            </p>
+            <div className="mt-6">
+              <CallPanel shops={callShops} />
+            </div>
+          </details>
         </section>
       </div>
     </>

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
 import {
   listRecentCalls,
   listInvoices,
@@ -18,14 +18,28 @@ export const runtime = "nodejs";
 // Staff-only. The client polls this every few seconds while the
 // queue page is open; nothing here is simulated — a call with no
 // provider shows status 'failed' and outcome 'no_provider'.
+//
+// v0.11.16, tenant isolation (review P0): the queue, the skipped
+// reasons and the recent calls are filtered to the caller's
+// distributor. The candidate selection itself (lib/auto-call.ts)
+// stays global — the worker tick runs on the server secret with no
+// staff session and dials for all distributors — but this staff
+// response only ever carries this distributor's rows. The auto-call
+// settings are one global row by design (known limitation): every
+// distributor's admin reads and edits the same hours and limits.
 export async function GET(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
+  const distributorId = session.distributorId;
   const settings = getAutoCallSettings();
   const { due, skipped } = selectAutoCallCandidates(new Date(), settings);
-  const invoices = listInvoices();
-  const shops = listShops();
-  const recent = listRecentCalls(10).map((c) => {
+  const isMine = (shop: { distributor_id?: number } | undefined) =>
+    (shop?.distributor_id ?? 1) === distributorId;
+  const myDue = due.filter((d) => isMine(d.shop));
+  const mySkipped = skipped.filter((s) => isMine(s.shop));
+  const invoices = listInvoices(distributorId);
+  const shops = listShops(distributorId);
+  const recent = listRecentCalls(10, distributorId).map((c) => {
     const history = getCallHistory(c.id);
     const lastAssistant = [...history].reverse().find((t) => t.role === "assistant");
     const invoice = invoices.find((i) => i.id === c.invoice_id);
@@ -49,7 +63,7 @@ export async function GET(req: Request) {
   return NextResponse.json({
     settings,
     twilioConfigured: twilioConfigured(),
-    queue: due.map((d) => ({
+    queue: myDue.map((d) => ({
       invoiceId: d.invoice.id,
       number: d.invoice.number,
       shopName: d.shop?.name ?? "",
@@ -57,7 +71,7 @@ export async function GET(req: Request) {
       dueDate: d.invoice.due_date,
       daysOverdue: d.daysOverdue,
     })),
-    skipped: skipped.slice(0, 20).map((s) => ({
+    skipped: mySkipped.slice(0, 20).map((s) => ({
       invoiceId: s.invoice.id,
       number: s.invoice.number,
       shopName: s.shop?.name ?? "",

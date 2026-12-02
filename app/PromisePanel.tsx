@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { shiftDueDate, type PromiseOption } from "@/lib/rules";
+import { formatDateBD, formatDateLongBD } from "@/lib/dates";
 
 export interface LockOption {
  invoiceId: number;
@@ -29,6 +30,35 @@ const ghostBtn =
  "rounded-lg border border-[rgba(169,178,204,0.28)] px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:cursor-not-allowed disabled:border-white/10 disabled:text-white/40";
 const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
+/** Default promise date (v0.11.16, review item 7): today + 3 days,
+ *  computed at render time — never a hard-coded date, never in the
+ *  past. `today` is injectable so tests can pin the clock. */
+export function defaultPromiseDateISO(today: Date = new Date()): string {
+  const d = new Date(today);
+  d.setUTCDate(d.getUTCDate() + 3);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Instalment display (v0.11.16, review P1 item 4 decision — label
+ *  only): for an instalment option, what is still to arrange after
+ *  the first instalment is locked. The option's `amounts` sum to the
+ *  outstanding balance, so the remainder is exact — and it is never
+ *  a locked promise, only the schedule. Null for non-instalment
+ *  options. */
+export function instalmentStillToArrange(o: PromiseOption): {
+  first: number;
+  remaining: number;
+  count: number;
+} | null {
+  if (!o.installments || o.installments.amounts.length < 2) return null;
+  const total = o.installments.amounts.reduce((s, n) => s + n, 0);
+  return {
+    first: o.installments.amounts[0],
+    remaining: total - o.installments.amounts[0],
+    count: o.installments.count,
+  };
+}
+
 export default function PromisePanel({
  lockOptions,
  lockedPromises,
@@ -39,13 +69,17 @@ export default function PromisePanel({
  const router = useRouter();
  const [invId, setInvId] = useState(lockOptions[0]?.invoiceId ?? 0);
  const [amount, setAmount] = useState("");
- const [date, setDate] = useState("2026-12-19");
+ const [date, setDate] = useState(() => defaultPromiseDateISO());
  const [verdict, setVerdict] = useState<{ ok: boolean; text: string } | null>(null);
  const [busy, setBusy] = useState(false);
  // Privacy-safe offers for the selected invoice, computed on the server
  // (the screen never sees the cap). Fetched when the invoice changes and
  // refreshed from every lock answer.
  const [options, setOptions] = useState<PromiseOption[]>([]);
+ // A failed options fetch is VISIBLE (v0.11.16, review item 7):
+ // the old empty catch swallowed it and the offers simply
+ // never appeared, with no way to tell why.
+ const [optionsError, setOptionsError] = useState<string | null>(null);
 
  // Selections must survive router.refresh(): fall back to the first valid
  // option when the chosen invoice/promise has since settled or closed.
@@ -68,23 +102,28 @@ export default function PromisePanel({
  async function lockWith(lockAmount: number, lockDate: string) {
  setBusy(true);
  setVerdict(null);
+ try {
  const res = await fetch("/api/promises", {
  method: "POST",
  headers: { "Content-Type": "application/json" },
  body: JSON.stringify({ invoiceId: selInvId, amount: lockAmount, promisedDate: lockDate }),
  });
- const data = await res.json();
+ const data = await res.json().catch(() => ({}));
  if (Array.isArray(data.options)) setOptions(data.options);
  setVerdict(
  res.ok
  ? { ok: true, text: `✓ Locked — promise accepted. This screen never sees the retailer's cap.` }
- : {
- ok: false,
- text: `✕ Blocked — ${data.error}${data.suggestedAmount ? ` Suggested amount that fits: ${fmt(data.suggestedAmount)}.` : ""}`,
- }
+ : { ok: false, text: `✕ Blocked — ${data.error ?? "the Lock refused this promise"}. Try a smaller amount or a later date.` }
  );
- setBusy(false);
  if (res.ok) setAmount("");
+ } catch {
+ // Network failure (v0.11.16, review item 7): say so plainly
+ // instead of leaving the button spinning — the finally below
+ // re-enables the controls so the user can retry.
+ setVerdict({ ok: false, text: "✕ Couldn't reach the server — check the connection and try again." });
+ } finally {
+ setBusy(false);
+ }
  router.refresh();
  }
 
@@ -96,12 +135,21 @@ export default function PromisePanel({
  useEffect(() => {
  if (!selInvId) return;
  let cancelled = false;
- fetch(`/api/promises?invoiceId=${selInvId}`)
- .then((r) => (r.ok ? r.json() : null))
- .then((data) => {
+ async function load() {
+ setOptionsError(null);
+ try {
+ const r = await fetch(`/api/promises?invoiceId=${selInvId}`);
+ if (!r.ok) throw new Error(`the server answered ${r.status}`);
+ const data = await r.json();
  if (!cancelled && data && Array.isArray(data.options)) setOptions(data.options);
- })
- .catch(() => {});
+ } catch {
+ if (!cancelled) {
+ setOptions([]);
+ setOptionsError("Couldn't load the ways to pay — check the connection and retry.");
+ }
+ }
+ }
+ void load();
  return () => {
  cancelled = true;
  };
@@ -112,13 +160,17 @@ export default function PromisePanel({
  const [closeMsg, setCloseMsg] = useState<string | null>(null);
 
  async function closeOut(outcome: "KEPT" | "BROKEN") {
+ try {
  const res = await fetch("/api/promises/close", {
  method: "POST",
  headers: { "Content-Type": "application/json" },
  body: JSON.stringify({ promiseId: selCloseId, outcome }),
  });
- const data = await res.json();
- setCloseMsg(res.ok ? data.message : data.error);
+ const data = await res.json().catch(() => ({}));
+ setCloseMsg(res.ok ? data.message : (data.error ?? "Couldn't close this promise."));
+ } catch {
+ setCloseMsg("Couldn't reach the server — check the connection and try again.");
+ }
  router.refresh();
  }
 
@@ -137,6 +189,7 @@ export default function PromisePanel({
 
  async function recordDelivery() {
  if (!prom) return;
+ try {
  const res = await fetch("/api/deliveries/confirm", {
  method: "POST",
  headers: { "Content-Type": "application/json" },
@@ -149,8 +202,8 @@ export default function PromisePanel({
  evidence,
  }),
  });
- const data = await res.json();
- setDeliveryMsg(res.ok ? `✓ ${data.message}` : `✕ ${data.error}`);
+ const data = await res.json().catch(() => ({}));
+ setDeliveryMsg(res.ok ? `✓ ${data.message}` : `✕ ${data.error ?? "Couldn't record this delivery."}`);
  if (res.ok) {
  // The confirm call already moved the due date when the delivery
  // had an agreed date — say so plainly, with the new date.
@@ -158,8 +211,8 @@ export default function PromisePanel({
  const s = data.shift as { daysLate: number; shiftDays: number; effectiveDate: string };
  setDelayMsg(
  s.shiftDays > 0
- ? `✓ Delivery was ${s.daysLate} ${s.daysLate === 1 ? "day" : "days"} late — payment date moved to ${s.effectiveDate}.`
- : `✓ Delivery was on time — payment date stays ${s.effectiveDate}.`
+ ? `✓ Delivery was ${s.daysLate} ${s.daysLate === 1 ? "day" : "days"} late — payment date moved to ${formatDateLongBD(s.effectiveDate)}.`
+ : `✓ Delivery was on time — payment date stays ${formatDateLongBD(s.effectiveDate)}.`
  );
  } else {
  setDelayMsg("No agreed delivery date was given, so the payment date did not move.");
@@ -169,6 +222,9 @@ export default function PromisePanel({
  setProducts("");
  setPrice("");
  setEvidence("");
+ }
+ } catch {
+ setDeliveryMsg("✕ Couldn't reach the server — check the connection and try again.");
  }
  router.refresh();
  }
@@ -184,8 +240,8 @@ export default function PromisePanel({
  <p className="mt-3 text-sm leading-relaxed text-vault-ink/70">
  The Lock checks the retailer&apos;s weekly cap on the server.
  This screen never sees the cap, the locked total, or the room
- left — the answer is only yes or no, plus a suggested amount
- that fits.
+ left — the answer is only yes or no, plus other ways to pay
+ that fit.
  </p>
  <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
  Invoice to lock
@@ -209,20 +265,39 @@ export default function PromisePanel({
  Enter an amount first — the button stays grey until there is one.
  </p>
  )}
+ {optionsError && (
+ <div className="mt-4 rounded-lg border border-red-300/40 bg-red-400/10 px-3 py-2">
+ <p className="text-sm text-red-300">{optionsError}</p>
+ <button
+ onClick={() => { setOptionsError(null); setOptions([]); router.refresh(); }}
+ className="mt-1 text-sm font-semibold text-vault-gold underline"
+ >
+ Retry loading the ways to pay
+ </button>
+ </div>
+ )}
  {options.length > 0 && (
  <div className="mt-4">
  <p className="text-xs uppercase tracking-wider text-vault-muted">Ways to pay that fit</p>
  <div className="mt-3 space-y-2">
- {options.map((o, i) => (
+ {options.map((o, i) => {
+ const inst = instalmentStillToArrange(o);
+ return (
  <button
  key={i}
  onClick={() => lockWith(o.amount, o.date)}
  disabled={busy}
  className="w-full rounded-lg border border-vault-gold/40 bg-vault-gold/10 px-3 py-2 text-left text-sm font-semibold text-vault-goldsoft transition-colors hover:border-vault-gold hover:bg-vault-gold/20 disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/10 disabled:text-white/40"
  >
- {o.label}
+ <span className="block">{o.label}</span>
+ {inst && (
+ <span className="mt-1 block text-xs font-normal leading-relaxed text-vault-ink/70">
+ First instalment only — {fmt(inst.first)} is locked now; {fmt(inst.remaining)} still to arrange, not locked and not promised yet.
+ </span>
+ )}
  </button>
- ))}
+ );
+ })}
  </div>
  <p className="mt-3 text-xs text-vault-muted">Tap one to lock it — same check as above, no cap shown.</p>
  </div>
@@ -265,8 +340,8 @@ export default function PromisePanel({
  )}
  </p>
  <div className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
- <div><b className="block font-vault text-xl font-black">{prom?.promisedDate}</b><span className="text-[10px] uppercase tracking-[0.16em] text-vault-muted">Promised</span></div>
- <div><b className="block font-vault text-xl font-black text-vault-gold">{shifted}</b><span className="text-[10px] uppercase tracking-[0.16em] text-vault-muted">Adjusted</span></div>
+ <div><b className="block font-vault text-xl font-black">{prom ? formatDateBD(prom.promisedDate) : ""}</b><span className="text-[10px] uppercase tracking-[0.16em] text-vault-muted">Promised</span></div>
+ <div><b className="block font-vault text-xl font-black text-vault-gold">{shifted ? formatDateBD(shifted) : ""}</b><span className="text-[10px] uppercase tracking-[0.16em] text-vault-muted">Adjusted</span></div>
  <div><b className="block font-vault text-xl font-black">{shiftDays}d</b><span className="text-[10px] uppercase tracking-[0.16em] text-vault-muted">Shift ({prom?.ruleShiftPerLateDay}d per late day, max {prom?.ruleMaxShiftDays}d)</span></div>
  </div>
  {delayMsg && <p className="mt-3 text-sm leading-relaxed text-vault-ink/75">{delayMsg}</p>}

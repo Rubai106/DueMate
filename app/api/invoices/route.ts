@@ -1,18 +1,22 @@
 import { NextResponse } from "next/server";
-import { createInvoice, listInvoices } from "@/lib/db";
-import { requireStaff } from "@/lib/auth";
+import { createInvoice, listInvoices, listShops } from "@/lib/db";
+import { requireStaffUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
+// v0.11.16, tenant isolation (review P0): a staff member lists only
+// their own distributor's invoices, and an invoice they create must
+// belong to one of their own distributor's shops — another
+// distributor's shop answers 404, the same as a missing one.
 export async function GET(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
-  return NextResponse.json(listInvoices());
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
+  return NextResponse.json(listInvoices(session.distributorId));
 }
 
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const shopId = Number(body?.shopId);
   const number = String(body?.number ?? "").trim();
@@ -20,6 +24,9 @@ export async function POST(req: Request) {
   const dueDate = String(body?.dueDate ?? "");
   if (!shopId || !number || !Number.isFinite(amount) || amount <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
     return NextResponse.json({ error: "shopId, number, positive amount and dueDate (yyyy-mm-dd) are required" }, { status: 400 });
+  }
+  if (!listShops(session.distributorId).some((s) => s.id === shopId)) {
+    return NextResponse.json({ error: "shop not found" }, { status: 404 });
   }
   try {
     const id = createInvoice(shopId, number, amount, dueDate);

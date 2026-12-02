@@ -49,8 +49,10 @@ export default async function AdminPage() {
             </a>
           </div>
         ) : (
+          // v0.11.16, tenant isolation (review P0): an admin manages
+          // only their own distributor's accounts.
           <AdminPanel
-            initialUsers={listUsers().map(toPublicUser)}
+            initialUsers={listUsers(session.distributorId).map(toPublicUser)}
           />
         )}
       </div>

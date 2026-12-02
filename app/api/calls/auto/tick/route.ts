@@ -1,48 +1,78 @@
 import { NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
 import { runAutoCallTick, tickTokenValid, tickSecret } from "@/lib/auto-call";
 
 export const runtime = "nodejs";
 
 // The calling server's trigger (v0.11.14): one tick picks the due
-// invoices and dials them. Two ways to call it, both deliberate:
+// invoices and dials them. Two ways to call it:
 //
-//  - An external free ping (cron-job.org / UptimeRobot) with the
-//    tick token: GET /api/calls/auto/tick?token=<AUTO_CALL_TICK_SECRET>
-//    every 15 minutes. Render's free tier sleeps after ~15 minutes
-//    idle, so no in-app timer can be trusted to wake it — the ping
-//    both wakes the instance and runs the tick. This is the real
-//    mechanism; there is no setInterval pretending otherwise.
 //  - A signed-in staff member (the admin "Run now" button).
+//  - An external free ping (cron-job.org / UptimeRobot) with the
+//    tick token every 15 minutes. Render's free tier sleeps after
+//    ~15 minutes idle, so no in-app timer can be trusted to wake it
+//    — the ping both wakes the instance and runs the tick. This is
+//    the real mechanism; there is no setInterval pretending otherwise.
+//
+// AUTH, v0.11.16 — the HEADER is the documented method
+// (x-auto-call-secret), and it WINS when both are sent: a good header
+// is never defeated by a stale query token, and a wrong header is a
+// 403 even when a query token is also present.
+//
+// ?token= is KEPT, not removed, and that is deliberate: the two
+// documented ping services are not equal. cron-job.org (free) can
+// send custom headers, but UptimeRobot's free plan cannot — custom
+// headers are a paid (Solo+) feature there — so dropping the query
+// token would break the documented free UptimeRobot setup and force
+// a paid plan. The cost is stated plainly instead of hidden: a token
+// in the query string can appear in access logs (Render logs request
+// URLs), while a header never does. Prefer the header; use the query
+// token only when the ping service cannot send headers, and rotate
+// the secret if a log ever leaks it.
 //
 // A supplied but wrong token is a 403; no token and no session is a
 // 401. When AUTO_CALL_TICK_SECRET is unset, token auth is unavailable
 // (fail closed) and only a staff session works.
-function tickAuth(req: Request): Response | null {
-  if (tickTokenValid(req)) return null;
-  const url = new URL(req.url);
-  const supplied = url.searchParams.get("token") ?? req.headers.get("x-auto-call-secret");
+//
+// v0.11.16, tenant isolation (review P0): the return value says HOW
+// the caller got in. A secret/token caller is the server worker —
+// the tick dials for all distributors. A staff session caller gets
+// their distributor id back, and the tick below dials only that
+// distributor's due invoices (and reports only those attempts).
+function tickAuth(req: Request): { distributorId?: number } | Response {
+  const header = req.headers.get("x-auto-call-secret") ?? "";
+  if (header) {
+    const secret = tickSecret();
+    if (secret && header === secret) return {};
+    return NextResponse.json({ error: "bad auto-call tick token" }, { status: 403 });
+  }
+  // No header: the ?token= fallback (kept for UptimeRobot free —
+  // see above), then the staff session.
+  if (tickTokenValid(req)) return {};
+  const supplied = new URL(req.url).searchParams.get("token");
   if (supplied) {
     return NextResponse.json({ error: "bad auto-call tick token" }, { status: 403 });
   }
-  return requireStaff(req);
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
+  return { distributorId: session.distributorId };
 }
 
 async function tick(req: Request) {
   const auth = tickAuth(req);
-  if (auth) return auth;
+  if (auth instanceof Response) return auth;
   if (!tickSecret() && !tickTokenValid(req)) {
     // Staff session got us in, but there is no token configured for
     // the external ping — say so plainly in the response so the
     // deployer knows the automatic trigger is not set up yet.
-    const result = await runAutoCallTick();
+    const result = await runAutoCallTick(new Date(), undefined, auth.distributorId);
     return NextResponse.json({
       ...result,
       tickSecretConfigured: false,
       note: "AUTO_CALL_TICK_SECRET is not set — the external ping cannot authenticate. Set it (DEPLOY.md) for automatic ticks.",
     });
   }
-  const result = await runAutoCallTick();
+  const result = await runAutoCallTick(new Date(), undefined, auth.distributorId);
   return NextResponse.json({ ...result, tickSecretConfigured: true });
 }
 

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { toWaMeNumber, whatsappUrl } from "../lib/phones.ts";
+import { copyText } from "../lib/clipboard.ts";
 
 // Staff-only panel (v0.11.0, Phase 1 item 1b): generate a signed
 // one-time retailer link per shop. The link works once, lasts 24
@@ -132,6 +133,14 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
 
  // Copy the link value to the clipboard. With no link yet, make one
  // first, then copy it. The link is never shown on the page.
+ // (v0.11.16, copy-button fix: the copy itself goes through the
+ // shared lib/clipboard.ts helper — Clipboard API with a hidden-
+ // textarea execCommand fallback, and the real error surfaced in
+ // `msg` instead of a generic "try again". The mint still happens on
+ // demand inside copy(): pre-minting on shop select was considered
+ // and rejected — it would mint a single-use link on every dropdown
+ // change, most of them never sent, orphaning a row per select. The
+ // fallback is the fix for a write landing outside the gesture.)
  async function copy() {
  if (busy) return;
  let value = link;
@@ -140,10 +149,10 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  if (!value) return;
  }
  try {
- await navigator.clipboard.writeText(value);
+ await copyText(value);
  setCopied(true);
- } catch {
- setMsg("Could not copy automatically — try again.");
+ } catch (err) {
+ setMsg(err instanceof Error ? err.message : "Could not copy automatically — try again.");
  }
  }
 

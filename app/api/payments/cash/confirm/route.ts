@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { confirmCashPaymentAtomic } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth";
+import { confirmCashPaymentAtomic, listPayments } from "@/lib/db";
+import { requireAdminUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -12,13 +12,23 @@ export const runtime = "nodejs";
 // cover it in full. 409 when the payment does not exist, is already
 // confirmed, or is not a cash payment, or when its invoice is no
 // longer OPEN.
+//
+// v0.11.16, tenant isolation (review P0): the payment must belong to
+// the admin's own distributor — another distributor's payment can
+// never be confirmed (or settled) from here. A foreign payment
+// answers exactly like a missing one on this route — 409 "payment
+// not found", the route's established not-found signal — so the two
+// cases stay indistinguishable and no existence leaks.
 export async function POST(req: Request) {
-  const admin = requireAdmin(req);
-  if (admin) return admin;
+  const session = requireAdminUser(req);
+  if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const paymentId = Number(body?.paymentId);
   if (!paymentId) {
     return NextResponse.json({ error: "paymentId is required" }, { status: 400 });
+  }
+  if (!listPayments(session.distributorId).some((p) => p.id === paymentId)) {
+    return NextResponse.json({ error: "payment not found" }, { status: 409 });
   }
   const result = confirmCashPaymentAtomic(paymentId);
   if (!result.ok) {

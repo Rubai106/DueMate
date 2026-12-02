@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { listInvoices, listPromises, recordDelivery, applyDeliveryShift } from "@/lib/db";
-import { requireStaff } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -19,9 +19,13 @@ export const runtime = "nodejs";
 // was AGREED for: /api/promises/delay derives lateness as actual minus
 // agreed, floored at 0. Without it the delivery is recorded but no delay
 // can be derived from it.
+//
+// v0.11.16, tenant isolation (review P0): the promise — and the invoice
+// behind it — must belong to the caller's distributor. Another
+// distributor's promise answers 404, the same as a missing one.
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const promiseId = Number(body?.promiseId);
   const deliveryDate = String(body?.deliveryDate ?? "").trim();
@@ -47,7 +51,7 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  const promise = listPromises().find((p) => p.id === promiseId);
+  const promise = listPromises(session.distributorId).find((p) => p.id === promiseId);
   if (!promise) return NextResponse.json({ error: "promise not found" }, { status: 404 });
   // A delivery belongs to a live promise on a live invoice (v0.11.2,
   // review item 2d): recording one after the promise closed — or after
@@ -56,7 +60,7 @@ export async function POST(req: Request) {
   if (promise.status !== "LOCKED") {
     return NextResponse.json({ error: `promise is already ${promise.status.toLowerCase()}` }, { status: 409 });
   }
-  const invoice = listInvoices().find((i) => i.id === promise.invoice_id);
+  const invoice = listInvoices(session.distributorId).find((i) => i.id === promise.invoice_id);
   if (invoice && invoice.status !== "OPEN") {
     return NextResponse.json({ error: `invoice is ${invoice.status.toLowerCase()}` }, { status: 409 });
   }

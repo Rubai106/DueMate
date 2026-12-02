@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { runCallTurn } from "@/lib/call";
-import { requireStaff } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
 import { requireAiRateLimit, readJsonBodyWithLimit } from "@/lib/ai-rate-limit";
+import { listInvoices } from "@/lib/db";
 
 export const runtime = "nodejs";
 
@@ -25,15 +26,22 @@ export const runtime = "nodejs";
 // per-session rate limit (30 requests / 10 minutes, see
 // lib/ai-rate-limit.ts), then a 64 KB JSON body cap. A normal demo —
 // one turn per spoken exchange — never comes near the limit.
+//
+// v0.11.16, tenant isolation (review P0): the invoice must belong to
+// the caller's distributor — another distributor's invoice answers
+// 404 before the brain (and its amounts and caps) is ever reached.
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
-  if (staff) return staff;
+  const session = requireStaffUser(req);
+  if (session instanceof Response) return session;
   const limited = requireAiRateLimit(req, "respond");
   if (limited) return limited;
   const parsed = await readJsonBodyWithLimit(req);
   if ("response" in parsed) return parsed.response;
   const body = parsed.body as { invoiceId?: unknown; history?: unknown } | null;
   const invoiceId = Number(body?.invoiceId);
+  if (invoiceId && !listInvoices(session.distributorId).some((i) => i.id === invoiceId)) {
+    return NextResponse.json({ error: "invoice not found" }, { status: 404 });
+  }
   const history = Array.isArray(body?.history) ? body.history : [];
   const result = await runCallTurn(invoiceId, history);
   if (!result.ok) {

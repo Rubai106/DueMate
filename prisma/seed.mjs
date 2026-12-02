@@ -2,7 +2,7 @@
 // Run: npm run seed
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, mkdirSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes, scryptSync } from "node:crypto";
 import path from "node:path";
 
 // v0.11.0, Phase 2 item 2g-i: the seed respects DATABASE_FILE exactly
@@ -26,13 +26,14 @@ db.exec(readFileSync(path.join(process.cwd(), "lib", "schema.sql"), "utf8"));
 
 // Admin bootstrap (v0.11.0, Phase 1 item 1c): NO default password.
 // The seed creates an admin ONLY when the deployer sets
-// DUEMATE_ADMIN_PASSWORD (at least 8 characters) and no users exist
+// DUEMATE_ADMIN_PASSWORD (at least 8 characters) and no admin exists
 // yet — password_changed_at stays NULL so the app forces a change
 // before any staff route answers. Same scrypt format as
-// lib/auth.ts hashPassword (saltHex:hashHex). Once any user exists,
+// lib/auth.ts hashPassword (saltHex:hashHex). Once an admin exists,
 // bootstrap is disabled: setting the variable later creates or
-// resets nothing. Runs before the already-seeded early exit below,
-// so older databases get the bootstrap too.
+// resets nothing. (Demo staff accounts do not count — see
+// lib/admin-bootstrap.mjs.) Runs before the already-seeded early exit
+// below, so older databases get the bootstrap too.
 import { bootstrapAdmin } from "../lib/admin-bootstrap.mjs";
 
 bootstrapAdmin(db, process.env);
@@ -56,6 +57,24 @@ const prom = db.prepare(
 db.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (1, ?)").run("DueMate demo distributor");
 db.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (2, ?)").run("Demo Distributor 2");
 
+// Demo staff accounts (v0.11.16, tenant isolation review P0) — one per
+// distributor, so the fixture proves isolation both ways: demo-staff-d1
+// sees only distributor 1's shops/invoices/promises, demo-staff-d2 only
+// distributor 2's. DEMO ONLY — these passwords are published in this
+// file, so change or delete these accounts before any real use.
+// password_changed_at is set, so they can sign in immediately (no
+// forced-change gate). Same scrypt format as lib/auth.ts hashPassword.
+const demoStaffHash = (password) => {
+  const salt = randomBytes(16);
+  const hash = scryptSync(password, salt, 64).toString("hex");
+  return `${salt.toString("hex")}:${hash}`;
+};
+const mkDemoStaff = db.prepare(
+  "INSERT INTO users (username, password_hash, role, distributor_id, password_changed_at) VALUES (?, ?, 'staff', ?, datetime('now'))"
+);
+mkDemoStaff.run("demo-staff-d1", demoStaffHash("demo-d1-staff"), 1);
+mkDemoStaff.run("demo-staff-d2", demoStaffHash("demo-d2-staff"), 2);
+
 const rahela = Number(shop.run("Rahela Store", "01710000001", 50000, 1).lastInsertRowid);
 const karim = Number(shop.run("Karim Traders", "01710000002", 50000, 1).lastInsertRowid);
 const alam = Number(shop.run("Alam Store", "01710000003", 40000, 1).lastInsertRowid);
@@ -68,10 +87,15 @@ const karimD2 = Number(shop.run("Karim Traders (Distributor 2)", "01710000002", 
 
 // Default-deny (v0.11.0, Phase 2 item 2d): calls need an explicit
 // permission record, so the seed grants one for every demo shop —
-// captured_by 'seed', scope 'ai-calls' — or the demo call buttons
-// would all answer 403. Real shops get no record until staff grant it.
+// captured_by 'seed', channel 'seed-demo', scope 'ai-calls' — or the
+// demo call buttons would all answer 403. DEMO FIXTURE ONLY: these rows
+// are seed-written grants, NOT retailer consent — no retailer was asked.
+// A staff-set toggle must never be described as verified retailer
+// consent (v0.11.16, review P1 item 5); only a record whose channel
+// shows the retailer themself granted it counts as that. Real shops get
+// no record until staff grant it.
 const grant = db.prepare(
-  "INSERT INTO shop_permissions (shop_id, calls_allowed, captured_by, captured_at, scope) VALUES (?, 1, 'seed', datetime('now'), 'ai-calls')"
+  "INSERT INTO shop_permissions (shop_id, calls_allowed, captured_by, captured_at, scope, channel) VALUES (?, 1, 'seed', datetime('now'), 'ai-calls', 'seed-demo')"
 );
 for (const id of [rahela, karim, alam, newm, karimD2]) grant.run(id);
 
@@ -103,4 +127,4 @@ db.prepare(
   "INSERT INTO payments (invoice_id, amount, source, reference, matched, paid_at) VALUES (?, ?, 'STRIPE', ?, 1, ?)"
 ).run(invNewm, 15000, "INV-218", "2026-11-24");
 
-console.log("Seeded: 2 distributors, 5 shops, 5 invoices, 1 dispute, 2 promises, 1 receipt (DM-1042).");
+console.log("Seeded: 2 distributors, 5 shops, 5 invoices, 1 dispute, 2 promises, 1 receipt (DM-1042), demo staff demo-staff-d1 (distributor 1) + demo-staff-d2 (distributor 2).");
