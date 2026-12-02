@@ -60,7 +60,7 @@ export default function LedgerCards({ cards }: { cards: LedgerCard[] }) {
                   <p className="mt-3">
                     <a
                       href={c.href}
-                      className="text-sm font-semibold text-vault-gold underline underline-offset-2 hover:text-vault-goldsoft"
+                      className="inline-flex items-center rounded-lg bg-vault-gold px-4 py-2 text-sm font-bold text-[#231600] transition-colors hover:bg-vault-goldsoft"
                     >
                       {c.hrefLabel ?? "Open in its section →"}
                     </a>

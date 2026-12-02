@@ -7,6 +7,10 @@ export const runtime = "nodejs";
 
 const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
+// v0.11.17 (final): plain-text actions are proper buttons.
+const ghostBtn =
+ "rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white";
+
 // Public receipt check — no login needed. Anyone holding a receipt
 // code can check it.
 //
@@ -100,7 +104,7 @@ export default async function VerifyReceiptPage({
       )}
 
       <p className="mt-8 text-sm">
-        <Link href="/" className="text-gold-soft underline">Back to DueMate</Link>
+        <Link href="/" className={`${ghostBtn} inline-flex`}>Back to DueMate</Link>
       </p>
       <p className="mt-3 text-xs leading-relaxed text-white/40">
         A receipt code works like the receipt itself: anyone holding it can check it.

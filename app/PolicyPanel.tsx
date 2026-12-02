@@ -38,6 +38,10 @@ const inputCls =
  "w-full min-w-0 rounded-lg bg-vault-navy3 border border-[rgba(169,178,204,0.28)] px-3 py-2 text-sm text-vault-ink placeholder:text-vault-muted/60 focus:outline-none focus:border-vault-gold";
 const ghostBtn =
  "rounded-lg border border-[rgba(169,178,204,0.28)] px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:cursor-not-allowed disabled:border-white/10 disabled:text-white/40";
+// v0.11.17 (final): plain-text actions are proper buttons — the gold
+// button matches the vault gold buttons used across the dashboard.
+const goldBtn =
+ "rounded-lg bg-vault-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-vault-goldsoft";
 
 export default function PolicyPanel({
  shops,
@@ -192,20 +196,28 @@ export default function PolicyPanel({
  and escalations are available.
  </p>
  {me.mustChangePassword && (
- <p className="mt-1 text-amber-200">
- Change your password to continue — staff actions stay locked until then.{" "}
- <a href="/login" className="underline">Change password →</a>
+ <div className="mt-3">
+ <p className="text-sm text-amber-200">
+ Change your password to continue — staff actions stay locked until then.
  </p>
+ <a href="/login" className={`${goldBtn} mt-2 inline-flex`}>
+ Change password →
+ </a>
+ </div>
  )}
- <button onClick={logout} className="mt-2 text-xs font-semibold text-emerald-200 underline">
+ <button onClick={logout} className={`${ghostBtn} mt-2`}>
  Sign out
  </button>
  </div>
  ) : (
- <p className="mt-3 rounded-xl border border-[rgba(169,178,204,0.18)] bg-vault-navy3 px-4 py-2.5 text-sm text-vault-ink/70">
- Staff actions need a staff account.{" "}
- <a href="/login" className="font-semibold text-vault-gold underline">Sign in →</a>
+ <div className="mt-3 rounded-xl border border-[rgba(169,178,204,0.18)] bg-vault-navy3 px-4 py-2.5">
+ <p className="text-sm text-vault-ink/70">
+ Staff actions need a staff account.
  </p>
+ <a href="/login" className={`${goldBtn} mt-2 inline-flex`}>
+ Sign in →
+ </a>
+ </div>
  )}
 
  <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">Contact permission</p>

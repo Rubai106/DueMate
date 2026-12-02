@@ -270,7 +270,7 @@ export default function PromisePanel({
  <p className="text-sm text-red-300">{optionsError}</p>
  <button
  onClick={() => { setOptionsError(null); setOptions([]); router.refresh(); }}
- className="mt-1 text-sm font-semibold text-vault-gold underline"
+ className={`${ghostBtn} mt-1`}
  >
  Retry loading the ways to pay
  </button>

@@ -141,14 +141,14 @@ export default async function PromisesPage() {
                   </>
                 )}
               </div>
-              <p className="mt-3 text-center font-mono text-[11px]">
+              <div className="mt-3 text-center">
                 <a
                   href={`/receipts/verify?code=${receipt.code}`}
-                  className="text-emerald-800 underline"
+                  className="inline-flex min-h-[42px] items-center rounded-[10px] bg-vault-gold px-4 py-2.5 text-[0.85rem] font-bold text-[#241a02] transition-colors hover:bg-vault-goldsoft"
                 >
                   Check this receipt — anyone can verify it
                 </a>
-              </p>
+              </div>
               {receiptQr && (
                 <div className="mt-4 flex flex-col items-center">
                   <div

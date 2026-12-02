@@ -183,9 +183,14 @@ export default async function RetailerPage({
         </div>
       )}
 
-      <p className="mt-10 font-mono text-[10px] uppercase tracking-[0.22em] text-white/40">
-        <Link href="/dashboard" className="underline hover:text-white">← Back to the distributor view</Link>
-      </p>
+      <div className="mt-10">
+        <Link
+          href="/dashboard"
+          className="inline-block rounded-lg border border-white/20 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white"
+        >
+          ← Back to the distributor view
+        </Link>
+      </div>
     </main>
   );
 }

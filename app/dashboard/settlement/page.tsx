@@ -173,7 +173,10 @@ export default async function SettlementPage() {
             </p>
           )}
           <p className="mt-3 text-sm">
-            <a href="#settlement-full" className="font-semibold text-vault-gold underline">
+            <a
+              href="#settlement-full"
+              className="inline-flex min-h-[42px] items-center rounded-[10px] bg-vault-gold px-4 py-2.5 text-[0.85rem] font-bold text-[#241a02] transition-colors hover:bg-vault-goldsoft"
+            >
               Open settlement →
             </a>
           </p>
