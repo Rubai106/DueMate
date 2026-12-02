@@ -3,7 +3,9 @@
 // and re-run the seed. The seed exits at once when shops already
 // exist, so deleting the file first is what makes this a real reset.
 //
-// Usage: node scripts/reset-demo.mjs
+// Usage: DUEMATE_SEED_DEMO_STAFF=true node scripts/reset-demo.mjs
+//   The flag is REQUIRED (v0.11.18 guard): without it the script
+//   refuses to run, so it can never wipe a real database by mistake.
 //   DATABASE_FILE may point at another database (it defaults to
 //   data/duemate.db, the same default the app and the seed use).
 //   On Render the file lives on the persistent disk
@@ -19,6 +21,22 @@
 import { rmSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
+
+// Guard (v0.11.18, review P1): this script deletes the ENTIRE
+// database file. It only runs when the operator explicitly confirms
+// the target is a disposable demo database by setting
+// DUEMATE_SEED_DEMO_STAFF=true in the environment — the same flag the
+// seed uses for demo staff. Without it, refuse and exit 1 BEFORE
+// deleting anything, so a mistyped DATABASE_FILE (or a run against a
+// real database) can never wipe real records. Usage:
+//   DUEMATE_SEED_DEMO_STAFF=true node scripts/reset-demo.mjs
+if (String(process.env.DUEMATE_SEED_DEMO_STAFF ?? "").trim().toLowerCase() !== "true") {
+  console.error(
+    "Refusing to reset: this deletes the entire database. " +
+      "Set DUEMATE_SEED_DEMO_STAFF=true to confirm the target is a disposable demo database, then run again."
+  );
+  process.exit(1);
+}
 
 const dbFile = process.env.DATABASE_FILE ?? path.join(process.cwd(), "data", "duemate.db");
 

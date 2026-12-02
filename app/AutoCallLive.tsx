@@ -304,7 +304,9 @@ export default function AutoCallLive() {
           <h3 className="text-sm font-semibold text-vault-ink">Auto-call timing — admin only</h3>
           <p className="mt-1 text-xs leading-relaxed text-vault-muted">
             The calling server runs on its own; these settings only tune it. Turn it off and
-            nothing dials automatically — staff can still call by hand.
+            nothing dials automatically — staff can still call by hand. This window is for
+            auto-calls only: a staff member calling by hand uses the shared call hours
+            (09:00–20:00 Dhaka).
           </p>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <label className="flex items-center gap-2 text-sm text-vault-ink">

@@ -186,7 +186,10 @@ Code: `app/api/calls/auto/tick/route.ts`, `lib/auto-call.ts`
 - `GET` (staff): `{ "settings": { "enabled": true, "windowStart":
   "10:00", "windowEnd": "18:00", "daysOverdue": 1, "maxPerDay": 1 },
   "role": "admin" }` — the role tells the UI whether the form is
-  editable.
+  editable. The window here is the AUTO-call window for this
+  distributor (v0.11.18): automatic calls follow it, manual calls
+  follow the global `CALL_HOURS_START`/`CALL_HOURS_END` window
+  instead — see "The gates, in one place" below.
 - `POST` (admin only): the same fields, partial updates allowed.
   Strict validation — a bad value is a 400 with the reason, never a
   silent clamp. `daysOverdue` 0–30, `maxPerDay` 1–5, windows `HH:MM`
@@ -232,3 +235,12 @@ active unexpired promise covering the invoice, inside the admin's
 window, and no more than `maxPerDay` auto-calls for that invoice
 today. The manual call adds the staff call-hours window
 (`CALL_HOURS_START`/`CALL_HOURS_END`, default 09:00–20:00 Dhaka).
+
+Two windows, one rule each (v0.11.18, review P2): an AUTOMATIC call
+follows the distributor's own auto-call window (set in the dashboard,
+per distributor) — the scheduler enforces it before dialling, and
+the outbound call does NOT re-check the global window for it. A
+MANUAL call (staff tap) follows the global window only. Before this
+fix the outbound call checked the global window for both, so a
+distributor window of 21:00–23:00 was approved by the scheduler at
+21:30 and then refused at the dial — recorded as failed.

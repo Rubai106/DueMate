@@ -201,6 +201,22 @@ CREATE TABLE IF NOT EXISTS auto_call_settings (
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (distributor_id)
 );
+-- One auto-call slot per invoice per Dhaka date (v0.11.18, review
+-- P1): the tick reserves its slot atomically BEFORE dialling, so two
+-- overlapping ticks cannot both call the same invoice. `slot` is the
+-- attempt number within the day (1..maxPerDay) — the reservation is
+-- the lease; the calls row remains the once-per-day record. Old rows
+-- are harmless (the UNIQUE key includes the date) and never need
+-- cleanup. Added here, so fresh and old databases both get it:
+-- getDb() runs this schema on every open.
+CREATE TABLE IF NOT EXISTS auto_call_reservations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+  dhaka_date TEXT NOT NULL,
+  slot INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (invoice_id, dhaka_date, slot)
+);
 INSERT OR IGNORE INTO auto_call_settings (id) VALUES (1);
 -- Failed staff sign-ins (v0.10.1, security fix 3): one row per username
 -- that has failed recently. 5 consecutive failures lock the account for

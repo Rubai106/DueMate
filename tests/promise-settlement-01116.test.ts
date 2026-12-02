@@ -106,16 +106,15 @@ test("item 1: default promise date is dynamic (today + 3 days), never hard-coded
   assert.doesNotMatch(panel, /useState\("2026-12-19"\)/, "no hard-coded default date");
   assert.doesNotMatch(panel, /"2026-12-19"/, "no hard-coded 2026-12-19 anywhere in the panel");
   assert.match(panel, /useState\(\(\) => defaultPromiseDateISO\(\)\)/, "the default date is computed at render");
-  assert.match(panel, /setUTCDate\(d\.getUTCDate\(\) \+ 3\)/, "the default is today + 3 days");
-  // The arithmetic itself, on the same UTC-day basis the helper uses:
-  // today + 3 days is always strictly after today, including across
-  // month and year boundaries.
-  for (const today of ["2026-12-02", "2026-12-30", "2026-12-31", "2027-02-27"]) {
-    const d = new Date(`${today}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() + 3);
-    const def = d.toISOString().slice(0, 10);
-    assert.ok(def > today, `${def} must be after ${today}`);
-  }
+  // v0.11.18: the helper moved to lib/dates.ts (the component file
+  // pulls in next/navigation, which plain node cannot import) and
+  // uses Dhaka-local arithmetic — the behaviour, including the
+  // just-before-06:00 boundary, is covered in
+  // tests/promise-dates.test.ts.
+  const datesSrc = src("lib/dates.ts");
+  assert.match(datesSrc, /export function defaultPromiseDateISO/, "the helper lives in lib/dates.ts");
+  assert.match(datesSrc, /timeZone: "Asia\/Dhaka"/, "the default date is Dhaka-local, not UTC");
+  assert.match(datesSrc, /d \+ 3/, "the default is today + 3 days");
 });
 
 test("item 1: instalment options show the first instalment AND the remaining balance as still to arrange", () => {

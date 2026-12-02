@@ -15,6 +15,7 @@ import {
   getAutoCallSettings,
   getDb,
   recordCall,
+  reserveAutoCallSlot,
   type AutoCallSettings,
   type InvoiceRow,
   type ShopRow,
@@ -183,7 +184,15 @@ export interface AutoCallTickResult {
  * member must never dial the retailers of another distributor or
  * report their invoice numbers back. With no distributor id the
  * tick is the server worker, triggered by its ping secret, and runs
- * every distributor in turn on its own settings. */
+ * every distributor in turn on its own settings.
+ *
+ * v0.11.18, review P1 — concurrent ticks: before dialling an invoice
+ * the tick reserves that invoice's daily call slot atomically
+ * (reserveAutoCallSlot). A second tick overlapping this one — the
+ * external ping and a staff "Run now" at the same moment — finds the
+ * slot taken and skips the invoice instead of dialling it too. The
+ * skipped invoice is reported as a skipped attempt, never as a
+ * failed call: no call was placed. */
 export async function runAutoCallTick(
   now: Date = new Date(),
   dial?: (invoiceId: number, req: Request) => Promise<{ status: number; body: Record<string, unknown> }>,
@@ -205,7 +214,7 @@ export async function runAutoCallTick(
   let ran = false;
   let firstReason: string | undefined;
   const dialFn = dial ?? ((invoiceId: number, req: Request) => requestPhoneCall(invoiceId, req, undefined, "auto"));
-  const allDue: AutoCallCandidate[] = [];
+  const allDue: (AutoCallCandidate & { maxPerDay: number })[] = [];
   for (const id of distributorIds) {
     const settings = getAutoCallSettings(id);
     if (!settings.enabled) {
@@ -219,12 +228,27 @@ export async function runAutoCallTick(
     ran = true;
     const { due } = selectAutoCallCandidates(now, settings, id);
     attempted += due.length;
-    allDue.push(...due);
+    allDue.push(...due.map((d) => ({ ...d, maxPerDay: settings.maxPerDay })));
   }
   if (!ran) {
     return { ran: false, reason: firstReason ?? "auto-call is disabled", attempted: 0, placed: 0, failed: 0, attempts: [] };
   }
-  for (const { invoice } of allDue) {
+  const today = dhakaDate(now);
+  for (const item of allDue) {
+    const { invoice } = item;
+    // v0.11.18, review P1: reserve the day's slot BEFORE contacting
+    // Twilio. Without this, two ticks overlapping in time both pass
+    // the daily-limit check (no call recorded yet) and both dial.
+    if (!reserveAutoCallSlot(invoice.id, item.maxPerDay, today)) {
+      attempts.push({
+        invoiceId: invoice.id,
+        invoiceNumber: invoice.number,
+        status: "skipped",
+        outcome: "already reserved by another tick",
+        sid: "",
+      });
+      continue;
+    }
     // A tick runs without a browser request; requestPhoneCall needs a
     // Request only to derive the public base URL for Twilio's webhooks,
     // which comes from NEXT_PUBLIC_APP_URL on the deployed host.

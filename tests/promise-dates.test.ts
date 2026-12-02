@@ -20,6 +20,7 @@ process.env.DATABASE_FILE = path.join(dir, "test.db");
 const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const rules = await import("../lib/rules.ts");
+const dates = await import("../lib/dates.ts");
 const promisesRoute = await import("../app/api/promises/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
@@ -116,4 +117,20 @@ test("2b: promise creation rejects invalid and far-future dates with 400, accept
   assert.equal(ok.body.allowed, true);
   // Nothing was locked by the rejected attempts.
   assert.equal(db.listPromises().filter((p) => p.invoice_id === invoice).length, 1);
+});
+
+// --- Default promise date, Dhaka-local (v0.11.18, review small item) ---
+
+test("defaultPromiseDateISO is today + 3 Dhaka calendar days, even just before 06:00", () => {
+  // 05:30 in Dhaka on 3 Dec is still 2 Dec in UTC — the old UTC
+  // arithmetic returned 5 Dec (two Dhaka days ahead); the Dhaka
+  // date is 3 Dec, so the default must be 6 Dec.
+  assert.equal(dates.defaultPromiseDateISO(new Date("2026-12-02T23:30:00Z")), "2026-12-06");
+  // One minute before 06:00 Dhaka — same boundary.
+  assert.equal(dates.defaultPromiseDateISO(new Date("2026-12-02T23:59:00Z")), "2026-12-06");
+  // At 06:00 Dhaka the UTC and Dhaka dates agree again.
+  assert.equal(dates.defaultPromiseDateISO(new Date("2026-12-03T00:00:00Z")), "2026-12-06");
+  // Midday, and across a month boundary.
+  assert.equal(dates.defaultPromiseDateISO(new Date("2026-12-03T06:00:00Z")), "2026-12-06");
+  assert.equal(dates.defaultPromiseDateISO(new Date("2026-12-30T06:00:00Z")), "2027-01-02");
 });

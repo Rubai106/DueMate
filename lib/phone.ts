@@ -14,13 +14,26 @@ export interface PhoneCallResult {
  *  order and Twilio is only ever reached after all of them pass:
  *  (1) the invoice must be OPEN with no dispute and the shop must allow
  *  calls — a blocked shop gets 403 before any Twilio call is made,
- *  (2) inside call hours, (3) Twilio credentials configured (otherwise
- *  a clean 503, never a crash and never a pretend call), (4) in
- *  media-stream mode, MEDIA_STREAM_URL configured (otherwise a clean
- *  503). `mode: "media-stream"` gives Twilio a <Stream> to the live
- *  media bridge instead of the turn-by-turn Gather loop; any other mode
- *  (or none) is the Gather loop, unchanged. `source` marks who placed
- *  the call in the log (v0.11.14: 'auto' for the calling server).
+ *  (2) inside call hours — MANUAL calls only (see below), (3) Twilio
+ *  credentials configured (otherwise a clean 503, never a crash and
+ *  never a pretend call), (4) in media-stream mode, MEDIA_STREAM_URL
+ *  configured (otherwise a clean 503). `mode: "media-stream"` gives
+ *  Twilio a <Stream> to the live media bridge instead of the
+ *  turn-by-turn Gather loop; any other mode (or none) is the Gather
+ *  loop, unchanged. `source` marks who placed the call in the log
+ *  (v0.11.14: 'auto' for the calling server).
+ *
+ *  v0.11.18, review P2 — TWO windows, one rule each: an automatic
+ *  call follows the distributor's own auto-call window (the scheduler
+ *  already enforced it before dialling), so the global manual-call
+ *  window must NOT re-reject it — a distributor window of 21:00–23:00
+ *  used to get approved by the scheduler at 21:30 and then refused
+ *  here by the 09:00–20:00 default. A MANUAL call (staff tap, or no
+ *  source) still follows the global CALL_HOURS_START /
+ *  CALL_HOURS_END window. The scheduler is the only gate on hours
+ *  for auto calls; this function is the only gate on hours for
+ *  manual calls.
+ *
  *  v0.11.16, tenant isolation (review P0): when `distributorId` is
  *  given (a staff tap), the invoice's shop must belong to that
  *  distributor — another distributor's invoice answers 404, the same
@@ -52,7 +65,7 @@ export async function requestPhoneCall(
   if (!gate.ok) return { status: gate.status, body: { error: gate.error } };
   const { invoice, shop } = gate;
 
-  if (!withinCallHours()) {
+  if (source !== "auto" && !withinCallHours()) {
     const { start, end } = callHours();
     return { status: 409, body: { error: `Outside call hours — calls run ${start}–${end} Asia/Dhaka.` } };
   }

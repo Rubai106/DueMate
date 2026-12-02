@@ -386,13 +386,16 @@ shops, five invoices, one dispute, two promises, the DM-1042 receipt,
 demo staff `demo-staff-d1` / `demo-staff-d2`):
 
 ```bash
-node scripts/reset-demo.mjs
+DUEMATE_SEED_DEMO_STAFF=true node scripts/reset-demo.mjs
 ```
 
-That deletes the SQLite file (and its -wal/-shm sidecars) and re-runs
-`prisma/seed.mjs`. It deletes EVERYTHING in that database — your
-added shops, invoices, promises, calls and users — so back it up
-first (above) if anything in it matters. `DATABASE_FILE` may point
+The `DUEMATE_SEED_DEMO_STAFF=true` confirmation is REQUIRED (v0.11.18):
+without it the script refuses to run at all, so a mistyped
+`DATABASE_FILE` — or a run against a real database — can never wipe
+real records. That deletes the SQLite file (and its -wal/-shm
+sidecars) and re-runs `prisma/seed.mjs`. It deletes EVERYTHING in
+that database — your added shops, invoices, promises, calls and users
+— so back it up first (above) if anything in it matters. `DATABASE_FILE` may point
 it at another database; it defaults to `data/duemate.db`. On Render,
 run it from the service's **Shell** tab so it resets the disk file
 (`/app/data/duemate.db`), not your laptop's copy — and stop the
@@ -606,8 +609,8 @@ in-browser demo call needs Groq to converse; without it, narrate the
 call queue and the receipts instead.
 
 **The database is in a bad state.** Reset it to the seeded demo
-fixture with `node scripts/reset-demo.mjs` (see "Reset the demo
-database" above) — from the Render shell for the deployed app — and
+fixture with `DUEMATE_SEED_DEMO_STAFF=true node scripts/reset-demo.mjs` (see "Reset the demo
+database" above — the flag is the required demo confirmation) — from the Render shell for the deployed app — and
 re-open the dashboard. It takes seconds; the seed is the same five
 shops, five invoices, one dispute and two promises every time.
 

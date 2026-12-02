@@ -37,6 +37,49 @@ function ensureColumn(table: string, column: string, ddl: string): void {
   }
 }
 
+// v0.11.18, review P1: old databases were seeded BEFORE the demo-staff
+// gate (v0.11.17) and still hold demo-staff-d1 / demo-staff-d2 with
+// published passwords. The gate only protects fresh seeds — re-running
+// the seed on an old database exits at once ("Already seeded"), so
+// nothing ever removed them. On every startup, disable those two
+// known accounts and delete their sessions — UNLESS demo accounts are
+// explicitly enabled for a disposable demo environment
+// (DUEMATE_SEED_DEMO_STAFF=true). Idempotent: an account that is
+// already disabled is left alone, and the console warns only when
+// something actually changed. resolveSession (lib/auth.ts) already
+// rejects sessions for inactive users, so active=0 alone locks the
+// account out; deleting the session rows means no stale session can
+// linger either.
+export function disableStaleDemoAccounts(): { disabled: number } {
+  if (String(process.env.DUEMATE_SEED_DEMO_STAFF ?? "").trim().toLowerCase() === "true") {
+    return { disabled: 0 };
+  }
+  const ids = db!
+    .prepare("SELECT id FROM users WHERE username IN ('demo-staff-d1', 'demo-staff-d2')")
+    .all() as unknown as { id: number }[];
+  if (ids.length === 0) return { disabled: 0 };
+  db!.exec("BEGIN IMMEDIATE");
+  try {
+    const changed = db!
+      .prepare("UPDATE users SET active = 0 WHERE username IN ('demo-staff-d1', 'demo-staff-d2') AND active = 1")
+      .run().changes as number;
+    for (const { id } of ids) {
+      db!.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
+    }
+    db!.exec("COMMIT");
+    if (changed > 0) {
+      console.warn(
+        `[DueMate] Disabled ${changed} published-password demo account(s) (demo-staff-d1/demo-staff-d2) on upgrade — ` +
+          "set DUEMATE_SEED_DEMO_STAFF=true only on a disposable demo database to keep them."
+      );
+    }
+    return { disabled: changed };
+  } catch (err) {
+    db!.exec("ROLLBACK");
+    throw err;
+  }
+}
+
 // v0.11.17, per-distributor auto-call settings: one row per distributor,
 // not one global row (id = 1). The old table enforced a single row with
 // CHECK (id = 1), which forbids a second row, so SQLite cannot just add
@@ -171,6 +214,9 @@ export function getDb(): DatabaseSync {
 // (see ensurePerDistributorAutoCallSettings above - it rebuilds the old
 // single-row table and copies the old global row values per distributor).
 ensurePerDistributorAutoCallSettings();
+  // v0.11.18, review P1: disable published-password demo accounts
+  // left behind by pre-gate seeds (see disableStaleDemoAccounts).
+  disableStaleDemoAccounts();
   // v0.11.16, consent provenance (review P1 item 5): how the calling
   // permission was captured, and when a grant was withdrawn. Pre-existing
   // rows keep 'staff-toggle' (the only channel that existed) and NULL
@@ -2239,6 +2285,62 @@ export function saveAutoCallSettings(patch: Partial<AutoCallSettings>, distribut
       next.maxPerDay
     );
   return next;
+}
+
+/** Reserve one auto-call slot for an invoice on a Dhaka date
+ *  (v0.11.18, review P1 — concurrent ticks). The scheduler checks the
+ *  daily limit but used to record the call only AFTER the outbound
+ *  dial, so two overlapping ticks could both decide an invoice was
+ *  eligible and both dial it. The reservation closes that race: it
+ *  runs inside a single BEGIN IMMEDIATE transaction that counts the
+ *  slots already taken for the day and inserts the next one, so the
+ *  count + insert cannot interleave — a second tick sees the taken
+ *  slot and gets false. Returns true when this caller owns the slot
+ *  (and must now dial and log the call); false when the day's slots
+ *  (maxPerDay) are already taken — the caller must skip the invoice,
+ *  not dial it. A failure inside the transaction (including a busy
+ *  lock from another process) also returns false: fail closed, never
+ *  dial on an unknown reservation state. A reservation is never
+ *  released: the once-per-day rule counts attempts, so a slot spent
+ *  on a failed dial stays spent until tomorrow, exactly like the
+ *  calls row the tick logs for it. */
+export function reserveAutoCallSlot(invoiceId: number, maxPerDay: number, dhakaDateISO: string): boolean {
+  const max = Math.max(1, Math.min(5, Math.floor(maxPerDay) || 1));
+  const db = getDb();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const row = db
+      .prepare("SELECT COUNT(*) AS n FROM auto_call_reservations WHERE invoice_id = ? AND dhaka_date = ?")
+      .get(invoiceId, dhakaDateISO) as unknown as { n: number };
+    if (row.n >= max) {
+      db.exec("ROLLBACK");
+      return false;
+    }
+    db.prepare("INSERT INTO auto_call_reservations (invoice_id, dhaka_date, slot) VALUES (?, ?, ?)").run(
+      invoiceId,
+      dhakaDateISO,
+      row.n + 1
+    );
+    db.exec("COMMIT");
+    return true;
+  } catch {
+    try {
+      db.exec("ROLLBACK");
+    } catch {
+      // No transaction was open (e.g. BEGIN itself failed on a busy
+      // lock) — nothing to roll back.
+    }
+    return false;
+  }
+}
+
+/** How many auto-call slots are reserved for an invoice on a Dhaka
+ *  date — tests assert the reservation, not just the dial count. */
+export function countAutoCallReservations(invoiceId: number, dhakaDateISO: string): number {
+  const row = getDb()
+    .prepare("SELECT COUNT(*) AS n FROM auto_call_reservations WHERE invoice_id = ? AND dhaka_date = ?")
+    .get(invoiceId, dhakaDateISO) as unknown as { n: number };
+  return row.n;
 }
 
 export function updateCallStatus(sid: string, status: string, duration?: number): void {

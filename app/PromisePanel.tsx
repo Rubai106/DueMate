@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { shiftDueDate, type PromiseOption } from "@/lib/rules";
-import { formatDateBD, formatDateLongBD } from "@/lib/dates";
+import { formatDateBD, formatDateLongBD, defaultPromiseDateISO } from "@/lib/dates";
 
 export interface LockOption {
  invoiceId: number;
@@ -29,15 +29,6 @@ const goldBtn =
 const ghostBtn =
  "rounded-lg border border-[rgba(169,178,204,0.28)] px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:cursor-not-allowed disabled:border-white/10 disabled:text-white/40";
 const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
-
-/** Default promise date (v0.11.16, review item 7): today + 3 days,
- *  computed at render time — never a hard-coded date, never in the
- *  past. `today` is injectable so tests can pin the clock. */
-export function defaultPromiseDateISO(today: Date = new Date()): string {
-  const d = new Date(today);
-  d.setUTCDate(d.getUTCDate() + 3);
-  return d.toISOString().slice(0, 10);
-}
 
 /** Instalment display (v0.11.16, review P1 item 4 decision — label
  *  only): for an instalment option, what is still to arrange after
