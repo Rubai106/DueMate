@@ -37,6 +37,56 @@ function ensureColumn(table: string, column: string, ddl: string): void {
   }
 }
 
+// v0.11.17, per-distributor auto-call settings: one row per distributor,
+// not one global row (id = 1). The old table enforced a single row with
+// CHECK (id = 1), which forbids a second row, so SQLite cannot just add
+// the column: the table is rebuilt (same columns plus distributor_id,
+// UNIQUE on it) inside a transaction; a failure rolls the table back
+// untouched. The old global row becomes the distributor 1 row, and every
+// other distributor gets a copy of its values (below), so an existing
+// database keeps the calling hours it had.
+function ensurePerDistributorAutoCallSettings(): void {
+  const cols = db!
+    .prepare("PRAGMA table_info(auto_call_settings)")
+    .all() as unknown as { name: string }[];
+  if (!cols.some((c) => c.name === "distributor_id")) {
+    db!.exec("BEGIN IMMEDIATE");
+    try {
+      db!.exec(
+        "CREATE TABLE auto_call_settings_new (" +
+          "id INTEGER PRIMARY KEY, " +
+          "distributor_id INTEGER NOT NULL DEFAULT 1, " +
+          "enabled INTEGER NOT NULL DEFAULT 0, " +
+          "window_start TEXT NOT NULL DEFAULT '10:00', " +
+          "window_end TEXT NOT NULL DEFAULT '18:00', " +
+          "days_overdue INTEGER NOT NULL DEFAULT 1, " +
+          "max_per_day INTEGER NOT NULL DEFAULT 1, " +
+          "updated_at TEXT NOT NULL DEFAULT (datetime('now')), " +
+          "UNIQUE (distributor_id))"
+      );
+      db!.exec(
+        "INSERT INTO auto_call_settings_new (id, distributor_id, enabled, window_start, window_end, days_overdue, max_per_day, updated_at) " +
+          "SELECT id, 1, enabled, window_start, window_end, days_overdue, max_per_day, updated_at FROM auto_call_settings"
+      );
+      db!.exec("DROP TABLE auto_call_settings");
+      db!.exec("ALTER TABLE auto_call_settings_new RENAME TO auto_call_settings");
+      db!.exec("COMMIT");
+    } catch (err) {
+      db!.exec("ROLLBACK");
+      throw err;
+    }
+  }
+  // One row per distributor (idempotent): a distributor with no row yet
+  // gets the distributor 1 values as its starting point: the old global
+  // values on an upgraded database, the defaults on a fresh one.
+  db!.exec(
+    "INSERT INTO auto_call_settings (distributor_id, enabled, window_start, window_end, days_overdue, max_per_day) " +
+      "SELECT d.id, s.enabled, s.window_start, s.window_end, s.days_overdue, s.max_per_day " +
+      "FROM distributors d JOIN auto_call_settings s ON s.distributor_id = 1 " +
+      "WHERE d.id <> 1 AND NOT EXISTS (SELECT 1 FROM auto_call_settings x WHERE x.distributor_id = d.id)"
+  );
+}
+
 export function getDb(): DatabaseSync {
   if (db) return db;
   mkdirSync(path.dirname(DB_PATH), { recursive: true });
@@ -117,6 +167,10 @@ export function getDb(): DatabaseSync {
   // belongs to exactly one distributor; the column defaults to 1 so
   // accounts created before it existed keep working as distributor 1.
   ensureColumn("users", "distributor_id", "INTEGER NOT NULL DEFAULT 1");
+// v0.11.17, per-distributor auto-call settings: one row per distributor
+// (see ensurePerDistributorAutoCallSettings above - it rebuilds the old
+// single-row table and copies the old global row values per distributor).
+ensurePerDistributorAutoCallSettings();
   // v0.11.16, consent provenance (review P1 item 5): how the calling
   // permission was captured, and when a grant was withdrawn. Pre-existing
   // rows keep 'staff-toggle' (the only channel that existed) and NULL
@@ -2121,13 +2175,13 @@ export const DEFAULT_AUTO_CALL_SETTINGS: AutoCallSettings = {
   maxPerDay: 1,
 };
 
-/** The calling server's settings (one row, id = 1). Missing or
+/** The calling settings for one distributor (one row per distributor). Missing or
  *  malformed values fall back to the defaults — a bad row never
  *  disables the worker silently or widens its window. */
-export function getAutoCallSettings(): AutoCallSettings {
+export function getAutoCallSettings(distributorId = 1): AutoCallSettings {
   const row = getDb()
-    .prepare("SELECT * FROM auto_call_settings WHERE id = 1")
-    .get() as unknown as
+    .prepare("SELECT * FROM auto_call_settings WHERE distributor_id = ?")
+    .get(distributorId) as unknown as
     | { enabled: number; window_start: string; window_end: string; days_overdue: number; max_per_day: number }
     | undefined;
   if (!row) return { ...DEFAULT_AUTO_CALL_SETTINGS };
@@ -2143,11 +2197,12 @@ export function getAutoCallSettings(): AutoCallSettings {
   };
 }
 
-/** Admin-only write (the route enforces the role). Values are clamped
- *  to the same ranges getAutoCallSettings defends with, so a stored row
- *  is always in range. Partial updates keep the other fields. */
-export function saveAutoCallSettings(patch: Partial<AutoCallSettings>): AutoCallSettings {
-  const cur = getAutoCallSettings();
+/** Admin-only write (the route enforces the role), scoped to one
+ * distributor. Values are clamped to the same ranges
+ * getAutoCallSettings defends with, so a stored row is always in
+ * range. Partial updates keep the other fields. */
+export function saveAutoCallSettings(patch: Partial<AutoCallSettings>, distributorId = 1): AutoCallSettings {
+  const cur = getAutoCallSettings(distributorId);
   const next: AutoCallSettings = {
     enabled: typeof patch.enabled === "boolean" ? patch.enabled : cur.enabled,
     windowStart:
@@ -2169,13 +2224,14 @@ export function saveAutoCallSettings(patch: Partial<AutoCallSettings>): AutoCall
   };
   getDb()
     .prepare(
-      "INSERT INTO auto_call_settings (id, enabled, window_start, window_end, days_overdue, max_per_day, updated_at) " +
-        "VALUES (1, ?, ?, ?, ?, ?, datetime('now')) " +
-        "ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, window_start = excluded.window_start, " +
+      "INSERT INTO auto_call_settings (distributor_id, enabled, window_start, window_end, days_overdue, max_per_day, updated_at) " +
+        "VALUES (?, ?, ?, ?, ?, ?, datetime('now')) " +
+        "ON CONFLICT(distributor_id) DO UPDATE SET enabled = excluded.enabled, window_start = excluded.window_start, " +
         "window_end = excluded.window_end, days_overdue = excluded.days_overdue, max_per_day = excluded.max_per_day, " +
         "updated_at = excluded.updated_at"
     )
     .run(
+      distributorId,
       next.enabled ? 1 : 0,
       next.windowStart,
       next.windowEnd,

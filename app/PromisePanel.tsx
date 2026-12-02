@@ -285,11 +285,27 @@ export default function PromisePanel({
  return (
  <button
  key={i}
- onClick={() => lockWith(o.amount, o.date)}
+ onClick={() => {
+              if (o.amount === undefined) {
+                setDate(o.date);
+                setAmount("");
+                setVerdict({
+                  ok: true,
+                  text: "Enter an amount for this partial payment, then tap Lock this promise.",
+                });
+              } else {
+                void lockWith(o.amount, o.date);
+              }
+            }}
  disabled={busy}
  className="w-full rounded-lg border border-vault-gold/40 bg-vault-gold/10 px-3 py-2 text-left text-sm font-semibold text-vault-goldsoft transition-colors hover:border-vault-gold hover:bg-vault-gold/20 disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/10 disabled:text-white/40"
  >
  <span className="block">{o.label}</span>
+            {o.needsAmount && (
+              <span className="mt-1 block text-xs font-normal leading-relaxed text-vault-ink/70">
+                You choose the amount - enter it above, then tap Lock this promise.
+              </span>
+            )}
  {inst && (
  <span className="mt-1 block text-xs font-normal leading-relaxed text-vault-ink/70">
  First instalment only — {fmt(inst.first)} is locked now; {fmt(inst.remaining)} still to arrange, not locked and not promised yet.
@@ -299,7 +315,7 @@ export default function PromisePanel({
  );
  })}
  </div>
- <p className="mt-3 text-xs text-vault-muted">Tap one to lock it — same check as above, no cap shown.</p>
+ <p className="mt-3 text-xs text-vault-muted">Tap one to lock it - a partial payment asks you to enter the amount first. Same check as above, no cap shown.</p>
  </div>
  )}
  {verdict && (

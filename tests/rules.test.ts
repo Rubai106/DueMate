@@ -218,8 +218,10 @@ test("Promise options: partial + installments when only part fits", () => {
     "2026-12-01"
   );
   assert.ok(!options.some((o) => o.amount === 25000 && !o.installments), "no full option when it does not fit");
-  const partial = options.find((o) => o.amount === 20000 && !o.installments);
-  assert.ok(partial, "suggested partial offered");
+  assert.ok(!options.some((o) => o.amount === 20000), "no option carries the room amount");
+  const partial = options.find((o) => o.needsAmount && !o.installments);
+  assert.ok(partial, "partial option offered without an amount");
+  assert.equal("amount" in partial, false, "partial option carries no amount field");
   assert.equal(partial.date, "2026-12-04", "near date is today + 3 days");
   const inst = options.find((o) => o.installments);
   assert.ok(inst, "installment option offered");
@@ -275,6 +277,7 @@ test("Promise options with a distributor name still never leak cap numbers", () 
   assert.equal(suggestedAmount, 20000);
   assert.doesNotMatch(blob, /50000/, "cap number must not appear");
   assert.doesNotMatch(blob, /30000/, "locked total must not appear");
+  assert.doesNotMatch(blob, /20000/, "remaining room must not appear");
   for (const o of options) {
     assert.doesNotMatch(o.label, /50000|30000|cap|room/i);
     assert.match(o.label, /\(Demo Distributor 2\)$/);
@@ -293,6 +296,7 @@ test("Promise options never leak the cap, locked total or remaining room", () =>
   assert.equal(suggestedAmount, 20000);
   assert.doesNotMatch(blob, /50000/, "cap number must not appear");
   assert.doesNotMatch(blob, /30000/, "locked total must not appear");
+  assert.doesNotMatch(blob, /20000/, "remaining room must not appear");
   assert.doesNotMatch(blob, /weeklyCap|lockedTotal|remaining/i, "no cap field names");
   for (const o of options) {
     assert.doesNotMatch(o.label, /50000|30000|cap|room/i);

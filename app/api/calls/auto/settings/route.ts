@@ -4,15 +4,15 @@ import { getAutoCallSettings, saveAutoCallSettings, type AutoCallSettings } from
 
 export const runtime = "nodejs";
 
-// Auto-call settings (v0.11.14). GET: any staff member reads the
-// settings (and their own role, so the UI knows whether the form is
+// Auto-call settings (v0.11.14; per-distributor since v0.11.17). GET: any staff member reads the
+// the settings of their own distributor (and their own role, so the UI knows whether the form is
 // editable). POST: admin only, strict validation — a bad value is a
 // 400 with the reason, never a silent clamp.
 export async function GET(req: Request) {
   const staff = requireStaff(req);
   if (staff) return staff;
   const user = getSessionUser(req);
-  return NextResponse.json({ settings: getAutoCallSettings(), role: user?.role ?? "staff" });
+  return NextResponse.json({ settings: getAutoCallSettings(user?.distributorId ?? 1), role: user?.role ?? "staff" });
 }
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -20,6 +20,7 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 export async function POST(req: Request) {
   const admin = requireAdmin(req);
   if (admin) return admin;
+  const user = getSessionUser(req);
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") {
     return NextResponse.json({ error: "settings body is required" }, { status: 400 });
@@ -54,5 +55,5 @@ export async function POST(req: Request) {
   if (Object.keys(patch).length === 0) {
     return NextResponse.json({ error: "no settings to save" }, { status: 400 });
   }
-  return NextResponse.json({ settings: saveAutoCallSettings(patch) });
+  return NextResponse.json({ settings: saveAutoCallSettings(patch, user?.distributorId ?? 1) });
 }

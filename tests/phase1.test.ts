@@ -431,7 +431,7 @@ test("1b retailer routes: phone-only access fails, wrong-shop invoice rejected, 
 
 // --- 1c: admin bootstrap ----------------------------------------------------
 
-test("1c seed bootstrap: no env var -> zero users; env var -> one admin, must-change; second run with a different value changes nothing", async () => {
+test("1c seed bootstrap: no env var -> zero users (no demo staff without the flag); env var -> one admin, must-change; second run with a different value changes nothing", async () => {
   const seedDir = mkdtempSync(path.join(tmpdir(), "duemate-phase1-seed-"));
   try {
     // The seed reads lib/schema.sql relative to its working directory
@@ -446,6 +446,9 @@ test("1c seed bootstrap: no env var -> zero users; env var -> one admin, must-ch
     const runSeed = (env: Record<string, string>) => {
       const childEnv: Record<string, string | undefined> = { ...process.env };
       delete childEnv.DUEMATE_ADMIN_PASSWORD;
+  // Do not let the flag leak in from the ambient environment (v0.11.17):
+  // the flag-off run below asserts zero users.
+  delete childEnv.DUEMATE_SEED_DEMO_STAFF;
       // The seed respects DATABASE_FILE (v0.11.0, Phase 2 item 2g-i),
       // and this test file sets it for its own throwaway DB — the seed
       // child must NOT inherit it, or it would write to the test's DB
@@ -468,24 +471,17 @@ test("1c seed bootstrap: no env var -> zero users; env var -> one admin, must-ch
     };
     const out1 = runSeed({});
     assert.match(out1, /No administrator exists yet/);
-    // v0.11.16: the seed now ships two DEMO staff accounts (one per
-    // distributor, so the fixture proves tenant isolation both ways),
-    // but still zero admins without DUEMATE_ADMIN_PASSWORD — no admin
-    // is created on its own.
+    // v0.11.17: the seed creates NO demo staff by default. The two demo
+  // staff accounts (one per distributor) are created only when
+  // DUEMATE_SEED_DEMO_STAFF=true (covered by the flag test below), and
+  // still zero admins without DUEMATE_ADMIN_PASSWORD.
     const seeded1 = countUsers();
-    assert.equal(seeded1.length, 2, "seed with no env var creates only the two demo staff users");
-    assert.deepEqual(
-      seeded1.map((u) => [u.username, u.role, u.distributor_id]).sort(),
-      [
-        ["demo-staff-d1", "staff", 1],
-        ["demo-staff-d2", "staff", 2],
-      ]
-    );
+    assert.equal(seeded1.length, 0, "seed with no env var creates zero users (no demo staff without the flag)");
     assert.equal(seeded1.filter((u) => u.role === "admin").length, 0, "no admin without the env var");
     const out2 = runSeed({ DUEMATE_ADMIN_PASSWORD: "first-admin-pass" });
     assert.match(out2, /Created the first admin account/);
     const users = countUsers();
-    assert.equal(users.length, 3, "the admin joins the two demo staff users");
+    assert.equal(users.length, 1, "the admin is the only user when the flag is off");
     const admin = users.find((u) => u.username === "admin");
     assert.ok(admin, "the admin was created");
     assert.equal(admin.role, "admin");
@@ -495,10 +491,53 @@ test("1c seed bootstrap: no env var -> zero users; env var -> one admin, must-ch
     const out3 = runSeed({ DUEMATE_ADMIN_PASSWORD: "a-different-pass" });
     assert.match(out3, /Already seeded/);
     const usersAfter = countUsers();
-    assert.equal(usersAfter.length, 3, "second seed run creates no second admin");
+    assert.equal(usersAfter.length, 1, "second seed run creates no second admin");
     const adminAfter = usersAfter.find((u) => u.username === "admin");
     assert.equal(auth.verifyPassword("first-admin-pass", String(adminAfter.password_hash)), true, "admin password unchanged");
     assert.equal(auth.verifyPassword("a-different-pass", String(adminAfter.password_hash)), false, "later env value does not reset the admin");
+  } finally {
+    rmSync(seedDir, { recursive: true, force: true });
+  }
+});
+
+test("1d seed demo staff flag: DUEMATE_SEED_DEMO_STAFF=true creates both demo staff, each scoped to its own distributor", async () => {
+  const seedDir = mkdtempSync(path.join(tmpdir(), "duemate-phase1-seed-flag-"));
+  symlinkSync(path.join(process.cwd(), "lib"), path.join(seedDir, "lib"), "junction");
+  const runSeed = (env: Record<string, string>) => {
+    const childEnv: Record<string, string | undefined> = { ...process.env };
+    delete childEnv.DUEMATE_ADMIN_PASSWORD;
+    delete childEnv.DUEMATE_SEED_DEMO_STAFF;
+    delete childEnv.DATABASE_FILE;
+    Object.assign(childEnv, env);
+    return execFileSync("node", [path.join(process.cwd(), "prisma", "seed.mjs")], {
+      cwd: seedDir,
+      env: childEnv as Record<string, string>,
+      encoding: "utf8",
+    });
+  };
+  const countUsers = () => {
+    const sdb = new DatabaseSync(path.join(seedDir, "data", "duemate.db"));
+    try {
+      return sdb.prepare("SELECT * FROM users").all() as Record<string, unknown>[];
+    } finally {
+      sdb.close();
+    }
+  };
+  // Flag on: both demo staff accounts exist, each scoped to its own
+  // distributor, and no admin is created without the password variable.
+  try {
+    const out = runSeed({ DUEMATE_SEED_DEMO_STAFF: "true" });
+    assert.match(out, /demo staff demo-staff-d1/);
+    const seeded = countUsers();
+    assert.equal(seeded.length, 2, "seed with the flag on creates the two demo staff users");
+    assert.deepEqual(
+      seeded.map((u) => [u.username, u.role, u.distributor_id]).sort(),
+      [
+        ["demo-staff-d1", "staff", 1],
+        ["demo-staff-d2", "staff", 2],
+      ]
+    );
+    assert.equal(seeded.filter((u) => u.role === "admin").length, 0, "no admin without the env var");
   } finally {
     rmSync(seedDir, { recursive: true, force: true });
   }

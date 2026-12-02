@@ -59,8 +59,10 @@ test("promiseOptions: the partial label carries no room number", () => {
     30000,
     "2026-12-01"
   );
-  const partial = options.find((o) => o.amount === 20000 && !o.installments);
-  assert.ok(partial, "partial option offered at the room");
+  const partial = options.find((o) => o.needsAmount && !o.installments);
+  assert.ok(partial, "partial option offered without an amount");
+  assert.equal("amount" in partial, false, "partial option carries no amount field");
+  assert.ok(!options.some((o) => o.amount === 20000), "no option amount equals the room");
   assert.doesNotMatch(partial.label, /20,000|20000/, "the label must not print the room");
   assert.doesNotMatch(partial.label, /৳/, "the partial label carries no amount at all");
   assert.match(partial.label, /Partial payment by 4 Dec 2026/);

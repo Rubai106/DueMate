@@ -529,6 +529,8 @@ test("auto-call tick: a staff trigger dials and reports only their own distribut
   const [y, m, d] = todayISO.split("-").map(Number);
   const twoDaysAgo = new Date(Date.UTC(y, m - 1, d - 2)).toISOString().slice(0, 10);
   db.saveAutoCallSettings({ enabled: true, windowStart: "00:00", windowEnd: "23:59", daysOverdue: 1, maxPerDay: 5 });
+  // v0.11.17: settings are per-distributor, so both distributors must be enabled for the D2 and global ticks below.
+  db.saveAutoCallSettings({ enabled: true, windowStart: "00:00", windowEnd: "23:59", daysOverdue: 1, maxPerDay: 5 }, 2);
   const dueA = db.createInvoice(shopA, "INV-920", 6000, twoDaysAgo);
   const dueB = db.createInvoice(shopB, "INV-921", 6000, twoDaysAgo);
   db.setPermission(shopA, true);
@@ -545,6 +547,7 @@ test("auto-call tick: a staff trigger dials and reports only their own distribut
   const globalRun = await autoCall.runAutoCallTick(new Date());
   assert.deepEqual(globalRun.attempts.map((a) => a.invoiceNumber).sort(), ["INV-920", "INV-921"]);
   db.saveAutoCallSettings({ enabled: false });
+    db.saveAutoCallSettings({ enabled: false }, 2);
 });
 
 test("db: pending cash + trx notes + users scope to one distributor", () => {

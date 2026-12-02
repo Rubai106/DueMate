@@ -8,6 +8,7 @@
 // is a failed row with its real reason, never a silent nothing and
 // never a pretend success.
 import {
+  listDistributors,
   listInvoices,
   listShops,
   listPromises,
@@ -110,13 +111,14 @@ export interface AutoCallSelection {
  *  was not called. */
 export function selectAutoCallCandidates(
   now: Date = new Date(),
-  settings?: AutoCallSettings
+  settings?: AutoCallSettings,
+  distributorId?: number
 ): AutoCallSelection {
-  const s = settings ?? getAutoCallSettings();
+  const s = settings ?? getAutoCallSettings(distributorId);
   const today = dhakaDate(now);
   const due: AutoCallCandidate[] = [];
   const skipped: AutoCallSkip[] = [];
-  for (const invoice of listInvoices()) {
+  for (const invoice of listInvoices(distributorId)) {
     const shop = listShops().find((sh) => sh.id === invoice.shop_id);
     if (invoice.status === "SETTLED") {
       skipped.push({ invoice, shop, reason: "settled" });
@@ -172,44 +174,57 @@ export interface AutoCallTickResult {
  *  the same way with outcome 'failed'. Returns the counts the tick
  *  endpoint reports.
  *
- *  v0.11.16, tenant isolation (review P0): when `distributorId` is
- *  given, the tick dials ONLY that distributor's due invoices — the
- *  attempts it returns carry that distributor's invoice numbers and
- *  nothing else. That is the staff-triggered path (the dashboard
- *  "Run now" button): a staff member's click must never dial another
- *  distributor's retailers or report their invoice numbers back.
- *  With no distributor id the tick is the server worker — triggered
- *  by the deployer's own ping secret — and dials for all distributors,
- *  as before. */
+ * v0.11.17, per-distributor calling hours: the tick runs each
+ * distributor on its own settings (enabled, window, days-overdue,
+ * max-per-day). When `distributorId` is given, the tick dials ONLY
+ * the due invoices of that distributor, and the attempts it returns
+ * carry only the invoice numbers of that distributor. That is the
+ * staff-triggered path (the dashboard "Run now" button): a staff
+ * member must never dial the retailers of another distributor or
+ * report their invoice numbers back. With no distributor id the
+ * tick is the server worker, triggered by its ping secret, and runs
+ * every distributor in turn on its own settings. */
 export async function runAutoCallTick(
   now: Date = new Date(),
   dial?: (invoiceId: number, req: Request) => Promise<{ status: number; body: Record<string, unknown> }>,
   distributorId?: number
 ): Promise<AutoCallTickResult> {
-  const settings = getAutoCallSettings();
-  if (!settings.enabled) {
-    return { ran: false, reason: "auto-call is disabled", attempted: 0, placed: 0, failed: 0, attempts: [] };
-  }
-  if (!withinAutoCallWindow(now, settings)) {
-    return {
-      ran: false,
-      reason: `outside the auto-call window (${settings.windowStart}–${settings.windowEnd} Asia/Dhaka)`,
-      attempted: 0,
-      placed: 0,
-      failed: 0,
-      attempts: [],
-    };
-  }
-  const { due } = selectAutoCallCandidates(now, settings);
-  const myDue =
+  // v0.11.17, per-distributor calling hours: each distributor runs on
+  // its own settings (enabled, window, days-overdue, max-per-day). A
+  // staff tick runs only that distributor; the server worker (no
+  // distributor id) runs every distributor in turn, collecting each
+  // due list on its own settings before dialling any of them.
+  const distributorIds =
     distributorId === undefined
-      ? due
-      : due.filter((d) => (d.shop?.distributor_id ?? 1) === distributorId);
+      ? listDistributors().map((d) => d.id)
+      : [distributorId];
   const attempts: AutoCallTickResult["attempts"] = [];
   let placed = 0;
   let failed = 0;
+  let attempted = 0;
+  let ran = false;
+  let firstReason: string | undefined;
   const dialFn = dial ?? ((invoiceId: number, req: Request) => requestPhoneCall(invoiceId, req, undefined, "auto"));
-  for (const { invoice } of myDue) {
+  const allDue: AutoCallCandidate[] = [];
+  for (const id of distributorIds) {
+    const settings = getAutoCallSettings(id);
+    if (!settings.enabled) {
+      firstReason ??= "auto-call is disabled";
+      continue;
+    }
+    if (!withinAutoCallWindow(now, settings)) {
+      firstReason ??= `outside the auto-call window (${settings.windowStart}–${settings.windowEnd} Asia/Dhaka)`;
+      continue;
+    }
+    ran = true;
+    const { due } = selectAutoCallCandidates(now, settings, id);
+    attempted += due.length;
+    allDue.push(...due);
+  }
+  if (!ran) {
+    return { ran: false, reason: firstReason ?? "auto-call is disabled", attempted: 0, placed: 0, failed: 0, attempts: [] };
+  }
+  for (const { invoice } of allDue) {
     // A tick runs without a browser request; requestPhoneCall needs a
     // Request only to derive the public base URL for Twilio's webhooks,
     // which comes from NEXT_PUBLIC_APP_URL on the deployed host.
@@ -268,7 +283,7 @@ export async function runAutoCallTick(
       });
     }
   }
-  return { ran: true, attempted: due.length, placed, failed, attempts };
+  return { ran: true, attempted, placed, failed, attempts };
 }
 
 /** The secret the external ping (and only the external ping) knows:

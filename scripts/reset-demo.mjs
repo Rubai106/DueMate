@@ -26,7 +26,14 @@ for (const suffix of ["", "-wal", "-shm"]) {
   rmSync(dbFile + suffix, { force: true });
 }
 console.log(`Deleted ${dbFile} (and any -wal/-shm sidecars). Re-seeding…`);
-execFileSync(process.execPath, ["prisma/seed.mjs"], { stdio: "inherit" });
+// This reset is for a demo database by definition, so the seed runs with
+// DUEMATE_SEED_DEMO_STAFF=true: the freshly seeded fixture keeps its demo
+// staff accounts (demo-staff-d1 / demo-staff-d2). Without the flag the
+// seed creates no demo staff (v0.11.17).
+execFileSync(process.execPath, ["prisma/seed.mjs"], {
+  stdio: "inherit",
+  env: { ...process.env, DUEMATE_SEED_DEMO_STAFF: "true" },
+});
 console.log(
   existsSync(dbFile)
     ? `Reset done — ${dbFile} is the freshly seeded demo database.`

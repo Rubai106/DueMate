@@ -197,12 +197,6 @@ export default function LoginPage() {
         )}
         {msg && <p className="mt-3 text-sm text-white/70">{msg}</p>}
       </div>
-
-      <div className="mt-6">
-        <a href="/dashboard" className={`${ghostBtn} inline-block`}>
-          ← Back to the dashboard
-        </a>
-      </div>
     </main>
   );
 }

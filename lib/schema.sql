@@ -178,7 +178,13 @@ CREATE TABLE IF NOT EXISTS calls (
 -- days_overdue = how many days past the due date before the first
 -- auto-call; max_per_day = the cap on auto-calls per invoice per day.
 CREATE TABLE IF NOT EXISTS auto_call_settings (
-  id INTEGER PRIMARY KEY CHECK (id = 1),
+  id INTEGER PRIMARY KEY,
+  -- v0.11.17, per-distributor settings: one row per distributor, keyed
+  -- by distributor_id (UNIQUE), not one global row. The old table
+  -- enforced a single row with CHECK (id = 1); databases created
+  -- before this change are rebuilt on startup by lib/db.ts, which
+  -- copies the old global row values into a row for each distributor.
+  distributor_id INTEGER NOT NULL DEFAULT 1,
   -- v0.11.16, review P1: OFF by default (was 1). A seeded demo with
   -- real Twilio credentials plus an external tick trigger must never
   -- start phoning retailers on its own — the admin turns it on
@@ -192,7 +198,8 @@ CREATE TABLE IF NOT EXISTS auto_call_settings (
   window_end TEXT NOT NULL DEFAULT '18:00',
   days_overdue INTEGER NOT NULL DEFAULT 1,
   max_per_day INTEGER NOT NULL DEFAULT 1,
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (distributor_id)
 );
 INSERT OR IGNORE INTO auto_call_settings (id) VALUES (1);
 -- Failed staff sign-ins (v0.10.1, security fix 3): one row per username

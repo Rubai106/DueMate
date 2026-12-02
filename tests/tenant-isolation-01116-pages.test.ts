@@ -155,8 +155,13 @@ test("auto-call tick: a staff trigger dials only that staff member's distributor
   const lib = src("lib/auto-call.ts");
   assert.match(
     lib,
-    /due\.filter\(\(d\) => \(d\.shop\?\.distributor_id \?\? 1\) === distributorId\)/,
-    "runAutoCallTick filters the due list to one distributor when asked"
+    /selectAutoCallCandidates\(now, settings, id\)/,
+    "runAutoCallTick selects candidates per distributor when asked"
+  );
+  assert.match(
+    lib,
+    /listInvoices\(distributorId\)/,
+    "selectAutoCallCandidates lists only the invoices of that distributor"
   );
   const recent = src("app/api/calls/auto/recent/route.ts");
   assert.match(recent, /listRecentCalls\(10, distributorId\)/, "the staff-visible recent list is tenant-scoped");

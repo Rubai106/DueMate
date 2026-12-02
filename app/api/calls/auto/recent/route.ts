@@ -19,24 +19,22 @@ export const runtime = "nodejs";
 // queue page is open; nothing here is simulated — a call with no
 // provider shows status 'failed' and outcome 'no_provider'.
 //
-// v0.11.16, tenant isolation (review P0): the queue, the skipped
-// reasons and the recent calls are filtered to the caller's
-// distributor. The candidate selection itself (lib/auto-call.ts)
-// stays global — the worker tick runs on the server secret with no
-// staff session and dials for all distributors — but this staff
-// response only ever carries this distributor's rows. The auto-call
-// settings are one global row by design (known limitation): every
-// distributor's admin reads and edits the same hours and limits.
+// v0.11.17, per-distributor calling hours: the queue, the skipped
+// reasons, the recent calls AND the settings are all scoped to the
+// signed-in distributor. The candidate selection itself
+// (lib/auto-call.ts) is scoped the same way, so this staff response
+// only ever carries the rows of that distributor, and an admin reads
+// and edits only the hours and limits of their own distributor.
 export async function GET(req: Request) {
   const session = requireStaffUser(req);
   if (session instanceof Response) return session;
   const distributorId = session.distributorId;
-  const settings = getAutoCallSettings();
-  const { due, skipped } = selectAutoCallCandidates(new Date(), settings);
-  const isMine = (shop: { distributor_id?: number } | undefined) =>
-    (shop?.distributor_id ?? 1) === distributorId;
-  const myDue = due.filter((d) => isMine(d.shop));
-  const mySkipped = skipped.filter((s) => isMine(s.shop));
+  const settings = getAutoCallSettings(distributorId);
+  const { due, skipped } = selectAutoCallCandidates(new Date(), settings, distributorId);
+  // v0.11.17: the selection is already scoped to this distributor,
+  // so the per-row filter is no longer needed.
+  const myDue = due;
+  const mySkipped = skipped;
   const invoices = listInvoices(distributorId);
   const shops = listShops(distributorId);
   const recent = listRecentCalls(10, distributorId).map((c) => {

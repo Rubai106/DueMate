@@ -284,7 +284,7 @@ test("promises GET: second distributor sees the shared room, names in labels, no
   assert.equal(res.status, 200);
   const body = (await res.json()) as {
     invoiceId: number;
-    options: { label: string; amount: number }[];
+    options: { label: string; amount?: number; needsAmount?: boolean }[];
   };
   assert.equal(body.invoiceId, invB);
   // v0.11.16, review P1 item 2: the response carries no suggestedAmount
@@ -294,14 +294,17 @@ test("promises GET: second distributor sees the shared room, names in labels, no
   assert.equal("suggestedAmount" in body, false, "no suggestedAmount in the response");
   assert.ok(body.options.length > 0);
   assert.ok(!body.options.some((o) => o.amount === 30000 && !("installments" in o)), "no full option above the shared room");
-  const partial = body.options.find((o) => o.amount === 20000);
-  assert.ok(partial, "partial option at the shared room is offered");
+  assert.ok(!body.options.some((o) => o.amount === 20000), "no option amount equals the shared room");
+  const partial = body.options.find((o) => o.needsAmount);
+  assert.ok(partial, "partial option offered without an amount");
+  assert.equal("amount" in partial, false, "partial option carries no amount field");
   for (const o of body.options) {
     assert.match(o.label, /\(Demo Distributor 2\)$/);
   }
   const blob = JSON.stringify(body);
   assert.doesNotMatch(blob, /50000/, "cap number must not appear");
   assert.doesNotMatch(blob, /30000/, "locked total must not appear");
+  assert.doesNotMatch(blob, /20000/, "remaining room must not appear");
 });
 
 test("promises GET: no suggestedAmount when the room is larger than the invoice", async () => {
@@ -311,7 +314,7 @@ test("promises GET: no suggestedAmount when the room is larger than the invoice"
   );
   assert.equal(res.status, 200);
   const body = (await res.json()) as {
-    options: { label: string; amount: number }[];
+    options: { label: string; amount?: number; needsAmount?: boolean }[];
   };
   // Room is 50000, invoice is 8000 — and no suggestion number is
   // returned at all (v0.11.16, review P1 item 2).
@@ -361,6 +364,7 @@ test("promises POST 409: over the shared cap, generic next step, no numbers", as
   const blob = JSON.stringify(body);
   assert.doesNotMatch(blob, /50000/, "cap number must not appear");
   assert.doesNotMatch(blob, /30000/, "locked total must not appear");
+  assert.doesNotMatch(blob, /20000/, "remaining room must not appear");
   assert.equal(db.lockedTotalForShop(shopB, "2026-12-12"), 30000, "the blocked promise locked nothing");
 });
 

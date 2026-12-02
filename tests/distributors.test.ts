@@ -79,7 +79,9 @@ test("options shrink when the other distributor locks more", () => {
   assert.ok(!options.some((o) => o.amount === 20000 && !o.installments), "no full option");
   const partial = options.find((o) => !o.installments);
   assert.ok(partial, "partial option offered");
-  assert.equal(partial.amount, 5000);
+  assert.equal(partial.needsAmount, true, "partial option asks for a typed amount");
+  assert.equal("amount" in partial, false, "partial option carries no amount field");
+  assert.ok(!options.some((o) => o.amount === 5000), "no option amount equals the room");
   assert.match(partial.label, /\(Demo Distributor 2\)$/);
 });
 

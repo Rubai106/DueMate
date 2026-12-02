@@ -17,6 +17,13 @@ import path from "node:path";
 import { loadEnvFile } from "../lib/load-env.mjs";
 
 loadEnvFile();
+// Demo staff gate (v0.11.17): the two demo staff accounts below have
+// published passwords, so the seed creates them ONLY when
+// DUEMATE_SEED_DEMO_STAFF is exactly "true". Default off. This flag is
+// for demo databases with fixture data only, never set it on a database
+// with real records.
+const SEED_DEMO_STAFF =
+  String(process.env.DUEMATE_SEED_DEMO_STAFF ?? "").trim().toLowerCase() === "true";
 
 const DB_PATH = process.env.DATABASE_FILE ?? path.join(process.cwd(), "data", "duemate.db");
 mkdirSync(path.dirname(DB_PATH), { recursive: true });
@@ -44,6 +51,18 @@ if (existing.n > 0) {
   process.exit(0);
 }
 
+// v0.11.17, per-distributor auto-call settings: one row per distributor.
+// The schema already creates the distributor 1 row; this creates the
+// distributor 2 row (and re-asserts distributor 1). Idempotent: the
+// seed only runs on a fresh database, but WHERE NOT EXISTS keeps it
+// safe to re-run.
+db.exec(
+  "INSERT INTO auto_call_settings (distributor_id) SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM auto_call_settings WHERE distributor_id = 1)"
+);
+db.exec(
+  "INSERT INTO auto_call_settings (distributor_id) SELECT 2 WHERE NOT EXISTS (SELECT 1 FROM auto_call_settings WHERE distributor_id = 2)"
+);
+
 const shop = db.prepare(
   "INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES (?, ?, ?, ?)"
 );
@@ -64,16 +83,22 @@ db.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (2, ?)").run("D
 // file, so change or delete these accounts before any real use.
 // password_changed_at is set, so they can sign in immediately (no
 // forced-change gate). Same scrypt format as lib/auth.ts hashPassword.
-const demoStaffHash = (password) => {
-  const salt = randomBytes(16);
-  const hash = scryptSync(password, salt, 64).toString("hex");
-  return `${salt.toString("hex")}:${hash}`;
-};
-const mkDemoStaff = db.prepare(
-  "INSERT INTO users (username, password_hash, role, distributor_id, password_changed_at) VALUES (?, ?, 'staff', ?, datetime('now'))"
-);
-mkDemoStaff.run("demo-staff-d1", demoStaffHash("demo-d1-staff"), 1);
-mkDemoStaff.run("demo-staff-d2", demoStaffHash("demo-d2-staff"), 2);
+// Gated on DUEMATE_SEED_DEMO_STAFF=true (v0.11.17): the seed creates no
+// demo staff by default, so a database seeded without the flag has no
+// published-password accounts at all. Set the flag only for demo
+// databases with fixture data, never on a database with real records.
+if (SEED_DEMO_STAFF) {
+  const demoStaffHash = (password) => {
+    const salt = randomBytes(16);
+    const hash = scryptSync(password, salt, 64).toString("hex");
+    return `${salt.toString("hex")}:${hash}`;
+  };
+  const mkDemoStaff = db.prepare(
+    "INSERT INTO users (username, password_hash, role, distributor_id, password_changed_at) VALUES (?, ?, 'staff', ?, datetime('now'))"
+  );
+  mkDemoStaff.run("demo-staff-d1", demoStaffHash("demo-d1-staff"), 1);
+  mkDemoStaff.run("demo-staff-d2", demoStaffHash("demo-d2-staff"), 2);
+}
 
 const rahela = Number(shop.run("Rahela Store", "01710000001", 50000, 1).lastInsertRowid);
 const karim = Number(shop.run("Karim Traders", "01710000002", 50000, 1).lastInsertRowid);
@@ -127,4 +152,9 @@ db.prepare(
   "INSERT INTO payments (invoice_id, amount, source, reference, matched, paid_at) VALUES (?, ?, 'STRIPE', ?, 1, ?)"
 ).run(invNewm, 15000, "INV-218", "2026-11-24");
 
-console.log("Seeded: 2 distributors, 5 shops, 5 invoices, 1 dispute, 2 promises, 1 receipt (DM-1042), demo staff demo-staff-d1 (distributor 1) + demo-staff-d2 (distributor 2).");
+console.log(
+  "Seeded: 2 distributors, 5 shops, 5 invoices, 1 dispute, 2 promises, 1 receipt (DM-1042)" +
+    (SEED_DEMO_STAFF
+      ? ", demo staff demo-staff-d1 (distributor 1) + demo-staff-d2 (distributor 2)."
+      : ", no demo staff (DUEMATE_SEED_DEMO_STAFF is not true).")
+);

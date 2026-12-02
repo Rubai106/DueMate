@@ -123,6 +123,7 @@ is the repo now.)
    | `MEDIA_STREAM_URL` | leave empty on Render (see the reachability note above) — e.g. `wss://your-host:8080/media` only when the bridge runs on a host where its port is publicly reachable |
    | `MEDIA_BRIDGE_PORT` | `8080` (optional — the bridge's own port, only when you run it) |
    | `DUEMATE_ADMIN_PASSWORD` | **required on first deploy** — a strong password (at least 8 characters) for the first admin account. The seed creates the admin only from this variable and only when no users exist yet; there is no default password. Set it before the first deploy, sign in at `/login`, and change the password when asked. |
+| `DUEMATE_SEED_DEMO_STAFF` | Set to `true` only for a demo database with fixture data: the seed then creates the demo staff accounts `demo-staff-d1` / `demo-staff-d2` (published passwords) at seed time. Default off: without it the seed creates no demo staff. Never set it on a database with real records. The demo deployment needs it set in its environment. |
    | `RETAILER_LINK_SECRET` | **required** — a long random value (e.g. 32+ random characters) that signs the one-time retailer links. **In production the app refuses to boot without it** (fail-closed); in local dev it falls back to a random per-process secret and logs a warning, and retailer links stop working on restart. Generate one with `openssl rand -hex 32` and paste it here — never into the repo. |
    | `RECEIPT_HMAC_SECRET` | **required** — a long random value (e.g. 32+ random characters) that keys the HMAC-SHA256 fingerprint on new PromiseProof receipts. **In production the app refuses to boot without it** (fail-closed); in local dev it falls back to a random per-process secret and logs a warning, and receipts issued before a restart stop verifying after it. Generate one with `openssl rand -hex 32` and paste it here — never into the repo. Receipts issued before this secret existed (plain SHA-256, e.g. the seeded DM-1042) keep verifying as "legacy" — changing the secret never invalidates them. |
 
@@ -206,10 +207,10 @@ call. The demo seed grants permission for the five demo shops, so the
 demo works out of the box; a shop you add yourself needs the grant
 toggled on first.
 
-## Auto-call (calling server, v0.11.14)
+## Auto-call (calling server, v0.11.14; per-distributor settings since v0.11.17)
 
 The calling server dials overdue invoices on its own — no one has to
-keep the dashboard open. The admin sets the timing on the call queue
+keep the dashboard open. The admin of each distributor sets the timing for that distributor on the call queue
 page (**Calling server — live** → Auto-call timing): on/off, the
 call window (default 10:00–18:00 Dhaka), days overdue before the
 first auto-call (default 1), max auto-calls per invoice per day
@@ -398,7 +399,7 @@ run it from the service's **Shell** tab so it resets the disk file
 service first, so the app is not writing while the file is deleted.
 The seed creates the first admin only when `DUEMATE_ADMIN_PASSWORD`
 is set (in the environment or `.env`); without it, no admin exists
-after the reset and `/login` says so — same as a first deploy.
+after the reset and `/login` says so — same as a first deploy. The reset runs the seed with DUEMATE_SEED_DEMO_STAFF=true, so the freshly seeded demo database keeps its demo staff accounts (demo-staff-d1 / demo-staff-d2).
 
 ## bKash sandbox payments (v0.10.0)
 

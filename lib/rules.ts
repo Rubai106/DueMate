@@ -199,7 +199,8 @@ export function addDaysISO(dateISO: string, days: number): string {
 
 export interface PromiseOption {
   label: string;
-  amount: number; // the amount this option locks now
+  amount?: number; // the amount this option locks now - absent on the partial option (v0.11.17)
+  needsAmount?: boolean; // true on the partial option: the user types a proposed amount
   date: string; // promised date, yyyy-mm-dd
   installments?: { count: number; amounts: number[] }; // amounts sum to the invoice amount
 }
@@ -211,10 +212,11 @@ export interface PromiseOption {
  * amount/date. The weekly cap, the locked total and the remaining room
  * are NEVER in a label, an amount or a date — a number that only exists
  * because of the cap must not appear. In particular the partial-payment
- * label carries NO amount (v0.11.16, review P1 item 2): the room is the
- * partial amount, so printing it in the label would print the room.
- * The amount lives in the option's `amount` field only — the offer the
- * retailer would actually pay — and the label says only when it is due.
+ * option carries NO amount at all (v0.11.17): the room is the
+ * partial amount, so neither the label nor an amount field may carry it.
+ * The partial option says only when it is due and asks the
+ * retailer/staff to type a proposed amount instead; the server validates it
+ * against the outstanding balance and the Lock inside the transaction.
  *
  * suggestedAmount (the room, capped at the invoice amount) is still
  * computed here, but it is INTERNAL ONLY: no distributor-visible
@@ -263,10 +265,10 @@ export function promiseOptions(
     options.push({ label: `Pay in full — ${fmt(amount)} by ${formatDateBD(dueDate)}${dist}`, amount, date: dueDate });
   }
   if (room > 0 && room < amount) {
-    // No amount in the label (v0.11.16, review P1 item 2): the partial
-    // amount IS the room, so printing it here would print the room.
-    // The amount rides in the option's `amount` field — the offer.
-    options.push({ label: `Partial payment by ${formatDateBD(nearDate)}${dist}`, amount: room, date: nearDate });
+    // No amount anywhere on this option (v0.11.17): the partial
+    // amount IS the room, so neither the label nor an amount field may carry it.
+    // The retailer/staff types a proposed amount instead (v0.11.17).
+    options.push({ label: `Partial payment by ${formatDateBD(nearDate)}${dist}`, date: nearDate, needsAmount: true });
   }
   const minFirst = Math.ceil(amount / 3);
   if (amount > 0 && minFirst > 0 && minFirst <= room) {

@@ -244,6 +244,36 @@ test("Tick with a provider places the call and logs the SID as auto", async () =
   }
 });
 
+test("Tick with a distributor id reports attempted as the tenant-filtered count (v0.11.17)", async () => {
+  const before = db.getAutoCallSettings();
+  db.saveAutoCallSettings({ enabled: true, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay: 1 });
+  try {
+    // One due invoice per distributor, both callable, neither called yet.
+    const d1 = mkCallable("INV-A16", isoDaysAgo(2));
+    const d2Shop = db.createShop("Auto Shop D2", "01710000032", 50000, 2);
+    const d2Inv = db.createInvoice(d2Shop, "INV-A17", 10000, isoDaysAgo(2));
+    db.setPermission(d2Shop, true);
+    const sel = autoCall.selectAutoCallCandidates(atDhaka("12:00"));
+    assert.ok(sel.due.some((d) => d.invoice.id === d1.inv), "the distributor-1 invoice is due");
+    assert.ok(sel.due.some((d) => d.invoice.id === d2Inv), "the distributor-2 invoice is due");
+    const d1Count = sel.due.filter((d) => (d.shop?.distributor_id ?? 1) === 1).length;
+    const result = await autoCall.runAutoCallTick(atDhaka("12:00"), undefined, 1);
+    assert.equal(result.ran, true);
+    // attempted is the tenant-filtered count, not the all-distributor total.
+    assert.equal(result.attempted, d1Count, "attempted counts only distributor-1 due invoices");
+    assert.ok(result.attempted < sel.due.length, "a distributor-2 due invoice is not counted");
+    assert.ok(result.attempts.some((a) => a.invoiceId === d1.inv), "the distributor-1 invoice was attempted");
+    assert.ok(!result.attempts.some((a) => a.invoiceId === d2Inv), "the distributor-2 invoice was not attempted");
+    assert.equal(
+      db.listCallsForInvoice(d2Inv).filter((c) => c.source === "auto").length,
+      0,
+      "no auto call was logged for the distributor-2 invoice"
+    );
+  } finally {
+    db.saveAutoCallSettings(before);
+  }
+});
+
 test("Manual outbound still logs as manual — the auto flag is not leaked", async () => {
   process.env.TWILIO_ACCOUNT_SID = "AC-test";
   process.env.TWILIO_AUTH_TOKEN = "tok-test";

@@ -9,8 +9,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+// v0.11.17: normalise CRLF line endings before matching, so the literal
+// newline escapes in the regexes below match on a Windows checkout too
+// (same approach as readSrc in tests/review-01111.test.ts).
 function src(rel: string): string {
-  return readFileSync(path.join(process.cwd(), ...rel.split("/")), "utf8");
+  return readFileSync(path.join(process.cwd(), ...rel.split("/")), "utf8").replace(/\r\n/g, "\n");
 }
 
 test("settlement blocks: all four fetch handlers clear busy in a finally and show a network error", () => {
