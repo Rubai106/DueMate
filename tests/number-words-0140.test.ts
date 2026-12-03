@@ -1,0 +1,124 @@
+// Bangla number-words in the repeat-back gate (audit J-P1-04,
+// Batch 3 item 2).
+//
+// ASR returns words, not digits, when the retailer speaks a number —
+// "পাঁচ হাজার টাকা" — and the model echoes the amount in words when
+// it repeats it back. The gate used to match digits only, so a
+// correct word-only repeat-back failed closed and the promise could
+// never lock. wordAmounts reads number words (হাজার/শত/লাখ +
+// thousand/hundred/lakh, plus common compounds); the gate accepts a
+// word match only when the turn holds exactly ONE distinct word
+// amount, and a word parse never overrides a digit parse.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import { mkdtempSync } from "node:fs";
+import { removeTestDir } from "./test-helpers.ts";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+register("./auth-hooks.mjs", import.meta.url);
+
+const dir = mkdtempSync(path.join(tmpdir(), "duemate-numwords-0140-"));
+process.env.DATABASE_FILE = path.join(dir, "test.db");
+
+const db = await import("../lib/db.ts");
+const call = await import("../lib/call.ts");
+
+after(() => {
+  removeTestDir(dir, db);
+});
+
+test("wordAmounts: Bangla scales and compounds", () => {
+  assert.deepEqual(call.wordAmounts("পাঁচ হাজার টাকা"), [5000]);
+  assert.deepEqual(call.wordAmounts("দশ হাজার টাকা"), [10000]);
+  assert.deepEqual(call.wordAmounts("পঞ্চাশ হাজার টাকা"), [50000]);
+  assert.deepEqual(call.wordAmounts("এক লাখ টাকা"), [100000]);
+  assert.deepEqual(call.wordAmounts("দুই লাখ বিশ হাজার টাকা"), [220000]);
+  assert.deepEqual(call.wordAmounts("পাঁচ শত টাকা"), [500]);
+  assert.deepEqual(call.wordAmounts("পাঁচশো টাকা"), [500]);
+  assert.deepEqual(call.wordAmounts("তিন হাজার পাঁচশো টাকা"), [3500]);
+  assert.deepEqual(call.wordAmounts("এক হাজার টাকা"), [1000]);
+  assert.deepEqual(call.wordAmounts("হাজার টাকা"), [], "a bare scale with no multiplier is not an amount");
+});
+
+test("wordAmounts: English scales", () => {
+  assert.deepEqual(call.wordAmounts("five thousand taka"), [5000]);
+  assert.deepEqual(call.wordAmounts("twenty thousand taka"), [20000]);
+  assert.deepEqual(call.wordAmounts("one lakh taka"), [100000]);
+  assert.deepEqual(call.wordAmounts("five hundred taka"), [500]);
+});
+
+test("wordAmounts: digit multiplier, date words, and the marker rule", () => {
+  assert.deepEqual(call.wordAmounts("৫ হাজার টাকা"), [5000], "a Bangla digit before a scale works");
+  assert.deepEqual(
+    call.wordAmounts("তেরো তারিখে পাঁচ হাজার টাকা দেবেন"),
+    [5000],
+    "a date word (তেরো তারিখে) is not an amount"
+  );
+  assert.deepEqual(call.wordAmounts("পাঁচ হাজার"), [], "no currency marker, no amount");
+  assert.deepEqual(call.wordAmounts("আপনি কী করেন?"), [], "ordinary words are not amounts");
+  assert.deepEqual(call.wordAmounts("কয়েক হাজার টাকা"), [], "a vague quantity is not an amount");
+  assert.deepEqual(call.wordAmounts("৫,০০০ টাকা"), [], "digit groups stay the digit path's job");
+  assert.deepEqual(
+    call.wordAmounts("পাঁচ হাজার টাকা আর দশ হাজার টাকা"),
+    [5000, 10000],
+    "two phrases read as two amounts"
+  );
+});
+
+test("gate: 'পাঁচ হাজার' repeat-back + 'হ্যাঁ' counts (2026-12-11 is a Friday)", () => {
+  const history = [
+    { role: "assistant", content: "আপনি কি নিশ্চিত, শুক্রবার পাঁচ হাজার টাকা দেবেন?" },
+    { role: "user", content: "হ্যাঁ, ঠিক আছে" },
+  ] as { role: "assistant" | "user"; content: string }[];
+  assert.equal(call.hasRepeatBackConfirmation(history, 5000, "2026-12-11"), true);
+  assert.equal(call.hasRepeatBackConfirmation(history, 10000, "2026-12-11"), false, "the wrong amount still fails");
+});
+
+test("gate: a date word in the same turn does not confuse the amount", () => {
+  const history = [
+    { role: "assistant", content: "আপনি কি নিশ্চিত, শুক্রবার তেরো তারিখে পাঁচ হাজার টাকা দেবেন?" },
+    { role: "user", content: "হ্যাঁ" },
+  ] as { role: "assistant" | "user"; content: string }[];
+  assert.equal(call.hasRepeatBackConfirmation(history, 5000, "2026-12-11"), true);
+});
+
+test("gate: ambiguous word amounts fail closed", () => {
+  const twoAmounts = [
+    { role: "assistant", content: "আপনি কি নিশ্চিত, পাঁচ হাজার টাকা না দশ হাজার টাকা দেবেন?" },
+    { role: "user", content: "হ্যাঁ" },
+  ] as { role: "assistant" | "user"; content: string }[];
+  assert.equal(call.hasRepeatBackConfirmation(twoAmounts, 5000, "2026-12-11"), false);
+  assert.equal(call.hasRepeatBackConfirmation(twoAmounts, 10000, "2026-12-11"), false);
+  const vague = [
+    { role: "assistant", content: "আপনি কি নিশ্চিত, কয়েক হাজার টাকা দেবেন?" },
+    { role: "user", content: "হ্যাঁ" },
+  ] as { role: "assistant" | "user"; content: string }[];
+  assert.equal(call.hasRepeatBackConfirmation(vague, 5000, "2026-12-11"), false);
+});
+
+test("gate: a word repeat-back locks ৳5,000 through lockAgreedPromise", () => {
+  const shop = db.createShop("Word Shop", "01710000085", 50000);
+  const inv = db.createInvoice(shop, "INV-NW1", 10000, "2026-12-20");
+  db.setPermission(shop, true);
+  const history = [
+    { role: "assistant", content: "আপনি কি নিশ্চিত, শুক্রবার পাঁচ হাজার টাকা দেবেন?" },
+    { role: "user", content: "হ্যাঁ, ঠিক আছে" },
+  ] as { role: "assistant" | "user"; content: string }[];
+  const result = call.lockAgreedPromise(inv, "2026-12-11", 5000, history);
+  assert.equal(result.ok, true, "the word repeat-back must lock like the digit one");
+  const promises = db.listPromises(1).filter((p) => p.invoice_id === inv);
+  assert.equal(promises.length, 1);
+  assert.equal(promises[0].amount, 5000);
+});
+
+test("parseCallAction: a word amount fills a marker with no digit amount", () => {
+  const withWords = call.parseCallAction("পাঁচ হাজার টাকা দেবেন [PROMISE:2026-12-11]", []);
+  assert.equal(withWords.action.type, "PROMISE");
+  assert.equal((withWords.action as { amount?: number }).amount, 5000);
+  const ambiguous = call.parseCallAction("পাঁচ হাজার টাকা না দশ হাজার টাকা দেবেন [PROMISE:2026-12-11]", []);
+  assert.equal((ambiguous.action as { amount?: number }).amount, undefined, "two word amounts leave the amount undefined");
+  const digitWins = call.parseCallAction("পাঁচ হাজার টাকা দেবেন [PROMISE:2026-12-11:7000]", []);
+  assert.equal((digitWins.action as { amount?: number }).amount, 7000, "a digit amount in the marker always wins");
+});

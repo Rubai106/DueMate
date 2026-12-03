@@ -1403,3 +1403,45 @@ directly to GitHub as each passes. No zip is built in this batch.
   Work-tree seed re-verified pristine afterwards (5 shops / 5
   invoices / 2 promises / 1 payment / 1 receipt / 1 dispute;
   DM-1042 intact).
+
+### 3. Bangla number-words in the repeat-back gate (audit J-P1-04) — DONE
+
+- **Problem:** ASR returns words, not digits, when the retailer
+  speaks a number — "পাঁচ হাজার টাকা" — and the model echoes the
+  amount in words when it repeats it back. The repeat-back gate
+  matched digits only, so a correct word-only repeat-back failed
+  closed and the promise could never lock.
+- **Fix:** `wordAmounts()` in `lib/call.ts` — a Bangla/English
+  number-word parser (হাজার/শত/লাখ + thousand/hundred/lakh, plus
+  common compounds: পঁচিশ, একশো/পাঁচশো, "৫ হাজার", "two lakh
+  twenty thousand"). Fail-closed rules, all pinned by tests: a
+  number phrase only counts next to a currency marker (টাকা / taka
+  / ৳) — a date word ("তেরো তারিখে") never reads as an amount; a
+  scale with no multiplier ("হাজার টাকা", "কয়েক হাজার টাকা") is
+  not an amount; a digit group ("৫,০০০") never leaks a fragment
+  into a word amount. The gate checks digits first and accepts a
+  word match only when the turn holds exactly ONE distinct word
+  amount — two different word amounts fails closed. `parseCallAction`
+  uses a word amount only when the marker carries no digit amount,
+  and only when the reply holds exactly one distinct word amount;
+  a digit amount in the marker always wins. No prompt change: the
+  model is already free to echo words, it just works now.
+- **Files:** `lib/call.ts` (`wordAmounts`, gate + `parseCallAction`
+  wiring), `README.md` (v0.14.0 entry extended).
+- **Proved by:** `tests/number-words-0140.test.ts` (9 new):
+  Bangla/English scales and compounds, digit multiplier, date
+  words, the marker rule, the gate accepting "পাঁচ হাজার" +
+  "হ্যাঁ", the gate failing closed on ambiguous/vague amounts, a
+  word repeat-back locking ৳5,000 through `lockAgreedPromise`,
+  and `parseCallAction` (word fills an amount-less marker, two
+  word amounts leave it undefined, a digit marker amount wins).
+  Full suite **571/571 green**, tsc clean, production build clean.
+  Live on a production build with a throwaway seeded DB (deleted
+  after; Groq via the connector's short-lived surrogate): a typed
+  negotiation on INV-223 whose repeat-back was words only
+  ("আপনি কি নিশ্চিত, শুক্রবার পাঁচ হাজার টাকা দেবেন?" + "হ্যাঁ")
+  returned action PROMISE 2026-12-04 ৳5,000 — before this fix the
+  same history downgraded to NONE — and POST /api/promises locked
+  it 201, showing on the Promises page. Work-tree seed re-verified
+  pristine afterwards (5 shops / 5 invoices / 2 promises / 1
+  payment / 1 receipt / 1 dispute; DM-1042 intact).

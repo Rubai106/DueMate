@@ -132,7 +132,14 @@ export function parseCallAction(raw: string, history: CallTurn[]): { reply: stri
         : {
             type: "PROMISE",
             date: marker[2],
-            amount: marker[3] ? Number(marker[3]) : undefined,
+            // A marker with no digit amount may still carry the agreed
+            // amount in words in the reply itself ("পাঁচ হাজার টাকা
+            // দেবেন [PROMISE:2026-12-13]") — wordAmountFromReply reads
+            // it only when it is unambiguous (exactly one distinct
+            // word amount); otherwise the amount stays undefined and
+            // the caller uses the outstanding balance, as before. A
+            // digit amount in the marker always wins.
+            amount: marker[3] ? Number(marker[3]) : wordAmountFromReply(reply),
           };
   return { reply, action };
 }
@@ -204,11 +211,11 @@ export async function runCallTurn(
 // the date on the ISO date or the weekday name in Bangla or English —
 // the prompt's example repeat-back ("আপনি কি নিশ্চিত, শুক্রবার ৫,০০০
 // টাকা দেবেন?") carries the weekday + the amount in digits, so that is
-// what is checked. LIMIT: an amount spelled out in Bangla words
-// ("পাঁচ হাজার") is NOT recognised — the model is instructed to use
-// digits, and a word-only repeat-back fails closed (no lock, the call
-// continues). A "না" standing on its own in the confirming turn vetoes
-// it — a "no" is never read as a yes.
+// what is checked. An amount spelled out in words ("পাঁচ হাজার") is
+// recognised too (v0.14.0, Batch 3, audit J-P1-04 — wordAmounts):
+// the model echoes the amount in words when the retailer spoke it in
+// words, and ASR returns words, not digits. A "না" standing on its own
+// in the confirming turn vetoes it — a "no" is never read as a yes.
 // ---------------------------------------------------------------------------
 
 const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
@@ -224,6 +231,142 @@ function digitGroups(text: string): number[] {
   return (latin.match(/\d[\d,]*/g) ?? [])
     .map((g) => Number(g.replace(/,/g, "")))
     .filter((n) => Number.isFinite(n));
+}
+
+// ---------------------------------------------------------------------------
+// Bangla/English number words (v0.14.0, Batch 3, audit J-P1-04).
+//
+// ASR returns words, not digits, when the retailer speaks a number —
+// "পাঁচ হাজার টাকা" — and the model echoes the amount in words when
+// it repeats it back. The repeat-back gate used to match digits only,
+// so a correct word-only repeat-back failed closed and the promise
+// could never lock. This parser reads number words (হাজার/শত/লাখ +
+// thousand/hundred/lakh, plus common compounds) so the gate
+// recognises them. Rules, all fail-closed:
+//  - a number phrase only counts next to a currency marker (টাকা /
+//    taka / ৳) — a date word ("তেরো তারিখে") is a number too, and
+//    must never read as an amount;
+//  - a word parse never overrides a digit parse: the gate checks
+//    digits first, and parseCallAction only uses a word amount when
+//    the marker carries no digit amount;
+//  - in the gate, a word match counts only when the turn holds
+//    exactly ONE distinct word amount — two different word amounts
+//    ("পাঁচ হাজার ... দশ হাজার") is ambiguous and fails closed.
+// ---------------------------------------------------------------------------
+
+const BN_WORD_VALUES: Record<string, number> = {
+  শূন্য: 0, এক: 1, দুই: 2, তিন: 3, চার: 4, পাঁচ: 5, পাচ: 5, ছয়: 6, সাত: 7, আট: 8, নয়: 9,
+  দশ: 10, এগারো: 11, বারো: 12, তেরো: 13, চৌদ্দ: 14, পনেরো: 15, ষোলো: 16, সতেরো: 17, আঠারো: 18, উনিশ: 19,
+  বিশ: 20, একুশ: 21, বাইশ: 22, তেইশ: 23, চব্বিশ: 24, পঁচিশ: 25, ছাব্বিশ: 26, সাতাশ: 27, আঠাশ: 28, ঊনত্রিশ: 29,
+  ত্রিশ: 30, চল্লিশ: 40, পঞ্চাশ: 50, ষাট: 60, সত্তর: 70, আশি: 80, নব্বই: 90,
+  একশো: 100, একশ: 100, দুইশো: 200, দুইশ: 200, তিনশো: 300, তিনশ: 300, চারশো: 400, চারশ: 400,
+  পাঁচশো: 500, পাঁচশ: 500, ছয়শো: 600, ছয়শ: 600, সাতশো: 700, সাতশ: 700, আটশো: 800, আটশ: 800, নয়শো: 900, নয়শ: 900,
+};
+const BN_SCALES: Record<string, number> = { শত: 100, হাজার: 1000, লাখ: 100000, লক্ষ: 100000, কোটি: 10000000 };
+const EN_WORD_VALUES: Record<string, number> = {
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+  ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
+  seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50,
+  sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+const EN_SCALES: Record<string, number> = { hundred: 100, thousand: 1000, lakh: 100000, million: 1000000, crore: 10000000 };
+
+type NumberToken = { kind: "value"; n: number } | { kind: "scale"; n: number } | { kind: "digit"; n: number };
+
+function classifyNumberToken(token: string): NumberToken | null {
+  if (BN_WORD_VALUES[token] !== undefined) return { kind: "value", n: BN_WORD_VALUES[token] };
+  if (BN_SCALES[token] !== undefined) return { kind: "scale", n: BN_SCALES[token] };
+  const lower = token.toLowerCase();
+  if (EN_WORD_VALUES[lower] !== undefined) return { kind: "value", n: EN_WORD_VALUES[lower] };
+  if (EN_SCALES[lower] !== undefined) return { kind: "scale", n: EN_SCALES[lower] };
+  // A bare digit token ("৫", "5000") — only ever the multiplier at
+  // the start of a run ("৫ হাজার"). A digit group with a comma
+  // ("৫,০০০") is one token here and never matches this pattern, so
+  // it stays the digit path's job and can never leak a fragment
+  // (5, from "৫,০০০") into a word amount.
+  if (/^[০-৯0-9]+$/.test(token)) {
+    const folded = token.replace(/[০-৯]/g, (d) => String(BN_DIGITS.indexOf(d)));
+    const n = Number(folded);
+    if (Number.isFinite(n)) return { kind: "digit", n };
+  }
+  return null;
+}
+
+function isCurrencyToken(token: string): boolean {
+  return token === "৳" || token.startsWith("টাকা") || /^taka/i.test(token) || /^tk$/i.test(token);
+}
+
+/** Every amount spelled out in number words in the text, each next to
+ *  a currency marker (টাকা / taka / ৳). A number phrase with no marker
+ *  — a date word like "তেরো তারিখে" — returns nothing. A bare digit
+ *  run ("৫০০০ টাকা") returns nothing: digits belong to digitGroups,
+ *  and a word parse must never invent a digit amount. */
+export function wordAmounts(text: string): number[] {
+  const tokens = text
+    .split(/\s+/)
+    .map((t) => t.replace(/^[,\s।!?;:.()\[\]"'“”]+|[,\s।!?;:.()\[\]"'“”]+$/g, ""))
+    .filter((t) => t.length > 0);
+  const found: number[] = [];
+  let i = 0;
+  while (i < tokens.length) {
+    if (!classifyNumberToken(tokens[i])) {
+      i++;
+      continue;
+    }
+    let current = 0;
+    let result = 0;
+    let j = i;
+    let sawWord = false;
+    while (j < tokens.length) {
+      const t = classifyNumberToken(tokens[j]);
+      if (!t) break;
+      if (t.kind === "scale") {
+        // A scale with no multiplier ("হাজার টাকা", "কয়েক হাজার
+        // টাকা") is NOT an amount — fail closed. Only an explicit
+        // multiplier counts ("পাঁচ হাজার" = 5 × 1000).
+        if (t.n === 100) current = current * 100;
+        else {
+          result += current * t.n;
+          current = 0;
+        }
+        sawWord = true;
+        j++;
+        continue;
+      }
+      if (t.kind === "value") {
+        current += t.n;
+        sawWord = true;
+        j++;
+        continue;
+      }
+      // Digit token: only as the multiplier at the start of a run
+      // ("৫ হাজার") — a digit after words ends the run.
+      if (current === 0 && result === 0) {
+        current = t.n;
+        j++;
+        continue;
+      }
+      break;
+    }
+    if (sawWord && result + current > 0 && j < tokens.length && isCurrencyToken(tokens[j])) {
+      found.push(result + current);
+    }
+    i = Math.max(j, i + 1);
+  }
+  return found;
+}
+
+/** The amount agreed in words in the model's own reply, when the
+ *  marker carries no digit amount. Only when the reply holds exactly
+ *  one distinct word amount — two different word amounts is ambiguous
+ *  and leaves the amount undefined (the caller then uses the
+ *  outstanding balance, as before). A digit amount in the marker
+ *  always wins; this never overrides one. */
+function wordAmountFromReply(reply: string): number | undefined {
+  const words = wordAmounts(reply);
+  if (words.length === 0) return undefined;
+  if (new Set(words).size !== 1) return undefined;
+  return words[0];
 }
 
 /** True when the transcript holds a repeat-back of this amount and date
@@ -253,7 +396,15 @@ export function hasRepeatBackConfirmation(history: CallTurn[], amount: number, d
     if (turn.role !== "assistant" || typeof turn.content !== "string") continue;
     const text = turn.content;
     if (!text.includes("নিশ্চিত")) continue;
-    if (!digitGroups(text).includes(amount)) continue;
+    // Digits first, words second — a word parse never overrides a
+    // digit parse (v0.14.0, Batch 3, audit J-P1-04). The word match
+    // counts only when the turn holds exactly ONE distinct word
+    // amount: two different word amounts is ambiguous and fails
+    // closed (the digit check above is unchanged).
+    if (!digitGroups(text).includes(amount)) {
+      const words = wordAmounts(text);
+      if (!(words.length > 0 && new Set(words).size === 1 && words[0] === amount)) continue;
+    }
     // Fold Bangla digits so "২০ ডিসেম্বর" reads as "20 ডিসেম্বর".
     const folded = text.replace(/[০-৯]/g, (ch) => String(BN_DIGITS.indexOf(ch)));
     if (
