@@ -1,7 +1,9 @@
 import {
   listShops, listInvoices, listPromises, getPermissions,
   paymentHistoryForShop, listCallsForInvoice, openDisputeReason,
+  paidTotalForInvoice,
 } from "@/lib/db";
+import { dhakaTodayISO } from "@/lib/dates";
 import PriorityQueue from "../../PriorityQueue";
 import CallPanel from "../../CallPanel";
 import LiveCall from "../../LiveCall";
@@ -42,7 +44,8 @@ export default async function QueuePage() {
   // Default-deny (v0.11.0, Phase 2 item 2d): a shop with no permission
   // record is NOT callable, so the fallback here is false, not true.
   const permissions = getPermissions();
-  const todayISO = new Date().toISOString().slice(0, 10);
+  // v0.12.0, §16 item 5: "today" is the Dhaka date.
+  const todayISO = dhakaTodayISO();
   const shopPromiseStats = (shopId: number) => {
     const ps = promises.filter((p) => p.shop_id === shopId);
     return { kept: ps.filter((p) => p.status === "KEPT").length, total: ps.length };
@@ -88,6 +91,9 @@ export default async function QueuePage() {
       return {
         shopId: shop.id, shopName: shop.name, invoiceId: primary.id,
         number: primary.number, amount: primary.amount,
+        // v0.12.0, §16 item 6: what is still owed — the call UIs
+        // negotiate from this, never the original invoice amount.
+        remaining: Math.max(0, primary.amount - paidTotalForInvoice(primary.id)),
         disputed: primary.status === "DISPUTED",
         disputeReason: primary.status === "DISPUTED" ? openDisputeReason(primary.id) : null,
         permission: permissions.get(shop.id) ?? false,
@@ -192,13 +198,13 @@ export default async function QueuePage() {
               resolution itself. */}
           <details id="call" className="mt-12 scroll-mt-4 rounded-2xl border border-[rgba(169,178,204,0.18)] bg-vault-panel p-5 sm:p-6">
             <summary className="cursor-pointer text-sm font-semibold text-vault-ink">
-              Sample script — a fixed preview of the call wording
+              Sample script — training material only
             </summary>
             <p className="mt-3 text-sm leading-relaxed text-vault-muted">
-              This is a scripted sample: the same lines every time, played
-              back in the browser. It is not the demo — the real demo is
+              Training material only: a fixed, scripted preview of the call wording — the same lines every time, played
+              back in the browser. It is not a call and not the demo — the real demo is
               the AI conversation above, where the AI answers what you
-              actually say. Open this only to preview the wording.
+              actually say. Open this only to preview the wording. Nothing here locks a promise or dials a phone.
             </p>
             <div className="mt-6">
               <CallPanel shops={callShops} />

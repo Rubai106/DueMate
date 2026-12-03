@@ -8,12 +8,14 @@ import {
   listInvoices,
   listShops,
   getPermissions,
+  setPermission,
   lockPromiseAtomic,
   paidTotalForInvoice,
   type InvoiceRow,
   type ShopRow,
 } from "./db.ts";
-import { canAskPayment, validatePromiseAmount } from "./rules.ts";
+import { canAskPayment, validatePromiseAmount, addDaysISO } from "./rules.ts";
+import { dhakaTodayISO } from "./dates.ts";
 import { groqChat } from "./groq.ts";
 
 export interface CallTurn {
@@ -24,7 +26,8 @@ export interface CallTurn {
 export type CallAction =
   | { type: "NONE" }
   | { type: "PROMISE"; date: string; amount?: number }
-  | { type: "DISPUTE"; detail?: string };
+  | { type: "DISPUTE"; detail?: string }
+  | { type: "STOP" };
 
 export type CallGate =
   | { ok: true; invoice: InvoiceRow; shop: ShopRow | undefined }
@@ -73,15 +76,19 @@ export function buildCallSystem(invoice: InvoiceRow, shop: ShopRow | undefined, 
   const latestDate = due.toISOString().slice(0, 10);
   const minInstallment = Math.ceil(outstanding / 3);
 
-  const today = now.toISOString().slice(0, 10);
+  // v0.12.0, §16 item 5: "today" and the week ahead are Dhaka dates,
+  // never UTC — before 06:00 Dhaka the UTC date (and weekday) is
+  // still yesterday's.
+  const today = dhakaTodayISO(now);
   const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const weekAhead = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(now);
-    d.setUTCDate(d.getUTCDate() + i + 1);
-    return `${dayNames[d.getUTCDay()]} ${d.toISOString().slice(0, 10)}`;
+    const iso = addDaysISO(today, i + 1);
+    const d = new Date(iso + "T00:00:00Z");
+    return `${dayNames[d.getUTCDay()]} ${iso}`;
   }).join(", ");
+  const todayWeekday = dayNames[new Date(today + "T00:00:00Z").getUTCDay()];
   return [
-    `You are DueMate, a polite AI caller phoning a Bangladeshi retail shop about an unpaid wholesale invoice. Today is ${dayNames[now.getUTCDay()]} ${today}. The next seven days are: ${weekAhead}. Use these exact dates when the retailer names a weekday.`,
+    `You are DueMate, a polite AI caller phoning a Bangladeshi retail shop about an unpaid wholesale invoice. Today is ${todayWeekday} ${today}. The next seven days are: ${weekAhead}. Use these exact dates when the retailer names a weekday.`,
     `Shop: ${shop?.name}. Invoice: ${invoice.number}. Amount due: ৳${outstanding.toLocaleString("en-IN")}. Due date: ${invoice.due_date}.`,
     `Distributor rules you must stay inside — never agree beyond them: (1) never agree a payment date later than ${latestDate}; (2) the retailer may pay in up to 3 installments, but the first installment must be at least ৳${minInstallment.toLocaleString("en-IN")}; (3) the retailer has a weekly promise cap — never promise an amount above what they agree to pay, and if the amount they agree does not fit the cap, say a person will check it (the server checks the cap after they agree — you never see the cap number); (4) never offer a discount or change the amount owed. If they ask for something outside these rules, say a person will check it.`,
     `Speak ONLY in Bangla (Bengali script), in short natural spoken sentences — one or two per reply. Never speak English except the invoice number.`,
@@ -124,6 +131,24 @@ export async function runCallTurn(
   const gate = canPhoneCall(invoiceId);
   if (!gate.ok) return gate;
   const { invoice, shop } = gate;
+  // v0.12.0, §16 item 8 — opt-out in the BROWSER path too. The phone
+  // paths (TwiML Gather loop, media bridge) already revoke permission
+  // the moment a stop phrase is heard; the browser demo never did —
+  // the retailer's "আর ফোন করবেন না" went to the model as an ordinary
+  // turn. A stop request in the latest user turn revokes permission
+  // identically here, BEFORE any model call, and ends the demo with
+  // an apology. The revocation persists in shop_permissions, so
+  // canPhoneCall (the gate above) blocks every future call, on every
+  // channel, until staff re-grant it.
+  const lastUser = [...history].reverse().find((h) => h?.role === "user" && typeof h.content === "string");
+  if (lastUser && isStopRequest(lastUser.content)) {
+    if (shop) setPermission(shop.id, false, { capturedBy: "retailer" });
+    return {
+      ok: true,
+      reply: "দুঃখিত, আর ফোন করব না। ধন্যবাদ।",
+      action: { type: "STOP" },
+    };
+  }
   const messages = [
     { role: "system", content: buildCallSystem(invoice, shop) },
     ...history

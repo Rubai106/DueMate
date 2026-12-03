@@ -7,7 +7,8 @@ interface Turn { role: "assistant" | "user"; content: string }
 type Action =
  | { type: "NONE" }
  | { type: "PROMISE"; date: string; amount?: number }
- | { type: "DISPUTE"; detail?: string };
+ | { type: "DISPUTE"; detail?: string }
+ | { type: "STOP" };
 
 const inputCls =
  "w-full min-w-0 rounded-lg bg-vault-navy3 border border-[rgba(169,178,204,0.28)] px-3 py-2 text-sm text-vault-ink placeholder:text-vault-muted/60 focus:outline-none focus:border-vault-gold";
@@ -29,6 +30,12 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  const [recording, setRecording] = useState(false);
  const [action, setAction] = useState<Action>({ type: "NONE" });
  const [note, setNote] = useState<string | null>(null);
+ // v0.12.0, §16 item 17 — typed fallback: when the microphone is
+ // denied, broken, or the hall is too noisy, the retailer can type
+ // instead. The typed words travel the exact same path as transcribed
+ // speech (POST /api/call/respond), so the stop-request, repeat-back
+ // and promise gates all apply identically.
+ const [typed, setTyped] = useState("");
  const recorder = useRef<MediaRecorder | null>(null);
  const chunks = useRef<Blob[]>([]);
 
@@ -52,21 +59,52 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  async function respond(history: Turn[]) {
  if (!shop) return;
  setBusy("thinking");
- const res = await fetch("/api/call/respond", {
+ let res: Response;
+ try {
+ res = await fetch("/api/call/respond", {
  method: "POST",
  headers: { "Content-Type": "application/json" },
  body: JSON.stringify({ invoiceId: shop.invoiceId, history }),
  });
+ } catch {
+ setBusy("");
+ setNote("The AI line could not be reached — check the connection and try again.");
+ return;
+ }
  const data = await res.json();
  setBusy("");
  if (!res.ok) {
  setNote(data.error ?? "The AI line is unavailable.");
  return;
  }
+ // v0.12.0, §16 item 8: the retailer asked to stop — permission is
+ // already revoked server-side and persists. End the demo here and
+ // say so plainly; the shop stays blocked until staff re-grant it.
+ if (data.action?.type === "STOP") {
+ const next = [...history, { role: "assistant" as const, content: data.reply }];
+ setTurns(next);
+ setAction({ type: "STOP" });
+ setNote("Calls stopped for this shop — আর ফোন করব না. No more calls will be made to this shop until permission is given again.");
+ setLive(false);
+ speak(data.reply);
+ return;
+ }
  const next = [...history, { role: "assistant" as const, content: data.reply }];
  setTurns(next);
  setAction(data.action ?? { type: "NONE" });
  speak(data.reply);
+ }
+
+ // Typed turn (v0.12.0, §16 item 17): the same conversation as a
+ // spoken turn, typed instead — including a typed stop request,
+ // which revokes permission exactly like a spoken one.
+ async function sendTyped() {
+ const text = typed.trim();
+ if (!shop || !text || busy !== "") return;
+ setTyped("");
+ const history = [...turns, { role: "user" as const, content: text }];
+ setTurns(history);
+ await respond(history);
  }
 
  async function start() {
@@ -99,7 +137,7 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  const data = await res.json();
  setBusy("");
  if (!res.ok || !data.text?.trim()) {
- setNote(data.error ?? "Could not hear that — try again.");
+ setNote((data.error ?? "Could not hear that — try again.") + " You can type your reply below instead.");
  return;
  }
  const history = [...turns, { role: "user" as const, content: data.text }];
@@ -110,15 +148,18 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  rec.start();
  setRecording(true);
  } catch {
- setNote("Microphone access is needed for the demo call.");
+ setNote("Microphone access is needed for the demo call — or type your reply below instead.");
  }
  }
 
  async function lockPromise() {
  if (!shop || action.type !== "PROMISE") return;
- // A partial amount the retailer offered is locked as-is; the rest stays
- // outstanding. No amount in the marker means the full invoice amount.
- const amount = action.amount && action.amount > 0 ? Math.min(action.amount, shop.amount) : shop.amount;
+ // v0.12.0, §16 item 6 — REMAINING balance, never the original
+ // invoice amount. A partially-paid invoice locks only what is
+ // still owed; the server re-checks against the outstanding balance,
+ // but the demo must never offer the full original amount.
+ const remaining = shop.remaining ?? shop.amount;
+ const amount = action.amount && action.amount > 0 ? Math.min(action.amount, remaining) : remaining;
  const res = await fetch("/api/promises", {
  method: "POST",
  headers: { "Content-Type": "application/json" },
@@ -172,7 +213,7 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  >
  {shops.map((s) => (
  <option key={s.shopId} value={s.shopId} className="text-black">
- {s.shopName} — {s.number} — {fmt(s.amount)}
+ {s.shopName} — {s.number} — {fmt(s.remaining ?? s.amount)}{(s.remaining ?? s.amount) < s.amount ? ` left of ${fmt(s.amount)}` : ""}
  </option>
  ))}
  </select>
@@ -229,11 +270,31 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  {recording ? "● Recording — tap to send" : "🎤 Tap and speak (Bangla or English)"}
  </button>
 
+ {/* Typed fallback (v0.12.0, §16 item 17): no mic? Type as the
+     retailer instead. Same conversation, same gates — a typed
+     "আর ফোন করবেন না" stops calls exactly like a spoken one. */}
+ <form
+ onSubmit={(e) => { e.preventDefault(); void sendTyped(); }}
+ className="mt-3 flex gap-2"
+ >
+ <input
+ className={inputCls}
+ value={typed}
+ onChange={(e) => setTyped(e.target.value)}
+ placeholder="No mic? Type as the retailer instead…"
+ aria-label="Type your reply as the retailer"
+ disabled={busy !== ""}
+ />
+ <button type="submit" disabled={busy !== "" || !typed.trim()} className={`${goldBtn} shrink-0 whitespace-nowrap`}>
+ Send
+ </button>
+ </form>
+
  {action.type === "PROMISE" && (
  <button onClick={lockPromise} className="mt-3 w-full rounded-lg bg-emerald-400 px-5 py-2.5 text-sm font-bold text-[#062b16]">
- {action.amount && action.amount > 0 && action.amount < (shop?.amount ?? 0)
- ? `Lock a partial promise — ${fmt(action.amount)} on ${action.date} (${fmt((shop?.amount ?? 0) - action.amount)} still outstanding)`
- : `Lock the promise — ${fmt(shop?.amount ?? 0)} on ${action.date}`}
+ {action.amount && action.amount > 0 && action.amount < (shop?.remaining ?? shop?.amount ?? 0)
+ ? `Lock a partial promise — ${fmt(action.amount)} on ${action.date} (${fmt((shop?.remaining ?? shop?.amount ?? 0) - action.amount)} still outstanding)`
+ : `Lock the promise — ${fmt(shop?.remaining ?? shop?.amount ?? 0)} on ${action.date}`}
  </button>
  )}
  {action.type === "DISPUTE" && (

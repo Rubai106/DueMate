@@ -106,7 +106,10 @@ test("2d: delivery confirmation on a settled invoice is 409 and records nothing"
     deliveryBody(promiseId)
   );
   assert.equal(res.status, 409);
-  assert.match(String(body.error), /invoice is settled/i);
+  // v0.12.0, §16 item 1: settling now closes the promise as KEPT, so
+  // the promise check fires before the invoice check — either message
+  // is the same guard (409, nothing recorded).
+  assert.match(String(body.error), /invoice is settled|already kept/i);
   assert.equal(db.getDeliveryForPromise(promiseId), null, "no delivery recorded");
 });
 
@@ -139,7 +142,9 @@ test("2d: delay processing on a settled invoice is 409 and moves nothing", async
     { promiseId, deliveryId }
   );
   assert.equal(res.status, 409);
-  assert.match(String(body.error), /invoice is settled/i);
+  // v0.12.0, §16 item 1: see the delivery-confirm test above — the
+  // settled invoice's promise is KEPT now, so either guard message.
+  assert.match(String(body.error), /invoice is settled|already kept/i);
   assert.equal(db.listPromises().find((p) => p.id === promiseId)?.delivery_late_days, 0, "no delay applied");
   assert.equal(db.listInvoices().find((i) => i.id === inv)?.due_date, "2026-12-20", "due date unmoved");
 });

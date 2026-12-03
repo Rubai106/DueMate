@@ -5,6 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseDeliveryRule, cashOutcome, isoWeekKey, checkPromiseLock, shiftDueDate, applyDeliveryRule, type DeliveryRule } from "./rules.ts";
 import { canonicaliseBDPhone } from "./phones.ts";
+import { dhakaTodayISO } from "./dates.ts";
+import { isRealCalendarDate } from "./importRows.ts";
 import { receiptHash, verifyReceiptHashKind, generateReceiptCode, type ReceiptHashKind } from "./receipts.ts";
 
 // SQLite for local/dev (zero-config). The schema in lib/schema.sql is plain
@@ -166,6 +168,10 @@ export function getDb(): DatabaseSync {
   // server). Pre-existing rows keep 'manual' from the column default.
   ensureColumn("calls", "source", "TEXT NOT NULL DEFAULT 'manual'");
   ensureColumn("promises", "delivery_late_days", "INTEGER NOT NULL DEFAULT 0");
+  // v0.12.0, §16 item 4: the promised_date BEFORE the first delivery
+  // shift, so a re-applied shift always recomputes from the original
+  // date and never shifts twice.
+  ensureColumn("promises", "original_promised_date", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("shops", "delivery_rule", `TEXT NOT NULL DEFAULT '{"shiftPerLateDay":1,"maxShiftDays":7}'`);
   ensureColumn("shops", "distributor_id", "INTEGER NOT NULL DEFAULT 1");
   ensureColumn("disputes", "category", "TEXT NOT NULL DEFAULT 'OTHER'");
@@ -302,11 +308,24 @@ export function getShopRule(shopId: number): DeliveryRule {
  *  retailer sets it for their own shop — staff only set the starting
  *  value when the shop is created. The lock in /api/promises reads
  *  shops.weekly_cap live, so a new cap applies to the very next
- *  promise. Whole taka only; callers validate non-negative first. */
+ *  promise. Whole taka only; callers validate non-negative first.
+ *
+ *  v0.12.0, §16 item 3 — SYNC ACROSS DISTRIBUTORS: retailer identity
+ *  is the shop phone number, so one retailer can hold shops under
+ *  several distributors. Updating the cap on one shop updates EVERY
+ *  shop sharing that phone, or the cross-distributor Lock is
+ *  meaningless — each distributor would enforce a different cap for
+ *  the same shop. A shop with no phone updates only itself. */
 export function setShopWeeklyCap(shopId: number, weeklyCap: number): void {
-  getDb()
-    .prepare("UPDATE shops SET weekly_cap = ? WHERE id = ?")
-    .run(Math.floor(weeklyCap), shopId);
+  const shop = getDb()
+    .prepare("SELECT phone FROM shops WHERE id = ?")
+    .get(shopId) as unknown as { phone: string } | undefined;
+  const cap = Math.floor(weeklyCap);
+  if (shop?.phone) {
+    getDb().prepare("UPDATE shops SET weekly_cap = ? WHERE phone = ?").run(cap, shop.phone);
+  } else {
+    getDb().prepare("UPDATE shops SET weekly_cap = ? WHERE id = ?").run(cap, shopId);
+  }
 }
 
 export function setShopRule(shopId: number, rule: DeliveryRule): void {
@@ -388,6 +407,109 @@ export function createInvoice(
   return Number(info.lastInsertRowid);
 }
 
+export interface ImportConfirmInput {
+  shopName: string;
+  number: string;
+  amount: number;
+  dueDate: string;
+}
+
+export interface ImportConfirmResult {
+  created: number;
+  skipped: string[];
+  errors: { row: string; error: string }[];
+}
+
+/** Atomic import confirm (v0.12.0, §16 item 18). A batch is
+ *  all-or-nothing: every row is validated FIRST (including the
+ *  global invoice-number check — numbers are globally unique, so a
+ *  number that exists under ANOTHER distributor is a skip, never an
+ *  insert that fails halfway), and only then do the inserts run, in
+ *  ONE transaction. The old loop created the shop and then failed on
+ *  the invoice, leaving a partial shop behind, and a crash mid-loop
+ *  left earlier rows saved with no report. Here a failure inside the
+ *  transaction rolls everything back and throws, so the route can
+ *  answer 500 with nothing persisted. Per-row validation problems
+ *  are NOT batch failures: those rows are skipped with a row-level
+ *  reason and the valid rows still save — the batch is atomic for
+ *  what it does save. */
+export function confirmImportAtomic(
+  rows: ImportConfirmInput[],
+  distributorId: number
+): ImportConfirmResult {
+  const shops = listShops(distributorId);
+  const shopByName = new Map(shops.map((s) => [s.name.toLowerCase(), s.id]));
+  const existingNumbers = new Set(listInvoices().map((i) => i.number.toUpperCase()));
+  const seenInBatch = new Set<string>();
+  const valid: ImportConfirmInput[] = [];
+  const skipped: string[] = [];
+  const errors: { row: string; error: string }[] = [];
+  for (const r of rows) {
+    const shopName = String(r.shopName ?? "").trim();
+    const number = String(r.number ?? "").trim().toUpperCase();
+    const amount = Number(r.amount);
+    const dueDate = String(r.dueDate ?? "");
+    const label = number || shopName || "row";
+    let error: string | null = null;
+    if (!shopName) error = "shop name is required";
+    else if (!number) error = "invoice number is required";
+    else if (!Number.isFinite(amount) || amount <= 0) error = "amount must be a positive number";
+    else if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) error = "dueDate must be a real date in yyyy-mm-dd form";
+    else if (!isRealCalendarDate(dueDate)) error = `dueDate "${dueDate}" is not a real calendar date`;
+    else if (existingNumbers.has(number) || seenInBatch.has(number)) {
+      error = `invoice ${number} already exists — skipped, never overwritten`;
+    }
+    if (error) {
+      skipped.push(label);
+      errors.push({ row: label, error });
+      continue;
+    }
+    seenInBatch.add(number);
+    valid.push({ shopName, number, amount, dueDate });
+  }
+  const conn = getDb();
+  conn.exec("BEGIN IMMEDIATE");
+  try {
+    let created = 0;
+    for (const r of valid) {
+      let shopId = shopByName.get(r.shopName.toLowerCase());
+      if (!shopId) {
+        shopId = createShop(r.shopName, "", 50000, distributorId);
+        shopByName.set(r.shopName.toLowerCase(), shopId);
+      }
+      createInvoice(shopId, r.number, r.amount, r.dueDate);
+      created++;
+    }
+    conn.exec("COMMIT");
+    return { created, skipped, errors };
+  } catch (e) {
+    try {
+      conn.exec("ROLLBACK");
+    } catch {
+      // Already rolled back — nothing to do.
+    }
+    throw e;
+  }
+}
+
+/** True when a distributor's data is exactly the demo seed (v0.12.0,
+ *  §16 item 11): every shop and invoice is one of the seeded names /
+ *  numbers. The "Demo data" badge is shown only then — once a real
+ *  shop or invoice exists, the data is no longer (only) demo data and
+ *  the badge goes away. A heuristic by necessity: the seed writes no
+ *  marker column, so the seeded names/numbers ARE the marker. */
+export function isDemoSeedData(distributorId: number): boolean {
+  const seedShops = new Set(["Rahela Store", "Karim Traders", "Alam Store", "New Market Store"]);
+  const seedInvoices = new Set(["INV-218", "INV-219", "INV-221", "INV-223", "INV-225"]);
+  const shops = listShops(distributorId);
+  const invoices = listInvoices(distributorId);
+  if (invoices.length === 0) return false;
+  return (
+    shops.every((s) => seedShops.has(s.name)) &&
+    invoices.every((i) => seedInvoices.has(i.number))
+  );
+}
+
 export interface PaymentRow {
   id: number;
   invoice_id: number | null;
@@ -427,7 +549,7 @@ export function recordPayment(
       source,
       reference,
       matched ? 1 : 0,
-      paidAt ?? new Date().toISOString().slice(0, 10),
+      paidAt ?? dhakaTodayISO(),
       attemptId ?? null,
       idempotencyKey ?? null
     );
@@ -861,8 +983,87 @@ export function paymentHistoryForShop(shopId: number): { paidOnTime: number; tot
   return { paidOnTime: row.on_time, totalPaid: row.total };
 }
 
+/** Mint a PromiseProof receipt for a promise on this connection
+ *  (v0.12.0, §16 item 1): the same code/hash loop closePromise uses —
+ *  random DM- code, HMAC-SHA256 of the promise's own facts, retry on
+ *  a UNIQUE collision — but on a caller-supplied connection inside
+ *  the caller's transaction, so settling and receipting commit or
+ *  roll back together. Returns the existing receipt when one is
+ *  already there (a promise is receipted once, never twice). */
+function mintReceiptForPromiseOnConn(
+  conn: DatabaseSync,
+  promiseId: number
+): { code: string; hash: string } | null {
+  const existing = conn
+    .prepare("SELECT code, hash FROM receipts WHERE promise_id = ?")
+    .get(promiseId) as unknown as { code: string; hash: string } | undefined;
+  if (existing) return { code: existing.code, hash: existing.hash };
+  const promise = conn
+    .prepare("SELECT amount, promised_date FROM promises WHERE id = ?")
+    .get(promiseId) as unknown as { amount: number; promised_date: string } | undefined;
+  if (!promise) return null;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const code = generateReceiptCode();
+    const hash = receiptHash(code, promiseId, promise.amount, promise.promised_date);
+    try {
+      conn
+        .prepare("INSERT INTO receipts (promise_id, code, hash) VALUES (?, ?, ?)")
+        .run(promiseId, code, hash);
+      return { code, hash };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "";
+      if (attempt === 9 || !/UNIQUE constraint failed: receipts\.code/.test(msg)) throw e;
+    }
+  }
+  return null;
+}
+
+/** Close every still-LOCKED promise on an invoice as KEPT, receipting
+ *  each (v0.12.0, §16 item 1). Runs on the caller's connection inside
+ *  the caller's transaction — no BEGIN/COMMIT of its own. */
+function closeLockedPromisesForInvoiceOnConn(conn: DatabaseSync, invoiceId: number): void {
+  const locked = conn
+    .prepare("SELECT id FROM promises WHERE invoice_id = ? AND status = 'LOCKED'")
+    .all(invoiceId) as unknown as { id: number }[];
+  for (const p of locked) {
+    conn.prepare("UPDATE promises SET status = 'KEPT' WHERE id = ? AND status = 'LOCKED'").run(p.id);
+    mintReceiptForPromiseOnConn(conn, p.id);
+  }
+}
+
+/** Settle an invoice — and, v0.12.0 §16 item 1, release its promise.
+ *  Settling used to leave the invoice's LOCKED promise ACTIVE, still
+ *  consuming the retailer's weekly capacity after the money was in.
+ *  Now the invoice status flip and the promise close (KEPT, with its
+ *  PromiseProof receipt) happen together: the paid promise stops
+ *  counting against the cap the moment the invoice settles, on every
+ *  rail — cash confirm, bKash verify, reconciliation apply, and the
+ *  simulated checkout all settle through here.
+ *
+ *  Transaction-aware: three of those callers already hold a BEGIN
+ *  IMMEDIATE transaction, and SQLite cannot nest one — so this opens
+ *  its own transaction ONLY when none is already open
+ *  (DatabaseSync.isTransaction), and otherwise does its work inside
+ *  the caller's. Either way the status flip and the promise close
+ *  commit or roll back together. */
 export function settleInvoice(invoiceId: number): void {
-  getDb().prepare("UPDATE invoices SET status = 'SETTLED' WHERE id = ?").run(invoiceId);
+  const conn = getDb();
+  const inTxn = conn.isTransaction;
+  if (!inTxn) conn.exec("BEGIN IMMEDIATE");
+  try {
+    conn.prepare("UPDATE invoices SET status = 'SETTLED' WHERE id = ?").run(invoiceId);
+    closeLockedPromisesForInvoiceOnConn(conn, invoiceId);
+    if (!inTxn) conn.exec("COMMIT");
+  } catch (e) {
+    if (!inTxn) {
+      try {
+        conn.exec("ROLLBACK");
+      } catch {
+        // Already rolled back — nothing to do.
+      }
+    }
+    throw e;
+  }
 }
 
 export interface PaymentAttemptRow {
@@ -1282,9 +1483,29 @@ export function getPaymentReconciliation(id: number): PaymentReconciliationRow |
   return row ? { ...row } : null;
 }
 
-export function listOpenPaymentReconciliations(): PaymentReconciliationRow[] {
+/** Open payment reconciliations — v0.12.0, §16 item 7, SCOPED. This
+ *  used to take no distributor and return every distributor's
+ *  financial records to any caller: a staff user could see another
+ *  distributor's unapplied bKash money. With a distributor id it
+ *  returns only that distributor's items (through the invoice's
+ *  shop); without one it keeps the old unscoped behaviour for
+ *  server-side diagnostics only — staff-facing callers must pass
+ *  their distributor. */
+export function listOpenPaymentReconciliations(distributorId?: number): PaymentReconciliationRow[] {
+  if (distributorId === undefined) {
+    return plain<PaymentReconciliationRow>(
+      getDb().prepare("SELECT * FROM payment_reconciliations WHERE status = 'OPEN' ORDER BY id").all()
+    );
+  }
   return plain<PaymentReconciliationRow>(
-    getDb().prepare("SELECT * FROM payment_reconciliations WHERE status = 'OPEN' ORDER BY id").all()
+    getDb()
+      .prepare(
+        `SELECT pr.* FROM payment_reconciliations pr
+         JOIN invoices i ON i.id = pr.invoice_id
+         JOIN shops s ON s.id = i.shop_id
+         WHERE pr.status = 'OPEN' AND s.distributor_id = ? ORDER BY pr.id`
+      )
+      .all(distributorId)
   );
 }
 
@@ -1402,6 +1623,9 @@ export interface PromiseRow {
   invoice_id: number;
   amount: number;
   promised_date: string;
+  // v0.12.0, §16 item 4: promised_date before the first delivery
+  // shift ('' = never shifted).
+  original_promised_date?: string;
   status: string;
   created_at: string;
   delivery_late_days: number;
@@ -1447,7 +1671,15 @@ export function listPromises(distributorId?: number): PromiseRow[] {
  *  route) or the date under negotiation (the call brain, which passes
  *  today when no date is agreed yet). With no date the all-time total
  *  is returned — kept for diagnostics only, never used for a lock
- *  decision. */
+ *  decision.
+ *
+ *  DISPUTED (v0.12.0, §16 item 2): a promise on a DISPUTED invoice
+ *  counts as ZERO while the dispute is open — the retailer is not
+ *  being asked to pay it, so it must not consume weekly capacity.
+ *  Resolving the dispute returns the invoice to OPEN and the promise
+ *  counts again, automatically and exactly once: the exclusion is a
+ *  read-time filter on invoice status, never a status change on the
+ *  promise, so nothing can be double-counted or lost. */
 export function lockedTotalForShop(shopId: number, weekDateISO?: string): number {
   const shop = getDb()
     .prepare("SELECT phone FROM shops WHERE id = ?")
@@ -1459,7 +1691,7 @@ export function lockedTotalForShop(shopId: number, weekDateISO?: string): number
           .prepare(
             `SELECT p.amount AS amount, p.promised_date AS promised_date
              FROM promises p JOIN invoices i ON i.id = p.invoice_id
-             WHERE i.shop_id = ? AND p.status = 'LOCKED'`
+             WHERE i.shop_id = ? AND p.status = 'LOCKED' AND i.status <> 'DISPUTED'`
           )
           .all(shopId)
       : getDb()
@@ -1468,7 +1700,7 @@ export function lockedTotalForShop(shopId: number, weekDateISO?: string): number
              FROM promises p
              JOIN invoices i ON i.id = p.invoice_id
              JOIN shops s ON s.id = i.shop_id
-             WHERE s.phone = ? AND p.status = 'LOCKED'`
+             WHERE s.phone = ? AND p.status = 'LOCKED' AND i.status <> 'DISPUTED'`
           )
           .all(shop.phone)
   ) as unknown as { amount: number; promised_date: string }[];
@@ -1782,7 +2014,15 @@ export interface DeliveryShiftResult {
  *  /api/promises/delay re-applies the same shift for deliveries
  *  recorded before the auto-shift existed. Re-applying is idempotent:
  *  the shift is always computed from the promise's ORIGINAL promised
- *  date, so a second call lands on the same effective date.
+ *  date (promises.original_promised_date, v0.12.0 §16 item 4), so a
+ *  second call lands on the same effective date.
+ *
+ *  v0.12.0, §16 item 4 — DATE CONSISTENCY: the shift used to move
+ *  only the invoice due date, leaving the promise date behind — one
+ *  moved, the other didn't. Now BOTH move together to the effective
+ *  date: the invoice due date AND the promise's promised_date. The
+ *  original date is kept in original_promised_date so re-applying
+ *  stays idempotent.
  *
  *  Callers must already have checked the promise is LOCKED and the
  *  invoice OPEN (both routes do) — shifting a closed promise or a
@@ -1812,10 +2052,19 @@ export function applyDeliveryShift(promiseId: number, deliveryId: number): Deliv
   const shop = invoice ? listShops().find((s) => s.id === invoice.shop_id) : undefined;
   const rule = shop ? getShopRule(shop.id) : { shiftPerLateDay: 1, maxShiftDays: 7 };
   const shiftDays = applyDeliveryRule(daysLate, rule);
-  const effectiveDate = shiftDueDate(promise.promised_date, shiftDays);
+  // v0.12.0, §16 item 4: shift from the ORIGINAL promised date, and
+  // move BOTH dates to the effective date — invoice due date and
+  // promise date together, never one without the other.
+  const originalDate = promise.original_promised_date || promise.promised_date;
+  const effectiveDate = shiftDueDate(originalDate, shiftDays);
   setPromiseDelay(promiseId, daysLate);
+  getDb()
+    .prepare(
+      "UPDATE promises SET promised_date = ?, original_promised_date = COALESCE(NULLIF(original_promised_date, ''), ?) WHERE id = ?"
+    )
+    .run(effectiveDate, promise.promised_date, promiseId);
   if (invoice) updateInvoiceDueDate(invoice.id, effectiveDate);
-  return { daysLate, shiftDays, effectiveDate, originalDate: promise.promised_date, rule };
+  return { daysLate, shiftDays, effectiveDate, originalDate, rule };
 }
 
 export function updateInvoiceDueDate(invoiceId: number, dueDate: string): void {

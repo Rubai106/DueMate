@@ -10,11 +10,17 @@ const btnCls =
 export function AddShopForm() {
  const router = useRouter();
  const [busy, setBusy] = useState(false);
+ // v0.12.0, §16 item 17: a failed add used to reset the form and say
+ // nothing. Now the form keeps its values and shows the error.
+ const [error, setError] = useState<string | null>(null);
  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
  e.preventDefault();
  setBusy(true);
+ setError(null);
  const fd = new FormData(e.currentTarget);
- await fetch("/api/shops", {
+ let res: Response | null = null;
+ try {
+ res = await fetch("/api/shops", {
  method: "POST",
  headers: { "Content-Type": "application/json" },
  body: JSON.stringify({
@@ -23,6 +29,17 @@ export function AddShopForm() {
  weeklyCap: Number(fd.get("weeklyCap") || 50000),
  }),
  });
+ } catch {
+ setError("Could not reach the server — check the connection and try again.");
+ setBusy(false);
+ return;
+ }
+ const data = await res.json().catch(() => null);
+ if (!res.ok) {
+ setError(data?.error ?? "Could not add the shop.");
+ setBusy(false);
+ return;
+ }
  (e.target as HTMLFormElement).reset();
  setBusy(false);
  router.refresh();
@@ -32,7 +49,8 @@ export function AddShopForm() {
  <input name="name" required placeholder="Shop name" className={`${inputCls} min-w-[120px] flex-1`} />
  <input name="phone" placeholder="Phone" className={`${inputCls} min-w-[120px] flex-1`} />
  <input name="weeklyCap" type="number" min="0" step="500" placeholder="Weekly cap ৳" className={`${inputCls} min-w-[120px] flex-1`} />
- <button disabled={busy} className={btnCls}>Add shop</button>
+ <button disabled={busy} className={btnCls}>{busy ? "Adding…" : "Add shop"}</button>
+ {error && <p className="w-full text-sm text-red-300">{error}</p>}
  </form>
  );
 }
@@ -40,11 +58,16 @@ export function AddShopForm() {
 export function AddInvoiceForm({ shops }: { shops: { id: number; name: string }[] }) {
  const router = useRouter();
  const [busy, setBusy] = useState(false);
+ // v0.12.0, §16 item 17: see AddShopForm — same silent-reset fix.
+ const [error, setError] = useState<string | null>(null);
  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
  e.preventDefault();
  setBusy(true);
+ setError(null);
  const fd = new FormData(e.currentTarget);
- await fetch("/api/invoices", {
+ let res: Response | null = null;
+ try {
+ res = await fetch("/api/invoices", {
  method: "POST",
  headers: { "Content-Type": "application/json" },
  body: JSON.stringify({
@@ -54,6 +77,17 @@ export function AddInvoiceForm({ shops }: { shops: { id: number; name: string }[
  dueDate: fd.get("dueDate"),
  }),
  });
+ } catch {
+ setError("Could not reach the server — check the connection and try again.");
+ setBusy(false);
+ return;
+ }
+ const data = await res.json().catch(() => null);
+ if (!res.ok) {
+ setError(data?.error ?? "Could not add the invoice.");
+ setBusy(false);
+ return;
+ }
  (e.target as HTMLFormElement).reset();
  setBusy(false);
  router.refresh();
@@ -73,7 +107,8 @@ export function AddInvoiceForm({ shops }: { shops: { id: number; name: string }[
      invalid before being touched, while the server only accepts
      yyyy-mm-dd — so the field now shows the format it must be. */}
  <input name="dueDate" type="text" required placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" className={`${inputCls} min-w-[150px] flex-1`} />
- <button disabled={busy} className={btnCls}>Add invoice</button>
+ <button disabled={busy} className={btnCls}>{busy ? "Adding…" : "Add invoice"}</button>
+ {error && <p className="w-full text-sm text-red-300">{error}</p>}
  </form>
  );
 }

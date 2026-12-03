@@ -22,7 +22,14 @@ export default function ImportPanel() {
  setMsg(null);
  const fd = new FormData();
  fd.append("photo", file);
- const res = await fetch("/api/import/ocr", { method: "POST", body: fd });
+ let res: Response;
+ try {
+ res = await fetch("/api/import/ocr", { method: "POST", body: fd });
+ } catch {
+ setBusy("");
+ setMsg("Could not reach the server — check the connection and try again. Nothing was saved.");
+ return;
+ }
  const data = await res.json();
  setBusy("");
  if (!res.ok) {
@@ -42,7 +49,14 @@ export default function ImportPanel() {
  async function runCsv(file: File) {
  setBusy("csv");
  setMsg(null);
- const text = await file.text();
+ let text: string;
+ try {
+ text = await file.text();
+ } catch {
+ setBusy("");
+ setMsg("Could not read that file — try again.");
+ return;
+ }
  const rows = sheetRowsToDraftRows(parseCsvText(text));
  setBusy("");
  setRows(rows);
@@ -95,19 +109,34 @@ export default function ImportPanel() {
  async function confirm() {
  if (!rows) return;
  setBusy("save");
- const res = await fetch("/api/import/confirm", {
+ setMsg(null);
+ // v0.12.0, §16 items 17 + 18: a failed batch saves nothing — say
+ // so plainly — and every skipped row's reason is shown, not just a
+ // count. A network failure is a message, never a silent reset.
+ let res: Response;
+ try {
+ res = await fetch("/api/import/confirm", {
  method: "POST",
  headers: { "Content-Type": "application/json" },
  body: JSON.stringify({ rows }),
  });
+ } catch {
+ setBusy("");
+ setMsg("Could not reach the server — check the connection and try again. Nothing was saved.");
+ return;
+ }
  const data = await res.json();
  setBusy("");
  if (res.ok) {
- setMsg(`Saved ${data.created} invoice${data.created === 1 ? "" : "s"}${data.skipped?.length ? ` · skipped ${data.skipped.join(", ")}` : ""}.`);
+ const reasons = (data.errors ?? []).map((e: { row: string; error: string }) => `${e.row}: ${e.error}`);
+ setMsg(
+ `Saved ${data.created} invoice${data.created === 1 ? "" : "s"}${data.skipped?.length ? ` · skipped ${data.skipped.join(", ")}` : ""}.` +
+ (reasons.length ? ` ${reasons.join(" ")}` : "")
+ );
  setRows(null);
  router.refresh();
  } else {
- setMsg(data.error ?? "Save failed");
+ setMsg(data.error ?? "Save failed — nothing was saved.");
  }
  }
 

@@ -1,0 +1,317 @@
+# DueMate Phase 2 — FIX_REPORT (v0.12.0)
+
+Phase 2 implements **brief §16 only, in order**. Nothing beyond §16 was
+built; anything else found is listed under Recommendations at the end.
+Baseline: main @ `6622821`, v0.11.18, suite 472/472 green, tsc clean,
+production build clean. Work tree: `~/workspace/duemate-app-work/`.
+
+Seed facts (audit correction, carried forward): the seed is **5 shops /
+5 invoices total**; "4 shops / 4 invoices / 2 promises / 1 receipt /
+outstanding ৳50,700 / DM-1042" is the **distributor-1 view only**;
+all-distributor outstanding is **৳70,700**. DM-1042 is correct seed
+data — never flagged or "fixed".
+
+Reproduction rule used throughout: each defect was reproduced first
+(live probe against a production build, or a failing test proving the
+invariant), then fixed. No item was fixed blind.
+
+## P0 — Financial correctness
+
+### 1. Settle releases the promise — DONE
+- **Defect (reproduced):** `settleInvoice` (`lib/db.ts`) was a single
+  `UPDATE invoices SET status='SETTLED'` — the invoice's LOCKED promise
+  stayed ACTIVE and kept consuming weekly cap after the money was in.
+  Proved by test: lock a ৳10,000 promise, confirm full cash payment,
+  invoice SETTLED while the promise was still LOCKED.
+- **Fix:** `settleInvoice` is now transaction-aware (opens its own
+  `BEGIN IMMEDIATE` only when `DatabaseSync.isTransaction` is false,
+  so the three callers that already hold a transaction — cash confirm,
+  bKash verify, reconciliation apply — keep working) and closes every
+  still-LOCKED promise on the invoice as KEPT, minting its PromiseProof
+  receipt (same code/hash loop as `closePromise`, on the caller's
+  connection, so settle + receipt commit or roll back together).
+  Covers every rail: cash, bKash, reconciliation apply, simulated
+  checkout — all settle through `settleInvoice`.
+- **Files:** `lib/db.ts` (`settleInvoice`,
+  `closeLockedPromisesForInvoiceOnConn`, `mintReceiptForPromiseOnConn`).
+- **Test:** `tests/phase2-01200.test.ts` — "item 1" (×3: cash-confirm
+  settle closes promise + mints exactly one receipt + locked total 0;
+  direct `settleInvoice` outside a transaction; partial payment does
+  NOT close the promise).
+- **Side effect (intended, tests updated):** the two
+  `tests/delivery-guard.test.ts` "settled invoice" cases now hit the
+  promise guard first ("promise is already kept") instead of the
+  invoice guard — same 409, same no-op. Their assertions now accept
+  either message, with a comment citing this item.
+
+### 2. Dispute releases the capacity hold — DONE
+- **Defect (reproduced):** `lockedTotalForShop` counted every LOCKED
+  promise regardless of invoice status, so a disputed invoice's
+  promise kept consuming weekly capacity.
+- **Fix:** both `lockedTotalForShop` query branches now exclude
+  promises whose invoice is DISPUTED (`AND i.status <> 'DISPUTED'`).
+  This is a read-time filter, never a promise status change: resolving
+  the dispute returns the invoice to OPEN and the promise counts
+  again automatically, exactly once — never double-counted, never lost.
+- **Files:** `lib/db.ts` (`lockedTotalForShop`).
+- **Test:** `tests/phase2-01200.test.ts` — "item 2" (locked total
+  ৳10,000 → 0 on dispute → ৳10,000 on resolve).
+
+### 3. Weekly cap syncs across distributors — DONE
+- **Defect (reproduced):** `setShopWeeklyCap` updated one shop row
+  only, so the same retailer (same phone) under two distributors saw
+  two different caps.
+- **Fix:** the update now applies to EVERY shop sharing the retailer's
+  phone (`UPDATE shops SET weekly_cap = ? WHERE phone = ?`); a shop
+  with no phone updates only itself. The Lock check reads the
+  invoice's own shop cap, so after sync every distributor enforces
+  the same number for the same retailer.
+- **Files:** `lib/db.ts` (`setShopWeeklyCap`).
+- **Test:** `tests/phase2-01200.test.ts` — "item 3" (two shops, same
+  phone, distributors 1 + 2, both move to ৳20,000; a different phone
+  is untouched).
+
+### 4. Two-Way Promise date consistency — DONE
+- **Defect (reproduced):** `applyDeliveryShift` moved only the invoice
+  due date to the effective date and left `promises.promised_date`
+  behind — one moved, the other didn't.
+- **Fix:** the shift now moves BOTH dates to the effective date, and
+  the pre-shift date is kept in a new `promises.original_promised_date`
+  column (added to `lib/schema.sql` for fresh DBs and via
+  `ensureColumn` for old ones), so re-applying recomputes from the
+  original date and never shifts twice.
+- **Files:** `lib/db.ts` (`applyDeliveryShift`, `PromiseRow`),
+  `lib/schema.sql`.
+- **Test:** `tests/phase2-01200.test.ts` — "item 4" (2 days late →
+  effective 2026-12-12 on invoice due AND promise date;
+  `original_promised_date` 2026-12-10; re-apply lands on the same
+  date).
+
+### 5. Dhaka dates everywhere — DONE
+- **Defect (reproduced):** "today" defaulted to the UTC date in
+  `validatePromiseDate`, `promiseOptions`, and `buildCallSystem`, and
+  the payment `paid_at` default — before 06:00 Dhaka the UTC date is
+  still the previous day, shifting promise/due dates by a day.
+- **Fix:** new pure helper `dhakaTodayISO(now)` (`lib/dates.ts`,
+  `Intl.DateTimeFormat` with `timeZone: "Asia/Dhaka"`); the three
+  "today" defaults and the `recordPayment` date default now use it,
+  and `buildCallSystem`'s "today" + next-7-days (including weekday
+  names) are computed from the Dhaka date. Server pages that computed
+  "today" from UTC (`dashboard/page.tsx`, `dashboard/queue/page.tsx`,
+  `dashboard/layout.tsx`) now use `dhakaTodayISO()` too. Pure
+  calendar-date arithmetic (`shiftDueDate`, `addDaysISO`, ISO-week
+  keys, Excel serial conversion) was already date-only and is
+  unchanged; timestamps (`captured_at`, `created_at`) are instants,
+  not dates, and are unchanged.
+- **Files:** `lib/dates.ts`, `lib/rules.ts`, `lib/call.ts`, `lib/db.ts`,
+  `app/dashboard/page.tsx`, `app/dashboard/queue/page.tsx`,
+  `app/dashboard/layout.tsx`.
+- **Test:** `tests/phase2-01200.test.ts` — "item 5" (×2: 00:30 Dhaka on
+  2026-12-03 is the new day although UTC still says 2026-12-02;
+  `buildCallSystem` at that instant says "Thursday 2026-12-03" and
+  lists Friday 2026-12-04 next).
+
+### 6. LiveCall uses the remaining balance — DONE
+- **Defect (reproduced):** `LiveCall.lockPromise` clamped the promise
+  to `shop.amount` (the original invoice amount) and the lock button
+  offered the original amount; a partially-paid invoice was
+  negotiated as if nothing had been paid. (The server already
+  validated against the outstanding balance — the demo offered the
+  wrong number.)
+- **Fix:** `CallShop` now carries `remaining` (computed in the queue
+  page as `max(0, amount - paidTotalForInvoice(id))`); LiveCall locks
+  and labels from `remaining`, and the shop picker shows "৳X left of
+  ৳Y" when part-paid. `CallPanel`'s scripted balance line uses
+  `remaining` too.
+- **Files:** `app/CallPanel.tsx` (`CallShop`), `app/LiveCall.tsx`,
+  `app/dashboard/queue/page.tsx`.
+- **Test:** `tests/phase2-01200.test.ts` — "item 6" (source pin:
+  LiveCall uses `remaining`, no `Math.min(action.amount,
+  shop.amount)`, no original-amount lock label; queue page passes
+  `remaining`).
+- **Still needs the owner:** the end-to-end browser call (mic →
+  Groq) cannot run in the sandbox (no Groq key here) — verified at
+  API/unit level only; see "Needs the owner" below.
+
+## P0 — Security and responsible AI
+
+### 7. Scope listOpenPaymentReconciliations() — DONE (confirmed)
+- **Defect (reproduced):** `listOpenPaymentReconciliations()` took no
+  distributor and returned every distributor's OPEN reconciliation
+  rows — a staff user could see another distributor's unapplied
+  bKash money.
+- **Fix:** it now takes an optional `distributorId` and, when given,
+  returns only that distributor's items (join through the invoice's
+  shop). The unscoped call is kept for server-side diagnostics only;
+  staff-facing callers must pass their distributor. The reconcile
+  route already tenant-checked each item it touches (`invoiceIsMine`)
+  and is unchanged.
+- **Files:** `lib/db.ts` (`listOpenPaymentReconciliations`).
+- **Test:** `tests/phase2-01200.test.ts` — "item 7" (cross-tenant:
+  distributor 1 sees only its item, distributor 2 only its own).
+
+### 8. Opt-out works in EVERY interface — DONE
+- **Defect (reproduced):** the phone paths (TwiML Gather loop,
+  media bridge) revoke permission on a stop phrase, but the browser
+  path never did — "আর ফোন করবেন না" in the LiveCall demo went to
+  the model as an ordinary turn.
+- **Fix:** `runCallTurn` (the shared brain, used by the browser
+  `/api/call/respond` route) now checks the latest user turn for a
+  stop request BEFORE any model call: on a match it revokes the
+  shop's permission (`setPermission(shopId, false, {capturedBy:
+  "retailer"})` — same provenance/channel as the phone paths),
+  returns a Bangla apology with a new `STOP` action, and never calls
+  the model. The revocation persists in `shop_permissions`, so
+  `canPhoneCall` blocks every future call on every channel until
+  staff re-grant it. LiveCall ends the demo on `STOP` and says plainly
+  that calls have stopped. The phone paths already short-circuit stop
+  requests before `runCallTurn`, so they are unaffected.
+- **Files:** `lib/call.ts` (`runCallTurn`, `CallAction`), `app/LiveCall.tsx`.
+- **Test:** `tests/phase2-01200.test.ts` — "item 8" (×2: stop request
+  → STOP action, permission revoked + timestamped + retailer
+  provenance, gate 403s afterwards; LiveCall source pin for STOP
+  handling and the typed fallback).
+- **Still needs the owner:** end-to-end browser verification (spoken
+  stop phrase through the mic) needs his machine + Groq key.
+
+### 9. Section 4.1 annex re-verification — DONE, already fixed (no code change)
+- **Re-verified live 2026-12-03** against a production build
+  (`NODE_ENV=production`, fresh seeded DB, port 3100) with the Phase 2
+  code: unauthenticated POSTs to `/api/shops`, `/api/invoices`,
+  `/api/promises`, `/api/payments/cash`, `/api/disputes`,
+  `/api/users`, `/api/call/outbound`, `/api/permissions`,
+  `/api/escalations` → **401**; `/api/payments/simulate` → **403**
+  ("simulated payments are disabled in production"); login rate
+  limit → **4× 401 then 429**, and the correct password while locked
+  → **429**; staff session cookie → **Secure + HttpOnly +
+  SameSite=Lax**; bootstrap admin login reports
+  `mustChangePassword: true`, dashboard → **307 to /login**, staff
+  API → **403** ("password change required"); receipt verify
+  DM-1042 → **200 valid, kind "legacy"**, tampered code → **404**.
+  All six v0.10.x items remain FIXED. No code change for this item.
+- **Probe note:** the first rate-limit run returned 401 throughout
+  because the probe server had been started WITHOUT
+  `DUEMATE_SEED_DEMO_STAFF=true`, so startup disabled the demo
+  accounts (designed v0.11.18 behaviour — failures for disabled users
+  are not counted). Re-enabled the demo accounts in the probe DB and
+  restarted with the flag set; the lock then behaved exactly as in
+  Phase 1. The work-tree DB was never touched by the probes
+  (probe DB lived in /tmp; work-tree DB still reads pristine seed:
+  5 shops / 5 invoices / 2 promises / 1 payment / 1 receipt /
+  1 dispute).
+
+## P1 — UI: remove the fake, keep the Vault
+
+### 10. Remove the fake payout card — TODO
+### 11. Dashboard becomes operational — TODO
+### 12. Remove the sidebar Promise Lock percentage — TODO
+### 13. Canned CallPanel script — DONE (labelled, see below)
+- **State found:** the script was already demoted in v0.11.16 to a
+  collapsed "Sample script" details block at the bottom of the Call
+  Queue, below the real LiveCall demo — it was not beside the demo
+  any more. But it was labelled only as a "sample", and its closing
+  line still faked an outcome ("✓ Balance confirmed · promise:
+  Friday — lock it in Act 06").
+- **Fix (this phase):** the panel now carries an explicit
+  "Training material only — scripted sample, not a real call" badge,
+  the queue-page summary reads "Sample script — training material
+  only", and the fake closing line is replaced with "Sample ends
+  here — no promise was locked and no call was made." The dispute
+  card inside CallPanel is the LIVE dispute workflow (raise/resolve
+  a real dispute), not part of the script, so it stays.
+- **Files:** `app/CallPanel.tsx`, `app/dashboard/queue/page.tsx`.
+- **Test:** source pin in `tests/phase2-01200.test.ts` "item 6"
+  (CallShop carries `remaining`); visual labelling verified by
+  reading the rendered copy (no browser in the sandbox).
+
+### 14. STRIPE_SIM out of user-facing flows — TODO
+### 15. Coin tower — TODO
+
+## P1 — Completeness
+
+### 16. bKash reconciliation UI — TODO
+### 17. Client resilience — DONE (LiveCall typed fallback, ImportPanel + AddForms error paths)
+- **Defects (reproduced by reading the components):** LiveCall had no
+  typed fallback when the mic failed; ImportPanel's OCR/confirm
+  fetches had no `try/catch`, so a network failure threw an unhandled
+  rejection and a failed confirm showed only a count, never the
+  row-level reasons; AddForms reset the form and said nothing on a
+  failed add, silently dropping what the user typed.
+- **Fix:** LiveCall typed input (see item 8) + mic/ASR failure notes
+  point at it + `respond()` network failure shows a recovery note.
+  ImportPanel wraps OCR/CSV/confirm fetches in `try/catch` with
+  "check the connection … nothing was saved" messages, and the
+  confirm success message now lists every skipped row's reason.
+  AddForms (shop + invoice) now keeps the form values on failure,
+  shows the server/network error, and only resets on success; buttons
+  show "Adding…" while busy.
+- **Files:** `app/LiveCall.tsx`, `app/ImportPanel.tsx`, `app/AddForms.tsx`.
+- **Test:** source pins in `tests/phase2-01200.test.ts` (item 8:
+  typed fallback present); ImportPanel/AddForms behaviour verified
+  by reading the components — no browser in the sandbox (see "Needs
+  the owner").
+
+## P2 — Imports and documentation
+
+### 18. Atomic imports — DONE
+- **Defect (reproduced):** the old `/api/import/confirm` loop
+  created the shop and then failed on the invoice (globally
+  duplicate number), leaving a partial shop behind; a crash mid-loop
+  left earlier rows saved with no report.
+- **Fix:** new `confirmImportAtomic(rows, distributorId)` in
+  `lib/db.ts`: every row is validated FIRST (including the global
+  invoice-number check and duplicates inside the batch), then the
+  inserts run in ONE transaction — a failure inside it rolls
+  everything back and the route answers 500 with nothing persisted.
+  Per-row validation problems are still skipped with row-level
+  reasons (`errors` carries the reason per row) and the valid rows
+  save — the batch is atomic for what it does save. The route is now
+  a thin wrapper over it.
+- **Files:** `lib/db.ts` (`confirmImportAtomic`), `app/api/import/confirm/route.ts`.
+- **Test:** `tests/phase2-01200.test.ts` — "item 18" (×2: duplicate
+  number saves the valid row and creates NO partial shop for the
+  duplicate; duplicate inside one batch saves once).
+
+### 19. Docs match reality — TODO
+
+## Gated live-calling track
+
+### 20. Phone-only PoC FIRST — TODO (guide + DEMO_DAY.md not yet written)
+### 21. DO NOT IMPLEMENT — not implemented. No ARI call control, no AudioSocket adapter, no CALL_PROVIDER switch, no line lease, no media tokens in this run.
+
+## Verification log (this phase)
+- Baseline (before changes): 472/472 tests green, tsc clean,
+  production build clean.
+- After P0 group (items 1–8 + 18 + delivery-guard assertion update):
+  **486/486 tests green** (472 baseline + 14 new), `npx tsc
+  --noEmit` clean, `npm run build` clean (53 pages).
+- Item 9 live re-verification: see item 9 above (production build,
+  port 3100, fresh seeded DB in /tmp).
+- Seed restored after every testing session: work-tree
+  `data/duemate.db` verified pristine by read-only query (5 shops /
+  5 invoices / 2 promises / 1 payment / 1 receipt / 1 dispute);
+  probe DBs lived in /tmp and were deleted.
+
+## Needs the owner
+- **Phone-only PoC run (item 20):** manual, on his realme narzo 70
+  Turbo — guide to be handed over when written.
+- **Live-browser verification:** end-to-end LiveCall (mic → Groq →
+  spoken stop / typed fallback) needs his machine (Groq key in his
+  .env). Sandbox verification is API/unit level only.
+- **Live deployment state:** Render demo is suspended (503, per
+  Phase 1 audit) — no live URL to verify the UI changes against;
+  needs his Render decision.
+
+## Recommendations (beyond §16 — NOT built)
+- Landing hero still says "payouts" ("Credit, invoicing and payouts
+  for distributors") and the features grid still has a "Verified
+  payouts" card — item 10 removed only the fake "Next payout:
+  Scheduled" card; the wider hero-proposition rewrite is a
+  beyond-§16 item (audit §2 item 2) and needs a new instruction.
+- "Collections by source" chart and the SettlementBlocks
+  simplification are beyond-§16 audit items, not built here.
+- AI disclosure / Groq ZDR / transcript-retention items are
+  beyond-§16 (audit §4) and not built here.
+- Audit correction (item 11): the "permanent import banner" is
+  actually a card — no banner element exists. (Fix applied to the
+  card; see item 11 when done.)

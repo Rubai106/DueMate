@@ -33,6 +33,9 @@ CREATE TABLE IF NOT EXISTS promises (
   promised_date TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'LOCKED', -- LOCKED | KEPT | BROKEN
   delivery_late_days INTEGER NOT NULL DEFAULT 0,
+  -- v0.12.0, §16 item 4: promised_date before the first delivery
+  -- shift ('' = never shifted). Old DBs gain it via ensureColumn.
+  original_promised_date TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS payments (

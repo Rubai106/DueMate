@@ -4,7 +4,7 @@
 // must not import any node:* module. Receipt hashing lives in
 // lib/receipts.ts (server-only) for exactly that reason.
 // lib/dates is pure (no node:* imports), so it is safe here too.
-import { formatDateBD } from "./dates.ts";
+import { formatDateBD, dhakaTodayISO } from "./dates.ts";
 
 export interface DeliveryRule {
   shiftPerLateDay: number;
@@ -93,7 +93,9 @@ export function validatePromiseDate(dateISO: string, todayISO?: string): string 
   ) {
     return "promisedDate must be a real calendar date";
   }
-  const today = todayISO ?? new Date().toISOString().slice(0, 10);
+  // v0.12.0, §16 item 5: "today" is the Dhaka date, never the UTC
+  // date — before 06:00 Dhaka the UTC date is still yesterday.
+  const today = todayISO ?? dhakaTodayISO();
   const latest = addDaysISO(today, MAX_PROMISE_DAYS_AHEAD);
   if (dateISO > latest) {
     return `promisedDate must be within ${MAX_PROMISE_DAYS_AHEAD} days of today (no later than ${latest})`;
@@ -241,7 +243,8 @@ export function promiseOptions(
   lockedTotal: number,
   todayISO?: string
 ): { options: PromiseOption[]; suggestedAmount: number } {
-  const today = todayISO ?? new Date().toISOString().slice(0, 10);
+  // v0.12.0, §16 item 5: "today" is the Dhaka date (see above).
+  const today = todayISO ?? dhakaTodayISO();
   const room = Math.max(0, shop.weeklyCap - lockedTotal);
   const amount = invoice.amount;
   // The suggestion is "the amount that would fit": the room under the cap,

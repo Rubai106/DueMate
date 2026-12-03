@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { listShops, listInvoices, createShop, createInvoice } from "@/lib/db";
+import { confirmImportAtomic } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
-import { isRealCalendarDate } from "@/lib/importRows";
 
 export const runtime = "nodejs";
 
@@ -13,6 +12,12 @@ export const runtime = "nodejs";
 // `errors` with its reason, so a malformed row fails clearly instead
 // of being silently accepted. `skipped` stays the plain identifier
 // list the ImportPanel already renders; `errors` carries the reasons.
+//
+// v0.12.0, §16 item 18 — ATOMIC: the whole batch goes through
+// confirmImportAtomic (lib/db.ts): every row is validated first,
+// then the inserts run in ONE transaction. A failed batch persists
+// nothing partial (500, nothing saved); per-row problems are skipped
+// with row-level reasons and the valid rows still save.
 //
 // v0.11.16, tenant isolation (review P0): every row lands in the
 // caller's distributor — new shops are created there, and a shop name
@@ -29,52 +34,13 @@ export async function POST(req: Request) {
   if (!rows || rows.length === 0) {
     return NextResponse.json({ error: "rows are required" }, { status: 400 });
   }
-  const shops = listShops(session.distributorId);
-  const shopByName = new Map(shops.map((s) => [s.name.toLowerCase(), s.id]));
-  const existingNumbers = new Set(listInvoices(session.distributorId).map((i) => i.number.toUpperCase()));
-  let created = 0;
-  const skipped: string[] = [];
-  const errors: { row: string; error: string }[] = [];
-
-  for (const r of rows) {
-    const shopName = String(r.shopName ?? "").trim();
-    const number = String(r.number ?? "").trim().toUpperCase();
-    const amount = Number(r.amount);
-    const dueDate = String(r.dueDate ?? "");
-    const label = number || shopName || "row";
-    let error: string | null = null;
-    if (!shopName) error = "shop name is required";
-    else if (!number) error = "invoice number is required";
-    else if (!Number.isFinite(amount) || amount <= 0) error = "amount must be a positive number";
-    else if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) error = "dueDate must be a real date in yyyy-mm-dd form";
-    else if (!isRealCalendarDate(dueDate)) error = `dueDate "${dueDate}" is not a real calendar date`;
-    if (error) {
-      skipped.push(label);
-      errors.push({ row: label, error });
-      continue;
-    }
-    if (existingNumbers.has(number)) {
-      skipped.push(number);
-      errors.push({ row: number, error: `invoice ${number} already exists — skipped, never overwritten` });
-      continue;
-    }
-    let shopId = shopByName.get(shopName.toLowerCase());
-    if (!shopId) {
-      shopId = createShop(shopName, "", 50000, session.distributorId);
-      shopByName.set(shopName.toLowerCase(), shopId);
-    }
-    try {
-      createInvoice(shopId, number, amount, dueDate);
-    } catch {
-      // The number exists under another distributor (numbers are
-      // globally unique): skip it like any other duplicate, never
-      // overwrite it and never crash the batch.
-      skipped.push(number);
-      errors.push({ row: number, error: `invoice ${number} already exists — skipped, never overwritten` });
-      continue;
-    }
-    existingNumbers.add(number);
-    created++;
+  try {
+    const result = confirmImportAtomic(rows, session.distributorId);
+    return NextResponse.json(result);
+  } catch {
+    return NextResponse.json(
+      { error: "Import failed — nothing was saved. Check the rows and try again." },
+      { status: 500 }
+    );
   }
-  return NextResponse.json({ created, skipped, errors });
 }

@@ -9,6 +9,9 @@ export interface CallShop {
  invoiceId: number;
  number: string;
  amount: number;
+ /** What is still owed (v0.12.0, §16 item 6): invoice amount minus
+  *  matched payments. Call UIs negotiate from this, never `amount`. */
+ remaining: number;
  disputed: boolean;
  disputeReason: string | null;
  permission: boolean;
@@ -64,7 +67,7 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  const script: { who: "ai" | "shop"; bn: string; en: string }[] = shop
  ? [
  { who: "ai", bn: "আসসালামু আলাইকুম, আমি DueMate থেকে বলছি।", en: "Hello — this is DueMate, calling with permission." },
- { who: "ai", bn: `${shop.number} নম্বর চালানে ${fmt(shop.amount)} বাকি আছে। হিসাবটা কি ঠিক আছে?`, en: `Invoice ${shop.number} shows ${fmt(shop.amount)} outstanding. Is the balance right?` },
+ { who: "ai", bn: `${shop.number} নম্বর চালানে ${fmt(shop.remaining)} বাকি আছে। হিসাবটা কি ঠিক আছে?`, en: `Invoice ${shop.number} shows ${fmt(shop.remaining)} outstanding. Is the balance right?` },
  { who: "shop", bn: "হ্যাঁ, হিসাবটা ঠিক আছে।", en: "Yes, the balance is right." },
  { who: "ai", bn: "ধন্যবাদ। কবে দিতে পারবেন?", en: "Thank you. When can you pay?" },
  { who: "shop", bn: "শুক্রবারের মধ্যে দিয়ে দেব।", en: "By Friday." },
@@ -124,6 +127,14 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
  return (
  <div className="rounded-2xl border border-[rgba(169,178,204,0.18)] bg-vault-panel p-5 text-left sm:p-6">
+ {/* v0.12.0, §16 item 13 — TRAINING MATERIAL ONLY: this panel is a
+     fixed, scripted preview of the call wording. It is not a call,
+     not the demo, and nothing it plays locks anything. The dispute
+     card below it is the live dispute workflow, not part of the
+     script — it stays because staff resolve real disputes here. */}
+ <p className="mb-4 inline-block rounded-full border border-amber-400/50 bg-amber-400/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-200">
+  Training material only — scripted sample, not a real call
+ </p>
  <label className="block text-xs font-semibold uppercase tracking-wider text-vault-muted">
  Shop for this call script
  <select
@@ -143,7 +154,7 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  <div className="mt-4 rounded-2xl border border-red-400/40 bg-red-400/10 p-4 text-left">
  <p className="text-sm font-bold text-red-200">Dispute open — no payment ask</p>
  <p className="mt-2 break-words text-sm leading-relaxed text-vault-ink/85">
- <b>{shop.shopName}</b> · {shop.number} · {fmt(shop.amount)}
+ <b>{shop.shopName}</b> · {shop.number} · {fmt(shop.remaining)}
  </p>
  {shop.disputeReason && (
  <p className="mt-1 break-words text-sm leading-relaxed text-red-200">“{shop.disputeReason}”</p>
@@ -226,7 +237,7 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  </div>
  ))}
  {step >= script.length - 1 && (
- <p className="text-sm text-emerald-300">✓ Balance confirmed · promise: Friday — lock it in Act 06.</p>
+ <p className="text-sm text-amber-200">Sample ends here — no promise was locked and no call was made.</p>
  )}
  </div>
  )}
