@@ -805,3 +805,214 @@ is correct seed data).
 - Gateway integration (item 21 — gated on the owner running the
   phone PoC and it passing).
 - No Phase 3 zip rebuild.
+
+## End-to-end verification (3 Dec, post-v0.12.2) — main @ ae17418
+
+Full run live against a production build on a throwaway seeded DB
+(deleted after; work-tree seed re-verified pristine: 5 shops /
+5 invoices / 2 promises / 1 payment / 1 receipt / 1 dispute,
+DM-1042 intact). Work tree verified byte-identical to main @
+ae17418 first (383/383 git blob hashes, zero mismatches).
+Suite **510/510 pass**, `tsc --noEmit` clean, production build
+clean. No app code modified, nothing pushed. Owner's instruction
+for this run: "we dont have to do it. make sure it works" — pilot
+outreach dropped; the job was to prove the product works end to end.
+
+### Acts 1–7 — all PASS
+
+- **Act 1 Import — PASS.** Duplicate INV-221 skipped with reason,
+  impossible date 2026-02-31 rejected with a per-row error
+  ("not a real calendar date"), valid INV-V01 saved (created 1);
+  DB shows INV-V01 present, INV-V02 absent, INV-221 still single.
+- **Act 2 Prioritisation — PASS.** Queue page: INV-221 first
+  (score 6), INV-219 last with score −1 and the badge "Dispute
+  open — do not ask for payment"; D2's INV-225 correctly absent
+  for distributor 1.
+- **Act 3 Balance confirmation — PASS.** Link peeked twice (GET
+  200 both times, not consumed); POST consumed it (307 + retailer
+  cookie); second POST refused ("That link doesn't work"); confirm
+  INV-221 ৳30,000 → 201; wrong-shop INV-225 → 403; confirm on
+  INV-221 after Act 5 settled it → 409 "invoice is already
+  settled".
+- **Act 4 AI follow-up gates — PASS.** Permission ON + Twilio
+  unconfigured → clean 503 (never a pretend call); opt-out
+  recorded (staff-toggle) → outbound 403; disputed INV-219 →
+  409 before the model; zero call rows created by refused
+  attempts. Voice part: see below.
+- **Act 5 Reconciliation — PASS.** Cash ৳30,000 recorded pending
+  (idempotent repeat returns the same payment); admin confirm →
+  "Fully paid — invoice settled"; INV-221 SETTLED, promise
+  LOCKED→KEPT, new HMAC receipt DM-LTBWQP9FAD65VKXL issued and
+  verified valid.
+- **Act 6 PromiseProof — PASS.** DM-1042 valid as legacy;
+  DM-9999 → 404; empty code → 400.
+- **Act 7 Responsible AI + escalation — PASS.** Dispute blocks
+  call 409; opt-out recorded and enforced 403; escalation created
+  for INV-219 and assigned to demo-staff-d1 ("Assigned to you"
+  dashboard notify).
+- **Lock-refusal staging — PASS.** Control ৳25,000 on INV-225 →
+  400 (exceeds outstanding ৳20,000); ৳25,000 on staging INV-226
+  → 409 "Exceeds the retailer's weekly cap" with no cap (50,000),
+  locked (30,000) or room figure anywhere in the reply;
+  ৳20,000 → 201; LOCKED total in the week ৳50,000 = the cap.
+
+### v0.12.1 behaviour — PASS
+
+- Demo entry: GET /api/auth/demo → `{"available":true,
+  "username":"demo-staff-d1"}` on the fresh seed; POST → 200 +
+  session. After Act 1 mutated the DB, the gate correctly flips
+  off (available:false, POST 404) — by design, demo entry only on
+  exact demo seed data.
+- Landing: proposition sentence renders, real DM-1042 hero
+  receipt renders, "Distributors pay the subscription. Retailers
+  pay nothing." renders; zero occurrences of "Working capital"
+  or "payout".
+- AI disclosure: greetingFallback and system prompt carry
+  "আমি DueMate-এর স্বয়ংক্রিয় সহকারী" (in source and in the
+  built server bundle); privacy note renders on the retailer page
+  (Groq US, Google speech, 30-day logs, 90-day retention +
+  self-delete) and on the LiveCall demo screen.
+
+### v0.12.2 behaviour — PASS
+
+- Retention job: admin run scrubbed 2 old transcripts (90-day
+  cutoff) and deleted 1 old TTS file; recent transcript, recent
+  audio and a non-audio file untouched. Retailer self-erasure
+  deleted 2 (own shop only); another shop's transcript intact.
+- 90-day retention stated on the retailer page.
+
+### Act 4 voice pipeline — PASS except TTS (see finding 1)
+
+Groq is now connected (custom.groq connector doc at
+`~/workspace/custom-connectors/custom.groq/`, helper verified:
+models list, gpt-oss-120b chat, whisper-large-v3 transcribe).
+The test server ran with a short-lived authd surrogate as
+GROQ_API_KEY (the real key was never read, printed or stored);
+health reported groq configured:true, reachable:true.
+
+- **STT — PASS.** Bangla audio synthesised with the app's own
+  vendored gTTS ("হ্যাঁ, ঠিক আছে। আমি তেরো তারিখে আট হাজার
+  দুইশো টাকা দেব।") → POST /api/call/asr → "হে, থিক আছে, আমি
+  তেরো তারিখে 8200 টাকা দেবো।" — minor Whisper noise, meaning,
+  date and amount all through. Same result via the connector
+  helper directly.
+- **Greeting — PASS.** POST /api/call/respond with empty history
+  → "আমি DueMate-এর স্বয়ংক্রিয় সহকারী, আলাম স্টোরকে ফোন
+  করছি। আপনার বকেয়া INV-223, মোট ৳৮,২০০, ঠিক আছে কি?",
+  action NONE. The disclosure is spoken by the live model,
+  not just in the fallback.
+- **Conversation + markers — PASS.** Retailer offers ৳8,200 on
+  13 Dec → model asks the repeat-back ("আপনি কি নিশ্চিত,
+  ২০২৬-১২-১৩ তারিখে ৮,২০০ টাকা দেবেন?", NONE). With the
+  repeat-back + "হ্যাঁ, নিশ্চিত।" in history → action PROMISE,
+  date 2026-12-13. Retailer reports damaged goods → action
+  DISPUTE with the retailer's own words as detail. No marker
+  leaked into spoken text.
+- **Refusal — PASS (exact phrase).** Spoken "আর ফোন করবেন না"
+  via respond → reply "দুঃখিত, আর ফোন করব না। ধন্যবাদ।",
+  action STOP, permission revoked (capturedBy "retailer",
+  channel "retailer-phone"); a further turn → 403. Staff
+  re-grant works. See finding 2 for the ASR-noise caveat.
+- **Browser microphone — NOT VERIFIED.** A real mic in a real
+  browser cannot be tested in the sandbox; the LiveCall mic
+  path stays unverified and needs the owner's machine.
+
+### Findings — two things do NOT work
+
+1. **TTS is broken (app route 502 "Voice unavailable").**
+   POST /api/call/tts returns 502 because the app spawns the
+   vendored `vendor/bin/gtts-cli` directly with execFile and the
+   file is mode 644 (not executable) — verified EACCES on spawn.
+   The gTTS library itself works (synthesis via `python3
+   vendor/bin/gtts-cli` succeeds). On GitHub the file is also
+   mode 100644, so a fresh clone is equally broken — this is not
+   sandbox-only. Consequence: no spoken reply can be produced
+   through the app; the voice pipeline is STT + chat only until
+   this is fixed. NOT fixed in this run (fixes are a separate
+   decision).
+2. **ASR noise can defeat the stop phrase.** Whisper transcribed
+   the spoken refusal as "আর ফন করেন না" (ফোন→ফন, করবেন→করেন),
+   and `isStopRequest("আর ফন করেন না")` is false — substring
+   match against the exact phrases. The exact typed/spoken
+   phrase stops the call (verified), but a mis-heard refusal
+   goes to the model instead. Worth a fuzzy-match follow-up;
+   NOT fixed in this run.
+
+### Still not verified anywhere
+
+Real phone call (Twilio unconfigured here, by design); real
+bKash payment; browser-mic LiveCall; 3D coin in a real browser;
+pilot evidence; Render live deploy (suspended); gateway item 21.
+
+## v0.12.3 — E2E defects fixed (3 Dec, owner-approved "fix both")
+
+Baseline: main @ `ae17418`, v0.12.2, suite 510/510. This batch:
+suite **514/514 green**, tsc clean, production build clean. Both
+fixes verified live on a production build against a throwaway
+seeded DB (deleted after); work-tree seed re-verified pristine
+(5 shops / 5 invoices / 2 promises / 1 payment / 1 receipt /
+1 dispute; DM-1042 intact).
+
+### 1. TTS fixed — the app can speak again
+
+- **Root cause:** the app spawned the vendored
+  `vendor/bin/gtts-cli` directly with execFile and the file is
+  mode 644 (not executable) — EACCES on spawn. On GitHub it is
+  mode 100644, so a fresh clone was equally broken.
+- **Fix:** `lib/tts-audio.ts` now runs it through the Python
+  interpreter (`python3 vendor/bin/gtts-cli ...`, PYTHONPATH
+  unchanged). python3 is provisioned in the Dockerfile, so it is
+  present wherever the app runs. Deliberately NOT chmod +x:
+  snapshot pushes never preserve the executable bit, so a chmod
+  fix would pass locally and break again on the next push.
+- **Proved by:** `tests/voice-fixes-0123.test.ts` — the TTS route
+  returns 200 audio/mpeg with a real MP3 body while the vendored
+  file is held at mode 644 (mode restored afterwards). Live on a
+  production build: POST /api/call/tts as demo-staff-d1 →
+  200 audio/mpeg, 25,152 bytes, valid MP3 frame header
+  (0xFFF3). The same fix covers the TwiML path, which shares
+  `synthesizeSpeechFile`.
+- **Files:** `lib/tts-audio.ts`,
+  `tests/voice-fixes-0123.test.ts`.
+
+### 2. Stop phrase made noise-tolerant
+
+- **Root cause:** Whisper transcribed the spoken refusal "আর
+  ফোন করবেন না" as "আর ফন করেন না", and `isStopRequest` was an
+  exact-substring match, so the mis-heard refusal went to the
+  model instead of stopping the call.
+- **Fix:** `lib/call.ts` normalises the common Whisper
+  confusions before matching (ফন→ফোন, করেন→করবেন, ডাকেন→ডাকবেন,
+  দেবেন→দিবেন), word-boundary guarded so longer words are never
+  mangled. The phrase list itself is unchanged and every Bangla
+  stop phrase still needs the "না" negation, so ordinary
+  statements never match. The fix sits inside `isStopRequest`,
+  so all three call paths (browser, TwiML Gather loop, media
+  bridge) benefit at once.
+- **Proved by:** `tests/voice-fixes-0123.test.ts` — the exact
+  phrase, the observed "আর ফন করেন না", and six neighbouring
+  noise variants all stop; six non-stop phrases (including a
+  promise statement and "আপনি কী করেন?") do not trigger; and a
+  route-level test shows the mis-heard refusal ends the call
+  (STOP action, permission revoked, further turns 403). Live on
+  a production build: POST /api/call/respond with "আর ফন করেন
+  না" → 200 STOP with the apology reply, permission revoked
+  (calls_allowed=0, captured_by=retailer), second turn → 403
+  "No permission — calls blocked for this shop.", zero call
+  rows created (no model call happened).
+- **Files:** `lib/call.ts`, `tests/voice-fixes-0123.test.ts`.
+
+### Verification notes
+
+- The live run first failed to log in (401) because the server
+  was started without `DUEMATE_SEED_DEMO_STAFF=true`: the
+  v0.11.18 startup migration disables the demo accounts unless
+  the flag is set at boot (existing behaviour, not a defect).
+  Re-seeded and restarted with the flag set, as DEPLOY.md
+  requires before the first deploy after a restore.
+- The production server refuses to boot without
+  `RETAILER_LINK_SECRET` and `RECEIPT_HMAC_SECRET`; the live
+  run used throwaway test values for a throwaway DB only.
+- Browser-mic LiveCall still NOT verified anywhere (needs the
+  owner's machine); the voice check here covers the server-side
+  pipeline only.

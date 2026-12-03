@@ -34,10 +34,17 @@ export async function synthesizeSpeechFile(text: string): Promise<string> {
   }
   await mkdir(path.dirname(out), { recursive: true });
   const vendored = path.join(process.cwd(), "vendor", "bin", "gtts-cli");
+  // v0.12.3 (E2E defect 1): the vendored file is mode 644 on GitHub —
+  // snapshot pushes never preserve the executable bit — so it must
+  // run through the Python interpreter, never by direct exec: execFile
+  // on the script itself fails EACCES on every fresh clone. python3
+  // is provisioned in the Dockerfile, so it is present wherever the
+  // app runs. Do NOT "fix" this with chmod +x: the bit would pass
+  // locally and break again on the next push.
   await new Promise<void>((resolve, reject) => {
     execFile(
-      vendored,
-      ["-l", "bn", "-o", out, text],
+      "python3",
+      [vendored, "-l", "bn", "-o", out, text],
       {
         timeout: 30000,
         env: { ...process.env, PYTHONPATH: path.join(process.cwd(), "vendor") },

@@ -278,8 +278,28 @@ const STOP_PHRASES = [
   "never call",
 ];
 
+// Whisper often drops the ো vowel sign (ফোন → ফন) and the ব in
+// future-tense endings (করবেন → করেন, ডাকবেন → ডাকেন); দেবেন and
+// দিবেন are the same word in two spellings. Normalise those noise
+// variants back to the canonical phrase before matching, so a
+// mis-heard refusal still stops the call (v0.12.3, E2E defect 2:
+// "আর ফন করেন না" was heard instead of "আর ফোন করবেন না").
+// The phrase list itself is unchanged — normalisation only maps
+// noise onto phrases that already mean "stop calling" — and every
+// Bangla stop phrase still needs the "না" negation, so ordinary
+// statements (a promise date, "what do you do?") never match. The
+// replacements are word-boundary guarded (followed by space,
+// punctuation, or end) so longer words are never mangled.
+function normaliseStopText(lower: string): string {
+  return lower
+    .replace(/ফন(?=[\s,।?!]|$)/g, "ফোন")
+    .replace(/করেন(?=[\s,।?!]|$)/g, "করবেন")
+    .replace(/ডাকেন(?=[\s,।?!]|$)/g, "ডাকবেন")
+    .replace(/দেবেন(?=[\s,।?!]|$)/g, "দিবেন");
+}
+
 export function isStopRequest(text: string): boolean {
-  const lower = text.toLowerCase();
+  const lower = normaliseStopText(text.toLowerCase());
   return STOP_PHRASES.some((p) => lower.includes(p));
 }
 
