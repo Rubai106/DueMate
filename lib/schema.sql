@@ -38,6 +38,28 @@ CREATE TABLE IF NOT EXISTS promises (
   original_promised_date TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+-- Instalment plans (v0.14.0, Batch 3, audit J-P1-02): when a retailer
+-- picks an instalment option, the FULL plan is stored — amounts +
+-- dates — as one row per instalment, linked to the invoice. Only the
+-- first row is LOCKED (it carries the locked promise's id); the later
+-- rows are TO_ARRANGE — a schedule, never a locked promise. Locking
+-- a later instalment flips its row to LOCKED under the same Lock
+-- check; closing its promise moves it to KEPT/BROKEN; settling the
+-- invoice closes the whole plan. There is deliberately NO unique key
+-- on (invoice_id, plan_index): a second plan for the same invoice —
+-- after the first has fully closed — must not collide on its first
+-- row. One plan is open at a time by construction (a new plan is
+-- only created when no TO_ARRANGE/LOCKED row exists for the invoice).
+CREATE TABLE IF NOT EXISTS instalment_plans (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+  plan_index INTEGER NOT NULL, -- 1..count within its plan
+  amount INTEGER NOT NULL,
+  due_date TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'TO_ARRANGE', -- TO_ARRANGE | LOCKED | KEPT | BROKEN | CLOSED
+  promise_id INTEGER REFERENCES promises(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE IF NOT EXISTS payments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   invoice_id INTEGER REFERENCES invoices(id),

@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
-import { listShops, listInvoices, listPromises, getShopRule, listReceipts, paidTotalForInvoice } from "@/lib/db";
+import { listShops, listInvoices, listPromises, getShopRule, listReceipts, paidTotalForInvoice, listInstalmentPlans } from "@/lib/db";
 import PromisePanel from "../../PromisePanel";
+import InstalmentPlanLock from "../../InstalmentPlanLock";
 import CopyHashButton from "./CopyHashButton";
 import { resolveAppBaseUrl } from "@/lib/urls";
 import QRCode from "qrcode";
@@ -61,6 +62,24 @@ export default async function PromisesPage() {
 
   const receipts = listReceipts(distributorId);
   const receipt = receipts[0];
+  // Instalment plans (v0.14.0, Batch 3, audit J-P1-02): the full
+  // schedule a retailer picked, stored when the first instalment
+  // locked. Only the LOCKED row is a promise — the TO_ARRANGE rows
+  // are a plan, labelled as such, never as locked promises.
+  const plans = listInstalmentPlans(distributorId);
+  const planGroups = new Map<number, typeof plans>();
+  for (const p of plans) {
+    const arr = planGroups.get(p.invoice_id) ?? [];
+    arr.push(p);
+    planGroups.set(p.invoice_id, arr);
+  }
+  const planStatusLabel: Record<string, string> = {
+    TO_ARRANGE: "To arrange — not locked, not promised yet",
+    LOCKED: "Locked",
+    KEPT: "Kept ✓",
+    BROKEN: "Broken",
+    CLOSED: "Closed — invoice settled",
+  };
   // QR for the latest receipt: an inline SVG generated server-side with the
   // `qrcode` package — no external service, no image host. It encodes the
   // public verify URL for this receipt. NEXT_PUBLIC_APP_URL wins when set;
@@ -186,6 +205,45 @@ export default async function PromisesPage() {
             </div>
           )}
         </section>
+
+        {/* Instalment plans (v0.14.0, Batch 3, audit J-P1-02): the
+            full schedule, stored when the first instalment locked.
+            Only the LOCKED row is a promise; the TO_ARRANGE rows
+            are a plan to arrange, and the next one can be locked
+            from here — through the same Lock check as the first. */}
+        {planGroups.size > 0 && (
+          <section aria-label="Instalment plans" className="mt-12">
+            <Kicker>Instalment plans</Kicker>
+            <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">The rest of the plan, not just the first payment</h2>
+            <div className="mt-4 space-y-5">
+              {[...planGroups.entries()].map(([invoiceId, rows]) => {
+                const first = rows[0];
+                const total = rows.length;
+                const invoice = invoices.find((i) => i.id === invoiceId);
+                const hasLocked = promises.some((p) => p.invoice_id === invoiceId && p.status === "LOCKED");
+                const next = rows.find((r) => r.status === "TO_ARRANGE");
+                return (
+                  <div key={invoiceId} className="border-t border-dashed border-white/10 pt-3">
+                    <b className="text-sm">{first.shop_name} · {first.invoice_number} — plan of {total}</b>
+                    <div className="mt-2 space-y-2">
+                      {rows.map((r) => (
+                        <div key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                          <span>{r.plan_index} of {total}</span>
+                          <span><b>{fmt(r.amount)}</b></span>
+                          <span>Due <b>{formatDateBD(r.due_date)}</b></span>
+                          <span className="text-vault-muted">{planStatusLabel[r.status] ?? r.status}</span>
+                          {next && r.id === next.id && invoice?.status === "OPEN" && !hasLocked && (
+                            <InstalmentPlanLock invoiceId={invoiceId} amount={r.amount} dueDate={r.due_date} />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
       </div>
     </>
   );

@@ -199,6 +199,16 @@ export function addDaysISO(dateISO: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Instalment plan dates (v0.14.0, Batch 3, audit J-P1-02): the first
+ *  instalment is due on the date the retailer agreed; each later one
+ *  is due 7 days after the previous — a weekly cadence, stated here
+ *  once so every caller derives the same schedule. */
+export function instalmentPlanDates(firstDateISO: string, count: number): string[] {
+  const dates: string[] = [];
+  for (let i = 0; i < count; i++) dates.push(addDaysISO(firstDateISO, i * 7));
+  return dates;
+}
+
 export interface PromiseOption {
   label: string;
   amount?: number; // the amount this option locks now - absent on the partial option (v0.11.17)

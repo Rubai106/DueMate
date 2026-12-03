@@ -3,7 +3,7 @@ import { randomUUID, randomBytes } from "node:crypto";
 import { readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseDeliveryRule, cashOutcome, isoWeekKey, checkPromiseLock, shiftDueDate, applyDeliveryRule, validatePromiseDate, type DeliveryRule } from "./rules.ts";
+import { parseDeliveryRule, cashOutcome, isoWeekKey, checkPromiseLock, shiftDueDate, applyDeliveryRule, validatePromiseDate, promiseOptions, instalmentPlanDates, type DeliveryRule } from "./rules.ts";
 import { canonicaliseBDPhone } from "./phones.ts";
 import { dhakaTodayISO } from "./dates.ts";
 import { isRealCalendarDate } from "./importRows.ts";
@@ -1072,6 +1072,7 @@ export function settleInvoice(invoiceId: number): void {
   try {
     conn.prepare("UPDATE invoices SET status = 'SETTLED' WHERE id = ?").run(invoiceId);
     closeLockedPromisesForInvoiceOnConn(conn, invoiceId);
+    closeInstalmentPlanForInvoiceOnConn(conn, invoiceId);
     if (!inTxn) conn.exec("COMMIT");
   } catch (e) {
     if (!inTxn) {
@@ -1742,6 +1743,108 @@ export function createPromise(
   return Number(info.lastInsertRowid);
 }
 
+// ---------------------------------------------------------------------------
+// Instalment plans (v0.14.0, Batch 3, audit J-P1-02).
+//
+// When a retailer picks an instalment option, the FULL plan — amounts
+// + dates — is stored as one row per instalment. Only the first row is
+// LOCKED (it carries the locked promise's id); the later rows are
+// TO_ARRANGE: a schedule, never a locked promise. A plan row is never
+// counted by lockedTotalForShop and never listed by listPromises —
+// only a real LOCKED promise is either.
+// ---------------------------------------------------------------------------
+
+export interface InstalmentPlanRow {
+  id: number;
+  invoice_id: number;
+  plan_index: number;
+  amount: number;
+  due_date: string;
+  status: string; // TO_ARRANGE | LOCKED | KEPT | BROKEN | CLOSED
+  promise_id: number | null;
+  invoice_number?: string;
+  shop_name?: string;
+  created_at: string;
+}
+
+/** All plan rows for one distributor's shops (or all when no id is
+ *  given), oldest plan first, rows in plan order. */
+export function listInstalmentPlans(distributorId?: number): InstalmentPlanRow[] {
+  const sql =
+    distributorId === undefined
+      ? `SELECT p.*, i.number AS invoice_number, s.name AS shop_name
+         FROM instalment_plans p
+         JOIN invoices i ON i.id = p.invoice_id
+         JOIN shops s ON s.id = i.shop_id
+         ORDER BY p.invoice_id, p.created_at, p.plan_index`
+      : `SELECT p.*, i.number AS invoice_number, s.name AS shop_name
+         FROM instalment_plans p
+         JOIN invoices i ON i.id = p.invoice_id
+         JOIN shops s ON s.id = i.shop_id
+         WHERE s.distributor_id = ?
+         ORDER BY p.invoice_id, p.created_at, p.plan_index`;
+  const args = distributorId === undefined ? [] : [distributorId];
+  return plain<InstalmentPlanRow>(getDb().prepare(sql).all(...args));
+}
+
+/** The next instalment still to arrange for one invoice — the
+ *  earliest-due TO_ARRANGE row — or null when the invoice has no
+ *  open plan. */
+export function nextInstalmentForInvoice(invoiceId: number): InstalmentPlanRow | null {
+  const row = getDb()
+    .prepare(
+      "SELECT * FROM instalment_plans WHERE invoice_id = ? AND status = 'TO_ARRANGE' ORDER BY due_date, plan_index LIMIT 1"
+    )
+    .get(invoiceId) as unknown as InstalmentPlanRow | undefined;
+  return row ?? null;
+}
+
+/** Insert a full plan inside the caller's transaction (the lock's own
+ *  transaction — plan and promise commit or roll back together).
+ *  Row 1 is LOCKED and carries the locked promise's id; the rest are
+ *  TO_ARRANGE. */
+function createInstalmentPlanOnConn(
+  conn: DatabaseSync,
+  invoiceId: number,
+  amounts: number[],
+  dates: string[],
+  firstPromiseId: number
+): void {
+  for (let i = 0; i < amounts.length; i++) {
+    conn
+      .prepare(
+        "INSERT INTO instalment_plans (invoice_id, plan_index, amount, due_date, status, promise_id) VALUES (?, ?, ?, ?, ?, ?)"
+      )
+      .run(
+        invoiceId,
+        i + 1,
+        amounts[i],
+        dates[i],
+        i === 0 ? "LOCKED" : "TO_ARRANGE",
+        i === 0 ? firstPromiseId : null
+      );
+  }
+}
+
+/** Close a plan when its invoice settles (inside the caller's
+ *  transaction): rows whose promise was kept — by the settle itself
+ *  or earlier — read KEPT; anything still to arrange, or still
+ *  locked, closes with the invoice. */
+function closeInstalmentPlanForInvoiceOnConn(conn: DatabaseSync, invoiceId: number): void {
+  conn
+    .prepare(
+      `UPDATE instalment_plans SET status = 'KEPT' WHERE invoice_id = ?
+       AND promise_id IS NOT NULL
+       AND promise_id IN (SELECT id FROM promises WHERE invoice_id = ? AND status = 'KEPT')`
+    )
+    .run(invoiceId, invoiceId);
+  conn
+    .prepare(
+      "UPDATE instalment_plans SET status = 'CLOSED' WHERE invoice_id = ? AND status IN ('TO_ARRANGE', 'LOCKED')"
+    )
+    .run(invoiceId);
+}
+
 /** Atomic promise lock (v0.11.0, Phase 2 item 2a-iii). The cap check
  *  and the promise insert happen in ONE transaction (BEGIN IMMEDIATE,
  *  so separate processes/connections serialise — two concurrent locks
@@ -1849,6 +1952,49 @@ export function lockPromiseAtomic(
       .prepare("INSERT INTO promises (invoice_id, amount, promised_date, status) VALUES (?, ?, ?, 'LOCKED')")
       .run(invoiceId, amount, promisedDate);
     const promiseId = Number(info.lastInsertRowid);
+    // Instalment plan (v0.14.0, Batch 3, audit J-P1-02) — in the
+    // SAME transaction, so plan and promise commit or roll back
+    // together. Two cases, in order:
+    // (a) an open plan already exists and this lock IS one of its
+    //     TO_ARRANGE rows (same amount + date): the row flips to
+    //     LOCKED and carries this promise — locking a later
+    //     instalment reuses this same Lock check, nothing else.
+    // (b) no open plan exists and this lock is the first instalment
+    //     of a computed option (same amount + date): the full plan
+    //     is stored — row 1 LOCKED on this promise, the rest
+    //     TO_ARRANGE with weekly dates. A plain lock (full or
+    //     partial) matches no option and stores no plan.
+    const openPlan = conn
+      .prepare(
+        "SELECT * FROM instalment_plans WHERE invoice_id = ? AND status IN ('TO_ARRANGE', 'LOCKED') ORDER BY plan_index"
+      )
+      .all(invoiceId) as unknown as InstalmentPlanRow[];
+    const matchingRow = openPlan.find(
+      (r) => r.status === "TO_ARRANGE" && r.amount === amount && r.due_date === promisedDate
+    );
+    if (matchingRow) {
+      conn
+        .prepare("UPDATE instalment_plans SET status = 'LOCKED', promise_id = ? WHERE id = ?")
+        .run(promiseId, matchingRow.id);
+    } else if (openPlan.length === 0) {
+      const { options } = promiseOptions(
+        { amount: outstanding, dueDateISO: invoice.due_date },
+        { weeklyCap: shop.weekly_cap },
+        lockedBefore
+      );
+      const option = options.find(
+        (o) => o.installments && o.amount === amount && o.date === promisedDate
+      );
+      if (option?.installments) {
+        createInstalmentPlanOnConn(
+          conn,
+          invoiceId,
+          option.installments.amounts,
+          instalmentPlanDates(promisedDate, option.installments.count),
+          promiseId
+        );
+      }
+    }
     conn.exec("COMMIT");
     return { ok: true, promiseId, lockedBefore };
   } catch (e) {
@@ -2207,6 +2353,13 @@ export function closePromise(promiseId: number, outcome: "KEPT" | "BROKEN"): Clo
         receiptHash: existing?.hash ?? null,
       };
     }
+    // Instalment plan (v0.14.0, Batch 3, audit J-P1-02): the plan row
+    // this promise belongs to follows the outcome — KEPT or BROKEN.
+    // The remaining TO_ARRANGE rows stay open: staff can lock the
+    // next instalment when ready.
+    conn
+      .prepare("UPDATE instalment_plans SET status = ? WHERE promise_id = ?")
+      .run(outcome, promiseId);
     if (outcome !== "KEPT") {
       conn.exec("COMMIT");
       return { ok: true, receiptCode: null, receiptHash: null };

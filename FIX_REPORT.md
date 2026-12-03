@@ -1305,3 +1305,63 @@ directly to GitHub as each passes. No zip is built in this batch.
   had to be added AFTER logging in. Work-tree seed re-verified
   pristine afterwards (5 shops / 5 invoices / 2 promises / 1
   payment / 1 receipt / 1 dispute; DM-1042 intact).
+
+## Batch 3 — steady climb (3 Dec) — v0.14.0
+
+Owner-approved 2026-12-03 21:57 ("do everything to slowly make the
+score to 85+", "make sure nothing is broken", "push it directly",
+"no zip"). Baseline: main @ `6800eef`, v0.13.0, suite 550/550, CI
+green. One item at a time, verified end to end after EACH item, pushed
+directly to GitHub as each passes. No zip is built in this batch.
+
+### 1. Instalment schedules (audit J-P1-02) — DONE
+
+- **Problem:** `promiseOptions()` locked only the first instalment;
+  the rest was "still to arrange" in a label, with no row, no date,
+  no reminder, no follow-up. A retailer who picked "First of 3" had
+  no plan the system remembered.
+- **Fix:** new `instalment_plans` table (one row per instalment:
+  invoice, plan index, amount, due date, status, promise id). When
+  a lock matches the first instalment of a computed option (same
+  amount + date), the full plan is stored in the SAME transaction
+  as the promise — row 1 LOCKED on that promise, the rest
+  TO_ARRANGE with weekly dates (first date + 7 days each,
+  `instalmentPlanDates` in `lib/rules.ts`). Locking a later
+  instalment flips its TO_ARRANGE row to LOCKED under the same
+  Lock check (cap, outstanding, one active promise per invoice) —
+  the row is matched by amount + date inside `lockPromiseAtomic`.
+  A plain full/partial lock matches no option and stores no plan.
+  Closing a promise moves its plan row to KEPT/BROKEN
+  (`closePromise`); settling the invoice closes the plan
+  (`settleInvoice`: kept rows read KEPT, the rest CLOSED). A plan
+  row is never a locked promise: it is not counted by
+  `lockedTotalForShop` and never listed by `listPromises`. The
+  Promises page has an "Instalment plans" section (rows with status
+  labels; the next TO_ARRANGE row can be locked from there through
+  the same Lock check); the queue shows "Next instalment N of M —
+  ৳X due <date> — to arrange, not locked yet" on the row.
+- **Files:** `lib/schema.sql` (new table), `lib/rules.ts`
+  (`instalmentPlanDates`), `lib/db.ts` (`InstalmentPlanRow`,
+  `listInstalmentPlans`, `nextInstalmentForInvoice`, plan hooks in
+  `lockPromiseAtomic` / `closePromise` / `settleInvoice`),
+  `app/InstalmentPlanLock.tsx` (new), `app/dashboard/promises/
+  page.tsx` (plans section), `app/dashboard/queue/page.tsx` +
+  `app/PriorityQueue.tsx` (next instalment on the row),
+  `app/PromisePanel.tsx` (label now points at the saved plan),
+  `package.json` + `package-lock.json` + `README.md` (v0.14.0).
+- **Proved by:** `tests/instalment-plans-0140.test.ts` (8 new):
+  weekly dates, plan stored on an instalment lock (1 LOCKED + 2
+  TO_ARRANGE), plan rows never locked promises, plain lock stores
+  no plan, close-then-lock links the second row, a Lock refusal
+  leaves the row TO_ARRANGE, settle closes the plan, distributor
+  scoping. Full suite **558/558 green**, tsc clean, production
+  build clean. Live on a production build with a throwaway seeded
+  DB (deleted after): INV-223 ৳8,200 offered "First of 3 — ৳2,734
+  by 13 Dec 2026"; POST /api/promises 2734 → 201; the Promises
+  page showed the plan (1 LOCKED, 2 TO_ARRANGE, 20/27 Dec) and
+  the queue showed "Next instalment 2 of 3"; close KEPT issued
+  receipt DM-6WZNNNCP5X682G6L; POST 2733 on 2026-12-20 → 201
+  (row 2 LOCKED); cash ৳8,200 + admin confirm settled the invoice
+  and the plan read KEPT / KEPT / CLOSED. Work-tree seed
+  re-verified pristine afterwards (5 shops / 5 invoices / 2
+  promises / 1 payment / 1 receipt / 1 dispute; DM-1042 intact).

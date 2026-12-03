@@ -13,6 +13,10 @@ export interface QueueRow {
   invoiceId: number;
   permission: boolean;
   latestCall: LatestCall | null;
+  // Instalment plan (v0.14.0, Batch 3, audit J-P1-02): the next
+  // instalment still to arrange for this invoice, if the retailer
+  // picked a plan — a plan, never a locked promise.
+  nextInstalment: { amount: number; dueDate: string; index: number; total: number } | null;
 }
 
 type Mode = "rule" | "amount" | "due";
@@ -94,6 +98,12 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
               </span>
               {!r.disputed && (
                 <PhoneCallButton invoiceId={r.invoiceId} permission={r.permission} latestCall={r.latestCall} />
+              )}
+              {r.nextInstalment && (
+                <span className="mt-1 block text-xs leading-relaxed text-vault-muted">
+                  Next instalment {r.nextInstalment.index} of {r.nextInstalment.total} —{" "}
+                  {fmt(r.nextInstalment.amount)} due {r.nextInstalment.dueDate} — to arrange, not locked yet.
+                </span>
               )}
             </div>
             <div className="shrink-0 text-right">

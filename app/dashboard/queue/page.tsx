@@ -1,7 +1,7 @@
 import {
   listShops, listInvoices, listPromises, getPermissions,
   paymentHistoryForShop, listCallsForInvoice, openDisputeReason,
-  paidTotalForInvoice,
+  paidTotalForInvoice, listInstalmentPlans,
 } from "@/lib/db";
 import { dhakaTodayISO } from "@/lib/dates";
 import PriorityQueue from "../../PriorityQueue";
@@ -40,6 +40,7 @@ export default async function QueuePage() {
   const shops = listShops(distributorId);
   const invoices = listInvoices(distributorId);
   const promises = listPromises(distributorId);
+  const plans = listInstalmentPlans(distributorId);
 
   // Default-deny (v0.11.0, Phase 2 item 2d): a shop with no permission
   // record is NOT callable, so the fallback here is false, not true.
@@ -65,6 +66,13 @@ export default async function QueuePage() {
   const queueRows = prioritise(queueInput, todayISO).map((r) => {
     const q = queueInput[r.index];
     const latest = listCallsForInvoice(q.inv.id)[0];
+    // Instalment plan (v0.14.0, Batch 3, audit J-P1-02): the next
+    // instalment still to arrange for this invoice, if the retailer
+    // picked a plan — shown as a plan, never as a locked promise.
+    const planRows = plans.filter((p) => p.invoice_id === q.inv.id);
+    const nextInst = planRows
+      .filter((p) => p.status === "TO_ARRANGE")
+      .sort((a, b) => a.due_date.localeCompare(b.due_date) || a.plan_index - b.plan_index)[0];
     return {
       shopName: shops.find((s) => s.id === q.inv.shop_id)?.name ?? "",
       number: q.inv.number, amount: q.inv.amount, dueDate: q.inv.due_date,
@@ -73,6 +81,14 @@ export default async function QueuePage() {
       permission: permissions.get(q.inv.shop_id) ?? false,
       latestCall: latest
         ? { status: latest.status, outcome: latest.outcome, createdAt: latest.created_at }
+        : null,
+      nextInstalment: nextInst
+        ? {
+            amount: nextInst.amount,
+            dueDate: nextInst.due_date,
+            index: nextInst.plan_index,
+            total: planRows.length,
+          }
         : null,
     };
   });

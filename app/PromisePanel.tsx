@@ -31,7 +31,11 @@ const ghostBtn =
 const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
 /** Instalment display (v0.11.16, review P1 item 4 decision — label
- *  only): for an instalment option, what is still to arrange after
+ *  only; v0.14.0, Batch 3, audit J-P1-02: the plan is now STORED
+ *  when the first instalment locks — see lib/db.ts
+ *  instalment_plans — and shown on the Promises page; this label
+ *  still says the same thing, now pointing at where the plan
+ *  lives): for an instalment option, what is still to arrange after
  *  the first instalment is locked. The option's `amounts` sum to the
  *  outstanding balance, so the remainder is exact — and it is never
  *  a locked promise, only the schedule. Null for non-instalment
@@ -299,7 +303,7 @@ export default function PromisePanel({
             )}
  {inst && (
  <span className="mt-1 block text-xs font-normal leading-relaxed text-vault-ink/70">
- First instalment only — {fmt(inst.first)} is locked now; {fmt(inst.remaining)} still to arrange, not locked and not promised yet.
+ First instalment only — {fmt(inst.first)} is locked now; {fmt(inst.remaining)} still to arrange, not locked and not promised yet. The full plan is saved on the Promises page.
  </span>
  )}
  </button>
