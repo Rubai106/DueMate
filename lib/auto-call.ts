@@ -347,6 +347,22 @@ export async function runAutoCallTick(
           outcome: "",
           sid: String(result.body.sid ?? ""),
         });
+      } else if (result.status === 409) {
+        // v0.13.0, Batch 2 (audit J-P1-03): the invoice is already
+        // being called — a manual tap (or another tick's dial) holds
+        // the in-progress lease. That is not a failure: no call was
+        // placed, so no failed call row is recorded and the failed
+        // count stays untouched. The slot this tick reserved stays
+        // spent for the day — the retailer was already reached today
+        // by the call in progress — and a later tick retries
+        // tomorrow. The lease itself releases when that call ends.
+        attempts.push({
+          invoiceId: invoice.id,
+          invoiceNumber: invoice.number,
+          status: "skipped",
+          outcome: "already being called",
+          sid: "",
+        });
       } else {
         // The dial was refused after the pre-checks (hours changed
         // mid-tick, number unusable, Twilio error) — log it as a

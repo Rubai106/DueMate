@@ -2,7 +2,17 @@
 // Next.js imports, so they are unit-testable under plain node. The API
 // routes in app/api/call/ are thin wrappers around these.
 import { canPhoneCall, withinCallHours, callHours } from "./call.ts";
-import { recordCall, getCallBySid, updateCallStatus, setCallOutcome, listInvoices } from "./db.ts";
+import { dhakaTodayISO } from "./dates.ts";
+import {
+  recordCall,
+  getCallBySid,
+  updateCallStatus,
+  setCallOutcome,
+  listInvoices,
+  reserveManualCallLease,
+  releaseManualCallLease,
+  manualCallsToday,
+} from "./db.ts";
 import { twilioConfig, toE164BD, placeCall, appBaseUrl, mediaStreamUrl } from "./twilio.ts";
 
 export interface PhoneCallResult {
@@ -100,14 +110,59 @@ export async function requestPhoneCall(
     twimlUrl = `${base}/api/call/twiml?invoiceId=${invoiceId}`;
   }
   const statusUrl = `${base}/api/call/status`;
+  // v0.13.0, Batch 2 (audit J-P1-08): the manual per-shop/day cap.
+  // One placed manual call per shop per Dhaka day — a second tap the
+  // same day is refused WITH the count, so it is a visible decision,
+  // not an accident. Auto calls skip this: they have their own
+  // once-per-day rule per invoice. The cap counts only calls that
+  // reached the retailer (manualCallsToday ignores failed and
+  // no-answer rows), so a failed dial never blocks a retry. Checked
+  // BEFORE the lease, so a capped attempt holds no lease.
+  if (source !== "auto") {
+    const called = manualCallsToday(invoice.shop_id, dhakaTodayISO());
+    if (called >= 1) {
+      return {
+        status: 409,
+        body: {
+          error: `This shop has already had ${called} manual call today — a second call needs a person to decide, not a tap.`,
+          manualCallsToday: called,
+        },
+      };
+    }
+  }
+  // v0.13.0, Batch 2 (audit J-P1-03): the atomic per-invoice lease.
+  // Taken AFTER every gate above (a blocked shop, bad hours, a
+  // missing provider or an unusable number holds no lease) and BEFORE
+  // Twilio is contacted — two staff tapping the same row at the same
+  // moment place exactly one call; the second gets 409 "already
+  // being called", no Twilio call, no call row. The lease is held
+  // for both sources: a manual tap during an auto call is refused
+  // the same way, and vice versa. It is released when Twilio's
+  // status callback reports a terminal outcome (see
+  // applyCallStatusUpdate), when the dial itself fails below, or by
+  // stale cleanup inside reserveManualCallLease.
+  if (!reserveManualCallLease(invoiceId)) {
+    return {
+      status: 409,
+      body: { error: "This invoice is already being called — the call is still in progress." },
+    };
+  }
+  let dialled = false;
   try {
     const { sid, status } = await placeCall(cfg, to, twimlUrl, statusUrl);
+    dialled = true;
     const callId = recordCall(invoiceId, invoice.shop_id, sid, status, { source: source ?? "manual" });
     return {
       status: 200,
       body: { callId, sid, status, to, invoice: invoice.number, ...(mediaMode ? { mode: "media-stream" } : {}) },
     };
   } catch (err) {
+    // Only release when the dial never happened. If placeCall
+    // succeeded but recordCall failed, the call is live — the lease
+    // stays until the status callback (or stale cleanup) releases
+    // it, so a second tap cannot double-dial a call already in
+    // progress.
+    if (!dialled) releaseManualCallLease(invoiceId);
     return {
       status: 502,
       body: { error: err instanceof Error ? err.message : "The phone call could not be placed." },
@@ -133,6 +188,13 @@ export function applyCallStatusUpdate(params: {
   const call = getCallBySid(sid);
   if (!call) return false;
   updateCallStatus(sid, status, Number.isFinite(duration) ? duration : undefined);
+  // v0.13.0, Batch 2 (audit J-P1-03): a terminal telephony outcome
+  // releases the in-progress lease, so a later legitimate call can
+  // proceed. Non-terminal statuses (queued / ringing / in-progress)
+  // keep the lease — the call is still live. The outcome below is
+  // filled from the same telephony state, as before.
+  const terminal = ["completed", "failed", "no-answer", "busy", "canceled"].includes(status);
+  if (terminal) releaseManualCallLease(call.invoice_id);
   if (!call.outcome) {
     const outcome =
       status === "completed"

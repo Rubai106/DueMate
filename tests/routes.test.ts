@@ -915,12 +915,19 @@ test("outbound Gather mode through the route is unchanged", async () => {
   const cookie = await bossSession();
   setTwilioCreds();
   const { calls, restore } = stubTwilioFetch("CA-route-2");
+  // Batch 2, v0.13.0 (audit J-P1-03/J-P1-08): the media-stream route
+  // test above already placed a manual call on invOk's shop, which
+  // holds the lease and consumed the shop's one-call day — so this
+  // test needs a fresh shop instead of reusing invOk.
+  const gatherShop = db.createShop("Route Gather Shop", "01710000031", 50000);
+  const gatherInv = db.createInvoice(gatherShop, "INV-RG", 10000, "2026-12-20");
+  db.setPermission(gatherShop, true);
   try {
     const { res, body } = await postJson(
       outboundRoute.POST as (req: Request) => Promise<Response>,
       "http://localhost/api/call/outbound",
       cookie,
-      { invoiceId: invOk }
+      { invoiceId: gatherInv }
     );
     assert.equal(res.status, 200);
     assert.equal(body.sid, "CA-route-2");

@@ -1217,3 +1217,91 @@ directly to GitHub as each passes. No zip is built in this batch.
   the first throwaway DB without the demo flag, which disabled its
   demo accounts per the v0.11.18 migration — the throwaway was
   re-seeded fresh afterwards; the work-tree DB was never touched.
+
+### 5. Manual-call safety: lease + daily cap + accept-no branch (audit J-P1-03 + J-P1-08) — DONE
+
+- **The lease (J-P1-03):** a manual call had no reservation — two
+  staff tapping the same row at the same moment both dialled the
+  same retailer (auto-call has had its lease since v0.11.18; manual
+  did not). `requestPhoneCall` now takes an atomic per-invoice
+  lease (`manual_call_leases`, one row per invoice, BEGIN
+  IMMEDIATE like `reserveAutoCallSlot`) after every gate and before
+  Twilio is contacted. The second tap gets 409 "This invoice is
+  already being called — the call is still in progress." — no
+  Twilio call, no call row. The lease is held for both sources, so
+  a manual tap during an auto call (and vice versa) is refused the
+  same way. It releases on every terminal outcome — completed /
+  failed / no-answer / busy / canceled — via Twilio's status
+  callback (`applyCallStatusUpdate`); when the dial itself fails
+  (Twilio error), it releases at once — but only when the dial
+  never happened: if the dial succeeded and only the logging
+  failed, the lease stays until the callback, so a second tap
+  cannot double-dial a live call. A lease older than 15 minutes
+  with no callback clears itself on the next attempt, so a stuck
+  lease never blocks all later calls.
+- **The daily cap (J-P1-08):** a manual call had no frequency
+  limit — one staff member could re-dial the same shop all day.
+  One placed manual call per shop per Dhaka day, checked BEFORE
+  the lease (a capped attempt holds no lease). The second tap gets
+  409 with the count: "This shop has already had 1 manual call
+  today — a second call needs a person to decide, not a tap."
+  (`manualCallsToday` in the body). Only calls that reached the
+  retailer count: a row whose status is 'failed' or 'no-answer'
+  never connected, so it does not consume the day and a retry
+  stays possible. Auto calls skip this cap — they have their own
+  once-per-day rule per invoice. The "Call by phone" button needs
+  no change: it already shows the route's error as a red note, so
+  the count is visible where the tap happens.
+- **The auto tick and the lease:** a tick that finds an invoice
+  already being called reports it as SKIPPED ("already being
+  called"), never as a failed call — no failed call row, no
+  failed count. The slot that tick reserved stays spent for the
+  day (the retailer was already reached today by the call in
+  progress); the lease itself releases when that call ends.
+- **Accept no and close (J-P1-08):** the call script had no exit
+  for "I can't pay" except looping to the turn cap — the goals
+  pushed toward agreement, so the structure itself could pressure
+  a retailer into a promise they cannot keep. `buildCallSystem`
+  now has the branch: on "I can't pay this week / right now" (or
+  similar) the model accepts at once, thanks them, says a person
+  from the distributor will call to arrange something manageable,
+  and closes politely — no re-ask, no press for a date or an
+  amount, no promise, ending [NONE]. Hesitation / hardship gets
+  the same handoff instead of a pressed promise.
+- **Files:** `lib/schema.sql` (manual_call_leases),
+  `lib/db.ts` (reserveManualCallLease / releaseManualCallLease /
+  manualCallsToday), `lib/phone.ts` (cap + lease in
+  requestPhoneCall, release in applyCallStatusUpdate),
+  `lib/auto-call.ts` (tick treats a lease 409 as skipped),
+  `lib/call.ts` (accept-no branch), `README.md`. Three older
+  test files were updated with citation comments because the
+  commissioned cap changes what they relied on — they placed
+  several manual calls on one fixture shop in a single run:
+  `tests/calls.test.ts` (the call-log test now records on its own
+  throwaway shop), `tests/media-stream.test.ts` (the Gather test
+  places two calls — it now uses two fresh shops),
+  `tests/routes.test.ts` (the Gather route test now uses a fresh
+  shop). Their assertions are unchanged.
+- **Proved by:** `tests/manual-call-safety-0130.test.ts` (9 new) —
+  5 failed on the unfixed code, 9 pass after. Full suite **550/550
+  green**, tsc clean, production build clean. Live on a production
+  build with a throwaway seeded DB (deleted after; Groq via the
+  connector's short-lived surrogate, never stored; Twilio with
+  dummy credentials, so dials fail with a real Twilio 401): a
+  seeded queued manual call for INV-223 made the next tap answer
+  409 "already had 1 manual call today" with manualCallsToday 1;
+  marking that call failed let the next tap through to Twilio
+  (401) — the failed call did not consume the day; holding the
+  lease made the next tap answer 409 "already being called", and
+  releasing it let the tap through again (401); a staff tick with
+  the lease held on a due invoice reported it skipped ("already
+  being called", placed 0, failed 0) and recorded no call row. A
+  typed-only negotiation (no mic) where the retailer said "আমি এই
+  সপ্তাহে দিতে পারব না।" ended: "বুঝতে পারছি, ধন্যবাদ জানাই।
+  আমাদের পক্ষ থেকে কেউ আপনাকে কল করে সুবিধাজনক ব্যবস্থা নিয়ে
+  আলোচনা করবেন। শুভ দিন!" — action NONE, no promise created, no
+  re-ask. Note: the demo login refuses a database that is not
+  exactly the seed, so the extra test invoice for the tick check
+  had to be added AFTER logging in. Work-tree seed re-verified
+  pristine afterwards (5 shops / 5 invoices / 2 promises / 1
+  payment / 1 receipt / 1 dispute; DM-1042 intact).

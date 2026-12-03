@@ -302,15 +302,25 @@ test("Gather mode is unchanged when the bridge is configured", async () => {
   process.env.TWILIO_PHONE_NUMBER = "+15551234567";
   process.env.MEDIA_STREAM_URL = "wss://example.com:8080/media";
   const { calls, restore } = stubTwilioFetch("CA-media-3");
+  // Batch 2, v0.13.0 (audit J-P1-03/J-P1-08): this test places TWO
+  // calls, and a manual call holds a per-invoice lease and consumes
+  // the shop's one-call day — so it needs two fresh shops instead of
+  // reusing invOk (already called by the media-stream test above).
+  const gatherShop = db.createShop("Gather Test Shop", "01710000021", 50000);
+  const gatherInv = db.createInvoice(gatherShop, "INV-G1", 10000, "2026-12-20");
+  db.setPermission(gatherShop, true);
+  const bogusShop = db.createShop("Bogus Mode Shop", "01710000022", 50000);
+  const bogusInv = db.createInvoice(bogusShop, "INV-G2", 10000, "2026-12-20");
+  db.setPermission(bogusShop, true);
   try {
-    const result = await phone.requestPhoneCall(invOk, req());
+    const result = await phone.requestPhoneCall(gatherInv, req());
     assert.equal(result.status, 200);
     assert.equal(result.body.mode, undefined);
     const urlParam = decodeURIComponent(calls[0].body);
     assert.match(urlParam, /\/api\/call\/twiml\?invoiceId=/);
     assert.doesNotMatch(urlParam, /media-twiml/);
     // An unknown mode string is also the Gather loop, not an error.
-    const weird = await phone.requestPhoneCall(invOk, req(), "bogus-mode");
+    const weird = await phone.requestPhoneCall(bogusInv, req(), "bogus-mode");
     assert.equal(weird.status, 200);
     assert.equal(weird.body.mode, undefined);
   } finally {

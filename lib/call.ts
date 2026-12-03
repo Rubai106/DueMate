@@ -100,6 +100,16 @@ export function buildCallSystem(invoice: InvoiceRow, shop: ShopRow | undefined, 
     // native speaker until one checks it.
     `REPEAT-BACK (v0.11.16, review P1 item 5): before you mark a promise, repeat the agreed amount and date back in Bangla and ask them to confirm — for example: "আপনি কি নিশ্চিত, শুক্রবার ৫,০০০ টাকা দেবেন?" — and mark [PROMISE:...] ONLY after they say yes clearly in their next reply. If they do not confirm, or they change the amount or date, repeat the new amount and date back and ask again. Never mark a promise on the same turn you first state the amount and date.`,
     `If they say the goods were damaged, short, or the bill is wrong, apologise, say a person will review it, and do not press for payment.`,
+    // v0.13.0, Batch 2 (audit J-P1-08): accept no and close. Before
+    // this, the script had no exit for "I can't pay" except looping
+    // to the turn cap — the goals pushed toward agreement, so the
+    // structure itself could pressure a retailer into a promise they
+    // cannot keep. A no is now accepted at once, with a person
+    // handoff, and the reply ends [NONE] — never a promise, never a
+    // re-ask. The same handoff covers hesitation / hardship: offer a
+    // person instead of pressing for a date or amount.
+    `If they say they cannot pay — "I can't pay this week", "I can't pay right now", or similar — accept it at once: thank them, say a person from the distributor will call to arrange something manageable, and close politely. Do not ask again, do not press for a date or an amount, and do not mark a promise. End that reply with [NONE].`,
+    `If they hesitate, or say paying is difficult, do not press — offer the same: a person will call to arrange something manageable instead of a promise they cannot keep. A promise they cannot keep helps nobody.`,
     `Never threaten, never shame, never mention scores. If they ask you to stop calling, apologise and end.`,
     `End EVERY reply with exactly one marker on its own: [PROMISE:YYYY-MM-DD] if they agreed a payment date for the full amount, [PROMISE:YYYY-MM-DD:amount] if they agreed a partial amount on a date (amount in taka, whole number), [DISPUTE] if they raised a problem, otherwise [NONE]. The marker is not spoken. A [PROMISE:...] marker is only allowed on a turn AFTER the retailer confirmed the repeat-back (see REPEAT-BACK above) — the server refuses a promise marker with no confirmed repeat-back behind it.`,
   ].join("\n");

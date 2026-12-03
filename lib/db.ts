@@ -2636,6 +2636,69 @@ export function countAutoCallReservations(invoiceId: number, dhakaDateISO: strin
   return row.n;
 }
 
+/** Manual-call lease (v0.13.0, Batch 2, audit J-P1-03): atomically
+ *  take the in-progress lease for an invoice. A lease older than
+ *  `staleMinutes` is cleared first — a call whose status callback
+ *  never arrived (provider outage, crashed bridge) must not block
+ *  all later calls. Returns true when this caller owns the lease
+ *  (and must now dial); false when another call is in progress.
+ *  Same BEGIN IMMEDIATE pattern as reserveAutoCallSlot: the check +
+ *  insert cannot interleave. A failure inside the transaction also
+ *  returns false: fail closed, never dial on an unknown lease
+ *  state. */
+export function reserveManualCallLease(invoiceId: number, staleMinutes = 15): boolean {
+  const db = getDb();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.prepare("DELETE FROM manual_call_leases WHERE created_at < datetime('now', '-' || ? || ' minutes')").run(
+      staleMinutes
+    );
+    const row = db
+      .prepare("SELECT COUNT(*) AS n FROM manual_call_leases WHERE invoice_id = ?")
+      .get(invoiceId) as unknown as { n: number };
+    if (row.n >= 1) {
+      db.exec("ROLLBACK");
+      return false;
+    }
+    db.prepare("INSERT INTO manual_call_leases (invoice_id) VALUES (?)").run(invoiceId);
+    db.exec("COMMIT");
+    return true;
+  } catch {
+    try {
+      db.exec("ROLLBACK");
+    } catch {
+      // No transaction was open (e.g. BEGIN itself failed on a busy
+      // lock) — nothing to roll back.
+    }
+    return false;
+  }
+}
+
+/** Release the in-progress lease for an invoice — called when the
+ *  call ends (every terminal outcome), when the dial itself fails,
+ *  and never otherwise. Deleting a row that is not there is a
+ *  no-op. */
+export function releaseManualCallLease(invoiceId: number): void {
+  getDb().prepare("DELETE FROM manual_call_leases WHERE invoice_id = ?").run(invoiceId);
+}
+
+/** How many PLACED manual calls a shop has had on a Dhaka date
+ *  (v0.13.0, Batch 2, audit J-P1-08): the manual per-shop/day cap.
+ *  Only calls that reached the retailer count — a row whose
+ *  telephony status is 'failed' or 'no-answer' never connected, so
+ *  it does not consume the day and a retry stays possible. Every
+ *  other status counts (queued / ringing / in-progress / completed /
+ *  busy / canceled): a call that rang the shop, even a busy one,
+ *  disturbed them once. */
+export function manualCallsToday(shopId: number, dhakaDateISO: string): number {
+  const row = getDb()
+    .prepare(
+      "SELECT COUNT(*) AS n FROM calls WHERE shop_id = ? AND source = 'manual' AND date(created_at, '+6 hours') = ? AND status NOT IN ('failed', 'no-answer')"
+    )
+    .get(shopId, dhakaDateISO) as unknown as { n: number };
+  return row.n;
+}
+
 export function updateCallStatus(sid: string, status: string, duration?: number): void {
   if (duration !== undefined) {
     getDb().prepare("UPDATE calls SET status = ?, duration = ? WHERE twilio_sid = ?").run(status, duration, sid);

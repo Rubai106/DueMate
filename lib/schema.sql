@@ -220,6 +220,21 @@ CREATE TABLE IF NOT EXISTS auto_call_reservations (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (invoice_id, dhaka_date, slot)
 );
+-- Manual-call lease (v0.13.0, Batch 2, audit J-P1-03): one row per
+-- invoice while a manual (or auto) call placed through
+-- requestPhoneCall is in progress. A second tap on the same invoice
+-- finds the row and is refused 409 "already being called" instead of
+-- dialling the retailer twice. The row is released when Twilio's
+-- status callback reports a terminal outcome (completed / failed /
+-- no-answer / busy / canceled), when the dial itself fails, or by
+-- stale cleanup (older than 15 minutes — a call that never got a
+-- callback must never block all later calls). Unlike
+-- auto_call_reservations, a lease is never kept for the day: it
+-- guards the call in progress, not the daily limit.
+CREATE TABLE IF NOT EXISTS manual_call_leases (
+  invoice_id INTEGER PRIMARY KEY REFERENCES invoices(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 INSERT OR IGNORE INTO auto_call_settings (id) VALUES (1);
 -- Failed staff sign-ins (v0.10.1, security fix 3): one row per username
 -- that has failed recently. 5 consecutive failures lock the account for

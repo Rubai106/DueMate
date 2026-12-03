@@ -125,8 +125,16 @@ test("Audio ids are stable content hashes and paths cannot be walked", () => {
 });
 
 test("Call log records, updates and replays history", () => {
-  const id = db.recordCall(invOk, shopOk, "CA-test-1", "queued");
-  assert.equal(db.getCallBySid("CA-test-1")?.invoice_id, invOk);
+  // Batch 2, v0.13.0 (audit J-P1-08): this test records a call
+  // directly in the log, and a recorded manual row counts toward the
+  // shop's one-call day — so it uses its own throwaway shop instead
+  // of invOk, or the outbound test below would be refused the cap
+  // for a call this test placed. It only tests the call-log
+  // functions, so the fixture change weakens nothing.
+  const logShop = db.createShop("Call Log Shop", "01710000009", 50000);
+  const logInv = db.createInvoice(logShop, "INV-LOG", 5000, "2026-12-20");
+  const id = db.recordCall(logInv, logShop, "CA-test-1", "queued");
+  assert.equal(db.getCallBySid("CA-test-1")?.invoice_id, logInv);
   db.updateCallStatus("CA-test-1", "in-progress");
   assert.equal(db.getCallBySid("CA-test-1")?.status, "in-progress");
   db.appendCallTurn(id, "assistant", "আসসালামু আলাইকুম");
@@ -136,7 +144,7 @@ test("Call log records, updates and replays history", () => {
     { role: "user", content: "হ্যাঁ, ঠিক আছে" },
   ]);
   db.setCallOutcome(id, "promise_locked");
-  const rows = db.listCallsForInvoice(invOk);
+  const rows = db.listCallsForInvoice(logInv);
   assert.equal(rows[0].outcome, "promise_locked");
   assert.equal(db.getCallBySid("CA-nope"), null);
 });
