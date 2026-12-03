@@ -203,6 +203,14 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  Demo — browser only, not a phone call. You play the retailer here;
  the AI is real, the call is not a phone call.
  </p>
+ {/* v0.12.1, post-§16 owner-approved batch (audit J-P1-06, disclosure
+     copy only): where the retailer's voice and words go. No
+     retention/deletion job is built here — disclosure only. */}
+ <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+ Your voice and words go to Groq (US) so DueMate can hear and answer
+ you, and the reply text goes to Google to make the spoken voice.
+ Service logs may be kept for up to 30 days.
+ </p>
 
  <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
  Shop for the demo call

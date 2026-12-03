@@ -589,9 +589,16 @@ test("4-15: dashboard gate — no session and must-change sessions both redirect
   assert.doesNotMatch(
     landing,
     /listShops\(\)|listInvoices\(\)|getMePayload/,
-    "the landing page reads no ledger data and checks no session"
+    "the landing page reads no ledger list and checks no session — only one real receipt, on demo seed data (v0.12.1)"
   );
-  assert.match(landing, /Working capital, without the wait\./, "the landing hero is the approved Vault copy");
+  // v0.12.1, post-§16 owner-approved batch (audit J-P2-01): the hero
+  // copy changed — "Working capital, without the wait." is replaced by
+  // the one-sentence proposition. The old pin is updated, not deleted.
+  assert.match(
+    landing,
+    /Unpaid wholesale invoices become dated promises your retailers set themselves — confirmed by a Bangla call, verified by receipt\./,
+    "the landing hero states the proposition in one sentence"
+  );
   assert.match(landing, /href="\/login"[^>]*>\s*Sign in/, "Sign in goes to /login");
   assert.match(landing, /href="\/login"[^>]*>\s*Start with your khata/, "the closing button goes to /login");
   assert.match(landing, /Staff sign in with the account their distributor/, "the page says who creates staff accounts");

@@ -1,11 +1,22 @@
 import type { Metadata } from "next";
 import LandingClient from "./LandingClient";
+import { getDemoHeroReceipt } from "@/lib/db";
+import { formatDateBD } from "@/lib/dates";
 
 export const metadata: Metadata = {
-  title: "DueMate — Working capital, without the wait",
+  title: "DueMate — Unpaid invoices become promises retailers set themselves",
   description:
-    "Credit, invoicing and payouts for distributors — confirmed in one place, visible to both sides.",
+    "Unpaid wholesale invoices become dated promises your retailers set themselves — confirmed by a Bangla call, verified by receipt.",
 };
+
+// v0.12.1, post-§16 owner-approved batch (audit J-P2-01): the hero
+// states the proposition in one sentence, and the artefact below it is
+// a REAL record from the database — the latest receipt on the demo
+// seed — never a made-up number. The page is force-dynamic so the
+// artefact is read fresh per request (and hidden entirely on any
+// non-demo database, so no real retailer's record ever appears on the
+// public landing). A failed read renders no artefact, never a crash.
+export const dynamic = "force-dynamic";
 
 // Public landing page (v0.11.10) — Direction A "The Vault", from the
 // approved duemate-homepage artifact. No session needed, no data read:
@@ -15,7 +26,13 @@ export const metadata: Metadata = {
 // (v0.11.11, review items 2–3). "Pricing" has no nav link: the pricing
 // line states the model (subscription + usage-based calls) without
 // amounts, so it is a statement, not a destination.
-export default function LandingPage() {
+export default async function LandingPage() {
+  let heroReceipt: ReturnType<typeof getDemoHeroReceipt> = null;
+  try {
+    heroReceipt = getDemoHeroReceipt();
+  } catch {
+    heroReceipt = null;
+  }
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-[#070d1d] font-body text-[#c3ccd9] antialiased">
       <LandingClient />
@@ -70,11 +87,8 @@ export default function LandingPage() {
               Credit for distributors
             </span>
             <h1 className="mx-auto mt-[30px] max-w-[760px] text-[clamp(2.35rem,6.2vw,3.9rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-white">
-              Working capital, without the wait.
+              Unpaid wholesale invoices become dated promises your retailers set themselves — confirmed by a Bangla call, verified by receipt.
             </h1>
-            <p className="mx-auto mt-[22px] max-w-[560px] text-[clamp(1.02rem,2.4vw,1.22rem)] leading-[1.55]">
-              Credit, invoicing and payouts for distributors — confirmed in one place, visible to both sides.
-            </p>
             <div className="relative z-[2] mt-9 flex flex-wrap justify-center gap-[14px]">
               <a
                 href="/login"
@@ -90,6 +104,9 @@ export default function LandingPage() {
               </a>
             </div>
             <p className="relative z-[2] mx-auto mt-5 max-w-[480px] text-[0.88rem] leading-[1.6] text-[#8493a8]">
+              Distributors pay the subscription. Retailers pay nothing.
+            </p>
+            <p className="relative z-[2] mx-auto mt-2 max-w-[480px] text-[0.88rem] leading-[1.6] text-[#8493a8]">
               Staff sign in with the account their distributor&apos;s admin created — new here? Ask your
               distributor&apos;s admin to create one for you.
             </p>
@@ -99,6 +116,38 @@ export default function LandingPage() {
               deleted — DueMate resolves receivables; it does not
               schedule payouts, and the card said otherwise. Nothing
               replaces it here; the hero stands on its own. */}
+
+          {/* v0.12.1, post-§16 owner-approved batch (audit J-P2-01):
+              the hero artefact is REAL — the latest receipt on the
+              demo seed (kept promise + its receipt code, read from
+              the database at request time). It renders only on demo
+              seed data; on any other database it is absent, never
+              faked. The seed's LOCKED promise carries no receipt
+              (receipts mint on KEPT), so the artefact is the kept
+              promise + DM-1042. */}
+          {heroReceipt && (
+            <div className="relative z-[2] mx-auto mt-10 max-w-[560px] px-6">
+              <div className="rounded-xl border border-[rgba(217,164,65,0.45)] bg-[rgba(217,164,65,0.06)] px-5 py-4 text-left">
+                <p className="landing-mono text-[0.68rem] font-medium uppercase tracking-[0.28em] text-[#e9b949]">
+                  Promise kept — real record
+                </p>
+                <p className="mt-2 text-[0.95rem] leading-relaxed text-white">
+                  {heroReceipt.shop_name} · {heroReceipt.invoice_number} · ৳{heroReceipt.amount.toLocaleString("en-IN")} ·{" "}
+                  {formatDateBD(heroReceipt.promised_date)}
+                </p>
+                <p className="mt-1 text-[0.9rem] leading-relaxed text-[#8493a8]">
+                  Receipt <span className="font-bold text-[#e9b949]">{heroReceipt.code}</span> — verify it yourself.
+                </p>
+                <a
+                  href={`/receipts/verify?code=${heroReceipt.code}`}
+                  className="mt-3 inline-block rounded-full bg-[#c9a227] px-3 py-1 text-xs font-semibold text-[#14213d]"
+                  style={{ color: "#14213d", textDecoration: "none" }}
+                >
+                  Check this receipt — anyone can verify it →
+                </a>
+              </div>
+            </div>
+          )}
 
           <div
             className="landing-mono flex flex-wrap justify-center gap-[clamp(22px,6vw,72px)] px-6 pb-2 pt-[58px] text-[0.74rem] font-medium uppercase tracking-[0.34em] text-[#5d6d84] max-[600px]:gap-[18px] max-[600px]:tracking-[0.24em]"
@@ -166,7 +215,7 @@ export default function LandingPage() {
               <p className="mt-[10px] text-[0.92rem] leading-[1.6] text-[#8493a8]">A photo becomes your ledger.</p>
             </div>
             <div className="rv border-t border-[#262b36] pt-[30px]">
-              <h3 className="text-base font-bold text-white">Verified payouts</h3>
+              <h3 className="text-base font-bold text-white">Verified receipts</h3>
               <p className="mt-[10px] text-[0.92rem] leading-[1.6] text-[#8493a8]">Matched first, then settled.</p>
             </div>
             <div className="rv border-t border-[#262b36] pt-[30px]">

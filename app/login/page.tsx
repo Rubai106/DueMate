@@ -24,15 +24,40 @@ export default function LoginPage() {
   const [newPassword, setNewPassword] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // v0.12.1, post-§16 owner-approved batch (audit J-P0-02): demo
+  // entry — offered only when the server says so (demo seed flag on,
+  // demo account active, database exactly the demo seed). The button
+  // never appears on a real production deploy.
+  const [demo, setDemo] = useState<{ available: boolean; username?: string } | null>(null);
+  const [demoBusy, setDemoBusy] = useState(false);
 
   async function refreshMe() {
     const res = await fetch("/api/auth/me").catch(() => null);
     if (res) setMe(await res.json().catch(() => ({ loggedIn: false })));
   }
 
+  async function refreshDemo() {
+    const res = await fetch("/api/auth/demo").catch(() => null);
+    if (res) setDemo(await res.json().catch(() => ({ available: false })));
+    else setDemo({ available: false });
+  }
+
   useEffect(() => {
     refreshMe();
+    refreshDemo();
   }, []);
+
+  async function enterDemo() {
+    setMsg(null);
+    setDemoBusy(true);
+    const res = await fetch("/api/auth/demo", { method: "POST" }).catch(() => null);
+    if (!res || !res.ok) {
+      setMsg("✕ The demo is not available on this deploy.");
+      setDemoBusy(false);
+      return;
+    }
+    window.location.href = "/dashboard";
+  }
 
   async function login() {
     setMsg(null);
@@ -193,6 +218,21 @@ export default function LoginPage() {
             >
               Sign in
             </button>
+            {demo?.available && (
+              <>
+                <button
+                  onClick={enterDemo}
+                  disabled={demoBusy || busy}
+                  className={`${goldBtn} mt-3 w-full`}
+                >
+                  Explore the demo as {demo.username ?? "demo-staff-d1"}
+                </button>
+                <p className="mt-2 text-xs leading-relaxed text-white/50">
+                  Seeded demo shops only — no password needed. This button
+                  appears only on demo deploys.
+                </p>
+              </>
+            )}
           </>
         )}
         {msg && <p className="mt-3 text-sm text-white/70">{msg}</p>}

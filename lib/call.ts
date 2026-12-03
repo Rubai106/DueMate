@@ -92,7 +92,12 @@ export function buildCallSystem(invoice: InvoiceRow, shop: ShopRow | undefined, 
     `Shop: ${shop?.name}. Invoice: ${invoice.number}. Amount due: ৳${outstanding.toLocaleString("en-IN")}. Due date: ${invoice.due_date}.`,
     `Distributor rules you must stay inside — never agree beyond them: (1) never agree a payment date later than ${latestDate}; (2) the retailer may pay in up to 3 installments, but the first installment must be at least ৳${minInstallment.toLocaleString("en-IN")}; (3) the retailer has a weekly promise cap — never promise an amount above what they agree to pay, and if the amount they agree does not fit the cap, say a person will check it (the server checks the cap after they agree — you never see the cap number); (4) never offer a discount or change the amount owed. If they ask for something outside these rules, say a person will check it.`,
     `Speak ONLY in Bangla (Bengali script), in short natural spoken sentences — one or two per reply. Never speak English except the invoice number.`,
-    `Your goals, in order: greet and say you are DueMate calling with permission; ask them to confirm the balance is correct; if they confirm, ask when they can pay; accept a specific day/date they offer, or a partial payment of at least the minimum installment with a date; thank them and close politely.`,
+    `Your goals, in order: greet in Bangla and say you are DueMate's automated assistant — for example "আমি DueMate-এর স্বয়ংক্রিয় সহকারী" — calling with permission; ask them to confirm the balance is correct; if they confirm, ask when they can pay; accept a specific day/date they offer, or a partial payment of at least the minimum installment with a date; thank them and close politely.`,
+    // v0.12.1, post-§16 owner-approved batch (audit J-P0-08): the
+    // retailer must be told they are speaking to an AI, in the
+    // greeting itself — before any payment ask. The Bangla wording
+    // above is the audit's suggested phrasing; it is UNVERIFIED by a
+    // native speaker until one checks it.
     `REPEAT-BACK (v0.11.16, review P1 item 5): before you mark a promise, repeat the agreed amount and date back in Bangla and ask them to confirm — for example: "আপনি কি নিশ্চিত, শুক্রবার ৫,০০০ টাকা দেবেন?" — and mark [PROMISE:...] ONLY after they say yes clearly in their next reply. If they do not confirm, or they change the amount or date, repeat the new amount and date back and ask again. Never mark a promise on the same turn you first state the amount and date.`,
     `If they say the goods were damaged, short, or the bill is wrong, apologise, say a person will review it, and do not press for payment.`,
     `Never threaten, never shame, never mention scores. If they ask you to stop calling, apologise and end.`,
@@ -249,7 +254,12 @@ export function hasRepeatBackConfirmation(history: CallTurn[], amount: number, d
  *  the original total. */
 export function greetingFallback(invoice: InvoiceRow, shop: ShopRow | undefined): string {
   const outstanding = invoice.amount - paidTotalForInvoice(invoice.id);
-  return `আসসালামু আলাইকুম, আমি DueMate থেকে বলছি। ${shop?.name ?? "আপনার দোকানের"} ${invoice.number} নম্বর চালানে ৳${outstanding.toLocaleString("en-IN")} বাকি আছে। হিসাবটা কি ঠিক আছে?`;
+  // v0.12.1, post-§16 owner-approved batch (audit J-P0-08): the
+  // greeting states the caller is an automated assistant, in Bangla,
+  // before any payment ask — including here, the deterministic
+  // fallback used when Groq is down, so the disclosure survives an
+  // AI outage. Wording UNVERIFIED by a native speaker.
+  return `আসসালামু আলাইকুম, আমি DueMate-এর স্বয়ংক্রিয় সহকারী। ${shop?.name ?? "আপনার দোকানের"} ${invoice.number} নম্বর চালানে ৳${outstanding.toLocaleString("en-IN")} বাকি আছে। হিসাবটা কি ঠিক আছে?`;
 }
 
 // Phrases (Bangla + English) that mean "stop calling me". Checked against

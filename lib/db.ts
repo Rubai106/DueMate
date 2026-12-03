@@ -510,6 +510,25 @@ export function isDemoSeedData(distributorId: number): boolean {
   );
 }
 
+/** Demo entry gate (v0.12.1, post-§16 owner-approved batch, audit
+ *  J-P0-02): the "Explore the demo" button on /login exists ONLY when
+ *  all three hold — the demo seed flag is on, the published-password
+ *  demo account demo-staff-d1 exists and is active, AND distributor
+ *  1's data is exactly the demo seed. Any one failing hides the entry
+ *  and makes POST /api/auth/demo refuse: a real production deploy
+ *  (flag off, or real shops in the database) can never offer a
+ *  password-free sign-in. Checked server-side on every call — the
+ *  button's visibility in the browser is never trusted. */
+export function demoEntryAvailable(): { available: boolean; username?: string } {
+  if (String(process.env.DUEMATE_SEED_DEMO_STAFF ?? "").trim().toLowerCase() !== "true") {
+    return { available: false };
+  }
+  const user = getUserByUsername("demo-staff-d1");
+  if (!user || user.active !== 1) return { available: false };
+  if (!isDemoSeedData(1)) return { available: false };
+  return { available: true, username: "demo-staff-d1" };
+}
+
 export interface PaymentRow {
   id: number;
   invoice_id: number | null;
@@ -1882,6 +1901,20 @@ export function listReceipts(distributorId?: number): ReceiptRow[] {
     ...r,
     hashKind: verifyReceiptHashKind(r.code, r.promise_id, r.amount, r.promised_date, r.hash),
   }));
+}
+
+/** Demo hero artefact (v0.12.1, post-§16 owner-approved batch, audit
+ *  J-P2-01): the landing hero shows a REAL artefact — the latest
+ *  receipt on the demo seed — never a made-up number. Only when the
+ *  database is exactly the demo seed; on any other database (real
+ *  shops) the landing shows no promise at all, so no real retailer's
+ *  record ever appears on the public page. NOTE: the seed's LOCKED
+ *  promise carries no receipt (receipts mint on KEPT), so the
+ *  artefact is the kept promise + its receipt DM-1042 — a real
+ *  promise with a real, verifiable receipt code. */
+export function getDemoHeroReceipt(): ReceiptRow | null {
+  if (!isDemoSeedData(1)) return null;
+  return listReceipts(1)[0] ?? null;
 }
 
 /** Re-check a receipt: look it up, recompute the hash from the stored

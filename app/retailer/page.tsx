@@ -52,6 +52,12 @@ export default async function RetailerPage({
             Your phone number alone does not open your bills, and it is never
             typed in here: only the link proves the bills are yours.
           </p>
+          <p className="mt-3 text-xs leading-relaxed text-white/50">
+            If we call you, you will hear an automated assistant, not a
+            person. Your voice and words go to Groq (US) so DueMate can hear
+            and answer you, and the reply text goes to Google to make the
+            spoken voice. Service logs may be kept for up to 30 days.
+          </p>
         </div>
         {/* Paste-a-link (v0.11.11, review item 23): a retailer who has
             the link in another app can paste it here instead of
@@ -84,6 +90,16 @@ export default async function RetailerPage({
         Showing invoices for <b className="text-white">{shop.name}</b>. Confirm
         what you owe, or report a missing payment, a return, or a wrong
         charge. Nothing here is shared with other shops.
+      </p>
+      {/* v0.12.1, post-§16 owner-approved batch (audit J-P1-06,
+          disclosure copy only): where the retailer's voice and words
+          go when DueMate calls. Disclosure only — no retention or
+          deletion behaviour changes here. */}
+      <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-white/50">
+        If we call you, you will hear an automated assistant, not a
+        person. Your voice and words go to Groq (US) so DueMate can hear
+        and answer you, and the reply text goes to Google to make the
+        spoken voice. Service logs may be kept for up to 30 days.
       </p>
 
       <div className="mx-auto mt-8 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">

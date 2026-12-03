@@ -527,3 +527,116 @@ invariant), then fixed. No item was fixed blind.
 - No list function exists for payment attempts, so re-verifying
   `pending_verification` attempts stays API-only (item 16 gap) —
   a small follow-up if the owner wants it in the UI.
+
+## Post-§16 owner-approved batch (3 Dec) — v0.12.1
+
+Owner-approved in chat 2026-12-03 19:25 ("Yes — build the three small
+fixes"). Three items from the Congress audit's beyond-§16 roadmap
+(Deliverable J), nothing else. Baseline: main @ `bd72be5`, v0.12.0,
+suite 493/493 green. This batch: suite **502/502 green**, tsc clean,
+production build clean. Seed restored pristine after testing (5 shops /
+5 invoices / 2 promises / 1 payment / 1 receipt / 1 dispute; DM-1042 is
+correct seed data).
+
+### 1. Demo entry past the login wall (audit J-P0-02) — DONE
+- **Problem:** a judge with no credentials hit the login wall and could
+  not reach the product at all.
+- **Fix:** the login page offers an "Explore the demo as
+  demo-staff-d1" button — but only when the server says this is a
+  demo/seeded deploy. The gate (`demoEntryAvailable()`, `lib/db.ts`)
+  requires all three: `DUEMATE_SEED_DEMO_STAFF=true`, the
+  `demo-staff-d1` account exists and is active, and the database is
+  exactly the demo seed (`isDemoSeedData(1)` — any real shop or invoice
+  hides the entry). New route `app/api/auth/demo/route.ts`: GET reports
+  availability, POST signs in `demo-staff-d1` password-free (real
+  session cookie, `mustChangePassword: false`) and re-checks the gate
+  server-side; anything else answers 404 "demo unavailable" and creates
+  no session. The button renders after the page's client-side
+  availability check, so it is not in the server-rendered HTML — it
+  appears on load in a real browser; the button text is in the built
+  client bundle. This does NOT restore the Render live deployment
+  (owner's Render decision, out of scope).
+- **Files:** `app/login/page.tsx`, `app/api/auth/demo/route.ts` (new),
+  `lib/db.ts` (`demoEntryAvailable()`).
+- **Proved by:** `tests/demo-entry-disclosure-0121.test.ts` — entry
+  hidden with the flag off (GET false, POST 404, no session); offered on
+  seed data with the flag on (GET true + username, POST 200 + session
+  cookie + exactly one session row); refused when a real shop exists;
+  refused when the demo account is disabled. Live smoke check on a
+  production build: GET `/api/auth/demo` →
+  `{"available":true,"username":"demo-staff-d1"}`, POST → 200 +
+  Set-Cookie.
+
+### 2. Landing proposition (audit J-P2-01) — DONE
+- **Problem:** the hero said "Working capital, without the wait" and
+  the features card said "Verified payouts" — DueMate does neither.
+- **Fix:** the hero now states the proposition in one sentence —
+  "Unpaid wholesale invoices become dated promises your retailers set
+  themselves — confirmed by a Bangla call, verified by receipt." — and
+  "Distributors pay the subscription. Retailers pay nothing." sits
+  under the call-to-action. The features card is now "Verified
+  receipts". The hero artefact is REAL: `getDemoHeroReceipt()`
+  (`lib/db.ts`) returns the latest receipt on distributor 1 only when
+  the database is exactly the demo seed, else null — so no real
+  retailer's record ever appears on the public landing. The seed's
+  LOCKED promise carries no receipt (receipts mint on KEPT), so the
+  artefact is the kept promise + DM-1042 (Karim Traders · INV-221 ·
+  ৳15,000 · 25 Nov 2026), with a gold-button link to the public
+  receipt verifier. The page is `force-dynamic` so the artefact is read
+  fresh per request; a failed read renders no artefact, never a crash.
+  No redesign, no new visual system — copy + real artefact only, within
+  the Vault identity. One older pin was updated to the new copy with a
+  citation comment (see below).
+- **Files:** `app/page.tsx`, `lib/db.ts` (`getDemoHeroReceipt()`),
+  `tests/phase4.test.ts` (test 4-15 hero pin updated to the new
+  proposition, with a v0.12.1 citation comment).
+- **Proved by:** `tests/demo-entry-disclosure-0121.test.ts` — hero
+  receipt is the real seed receipt on demo data (DM-1042, Karim
+  Traders, INV-221, ৳15,000) and null on real data; landing carries the
+  proposition, the who-pays line, the verifier link as a gold button,
+  and no payout wording. Live smoke check on a production build: the
+  proposition renders twice (meta + h1), DM-1042 renders, the who-pays
+  line renders, "Working capital, without the wait" appears 0 times.
+  Note: the first draft of the artefact link was underlined text — the
+  v0.11.17 project-wide pin caught it, and the link is now a gold
+  button (the pin test passes).
+
+### 3. AI disclosure (audit J-P0-08 + J-P1-06, disclosure copy only) — DONE
+- **Problem:** the retailer was never told they were speaking to an AI.
+- **Fix:** the disclosure is made once at the shared greeting layer
+  (`lib/call.ts`), so every path that greets carries it — the Twilio
+  phone paths and the browser LiveCall demo share `buildCallSystem` /
+  `greetingFallback` / `runCallTurn`. `buildCallSystem` now instructs
+  the model to open by saying it is DueMate's automated assistant, with
+  the Bangla phrase "আমি DueMate-এর স্বয়ংক্রিয় সহকারী"; the
+  deterministic `greetingFallback` (used when Groq is down) opens with
+  the same line. The short privacy note is on the retailer page
+  (`app/retailer/page.tsx`, both views), the demo call screen
+  (`app/LiveCall.tsx`, under the demo disclaimer), and the README
+  ("Live AI voice call" section): voice + transcripts go to Groq (US),
+  reply text goes to Google for speech, service logs may be kept up to
+  30 days. The 30-day figure is per Groq's published docs; Zero Data
+  Retention is NOT verified on the account. **No retention/deletion job
+  was built and retention behaviour is unchanged — disclosure only, as
+  approved.** The Bangla disclosure wording is UNVERIFIED by a native
+  speaker.
+- **Files:** `lib/call.ts`, `app/retailer/page.tsx`,
+  `app/LiveCall.tsx`, `README.md`.
+- **Proved by:** `tests/demo-entry-disclosure-0121.test.ts` — the
+  fallback greeting states the caller is an automated assistant (and
+  keeps the greeting, invoice number, balance, and "বাকি আছে"); the
+  system prompt instructs the disclosure and the old undisclosed
+  greeting instruction is gone; the privacy note is present on all
+  three surfaces. The phrase is present in the built server bundle.
+
+### Version
+- Bumped to **v0.12.1** (`package.json` + README entry, lockfile
+  synced to 0.12.1 — it had still read 0.11.18 from before v0.12.0).
+  README documents the demo entry, the hero copy, and the privacy note.
+
+### What was NOT built (out of scope, unchanged)
+- Render live deployment restore (owner's decision).
+- Retention/deletion job or any retention change.
+- Gateway integration (item 21 — gated on the owner running the phone
+  PoC and it passing).
+- No other audit item; no Phase 3 zip rebuild.
