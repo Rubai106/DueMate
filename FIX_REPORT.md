@@ -1072,3 +1072,54 @@ directly to GitHub as each passes. No zip is built in this batch.
   deliberately still allowed — pinned by a test so a future
   date-bounds change cannot silently flip it. The owner must decide
   before any past-date rejection is built.
+
+### 2. "Run now" dry-run / no-provider slot protection (audit J-P0-04) — DONE
+
+- **Problem:** (a) the live view's queue showed the selection but
+  not the tick's enabled/window gating, so a disabled or out-of-
+  window tick still looked diallable — there was no honest preview
+  of exactly what a tick would dial. (b) a staff-triggered "Run now"
+  with no provider logged a failed `no_provider` call row AND
+  reserved the daily slot — a missing provider (a configuration
+  state) spent the retailer's one call for the day.
+- **Fix:** (a) `previewAutoCallTick` in `lib/auto-call.ts`, exposed
+  as GET/POST `/api/calls/auto/tick?dryRun=1` with the same auth as
+  a real tick (staff session or ping token). It returns `ran` +
+  reason + the due list + the skipped list with reasons, and records
+  nothing. The selection is shared with the real tick through a new
+  `collectTickSelection` helper, so a preview and a real tick can
+  never disagree about what would be dialled. The dashboard has a
+  Preview button next to "Run now" showing the result inline.
+  (b) a staff-triggered tick (`distributorId` given) with no
+  provider now returns `ran: false` with a plain-language reason and
+  reserves nothing and records nothing — the dashboard already
+  renders that as "Tick did not run: …". The server-worker path (no
+  distributor id, token auth) is UNCHANGED: its no-provider attempts
+  still count as failed rows with outcome `no_provider`. The
+  no-provider note on the dashboard now states both paths plainly.
+- **Files:** `lib/auto-call.ts` (`collectTickSelection`,
+  `previewAutoCallTick`, staff no-provider guard),
+  `app/api/calls/auto/tick/route.ts` (`?dryRun=1` branch),
+  `app/AutoCallLive.tsx` (Preview button + result panel, no-provider
+  copy), `tests/auto-call-per-distributor-01117.test.ts`,
+  `tests/auto-call.test.ts`,
+  `tests/tenant-isolation-01116-routes.test.ts` (four older tests
+  that relied on the staff tick logging failed no-provider attempts
+  now configure a provider and use a stub dial / stubbed Twilio
+  fetch; their scoping assertions are unchanged, each with a
+  citation comment), `README.md`.
+- **Proved by:** `tests/auto-call-dryrun-0130.test.ts` (5 new) —
+  written first; 4 failed on the unfixed code (the worker-path
+  control passed throughout), all 5 pass after the fix. Full suite
+  **527/527 green**, tsc clean, production build clean. Live on a
+  production build with a throwaway seeded DB (deleted after):
+  dry-run lists the staging invoice INV-227 (created through the
+  app, Alam, ৳5,000, due 2026-12-01, 2 days overdue) as due with
+  the other four invoices skipped by reason ("settled", "not due
+  yet") and leaves 0 call rows / 0 reservations; the staff tick
+  with no provider answers `ran: false` ("no provider configured —
+  nothing was dialled and no daily slot was used") and still leaves
+  0/0; the worker tick via token answers `ran: true`, 1 failed
+  `no_provider`, and leaves 1 call row + 1 reservation. Work-tree
+  seed re-verified pristine afterwards (5 shops / 5 invoices / 2
+  promises / 1 payment / 1 receipt / 1 dispute; DM-1042 intact).

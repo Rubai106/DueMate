@@ -521,10 +521,26 @@ test("import OCR + TwiML: shop matching is tenant-scoped and the lock gets the t
 });
 
 test("auto-call tick: a staff trigger dials and reports only their own distributor", async () => {
+  // Batch 2, v0.13.0 (audit J-P0-04): a staff tick with no provider
+  // no longer runs or reports attempts — so this scoping test now
+  // configures a provider and stubs the Twilio fetch (no network),
+  // with a distinct SID per dial. The attempts list is still exactly
+  // what must not leak across distributors.
+  process.env.TWILIO_ACCOUNT_SID = "AC-test";
+  process.env.TWILIO_AUTH_TOKEN = "tok-test";
+  process.env.TWILIO_PHONE_NUMBER = "+15551234567";
+  const realFetch = globalThis.fetch;
+  let dialCount = 0;
+  globalThis.fetch = (async () => {
+    dialCount++;
+    return new Response(JSON.stringify({ sid: `CA-tenant-${dialCount}`, status: "queued" }), {
+      status: 201,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+  try {
   // Overdue, callable invoices in both distributors (2 days past
-  // due, permission granted). No Twilio in tests, so every attempt
-  // lands as failed/no_provider — still visible in the attempts list
-  // the tick returns, which is exactly what must not leak.
+  // due, permission granted).
   const todayISO = autoCall.dhakaDate(new Date());
   const [y, m, d] = todayISO.split("-").map(Number);
   const twoDaysAgo = new Date(Date.UTC(y, m - 1, d - 2)).toISOString().slice(0, 10);
@@ -548,6 +564,12 @@ test("auto-call tick: a staff trigger dials and reports only their own distribut
   assert.deepEqual(globalRun.attempts.map((a) => a.invoiceNumber).sort(), ["INV-920", "INV-921"]);
   db.saveAutoCallSettings({ enabled: false });
     db.saveAutoCallSettings({ enabled: false }, 2);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.TWILIO_ACCOUNT_SID;
+    delete process.env.TWILIO_AUTH_TOKEN;
+    delete process.env.TWILIO_PHONE_NUMBER;
+  }
 });
 
 test("db: pending cash + trx notes + users scope to one distributor", () => {

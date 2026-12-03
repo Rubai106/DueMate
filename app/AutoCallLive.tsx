@@ -86,6 +86,8 @@ export default function AutoCallLive() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tickMsg, setTickMsg] = useState<string | null>(null);
   const [tickBusy, setTickBusy] = useState(false);
+  const [preview, setPreview] = useState<{ ran: boolean; reason?: string; due: { invoice: { number: string }; shop?: { name: string }; daysOverdue: number }[]; skipped: { invoice: { number: string }; shop?: { name: string }; reason: string }[] } | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
   const [saveBusy, setSaveBusy] = useState(false);
   const [form, setForm] = useState<Settings>({
@@ -134,6 +136,7 @@ export default function AutoCallLive() {
 
   async function runNow() {
     setTickMsg(null);
+    setPreview(null);
     setTickBusy(true);
     const res = await fetch("/api/calls/auto/tick", { method: "POST" }).catch(() => null);
     const json = await res?.json().catch(() => null);
@@ -148,6 +151,22 @@ export default function AutoCallLive() {
       setTickMsg(`Tick did not run: ${json?.reason ?? "unknown reason"}.`);
     }
     await refresh();
+  }
+
+  // Batch 2, v0.13.0, audit J-P0-04: the dry-run preview — exactly
+  // what a tick would dial and why the rest are skipped — records
+  // nothing, so staff can check before spending the day's slot.
+  async function previewTick() {
+    setPreview(null);
+    setPreviewBusy(true);
+    const res = await fetch("/api/calls/auto/tick?dryRun=1").catch(() => null);
+    const json = await res?.json().catch(() => null);
+    setPreviewBusy(false);
+    if (!res?.ok || !json?.dryRun) {
+      setTickMsg(`✕ ${json?.error ?? "The preview did not run."}`);
+      return;
+    }
+    setPreview(json);
   }
 
   async function saveSettings() {
@@ -186,18 +205,51 @@ export default function AutoCallLive() {
         <span className="text-xs text-vault-muted">
           {settings ? `Auto-calls ${settings.windowStart}–${settings.windowEnd} Dhaka` : "Loading settings…"}
         </span>
-        <span className="ml-auto">
+        <span className="ml-auto flex gap-2">
+          <button type="button" className={ghostBtn} onClick={() => void previewTick()} disabled={previewBusy || tickBusy}>
+            {previewBusy ? "Checking…" : "Preview"}
+          </button>
           <button type="button" className={goldBtn} onClick={() => void runNow()} disabled={tickBusy}>
             {tickBusy ? "Running…" : "Run now"}
           </button>
         </span>
       </div>
       {tickMsg && <p className="mt-3 text-sm text-vault-ink/80">{tickMsg}</p>}
+      {preview && (
+        <div className="mt-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm">
+          <p className="font-semibold text-vault-ink">
+            Preview — nothing was dialled, nothing was recorded.
+          </p>
+          {!preview.ran ? (
+            <p className="mt-1 text-vault-ink/80">The tick would not run: {preview.reason ?? "unknown reason"}.</p>
+          ) : preview.due.length === 0 ? (
+            <p className="mt-1 text-vault-ink/80">The tick would run but dial nothing right now.</p>
+          ) : (
+            <ul className="mt-1 list-disc pl-5 text-vault-ink/80">
+              {preview.due.map((d) => (
+                <li key={d.invoice.number}>
+                  Would dial {d.shop?.name ?? "a shop"} — {d.invoice.number} ({d.daysOverdue} day{d.daysOverdue === 1 ? "" : "s"} overdue)
+                </li>
+              ))}
+            </ul>
+          )}
+          {preview.skipped.length > 0 && (
+            <ul className="mt-2 list-disc pl-5 text-xs text-vault-muted">
+              {preview.skipped.map((s) => (
+                <li key={s.invoice.number}>
+                  {s.shop?.name ?? "A shop"} {s.invoice.number} — {s.reason}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       {!data?.twilioConfigured && (
         <p className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs leading-relaxed text-amber-200/90">
-          No calling provider is configured, so auto-calls are logged as failed with the reason
-          “no calling provider configured” — never as completed. Set TWILIO_* (DEPLOY.md) and
-          they dial real phones.
+          No calling provider is configured. A staff “Run now” dials nothing and records nothing —
+          the day&apos;s slot stays free. The automatic ping still logs its attempts as failed with
+          the reason “no calling provider configured” — never as completed. Set TWILIO_* (DEPLOY.md)
+          and they dial real phones.
         </p>
       )}
       {loadError && <p className="mt-3 text-sm text-red-300">{loadError}</p>}

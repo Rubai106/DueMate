@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireStaffUser } from "@/lib/auth";
-import { runAutoCallTick, tickTokenValid, tickSecret } from "@/lib/auto-call";
+import { runAutoCallTick, previewAutoCallTick, tickTokenValid, tickSecret } from "@/lib/auto-call";
 
 export const runtime = "nodejs";
 
@@ -61,6 +61,15 @@ function tickAuth(req: Request): { distributorId?: number } | Response {
 async function tick(req: Request) {
   const auth = tickAuth(req);
   if (auth instanceof Response) return auth;
+  // Batch 2, v0.13.0, audit J-P0-04: ?dryRun=1 is the preview — exactly
+  // what a tick would dial and why the rest are skipped — with the same
+  // auth as a real tick, and recording nothing: no reservations, no
+  // call rows, no dials. The staff "Run now" button uses the real tick
+  // below; the preview is for checking before spending the day's slot.
+  if (new URL(req.url).searchParams.get("dryRun") === "1") {
+    const preview = previewAutoCallTick(new Date(), auth.distributorId);
+    return NextResponse.json({ dryRun: true, ...preview, tickSecretConfigured: Boolean(tickSecret()) });
+  }
   if (!tickSecret() && !tickTokenValid(req)) {
     // Staff session got us in, but there is no token configured for
     // the external ping — say so plainly in the response so the

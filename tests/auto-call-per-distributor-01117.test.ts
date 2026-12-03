@@ -137,34 +137,50 @@ test("Settings API: a Distributor 1 admin reads and writes only distributor 1, n
 });
 
 test("Tick: each distributor runs on its own window (v0.11.17)", async () => {
+  // Batch 2, v0.13.0 (audit J-P0-04): a staff tick with no provider
+  // no longer runs — so this scoping test now configures a provider
+  // and injects a stub dial (no network) to reach the dial step. The
+  // window assertions are unchanged.
+  process.env.TWILIO_ACCOUNT_SID = "AC-test";
+  process.env.TWILIO_AUTH_TOKEN = "tok-test";
+  process.env.TWILIO_PHONE_NUMBER = "+15551234567";
+  const stubDial = async () => ({ status: 200, body: { status: "queued", sid: "CA-perdist-1" } });
   const p1 = mkCallable("INV-P1", isoDaysAgo(2));
   const p2 = mkCallableD2("INV-P2", isoDaysAgo(2));
   db.saveAutoCallSettings({ enabled: true, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay: 5 }, 1);
   db.saveAutoCallSettings({ enabled: true, windowStart: "00:00", windowEnd: "23:59", daysOverdue: 1, maxPerDay: 5 }, 2);
   try {
     // 08:00 Dhaka is outside distributor 1 window but inside distributor 2 window.
-    const d1Early = await autoCall.runAutoCallTick(atDhaka("08:00"), undefined, 1);
+    const d1Early = await autoCall.runAutoCallTick(atDhaka("08:00"), stubDial, 1);
     assert.equal(d1Early.ran, false);
     assert.match(d1Early.reason ?? "", /outside the auto-call window/);
-    const d2Early = await autoCall.runAutoCallTick(atDhaka("08:00"), undefined, 2);
+    const d2Early = await autoCall.runAutoCallTick(atDhaka("08:00"), stubDial, 2);
     assert.equal(d2Early.ran, true);
     assert.ok(d2Early.attempts.some((a) => a.invoiceNumber === "INV-P2"));
     assert.ok(!d2Early.attempts.some((a) => a.invoiceNumber === "INV-P1"));
-    const globalEarly = await autoCall.runAutoCallTick(atDhaka("08:00"));
+    const globalEarly = await autoCall.runAutoCallTick(atDhaka("08:00"), stubDial);
     assert.equal(globalEarly.ran, true);
     assert.ok(globalEarly.attempts.some((a) => a.invoiceNumber === "INV-P2"));
     assert.ok(!globalEarly.attempts.some((a) => a.invoiceNumber === "INV-P1"));
     // 12:00 Dhaka is inside both windows.
-    const d1Noon = await autoCall.runAutoCallTick(atDhaka("12:00"), undefined, 1);
+    const d1Noon = await autoCall.runAutoCallTick(atDhaka("12:00"), stubDial, 1);
     assert.equal(d1Noon.ran, true);
     assert.ok(d1Noon.attempts.some((a) => a.invoiceNumber === "INV-P1"));
   } finally {
     db.saveAutoCallSettings({ enabled: false, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay: 1 }, 1);
     db.saveAutoCallSettings({ enabled: false, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay: 1 }, 2);
+    delete process.env.TWILIO_ACCOUNT_SID;
+    delete process.env.TWILIO_AUTH_TOKEN;
+    delete process.env.TWILIO_PHONE_NUMBER;
   }
 });
 
 test("Tick: each distributor runs on its own days-overdue (v0.11.17)", async () => {
+  // Batch 2, v0.13.0 (audit J-P0-04): provider + stub dial, as above.
+  process.env.TWILIO_ACCOUNT_SID = "AC-test";
+  process.env.TWILIO_AUTH_TOKEN = "tok-test";
+  process.env.TWILIO_PHONE_NUMBER = "+15551234567";
+  const stubDial = async () => ({ status: 200, body: { status: "queued", sid: "CA-perdist-2" } });
   const p3 = mkCallable("INV-P3", isoDaysAgo(2));
   const p4 = mkCallableD2("INV-P4", isoDaysAgo(2));
   db.saveAutoCallSettings({ enabled: true, windowStart: "00:00", windowEnd: "23:59", daysOverdue: 1, maxPerDay: 5 }, 1);
@@ -175,13 +191,16 @@ test("Tick: each distributor runs on its own days-overdue (v0.11.17)", async () 
     assert.ok(sel1.due.some((d) => d.invoice.number === "INV-P3"));
     const sel2 = autoCall.selectAutoCallCandidates(atDhaka("12:00"), db.getAutoCallSettings(2), 2);
     assert.ok(!sel2.due.some((d) => d.invoice.number === "INV-P4"));
-    const d1Run = await autoCall.runAutoCallTick(atDhaka("12:00"), undefined, 1);
+    const d1Run = await autoCall.runAutoCallTick(atDhaka("12:00"), stubDial, 1);
     assert.ok(d1Run.attempts.some((a) => a.invoiceNumber === "INV-P3"));
-    const d2Run = await autoCall.runAutoCallTick(atDhaka("12:00"), undefined, 2);
+    const d2Run = await autoCall.runAutoCallTick(atDhaka("12:00"), stubDial, 2);
     assert.ok(!d2Run.attempts.some((a) => a.invoiceNumber === "INV-P4"));
   } finally {
     db.saveAutoCallSettings({ enabled: false, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay: 1 }, 1);
     db.saveAutoCallSettings({ enabled: false, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay: 1 }, 2);
+    delete process.env.TWILIO_ACCOUNT_SID;
+    delete process.env.TWILIO_AUTH_TOKEN;
+    delete process.env.TWILIO_PHONE_NUMBER;
   }
 });
 

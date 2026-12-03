@@ -245,6 +245,14 @@ test("Tick with a provider places the call and logs the SID as auto", async () =
 });
 
 test("Tick with a distributor id reports attempted as the tenant-filtered count (v0.11.17)", async () => {
+  // Batch 2, v0.13.0 (audit J-P0-04): a staff tick with no provider
+  // no longer runs — so this scoping test now configures a provider
+  // and injects a stub dial (no network) to reach the dial step. The
+  // tenant-filtered attempted count is unchanged.
+  process.env.TWILIO_ACCOUNT_SID = "AC-test";
+  process.env.TWILIO_AUTH_TOKEN = "tok-test";
+  process.env.TWILIO_PHONE_NUMBER = "+15551234567";
+  const stubDial = async () => ({ status: 200, body: { status: "queued", sid: "CA-tenant-count" } });
   const before = db.getAutoCallSettings();
   db.saveAutoCallSettings({ enabled: true, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay: 1 });
   try {
@@ -257,7 +265,7 @@ test("Tick with a distributor id reports attempted as the tenant-filtered count 
     assert.ok(sel.due.some((d) => d.invoice.id === d1.inv), "the distributor-1 invoice is due");
     assert.ok(sel.due.some((d) => d.invoice.id === d2Inv), "the distributor-2 invoice is due");
     const d1Count = sel.due.filter((d) => (d.shop?.distributor_id ?? 1) === 1).length;
-    const result = await autoCall.runAutoCallTick(atDhaka("12:00"), undefined, 1);
+    const result = await autoCall.runAutoCallTick(atDhaka("12:00"), stubDial, 1);
     assert.equal(result.ran, true);
     // attempted is the tenant-filtered count, not the all-distributor total.
     assert.equal(result.attempted, d1Count, "attempted counts only distributor-1 due invoices");
@@ -271,6 +279,9 @@ test("Tick with a distributor id reports attempted as the tenant-filtered count 
     );
   } finally {
     db.saveAutoCallSettings(before);
+    delete process.env.TWILIO_ACCOUNT_SID;
+    delete process.env.TWILIO_AUTH_TOKEN;
+    delete process.env.TWILIO_PHONE_NUMBER;
   }
 });
 

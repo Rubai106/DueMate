@@ -157,6 +157,73 @@ export function selectAutoCallCandidates(
   return { due, skipped };
 }
 
+export interface AutoCallDryRun {
+  ran: boolean;
+  reason?: string;
+  due: AutoCallCandidate[];
+  skipped: AutoCallSkip[];
+}
+
+/** The shared gating + selection for a tick, used by BOTH the real
+ *  tick and the dry-run preview (Batch 2, v0.13.0, audit J-P0-04) so
+ *  the two can never drift apart: each distributor runs on its own
+ *  settings (enabled, window, days-overdue, max-per-day); a staff
+ *  tick runs only that distributor, the server worker runs every
+ *  distributor in turn. Returns the due list with each item's
+ *  maxPerDay, the skipped list with reasons, and whether any
+ *  distributor would actually run. */
+function collectTickSelection(
+  now: Date,
+  distributorId?: number
+): { ran: boolean; reason?: string; due: (AutoCallCandidate & { maxPerDay: number })[]; skipped: AutoCallSkip[] } {
+  const distributorIds =
+    distributorId === undefined
+      ? listDistributors().map((d) => d.id)
+      : [distributorId];
+  const due: (AutoCallCandidate & { maxPerDay: number })[] = [];
+  const skipped: AutoCallSkip[] = [];
+  let ran = false;
+  let firstReason: string | undefined;
+  for (const id of distributorIds) {
+    const settings = getAutoCallSettings(id);
+    if (!settings.enabled) {
+      firstReason ??= "auto-call is disabled";
+      continue;
+    }
+    if (!withinAutoCallWindow(now, settings)) {
+      firstReason ??= `outside the auto-call window (${settings.windowStart}–${settings.windowEnd} Asia/Dhaka)`;
+      continue;
+    }
+    ran = true;
+    const sel = selectAutoCallCandidates(now, settings, id);
+    due.push(...sel.due.map((d) => ({ ...d, maxPerDay: settings.maxPerDay })));
+    skipped.push(...sel.skipped);
+  }
+  return {
+    ran,
+    reason: ran ? undefined : (firstReason ?? "auto-call is disabled"),
+    due,
+    skipped,
+  };
+}
+
+/** The dry-run preview (Batch 2, v0.13.0, audit J-P0-04): exactly
+ *  what a tick would dial right now, and why the rest are skipped —
+ *  with the same enabled/window gating as a real tick, and recording
+ *  nothing: no reservations, no call rows, no dials. The live view's
+ *  queue (GET /api/calls/auto/recent) shows the same selection but
+ *  not the gating, so a disabled or out-of-window tick still looks
+ *  diallable there; this is the honest preview. */
+export function previewAutoCallTick(now: Date = new Date(), distributorId?: number): AutoCallDryRun {
+  const sel = collectTickSelection(now, distributorId);
+  if (!sel.ran) return { ran: false, reason: sel.reason, due: [], skipped: [] };
+  return {
+    ran: true,
+    due: sel.due.map(({ invoice, shop, daysOverdue }) => ({ invoice, shop, daysOverdue })),
+    skipped: sel.skipped,
+  };
+}
+
 export interface AutoCallTickResult {
   ran: boolean;
   reason?: string;
@@ -168,12 +235,15 @@ export interface AutoCallTickResult {
 
 /** One run of the calling server. `dial` defaults to the real
  *  outbound flow (requestPhoneCall with source 'auto'); tests inject
- *  a stub. When Twilio is not configured the attempt is still logged
- *  — status 'failed', outcome 'no_provider' — so the dashboard shows
- *  the call queued and failing with its real reason instead of
- *  pretending it happened. A dial that throws (Twilio 502) is logged
- *  the same way with outcome 'failed'. Returns the counts the tick
- *  endpoint reports.
+ *  a stub. When Twilio is not configured the SERVER WORKER's attempt
+ *  is still logged — status 'failed', outcome 'no_provider' — so the
+ *  dashboard shows the call queued and failing with its real reason
+ *  instead of pretending it happened. A STAFF-triggered tick with no
+ *  provider is different (Batch 2, v0.13.0, audit J-P0-04): it dials
+ *  nothing and records nothing, so the daily slot stays free — a
+ *  missing provider is a configuration state, not an attempt. A dial
+ *  that throws (Twilio 502) is logged the same way with outcome
+ *  'failed'. Returns the counts the tick endpoint reports.
  *
  * v0.11.17, per-distributor calling hours: the tick runs each
  * distributor on its own settings (enabled, window, days-overdue,
@@ -198,40 +268,37 @@ export async function runAutoCallTick(
   dial?: (invoiceId: number, req: Request) => Promise<{ status: number; body: Record<string, unknown> }>,
   distributorId?: number
 ): Promise<AutoCallTickResult> {
-  // v0.11.17, per-distributor calling hours: each distributor runs on
-  // its own settings (enabled, window, days-overdue, max-per-day). A
-  // staff tick runs only that distributor; the server worker (no
-  // distributor id) runs every distributor in turn, collecting each
-  // due list on its own settings before dialling any of them.
-  const distributorIds =
-    distributorId === undefined
-      ? listDistributors().map((d) => d.id)
-      : [distributorId];
+  // The selection (enabled + window gating, due list, skip reasons)
+  // is shared with the dry-run preview — see collectTickSelection —
+  // so a preview and a real tick can never disagree about what would
+  // be dialled.
   const attempts: AutoCallTickResult["attempts"] = [];
   let placed = 0;
   let failed = 0;
-  let attempted = 0;
-  let ran = false;
-  let firstReason: string | undefined;
   const dialFn = dial ?? ((invoiceId: number, req: Request) => requestPhoneCall(invoiceId, req, undefined, "auto"));
-  const allDue: (AutoCallCandidate & { maxPerDay: number })[] = [];
-  for (const id of distributorIds) {
-    const settings = getAutoCallSettings(id);
-    if (!settings.enabled) {
-      firstReason ??= "auto-call is disabled";
-      continue;
-    }
-    if (!withinAutoCallWindow(now, settings)) {
-      firstReason ??= `outside the auto-call window (${settings.windowStart}–${settings.windowEnd} Asia/Dhaka)`;
-      continue;
-    }
-    ran = true;
-    const { due } = selectAutoCallCandidates(now, settings, id);
-    attempted += due.length;
-    allDue.push(...due.map((d) => ({ ...d, maxPerDay: settings.maxPerDay })));
+  const sel = collectTickSelection(now, distributorId);
+  if (!sel.ran) {
+    return { ran: false, reason: sel.reason ?? "auto-call is disabled", attempted: 0, placed: 0, failed: 0, attempts: [] };
   }
-  if (!ran) {
-    return { ran: false, reason: firstReason ?? "auto-call is disabled", attempted: 0, placed: 0, failed: 0, attempts: [] };
+  const allDue = sel.due;
+  const attempted = allDue.length;
+  if (distributorId !== undefined && !twilioConfigured()) {
+    // Batch 2, v0.13.0, audit J-P0-04: a staff-triggered tick with
+    // no provider must not consume the daily slot. A missing provider
+    // is a configuration state, not an attempt — so nothing is
+    // reserved and no failed call row is recorded, and the day stays
+    // free for a real tick once a provider is configured. The
+    // server-worker path (no distributor id) is unchanged: its
+    // attempts still count, so the live view shows them failing with
+    // the real reason instead of pretending they happened.
+    return {
+      ran: false,
+      reason: "no provider configured — nothing was dialled and no daily slot was used",
+      attempted: 0,
+      placed: 0,
+      failed: 0,
+      attempts: [],
+    };
   }
   const today = dhakaDate(now);
   for (const item of allDue) {
