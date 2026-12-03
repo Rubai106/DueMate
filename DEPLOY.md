@@ -4,6 +4,28 @@ This is the click-by-click guide for putting DueMate on the internet so
 Twilio can reach it (real phone calls) and payment providers can call it
 back later. No code knowledge needed — just accounts and copy-paste.
 
+## Current status (v0.12.0 — 2026-12-03) — read this first
+
+- **The live Render demo is currently suspended (503).** As of
+  2026-12-03 the deployed service does not answer — there is no live
+  URL to verify the app against, and the demo-day fallbacks below
+  assume a running deployment. Whether the suspension is billing or
+  configuration is unverified; it needs the owner's Render decision
+  before demo day. Do not present the Render URL as live until it
+  answers again.
+- **v0.12.0 changes nothing about the deploy shape.** Same one
+  service, one disk, two processes. The one schema addition
+  (`promises.original_promised_date`) is added automatically on
+  startup for existing databases — no manual migration, no
+  re-seed.
+- **The gateway (Android phone + Asterisk) is NOT integrated in
+  v0.12.0.** There are no gateway environment variables yet and
+  nothing to set on Render. The phone proof of concept is manual
+  and owner-run (see `gateway/DEMO_DAY.md`); the server integration
+  does not start until that PoC passes. Until then the in-browser
+  demo call is the only live voice demo, and Twilio remains the
+  only phone-call provider.
+
 ## Before you start
 
 You need three accounts, all free to create:
@@ -621,6 +643,18 @@ in → call queue → in-browser demo call → promise locks → receipt
 verifies) and keep the file on the presenting laptop. It is the last
 fallback — when nothing is reachable, play it and narrate — and it is
 only honest if it was recorded from this exact deployed version.
+
+**Gateway phone (v0.12.0 — not integrated yet).** If the demo is to
+include a real cellular call through the owner's Android phone, that
+path is NOT built into this version: the phone proof of concept must
+pass first, and the server integration does not exist yet. The
+demo-day checklist for the gateway phone (charged + plugged in,
+battery optimisation off, gateway app running, updates paused,
+personal hotspot up, seed reset, test numbers verified) is in
+`gateway/DEMO_DAY.md`, and the handset-specific PoC guide is a
+separate document handed to the owner. Do not present a gateway call
+on stage until the PoC has passed and the integration is built and
+rehearsed; the honest fallback is the in-browser demo call above.
 
 ## Troubleshooting
 

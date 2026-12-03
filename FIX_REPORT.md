@@ -426,11 +426,51 @@ invariant), then fixed. No item was fixed blind.
   number saves the valid row and creates NO partial shop for the
   duplicate; duplicate inside one batch saves once).
 
-### 19. Docs match reality — TODO
+### 19. Docs match reality — DONE
+- **Fix:** `README.md` heading and top entry now say v0.12.0 and
+  describe the Phase 2 batch truthfully (items 1–18 as built, item
+  20 as a separate owner-run guide, item 21 explicitly NOT built),
+  including what is still pending / not verified (gateway PoC,
+  end-to-end LiveCall browser verification, real-browser coin
+  check, live Render demo suspended 503, hero still saying
+  "payouts"). `DEPLOY.md` gains a "Current status (v0.12.0)"
+  section up top (live demo suspended 503, deploy shape unchanged,
+  schema addition auto-migrates on startup, gateway NOT integrated
+  — no gateway variables to set) and a gateway paragraph in the
+  demo-day fallbacks pointing at `gateway/DEMO_DAY.md`.
+- **Files:** `README.md`, `DEPLOY.md`. No app-code changes in this
+  item — docs only.
+- **Test:** none — docs have no proving tests; the full suite +
+  tsc + production build were re-run green after the doc edits
+  (see Verification log), proving nothing broke.
 
 ## Gated live-calling track
 
-### 20. Phone-only PoC FIRST — TODO (guide + DEMO_DAY.md not yet written)
+### 20. Phone-only PoC FIRST — DONE (guide + DEMO_DAY.md written; PoC NOT run)
+- **Guide:** `gateway-phone-poc.md` (goal workspace
+  `files/gateway-phone-poc.md`, handed to the owner separately —
+  it is an owner-run manual, not a repo file) adapts the audit's
+  15-test PoC (H §4) to the owner's exact handset — realme narzo
+  70 Turbo 5G (RMX5003), Android 16 (realme UI 7.0), UNROOTED, his
+  main phone, never to be rooted — including the Shizuku 13.6.0 vs
+  13.5.4 MediaTek/Android-16 conflict (try 13.6.0 first, 13.5.4 if
+  the privileged service fails), the realme UI allow-listing, the
+  companion-mode / Wi-Fi-calling-off / SIM-pinning setup, the
+  bridged-VM + laptop-hotspot network plan, and the stop rule (no
+  reliable two-way cellular call = no gateway integration).
+  Every test carries exact procedure, expected result, PASS
+  condition, FAIL condition, and evidence to capture; exit
+  criteria are tests 1–6, 8, 13, 14, 15 passing. gsm2sip is ruled
+  out for this handset (needs root + unlocked bootloader).
+- **Checklist:** `gateway/DEMO_DAY.md` in the repo — gateway phone
+  charged + plugged in, battery optimisation off, gateway app
+  running, updates paused, personal hotspot up, seed reset, test
+  numbers verified — plus rehearsal on the personal-hotspot
+  topology and the if-it-fails-on-stage fallback order.
+- **Test:** none — a manual PoC guide has no automated test; the
+  PoC itself is owner-run and has not been executed.
+- **Still needs the owner:** running the PoC (his phone, his
+  hands, consenting test recipients).
 ### 21. DO NOT IMPLEMENT — not implemented. No ARI call control, no AudioSocket adapter, no CALL_PROVIDER switch, no line lease, no media tokens in this run.
 
 ## Verification log (this phase)
@@ -444,6 +484,12 @@ invariant), then fixed. No item was fixed blind.
   new), `npx tsc --noEmit` clean, `npm run build` clean (53 pages).
 - Item 9 live re-verification: see item 9 above (production build,
   port 3100, fresh seeded DB in /tmp).
+- After items 19–20 (docs only): **493/493 tests green** (48.6 s),
+  `npx tsc --noEmit` clean, `npm run build` clean. Work-tree
+  `data/duemate.db` verified pristine by read-only query (5 shops /
+  5 invoices / 2 promises / 1 payment / 1 receipt / 1 dispute;
+  distributor-1 non-settled total ৳50,700). No restore needed —
+  the suite uses temp DBs.
 - Seed restored after every testing session: work-tree
   `data/duemate.db` verified pristine by read-only query (5 shops /
   5 invoices / 2 promises / 1 payment / 1 receipt / 1 dispute);
@@ -451,7 +497,11 @@ invariant), then fixed. No item was fixed blind.
 
 ## Needs the owner
 - **Phone-only PoC run (item 20):** manual, on his realme narzo 70
-  Turbo — guide to be handed over when written.
+  Turbo — the handset-specific guide is written
+  (`files/gateway-phone-poc.md`) and the demo-day checklist is in
+  the repo (`gateway/DEMO_DAY.md`). Running the PoC is his hands,
+  his phone, consenting test recipients. Until it passes, no
+  gateway server integration (item 21).
 - **Live-browser verification:** end-to-end LiveCall (mic → Groq →
   spoken stop / typed fallback) needs his machine (Groq key in his
   .env). Sandbox verification is API/unit level only. The improved
