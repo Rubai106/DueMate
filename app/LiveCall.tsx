@@ -36,6 +36,10 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  // speech (POST /api/call/respond), so the stop-request, repeat-back
  // and promise gates all apply identically.
  const [typed, setTyped] = useState("");
+ // v0.13.0, Batch 2 (audit J-P0-03): TTS failure is stated on
+ // screen instead of swallowed — "Voice unavailable — text
+ // continues." The text is already on screen, so the demo goes on.
+ const [voiceUnavailable, setVoiceUnavailable] = useState(false);
  const recorder = useRef<MediaRecorder | null>(null);
  const chunks = useRef<Blob[]>([]);
 
@@ -49,11 +53,19 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  headers: { "Content-Type": "application/json" },
  body: JSON.stringify({ text }),
  });
- if (!res.ok) return;
+ if (!res.ok) {
+ setVoiceUnavailable(true);
+ return;
+ }
  const url = URL.createObjectURL(await res.blob());
  const audio = new Audio(url);
- await audio.play().catch(() => {});
- } catch { /* voice is a bonus; the text is already on screen */ }
+ await audio.play();
+ setVoiceUnavailable(false);
+ } catch {
+ // Voice is a bonus; the text is already on screen — but the
+ // failure is stated, never silent (v0.13.0, J-P0-03).
+ setVoiceUnavailable(true);
+ }
  }
 
  async function respond(history: Turn[]) {
@@ -111,6 +123,7 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  setTurns([]);
  setAction({ type: "NONE" });
  setNote(null);
+ setVoiceUnavailable(false);
  setLive(true);
  await respond([]);
  }
@@ -267,6 +280,12 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  ))}
  {busy && <p className="text-sm text-vault-muted">{busy === "hearing" ? "Listening…" : "Thinking…"}</p>}
  </div>
+
+ {voiceUnavailable && (
+ <p className="mt-2 text-xs font-semibold text-amber-200/90">
+ Voice unavailable — text continues.
+ </p>
+ )}
 
  <button
  onClick={toggleMic}

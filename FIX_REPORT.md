@@ -1156,3 +1156,64 @@ directly to GitHub as each passes. No zip is built in this batch.
   Work-tree seed re-verified pristine afterwards (5 shops / 5
   invoices / 2 promises / 1 payment / 1 receipt / 1 dispute;
   DM-1042 intact).
+
+### 4. Text-only fallback verified; TTS failure now surfaces; repeat-back gate fixed (audit J-P0-03) — DONE
+
+- **Verification (the §16 typed fallback already covers all three
+  cases):** one text input ("No mic? Type as the retailer instead…")
+  sending typed turns through the same POST /api/call/respond path
+  with the same transcript shape (`{role: "user", content}`); mic
+  denial, mic-absent (getUserMedia throwing in the same catch) and
+  noisy-room (unheard ASR turn) notes all point at the typed input;
+  a typed stop request revokes permission server-side exactly like
+  a spoken one. Pinned in `tests/text-fallback-0130.test.ts` (7
+  tests, 6 passing before the fix).
+- **Gap found and closed (1) — TTS failure was silent:** `speak()`
+  swallowed a failed TTS response (`if (!res.ok) return;`) and any
+  play failure, so a dead voice looked like a broken demo. It now
+  sets a visible line, "Voice unavailable — text continues.", under
+  the transcript — on a non-OK TTS response, a fetch failure, or a
+  play rejection — cleared on the next successful play and on a new
+  call. The text is already on screen, so the demo goes on.
+- **Gap found and closed (2) — the repeat-back gate rejected the
+  model's own date form (LIVE defect):** a full typed negotiation
+  on the production build ran correctly — the model repeated back
+  "আপনি কি নিশ্চিত, মঙ্গলবার ২০ ডিসেম্বর ৫,০০০ টাকা দেবেন?" and,
+  after confirmation, emitted `[PROMISE:2026-12-20:5000]` — but
+  `runCallTurn` downgraded it to NONE twice in a row. Root cause:
+  `hasRepeatBackConfirmation` matched the date only as ISO or a
+  weekday name; the model states the date as day + month ("২০
+  ডিসেম্বর") and, for a date outside the prompt's 7-day weekday
+  list, can state the WRONG weekday (2026-12-20 is a Sunday; the
+  model said মঙ্গলবার/Tuesday). The gate now also recognises the
+  day-month form in Bangla and English ("২০ ডিসেম্বর", "20
+  December"), with the day guarded against being the tail of a
+  longer number (15 December is not 5 December); a wrong weekday
+  alone still does not count. This affects spoken turns identically
+  — it is a shared-brain fix, not a typed-only one.
+- **Files:** `app/LiveCall.tsx` (TTS surfacing),
+  `lib/call.ts` (day-month gate + month names),
+  `tests/repeat-back-consent-01116.test.ts` (4 new gate tests),
+  `README.md`.
+- **Proved by:** `tests/text-fallback-0130.test.ts` (7 new) + 4 new
+  gate tests in `tests/repeat-back-consent-01116.test.ts` — the TTS
+  test and the 3 day-month gate tests failed on the unfixed code,
+  all pass after. Full suite **541/541 green**, tsc clean,
+  production build clean. Live on a production build with a
+  throwaway seeded DB (deleted after; Groq via the connector's
+  short-lived surrogate, never stored): a typed-only negotiation
+  (no mic) on INV-223 completed in 3 turns — PROMISE action
+  {2026-12-20, ৳5,000} — locked ("Promise locked: ৳5,000 for
+  INV-223 on 2026-12-20") and shows on the Promises page (INV-223,
+  2026-12-20, 5,000 all present). TTS returned HTTP 200 with real
+  audio this run (Google reachable), so the failure branch was NOT
+  exercised live in the sandbox; the surfacing is pinned by the
+  source test and the sentence is in the built bundle (queue-page
+  chunk, which renders LiveCall). The in-browser failure rendering
+  still needs a real TTS failure on the owner's machine. Work-tree
+  seed re-verified pristine afterwards (5 shops / 5 invoices / 2
+  promises / 1 payment / 1 receipt / 1 dispute; DM-1042 intact).
+  Note: a scratch probe script briefly imported lib/db.ts against
+  the first throwaway DB without the demo flag, which disabled its
+  demo accounts per the v0.11.18 migration — the throwaway was
+  re-seeded fresh afterwards; the work-tree DB was never touched.

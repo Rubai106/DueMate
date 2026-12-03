@@ -204,6 +204,8 @@ export async function runCallTurn(
 const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
 const BN_WEEKDAYS = ["রবিবার", "সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার"];
 const EN_WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const BN_MONTHS = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
+const EN_MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const CONFIRM_RE = /হ্যাঁ|হ্যা|জি|ঠিক আছে|নিশ্চিত|yes|okay|\bok\b|confirm/i;
 const NO_TOKEN_RE = /(^|[\s,।])না([\s,।]|$)/;
 
@@ -224,17 +226,32 @@ export function hasRepeatBackConfirmation(history: CallTurn[], amount: number, d
   const weekday = d.getUTCDay();
   const bnDay = BN_WEEKDAYS[weekday];
   const enDay = EN_WEEKDAYS[weekday];
+  // Day + month in Bangla or English ("২০ ডিসেম্বর", "20 December") —
+  // the form the model actually uses when it repeats a date back
+  // (Batch 2, v0.13.0, audit J-P0-03). The prompt only lists the next
+  // 7 days' weekdays, so for a date further out the model can state
+  // the WRONG weekday (2026-12-20 is a Sunday; the model said
+  // মঙ্গলবার) — the day-month form is what saves the match. The day
+  // must not be the tail of a longer number (15 December is not
+  // 5 December), so the match requires a non-digit before it.
+  const day = d.getUTCDate();
+  const bnMonth = BN_MONTHS[d.getUTCMonth()];
+  const enMonth = EN_MONTHS[d.getUTCMonth()];
+  const dayMonthRe = new RegExp(`(^|[^\\d])${day} (${bnMonth}|${enMonth})`, "i");
   for (let i = 0; i < history.length; i++) {
     const turn = history[i];
     if (turn.role !== "assistant" || typeof turn.content !== "string") continue;
     const text = turn.content;
     if (!text.includes("নিশ্চিত")) continue;
     if (!digitGroups(text).includes(amount)) continue;
+    // Fold Bangla digits so "২০ ডিসেম্বর" reads as "20 ডিসেম্বর".
+    const folded = text.replace(/[০-৯]/g, (ch) => String(BN_DIGITS.indexOf(ch)));
     if (
       !(
         text.includes(dateISO) ||
         text.includes(bnDay) ||
-        text.toLowerCase().includes(enDay)
+        text.toLowerCase().includes(enDay) ||
+        dayMonthRe.test(folded.toLowerCase())
       )
     ) {
       continue;

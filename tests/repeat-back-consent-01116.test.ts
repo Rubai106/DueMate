@@ -188,3 +188,62 @@ test("auto-call is OFF by default on a fresh database", () => {
   assert.equal(db.getAutoCallSettings().enabled, false, "safe default: no auto-calls until the admin turns them on");
   assert.equal(db.DEFAULT_AUTO_CALL_SETTINGS.enabled, false);
 });
+
+// Batch 2, v0.13.0 (audit J-P0-03): the live typed negotiation
+// found the gate rejecting the model's own date form. The model
+// repeats a date back as day + month ("২০ ডিসেম্বর") and can state
+// the WRONG weekday for a date outside the prompt's 7-day list
+// (2026-12-20 is a Sunday; the model said মঙ্গলবার/Tuesday) — so a
+// correct negotiation could never lock. The gate must recognise the
+// day-month form; a wrong weekday alone must still not count.
+test("hasRepeatBackConfirmation: the day-month form counts (live transcript, 2026-12-20)", () => {
+  const history = [
+    { role: "assistant" as const, content: "আপনি কি নিশ্চিত, মঙ্গলবার ২০ ডিসেম্বর ৫,০০০ টাকা দেবেন?" },
+    { role: "user" as const, content: "হ্যাঁ, নিশ্চিত। আমি রাজি আছি।" },
+  ];
+  assert.equal(
+    call.hasRepeatBackConfirmation(history, 5000, "2026-12-20"),
+    true,
+    "the day-month form (২০ ডিসেম্বর) is the date, even with a wrong weekday beside it"
+  );
+});
+
+test("hasRepeatBackConfirmation: the English day-month form counts", () => {
+  const history = [
+    { role: "assistant" as const, content: "Are you sure you will pay 5000 taka on 20 December?" },
+    { role: "user" as const, content: "Yes, confirmed." },
+  ];
+  // The repeat-back still needs নিশ্চিত in the assistant turn — an
+  // English-only turn without it does not count.
+  assert.equal(call.hasRepeatBackConfirmation(history, 5000, "2026-12-20"), false);
+  const withConfirm = [
+    { role: "assistant" as const, content: "আপনি কি নিশ্চিত, 20 December 5000 টাকা দেবেন?" },
+    { role: "user" as const, content: "হ্যাঁ, নিশ্চিত।" },
+  ];
+  assert.equal(call.hasRepeatBackConfirmation(withConfirm, 5000, "2026-12-20"), true);
+});
+
+test("hasRepeatBackConfirmation: a longer day number does not match a shorter one", () => {
+  const history = [
+    { role: "assistant" as const, content: "আপনি কি নিশ্চিত, ১৫ ডিসেম্বর ৫,০০০ টাকা দেবেন?" },
+    { role: "user" as const, content: "হ্যাঁ, নিশ্চিত।" },
+  ];
+  assert.equal(
+    call.hasRepeatBackConfirmation(history, 5000, "2026-12-05"),
+    false,
+    "15 December is not 5 December"
+  );
+  assert.equal(call.hasRepeatBackConfirmation(history, 5000, "2026-12-15"), true);
+});
+
+test("hasRepeatBackConfirmation: a wrong weekday alone still does not count", () => {
+  const history = [
+    { role: "assistant" as const, content: "আপনি কি নিশ্চিত, মঙ্গলবার ৫,০০০ টাকা দেবেন?" },
+    { role: "user" as const, content: "হ্যাঁ, নিশ্চিত।" },
+  ];
+  assert.equal(
+    call.hasRepeatBackConfirmation(history, 5000, "2026-12-20"),
+    false,
+    "Tuesday is not Sunday 2026-12-20, and no day-month is stated"
+  );
+});
