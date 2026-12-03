@@ -8,8 +8,6 @@ const inputCls =
  "w-full min-w-0 rounded-lg bg-vault-navy3 border border-[rgba(169,178,204,0.28)] px-2 py-1.5 text-sm text-vault-ink placeholder:text-vault-muted/60 focus:outline-none focus:border-vault-gold";
 const goldBtn =
  "rounded-lg bg-vault-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-vault-goldsoft disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40";
-const ghostBtn =
- "rounded-lg border border-[rgba(169,178,204,0.28)] px-5 py-2.5 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:cursor-not-allowed disabled:border-white/10 disabled:text-white/40";
 
 export default function ImportPanel() {
  const router = useRouter();
@@ -95,11 +93,6 @@ export default function ImportPanel() {
  else runOcr(file);
  }
 
- async function useSample() {
- const blob = await (await fetch("/sample-khata.png")).blob();
- runOcr(new File([blob], "sample-khata.png", { type: "image/png" }));
- }
-
  function edit(i: number, field: keyof DraftRow, value: string) {
  setRows((rs) =>
  rs!.map((r, j) => (j === i ? { ...r, [field]: field === "amount" ? Number(value) : value, uncertain: false } : r))
@@ -152,9 +145,6 @@ export default function ImportPanel() {
  onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
  />
  </label>
- <button onClick={useSample} disabled={busy !== ""} className={ghostBtn}>
- Use the sample khata
- </button>
  </div>
  <p className="mt-3 text-xs text-vault-muted">Columns: shop, invoice number, amount, due date (yyyy-mm-dd) — CSV or first sheet of a .xlsx/.xls file. Same confirm step as a photo — nothing is saved until you confirm.</p>
 

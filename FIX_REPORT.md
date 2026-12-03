@@ -1123,3 +1123,36 @@ directly to GitHub as each passes. No zip is built in this batch.
   `no_provider`, and leaves 1 call row + 1 reservation. Work-tree
   seed re-verified pristine afterwards (5 shops / 5 invoices / 2
   promises / 1 payment / 1 receipt / 1 dispute; DM-1042 intact).
+
+### 3. Sample khata: button removed (audit J-P0-06) — DONE
+
+- **Problem:** `app/ImportPanel.tsx` fetched `/sample-khata.png`
+  with no `res.ok` check — and the file does not exist in `public/`
+  (only `three.min.js`). The first-step flow's demo path 404d and
+  surfaced a generic "OCR failed".
+- **Fix:** the button is REMOVED, not repaired — along with the dead
+  `useSample` handler and the now-unused `ghostBtn` style. The
+  photograph/upload entry ("Photograph the khata or upload a CSV /
+  spreadsheet"), the CSV/spreadsheet paths and photo OCR are
+  untouched.
+- **Why not copy the asset in:** a `sample-khata.png` DOES exist in
+  a Nov 29 review copy (`~/workspace/duemate-app-review/duemate-app/
+  public/`, 900×560, 33 KB) — but it is a clean computer-typeset
+  table ("KHATA — December dues", INV-231–234), not a photograph of
+  a real ledger, its provenance is unclear (not owner-supplied), and
+  copying it into the repo would present a mock as a real khata —
+  fabricated evidence. J requires the asset to come from the
+  owner/designer. If the owner supplies a real sample image later,
+  the button may return WITH the `res.ok` guard and a
+  plain-language error.
+- **Files:** `app/ImportPanel.tsx`, `README.md`.
+- **Proved by:** `tests/sample-khata-0130.test.ts` (3 new) — the
+  removal test failed on the unfixed code, all 3 pass after. Full
+  suite **530/530 green**, tsc clean, production build clean. Live
+  on a production build with a throwaway seeded DB (deleted after):
+  GET /sample-khata.png → 404 (the asset is absent, as expected);
+  the add-records page as demo-staff-d1 contains 0 occurrences of
+  "Use the sample khata" and still contains "Photograph the khata".
+  Work-tree seed re-verified pristine afterwards (5 shops / 5
+  invoices / 2 promises / 1 payment / 1 receipt / 1 dispute;
+  DM-1042 intact).
