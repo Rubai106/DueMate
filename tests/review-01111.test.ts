@@ -186,13 +186,16 @@ test("v0.11.11-78: ledger rows expand in place; settled invoices are not listed 
   assert.doesNotMatch(ledger, /Settled · matched/, "no settled card is built");
 });
 
-// (9)/(10) The Promise Lock foot names its window and stacks its two
-// lines, so a next-week promise reading ৳0 this week is explained.
-test("v0.11.11-910: Promise Lock foot names the week and stacks its lines", () => {
+// (9)/(10) SUPERSEDED by v0.12.0, §16 item 12: the Promise Lock foot
+// is DELETED — its percentage aggregated unrelated retailer caps and
+// was wrong. The sidebar is navigation + live counts only; the Lock
+// itself is still enforced server-side at lock time. This test now
+// pins the deletion instead of the foot's wording.
+test("v0.11.11-910: Promise Lock foot is gone (v0.12.0 §16 item 12)", () => {
   const s = app("DashboardSidebar.tsx");
-  assert.match(s, /Promise Lock · this week/, "the foot names its window");
-  assert.match(s, /left of this week&apos;s cap/, "the remainder names the same window");
-  assert.doesNotMatch(s, /promised this week ·/, "no single cramped line left");
+  assert.doesNotMatch(s, /Promise Lock · this week/, "no Lock foot naming its window");
+  assert.doesNotMatch(s, /left of this week&apos;s cap/, "no Lock remainder line");
+  assert.doesNotMatch(s, /SidebarLock/, "no Lock totals prop on the sidebar");
 });
 
 // (18) Promises: panel and receipt side by side on wide screens.

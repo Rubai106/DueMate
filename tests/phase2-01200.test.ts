@@ -239,6 +239,85 @@ test("item 13: the canned CallPanel script is labelled training material only an
   assert.match(queue, /training material only/i, "the queue page must label the sample the same way");
 });
 
+// --- Item 10: fake payout card is gone --------------------------------
+
+test("item 10: the fake 'Next payout: Scheduled' card is deleted from the landing page (source pin)", () => {
+  const landing = src("app/page.tsx");
+  assert.doesNotMatch(landing, /Next payout/, "no payout card anywhere on the landing page");
+  assert.doesNotMatch(landing, /figCard/, "the deleted card's element id must be gone too");
+});
+
+// --- Items 11 + 12: operational dashboard, no sidebar Lock % -----------
+
+test("item 11: dashboard shows operational metrics, a conditional first step + demo badge, and pilot evidence out of the main view (source pin)", () => {
+  const dash = src("app/dashboard/page.tsx");
+  for (const label of ["Total outstanding", "Overdue", "Disputed", "Promised repayments", "Collected", "Retailers needing attention"]) {
+    assert.match(dash, new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), `dashboard must show "${label}"`);
+  }
+  assert.doesNotMatch(dash, /Promise-kept/, "decorative promise-kept % must be gone");
+  assert.match(dash, /invoices\.length === 0 &&/, "first-step card must show only with no invoices");
+  assert.match(dash, /isDemoSeedData\(distributorId\)/, "demo badge must be conditional on actual seeded state");
+  // Pilot evidence lives after the retailer-links section now.
+  assert.ok(
+    dash.indexOf("Retailer links") < dash.indexOf("Status — pilot evidence"),
+    "pilot evidence must sit below retailer links, out of the main operational view"
+  );
+});
+
+test("item 12: the sidebar Promise Lock percentage is gone (source pin)", () => {
+  const sidebar = src("app/DashboardSidebar.tsx");
+  assert.doesNotMatch(sidebar, /Promise Lock/, "no Promise Lock block in the sidebar");
+  assert.doesNotMatch(sidebar, /% of cap|of cap/, "no cap percentage anywhere");
+  assert.doesNotMatch(sidebar, /SidebarLock/, "the lock prop type must be gone");
+  const layout = src("app/dashboard/layout.tsx");
+  assert.doesNotMatch(layout, /lock=\{\{/, "layout must not pass a lock to the sidebar");
+});
+
+// --- Item 14: STRIPE_SIM out of user-facing flows ----------------------
+
+test("item 14: simulated payments never headline or join real totals (source pin)", () => {
+  const settle = src("app/dashboard/settlement/page.tsx");
+  assert.match(settle, /!isSimulatedPayment\(p\.source\)/, "latest matched must exclude simulated payments");
+  assert.match(settle, /Simulated test payments/, "simulated payments live in their own labelled section");
+  assert.doesNotMatch(settle, /Matched \(simulated/, "no simulated headline anymore");
+  const dash = src("app/dashboard/page.tsx");
+  assert.match(dash, /!isSimulatedPayment\(p\.source\)/, "dashboard collected totals must exclude simulated payments");
+  const ui = src("app/dashboard/ui.tsx");
+  assert.match(ui, /isSimulatedPayment/, "the simulated-payment check is shared");
+});
+
+// --- Item 15: coin tower -------------------------------------------------
+
+test("item 15: dead tower deleted, live coin loads vendored three.js once, pauses when hidden/offscreen, static fallback (source pin)", () => {
+  assert.throws(
+    () => readFileSync(path.join(process.cwd(), "app/CoinTower.tsx")),
+    /ENOENT/,
+    "app/CoinTower.tsx must be deleted"
+  );
+  const landing = src("app/LandingClient.tsx");
+  assert.doesNotMatch(landing, /cdnjs|cdn/, "no CDN three.js load anywhere");
+  assert.match(landing, /THREE_LOCAL = "\/three\.min\.js"/, "three.js loads once from the vendored local file");
+  assert.match(landing, /setTimeout\(\(\) => \{\s*script\.remove\(\);\s*fail\(\);/, "the script load has a timeout that shows the fallback");
+  assert.match(landing, /document\.hidden/, "rendering pauses when the tab is hidden");
+  assert.match(landing, /IntersectionObserver/, "rendering pauses when the coin is offscreen");
+  const page = src("app/page.tsx");
+  assert.match(page, /coin-fallback/, "a static fallback coin exists on the landing page");
+  assert.match(page, /<svg/, "the fallback is inline SVG (the repo stays 100% text)");
+});
+
+// --- Item 16: bKash reconciliation UI ------------------------------------
+
+test("item 16: the settlement page shows the bKash reconciliation UI for the owner (source pin)", () => {
+  const settle = src("app/dashboard/settlement/page.tsx");
+  assert.match(settle, /BkashReconciliationPanel/, "settlement page must render the reconciliation panel");
+  assert.match(settle, /listOpenPaymentReconciliations\(distributorId\)/, "open items are listed scoped to the distributor");
+  assert.match(settle, /me\.role === "admin"/, "reconciliation UI is owner-only");
+  const panel = src("app/BkashReconciliationPanel.tsx");
+  assert.match(panel, /Apply to invoice/, "owner can apply an item to its invoice");
+  assert.match(panel, /Close with note/, "owner can close an item with a note");
+  assert.match(panel, /\/api\/payments\/bkash\/reconcile/, "the panel posts to the existing reconcile route");
+});
+
 // --- Item 18: atomic imports --------------------------------------------
 
 test("item 18: a batch with a globally-duplicate number saves the valid rows and creates NO partial shop for the duplicate", () => {

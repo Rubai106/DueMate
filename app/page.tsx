@@ -47,7 +47,24 @@ export default function LandingPage() {
         {/* ---------- hero ---------- */}
         <div className="relative overflow-hidden pt-[84px] text-center max-[600px]:pt-14">
           <div className="landing-hero-glow" aria-hidden="true" />
-          <div className="landing-coin-fallback" aria-hidden="true" />
+          {/* Static fallback coin (v0.12.0, §16 item 15c): an inline SVG
+              gold ৳ coin, shown only when WebGL (or the three.js load)
+              fails — body gets .no-webgl. Inline SVG, not a file: the
+              repo stays 100% text. */}
+          <div className="landing-coin-fallback" aria-hidden="true">
+            <svg viewBox="0 0 300 300" role="img" aria-label="Gold taka coin">
+              <defs>
+                <radialGradient id="coinFace" cx="36%" cy="30%" r="75%">
+                  <stop offset="0%" stopColor="#f7dd8e" />
+                  <stop offset="55%" stopColor="#d9a92f" />
+                  <stop offset="100%" stopColor="#9a7414" />
+                </radialGradient>
+              </defs>
+              <circle cx="150" cy="150" r="146" fill="url(#coinFace)" stroke="#8a680f" strokeWidth="3" />
+              <circle cx="150" cy="150" r="118" fill="none" stroke="rgba(122,92,13,.65)" strokeWidth="4" />
+              <text x="150" y="192" textAnchor="middle" fontSize="130" fontWeight="700" fill="rgba(90,66,8,.8)" fontFamily="sans-serif">৳</text>
+            </svg>
+          </div>
           <div className="relative z-[2] mx-auto max-w-[880px] px-6">
             <span className="landing-mono inline-block rounded border border-[rgba(217,164,65,0.45)] bg-[rgba(217,164,65,0.04)] px-[18px] py-[9px] pl-[21px] text-[0.72rem] font-medium uppercase tracking-[0.28em] text-[#e9b949]">
               Credit for distributors
@@ -78,18 +95,10 @@ export default function LandingPage() {
             </p>
           </div>
 
-          {/* floating account card — FIG 0.1 */}
-          <div className="landing-fig-stage relative mx-auto mt-20 max-w-[560px] px-6" style={{ perspective: "1200px" }}>
-            <div className="landing-fig-card relative rounded-[10px] border border-[#343b49] bg-[linear-gradient(180deg,#1b202a,#151922)] px-11 py-10 text-left shadow-[0_24px_60px_rgba(0,0,0,0.45)] max-[600px]:px-[26px] max-[600px]:py-[34px]" id="figCard">
-              <div className="landing-mono mb-[30px] text-[0.72rem] font-medium uppercase tracking-[0.3em] text-[#8493a8]">
-                Fig 0.1 — Account overview
-              </div>
-              <div className="flex items-baseline justify-between gap-4 border-b border-dotted border-[#39404e] py-[22px] text-base">
-                <span>Next payout</span>
-                <span className="landing-mono flex-none font-bold tracking-[0.02em] text-[#2fd89b]">Scheduled</span>
-              </div>
-            </div>
-          </div>
+          {/* v0.12.0, §16 item 10: the fake payout-schedule card is
+              deleted — DueMate resolves receivables; it does not
+              schedule payouts, and the card said otherwise. Nothing
+              replaces it here; the hero stands on its own. */}
 
           <div
             className="landing-mono flex flex-wrap justify-center gap-[clamp(22px,6vw,72px)] px-6 pb-2 pt-[58px] text-[0.74rem] font-medium uppercase tracking-[0.34em] text-[#5d6d84] max-[600px]:gap-[18px] max-[600px]:tracking-[0.24em]"

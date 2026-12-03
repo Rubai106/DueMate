@@ -183,7 +183,12 @@ test("item 3: no 'simulated card' in the settlement story — simulated payments
   assert.doesNotMatch(overview, /simulated card/i, "the Overview never calls a payment a simulated card");
   assert.match(overview, /Matched payments only — /, "the collections-by-source caption lists only the sources actually present");
   assert.match(page, /Simulated — no real money/, "a simulated payment carries a Simulated tag");
-  assert.match(page, /Matched \(simulated — no real money moved\)/, "the latest-matched line never calls a simulated payment Verified");
+  // v0.12.0, §16 item 14 supersedes the old headline: simulated
+  // payments never headline this page at all — the latest-matched
+  // line is a real payment only (or "no matched payments yet"), so
+  // there is no "Matched (simulated …)" line left to read.
+  assert.match(page, /!isSimulatedPayment\(p\.source\)/, "the headline matched payment is real-only");
+  assert.doesNotMatch(page, /Matched \(simulated/, "no simulated headline remains");
 });
 
 test("item 3: each payment reads as exactly one of recorded / confirmed / matched / settled", () => {

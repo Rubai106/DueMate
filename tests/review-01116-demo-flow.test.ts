@@ -87,12 +87,14 @@ test("v0.11.16-2: nav order follows the seven acts", () => {
     assert.ok(at > prev, `${href} comes after the previous act`);
     prev = at;
   }
-  // Nothing dropped in the reorder: all seven acts, and the counts /
-  // lock totals the sidebar receives are unchanged.
+  // Nothing dropped in the reorder: all seven acts, and the counts
+  // the sidebar receives are unchanged. v0.12.0, §16 item 12: the
+  // Promise Lock totals are NOT among them any more — the foot is
+  // deleted, so the sidebar takes counts only.
   assert.match(s, /countKey: "shops"/, "Ledger still carries its shop count");
   assert.match(s, /countKey: "due"/, "Call Queue still carries its due count");
   assert.match(s, /countKey: "disputes"/, "Disputes still carries its open count");
-  assert.match(s, /lock: SidebarLock/, "the sidebar still receives the Promise Lock totals");
+  assert.doesNotMatch(s, /SidebarLock/, "the sidebar takes no Lock totals any more");
 });
 
 // --- Item 3: dispute resolution in one place -------------------------
@@ -194,7 +196,14 @@ test("v0.11.16-4c: Overview carries the demo-data indicator, word for word", () 
 
 test("v0.11.16-4d: pilot panel renders the honest empty state — nothing invented", () => {
   const o = dash("page.tsx");
-  assert.match(o, /aria-label="Pilot evidence"/, "a Pilot evidence panel sits on the Overview");
+  // v0.12.0, §16 item 11: the pilot panel moved out of the main
+  // operational view to a status section at the bottom, below the
+  // retailer links — it is still there, and still honest.
+  assert.match(o, /aria-label="Status — pilot evidence"/, "a pilot-evidence status section sits at the bottom of the Overview");
+  assert.ok(
+    o.indexOf("Retailer links") < o.indexOf("Status — pilot evidence"),
+    "the pilot evidence sits below the retailer links, out of the main view"
+  );
   assert.match(o, /getPilotEvidence/, "the panel reads the pilot-evidence hook, not hard-coded figures");
   assert.match(o, /No pilot data yet/, "the empty state says plainly that there is no pilot data yet");
   // Behavioural: the hook returns no data at all today — no pilot

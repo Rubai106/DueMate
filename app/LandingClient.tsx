@@ -2,14 +2,17 @@
 
 import { useEffect } from "react";
 
-const THREE_CDN =
-  "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
+// v0.12.0, §16 item 15: three.js loads ONCE, from the vendored local
+// file (public/three.min.js, r149) — never from a CDN, so the demo
+// never depends on an external host. The dead 13-coin tower component
+// (app/CoinTower.tsx) is deleted; this single coin is the only 3D.
+const THREE_LOCAL = "/three.min.js";
 
 // Landing-page behaviour from the approved duemate-homepage artifact:
 // scroll reveals, the hero card's pointer tilt, and the 3D gold taka coin
-// (Three.js, with a CSS coin fallback when WebGL is unavailable).
-// The coin cannot be verified spinning in the sandbox — the CDN script
-// and WebGL are only exercised in a real browser.
+// (Three.js, with a static fallback coin when WebGL is unavailable).
+// The coin cannot be verified spinning in the sandbox — WebGL is only
+// exercised in a real browser.
 export default function LandingClient() {
   useEffect(() => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -208,12 +211,30 @@ export default function LandingClient() {
       window.addEventListener("scroll", onScroll, { passive: true });
 
       const clock = new THREE.Clock();
+      // v0.12.0, §16 item 15(c): pause rendering when the coin is
+      // offscreen or the tab is hidden — the old loop rendered
+      // unconditionally even scrolled-past or in a background tab.
+      // The frame loop keeps its RAF slot (cheap) but skips the GPU
+      // render and the animation advance while not visible.
+      let inView = true;
+      let io: IntersectionObserver | null = null;
+      if ("IntersectionObserver" in window) {
+        io = new IntersectionObserver(
+          (entries) => {
+            inView = entries[0]?.isIntersecting ?? true;
+          },
+          { threshold: 0 }
+        );
+        io.observe(canvas);
+      }
       const frame = () => {
         if (disposed) return;
-        const t = clock.getElapsedTime();
-        group.rotation.y = t * 0.45;
-        group.position.y = COIN_Y + Math.sin(t * 0.6) * 0.07;
-        renderer.render(scene, camera);
+        if (!document.hidden && inView) {
+          const t = clock.getElapsedTime();
+          group.rotation.y = t * 0.45;
+          group.position.y = COIN_Y + Math.sin(t * 0.6) * 0.07;
+          renderer.render(scene, camera);
+        }
         if (!reduced) raf = requestAnimationFrame(frame);
       };
       frame();
@@ -221,6 +242,7 @@ export default function LandingClient() {
       coinCleanup = () => {
         window.removeEventListener("resize", layout);
         window.removeEventListener("scroll", onScroll);
+        io?.disconnect();
       };
     };
 
@@ -230,10 +252,23 @@ export default function LandingClient() {
         return;
       }
       const script = document.createElement("script");
-      script.src = THREE_CDN;
+      // Vendored local file (v0.12.0, §16 item 15b) — no CDN. A load
+      // timeout shows the static fallback instead of waiting forever:
+      // the old CDN load had no timeout at all.
+      script.src = THREE_LOCAL;
       script.async = true;
-      script.onload = () => initCoin();
-      script.onerror = () => fail();
+      const timer = window.setTimeout(() => {
+        script.remove();
+        fail();
+      }, 5000);
+      script.onload = () => {
+        window.clearTimeout(timer);
+        initCoin();
+      };
+      script.onerror = () => {
+        window.clearTimeout(timer);
+        fail();
+      };
       document.head.appendChild(script);
     };
     loadThree();

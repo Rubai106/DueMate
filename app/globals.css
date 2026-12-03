@@ -66,27 +66,13 @@ select option {
   transform: translateX(-50%);
   width: 300px;
   height: 300px;
-  border-radius: 50%;
   pointer-events: none;
-  background: radial-gradient(circle at 36% 30%, #f7dd8e, #d9a92f 55%, #9a7414 88%);
-  border: 3px solid #8a680f;
-  box-shadow:
-    inset 0 0 0 14px rgba(122, 92, 13, 0.35),
-    inset 0 0 60px rgba(122, 92, 13, 0.45),
-    0 30px 80px rgba(0, 0, 0, 0.5);
-  opacity: 0.32;
+  opacity: 0.9;
 }
-.landing-coin-fallback::after {
-  content: "৳";
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-hind-siliguri), sans-serif;
-  font-size: 7rem;
-  font-weight: 700;
-  color: rgba(90, 66, 8, 0.4);
+.landing-coin-fallback svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 body.no-webgl .landing-coin-fallback {
   display: block;

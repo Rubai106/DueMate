@@ -233,7 +233,10 @@ test("dashboard layout loads only the tenant's data (source pin)", () => {
   const src = readFileSync(path.join(process.cwd(), "app", "dashboard", "layout.tsx"), "utf8");
   assert.match(src, /listShops\(distributorId\)/, "shops are tenant-scoped");
   assert.match(src, /listInvoices\(distributorId\)/, "invoices are tenant-scoped");
-  assert.match(src, /listPromises\(distributorId\)/, "promises are tenant-scoped");
+  // v0.12.0, §16 item 12: the layout no longer computes the sidebar
+  // Lock percentage, so it no longer loads promises at all — the
+  // pages that need them load their own, scoped the same way.
+  assert.doesNotMatch(src, /listPromises/, "the layout loads no promises any more");
   assert.doesNotMatch(src, /lockedTotalForShop\s*\(/, "the sidebar never calls the cross-tenant lock sum");
   assert.doesNotMatch(src, /listShops\(\)|listInvoices\(\)|listPromises\(\)/, "no unscoped list read remains");
 });

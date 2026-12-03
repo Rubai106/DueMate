@@ -10,6 +10,15 @@ export const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 export const sourceLabel = (source: string) =>
   source === "BKASH" ? "bKash" : source === "CASH" ? "Cash" : source;
 
+/** True for payments that never moved real money (v0.12.0, §16 item
+ *  14): the simulated Stripe checkout (`STRIPE_SIM`) AND the seeded
+ *  `STRIPE` payment, which is fixture data from the demo seed. Neither
+ *  may be presented as real in the UI — never as the headline matched
+ *  payment, never inside collected totals. The simulate route itself
+ *  stays as a test harness; only the presentation changes. */
+export const isSimulatedPayment = (source: string): boolean =>
+  source === "STRIPE_SIM" || source === "STRIPE";
+
 // Design 1 "Vault Sidebar" (v0.11.8): section labels are Manrope,
 // gold, wide-tracked — the same .label atom as the mockup.
 export function Kicker({ children }: { children: React.ReactNode }) {

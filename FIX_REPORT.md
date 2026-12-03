@@ -202,9 +202,80 @@ invariant), then fixed. No item was fixed blind.
 
 ## P1 — UI: remove the fake, keep the Vault
 
-### 10. Remove the fake payout card — TODO
-### 11. Dashboard becomes operational — TODO
-### 12. Remove the sidebar Promise Lock percentage — TODO
+### 10. Remove the fake payout card — DONE
+- **Defect (reproduced by reading the landing page):** the hero
+  carried a floating "Fig 0.1" account card reading "Next payout:
+  Scheduled" — DueMate resolves receivables; it does not schedule
+  payouts.
+- **Fix:** the card is deleted from `app/page.tsx` (replaced with a
+  comment saying why). `LandingClient`'s tilt lookup for the card is
+  null-guarded, so removing the element cannot crash the page. The
+  hero subline ("…and payouts…") and the "Verified payouts" feature
+  card were left untouched — they are beyond §16 (see
+  Recommendations); only the fake scheduled-payout card was in
+  scope.
+- **Files:** `app/page.tsx`.
+- **Test:** `tests/phase2-01200.test.ts` — "item 10" (source pin: no
+  "Next payout" text, no `figCard` id on the landing page).
+
+### 11. Dashboard becomes operational — DONE
+- **Defect (reproduced by reading the dashboard):** the Overview
+  showed decorative figures ("Promise-kept %" and a shop count),
+  the "Import a khata" first-step card sat permanently in the main
+  view, the demo badge showed unconditionally, and the empty
+  pilot-evidence card sat in the main operational view.
+- **Fix:** the stat row is now six operational figures — Total
+  outstanding, Overdue, Disputed, Promised repayments (LOCKED sum),
+  Collected (matched, real payments only), Retailers needing
+  attention (shops with an overdue or disputed invoice) — each
+  defined once from the same rows the charts use, grid 3 columns at
+  ≥901px. The first-step card renders only while the distributor
+  has zero invoices. The demo badge renders only when
+  `isDemoSeedData(distributorId)` — a new `lib/db.ts` helper that is
+  true iff every shop/invoice is one of the seeded names/numbers
+  (INV-218/219/221/223/225); documented as a heuristic, since the
+  seed writes no marker. The pilot-evidence card moved to a
+  "Status — pilot evidence" section at the bottom, after the
+  retailer links.
+- **Audit correction:** the "permanent import banner" is actually a
+  card — no banner element exists. The fix applied to the card.
+- **Files:** `app/dashboard/page.tsx`, `lib/db.ts`
+  (`isDemoSeedData`).
+- **Test:** `tests/phase2-01200.test.ts` — "item 11" (source pin:
+  all six labels present, decorative figure gone, first-step and
+  demo badge conditional, pilot section below retailer links).
+- **Side effect (intended, tests updated):** the v0.11.16-4d test
+  pinned the pilot panel's old `aria-label="Pilot evidence"`; it
+  now pins the new `aria-label="Status — pilot evidence"` and its
+  position below the retailer links, with a comment citing this
+  item. The honest empty state ("No pilot data yet") and the
+  `getPilotEvidence()` hook are unchanged.
+
+### 12. Remove the sidebar Promise Lock percentage — DONE
+- **Defect (reproduced by reading the sidebar):** the foot showed a
+  Lock percentage computed by aggregating unrelated retailer caps —
+  wrong by construction.
+- **Fix:** the `SidebarLock` interface, the `lock` prop, the
+  percentage and the whole foot block are deleted from
+  `DashboardSidebar` (the now-unused `fmt` import went with them);
+  `app/dashboard/layout.tsx` no longer computes any lock total
+  (the `isoWeekKey`/`listPromises` imports are gone too — the
+  layout loads shops + invoices only, for the live counts). The
+  Lock itself is still enforced server-side at lock time
+  (`lib/rules.ts` `checkPromiseLock`); it just has no sidebar
+  number any more.
+- **Files:** `app/DashboardSidebar.tsx`, `app/dashboard/layout.tsx`.
+- **Test:** `tests/phase2-01200.test.ts` — "item 12" (source pin: no
+  "Promise Lock", no cap percentage, no `SidebarLock`, layout passes
+  no `lock`).
+- **Side effect (intended, tests updated):** the v0.11.11-910 test
+  pinned the foot's wording — it now pins the deletion (comment
+  cites this item); the v0.11.16-2 nav-order test pinned
+  `lock: SidebarLock` — it now asserts the sidebar takes counts
+  only; the tenant-isolation layout pin expected
+  `listPromises(distributorId)` in the layout — it now asserts the
+  layout loads no promises at all.
+
 ### 13. Canned CallPanel script — DONE (labelled, see below)
 - **State found:** the script was already demoted in v0.11.16 to a
   collapsed "Sample script" details block at the bottom of the Call
@@ -220,16 +291,99 @@ invariant), then fixed. No item was fixed blind.
   card inside CallPanel is the LIVE dispute workflow (raise/resolve
   a real dispute), not part of the script, so it stays.
 - **Files:** `app/CallPanel.tsx`, `app/dashboard/queue/page.tsx`.
-- **Test:** source pin in `tests/phase2-01200.test.ts` "item 6"
-  (CallShop carries `remaining`); visual labelling verified by
-  reading the rendered copy (no browser in the sandbox).
+- **Test:** `tests/phase2-01200.test.ts` — "item 13" (source pin:
+  training-only badge, no faked outcome line).
 
-### 14. STRIPE_SIM out of user-facing flows — TODO
-### 15. Coin tower — TODO
+### 14. STRIPE_SIM out of user-facing flows — DONE
+- **Defect (reproduced by reading the pages):** the Settlement
+  headline ("Latest matched") could show a simulated payment
+  labelled "Verified.", the "Payments on record" list mixed
+  simulated payments in with real ones, and the dashboard's
+  collected total and "Collections by source" chart counted them.
+  (The simulate route itself is the matching-engine test harness
+  and stays.)
+- **Fix:** new shared helper `isSimulatedPayment(source)` in
+  `app/dashboard/ui.tsx` — true for `STRIPE_SIM` AND for seeded
+  `STRIPE` (fixture data, never real money). The Settlement
+  headline latest-matched excludes simulated payments (and says
+  "No matched payments yet" when no real payment has matched), the
+  main list excludes them, and they now live in their own labelled
+  "Simulated test payments" section at the bottom. The dashboard
+  `matched`/`collected`/charts exclude them too. The old
+  "Matched (simulated — no real money moved)" conditional is gone —
+  the headline is always "Verified." for a real payment.
+- **Files:** `app/dashboard/ui.tsx`, `app/dashboard/settlement/page.tsx`,
+  `app/dashboard/page.tsx`.
+- **Test:** `tests/phase2-01200.test.ts` — "item 14" (source pin:
+  real-only headline filter, separate simulated section, dashboard
+  totals exclude simulated).
+- **Side effect (intended, test updated):** the
+  promise-settlement-01116 "item 3" test pinned the old
+  "Matched (simulated …)" headline — it now pins the real-only
+  filter and the absence of a simulated headline, with a comment
+  citing this item.
+
+### 15. Coin tower — DONE (keep the live coin, improve it)
+- **State found (verified by the parent before this phase):**
+  `app/CoinTower.tsx` (191 lines, 13-coin tower) was DEAD — zero
+  imports anywhere. The live coin is the single coin in
+  `app/LandingClient.tsx`, which loaded three.js r128 from the
+  cdnjs CDN with no load timeout, rendered unconditionally even
+  when scrolled past or in a background tab, and fell back to a
+  CSS-drawn coin when WebGL failed. The vendored
+  `public/three.min.js` (r149) was loaded only by the dead
+  component.
+- **Fix:** (a) `app/CoinTower.tsx` is DELETED from the work tree
+  (and deleted from GitHub after the push — see Push B note).
+  (b) `LandingClient` loads three.js ONCE, from the vendored local
+  file `/three.min.js` — the CDN script tag is gone, so the demo
+  never depends on an external CDN. (c) The script load has a 5s
+  timeout that shows the fallback instead of waiting forever; the
+  frame loop skips the GPU render and the animation advance while
+  `document.hidden` or while an `IntersectionObserver` reports the
+  canvas offscreen (the scroll handler already sets the canvas
+  `visibility: hidden` past the hero, which the observer sees);
+  the pixel ratio stays capped at 2 and reduced motion still
+  renders exactly one frame. The fallback is now an inline SVG
+  gold ৳ coin in `app/page.tsx` (the repo must stay 100% text —
+  no binary file is pushable — so no PNG fallback). (d) The coin
+  renders only on the landing page (`LandingClient` is imported
+  only by `app/page.tsx`); nothing in the operational dashboard
+  changed.
+- **Files:** `app/CoinTower.tsx` (deleted), `app/LandingClient.tsx`,
+  `app/page.tsx`, `app/globals.css` (fallback div restyled for the
+  SVG; the old CSS-drawn coin + `::after` ৳ are gone).
+- **Test:** `tests/phase2-01200.test.ts` — "item 15" (source pin:
+  tower file absent, no CDN string in LandingClient, vendored
+  `/three.min.js` load, 5s timeout, `document.hidden` +
+  `IntersectionObserver` pause, inline SVG fallback on the page).
+- **Not verified in the sandbox:** the coin spinning — WebGL only
+  runs in a real browser (same limit as every earlier version).
+  Needs the owner's browser check (see "Needs the owner").
 
 ## P1 — Completeness
 
-### 16. bKash reconciliation UI — TODO
+### 16. bKash reconciliation UI — DONE
+- **Defect (reproduced):** the backend existed
+  (`listOpenPaymentReconciliations`, owner-only POST
+  `/api/payments/bkash/reconcile`) but no interface — a user could
+  not work through unapplied bKash money end to end.
+- **Fix:** new client component `app/BkashReconciliationPanel.tsx`
+  — each open item shows the amount, trx id and invoice number,
+  with "Apply to invoice" and "Close with note" actions, busy +
+  message states, posting to the existing reconcile route. The
+  Settlement page renders it for admins only
+  (`me.role === "admin"`), fed by
+  `listOpenPaymentReconciliations(distributorId)` (scoped — see
+  item 7), with an empty state when nothing is open.
+- **Files:** `app/BkashReconciliationPanel.tsx`,
+  `app/dashboard/settlement/page.tsx`.
+- **Test:** `tests/phase2-01200.test.ts` — "item 16" (source pin:
+  panel rendered, scoped list, admin-only, both actions, existing
+  route).
+- **Gap noted (not built):** there is no list function for payment
+  attempts, so re-verifying `pending_verification` attempts stays
+  API-only — see Recommendations.
 ### 17. Client resilience — DONE (LiveCall typed fallback, ImportPanel + AddForms error paths)
 - **Defects (reproduced by reading the components):** LiveCall had no
   typed fallback when the mic failed; ImportPanel's OCR/confirm
@@ -283,8 +437,11 @@ invariant), then fixed. No item was fixed blind.
 - Baseline (before changes): 472/472 tests green, tsc clean,
   production build clean.
 - After P0 group (items 1–8 + 18 + delivery-guard assertion update):
-  **486/486 tests green** (472 baseline + 14 new), `npx tsc
+  **487/487 tests green** (472 baseline + 15 new), `npx tsc
   --noEmit` clean, `npm run build` clean (53 pages).
+- After P1 group (items 10–17 + five older tests updated to the
+  new §16 behaviour): **493/493 tests green** (472 baseline + 21
+  new), `npx tsc --noEmit` clean, `npm run build` clean (53 pages).
 - Item 9 live re-verification: see item 9 above (production build,
   port 3100, fresh seeded DB in /tmp).
 - Seed restored after every testing session: work-tree
@@ -297,7 +454,9 @@ invariant), then fixed. No item was fixed blind.
   Turbo — guide to be handed over when written.
 - **Live-browser verification:** end-to-end LiveCall (mic → Groq →
   spoken stop / typed fallback) needs his machine (Groq key in his
-  .env). Sandbox verification is API/unit level only.
+  .env). Sandbox verification is API/unit level only. The improved
+  3D coin (vendored three.js, pause-when-hidden, SVG fallback) also
+  needs a real-browser check — WebGL does not run in the sandbox.
 - **Live deployment state:** Render demo is suspended (503, per
   Phase 1 audit) — no live URL to verify the UI changes against;
   needs his Render decision.
@@ -314,4 +473,7 @@ invariant), then fixed. No item was fixed blind.
   beyond-§16 (audit §4) and not built here.
 - Audit correction (item 11): the "permanent import banner" is
   actually a card — no banner element exists. (Fix applied to the
-  card; see item 11 when done.)
+  card; see item 11.)
+- No list function exists for payment attempts, so re-verifying
+  `pending_verification` attempts stays API-only (item 16 gap) —
+  a small follow-up if the owner wants it in the UI.

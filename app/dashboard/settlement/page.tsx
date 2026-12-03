@@ -2,11 +2,12 @@ import { cookies } from "next/headers";
 import { getMePayload } from "@/lib/auth";
 import {
   listShops, listInvoices, listPayments, paidTotalForInvoice,
-  listPendingCashPayments, listBkashTrxNotes,
+  listPendingCashPayments, listBkashTrxNotes, listOpenPaymentReconciliations,
 } from "@/lib/db";
 import { bkashSandbox } from "@/lib/bkash";
 import SettlementBlocks from "../../SettlementBlocks";
-import { fmt, sourceLabel, cardCls, Kicker, SectionHeading, TopBar } from "../ui";
+import BkashReconciliationPanel from "../../BkashReconciliationPanel";
+import { fmt, sourceLabel, isSimulatedPayment, cardCls, Kicker, SectionHeading, TopBar } from "../ui";
 import { formatDateBD } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
@@ -15,17 +16,16 @@ export const runtime = "nodejs";
 // One payment, one state (v0.11.16): recorded, confirmed, matched or
 // settled — never two at once, and each with a plain-language meaning.
 //   Recorded — written down, but not yet confirmed or matched: it
-//     counts for nothing yet. (Unmatched cash, or a simulated payment
-//     with no invoice to attach to.)
+//     counts for nothing yet. (Unmatched cash.)
 //   Confirmed — cash the owner confirmed: it counts against the
 //     invoice from here on.
 //   Matched — verified and linked to an invoice: it counts against
-//     what is still owed. (bKash verified against bKash; a simulated
-//     payment matched by amount + reference.)
+//     what is still owed. (bKash verified against bKash.)
 //   Settled — this payment closed the invoice: nothing more is owed
 //     on it.
-// A simulated payment keeps its state AND a "Simulated" tag: the
-// state says what the matching did, the tag says no real money moved.
+// v0.12.0, §16 item 14: simulated payments are NOT in this story at
+// all — they live in their own "Simulated test payments" section at
+// the bottom, never as the headline, never in these states.
 export type PaymentState = "Recorded" | "Confirmed" | "Matched" | "Settled";
 
 function paymentState(p: {
@@ -57,11 +57,10 @@ function paymentState(p: {
   };
 }
 
-/** Plain-language source for the latest-matched line. A simulated
- *  payment is never presented as a card payment in the main story:
- *  it reads as a simulated payment, demo only. */
+/** Plain-language source for the latest-matched line. Simulated
+ *  payments never reach this line (v0.12.0, §16 item 14) — the
+ *  headline is a real payment only. */
 function settlementSourceLabel(source: string): string {
-  if (source === "STRIPE_SIM") return "Simulated payment";
   return sourceLabel(source);
 }
 
@@ -96,9 +95,17 @@ export default async function SettlementPage() {
     }));
 
   const pendingCash = listPendingCashPayments(distributorId);
+  // v0.12.0, §16 item 14: the headline matched payment is a REAL one
+  // only — simulated payments (STRIPE_SIM + the seeded STRIPE
+  // fixture) never headline this page. When no real payment has
+  // matched yet, the headline says so instead of showing a simulation.
   const latestMatched = payments
-    .filter((p) => p.matched === 1)
+    .filter((p) => p.matched === 1 && !isSimulatedPayment(p.source))
     .sort((a, b) => b.id - a.id)[0];
+  // v0.12.0, §16 item 16: open bKash reconciliations for the owner to
+  // work through (scoped to this distributor — see item 7).
+  const openReconciliations = listOpenPaymentReconciliations(distributorId);
+  const invoiceById = new Map(invoices.map((i) => [i.id, i]));
   const latestMatchedInvoice = latestMatched
     ? invoices.find((i) => i.id === latestMatched.invoice_id)
     : undefined;
@@ -145,15 +152,10 @@ export default async function SettlementPage() {
                   unreferenced cash payment has no invoice (v0.11.13),
                   so its shop comes from the payment row itself and it
                   reads as "Unreferenced cash" instead of a number.
-                  A simulated payment is labelled as simulated, never
-                  as a card payment, and never "Verified" — no real
-                  money moved (v0.11.16). */}
+                  v0.12.0, §16 item 14: this line is a real payment
+                  only — simulated payments never headline here. */}
               {`${settlementSourceLabel(latestMatched.source)} ${fmt(latestMatched.amount)} → ${shopName.get(latestMatched.shop_id ?? latestMatchedInvoice?.shop_id ?? -1) ?? ""} → ${latestMatchedInvoice ? latestMatchedInvoice.number : "Unreferenced cash"} → `}
-              {latestMatched.source === "STRIPE_SIM" ? (
-                <b className="font-semibold text-amber-200">Matched (simulated — no real money moved).</b>
-              ) : (
-                <b className="font-semibold text-emerald-300">Verified.</b>
-              )}
+              <b className="font-semibold text-emerald-300">Verified.</b>
               {pendingCash.length > 0 && (
                 <>
                   {" "}Cash {fmt(pendingCash[0].amount)} from {pendingCash[0].shopName} still needs the
@@ -197,7 +199,34 @@ export default async function SettlementPage() {
               bkashSandbox={isBkashSandbox}
             />
           </div>
-          {payments.length > 0 && (
+          {/* bKash RECONCILIATION (v0.12.0, §16 item 16) — owner
+              only. Verified bKash money that could not be applied to
+              its invoice waits here: apply it once room has opened,
+              or close it with a note saying how the money was handled
+              (refunded offline, written off). Staff see nothing here;
+              the route enforces the same owner-only rule. */}
+          {me.role === "admin" && (
+            <div className="mt-8 text-left">
+              <h3 className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-vault-gold">bKash reconciliation</h3>
+              <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+                Verified bKash money that could not be matched to an invoice yet. Apply it when there is room on the
+                invoice, or close it with a note saying how the money was handled.
+              </p>
+              <div className="mt-4">
+                <BkashReconciliationPanel
+                  items={openReconciliations.map((r) => ({
+                    id: r.id,
+                    invoiceNumber: invoiceById.get(r.invoice_id)?.number ?? `#${r.invoice_id}`,
+                    amount: r.amount,
+                    trxId: r.trx_id,
+                    reason: r.reason,
+                  }))}
+                />
+              </div>
+            </div>
+          )}
+
+          {payments.filter((p) => !isSimulatedPayment(p.source)).length > 0 && (
             <div className="mt-8 text-left">
               <h3 className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-vault-gold">Payments on record</h3>
               {/* One state per payment (v0.11.16) — recorded, confirmed,
@@ -205,9 +234,8 @@ export default async function SettlementPage() {
               <p className="mt-2 text-xs leading-relaxed text-vault-muted">
                 Recorded — written down, counts for nothing yet. Confirmed — the owner confirmed the cash, it counts.
                 Matched — verified and linked to an invoice, it counts. Settled — the payment closed the invoice, nothing more is owed.
-                Simulated payments carry a Simulated tag: the matching is real, the money is not.
               </p>
-              {payments.map((p) => {
+              {payments.filter((p) => !isSimulatedPayment(p.source)).map((p) => {
                 const st = paymentState(p, p.invoice_id !== null && (invoiceSettled.get(p.invoice_id) ?? false));
                 return (
                 <div key={p.id} className="mt-2 flex flex-wrap items-center gap-x-3 border-t border-dashed border-white/10 pt-2 text-sm">
@@ -216,16 +244,33 @@ export default async function SettlementPage() {
                   <span className={`shrink-0 rounded-full border border-[rgba(169,178,204,0.28)] px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] ${st.state === "Settled" ? "bg-emerald-400/15 text-emerald-300" : st.state === "Matched" ? "bg-emerald-400/15 text-emerald-300" : st.state === "Confirmed" ? "bg-sky-400/15 text-sky-300" : "bg-amber-400/15 text-amber-200"}`}>
                     {st.state}
                   </span>
-                  {p.source === "STRIPE_SIM" && (
-                    <span className="shrink-0 rounded-full border border-amber-300/50 bg-amber-400/10 px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] text-amber-200">
-                      Simulated — no real money
-                    </span>
-                  )}
                   <span className="text-xs text-vault-muted">{st.meaning}</span>
                   {p.paid_at && <span className="text-xs text-vault-muted">{formatDateBD(p.paid_at.slice(0, 10))}</span>}
                 </div>
                 );
               })}
+            </div>
+          )}
+
+          {/* SIMULATED TEST PAYMENTS (v0.12.0, §16 item 14) — kept
+              apart from real money, labelled as what they are. The
+              matching on these is real; the money is not. */}
+          {payments.filter((p) => isSimulatedPayment(p.source)).length > 0 && (
+            <div className="mt-8 text-left">
+              <h3 className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-vault-gold">Simulated test payments</h3>
+              <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+                Test payments only — no real money moved. They count for nothing in the totals above.
+              </p>
+              {payments.filter((p) => isSimulatedPayment(p.source)).map((p) => (
+                <div key={p.id} className="mt-2 flex flex-wrap items-center gap-x-3 border-t border-dashed border-white/10 pt-2 text-sm">
+                  <span className="font-mono text-xs text-vault-muted">{p.reference || "—"}</span>
+                  <b>{fmt(p.amount)}</b>
+                  <span className="shrink-0 rounded-full border border-amber-300/50 bg-amber-400/10 px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] text-amber-200">
+                    Simulated — no real money
+                  </span>
+                  {p.paid_at && <span className="text-xs text-vault-muted">{formatDateBD(p.paid_at.slice(0, 10))}</span>}
+                </div>
+              ))}
             </div>
           )}
         </section>
