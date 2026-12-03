@@ -1016,3 +1016,59 @@ seeded DB (deleted after); work-tree seed re-verified pristine
 - Browser-mic LiveCall still NOT verified anywhere (needs the
   owner's machine); the voice check here covers the server-side
   pipeline only.
+
+## Batch 2 — steady climb (3 Dec) — v0.13.0
+
+Owner-approved 2026-12-03 21:57 ("do everything to slowly make the
+score to 85+", "make sure nothing is broken", "push it directly",
+"no zip"). Baseline: main @ `fff922c`, v0.12.3, suite 514/514, CI
+green. One item at a time, verified end to end after EACH item, pushed
+directly to GitHub as each passes. No zip is built in this batch.
+
+### 1. Phone-path lock gaps E1–E3 (audit J-P0-07) — DONE
+
+- **Problem:** three deterministic gaps in the same lock path.
+  (E1) the media-bridge path called `lockAgreedPromise` with no
+  transcript, so the repeat-back check was skipped there (the TwiML
+  Gather loop passes the full transcript). (E2) the due + 14 days and
+  90-day date bounds were prompt-only — neither `lockAgreedPromise`
+  nor `lockPromiseAtomic` validated the date. (E3) a marker amount
+  above the outstanding was silently clamped (`Math.min`) to a
+  different figure — an amount never confirmed.
+- **Fix:** E1 — `server/media-bridge.mjs` now passes `history`
+  (already in hand from `runCallTurn`) to `lockAgreedPromise`,
+  matching TwiML. E2 — `lockAgreedPromise` enforces both bounds
+  server-side: `validatePromiseDate` (90-day outer bound, real
+  calendar date) and due + 14 days against the invoice's due date;
+  `lockPromiseAtomic` enforces the 90-day bound inside its own
+  transaction as defence in depth (POST /api/promises already
+  validated it first, so that path is unchanged — the due + 14 bound
+  is phone-path only and is NOT enforced in `lockPromiseAtomic`, so
+  staff-created promises via the API keep the API's own 90-day rule).
+  E3 — the clamp is gone: a marker amount above the outstanding is
+  rejected with the figures and the next step ("repeat the correct
+  amount back and ask the retailer to confirm it").
+- **Files:** `lib/call.ts` (date + amount checks in
+  `lockAgreedPromise`), `lib/db.ts` (90-day check in
+  `lockPromiseAtomic`), `server/media-bridge.mjs` (pass history),
+  `tests/outstanding-balance-01116.test.ts` (the old clamp test
+  updated to the new rejection behaviour, with a citation comment),
+  `package.json` + `package-lock.json` + `README.md` (v0.13.0).
+- **Proved by:** `tests/phone-lock-gaps-0130.test.ts` (8 new) —
+  the E1/E2/E3 tests were written FIRST and failed on the unfixed
+  code (5 failed, 3 controls passed), then all 8 passed after the
+  fix. Full suite **522/522 green**, tsc clean, production build
+  clean. Live on a production build with a throwaway seeded DB
+  (deleted after): POST /api/promises with 2027-04-15 → 400
+  "promisedDate must be within 90 days of today"; with 2027-01-10
+  (beyond due + 14, inside 90 days) → 201 "Promise locked", so the
+  API path is unchanged where it should be; demo entry still
+  available. Work-tree seed re-verified pristine afterwards (5 shops
+  / 5 invoices / 2 promises / 1 payment / 1 receipt / 1 dispute;
+  DM-1042 intact).
+- **OPEN DECISION — past dates:** rejecting past dates needs the
+  owner's word (the audit's E2 says "reject past dates or record
+  the deliberate decision to allow them"). Past dates are
+  deliberately still allowed — pinned by a test so a future
+  date-bounds change cannot silently flip it. The owner must decide
+  before any past-date rejection is built.

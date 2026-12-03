@@ -1,6 +1,6 @@
 # DueMate — Demo Video Plan (3 minutes)
 
-**Status: BACKUP ASSET. The Congress final on 26 December 2026 (DIU Ashulia) is a LIVE in-person pitch — 1 min setup + 3 min pitch + 1 min scoring. There is no second video or summary as a final deliverable. This plan exists so the team has a recorded walkthrough if a screen, network, or phone fails on stage, and as a leave-behind link. The live demo sequence below is the same material, rehearsed for the stage. The stage version is the timed script in `CONGRESS/pitch-rehearsal.md` (v0.12.2); this plan is the recording version of the same beats.**
+**Status: BACKUP ASSET. The Congress final on 26 December 2026 (DIU Ashulia) is a LIVE in-person pitch — 1 min setup + 3 min pitch + 1 min scoring. There is no second video or summary as a final deliverable. This plan exists so the team has a recorded walkthrough if a screen, network, or phone fails on stage, and as a leave-behind link. The live demo sequence below is the same material, rehearsed for the stage. The stage version is the timed script in `CONGRESS/pitch-rehearsal.md` (v0.12.3); this plan is the recording version of the same beats.**
 
 **Honesty rules for every frame:** never present a simulated call as a real phone call. Browser voice is labelled "browser call" on screen and in voiceover. The cellular gateway appears ONLY if the phone proof-of-concept has passed and the integration is built — at the time of writing it has not, so the video shows the browser call honestly as a browser-based prototype. No pilot, price, or measured result is claimed anywhere. Seeded demo data is labelled as demo data wherever it appears. The call greeting identifies the caller as DueMate's automated assistant, in Bangla. Call transcripts are kept 90 days and then deleted; a retailer can delete them sooner.
 
@@ -28,7 +28,7 @@ Recorded on the local build with the pristine demo seed, in one continuous take 
 
 ### 2:25–2:40 — AI architecture and safeguards
 - **Visual:** a simple diagram — voice → Whisper → GPT-OSS → gTTS, with a second box: "Deterministic backend validates every financial fact."
-- **Voiceover (≈45 words):** "Speech, conversation, and voice run on Groq and Google's speech service. But no amount or date reaches the ledger without the backend checking it: capacity, disputes, consent, and tenant. Saying 'don't call me again' stops all calls, everywhere. Call records are kept 90 days, then deleted — and the retailer can delete them sooner."
+- **Voiceover (≈45 words):** "Speech, conversation, and voice run on Groq and Google's speech service. But no amount or date reaches the ledger without the backend checking it: capacity, disputes, consent, and tenant. Saying 'don't call me again' stops all calls, everywhere — even when the words are slightly mis-heard. Call records are kept 90 days, then deleted — and the retailer can delete them sooner."
 - **On screen:** "No credit score. No ranking. No shaming." (PromiseProof is positive-only by design.)
 
 ### 2:40–3:00 — Impact, KPIs, next steps

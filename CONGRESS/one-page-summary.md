@@ -1,8 +1,8 @@
 # DueMate — One-Page Summary
 
 **Team SCREWERS · FinSphere → SME CAPITAL ENGINE · International AI Builders Congress 2026**
-**Status: v0.12.2 · Working prototype, seeded demo data only — not production-ready.**
-*This is a leave-behind for the live final (26 December 2026, DIU Ashulia: 1 min setup + 3 min pitch + 1 min scoring). The final round requires a live pitch, not a second video or summary. Verified 3 December 2026: 510 automated tests passing, typecheck and production build clean, all seven pitch acts re-verified live against a production build on a throwaway seeded database (voice conversation in the browser still needs a live check on the team's own machine).*
+**Status: v0.12.3 · Working prototype, seeded demo data only — not production-ready.**
+*This is a leave-behind for the live final (26 December 2026, DIU Ashulia: 1 min setup + 3 min pitch + 1 min scoring). The final round requires a live pitch, not a second video or summary. Verified 3 December 2026: 514 automated tests passing, typecheck and production build clean, all seven pitch acts re-verified live against a production build on a throwaway seeded database (the server-side voice pipeline is verified — speech-to-text, conversation markers, refusal handling, and the spoken reply; the browser microphone in a real browser still needs a live check on the team's own machine).*
 
 ## The problem
 
@@ -37,7 +37,7 @@ DueMate turns outstanding invoices into realistic, verifiable repayment commitme
 
 ## How the AI works — and what it cannot do
 
-Speech-to-text (Groq whisper-large-v3), conversation (openai/gpt-oss-120b), speech synthesis (gTTS), khata OCR (Tesseract). The AI talks; deterministic backend code decides. The AI cannot change a balance, confirm a payment, invent an amount, create a promise without backend validation, override a dispute, ignore consent, or bypass the weekly capacity cap. An excessive promise is rejected by the server and the retailer is told why in plain words. Consent is checked before every call; saying "আর ফোন করবেন না" revokes calling permission everywhere, including mid-conversation in the browser call. Call audio goes to Groq for transcription and conversation; reply audio is generated via Google's text-to-speech service. Call transcripts are kept for 90 days and then deleted automatically, and a retailer can delete their own call records sooner from their page. The Bangla wording of the AI disclosure has not yet been checked by a native speaker.
+Speech-to-text (Groq whisper-large-v3), conversation (openai/gpt-oss-120b), speech synthesis (gTTS), khata OCR (Tesseract). The AI talks; deterministic backend code decides. The AI cannot change a balance, confirm a payment, invent an amount, create a promise without backend validation, override a dispute, ignore consent, or bypass the weekly capacity cap. An excessive promise is rejected by the server and the retailer is told why in plain words. Consent is checked before every call; saying "আর ফোন করবেন না" revokes calling permission everywhere, including mid-conversation in the browser call — and the check now tolerates speech recognition slightly mis-hearing the words, so a mis-heard refusal still stops the call. Call audio goes to Groq for transcription and conversation; reply audio is generated via Google's text-to-speech service. Call transcripts are kept for 90 days and then deleted automatically, and a retailer can delete their own call records sooner from their page. The Bangla wording of the AI disclosure has not yet been checked by a native speaker.
 
 ## What changed since v0.12.0
 
@@ -48,9 +48,14 @@ Speech-to-text (Groq whisper-large-v3), conversation (openai/gpt-oss-120b), spee
 - **Demo centrepiece:** the cross-distributor Lock refusal is staged and verified live (Distributor 2 attempts ৳25,000 → refused 409 with no cap figure shown → ৳20,000 locks; locked total reaches the cap exactly). Runbook: `CONGRESS/lock-refusal-demo.md`.
 - **Rehearsal:** a timed 3-minute pitch script with the refusal at the centre. Script: `CONGRESS/pitch-rehearsal.md`.
 
+## What changed in v0.12.3
+
+- **Voice reply fixed:** the spoken reply now returns real audio — the speech tool runs through the Python interpreter, so it works from a fresh clone (verified live: real MP3 returned by the call route).
+- **Stop phrase made noise-tolerant:** a refusal the speech recogniser slightly mis-hears still ends the call (verified live: the mis-heard refusal stops the call and revokes permission).
+
 ## Technical standing (verified 3 December 2026)
 
-Next.js + TypeScript + SQLite, 510 automated tests passing, typecheck and production build clean. Money-route authorisation, tenant isolation, rate limiting, and the dispute/permission call gates were re-verified live against a production build (permission off → call refused; disputed invoice → call refused; unconfigured phone provider → clean refusal, never a pretend call). **Not yet verified:** a live phone call (no provider account; the Android/Asterisk gateway is designed and documented but not built, pending a phone proof-of-concept), a real bKash payment, and the live demo deployment (currently suspended — no public URL at the time of writing). The Postgres migration is planned but not started (held: it needs the team's Neon account, and it adds cutover risk before the final).
+Next.js + TypeScript + SQLite, 514 automated tests passing, typecheck and production build clean. Money-route authorisation, tenant isolation, rate limiting, and the dispute/permission call gates were re-verified live against a production build (permission off → call refused; disputed invoice → call refused; unconfigured phone provider → clean refusal, never a pretend call). The server-side voice pipeline was verified live: Bangla speech-to-text, conversation markers (promise/dispute), the greeting disclosure, the spoken reply returning real audio, and a mis-heard refusal ending the call. **Not yet verified:** a live phone call (no provider account; the Android/Asterisk gateway is designed and documented but not built, pending a phone proof-of-concept), a real bKash payment, the browser microphone in a real browser, and the live demo deployment (currently suspended — no public URL at the time of writing). The Postgres migration is planned but not started (held: it needs the team's Neon account, and it adds cutover risk before the final).
 
 ## Business
 

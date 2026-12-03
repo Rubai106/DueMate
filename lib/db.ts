@@ -3,7 +3,7 @@ import { randomUUID, randomBytes } from "node:crypto";
 import { readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseDeliveryRule, cashOutcome, isoWeekKey, checkPromiseLock, shiftDueDate, applyDeliveryRule, type DeliveryRule } from "./rules.ts";
+import { parseDeliveryRule, cashOutcome, isoWeekKey, checkPromiseLock, shiftDueDate, applyDeliveryRule, validatePromiseDate, type DeliveryRule } from "./rules.ts";
 import { canonicaliseBDPhone } from "./phones.ts";
 import { dhakaTodayISO } from "./dates.ts";
 import { isRealCalendarDate } from "./importRows.ts";
@@ -1782,6 +1782,17 @@ export function lockPromiseAtomic(
       return { ok: false, error: "shop not found", lockedBefore: 0 };
     }
     const lockedBefore = lockedTotalForShop(shop.id, promisedDate);
+    // 90-day outer bound (Batch 2, v0.13.0, audit J-P0-07 E2): the
+    // atomic lock enforces the API's own date rule too, so no caller
+    // can lock a promise further out than 90 days. POST /api/promises
+    // already validates this first — this is defence in depth, not a
+    // behaviour change for that path. Past dates are NOT rejected
+    // (open decision — the owner's word is needed).
+    const dateError = validatePromiseDate(promisedDate);
+    if (dateError) {
+      conn.exec("ROLLBACK");
+      return { ok: false, error: dateError, lockedBefore };
+    }
     if (invoice.status !== "OPEN") {
       conn.exec("ROLLBACK");
       return {

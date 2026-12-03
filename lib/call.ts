@@ -14,7 +14,7 @@ import {
   type InvoiceRow,
   type ShopRow,
 } from "./db.ts";
-import { canAskPayment, validatePromiseAmount, addDaysISO } from "./rules.ts";
+import { canAskPayment, validatePromiseAmount, validatePromiseDate, addDaysISO } from "./rules.ts";
 import { dhakaTodayISO } from "./dates.ts";
 import { groqChat } from "./groq.ts";
 
@@ -336,7 +336,8 @@ export function withinCallHours(now: Date = new Date()): boolean {
  *  call transcript (`history`), the lock is refused unless the
  *  transcript holds the repeat-back + unambiguous confirmation for this
  *  amount and date. Callers MUST pass the transcript — the TwiML route
- *  passes the call row's history. `history` is optional only so older
+ *  passes the call row's history, and the media bridge passes its own
+ *  (Batch 2, v0.13.0, audit J-P0-07 E1). `history` is optional only so older
  *  direct callers keep working during the migration; a call with no
  *  transcript skips this check, and that path must not be used for a
  *  live call. runCallTurn already gates the marker itself, so a
@@ -350,8 +351,33 @@ export function lockAgreedPromise(
   const gate = canPhoneCall(invoiceId);
   if (!gate.ok) return { ok: false, error: gate.error };
   const { invoice, shop } = gate;
+  // E2 (Batch 2, v0.13.0, audit J-P0-07): the date bounds are
+  // enforced server-side, not just in the prompt. The 90-day outer
+  // bound is the API's own rule (validatePromiseDate); the due + 14
+  // days bound is the negotiation bound the model is told. Past dates
+  // are NOT rejected here — that decision is open (the owner's word
+  // is needed); see FIX_REPORT.md.
+  const dateError = validatePromiseDate(date);
+  if (dateError) return { ok: false, error: dateError };
+  const latestDate = addDaysISO(invoice.due_date, 14);
+  if (date > latestDate) {
+    return {
+      ok: false,
+      error: `The agreed date ${date} is later than the latest date the call can agree (due date + 14 days: ${latestDate}) — agree an earlier date.`,
+    };
+  }
   const outstanding = invoice.amount - paidTotalForInvoice(invoice.id);
-  const amt = amount && amount > 0 ? Math.min(amount, outstanding) : outstanding;
+  // E3 (Batch 2, v0.13.0, audit J-P0-07): never silently clamp a
+  // marker amount above the outstanding to a different figure — reject
+  // it, so the model repeats the correct amount back and the retailer
+  // confirms that figure instead of locking one never agreed.
+  if (amount !== undefined && amount > outstanding) {
+    return {
+      ok: false,
+      error: `The agreed amount ৳${amount.toLocaleString("en-IN")} is more than the outstanding balance of ৳${outstanding.toLocaleString("en-IN")} — repeat the correct amount back and ask the retailer to confirm it.`,
+    };
+  }
+  const amt = amount && amount > 0 ? amount : outstanding;
   if (history !== undefined && !hasRepeatBackConfirmation(history, amt, date)) {
     return {
       ok: false,

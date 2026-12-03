@@ -434,7 +434,12 @@ class StreamSession {
     this.lastAssistantReply = turn.reply;
 
     if (turn.action.type === "PROMISE") {
-      const lock = lockAgreedPromise(this.invoiceId, turn.action.date, turn.action.amount);
+      // E1 (Batch 2, v0.13.0, audit J-P0-07): pass the call transcript
+      // — history is already in hand from runCallTurn — so the
+      // repeat-back gate inside lockAgreedPromise can check it, exactly
+      // as the TwiML Gather loop does. Without it a marker with no
+      // confirmed repeat-back could lock on this path.
+      const lock = lockAgreedPromise(this.invoiceId, turn.action.date, turn.action.amount, history);
       if (lock.ok) {
         setCallOutcome(this.callId, "promise_locked");
         await this.speak(turn.reply);

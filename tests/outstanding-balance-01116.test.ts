@@ -110,11 +110,14 @@ test("call prompts state the outstanding balance, never the original total", () 
 
 test("lockAgreedPromise never locks more than the outstanding balance", () => {
   // The retailer agreed 15000 on the phone, but only 8000 is still
-  // owed: the lock clamps to the outstanding balance (the pre-existing
-  // clamp behaviour, now measured against what is owed).
+  // owed. Batch 2, v0.13.0 (audit J-P0-07 E3): the old clamp is gone
+  // — an amount above the outstanding is now REJECTED, never silently
+  // locked at a different figure. Nothing is locked, and the correct
+  // amount still locks afterwards.
   const locked = call.lockAgreedPromise(inv4, "2026-12-20", 15000);
-  assert.equal(locked.ok, true);
-  if (!locked.ok) return;
-  const promise = db.listPromises().find((p) => p.id === locked.promiseId)!;
-  assert.equal(promise.amount, 8000, "the locked promise is the outstanding balance, not the agreed-over amount");
+  assert.equal(locked.ok, false);
+  if (locked.ok) return;
+  assert.match(locked.error, /more than the outstanding balance/);
+  const ok = call.lockAgreedPromise(inv4, "2026-12-20", 8000);
+  assert.equal(ok.ok, true, "exactly the outstanding balance still locks after the rejected attempt");
 });
