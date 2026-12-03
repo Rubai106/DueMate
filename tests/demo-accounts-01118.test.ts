@@ -17,6 +17,7 @@ import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 
 register("./auth-hooks.mjs", import.meta.url);
 
@@ -35,7 +36,7 @@ const loginRoute = await import("../app/api/auth/login/route.ts");
 
 after(() => removeTestDir(dir, db));
 
-const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 function mkOldDemoAccounts(): { d1: number; d2: number; real: number } {
   // An old-style database: the two demo accounts enabled with
