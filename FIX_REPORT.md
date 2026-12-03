@@ -1445,3 +1445,29 @@ directly to GitHub as each passes. No zip is built in this batch.
   it 201, showing on the Promises page. Work-tree seed re-verified
   pristine afterwards (5 shops / 5 invoices / 2 promises / 1
   payment / 1 receipt / 1 dispute; DM-1042 intact).
+
+### 4. Receipt history, not just the latest receipt (audit J-P1-09) — DONE
+
+- **Problem:** the Promises page rendered `receipts[0]` only. A
+  distributor with two kept promises could prove only the latest.
+- **Fix:** a "Receipt history" section on the Promises page lists
+  ALL receipts for the distributor (code, shop, invoice, amount,
+  promised date, verify link), reusing `listReceipts(distributorId)`;
+  the latest stays the featured card with its QR. One receipt is an
+  anecdote; the list is the record.
+- **Files:** `app/dashboard/promises/page.tsx` (history section),
+  `README.md` (v0.14.0 entry extended).
+- **Proved by:** `tests/receipt-history-0140.test.ts` (2 new):
+  `listReceipts` returns every receipt, latest first, each with
+  code/shop/invoice/amount/date and verifying; the page maps over
+  all receipts with a verify link per row. Full suite **573/573
+  green**, tsc clean, production build clean. Live on a production
+  build with a throwaway seeded DB (deleted after): a second
+  promise locked and kept on INV-223 issued DM-T3725BHXB7NMJPEC,
+  and the Promises page showed both receipts — the new one
+  featured first, DM-1042 in the history — each with a working
+  verify link. (Side note: the first live lock attempt used
+  2026-12-03, which the new past-date rule correctly refused at
+  00:08 Dhaka on 2026-12-04 — the rule works.) Work-tree seed
+  re-verified pristine afterwards (5 shops / 5 invoices / 2
+  promises / 1 payment / 1 receipt / 1 dispute; DM-1042 intact).

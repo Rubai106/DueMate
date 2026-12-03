@@ -206,6 +206,36 @@ export default async function PromisesPage() {
           )}
         </section>
 
+        {/* Receipt history (v0.14.0, Batch 3, audit J-P1-09): every
+            kept promise's receipt, not just the latest — the latest
+            stays the featured card above. One receipt is an anecdote;
+            the list is the record. Each row carries the code, shop,
+            invoice, amount, promised date, and a verify link anyone
+            can open. */}
+        <section aria-label="Receipt history" className="mt-12">
+          <Kicker>Receipt history</Kicker>
+          <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">Every kept promise, verifiable</h2>
+          {receipts.length === 0 ? (
+            <p className="mt-3 text-[0.9rem] leading-relaxed text-vault-muted">
+              No kept promises yet — keep one above and its receipt shows here with a link anyone can verify.
+            </p>
+          ) : (
+            <div className="mt-4 space-y-2">
+              {receipts.map((r) => (
+                <div key={r.code} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-dashed border-white/10 pt-3 text-sm">
+                  <b>#{r.code}</b>
+                  <span>{r.shop_name} · {r.invoice_number}</span>
+                  <span><b>{fmt(r.amount)}</b></span>
+                  <span>Promised for <b>{formatDateBD(r.promised_date)}</b></span>
+                  <a href={`/receipts/verify?code=${r.code}`} className="font-semibold text-vault-gold hover:text-vault-goldsoft">
+                    Verify →
+                  </a>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         {/* Instalment plans (v0.14.0, Batch 3, audit J-P1-02): the
             full schedule, stored when the first instalment locked.
             Only the LOCKED row is a promise; the TO_ARRANGE rows
