@@ -11,14 +11,19 @@ import { validatePromiseDate } from "./rules.ts";
  *  round-trip check lib/rules.ts validatePromiseDate uses (regex +
  *  Date.UTC round-trip, so 2026-02-31 and 2026-13-01 fail instead of
  *  silently rolling over). validatePromiseDate also enforces its own
- *  90-day-ahead bound for promises; an import due date has no such
- *  bound — an invoice due 120 days out is a real date — so only the
- *  form/calendar errors count here. The "within 90 days" error means
- *  the date itself is real, which is all an import needs. */
+ *  bounds for promises (today-or-later, 90 days ahead); an import due
+ *  date has no such bounds — an invoice due 120 days out is a real
+ *  date, and an OVERDUE invoice (past due date) is exactly what a
+ *  khata holds — so only the form/calendar errors count here. The
+ *  "within 90 days" and "today or later" errors mean the date itself
+ *  is real, which is all an import needs. */
 export function isRealCalendarDate(iso: string): boolean {
   const err = validatePromiseDate(iso);
   if (err === null) return true;
-  return err.startsWith("promisedDate must be within");
+  return (
+    err.startsWith("promisedDate must be within") ||
+    err.startsWith("promisedDate must be today or later")
+  );
 }
 
 export interface DraftRow {

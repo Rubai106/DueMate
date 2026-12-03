@@ -10,10 +10,11 @@
 //
 // These tests pin the CURRENT behaviour first: the E1/E2/E3 tests
 // FAIL on the unfixed code (that is the point — each change is
-// deliberate) and pass after the fix. The past-date test pins the
-// DELIBERATE decision to keep allowing past dates (owner's word
-// still needed before rejecting them — recorded as open in
-// FIX_REPORT.md).
+// deliberate) and pass after the fix. The past-date test was updated
+// in Batch 3 (v0.14.0): it used to pin the DELIBERATE decision to
+// keep allowing past dates; the owner decided 2026-12-03 23:44
+// ("whatever is realistic do it") that past dates are rejected, so
+// it now pins the rejection.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
@@ -123,11 +124,21 @@ test("E3: an amount exactly equal to the outstanding still locks", () => {
   assert.equal(result.ok, true);
 });
 
-// Past dates: DELIBERATE — the owner has not decided whether to
-// reject them, so they must keep locking. This test pins that
-// decision so a future date-bounds change cannot silently flip it.
-test("past dates are still allowed (open decision — owner's word needed to reject)", () => {
+// Past dates: REJECTED (Batch 3, v0.14.0 — owner decision
+// 2026-12-03 23:44, "whatever is realistic do it"). The old test
+// pinned the DELIBERATE decision to keep allowing past dates while
+// the owner had not decided; he has now decided — a promise for a
+// date that has already passed cannot be kept, so it cannot be
+// locked. This test now pins the rejection, in all three promise
+// paths (the rule lives in validatePromiseDate, which POST
+// /api/promises, lockPromiseAtomic and lockAgreedPromise all call).
+test("past dates are refused (owner decision 2026-12-03: a promise for a date that has already passed cannot be kept)", () => {
   const yesterday = addDaysISO(dhakaTodayISO(), -1);
   const result = call.lockAgreedPromise(invPast, yesterday, 5000);
-  assert.equal(result.ok, true, `a past date (${yesterday}) must still lock until the owner decides`);
+  assert.equal(result.ok, false, `a past date (${yesterday}) must not lock`);
+  assert.match(result.error, /today or later/i);
+  // Nothing was locked: today still locks afterwards.
+  const today = dhakaTodayISO();
+  const ok = call.lockAgreedPromise(invPast, today, 5000);
+  assert.equal(ok.ok, true, "a promise dated today must still lock");
 });

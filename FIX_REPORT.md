@@ -1365,3 +1365,41 @@ directly to GitHub as each passes. No zip is built in this batch.
   and the plan read KEPT / KEPT / CLOSED. Work-tree seed
   re-verified pristine afterwards (5 shops / 5 invoices / 2
   promises / 1 payment / 1 receipt / 1 dispute; DM-1042 intact).
+
+### 2. Past promise dates are rejected (owner decision 2026-12-03 23:44) — DONE
+
+- **Problem:** a promise dated in the past could still lock. Batch 2
+  deliberately left past dates allowed and pinned that as an open
+  decision ("the owner's word is needed"); the owner decided
+  2026-12-03 23:44 ("whatever is realistic do it"): a promise is a
+  commitment to pay on a date, and a date that has already passed is
+  nonsense the moment it is created.
+- **Fix:** the rule lives in `validatePromiseDate` (`lib/rules.ts`),
+  the ONE date rule every promise path calls — POST /api/promises,
+  `lockPromiseAtomic`, `lockAgreedPromise` — so all paths agree: a
+  promised_date before the Dhaka calendar date is refused with
+  "promisedDate must be today or later". The old "no lower bound"
+  comment is updated to the new decision. The one other caller,
+  `isRealCalendarDate` (`lib/importRows.ts`), deliberately opts OUT
+  of both bounds: an invoice due date is not a promise date, and an
+  OVERDUE invoice (past due date) is exactly what a khata holds — a
+  past-date rejection there would have broken khata imports of
+  overdue invoices. The Batch 2 test that pinned "past dates
+  allowed" is updated to the new behaviour with a citation comment.
+- **Files:** `lib/rules.ts` (lower bound in `validatePromiseDate`),
+  `lib/importRows.ts` (import opt-out of the new bound),
+  `tests/phone-lock-gaps-0130.test.ts` (pinned test updated),
+  `README.md` (v0.14.0 entry extended).
+- **Proved by:** `tests/past-date-rejection-0140.test.ts` (5 new):
+  yesterday refused / today and tomorrow lock, the 90-day bound
+  still holds, `lockPromiseAtomic` refuses a past date and locks
+  today, `lockAgreedPromise` refuses a past date, khata imports
+  still accept past due dates. Full suite **563/563 green**, tsc
+  clean, production build clean. Live on a production build with a
+  throwaway seeded DB (deleted after): POST /api/promises on
+  INV-223 with 2026-12-02 (yesterday) → 400 "promisedDate must be
+  today or later"; with 2026-12-03 (today) → 201 "Promise locked:
+  ৳5,000 for INV-223"; with 2027-04-15 → 400 "within 90 days".
+  Work-tree seed re-verified pristine afterwards (5 shops / 5
+  invoices / 2 promises / 1 payment / 1 receipt / 1 dispute;
+  DM-1042 intact).

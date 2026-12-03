@@ -62,14 +62,17 @@ export function validatePromiseAmount(amount: number, outstandingBalance: number
 //
 // SERVER RULE — a promised_date must be a real calendar date in
 // yyyy-mm-dd form, no more than MAX_PROMISE_DAYS_AHEAD (90) days from
-// today. The choice of 90 days is the server's own outer bound: the AI
-// call prompt (lib/call.ts) states no numeric max of its own — it only
-// lists the next seven days for weekday naming, and caps the date it
-// negotiates at the invoice due date + 14 days — so a promise created
-// through the API needs its own limit, and 90 days is it. A date
-// further out than that is refused with 400, never silently clamped.
-// No lower bound is enforced here: a promise dated in the past is the
-// retailer's problem to argue about, not a validation failure.
+// today, and never before today. The choice of 90 days is the server's
+// own outer bound: the AI call prompt (lib/call.ts) states no numeric
+// max of its own — it only lists the next seven days for weekday
+// naming, and caps the date it negotiates at the invoice due date +
+// 14 days — so a promise created through the API needs its own limit,
+// and 90 days is it. A date further out than that is refused with
+// 400, never silently clamped. The lower bound (today or later) is
+// the owner's decision of 2026-12-03 23:44 ("whatever is realistic
+// do it"): a promise for a date that has already passed cannot be
+// kept, so it cannot be locked — this replaced the old deliberate
+// decision to allow past dates (Batch 2 pinned it as open).
 // ---------------------------------------------------------------------------
 
 /** Maximum promised_date: 90 days from today (server rule, see above). */
@@ -79,7 +82,21 @@ export const MAX_PROMISE_DAYS_AHEAD = 90;
  *  date is acceptable. Rejects non-dates ("tomorrow", "2026-13-01"),
  *  impossible calendar dates (2026-02-30 — the Date constructor would
  *  silently roll that to 2026-03-02, so the round-trip check matters),
- *  and dates more than MAX_PROMISE_DAYS_AHEAD from today. */
+ *  dates BEFORE today, and dates more than MAX_PROMISE_DAYS_AHEAD
+ *  from today.
+ *
+ *  Past dates (Batch 3, v0.14.0 — owner decision 2026-12-03 23:44,
+ *  "whatever is realistic do it"): a promise is a commitment to pay
+ *  on a date, and a date that has already passed is nonsense the
+ *  moment it is created — so the promise date must be today or later
+ *  (Dhaka calendar date). This replaces the old deliberate decision
+ *  to allow past dates (Batch 2 pinned it as open; the owner has now
+ *  decided). The bound is enforced here, in the ONE date rule every
+ *  promise path calls — POST /api/promises, lockPromiseAtomic, and
+ *  lockAgreedPromise — so all paths agree. lib/importRows.ts
+ *  isRealCalendarDate deliberately opts OUT of both bounds (a khata
+ *  due date is an invoice date, and overdue invoices are exactly
+ *  what a khata holds). */
 export function validatePromiseDate(dateISO: string, todayISO?: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) {
     return "promisedDate must be a real date in yyyy-mm-dd form";
@@ -96,6 +113,12 @@ export function validatePromiseDate(dateISO: string, todayISO?: string): string 
   // v0.12.0, §16 item 5: "today" is the Dhaka date, never the UTC
   // date — before 06:00 Dhaka the UTC date is still yesterday.
   const today = todayISO ?? dhakaTodayISO();
+  // Past-date rejection (Batch 3, v0.14.0 — owner decision
+  // 2026-12-03 23:44): a promise for a date that has already passed
+  // cannot be kept, so it cannot be locked.
+  if (dateISO < today) {
+    return "promisedDate must be today or later — a promise for a date that has already passed cannot be kept";
+  }
   const latest = addDaysISO(today, MAX_PROMISE_DAYS_AHEAD);
   if (dateISO > latest) {
     return `promisedDate must be within ${MAX_PROMISE_DAYS_AHEAD} days of today (no later than ${latest})`;
