@@ -23,5 +23,29 @@ export async function register() {
     warnRetailerLinkSecretFallback();
     const { warnReceiptHmacSecretFallback } = await import("./lib/receipts.ts");
     warnReceiptHmacSecretFallback();
+    // Call-data retention (v0.12.2, ~73 plan Batch 1, audit E §14
+    // F8): scrub transcripts older than the retention period and
+    // delete old TTS audio, once at server start. Never during a
+    // build (NEXT_PHASE) — the build must not touch the database —
+    // and never blocking boot: a failure is logged and the server
+    // carries on, and the admin can re-run it on demand from
+    // POST /api/admin/retention/run.
+    if (process.env.NEXT_PHASE !== "phase-production-build") {
+      const { runRetentionCleanup } = await import("./lib/retention.ts");
+      runRetentionCleanup().then(
+        (r) => {
+          if (r.transcriptsScrubbed > 0 || r.audioDeleted > 0) {
+            console.log(
+              `[DueMate] Retention cleanup: scrubbed ${r.transcriptsScrubbed} old call transcript(s), deleted ${r.audioDeleted} old audio file(s).`
+            );
+          }
+        },
+        (e) =>
+          console.error(
+            "[DueMate] Retention cleanup failed at startup (the admin can re-run it):",
+            e instanceof Error ? e.message : e
+          )
+      );
+    }
   }
 }

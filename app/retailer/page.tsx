@@ -4,7 +4,7 @@ import { listShops, listInvoices, listConfirmationsForInvoice, openDisputeReason
 import { getRetailerShopId } from "@/lib/retailer-links";
 import { bkashSandbox } from "@/lib/bkash";
 import { formatDateBD } from "@/lib/dates";
-import { ConfirmForm, DisputeForm, PayWithBkash, WeeklyCapForm } from "./RetailerActions";
+import { ConfirmForm, DisputeForm, PayWithBkash, WeeklyCapForm, DeleteCallHistoryForm } from "./RetailerActions";
 import PasteLinkForm from "./PasteLinkForm";
 
 export const dynamic = "force-dynamic";
@@ -56,7 +56,9 @@ export default async function RetailerPage({
             If we call you, you will hear an automated assistant, not a
             person. Your voice and words go to Groq (US) so DueMate can hear
             and answer you, and the reply text goes to Google to make the
-            spoken voice. Service logs may be kept for up to 30 days.
+            spoken voice. Service logs may be kept for up to 30 days. Call
+            recordings are kept for 90 days and then deleted; once your
+            bills are open you can delete them sooner from this page.
           </p>
         </div>
         {/* Paste-a-link (v0.11.11, review item 23): a retailer who has
@@ -99,11 +101,17 @@ export default async function RetailerPage({
         If we call you, you will hear an automated assistant, not a
         person. Your voice and words go to Groq (US) so DueMate can hear
         and answer you, and the reply text goes to Google to make the
-        spoken voice. Service logs may be kept for up to 30 days.
+        spoken voice. Service logs may be kept for up to 30 days. Call
+        recordings are kept for 90 days and then deleted; you can delete
+        them sooner below.
       </p>
 
       <div className="mx-auto mt-8 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">
         <WeeklyCapForm currentCap={shop.weekly_cap} />
+      </div>
+
+      <div className="mx-auto mt-8 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">
+        <DeleteCallHistoryForm />
       </div>
 
       <form

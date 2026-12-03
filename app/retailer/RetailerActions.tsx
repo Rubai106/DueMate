@@ -57,6 +57,50 @@ export function ConfirmForm({ invoiceId, amount }: { invoiceId: number; amount: 
   );
 }
 
+// Delete my call recordings (v0.12.2, ~73 plan Batch 1, audit E §14
+// F8 — the retailer's own erasure path). Two taps: the first arms
+// it, the second deletes, because deletion cannot be undone. Only
+// the words of the calls go — invoices, promises, and payments are
+// untouched, and the record that a call happened stays. Recordings
+// are otherwise deleted automatically after 90 days.
+export function DeleteCallHistoryForm() {
+  const [armed, setArmed] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function remove() {
+    setBusy(true);
+    setMsg(null);
+    const res = await fetch("/api/retailer/delete-calls", { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    setMsg(res.ok ? `✓ ${data.message}` : `✕ ${data.error ?? "The recordings could not be deleted."}`);
+    setBusy(false);
+    setArmed(false);
+  }
+
+  return (
+    <div className="mt-3">
+      <p className="text-xs uppercase tracking-wider text-white/50">Your call recordings — you can delete them</p>
+      <p className="mt-2 text-sm leading-relaxed text-white/70">
+        Recordings of calls to you are kept for 90 days and then deleted
+        automatically. You can delete them sooner here. Only the words
+        go — your invoices, promises, and payments stay exactly as they
+        are.
+      </p>
+      {!armed ? (
+        <button onClick={() => setArmed(true)} className={`${ghostBtn} mt-2 w-full`}>
+          Delete my call recordings
+        </button>
+      ) : (
+        <button onClick={remove} disabled={busy} className={`${ghostBtn} mt-2 w-full`}>
+          {busy ? "Deleting…" : "Tap again to delete — this cannot be undone"}
+        </button>
+      )}
+      {msg && <p className="mt-2 text-sm leading-relaxed text-white/75">{msg}</p>}
+    </div>
+  );
+}
+
 export function PayWithBkash({ invoiceId, amount, remaining, sandbox }: { invoiceId: number; amount: number; remaining: number; sandbox: boolean }) {
   const router = useRouter();
   const [value, setValue] = useState(String(remaining));

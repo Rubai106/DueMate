@@ -4,7 +4,7 @@ This is the click-by-click guide for putting DueMate on the internet so
 Twilio can reach it (real phone calls) and payment providers can call it
 back later. No code knowledge needed — just accounts and copy-paste.
 
-## Current status (v0.12.0 — 2026-12-03) — read this first
+## Current status (v0.12.2 — 2026-12-03) — read this first
 
 - **The live Render demo is currently suspended (503).** As of
   2026-12-03 the deployed service does not answer — there is no live
@@ -13,13 +13,26 @@ back later. No code knowledge needed — just accounts and copy-paste.
   configuration is unverified; it needs the owner's Render decision
   before demo day. Do not present the Render URL as live until it
   answers again.
-- **v0.12.0 changes nothing about the deploy shape.** Same one
-  service, one disk, two processes. The one schema addition
-  (`promises.original_promised_date`) is added automatically on
-  startup for existing databases — no manual migration, no
-  re-seed.
+- **v0.12.1 and v0.12.2 change nothing about the deploy shape.**
+  Same one service, one disk, two processes. No schema changes in
+  either version — no manual migration, no re-seed. The v0.12.2
+  retention job runs at server startup and on demand from the admin;
+  it needs no new environment variable.
+- **Before the first deploy after a restore, set
+  `DUEMATE_SEED_DEMO_STAFF=true` in Render's Environment Variables.**
+  The disk database already has the demo staff accounts; without the
+  flag, the startup migration disables them on boot (v0.11.18) and
+  the login page's demo entry disappears. Set the flag only for a
+  demo database with fixture data, never on a database with real
+  records.
+- **`AUTO_CALL_TICK_SECRET` is not in `render.yaml`** (it is only in
+  the table in Step 1 below) — if the external 15-minute ping is
+  wanted, set the secret by hand in the dashboard. Without it, only
+  a signed-in staff member can run a tick. After a restore, check
+  the auto-call toggle in the dashboard: the restored database may
+  still carry `enabled=1` from before the suspension.
 - **The gateway (Android phone + Asterisk) is NOT integrated in
-  v0.12.0.** There are no gateway environment variables yet and
+  v0.12.2.** There are no gateway environment variables yet and
   nothing to set on Render. The phone proof of concept is manual
   and owner-run (see `gateway/DEMO_DAY.md`); the server integration
   does not start until that PoC passes. Until then the in-browser

@@ -640,3 +640,168 @@ correct seed data).
 - Gateway integration (item 21 — gated on the owner running the phone
   PoC and it passing).
 - No other audit item; no Phase 3 zip rebuild.
+
+## Post-§16 ~73 plan, Batch 1 (3 Dec) — v0.12.2
+
+Owner-approved in chat 2026-12-03 20:33 ("Yes — start the plan to
+reach ~73"). Honest score vs the official Congress rubric is 57/100;
+the ceiling is ~73 (85 is not reachable — the top bands need real
+users and measured results). This batch is the four buildable items
+from that plan. Baseline: main @ `eac7185`, v0.12.1, suite 502/502
+green. This batch: suite **510/510 green**, tsc clean, production
+build clean. Seed restored pristine after testing (5 shops /
+5 invoices / 2 promises / 1 payment / 1 receipt / 1 dispute; DM-1042
+is correct seed data).
+
+### 1. Call-data retention + deletion job (audit E §14 F8) — DONE
+
+- **Problem:** call transcripts (`calls.history`) and TTS audio were
+  kept indefinitely with no retention, expiry, or deletion code and
+  no retailer erasure path.
+- **Fix:** new `lib/retention.ts` — `CALL_RETENTION_DAYS = 90`;
+  `scrubOldCallTranscripts()` sets `history = '[]'` on calls older
+  than the period (the call ROW stays — status, outcome, duration,
+  created date are the audit log of the fact a call happened);
+  `deleteOldTtsAudio()` deletes TTS MP3s older than the period by
+  file modification time, touching only files named like a TTS id
+  (16 hex chars + `.mp3`); `runRetentionCleanup()` runs both and
+  returns the counts. The job runs at server start
+  (`instrumentation.ts`, never during a build — `NEXT_PHASE` guard —
+  and never blocking boot: a failure is logged and the server
+  carries on) and on demand from the admin
+  (`POST /api/admin/retention/run`, admin-only, returns the counts).
+  The retailer's own erasure path is
+  `POST /api/retailer/delete-calls` (retailer-session auth — it can
+  only ever touch the caller's own shop), with a two-tap confirm
+  form on the retailer page (`DeleteCallHistoryForm` in
+  `app/retailer/RetailerActions.tsx`). The privacy note on the
+  retailer page (both views) now states the 90 days; the v0.12.1
+  disclosure copy itself is unchanged.
+- **The 90 days is the team's choice, not the audit's:** the audit
+  states NO retention period. 90 days matches the server's own
+  90-day promise horizon (`MAX_PROMISE_DAYS_AHEAD`, `lib/rules.ts`)
+  and is long enough for a dispute or a promise to close and be
+  checked. Groq's own troubleshooting logs are 30 days (see the
+  privacy note); the 90 days here is DueMate's own storage, not
+  Groq's.
+- **Files:** `lib/retention.ts`, `app/api/admin/retention/run/route.ts`,
+  `app/api/retailer/delete-calls/route.ts`,
+  `app/retailer/RetailerActions.tsx`,
+  `app/retailer/page.tsx`, `instrumentation.ts`,
+  `tests/retention-0122.test.ts`, `README.md`, `DEPLOY.md`.
+- **Proved by:** `tests/retention-0122.test.ts` (8 tests) — cutoff
+  exactly 90 days; old transcripts scrubbed, recent kept, exactly
+  at the cutoff kept, already-empty not counted, row metadata
+  preserved; retailer erasure scrubs only their shop and is
+  idempotent; old TTS audio deleted, new audio and non-audio files
+  kept, missing directory deletes nothing; combined job reports
+  both counts; both routes enforce their auth (401 no session, 403
+  staff on the admin route); the retailer page pins the 90-day
+  sentence and the form. Live smoke check on a production build:
+  the retailer page renders "kept for 90 days and then deleted".
+
+### 2. Lock-refusal demo staging (audit G §1, pitch centrepiece) — DONE
+
+- **Problem:** the audit's centrepiece demo (Distributor 2
+  attempting ৳25,000 against a ৳50,000 cap with ৳30,000 already
+  LOCKED on INV-221, refused 409; ৳20,000 succeeding) had never
+  been run end to end.
+- **Verified live** on a production build against a throwaway
+  seeded DB (deleted after): D2 creates staging invoice INV-226
+  (৳25,000, Karim Traders (Distributor 2)) through the app itself;
+  ৳25,000 promised 2026-12-12 → **409 "Exceeds the retailer's
+  weekly cap"**, with no cap (50,000), locked (30,000), or room
+  figure anywhere in the reply (the partial option carries no
+  amount; the instalment amounts come from the invoice's own
+  ৳25,000); ৳20,000 promised 2026-12-12 → **201 "Promise locked"**;
+  LOCKED afterwards totals ৳50,000 = the cap exactly (INV-221
+  ৳30,000 + INV-226 ৳20,000).
+- **Finding (recorded, not hidden):** the pristine seed ALONE
+  cannot show the cap refusing ৳25,000 — INV-225 is only ৳20,000,
+  so the attempt is refused **400** for exceeding the outstanding
+  balance before the cap check fires (verified live as the control).
+  The staging invoice is the documented fix; no seed change was
+  needed and none was made.
+- **Files:** `CONGRESS/lock-refusal-demo.md` (runbook + the exact
+  observed responses + the privacy check). No app-code change.
+- **Proved by:** the live run above (responses quoted verbatim in
+  the doc); work-tree seed re-verified pristine afterwards.
+
+### 3. 3-minute pitch rehearsal script — DONE
+
+- **File:** `CONGRESS/pitch-rehearsal.md` — timed 3:00 (setup
+  minute checklist, beats 0:00–3:00 with speaker lines, the Lock
+  refusal at 0:40–1:35 as the centrepiece, receipt verification,
+  the browser call beat with an explicit skip-if-the-mic-fails
+  fallback, safeguards in one breath, the honest gaps named before
+  judges find them, scoring-minute Q&A, and an empty rehearsal log
+  for three timed runs). Built on the seven pitch acts (Phase 3
+  verified them) and the demo-video plan. Docs only; no app code.
+
+### 4. Deploy-readiness check — DONE (verify only, no deploy)
+
+- **Checked:** `render.yaml` vs the DEPLOY.md env table, the
+  `Dockerfile`, `server/start.mjs`, `.dockerignore`, and the
+  DEPLOY.md "Current status" section.
+- **Verdict: correct for a restore.** No required variable is
+  missing from `render.yaml` (all secrets `sync: false`; disk
+  1 GB at `/app/data` with `DATABASE_FILE=/app/data/duemate.db`;
+  Starter plan; `startCommand: node server/start.mjs`). The
+  Dockerfile provisions Tesseract (+ Bengali data), ffmpeg, and
+  python3, runs `npm ci` + `npm run build`; `.dockerignore` keeps
+  node_modules, `.next`, data, `*.db`, `.git`, and `.env` out of
+  the image. `server/start.mjs` seeds idempotently, starts the
+  media bridge only when `MEDIA_STREAM_URL` is set, runs Next.js
+  in the foreground, and forwards SIGTERM to both process groups.
+  Nothing was deployed and nothing on Render was touched.
+- **Two gaps in the docs, fixed:** (a) `AUTO_CALL_TICK_SECRET`
+  is in DEPLOY.md's table but NOT in `render.yaml` — it must be
+  set by hand in the dashboard if the external ping is wanted
+  (without it, only a signed-in staff member can run a tick);
+  `BKASH_CALLBACK_URL` likewise (optional — defaults fine when
+  empty). (b) DEPLOY.md "Current status" still said v0.12.0 —
+  updated to v0.12.2 (no deploy-shape change in v0.12.1/v0.12.2,
+  no schema changes, no new env vars; retention job needs none).
+- **What the owner must do to restore (not done here):**
+  1. Check the Render dashboard for WHY the service is suspended
+     (billing vs configuration — unverified; the restore path
+     differs).
+  2. Before the first deploy after a restore, set
+     `DUEMATE_SEED_DEMO_STAFF=true` in Render's Environment
+     Variables — the disk database already has the demo staff
+     accounts, and without the flag the startup migration disables
+     them on boot (v0.11.18) and the login page's demo entry
+     disappears. Demo databases only, never real data.
+  3. Set `AUTO_CALL_TICK_SECRET` by hand in the dashboard if the
+     external 15-minute ping is wanted; after the restore, check
+     the auto-call toggle in the dashboard — the restored database
+     may still carry `enabled=1` from before the suspension.
+  4. Fill in `NEXT_PUBLIC_APP_URL` after the first deploy (Step 2
+     in DEPLOY.md) or retailer links and bKash callbacks point at
+     localhost. Leave `MEDIA_STREAM_URL` empty on Render
+     (Gather-loop calls work; the media bridge port is not
+     publicly routed).
+
+### Version
+
+- Bumped to **v0.12.2** (`package.json` + lockfile + README
+  entry). README documents the retention behaviour, the staged
+  demo, the rehearsal script, and the deploy-readiness verdict.
+
+### What was NOT built (out of scope, unchanged)
+
+- **Postgres migration (v0.11.19) — NOT started, as instructed.**
+  It is blocked on the owner's Neon account (none exists yet) and
+  the audit explicitly warns it adds cutover risk before the final
+  with zero judge-visible benefit (Deliverable G §2, Track 8 F52:
+  do not start it in the update window). **Next decision for the
+  owner:** create the Neon account and say go, or leave Postgres
+  until after the 26 Dec final. The migration plan is
+  `docs/POSTGRES_MIGRATION_PLAN.md` (~2,000 lines, ~55 files,
+  mostly sync-to-async rewrite, same 19 tables, no behaviour
+  change); the build must include a real Postgres to verify
+  against, and the sandbox has none.
+- Render live deployment restore (owner's decision — see item 4).
+- Gateway integration (item 21 — gated on the owner running the
+  phone PoC and it passing).
+- No Phase 3 zip rebuild.
