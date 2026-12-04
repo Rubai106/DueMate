@@ -10,12 +10,14 @@
 // retailer/login/admin pages switch to them here. No behaviour change
 // — class strings only.
 //
-// Note on the focus ring: inputCls deliberately carries no ring yet —
-// J-P2-03 adds `focus-visible:ring-2` to this one definition (the
-// receipt-verifier input already had a ring inline; it keeps its
-// suffix until then).
+// Note on the focus ring (v0.16.0, P2 batch, audit J-P2-03): the
+// ring lives in inputCls itself, so every input in the product shows
+// one — the same ring the receipt-verifier input already carried
+// inline (ring-2, Vault gold, offset so it reads on the dark
+// background). The default outline is removed by focus:outline-none,
+// so focus must not rely on the border alone.
 export const inputCls =
-  "w-full min-w-0 rounded-lg bg-vault-navy3 border border-[rgba(169,178,204,0.28)] px-3 py-2 text-sm text-vault-ink placeholder:text-vault-muted/60 focus:outline-none focus:border-vault-gold";
+  "w-full min-w-0 rounded-lg bg-vault-navy3 border border-[rgba(169,178,204,0.28)] px-3 py-2 text-sm text-vault-ink placeholder:text-vault-muted/60 focus:outline-none focus:border-vault-gold focus-visible:ring-2 focus-visible:ring-vault-gold focus-visible:ring-offset-2 focus-visible:ring-offset-black";
 
 export const goldBtn =
   "rounded-lg bg-vault-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-vault-goldsoft disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40";

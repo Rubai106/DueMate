@@ -91,7 +91,7 @@ export default function PhoneCallButton({
  <button
  onClick={start}
  disabled={busy || !permission || live === true}
- className="rounded-full border border-vault-gold/50 px-3 py-1 text-[11px] font-bold text-vault-gold transition-colors hover:bg-vault-gold hover:text-[#231600] disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/10 disabled:text-white/40"
+ className="rounded-full border border-vault-gold/50 px-4 py-2 text-xs font-bold text-vault-gold transition-colors hover:bg-vault-gold hover:text-[#231600] disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/10 disabled:text-white/40 inline-flex min-h-[44px] items-center"
  >
  {busy ? "Placing the call…" : "📞 Call by phone"}
  </button>

@@ -3,6 +3,10 @@ import { useEffect, useMemo, useState } from "react";
 import PhoneCallButton, { type LatestCall } from "./PhoneCallButton";
 import { matchesQuery } from "../lib/search-filter";
 import { PHONE_WARNING } from "../lib/phones";
+// v0.16.0, P2 batch, audit J-P2-03: the search input uses the
+// shared atoms now (focus ring included); the sort pills and the
+// clear-search button are 44px targets.
+import { inputCls } from "@/lib/ui";
 
 export interface QueueRow {
   shopName: string;
@@ -86,7 +90,7 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
           <button
             key={m}
             onClick={() => setMode(m)}
-            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+            className={`inline-flex min-h-[44px] items-center rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
               mode === m
                 ? "bg-vault-gold text-[#241a02]"
                 : "border border-[rgba(169,178,204,0.28)] text-vault-muted hover:border-vault-gold"
@@ -109,7 +113,7 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search shop or invoice…"
           aria-label="Search shops or invoices"
-          className="w-full rounded-lg border border-[rgba(169,178,204,0.28)] bg-vault-navy3 px-4 py-2 text-sm text-vault-ink placeholder:text-vault-muted focus:border-vault-gold focus:outline-none"
+          className={inputCls + " min-h-[44px]"}
         />
       </label>
       {query.trim() !== "" && (
@@ -117,7 +121,7 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
           {visible.length === 0
             ? `No rows match “${query.trim()}”.`
             : `Showing ${visible.length} of ${sorted.length} rows.`}{" "}
-          <button type="button" onClick={() => setQuery("")} className="font-semibold text-vault-gold hover:text-vault-goldsoft">
+          <button type="button" onClick={() => setQuery("")} className="inline-flex min-h-[44px] items-center px-1 font-semibold text-vault-gold hover:text-vault-goldsoft">
             Clear search
           </button>
         </p>

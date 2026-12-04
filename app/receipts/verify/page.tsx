@@ -52,7 +52,7 @@ export default async function VerifyReceiptPage({
           defaultValue={code}
           aria-label="Receipt code"
           placeholder="Receipt code, e.g. DM-K7M2QX9P4R8T3W6Z"
-          className={inputCls + " focus-visible:ring-2 focus-visible:ring-vault-gold focus-visible:ring-offset-2 focus-visible:ring-offset-black"}
+          className={inputCls}
         />
         <button
           type="submit"

@@ -3,6 +3,9 @@ import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { toWaMeNumber, whatsappUrl } from "../lib/phones.ts";
 import { copyText } from "../lib/clipboard.ts";
+// v0.16.0, P2 batch, audit J-P2-03: the shop picker uses the
+// shared atoms now (focus ring included).
+import { inputCls } from "@/lib/ui";
 
 // Staff-only panel (v0.11.0, Phase 1 item 1b): generate a signed
 // one-time retailer link per shop. The link works once, lasts 24
@@ -169,7 +172,7 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  their bills.
  </p>
  <select
- className="mt-4 w-full rounded-lg border border-[rgba(169,178,204,0.28)] bg-vault-navy3 px-3 py-2 text-sm text-vault-ink focus:border-vault-gold focus:outline-none"
+ className={inputCls + " mt-4"}
  value={shopId}
  onChange={(e) => { setShopId(Number(e.target.value)); setLink(null); setMsg(null); setCopied(false); }}
  >

@@ -1965,3 +1965,60 @@ trust-bonus drop (both open decisions, his word).
   (New Market Store · INV-218 · ৳15,000). Seed re-verified pristine
   afterwards (5 shops / 5 invoices / 2 promises / 1 payment /
   1 receipt / 1 dispute, DM-1042 intact).
+
+- **Item 2 (audit J-P2-03, focus rings + 44px targets):** the
+  focus ring lives in the shared `inputCls` now (`focus-visible:
+  ring-2 focus-visible:ring-vault-gold focus-visible:ring-offset-2
+  focus-visible:ring-offset-black`) — every input in the product
+  shows one, because every text input/select in `app/` now uses
+  `inputCls` (the last three inline ones switched here: the Ledger
+  filter, the queue search, the retailer-link shop picker; the only
+  exceptions are a checkbox and the hidden file input, neither of
+  which takes a text-input ring). The receipt-verifier input's
+  inline ring suffix is gone — it was the same ring twice. The two
+  small targets are 44px: the call button (`PhoneCallButton`, was
+  `px-3 py-1 text-[11px]` ≈ 24px, now `min-h-[44px] inline-flex
+  items-center px-4 py-2 text-xs`) and the queue sort pills (now
+  `min-h-[44px] inline-flex items-center`); the queue's other two
+  small interactives came along — the search input and the
+  clear-search button are 44px too, so no tap target on the queue is
+  under 44px. Muted-text contrast MEASURED from the actual token
+  hexes (WCAG relative luminance, computed in the test): muted
+  `#a9b2cc` on panel `#091028` is **8.89:1**, muted2 `#7f8aa8` is
+  **5.47:1** — both clear AA 4.5:1, and the test pins the figures so
+  a later token change that breaks contrast fails loudly. One older
+  source-pin test (`promise-settlement-01116.test.ts` item 4c) was
+  updated to assert the ring in `lib/ui.ts` with the verifier input
+  using `inputCls` (same assertion, same strength). Tests: 5 new in
+  `tests/focus-rings-targets-0160.test.ts`; **653/653 green**, tsc
+  clean, production build clean. Live on a production build with a
+  throwaway seeded DB (deleted after; server stopped, port confirmed
+  down): signed in as demo-staff-d1, `/dashboard/queue` and
+  `/dashboard/ledger` both 200; the served queue page carries 13
+  `min-h-[44px]` occurrences, 4 "Call by phone" buttons and the
+  focus ring, with all three sort labels present; the ledger search
+  input rings. Seed re-verified pristine afterwards (5/5/2/1/1/1,
+  DM-1042 intact). Live-check hygiene note: the first throwaway
+  copy was corrupted by my own mistake — I overwrote the `.db` file
+  while its `-wal`/`-shm` from the previous server run still sat
+  next to it, and SQLite applied the stale WAL to the fresh copy
+  ("database disk image is malformed" on the queue page; the
+  work-tree DB itself was never affected, integrity `ok`). The fix
+  is to delete the `-wal`/`-shm` sidecars whenever a throwaway DB
+  file is replaced; the second copy verified clean.
+
+- **Push for item 1 (4 Dec evening, this session):** LANDED. The
+  owner approved the push on the card (no timeout). Commit
+  `e3db207126755729641b74505cdb2b642c214d45` on main — "v0.16.0 (P2
+  item 1): unify the three visual styles into the Vault". Final gate
+  before pushing: full suite **648/648 green**, tsc clean,
+  production build clean (the known environmental TTS/Google-403
+  failure did not reproduce). Manifest 415 paths (413 + the 2 new
+  files), verified exact against the tree before pushing (zero diff,
+  all UTF-8; note: the manifest generator needed a trailing NUL —
+  the first push attempt failed on that, fixed and retried). Parity
+  verified after the push via the GitHub API tree (`?recursive=1`,
+  not truncated): **415 remote blobs = 415 manifest paths, zero
+  missing, zero stale**. Sync record appended (37 entries). CI status
+  for `e3db207` was NOT verified in this session — the parent agent
+  should confirm the CI run for this commit.

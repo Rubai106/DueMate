@@ -2,6 +2,9 @@
 import { useMemo, useState } from "react";
 import { matchesQuery } from "../lib/search-filter";
 import { PHONE_WARNING } from "../lib/phones";
+// v0.16.0, P2 batch, audit J-P2-03: the filter input uses the
+// shared atoms now (focus ring included).
+import { inputCls } from "@/lib/ui";
 
 export interface LedgerCard {
   shopName: string;
@@ -56,7 +59,7 @@ export default function LedgerCards({ cards }: { cards: LedgerCard[] }) {
           onChange={(e) => onQuery(e.target.value)}
           placeholder="Search shop or invoice…"
           aria-label="Search shops or invoices"
-          className="w-full rounded-lg border border-[rgba(169,178,204,0.28)] bg-vault-navy3 px-4 py-2 text-sm text-vault-ink placeholder:text-vault-muted focus:border-vault-gold focus:outline-none"
+          className={inputCls}
         />
       </label>
       {query.trim() !== "" && (
