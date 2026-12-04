@@ -4,20 +4,26 @@ This is the click-by-click guide for putting DueMate on the internet so
 Twilio can reach it (real phone calls) and payment providers can call it
 back later. No code knowledge needed — just accounts and copy-paste.
 
-## Current status (v0.12.2 — 2026-12-03) — read this first
+## Current status (v0.16.0 — 2026-12-05) — read this first
 
 - **The live Render demo is currently suspended (503).** As of
-  2026-12-03 the deployed service does not answer — there is no live
+  2026-12-05 the deployed service does not answer — there is no live
   URL to verify the app against, and the demo-day fallbacks below
   assume a running deployment. Whether the suspension is billing or
   configuration is unverified; it needs the owner's Render decision
   before demo day. Do not present the Render URL as live until it
   answers again.
-- **v0.12.1 and v0.12.2 change nothing about the deploy shape.**
-  Same one service, one disk, two processes. No schema changes in
-  either version — no manual migration, no re-seed. The v0.12.2
-  retention job runs at server startup and on demand from the admin;
-  it needs no new environment variable.
+- **v0.12.3 through v0.16.0 change nothing about the deploy shape.**
+  Same one service, one disk, two processes. Schema changes since
+  v0.12.2 (auto-call reservations, delivery evidence, consent
+  provenance) are automatic startup migrations — no manual migration,
+  no re-seed. No new environment variables: the retailer Bangla
+  toggle, consent labelling, demo-day preflight and P2 polish need
+  none. Run the preflight before demo day — `node
+  scripts/preflight.mjs` (exit 0 when nothing FAILs) or admin-only
+  `GET /api/admin/preflight` — it checks Groq, Twilio, demo
+  accounts, the seed, the tick secret, the auto-call setting and the
+  boot secrets, and never fakes a pass.
 - **Before the first deploy after a restore, set
   `DUEMATE_SEED_DEMO_STAFF=true` in Render's Environment Variables.**
   The disk database already has the demo staff accounts; without the
@@ -32,7 +38,7 @@ back later. No code knowledge needed — just accounts and copy-paste.
   the auto-call toggle in the dashboard: the restored database may
   still carry `enabled=1` from before the suspension.
 - **The gateway (Android phone + Asterisk) is NOT integrated in
-  v0.12.2.** There are no gateway environment variables yet and
+  v0.16.0.** There are no gateway environment variables yet and
   nothing to set on Render. The phone proof of concept is manual
   and owner-run (see `gateway/DEMO_DAY.md`); the server integration
   does not start until that PoC passes. Until then the in-browser
@@ -227,7 +233,7 @@ webhook URLs on every call it places.
 2. Sign in as admin at `/login` with the username `admin` and the
    `DUEMATE_ADMIN_PASSWORD` you set, then change the password — staff
    features stay locked until you do.
-3. Find an open invoice in the call queue (section 02) and click
+3. Find an open invoice in the call queue and click
    **📞 Call by phone**.
 4. Answer your verified phone. The Bangla AI greets you, asks about the
    balance, and listens. Agree a day — the promise locks on the server.
@@ -236,8 +242,8 @@ webhook URLs on every call it places.
    out.
 
 **Calls are default-deny:** a shop can only be called when a staff
-member has explicitly granted it call permission (dashboard section
-07) — a shop with no permission record gets 403 before any Twilio
+member has explicitly granted it call permission (the dashboard's
+consent controls) — a shop with no permission record gets 403 before any Twilio
 call. The demo seed grants permission for the five demo shops, so the
 demo works out of the box; a shop you add yourself needs the grant
 toggled on first.
@@ -581,7 +587,7 @@ its bills through a signed one-time link its distributor sends.
   once and leave it. Receipts issued before this change (plain SHA-256,
   e.g. the seeded DM-1042) keep verifying as "legacy" whatever the
   secret is.
-  Receipt codes are random (`DM-` + 6 random alphanumerics), never
+  Receipt codes are random (`DM-` + 16 random characters), never
   sequential, so they cannot be guessed from an earlier receipt.
 - The AI call endpoints (`/api/call/respond`, `/api/call/asr`,
   `/api/call/tts`) are rate-limited per staff session: **30 requests

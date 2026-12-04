@@ -2067,6 +2067,26 @@ trust-bonus drop (both open decisions, his word).
   pill, zero per-row meanings. Seed re-verified pristine afterwards
   (5/5/2/1/1/1, DM-1042 intact).
 
+- **Push for item 3 (5 Dec ~01:00, this session):** LANDED. The
+  first attempt (4 Dec evening) was interrupted by a service
+  restart and its approval timed out, so nothing was pushed; the
+  owner re-approved in chat 5 Dec 00:57 ("Push P2-04") and the
+  approval card was approved — no timeout, no interruption this
+  time. Commit `b2bbae67c08feb822b65c14f5519f273e33afa5e` on main —
+  "v0.16.0 (P2 item 3): cut the repeated explanations". Final gate
+  before pushing: full suite **657/657 green**, tsc clean,
+  production build clean (the known environmental TTS/Google-403
+  failure did not reproduce). Work tree verified untouched since
+  the build finished (version 0.16.0, all 10 changed files
+  present). Manifest regenerated before pushing: 417 paths (416 +
+  the 1 new test file), verified exact against the tree (zero
+  diff, all UTF-8). Parity verified after the push via the GitHub
+  API tree (`?recursive=1`, not truncated): **417 remote blobs =
+  417 manifest paths, zero missing, zero stale**. Sync record
+  appended (39 entries). CI status for `b2bbae6` was NOT verified
+  in this session — the parent agent should confirm the CI run for
+  this commit.
+
 - **Push for item 1 (4 Dec evening, this session):** LANDED. The
   owner approved the push on the card (no timeout). Commit
   `e3db207126755729641b74505cdb2b642c214d45` on main — "v0.16.0 (P2
@@ -2082,3 +2102,5 @@ trust-bonus drop (both open decisions, his word).
   missing, zero stale**. Sync record appended (37 entries). CI status
   for `e3db207` was NOT verified in this session — the parent agent
   should confirm the CI run for this commit.
+
+- **Item 4 (audit J-P2-06, docs: README/Changelog split + API-doc caveats):** the README was a 177-line changelog with the product description buried at the bottom. The version history now lives verbatim in a new `CHANGELOG.md` (v0.16.0 down to v0.6.1, newest first); `README.md` is a one-page product README (64 lines): proposition, what the seven acts do, run/demo checklist, test, deploy link, stack (including three.js **r149, vendored at `public/three.min.js`, never a CDN**), honest gaps, docs links. Two stale lines died in the rewrite instead of moving: the "sample khata ships at public/sample-khata.png" line (the file does not exist — the button was removed in Batch 2) and the `app/CoinTower.tsx` line (deleted in v0.12.0; the live coin is in `app/LandingClient.tsx`). `docs/CALLING_API.md` now carries the media-stream caveat next to the `mode` parameter (unavailable on Render — Render routes only one public port; points at DEPLOY.md). `DEPLOY.md` "Current status" refreshed to v0.16.0 (2026-12-05): live demo still suspended (503, reason unverified); v0.12.3–v0.16.0 change nothing about the deploy shape (same one service, one disk, two processes; schema changes since are automatic startup migrations; no new env vars); the preflight (`node scripts/preflight.mjs` / admin `GET /api/admin/preflight`) is named as the pre-deploy check; receipt codes corrected to `DM-` + 16 random characters (was "6 alphanumerics", stale since v0.11.16); the stale "section 02 / section 07" dashboard references fixed. Tests: 5 new in `tests/docs-split-0160.test.ts` (README one page + changelog link + no version entries, three.js r149 recorded, CHANGELOG newest-first, caveat next to `mode`, DEPLOY.md status + receipt length); 662 green, tsc + build clean; live on a production build with a throwaway seeded DB (deleted after): landing + dashboard 200, nothing else changed. No app code changed.

@@ -25,6 +25,9 @@ only ever reached after all of them pass.
 ```json
 // Request
 { "invoiceId": 12, "mode": "media-stream" }   // mode is optional; omit it for the Gather loop
+// Media-stream mode needs MEDIA_STREAM_URL pointing at a publicly reachable bridge —
+// unavailable on Render (Render routes only one public port); see DEPLOY.md
+// ("Media bridge reachability, honestly"). Without it the call answers 503.
 ```
 
 ```json
