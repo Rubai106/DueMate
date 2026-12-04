@@ -240,6 +240,15 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  </select>
  </label>
 
+ {/* v0.15.1, Batch 4, audit J-P1-07: the consent line sits under the
+     shop picker and above the start button — staff read how the
+     permission was granted before placing the call, not after. */}
+ {shop && (
+ <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+ Consent — {shop.consentLabel}
+ </p>
+ )}
+
  {shop?.disputed && (
  <p className="mt-4 rounded-xl border border-red-400/40 bg-red-400/10 px-4 py-3 text-sm text-red-200">
  Dispute open — the Gate blocks this call.

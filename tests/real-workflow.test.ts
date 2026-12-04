@@ -306,7 +306,10 @@ test("2: the retailer page shows the Pay button only on OPEN invoices, with the 
   const actionsSrc = readFileSync(path.join(process.cwd(), "app", "retailer", "RetailerActions.tsx"), "utf8");
   assert.match(actionsSrc, /export function PayWithBkash/, "Pay button component exists");
   assert.match(actionsSrc, /fetch\("\/api\/retailer\/payments\/bkash\/create"/, "button posts to the retailer route");
-  assert.match(actionsSrc, /Sandbox — test payment, no real money moves/, "sandbox label on the retailer page");
+  // v0.15.1, Batch 4, audit J-P1-13: the sandbox label lives in the
+  // retailer dictionary now (it renders in Bangla by default).
+  const dictSrc = readFileSync(path.join(process.cwd(), "lib", "retailer-i18n.ts"), "utf8");
+  assert.match(dictSrc, /Sandbox — test payment, no real money moves/, "sandbox label on the retailer page");
   assert.match(actionsSrc, /window\.location\.href = data\.bkashURL/, "retailer browser is redirected to bKash");
 });
 

@@ -213,7 +213,10 @@ test("landing carries the proposition, the who-pays line, and no payout wording"
 // --- Item 3 (surfaces): privacy note + login demo entry -------------------
 
 test("privacy note is on the retailer page, the demo screen, and the README; login offers the demo entry", () => {
-  assert.ok(readSrc("app/retailer/page.tsx").includes("Groq (US)"), "retailer page states where voice goes");
+  // v0.15.1, Batch 4, audit J-P1-13: the retailer disclosure lives
+  // in the retailer dictionary now (it renders in Bangla by default),
+  // not as a literal in page.tsx — the note itself is unchanged.
+  assert.ok(readSrc("lib/retailer-i18n.ts").includes("Groq (US)"), "retailer page states where voice goes");
   assert.ok(readSrc("app/LiveCall.tsx").includes("Groq (US)"), "demo call screen states where voice goes");
   assert.ok(readSrc("README.md").includes("Groq (US)"), "README states where voice goes");
   const login = readSrc("app/login/page.tsx");

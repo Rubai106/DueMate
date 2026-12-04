@@ -4,8 +4,10 @@ import { listShops, listInvoices, listConfirmationsForInvoice, openDisputeReason
 import { getRetailerShopId } from "@/lib/retailer-links";
 import { bkashSandbox } from "@/lib/bkash";
 import { formatDateBD } from "@/lib/dates";
+import { retailerLangFromCookie, retailerStrings, fill } from "@/lib/retailer-i18n";
 import { ConfirmForm, DisputeForm, PayWithBkash, WeeklyCapForm, DeleteCallHistoryForm } from "./RetailerActions";
 import PasteLinkForm from "./PasteLinkForm";
+import RetailerLanguageToggle from "./RetailerLanguageToggle";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,6 +20,14 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 // without a valid session. The retailer sees only its own invoices,
 // confirms a balance, or reports a problem with a structured reason.
 // Without a link this page shows nothing but how to get one.
+//
+// v0.15.1, Batch 4, audit J-P1-13: the page defaults to Bangla and
+// toggles to English (cookie duemate-retailer-lang, scoped to
+// /retailer). Amounts and dates are rendered by the page itself and
+// only slotted into the strings — the dictionary holds no amount or
+// date formatting. The Bangla copy is UNVERIFIED by a native speaker
+// (see lib/retailer-i18n.ts) — the toggle exists so a Bangla reader
+// can say what is wrong, not as a claim the copy is right.
 export default async function RetailerPage({
   searchParams,
 }: {
@@ -25,7 +35,10 @@ export default async function RetailerPage({
 }) {
   const params = await searchParams;
   const number = (params.number ?? "").trim().toUpperCase();
-  const cookieHeader = (await cookies()).toString();
+  const cookieStore = await cookies();
+  const cookieHeader = cookieStore.toString();
+  const lang = retailerLangFromCookie(cookieHeader);
+  const t = retailerStrings(lang);
   const shopId = getRetailerShopId(
     new Request("http://localhost/retailer", { headers: { cookie: cookieHeader } })
   );
@@ -37,45 +50,37 @@ export default async function RetailerPage({
   if (!shop) {
     return (
       <main className="relative z-10 mx-auto max-w-2xl px-5 pb-24 pt-16 text-center">
-        <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">DueMate · Retailer</p>
+        <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">{t.eyebrow}</p>
         <h1 className="mt-5 font-display text-5xl font-black leading-[1.02]">
-          Your bills,{" "}checked by you.
+          {t.hero}
         </h1>
+        <div className="mt-6">
+          <RetailerLanguageToggle lang={lang} label={t.toggleLabel} />
+        </div>
         <div className="mx-auto mt-8 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">
           <p className="text-sm leading-relaxed text-white/70">
-            To see your invoices, open the secure link your distributor sent
-            you. Each link works once and lasts 24 hours — if yours has
-            expired or you never got one, ask your distributor for a new
-            link.
+            {t.noShopIntro}
           </p>
           <p className="mt-3 text-sm leading-relaxed text-white/70">
-            Your phone number alone does not open your bills, and it is never
-            typed in here: only the link proves the bills are yours.
+            {t.noShopPhone}
           </p>
           <p className="mt-3 text-xs leading-relaxed text-white/50">
-            If we call you, you will hear an automated assistant, not a
-            person. Your voice and words go to Groq (US) so DueMate can hear
-            and answer you, and the reply text goes to Google to make the
-            spoken voice. Service logs may be kept for up to 30 days. Call
-            recordings are kept for 90 days and then deleted; once your
-            bills are open you can delete them sooner from this page.
+            {t.disclosureNoShop}
           </p>
         </div>
         {/* Paste-a-link (v0.11.11, review item 23): a retailer who has
             the link in another app can paste it here instead of
             tapping it — it opens the same confirmation page. */}
-        <PasteLinkForm />
+        <PasteLinkForm t={t} />
         <p className="mx-auto mt-6 max-w-md text-left text-xs leading-relaxed text-white/50">
-          Once your bills are open you can confirm what you owe, report a
-          missing payment, a return, or a wrong charge, pay with bKash, and
-          set your own weekly promise cap.
+          {t.afterOpen}
         </p>
         <p className="mt-10">
           <Link
             href="/dashboard"
             className="inline-block rounded-lg border border-white/20 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white"
           >
-            ← Back to the distributor view
+            {t.backLink}
           </Link>
         </p>
       </main>
@@ -84,57 +89,53 @@ export default async function RetailerPage({
 
   return (
     <main className="relative z-10 mx-auto max-w-2xl px-5 pb-24 pt-16 text-center">
-      <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">DueMate · Retailer</p>
+      <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">{t.eyebrow}</p>
       <h1 className="mt-5 font-display text-5xl font-black leading-[1.02]">
-        Your bills,{" "}checked by you.
+        {t.hero}
       </h1>
+      <div className="mt-6">
+        <RetailerLanguageToggle lang={lang} label={t.toggleLabel} />
+      </div>
       <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-white/60">
-        Showing invoices for <b className="text-white">{shop.name}</b>. Confirm
-        what you owe, or report a missing payment, a return, or a wrong
-        charge. Nothing here is shared with other shops.
+        {fill(t.shopIntro, { shop: shop.name })}
       </p>
       {/* v0.12.1, post-§16 owner-approved batch (audit J-P1-06,
           disclosure copy only): where the retailer's voice and words
           go when DueMate calls. Disclosure only — no retention or
           deletion behaviour changes here. */}
       <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-white/50">
-        If we call you, you will hear an automated assistant, not a
-        person. Your voice and words go to Groq (US) so DueMate can hear
-        and answer you, and the reply text goes to Google to make the
-        spoken voice. Service logs may be kept for up to 30 days. Call
-        recordings are kept for 90 days and then deleted; you can delete
-        them sooner below.
+        {t.disclosureShop}
       </p>
 
       <div className="mx-auto mt-8 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">
-        <WeeklyCapForm currentCap={shop.weekly_cap} />
+        <WeeklyCapForm currentCap={shop.weekly_cap} t={t} />
       </div>
 
       <div className="mx-auto mt-8 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">
-        <DeleteCallHistoryForm />
+        <DeleteCallHistoryForm t={t} />
       </div>
 
       <form
         method="get"
         className="mx-auto mt-8 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md"
       >
-        <label className="block text-xs uppercase tracking-wider text-white/50">Invoice number (optional)</label>
+        <label className="block text-xs uppercase tracking-wider text-white/50">{t.invoiceLabel}</label>
         <input
           name="number"
           defaultValue={number}
-          placeholder="INV-221"
+          placeholder={t.invoicePlaceholder}
           className="mt-2 w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:border-gold focus:outline-none"
         />
         <button className="mt-4 w-full rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft">
-          Find invoice
+          {t.findInvoice}
         </button>
       </form>
 
       {invoices.length === 0 && (
         <p className="mx-auto mt-6 max-w-md rounded-2xl border border-white/12 bg-navy-900/70 px-4 py-3 text-sm text-white/70">
           {number
-            ? `No invoice ${number} for ${shop.name}.`
-            : `${shop.name} has no invoices on record.`}
+            ? fill(t.noInvoiceNumber, { number, shop: shop.name })
+            : fill(t.noInvoices, { shop: shop.name })}
         </p>
       )}
 
@@ -154,7 +155,7 @@ export default async function RetailerPage({
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <b className="font-display text-xl font-black">{inv.number}</b>
-                    <p className="mt-0.5 text-sm text-white/60">Due {formatDateBD(inv.due_date)}</p>
+                    <p className="mt-0.5 text-sm text-white/60">{fill(t.due, { date: formatDateBD(inv.due_date) })}</p>
                   </div>
                   <div className="text-right">
                     <b className="block font-display text-2xl font-black">{fmt(inv.amount)}</b>
@@ -167,25 +168,25 @@ export default async function RetailerPage({
                             : "text-gold-soft"
                       }`}
                     >
-                      {inv.status === "SETTLED" ? "Settled" : inv.status === "DISPUTED" ? "Dispute open" : "Open"}
+                      {inv.status === "SETTLED" ? t.statusSettled : inv.status === "DISPUTED" ? t.statusDisputed : t.statusOpen}
                     </span>
                   </div>
                 </div>
 
                 {confirmations.length > 0 && (
                   <p className="mt-3 text-sm text-emerald-300">
-                    ✓ You confirmed {fmt(confirmations[0].amount)}
+                    ✓ {t.confirmed} {fmt(confirmations[0].amount)}
                     {confirmations[0].note ? ` — “${confirmations[0].note}”` : ""} ({formatDateBD(confirmations[0].created_at.slice(0, 10))})
                   </p>
                 )}
                 {dispute && (
                   <p className="mt-3 rounded-xl border border-red-400/40 bg-red-400/10 px-4 py-3 text-sm text-red-200">
-                    Dispute open — “{dispute}”. No payment asks until a person resolves it.
+                    {fill(t.disputeOpen, { reason: dispute })}
                   </p>
                 )}
                 {resolutionNote && (
                   <p className="mt-3 text-sm text-white/70">
-                    Agreed: “{resolutionNote}”
+                    {fill(t.agreed, { note: resolutionNote })}
                   </p>
                 )}
 
@@ -196,9 +197,10 @@ export default async function RetailerPage({
                       amount={inv.amount}
                       remaining={Math.max(0, inv.amount - paidTotalForInvoice(inv.id))}
                       sandbox={bkashSandbox()}
+                      t={t}
                     />
-                    <ConfirmForm invoiceId={inv.id} amount={inv.amount} />
-                    <DisputeForm invoiceId={inv.id} />
+                    <ConfirmForm invoiceId={inv.id} amount={inv.amount} t={t} />
+                    <DisputeForm invoiceId={inv.id} t={t} />
                   </>
                 )}
               </div>
@@ -212,7 +214,7 @@ export default async function RetailerPage({
           href="/dashboard"
           className="inline-block rounded-lg border border-white/20 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white"
         >
-          ← Back to the distributor view
+          {t.backLink}
         </Link>
       </div>
     </main>

@@ -1,0 +1,286 @@
+// Retailer page strings, English + Bangla (v0.15.1, Batch 4, audit
+// J-P1-13): the retailer page defaults to Bangla and toggles to
+// English. The staff dashboard stays English — only the retailer
+// side is translated.
+//
+// THE BANGLA COPY IS UNVERIFIED BY A NATIVE SPEAKER. It reuses the
+// call script's Bangla lines where they exist (the greeting, the
+// balance check, the Friday promise — lib/call.ts, app/CallPanel.tsx)
+// and translates the rest in the same plain register. Until the owner
+// or a native speaker reads it, treat every Bangla line as a draft:
+// the toggle exists so a Bangla reader can say what is wrong, not as
+// a claim the copy is right.
+//
+// Amounts and dates are NEVER translated: they are rendered by the
+// page itself (৳ + en-IN digits, formatDateBD) and only slotted into
+// the templates as {amount} / {date} / {cap} / {remaining} — the
+// dictionary holds no amount or date formatting of its own.
+
+export type RetailerLang = "bn" | "en";
+
+export const RETAILER_LANG_COOKIE = "duemate-retailer-lang";
+
+/** Bangla unless the cookie says English — the retailer page
+ *  defaults to Bangla (J-P1-13). An unknown value is Bangla too:
+ *  a bad cookie must never strand a retailer on a page they cannot
+ *  read. */
+export function retailerLangFromCookie(cookieHeader: string | null): RetailerLang {
+  if (!cookieHeader) return "bn";
+  for (const part of cookieHeader.split(";")) {
+    const [name, ...rest] = part.trim().split("=");
+    if (name === RETAILER_LANG_COOKIE) {
+      return rest.join("=").trim() === "en" ? "en" : "bn";
+    }
+  }
+  return "bn";
+}
+
+/** Fill {name} slots in a template. Unknown slots are left as-is so
+ *  a missing value shows up visibly instead of silently vanishing. */
+export function fill(template: string, vars: Record<string, string>): string {
+  return template.replace(/\{(\w+)\}/g, (m, key) => (key in vars ? vars[key] : m));
+}
+
+export interface RetailerStrings {
+  eyebrow: string;
+  hero: string;
+  noShopIntro: string;
+  noShopPhone: string;
+  disclosureNoShop: string;
+  disclosureShop: string;
+  afterOpen: string;
+  backLink: string;
+  shopIntro: string;
+  invoiceLabel: string;
+  invoicePlaceholder: string;
+  findInvoice: string;
+  noInvoiceNumber: string;
+  noInvoices: string;
+  due: string;
+  statusSettled: string;
+  statusDisputed: string;
+  statusOpen: string;
+  confirmed: string;
+  disputeOpen: string;
+  agreed: string;
+  toggleLabel: string;
+  // Confirm this balance
+  confirmHeading: string;
+  notePlaceholder: string;
+  amountLabel: string;
+  confirmButton: string;
+  confirming: string;
+  amountHint: string;
+  confirmFootnote: string;
+  confirmSuccess: string;
+  // Dispute
+  disputeHeading: string;
+  disputeLabels: Record<string, string>;
+  disputePlaceholder: string;
+  reportButton: string;
+  reporting: string;
+  disputeSuccess: string;
+  // Pay with bKash
+  payHeading: string;
+  paySandbox: string;
+  payBody: string;
+  ofTotal: string;
+  payButton: string;
+  openingBkash: string;
+  payAmountHint: string;
+  payAmountLabel: string;
+  // Weekly cap
+  capHeading: string;
+  capBody: string;
+  perWeek: string;
+  saveCapButton: string;
+  savingCap: string;
+  capHint: string;
+  capLabel: string;
+  capSuccess: string;
+  // Delete call recordings
+  deleteHeading: string;
+  deleteBody: string;
+  deleteButton: string;
+  deleteConfirmButton: string;
+  deleting: string;
+  deleteSuccess: string;
+  deleteError: string;
+  // Paste-a-link
+  pasteHeading: string;
+  pasteLabel: string;
+  pastePlaceholder: string;
+  pasteButton: string;
+  pasteEmptyHint: string;
+  pasteInvalidHint: string;
+}
+
+const en: RetailerStrings = {
+  eyebrow: "DueMate · Retailer",
+  hero: "Your bills, checked by you.",
+  noShopIntro:
+    "To see your invoices, open the secure link your distributor sent you. Each link works once and lasts 24 hours — if yours has expired or you never got one, ask your distributor for a new link.",
+  noShopPhone:
+    "Your phone number alone does not open your bills, and it is never typed in here: only the link proves the bills are yours.",
+  disclosureNoShop:
+    "If we call you, you will hear an automated assistant, not a person. Your voice and words go to Groq (US) so DueMate can hear and answer you, and the reply text goes to Google to make the spoken voice. Service logs may be kept for up to 30 days. Call recordings are kept for 90 days and then deleted; once your bills are open you can delete them sooner from this page.",
+  disclosureShop:
+    "If we call you, you will hear an automated assistant, not a person. Your voice and words go to Groq (US) so DueMate can hear and answer you, and the reply text goes to Google to make the spoken voice. Service logs may be kept for up to 30 days. Call recordings are kept for 90 days and then deleted; you can delete them sooner below.",
+  afterOpen:
+    "Once your bills are open you can confirm what you owe, report a missing payment, a return, or a wrong charge, pay with bKash, and set your own weekly promise cap.",
+  backLink: "← Back to the distributor view",
+  shopIntro:
+    "Showing invoices for {shop}. Confirm what you owe, or report a missing payment, a return, or a wrong charge. Nothing here is shared with other shops.",
+  invoiceLabel: "Invoice number (optional)",
+  invoicePlaceholder: "INV-221",
+  findInvoice: "Find invoice",
+  noInvoiceNumber: "No invoice {number} for {shop}.",
+  noInvoices: "{shop} has no invoices on record.",
+  due: "Due {date}",
+  statusSettled: "Settled",
+  statusDisputed: "Dispute open",
+  statusOpen: "Open",
+  confirmed: "You confirmed",
+  disputeOpen: "Dispute open — “{reason}”. No payment asks until a person resolves it.",
+  agreed: "Agreed: “{note}”",
+  toggleLabel: "Language",
+  confirmHeading: "Confirm this balance",
+  notePlaceholder: "Note (optional)",
+  amountLabel: "Amount to confirm",
+  confirmButton: "Confirm {amount} — this is correct",
+  confirming: "Confirming…",
+  amountHint: "Enter the amount above first — the button stays grey until there is one.",
+  confirmFootnote: "Confirming records an agreement, not a payment. Money still moves through settlement.",
+  confirmSuccess: "Confirmed — recorded as an agreement, not a payment.",
+  disputeHeading: "Something is wrong with this bill?",
+  disputeLabels: {
+    MISSING_PAYMENT: "Missing payment — I paid, it is not showing",
+    RETURN: "Return — goods were returned",
+    WRONG_CHARGE: "Wrong charge — the bill is wrong",
+    OTHER: "Something else",
+  },
+  disputePlaceholder: "What happened? (e.g. paid ৳5,000 on 2 Dec, not showing)",
+  reportButton: "Report it — a person reviews, no calls until then",
+  reporting: "Reporting…",
+  disputeSuccess: "Dispute open. Payment asks are paused for this invoice.",
+  payHeading: "Pay with bKash — from your own phone",
+  paySandbox: "Sandbox — test payment, no real money moves.",
+  payBody:
+    "You will be taken to bKash to pay with your own wallet, OTP and PIN. You can pay part now: the bill settles only once it is fully paid. {remaining} still outstanding on this invoice.",
+  ofTotal: "of {amount} total",
+  payButton: "Pay with bKash — {amount}",
+  openingBkash: "Opening bKash…",
+  payAmountHint: "Enter an amount between ৳1 and {remaining}.",
+  payAmountLabel: "bKash amount",
+  capHeading: "Your weekly promise cap — you set it",
+  capBody:
+    "Promises in any one week cannot total more than this cap. It is yours to set — the distributor cannot raise it for you, and a promise above it is refused with a smaller amount suggested instead. Current cap: {cap} per week.",
+  perWeek: "taka per week",
+  saveCapButton: "Save my weekly cap",
+  savingCap: "Saving…",
+  capHint: "Enter a cap of ৳0 or more first.",
+  capLabel: "Weekly promise cap in taka",
+  capSuccess: "Your weekly promise cap is now {cap}. Promises in any one week cannot total more than this.",
+  deleteHeading: "Your call recordings — you can delete them",
+  deleteBody:
+    "Recordings of calls to you are kept for 90 days and then deleted automatically. You can delete them sooner here. Only the words go — your invoices, promises, and payments stay exactly as they are.",
+  deleteButton: "Delete my call recordings",
+  deleteConfirmButton: "Tap again to delete — this cannot be undone",
+  deleting: "Deleting…",
+  deleteSuccess: "Call recordings deleted. Your invoices, promises, and payments are untouched.",
+  deleteError: "The recordings could not be deleted.",
+  pasteHeading: "Already have a link?",
+  pasteLabel: "Paste your retailer link here",
+  pastePlaceholder: "https://…/retailer/link?token=… or just the token",
+  pasteButton: "Open your bills",
+  pasteEmptyHint: "Paste your retailer link or its token first.",
+  pasteInvalidHint: "That does not look like a retailer link — paste the full link your distributor sent you.",
+};
+
+const bn: RetailerStrings = {
+  eyebrow: "DueMate · খুচরা বিক্রেতা",
+  hero: "আপনার বিল, আপনিই যাচাই করুন।",
+  noShopIntro:
+    "আপনার চালান দেখতে, পরিবেশক আপনাকে যে নিরাপদ লিংক পাঠিয়েছেন সেটি খুলুন। প্রতিটি লিংক একবারই কাজ করে এবং ২৪ ঘণ্টা থাকে — আপনার লিংকের মেয়াদ শেষ হয়ে গেলে বা না পেয়ে থাকলে, পরিবেশকের কাছে নতুন লিংক চান।",
+  noShopPhone:
+    "শুধু আপনার ফোন নম্বর দিয়ে আপনার বিল খোলে না, আর এখানে নম্বর লেখাও হয় না: শুধু লিংকই প্রমাণ করে বিলগুলো আপনার।",
+  disclosureNoShop:
+    "আমরা ফোন করলে আপনি কোনো মানুষের নয়, একটি স্বয়ংক্রিয় সহকারীর কণ্ঠ শুনবেন। আপনার কণ্ঠ ও কথা Groq-এ (যুক্তরাষ্ট্রে) যায়, যাতে DueMate আপনাকে শুনে উত্তর দিতে পারে, আর উত্তরের লেখা Google-এ যায় কণ্ঠ তৈরি করতে। সেবার লগ ৩০ দিন পর্যন্ত রাখা হতে পারে। কলের রেকর্ডিং ৯০ দিন রাখা হয়, তারপর মুছে ফেলা হয়; বিল খুললে এই পাতা থেকেই আপনি আরও আগেও মুছে ফেলতে পারেন।",
+  disclosureShop:
+    "আমরা ফোন করলে আপনি কোনো মানুষের নয়, একটি স্বয়ংক্রিয় সহকারীর কণ্ঠ শুনবেন। আপনার কণ্ঠ ও কথা Groq-এ (যুক্তরাষ্ট্রে) যায়, যাতে DueMate আপনাকে শুনে উত্তর দিতে পারে, আর উত্তরের লেখা Google-এ যায় কণ্ঠ তৈরি করতে। সেবার লগ ৩০ দিন পর্যন্ত রাখা হতে পারে। কলের রেকর্ডিং ৯০ দিন রাখা হয়, তারপর মুছে ফেলা হয়; নিচে থেকে আপনি আরও আগেও মুছে ফেলতে পারেন।",
+  afterOpen:
+    "বিল খুললে আপনি যা দিতে হবে তা নিশ্চিত করতে পারবেন, হারিয়ে যাওয়া পরিশোধ, ফেরত বা ভুল বিল জানাতে পারবেন, বিকাশে পরিশোধ করতে পারবেন এবং নিজের সাপ্তাহিক প্রতিশ্রুতির সীমা ঠিক করতে পারবেন।",
+  backLink: "← পরিবেশকের পাতায় ফিরুন",
+  shopIntro:
+    "{shop}-এর চালানগুলো দেখানো হচ্ছে। যা দিতে হবে তা নিশ্চিত করুন, অথবা হারিয়ে যাওয়া পরিশোধ, ফেরত বা ভুল বিল জানান। এখানকার কিছুই অন্য দোকানের সঙ্গে ভাগ করা হয় না।",
+  invoiceLabel: "চালান নম্বর (ঐচ্ছিক)",
+  invoicePlaceholder: "INV-221",
+  findInvoice: "চালান খুঁজুন",
+  noInvoiceNumber: "{shop}-এর নামে {number} চালান নেই।",
+  noInvoices: "{shop}-এর নামে কোনো চালান নেই।",
+  due: "পরিশোধের শেষ তারিখ {date}",
+  statusSettled: "পরিশোধিত",
+  statusDisputed: "বিরোধ খোলা আছে",
+  statusOpen: "খোলা আছে",
+  confirmed: "আপনি নিশ্চিত করেছেন",
+  disputeOpen: "বিরোধ খোলা আছে — “{reason}”। একজন মানুষ সমাধান না করা পর্যন্ত টাকা চাওয়া হবে না।",
+  agreed: "সম্মত হয়েছে: “{note}”",
+  toggleLabel: "ভাষা",
+  confirmHeading: "এই হিসাবটি নিশ্চিত করুন",
+  notePlaceholder: "মন্তব্য (ঐচ্ছিক)",
+  amountLabel: "নিশ্চিত করার অঙ্ক",
+  confirmButton: "{amount} নিশ্চিত করুন — এটি সঠিক",
+  confirming: "নিশ্চিত করা হচ্ছে…",
+  amountHint: "আগে উপরে টাকার অঙ্ক লিখুন — অঙ্ক না থাকলে বোতামটি ধূসর থাকবে।",
+  confirmFootnote: "নিশ্চিত করা মানে একটি চুক্তি লিপিবদ্ধ করা, পরিশোধ নয়। টাকা এখনও নিষ্পত্তির মাধ্যমেই যাবে।",
+  confirmSuccess: "নিশ্চিত হয়েছে — চুক্তি হিসেবে লিপিবদ্ধ হয়েছে, পরিশোধ হিসেবে নয়।",
+  disputeHeading: "এই বিলে কিছু ভুল আছে?",
+  disputeLabels: {
+    MISSING_PAYMENT: "হারিয়ে যাওয়া পরিশোধ — আমি টাকা দিয়েছি, দেখাচ্ছে না",
+    RETURN: "ফেরত — পণ্য ফেরত দেওয়া হয়েছে",
+    WRONG_CHARGE: "ভুল বিল — বিলটি ভুল",
+    OTHER: "অন্য কিছু",
+  },
+  disputePlaceholder: "কী হয়েছে? (যেমন: 2 Dec-এ ৳5,000 দিয়েছি, দেখাচ্ছে না)",
+  reportButton: "জানান — একজন মানুষ দেখবেন, ততক্ষণ কোনো ফোন নয়",
+  reporting: "জানানো হচ্ছে…",
+  disputeSuccess: "বিরোধ খোলা হয়েছে। এই চালানের জন্য টাকা চাওয়া বন্ধ আছে।",
+  payHeading: "বিকাশে পরিশোধ করুন — আপনার নিজের ফোন থেকে",
+  paySandbox: "স্যান্ডবক্স — পরীক্ষামূলক পরিশোধ, আসল টাকা যায় না।",
+  payBody:
+    "আপনাকে বিকাশে নেওয়া হবে — সেখানে নিজের ওয়ালেট, ওটিপি ও পিন দিয়ে পরিশোধ করবেন। এখন আংশিক পরিশোধ করতে পারেন: পুরো টাকা পরিশোধ হলেই বিল নিষ্পত্তি হবে। এই চালানে এখনও {remaining} বাকি আছে।",
+  ofTotal: "মোট {amount}-এর মধ্যে",
+  payButton: "বিকাশে পরিশোধ করুন — {amount}",
+  openingBkash: "বিকাশ খোলা হচ্ছে…",
+  payAmountHint: "৳1 থেকে {remaining}-এর মধ্যে একটি অঙ্ক লিখুন।",
+  payAmountLabel: "বিকাশের অঙ্ক",
+  capHeading: "আপনার সাপ্তাহিক প্রতিশ্রুতির সীমা — আপনিই ঠিক করুন",
+  capBody:
+    "কোনো এক সপ্তাহে প্রতিশ্রুতি মোট এই সীমার বেশি হতে পারবে না। এটি আপনার — পরিবেশক আপনার জন্য এটি বাড়াতে পারবেন না, আর সীমার বেশি প্রতিশ্রুতি দিলে তা ফিরিয়ে দিয়ে ছোট অঙ্কের প্রস্তাব দেওয়া হয়। বর্তমান সীমা: প্রতি সপ্তাহে {cap}।",
+  perWeek: "টাকা প্রতি সপ্তাহে",
+  saveCapButton: "আমার সাপ্তাহিক সীমা সংরক্ষণ করুন",
+  savingCap: "সংরক্ষণ করা হচ্ছে…",
+  capHint: "আগে ৳0 বা তার বেশি একটি সীমা লিখুন।",
+  capLabel: "সাপ্তাহিক প্রতিশ্রুতির সীমা (টাকায়)",
+  capSuccess: "আপনার সাপ্তাহিক প্রতিশ্রুতির সীমা এখন {cap}। কোনো এক সপ্তাহে প্রতিশ্রুতি মোট এর চেয়ে বেশি হতে পারবে না।",
+  deleteHeading: "আপনার কলের রেকর্ডিং — আপনি মুছে ফেলতে পারেন",
+  deleteBody:
+    "আপনাকে করা কলের রেকর্ডিং ৯০ দিন রাখা হয়, তারপর নিজে থেকেই মুছে যায়। চাইলে এখান থেকে আরও আগেও মুছে ফেলতে পারেন। শুধু কথাগুলোই যাবে — আপনার চালান, প্রতিশ্রুতি ও পরিশোধ যেমন আছে তেমনই থাকবে।",
+  deleteButton: "আমার কলের রেকর্ডিং মুছুন",
+  deleteConfirmButton: "আবার চাপ দিয়ে মুছুন — এটি ফেরানো যাবে না",
+  deleting: "মোছা হচ্ছে…",
+  deleteSuccess: "কলের রেকর্ডিং মুছে ফেলা হয়েছে। আপনার চালান, প্রতিশ্রুতি ও পরিশোধ যেমন ছিল তেমনই আছে।",
+  deleteError: "রেকর্ডিংগুলো মোছা যায়নি।",
+  pasteHeading: "ইতিমধ্যে লিংক আছে?",
+  pasteLabel: "আপনার খুচরা বিক্রেতার লিংক এখানে বসান",
+  pastePlaceholder: "https://…/retailer/link?token=… অথবা শুধু টোকেনটি",
+  pasteButton: "আপনার বিল খুলুন",
+  pasteEmptyHint: "আগে আপনার খুচরা বিক্রেতার লিংক বা তার টোকেনটি বসান।",
+  pasteInvalidHint: "এটি খুচরা বিক্রেতার লিংক বলে মনে হচ্ছে না — পরিবেশক আপনাকে যে পুরো লিংক পাঠিয়েছেন সেটি বসান।",
+};
+
+export const RETAILER_STRINGS: Record<RetailerLang, RetailerStrings> = { bn, en };
+
+export function retailerStrings(lang: RetailerLang): RetailerStrings {
+  return RETAILER_STRINGS[lang];
+}

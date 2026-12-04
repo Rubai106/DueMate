@@ -42,7 +42,11 @@ test("v0.11.17: sign-in area actions in PolicyPanel are buttons, destinations ke
 test("v0.11.17: retailer back link is a ghost button in both states", () => {
   const src = app("retailer/page.tsx");
   assert(!src.includes("underline"), "retailer page still has underlined text");
-  assert(src.includes("← Back to the distributor view"), "back link text is gone");
+  // v0.15.1, Batch 4, audit J-P1-13: the back-link text lives in the
+  // retailer dictionary now; the page renders it in both states.
+  const dict = app("../lib/retailer-i18n.ts");
+  assert(dict.includes("← Back to the distributor view"), "back link text is gone");
+  assert(src.includes("{t.backLink}"), "the page renders the back link from the dictionary");
   const ghost = 'inline-block rounded-lg border border-white/20 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white';
   const count = src.split(ghost).length - 1;
   assert(count === 2, `expected the back link as a ghost button in both page states, found ${count}`);

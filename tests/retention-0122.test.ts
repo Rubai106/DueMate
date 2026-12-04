@@ -234,9 +234,13 @@ test("retention: admin run route is admin-only and reports counts", async () => 
 
 test("retention: the retailer page states the 90 days and offers deletion", () => {
   const page = readSrc("app/retailer/page.tsx");
-  assert.match(page, /kept for 90 days and then deleted/, "the privacy note states the retention period");
+  // v0.15.1, Batch 4, audit J-P1-13: the privacy note and the delete
+  // button label live in the retailer dictionary now (they render in
+  // Bangla by default) — the note itself is unchanged.
+  const dict = readSrc("lib/retailer-i18n.ts");
+  assert.match(dict, /kept for 90 days and then deleted/, "the privacy note states the retention period");
   assert.match(page, /DeleteCallHistoryForm/, "the erasure form is on the retailer page");
   const actions = readSrc("app/retailer/RetailerActions.tsx");
-  assert.match(actions, /Delete my call recordings/, "the form names what it deletes");
+  assert.match(dict, /Delete my call recordings/, "the form names what it deletes");
   assert.match(actions, /\/api\/retailer\/delete-calls/, "the form calls the erasure route");
 });

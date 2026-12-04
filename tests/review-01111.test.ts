@@ -152,7 +152,11 @@ test("v0.11.11-520: span-built headings keep their spaces", () => {
   assert.match(app("login/page.tsx"), /Staff\{" "\}sign in\./, "login heading keeps its space");
   assert.match(app("login/page.tsx"), /Signed in as\{" "\}<b>/, "login signed-in line keeps its space");
   assert.match(app("admin/page.tsx"), /Staff\{" "\}accounts\./, "admin heading keeps its space");
-  assert.match(app("retailer/page.tsx"), /Your bills,\{" "\}checked by you\./, "retailer heading keeps its space");
+  // v0.15.1, Batch 4, audit J-P1-13: the retailer heading lives in
+  // the retailer dictionary now as one plain string — no JSX
+  // span-join, so the space cannot collapse; the string itself must
+  // carry it.
+  assert.match(readSrc("lib/retailer-i18n.ts"), /Your bills, checked by you\./, "retailer heading keeps its space");
   assert.match(app("StaffBar.tsx"), /Signed in as\{" "\}<b/, "sidebar signed-in line keeps its space");
   assert.match(app("PolicyPanel.tsx"), /Signed in as\{" "\}<b>/, "policy signed-in line keeps its space");
   assert.match(app("PolicyPanel.tsx"), /Save rule for\{" "\}\{s\.shopName\}/, "Save rule keeps its space");
@@ -244,7 +248,9 @@ test("v0.11.11-23: retailer page accepts a pasted link", () => {
   const form = app("retailer/PasteLinkForm.tsx");
   assert.match(form, /\/retailer\/link\?token=/, "a pasted link opens the link route");
   assert.match(form, /searchParams\.get\("token"\)/, "a full URL is parsed for its token");
-  assert.match(r, /confirm what you owe, report a/, "the page lists what the retailer can do here");
+  // v0.15.1, Batch 4, audit J-P1-13: the "what you can do here" line
+  // lives in the retailer dictionary now.
+  assert.match(readSrc("lib/retailer-i18n.ts"), /confirm what you owe, report a/, "the page lists what the retailer can do here");
 });
 
 // (24) The retailer view is a visible button on the Overview, not

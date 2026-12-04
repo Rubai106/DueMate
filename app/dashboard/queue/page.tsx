@@ -1,8 +1,9 @@
 import {
-  listShops, listInvoices, listPromises, getPermissions,
+  listShops, listInvoices, listPromises, getPermissions, getPermissionRecords,
   paymentHistoryForShop, listCallsForInvoice, openDisputeReason,
   paidTotalForInvoice, listInstalmentPlans,
 } from "@/lib/db";
+import { consentVerdict } from "@/lib/consent";
 import { dhakaTodayISO } from "@/lib/dates";
 import PriorityQueue from "../../PriorityQueue";
 import CallPanel from "../../CallPanel";
@@ -46,6 +47,14 @@ export default async function QueuePage() {
   // Default-deny (v0.11.0, Phase 2 item 2d): a shop with no permission
   // record is NOT callable, so the fallback here is false, not true.
   const permissions = getPermissions();
+  // v0.15.1, Batch 4, audit J-P1-07 (honest labelling): the full
+  // permission records, so every row and every call control can say
+  // HOW the permission was granted — staff-attested or retailer
+  // consent — in the same words everywhere. The gate is unchanged:
+  // staff-attested consent still allows a call; the product now says
+  // so plainly wherever a call can be placed instead of letting a
+  // staff toggle read as the retailer's own yes.
+  const permissionRecords = getPermissionRecords();
   // v0.12.0, §16 item 5: "today" is the Dhaka date.
   const todayISO = dhakaTodayISO();
   const shopPromiseStats = (shopId: number) => {
@@ -80,6 +89,9 @@ export default async function QueuePage() {
       score: r.score, reason: r.reason, disputed: q.disputeOpen,
       invoiceId: q.inv.id,
       permission: permissions.get(q.inv.shop_id) ?? false,
+      // v0.15.1, Batch 4, audit J-P1-07: how the permission was
+      // granted, in plain words on the row.
+      consentLabel: consentVerdict(permissionRecords.get(q.inv.shop_id)),
       latestCall: latest
         ? { status: latest.status, outcome: latest.outcome, createdAt: latest.created_at }
         : null,
@@ -118,6 +130,10 @@ export default async function QueuePage() {
         disputed: primary.status === "DISPUTED",
         disputeReason: primary.status === "DISPUTED" ? openDisputeReason(primary.id) : null,
         permission: permissions.get(shop.id) ?? false,
+        // v0.15.1, Batch 4, audit J-P1-07: how the permission was
+        // granted — shown where the call is placed (LiveCall, the
+        // sample script) as well as on the queue row.
+        consentLabel: consentVerdict(permissionRecords.get(shop.id)),
         phone: shop.phone,
       };
     })

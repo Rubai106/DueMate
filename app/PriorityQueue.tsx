@@ -14,6 +14,11 @@ export interface QueueRow {
   disputed: boolean;
   invoiceId: number;
   permission: boolean;
+  // v0.15.1, Batch 4, audit J-P1-07 (honest labelling): how the
+  // permission to call was granted, in plain words — staff-attested
+  // or verified retailer consent. Rendered on the row, next to the
+  // call button, so the grant and the call sit together.
+  consentLabel: string;
   latestCall: LatestCall | null;
   // Instalment plan (v0.14.0, Batch 3, audit J-P1-02): the next
   // instalment still to arrange for this invoice, if the retailer
@@ -140,6 +145,12 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
               {r.noUsablePhone && (
                 <span className="mt-1 block text-xs font-semibold text-amber-300">{PHONE_WARNING}</span>
               )}
+              {/* v0.15.1, Batch 4, audit J-P1-07: the consent line sits
+                  directly above the call button — the grant is read
+                  where the call is placed, not on another page. */}
+              <span className="mt-1 block text-xs leading-relaxed text-vault-muted">
+                Consent — {r.consentLabel}
+              </span>
               {!r.disputed && (
                 <PhoneCallButton invoiceId={r.invoiceId} permission={r.permission} latestCall={r.latestCall} />
               )}
