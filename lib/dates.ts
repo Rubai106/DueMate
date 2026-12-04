@@ -13,7 +13,7 @@ export function formatDateBD(iso: string): string {
   });
 }
 
-/** "Friday, 12 December 2026" — for headings and confirmations. */
+/** "Saturday, 12 December 2026" — for headings and confirmations. */
 export function formatDateLongBD(iso: string): string {
   const d = new Date(`${iso}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return iso;
@@ -53,4 +53,26 @@ export function defaultPromiseDateISO(today: Date = new Date()): string {
   const dhaka = dhakaTodayISO(today);
   const [y, m, d] = dhaka.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d + 3)).toISOString().slice(0, 10);
+}
+
+/** Inline preview for a typed yyyy-mm-dd date (v0.16.0, P2 batch,
+ *  audit J-P2-09): the long form ("Saturday, 12 December 2026")
+ *  when the text is a real calendar date, null otherwise. Strict:
+ *  2026-02-31 is not a date — `new Date` would roll it to 3 March —
+ *  so the regex + Date.UTC round-trip runs first (the same check
+ *  lib/rules.ts validatePromiseDate uses). Empty text is null too —
+ *  the component shows no line for it, not an error.
+ *  Correction to the audit's example: 2026-12-12 is a Saturday, not
+ *  a Friday — verified with `date -d` (and the same wrong weekday in
+ *  formatDateLongBD's old doc comment is fixed above). */
+export function previewDate(value: string): string | null {
+  const text = value.trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return formatDateLongBD(text);
 }

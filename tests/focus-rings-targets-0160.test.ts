@@ -43,7 +43,30 @@ test("J-P2-03: every text input/select uses the shared input (so every input rin
       // The two deliberate exceptions: a checkbox (accent-coloured,
       // not a text input) and the hidden file input (never visible).
       if (cls.includes("accent-") || cls === "hidden") continue;
+      // (v0.16.0, P2 batch, audit J-P2-09: the shared DateInput passes
+      // its caller's class straight through — every call site passes
+      // inputCls, pinned by the test below, so the ring still holds.)
+      if (rel === "DateInput.tsx" && cls === "className") continue;
       assert.match(cls, /inputCls/, `${rel} has a text input/select not using the shared inputCls (${cls.slice(0, 60)})`);
+    }
+  }
+});
+
+test("J-P2-03: every DateInput call site passes the shared input (so its date fields ring too)", () => {
+  const allTsx: string[] = [];
+  (function walk(dir: string) {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith(".tsx")) allTsx.push(p);
+    }
+  })(path.join(process.cwd(), "app"));
+  for (const p of allTsx) {
+    const src = readSrc(p);
+    const rel = path.relative(path.join(process.cwd(), "app"), p);
+    for (const m of src.matchAll(/<DateInput\b/g)) {
+      const chunk = src.slice(m.index, m.index + 400);
+      assert.match(chunk, /className=\{[^}]*inputCls/, `${rel} renders DateInput with the shared inputCls`);
     }
   }
 });

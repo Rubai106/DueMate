@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 // v0.16.0, P2 batch, audit J-P2-02: inputCls lives in the shared
 // atoms module now.
 import { inputCls } from "@/lib/ui";
+import DateInput from "./DateInput";
 const btnCls =
  "shrink-0 whitespace-nowrap rounded-lg bg-vault-gold px-4 py-2 text-sm font-bold text-[#231600] hover:bg-vault-goldsoft transition-colors";
 
@@ -69,6 +70,10 @@ export function AddInvoiceForm({ shops }: { shops: { id: number; name: string }[
  const [busy, setBusy] = useState(false);
  // v0.12.0, §16 item 17: see AddShopForm — same silent-reset fix.
  const [error, setError] = useState<string | null>(null);
+ // v0.16.0, P2 batch, audit J-P2-09: the due date is controlled so
+ // it can preview inline — cleared here on success, since a
+ // controlled input does not clear on form.reset().
+ const [dueDate, setDueDate] = useState("");
  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
  e.preventDefault();
  setBusy(true);
@@ -98,6 +103,7 @@ export function AddInvoiceForm({ shops }: { shops: { id: number; name: string }[
  return;
  }
  (e.target as HTMLFormElement).reset();
+ setDueDate("");
  setBusy(false);
  router.refresh();
  }
@@ -115,7 +121,7 @@ export function AddInvoiceForm({ shops }: { shops: { id: number; name: string }[
      the picker rendered mm/dd/yyyy in some locales and was marked
      invalid before being touched, while the server only accepts
      yyyy-mm-dd — so the field now shows the format it must be. */}
- <input name="dueDate" type="text" required placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" className={`${inputCls} min-w-[150px] flex-1`} />
+ <DateInput name="dueDate" required className={`${inputCls} min-w-[150px] flex-1`} value={dueDate} onChange={setDueDate} ariaLabel="Due date" />
  <button disabled={busy} className={btnCls}>{busy ? "Adding…" : "Add invoice"}</button>
  {error && <p className="w-full text-sm text-red-300">{error}</p>}
  </form>

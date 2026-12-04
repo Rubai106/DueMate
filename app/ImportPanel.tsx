@@ -7,6 +7,7 @@ import { sheetRowsToDraftRows, parseCsvText, type DraftRow } from "@/lib/importR
 // live in the shared module now — this file used to carry its
 // own copies.
 import { inputCls, goldBtn } from "@/lib/ui";
+import DateInput from "./DateInput";
 
 
 export default function ImportPanel() {
@@ -163,7 +164,7 @@ export default function ImportPanel() {
  <input className={inputCls} value={r.shopName} onChange={(e) => edit(i, "shopName", e.target.value)} aria-label="Shop" />
  <input className={inputCls} value={r.number} onChange={(e) => edit(i, "number", e.target.value)} aria-label="Invoice number" />
  <input className={inputCls} type="number" value={r.amount || ""} onChange={(e) => edit(i, "amount", e.target.value)} aria-label="Amount" />
- <input className={inputCls} type="text" placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" value={r.dueDate} onChange={(e) => edit(i, "dueDate", e.target.value)} aria-label="Due date" />
+ <DateInput className={inputCls} value={r.dueDate} onChange={(v) => edit(i, "dueDate", v)} ariaLabel="Due date" />
  {r.uncertain && (
  <p className="col-span-2 text-xs text-amber-300 sm:col-span-4">Not sure — check this row ({r.confidence}% confident).</p>
  )}

@@ -8,6 +8,7 @@ import { formatDateBD, formatDateLongBD, defaultPromiseDateISO } from "@/lib/dat
 // own copies.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { formatTaka } from "@/lib/format";
+import DateInput from "./DateInput";
 
 
 export interface LockOption {
@@ -280,7 +281,7 @@ export default function PromisePanel({
  </label>
  <div className="mt-3 grid grid-cols-2 gap-2">
  <input className={inputCls} type="number" min="1" placeholder="Promise ৳" value={amount} onChange={(e) => setAmount(e.target.value)} />
- <input className={inputCls} type="text" placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Promise date" />
+ <DateInput className={inputCls} value={date} onChange={setDate} ariaLabel="Promise date" />
  </div>
  <button onClick={lock} disabled={busy || !amount} className={`${goldBtn} mt-3 w-full`}>
  {busy ? "Checking the Lock…" : "Lock this promise"}
@@ -392,13 +393,13 @@ export default function PromisePanel({
  The agreed delivery date is what lateness is measured against — actual date minus agreed date, early is never negative.
  </p>
  <div className="mt-3 grid grid-cols-2 gap-2">
- <input className={inputCls} type="text" placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} aria-label="Delivery date" />
+ <DateInput className={inputCls} value={deliveryDate} onChange={setDeliveryDate} ariaLabel="Delivery date" />
  <input className={inputCls} type="number" min="0" placeholder="Price ৳" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Delivery price" />
  </div>
  <div className="mt-3">
  <label className="text-xs text-vault-muted">
  Agreed delivery date
- <input className={inputCls + " mt-1"} type="text" placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" value={expectedDeliveryDate} onChange={(e) => setExpectedDeliveryDate(e.target.value)} aria-label="Agreed delivery date" />
+ <DateInput className={inputCls + " mt-1"} value={expectedDeliveryDate} onChange={setExpectedDeliveryDate} ariaLabel="Agreed delivery date" />
  </label>
  </div>
  <input className={inputCls + " mt-3"} placeholder="Products delivered (e.g. 20 cartons soap)" value={products} onChange={(e) => setProducts(e.target.value)} />

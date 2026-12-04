@@ -110,8 +110,12 @@ test("v0.11.11-16: no native date pickers left; every date field shows yyyy-mm-d
     const src = readSrc(f);
     assert.doesNotMatch(src, /type="date"/, `${path.relative(process.cwd(), f)}: no native date picker`);
   }
-  assert.match(app("AddForms.tsx"), /placeholder="yyyy-mm-dd"/, "Add Invoice shows the format");
-  assert.match(app("PromisePanel.tsx"), /placeholder="yyyy-mm-dd"/, "promise dates show the format");
+  // (v0.16.0, P2 batch, audit J-P2-09: the placeholder now lives in
+  // the shared DateInput — these fields render it through the
+  // component, and tests/date-preview-0160.test.ts pins the
+  // placeholder there.)
+  assert.match(app("AddForms.tsx"), /<DateInput name="dueDate" required/, "Add Invoice renders its due date through DateInput");
+  assert.match(app("PromisePanel.tsx"), /<DateInput[^>]*ariaLabel="Promise date"/, "promise dates render through DateInput");
   assert.match(app("ImportPanel.tsx"), /due date \(yyyy-mm-dd\)/, "the khata hint still states the format");
 });
 
