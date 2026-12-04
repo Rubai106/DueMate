@@ -283,7 +283,10 @@ test("item 4c: the receipt verifier input has a programmatic label and a visible
   assert.match(page, /<label htmlFor="receipt-code"/, "a <label> names the input");
   assert.match(page, /id="receipt-code"/, "the input has the id the label points at");
   assert.match(page, /aria-label="Receipt code"/, "the input also carries an aria-label");
-  assert.match(page, /focus-visible:ring-2 focus-visible:ring-gold/, "keyboard focus is a visible ring, not just a border change");
+  // v0.16.0, P2 batch, audit J-P2-02: the ring colour is the Vault
+  // gold token now (ring-vault-gold) — same visible ring, same
+  // offset, same strength; only the token name changed.
+  assert.match(page, /focus-visible:ring-2 focus-visible:ring-vault-gold/, "keyboard focus is a visible ring, not just a border change");
   assert.match(page, /focus-visible:ring-offset-2/, "the ring is offset so it reads on the dark background");
 });
 

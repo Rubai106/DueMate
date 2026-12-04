@@ -32,7 +32,7 @@ export default function RetailerLanguageToggle({
       aria-pressed={lang === value}
       className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
         lang === value
-          ? "bg-gold text-[#231600]"
+          ? "bg-vault-gold text-[#231600]"
           : "text-white/70 hover:text-white"
       }`}
     >

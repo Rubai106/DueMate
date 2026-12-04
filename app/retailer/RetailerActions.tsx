@@ -2,13 +2,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { fill, type RetailerStrings } from "@/lib/retailer-i18n";
-
-const inputCls =
-  "w-full rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
-const goldBtn =
-  "rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40";
-const ghostBtn =
-  "rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white disabled:cursor-not-allowed disabled:border-white/10 disabled:text-white/40";
+// v0.16.0, P2 batch, audit J-P2-02: the input + button atoms live in
+// the shared module now — this file used to carry its own copies in
+// the old navy/gold tokens.
+import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
 export function ConfirmForm({ invoiceId, amount, t }: { invoiceId: number; amount: number; t: RetailerStrings }) {

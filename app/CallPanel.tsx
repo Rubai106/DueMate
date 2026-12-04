@@ -2,6 +2,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { whatsappUrl } from "../lib/phones.ts";
+// v0.16.0, P2 batch, audit J-P2-02: the input + button atoms
+// live in the shared module now — this file used to carry its
+// own copies.
+import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
+
 
 export interface CallShop {
  shopId: number;
@@ -31,12 +36,6 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  return `Hello ${shopName} — this is DueMate, about the dispute on invoice ${invoiceNumber}. Can we talk it through?`;
 }
 
-const inputCls =
- "w-full min-w-0 rounded-lg bg-vault-navy3 border border-[rgba(169,178,204,0.28)] px-3 py-2 text-sm text-vault-ink placeholder:text-vault-muted/60 focus:outline-none focus:border-vault-gold";
-const goldBtn =
- "rounded-lg bg-vault-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-vault-goldsoft disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40";
-const ghostBtn =
- "rounded-lg border border-[rgba(169,178,204,0.28)] px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:cursor-not-allowed disabled:border-white/10 disabled:text-white/40";
 const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
  export default function CallPanel({ shops }: { shops: CallShop[] }) {

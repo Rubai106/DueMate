@@ -6,6 +6,12 @@ import { getMePayload } from "@/lib/auth";
 import { countAssignedOpenEscalations } from "@/lib/db";
 import StaffBar from "../StaffBar";
 
+// v0.16.0, P2 batch, audit J-P2-02: the card class lives in the
+// shared atoms module now (lib/ui.ts) so the retailer/login/admin
+// pages use the exact same card; re-exported here so every dashboard
+// page keeps importing it from this file unchanged.
+export { cardCls } from "@/lib/ui";
+
 export const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
 export const sourceLabel = (source: string) =>
@@ -36,11 +42,10 @@ export function SectionHeading({ children }: { children: React.ReactNode }) {
   );
 }
 
-// Flat Design 1 card: panel bg, 1px hairline border, 16px radius.
-// No blur, no shadow — separation comes from borders and background
-// steps only, per the premium-dashboard research.
-export const cardCls =
-  "rounded-2xl border border-[rgba(169,178,204,0.18)] bg-vault-panel p-5";
+// Shared Vault atoms (v0.16.0, P2 batch, audit J-P2-02) — see
+// lib/ui.ts for the values. The flat card definition stays here as
+// the comment it always was; the value itself lives in the shared
+// module and is re-exported above.
 
 // The mockup's frame bar, live: address + identity. Each route page
 // renders it with its own section name.

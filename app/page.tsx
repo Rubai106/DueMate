@@ -38,10 +38,10 @@ export default async function LandingPage() {
       <LandingClient />
 
       {/* ---------- nav ---------- */}
-      <header className="sticky top-0 z-50 border-b border-[#262b36] bg-[rgba(7,13,29,0.88)] backdrop-blur-md">
+      <header className="sticky top-0 z-50 border-b border-[#262b36] bg-[#070d1d]">
         <div className="mx-auto flex h-[68px] max-w-[1120px] items-center gap-7 px-6">
           <a href="#top" className="flex-none text-[1.12rem] font-extrabold tracking-[-0.02em] text-white">
-            Due<span className="text-[#d9a441]">Mate</span>
+            Due<span className="text-vault-gold">Mate</span>
           </a>
           <nav className="ml-auto hidden items-center gap-[30px] min-[601px]:flex" aria-label="Main">
             <a href="#how" className="inline-flex min-h-[2.75rem] items-center px-0.5 text-[0.92rem] font-medium text-[#8493a8] hover:text-white">
@@ -83,7 +83,7 @@ export default async function LandingPage() {
             </svg>
           </div>
           <div className="relative z-[2] mx-auto max-w-[880px] px-6">
-            <span className="landing-mono inline-block rounded border border-[rgba(217,164,65,0.45)] bg-[rgba(217,164,65,0.04)] px-[18px] py-[9px] pl-[21px] text-[0.72rem] font-medium uppercase tracking-[0.28em] text-[#e9b949]">
+            <span className="landing-mono inline-block rounded border border-[rgba(233,185,73,0.45)] bg-[rgba(233,185,73,0.04)] px-[18px] py-[9px] pl-[21px] text-[0.72rem] font-medium uppercase tracking-[0.28em] text-[#e9b949]">
               Credit for distributors
             </span>
             <h1 className="mx-auto mt-[30px] max-w-[760px] text-[clamp(2.35rem,6.2vw,3.9rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-white">
@@ -92,7 +92,7 @@ export default async function LandingPage() {
             <div className="relative z-[2] mt-9 flex flex-wrap justify-center gap-[14px]">
               <a
                 href="/login"
-                className="inline-flex items-center justify-center gap-2 rounded-md bg-[#e9b949] px-8 py-[15px] text-base font-bold text-[#241a02] shadow-[0_8px_24px_rgba(217,164,65,0.22)] transition hover:bg-[#f5d67b] active:translate-y-[1px]"
+                className="inline-flex items-center justify-center gap-2 rounded-md bg-[#e9b949] px-8 py-[15px] text-base font-bold text-[#241a02] transition hover:bg-[#f5d67b] active:translate-y-[1px]"
               >
                 Sign in
               </a>
@@ -127,7 +127,7 @@ export default async function LandingPage() {
               promise + DM-1042. */}
           {heroReceipt && (
             <div className="relative z-[2] mx-auto mt-10 max-w-[560px] px-6">
-              <div className="rounded-xl border border-[rgba(217,164,65,0.45)] bg-[rgba(217,164,65,0.06)] px-5 py-4 text-left">
+              <div className="rounded-xl border border-[rgba(233,185,73,0.45)] bg-[rgba(233,185,73,0.06)] px-5 py-4 text-left">
                 <p className="landing-mono text-[0.68rem] font-medium uppercase tracking-[0.28em] text-[#e9b949]">
                   Promise kept — real record
                 </p>
@@ -140,7 +140,7 @@ export default async function LandingPage() {
                 </p>
                 <a
                   href={`/receipts/verify?code=${heroReceipt.code}`}
-                  className="mt-3 inline-block rounded-full bg-[#c9a227] px-3 py-1 text-xs font-semibold text-[#14213d]"
+                  className="mt-3 inline-block rounded-full bg-vault-gold px-3 py-1 text-xs font-semibold text-[#241a02]"
                   style={{ color: "#14213d", textDecoration: "none" }}
                 >
                   Check this receipt — anyone can verify it →
@@ -243,7 +243,7 @@ export default async function LandingPage() {
           <div className="mt-9 flex flex-wrap justify-center gap-[14px]">
             <a
               href="/login"
-              className="inline-flex items-center justify-center gap-2 rounded-md bg-[#e9b949] px-8 py-[15px] text-base font-bold text-[#241a02] shadow-[0_8px_24px_rgba(217,164,65,0.22)] transition hover:bg-[#f5d67b] active:translate-y-[1px]"
+              className="inline-flex items-center justify-center gap-2 rounded-md bg-[#e9b949] px-8 py-[15px] text-base font-bold text-[#241a02] transition hover:bg-[#f5d67b] active:translate-y-[1px]"
             >
               Start with your khata
             </a>
@@ -257,7 +257,7 @@ export default async function LandingPage() {
       <footer className="relative z-[1] mt-[110px] border-t border-[#262b36] pb-10 pt-[34px]">
         <div className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-[18px] px-6">
           <span className="font-extrabold text-white">
-            Due<span className="text-[#d9a441]">Mate</span>
+            Due<span className="text-vault-gold">Mate</span>
           </span>
           <nav className="flex flex-wrap gap-6" aria-label="Footer">
             <a href="#how" className="inline-flex min-h-[2.25rem] items-center py-2 text-[0.88rem] text-[#8493a8] hover:text-white">

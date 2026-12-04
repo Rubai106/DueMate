@@ -10,10 +10,11 @@
    Tailwind tokens read; Bangla glyphs (incl. the ৳ taka sign U+09F3)
    fall through to Hind Siliguri, since Manrope has none. */
 
+/* v0.16.0, P2 batch, audit J-P2-02: the page background is flat
+   now — the gold radial wash above the hero is gone. The coin's own
+   glow (.landing-hero-glow) stays as the one glow on the page. */
 body {
-  background:
-    radial-gradient(60% 50% at 50% 0%, rgba(217, 164, 65, 0.08) 0%, transparent 60%),
-    #060d1f;
+  background: #060d1f;
 }
 
 /* Native <select> popups: pin them to the light scheme so the option list

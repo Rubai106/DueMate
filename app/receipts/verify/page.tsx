@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { verifyReceipt } from "@/lib/db";
 import { formatDateBD } from "@/lib/dates";
+// v0.16.0, P2 batch, audit J-P2-02: shared Vault atoms — the button
+// and input used to be the old navy/gold versions inline here.
+import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -8,8 +11,7 @@ export const runtime = "nodejs";
 const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
 // v0.11.17 (final): plain-text actions are proper buttons.
-const ghostBtn =
- "rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white";
+// (v0.16.0: ghostBtn now comes from the shared atoms module.)
 
 // Public receipt check — no login needed. Anyone holding a receipt
 // code can check it.
@@ -33,7 +35,7 @@ export default async function VerifyReceiptPage({
 
   return (
     <main className="relative z-10 mx-auto max-w-xl px-5 py-16 text-center">
-      <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">DueMate · PromiseProof</p>
+      <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-vault-gold">DueMate · PromiseProof</p>
       <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">Check a receipt</h1>
 
       {/* Programmatic label (v0.11.16, review item 10): the input used
@@ -50,11 +52,11 @@ export default async function VerifyReceiptPage({
           defaultValue={code}
           aria-label="Receipt code"
           placeholder="Receipt code, e.g. DM-K7M2QX9P4R8T3W6Z"
-          className="w-full rounded-lg bg-white/5 border border-white/15 px-3 py-2.5 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+          className={inputCls + " focus-visible:ring-2 focus-visible:ring-vault-gold focus-visible:ring-offset-2 focus-visible:ring-offset-black"}
         />
         <button
           type="submit"
-          className="shrink-0 rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft"
+          className={`${goldBtn} shrink-0`}
         >
           Check
         </button>
@@ -67,7 +69,7 @@ export default async function VerifyReceiptPage({
       )}
 
       {code && !result && (
-        <div className="mx-auto mt-8 max-w-md rounded-3xl border border-red-400/40 bg-red-400/10 p-6 text-left">
+        <div className="mx-auto mt-8 max-w-md rounded-2xl border border-red-400/40 bg-red-400/10 p-6 text-left">
           <b className="font-display text-xl font-black text-red-300">Not a valid receipt ✕</b>
           <p className="mt-2 text-sm leading-relaxed text-white/75">
             No receipt with code <span className="font-mono font-bold">{code}</span> exists.
@@ -78,7 +80,7 @@ export default async function VerifyReceiptPage({
 
       {code && result && (
         <div
-          className={`mx-auto mt-8 max-w-md rounded-3xl border p-6 text-left ${
+          className={`mx-auto mt-8 max-w-md rounded-2xl border p-6 text-left ${
             result.valid
               ? "border-emerald-400/40 bg-emerald-400/10"
               : "border-red-400/40 bg-red-400/10"

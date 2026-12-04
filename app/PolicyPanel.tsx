@@ -2,6 +2,11 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatDateBD } from "@/lib/dates";
+// v0.16.0, P2 batch, audit J-P2-02: the input + button atoms
+// live in the shared module now — this file used to carry its
+// own copies.
+import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
+
 
 // Consent provenance (v0.11.16, review item 8): who granted calling
 // permission, when, through what channel, for what scope, and whether
@@ -34,14 +39,8 @@ export interface PolicyShop {
 export interface OpenCase { invoiceId: number; label: string }
 export interface Escalation { id: number; shopName: string; invoiceNumber: string; summary: string; assignee: string }
 
-const inputCls =
- "w-full min-w-0 rounded-lg bg-vault-navy3 border border-[rgba(169,178,204,0.28)] px-3 py-2 text-sm text-vault-ink placeholder:text-vault-muted/60 focus:outline-none focus:border-vault-gold";
-const ghostBtn =
- "rounded-lg border border-[rgba(169,178,204,0.28)] px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:cursor-not-allowed disabled:border-white/10 disabled:text-white/40";
 // v0.11.17 (final): plain-text actions are proper buttons — the gold
 // button matches the vault gold buttons used across the dashboard.
-const goldBtn =
- "rounded-lg bg-vault-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-vault-goldsoft";
 
 export default function PolicyPanel({
  shops,

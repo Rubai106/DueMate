@@ -172,7 +172,13 @@ test("v0.11.11-6: admin Disable confirms, warns on the lone admin", () => {
   const a = app("admin/AdminPanel.tsx");
   assert.match(a, /Confirm disable/, "the second tap confirms");
   assert.match(a, /only active admin/, "a lone admin is warned");
-  assert.match(a, /disabled:bg-white\/10 disabled:text-white\/40/, "disabled buttons are grey, not faded gold");
+  // v0.16.0, P2 batch, audit J-P2-02: the button classes moved to the
+  // shared atoms module (lib/ui.ts) — the grey-disabled rule is
+  // asserted there now, and AdminPanel must import it from there.
+  // Same assertion, same strength; the strings moved, the facts did
+  // not.
+  assert.match(readSrc("lib/ui.ts"), /disabled:bg-white\/10 disabled:text-white\/40/, "disabled buttons are grey, not faded gold");
+  assert.match(a, /from "@\/lib\/ui"/, "AdminPanel uses the shared button atoms");
   assert.match(app("admin/page.tsx"), /max-w-2xl/, "the admin page is wider than a narrow centred column");
 });
 

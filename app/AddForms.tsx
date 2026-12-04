@@ -2,8 +2,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-const inputCls =
- "w-full min-w-0 rounded-lg bg-vault-navy3 border border-[rgba(169,178,204,0.28)] px-3 py-2 text-sm text-vault-ink placeholder:text-vault-muted/60 focus:outline-none focus:border-vault-gold";
+// v0.16.0, P2 batch, audit J-P2-02: inputCls lives in the shared
+// atoms module now.
+import { inputCls } from "@/lib/ui";
 const btnCls =
  "shrink-0 whitespace-nowrap rounded-lg bg-vault-gold px-4 py-2 text-sm font-bold text-[#231600] hover:bg-vault-goldsoft transition-colors";
 

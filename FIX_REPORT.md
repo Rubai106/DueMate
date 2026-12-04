@@ -1912,3 +1912,56 @@ show the baseline failure only, plus all new tests passing.
   - **Item 4 (audit J-P1-13, retailer page in Bangla):** the retailer page defaults to Bangla and toggles to English. New `lib/retailer-i18n.ts` — one dictionary for every retailer string (page, all five action forms, paste-a-link), `retailerLangFromCookie()` (missing/unknown cookie → Bangla), `fill()` for {amount}/{date}/{cap} slots; new `app/retailer/RetailerLanguageToggle.tsx` (cookie `duemate-retailer-lang`, scoped to /retailer, `router.refresh()` — no client state to hydrate wrong). The page passes the dictionary down as a prop; success lines are localised client-side (the retailer APIs still answer in English — see the gap below). Amounts and dates are never translated: they render through the page's own `fmt()` / `formatDateBD()` and are only slotted in. **The Bangla copy is UNVERIFIED by a native speaker** — it reuses the call script's Bangla lines where they exist and translates the rest in the same plain register; the dictionary says so in its header comment and this record says so here. Until the owner or a native speaker reads it, every Bangla line is a draft. **Gaps (follow-ups, not defects):** server error strings still show in English; the one-tap link interstitial (`/retailer/link`, raw HTML in a route handler) is still English — it is not the retailer page itself, but a retailer arriving there first sees English with no toggle. Six older source-pin tests that asserted the English copy inside `page.tsx` / `RetailerActions.tsx` were updated to read the dictionary instead (same assertions, same strength — the strings moved, the facts did not). Tests: 9 new in `tests/retailer-bangla-0151.test.ts`; **643/643 green**, tsc + build clean. Live on a production build with a throwaway seeded DB (deleted after; server stopped, port confirmed down): no-link state defaults to Bangla ("আপনার বিল, আপনিই যাচাই করুন।", zero English hero); the opened Karim Traders page shows all four actions in Bangla (cap / confirm / bKash / dispute / delete-recordings) with zero English confirm heading; amounts/dates unchanged (INV-221, ৳30,000); the `en` cookie flips the same page to English ("Your bills, checked by you.", "Confirm this balance", zero Bangla hero); a confirm of INV-221 ৳30,000 returned 201 and the page then showed "আপনি নিশ্চিত করেছেন ৳30,000".
   - **Item 5 (audit J-P1-07, consent honest-labelling ONLY):** wherever a call can be placed, the row now says how the permission was granted, in the same words everywhere. New `lib/consent.ts` — `consentVerdict()`: retailer-phone / retailer-in-person → "Verified retailer consent"; staff-toggle → "Staff-recorded grant — not verified retailer consent"; seed-demo → "Demo seed — a fixture, not consent"; unknown channel → "Recorded grant — not verified retailer consent"; no record or revoked → "No permission — calls blocked" (the same words the call button already shows greyed out). The queue page passes the line into every queue row (`PriorityQueue`, rendered directly above the "Call by phone" button) and into every call control (`LiveCall`, sample script `CallPanel` — under the shop picker, above the start/play button). The four verdict strings are the same words as `PolicyPanel.tsx`'s provenance line on the Disputes page — that copy is pinned by `tests/review-01116-demo-flow.test.ts`, so the two copies are kept in sync by a test in the new file. **The strict option is NOT implemented** — requiring a retailer-channel grant before the first call needs the owner's word and may block the demo's seeded shops; the gate is deliberately unchanged (staff-attested consent still allows a call, and the label says so plainly), and a test pins that the call gate does not consult `isRetailerVerifiedConsent`, so a silent strict-gate change cannot block the demo. Tests: 10 new in `tests/consent-labelling-0151.test.ts`; **643/643 green**, tsc + build clean. Live on the same production build / throwaway seeded DB: the queue page showed "Consent — Demo seed — a fixture, not consent" 5 times — 3 queue rows + the LiveCall picker + the sample-script picker — exactly the expected count.
   - **Push for items 4–5 (4 Dec evening, this session):** INTERRUPTED, NOT landed. The push call was dispatched and the service restarted while it was running, so no result came back — the same failure mode as the 17:44 items 1–2 attempt. Verified afterwards via the GitHub API: main HEAD is still `ad5b081` (v0.15.0), `package.json` on main still says 0.15.0 — the push had no effect. NOT retried in this session: per the standing rule an interrupted push waits for the owner's re-approval, like Batch 3's items did. The work tree is push-ready (manifest 413 paths verified exact against the tree, all UTF-8, 5 new files, nothing removed; node_modules/ + .next/ already removed). Items 4–5 wait in the tree for a re-approval tap to push as v0.15.1.
+  - **Push for items 4–5 (4 Dec ~20:33 Dhaka, re-approval session):** LANDED. The owner re-approved in chat 2026-12-04 20:33 (tapped "Push items 4–5") and the approval card was approved. Commit `f4c0e54fe92bcbd6f8df0a4faf5b85536d6ada6a` on main — "v0.15.1 (Batch 4 items 4–5): retailer Bangla toggle, consent honest-labelling". Final gate before pushing: full suite **642/643** — the single failure is the known environmental TTS test (`tests/voice-fixes-0123.test.ts`, 502 not 200); confirmed environmental by running the vendored gTTS CLI directly, which returned "Error: 429 (Too Many Requests) from TTS API" — Google refusing/throttling the sandbox egress, the same class as the earlier 403; the interpreter fix itself works and no NEW failure appeared. tsc clean. Production build clean on the second attempt — the first build attempt stalled for ~10 minutes mid-minify (both build processes idle in epoll_wait, zero CPU, no files written; killed and retried clean from scratch with telemetry disabled, compiled in 66s, all 56 static pages generated). Manifest 413 paths, regenerated before pushing and verified identical to the previous manifest (zero diff, all UTF-8). Parity after the push: the GitHub MCP server does not advertise a `get_tree` tool, so no full 413-blob recursive tree listing was possible; verified instead via `get_commit` on the new commit — exactly the expected delta, **20 files changed (5 added + 15 modified, zero deletions)**, matching the build — plus remote content fetches: `package.json` on main reads version **0.15.1**, and `lib/retailer-i18n.ts` on main is present (14,298 bytes, Bangla strings present). This push contained only additions/modifications and zero deletions, so the no-delete snapshot-push straggler risk does not apply. Sync record appended (36 entries). CI status for `f4c0e54` was NOT verified in this session — no CI/check-run tool is advertised by the GitHub MCP server; the parent agent should confirm the CI run for this commit.
+
+## P2 polish batch (v0.16.0) — 4 Dec 2026
+
+Owner-approved 2026-12-04 21:09 (tapped "Start the P2 polish batch").
+Baseline: main @ `f4c0e54`, v0.15.1, suite 643/643 (the one known
+flaky environmental failure is the TTS/Google-throttle test; the gate
+for this batch is "no NEW failures"). Deliverable J is authoritative;
+the P2 items are J-P2-01–J-P2-11, worked in J's given order. J-P2-01
+(landing hero proposition + real artefact + who-pays) was already
+done in v0.12.1 — not rebuilt. Hard exclusions for this batch:
+Postgres migration (v0.11.19, HELD), gateway integration (item 21,
+gated on the phone PoC), anything adding a credit score, anything
+needing real users/pilot data, the strict consent option and the
+trust-bonus drop (both open decisions, his word).
+
+- **Item 1 (audit J-P2-02, unify the three visual styles into the
+  Vault):** one shared atoms module, `lib/ui.ts` — `inputCls`,
+  `goldBtn`, `ghostBtn`, `cardCls` — carrying the Vault values the
+  dashboard files already used. The retailer/login/admin/receipt-
+  verifier pages now import from it; their old navy/gold copies are
+  gone (no `bg-gold`, `text-gold`, `bg-navy-900/70`, `rounded-3xl`,
+  `backdrop-blur-md`, `#d9a441` or old-gold rgba anywhere on those
+  pages). `app/dashboard/ui.tsx` re-exports `cardCls` from the shared
+  module so dashboard imports are unchanged. The landing is flat:
+  the page-wide gold wash on `body` is gone, the sticky header is a
+  solid colour (no blur), the wordmark and receipt artefact use Vault
+  gold, the hero buttons lost their gold glow shadow — and the coin's
+  own glow (`.landing-hero-glow`) stays as the one glow on the page,
+  with the SVG coin fallback untouched. Deliberate exceptions, all
+  recorded: `StaffBar.tsx` keeps its pill-shaped `ghostBtn`
+  (`rounded-full` — a different shape, not a copy); the
+  BkashReconciliationPanel gold button was `px-4 py-2` and the
+  ImportPanel input was `px-2 py-1.5` — both now use the shared
+  standard sizes (`px-5 py-2.5`, `px-3 py-2`), a deliberate
+  consequence of the unification. Three older source-pin tests that
+  asserted the literal old class strings were updated to the Vault
+  tokens with citation comments (same assertions, same strength —
+  the strings moved, the facts did not): `review-01111.test.ts:175`
+  (disabled-button grey rule now asserted in `lib/ui.ts`),
+  `promise-settlement-01116.test.ts` item 4c (focus ring
+  `ring-vault-gold`), `plain-text-actions-01117.test.ts` (retailer
+  back-link ghost button). Tests: 5 new in
+  `tests/visual-vault-0160.test.ts`; **648/648 green**, tsc clean,
+  production build clean. Live on a production build with a
+  throwaway seeded DB (deleted after; server stopped, port confirmed
+  down): `/`, `/login`, `/retailer`, `/admin`,
+  `/receipts/verify?code=DM-1042` all 200; zero old tokens in any
+  served page; Vault tokens present on every page; the landing still
+  renders the coin glow; DM-1042 verified live as "Valid receipt ✓"
+  (New Market Store · INV-218 · ৳15,000). Seed re-verified pristine
+  afterwards (5 shops / 5 invoices / 2 promises / 1 payment /
+  1 receipt / 1 dispute, DM-1042 intact).

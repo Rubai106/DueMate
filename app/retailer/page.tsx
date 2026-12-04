@@ -8,6 +8,9 @@ import { retailerLangFromCookie, retailerStrings, fill } from "@/lib/retailer-i1
 import { ConfirmForm, DisputeForm, PayWithBkash, WeeklyCapForm, DeleteCallHistoryForm } from "./RetailerActions";
 import PasteLinkForm from "./PasteLinkForm";
 import RetailerLanguageToggle from "./RetailerLanguageToggle";
+// v0.16.0, P2 batch, audit J-P2-02: shared Vault atoms — this page
+// used to carry the old navy/gold card + button classes inline.
+import { inputCls, goldBtn, cardCls } from "@/lib/ui";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -50,14 +53,14 @@ export default async function RetailerPage({
   if (!shop) {
     return (
       <main className="relative z-10 mx-auto max-w-2xl px-5 pb-24 pt-16 text-center">
-        <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">{t.eyebrow}</p>
+        <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-vault-gold">{t.eyebrow}</p>
         <h1 className="mt-5 font-display text-5xl font-black leading-[1.02]">
           {t.hero}
         </h1>
         <div className="mt-6">
           <RetailerLanguageToggle lang={lang} label={t.toggleLabel} />
         </div>
-        <div className="mx-auto mt-8 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">
+        <div className={`mx-auto mt-8 max-w-md ${cardCls} text-left`}>
           <p className="text-sm leading-relaxed text-white/70">
             {t.noShopIntro}
           </p>
@@ -78,7 +81,7 @@ export default async function RetailerPage({
         <p className="mt-10">
           <Link
             href="/dashboard"
-            className="inline-block rounded-lg border border-white/20 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white"
+            className="inline-block rounded-lg border border-white/20 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:border-vault-gold hover:text-white"
           >
             {t.backLink}
           </Link>
@@ -89,7 +92,7 @@ export default async function RetailerPage({
 
   return (
     <main className="relative z-10 mx-auto max-w-2xl px-5 pb-24 pt-16 text-center">
-      <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">{t.eyebrow}</p>
+      <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-vault-gold">{t.eyebrow}</p>
       <h1 className="mt-5 font-display text-5xl font-black leading-[1.02]">
         {t.hero}
       </h1>
@@ -107,32 +110,32 @@ export default async function RetailerPage({
         {t.disclosureShop}
       </p>
 
-      <div className="mx-auto mt-8 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">
+      <div className={`mx-auto mt-8 max-w-md ${cardCls} text-left`}>
         <WeeklyCapForm currentCap={shop.weekly_cap} t={t} />
       </div>
 
-      <div className="mx-auto mt-8 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">
+      <div className={`mx-auto mt-8 max-w-md ${cardCls} text-left`}>
         <DeleteCallHistoryForm t={t} />
       </div>
 
       <form
         method="get"
-        className="mx-auto mt-8 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md"
+        className={`mx-auto mt-8 max-w-md ${cardCls} text-left`}
       >
         <label className="block text-xs uppercase tracking-wider text-white/50">{t.invoiceLabel}</label>
         <input
           name="number"
           defaultValue={number}
           placeholder={t.invoicePlaceholder}
-          className="mt-2 w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:border-gold focus:outline-none"
+          className={inputCls + " mt-2"}
         />
-        <button className="mt-4 w-full rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft">
+        <button className={`${goldBtn} mt-4 w-full`}>
           {t.findInvoice}
         </button>
       </form>
 
       {invoices.length === 0 && (
-        <p className="mx-auto mt-6 max-w-md rounded-2xl border border-white/12 bg-navy-900/70 px-4 py-3 text-sm text-white/70">
+        <p className="mx-auto mt-6 max-w-md rounded-2xl border border-[rgba(169,178,204,0.18)] bg-vault-panel px-4 py-3 text-sm text-white/70">
           {number
             ? fill(t.noInvoiceNumber, { number, shop: shop.name })
             : fill(t.noInvoices, { shop: shop.name })}
@@ -150,7 +153,7 @@ export default async function RetailerPage({
             return (
               <div
                 key={inv.id}
-                className="rounded-3xl border border-white/12 bg-navy-900/70 p-6 shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md"
+                className={cardCls}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
@@ -165,7 +168,7 @@ export default async function RetailerPage({
                           ? "text-emerald-300"
                           : inv.status === "DISPUTED"
                             ? "text-red-300"
-                            : "text-gold-soft"
+                            : "text-vault-goldsoft"
                       }`}
                     >
                       {inv.status === "SETTLED" ? t.statusSettled : inv.status === "DISPUTED" ? t.statusDisputed : t.statusOpen}
@@ -212,7 +215,7 @@ export default async function RetailerPage({
       <div className="mt-10">
         <Link
           href="/dashboard"
-          className="inline-block rounded-lg border border-white/20 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white"
+          className="inline-block rounded-lg border border-white/20 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:border-vault-gold hover:text-white"
         >
           {t.backLink}
         </Link>

@@ -2,6 +2,9 @@ import { cookies } from "next/headers";
 import { getSessionUser, getMePayload } from "@/lib/auth";
 import { listUsers, toPublicUser } from "@/lib/db";
 import AdminPanel from "./AdminPanel";
+// v0.16.0, P2 batch, audit J-P2-02: shared Vault atoms — the cards
+// and buttons used to be the old navy/gold versions inline here.
+import { goldBtn, cardCls } from "@/lib/ui";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,32 +21,32 @@ export default async function AdminPage() {
 
   return (
     <main className="relative z-10 mx-auto max-w-2xl px-5 pb-24 pt-16 text-center">
-      <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">DueMate · Staff admin</p>
+      <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-vault-gold">DueMate · Staff admin</p>
       <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">
         Staff{" "}accounts.
       </h1>
 
       <div className="mt-8">
         {!session || session.role !== "admin" ? (
-          <div className="rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left backdrop-blur-md">
+          <div className={`${cardCls} text-left`}>
             <p className="text-sm leading-relaxed text-white/70">
               This page is for admins only. Sign in as admin first.
             </p>
             <a
               href="/login"
-              className="mt-4 inline-block rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft"
+              className={`${goldBtn} mt-4 inline-block`}
             >
               Sign in as admin →
             </a>
           </div>
         ) : me.mustChangePassword ? (
-          <div className="rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left backdrop-blur-md">
+          <div className={`${cardCls} text-left`}>
             <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-sm text-amber-200">
               Change your password to continue — staff features stay locked until then.
             </p>
             <a
               href="/login"
-              className="mt-4 inline-block rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft"
+              className={`${goldBtn} mt-4 inline-block`}
             >
               Change password →
             </a>
@@ -60,7 +63,7 @@ export default async function AdminPage() {
       <div className="mt-6">
         <a
           href="/dashboard"
-          className="inline-block rounded-lg border border-white/20 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white"
+          className="inline-block rounded-lg border border-white/20 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:border-vault-gold hover:text-white"
         >
           ← Back to the dashboard
         </a>

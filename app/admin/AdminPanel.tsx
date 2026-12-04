@@ -1,12 +1,9 @@
 "use client";
 import { useState } from "react";
-
-const inputCls =
-  "w-full rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
-const ghostBtn =
-  "rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white disabled:cursor-not-allowed disabled:border-white/10 disabled:text-white/40";
-const goldBtn =
-  "rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40";
+// v0.16.0, P2 batch, audit J-P2-02: the input + button atoms live in
+// the shared module now — this file used to carry its own copies in
+// the old navy/gold tokens.
+import { inputCls, goldBtn, ghostBtn, cardCls } from "@/lib/ui";
 
 export interface AdminUser {
   id: number;
@@ -87,7 +84,7 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
 
   return (
     <div className="space-y-6">
-      <div className="rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left backdrop-blur-md">
+      <div className={`${cardCls} text-left`}>
         <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-white/60">Staff accounts</p>
         <div className="mt-3 space-y-2">
           {users.map((u) => {
@@ -97,7 +94,7 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
               users.filter((x) => x.active && x.role === "admin").length === 1;
             const confirming = confirmingId === u.id;
             return (
-              <div key={u.id} className="rounded-xl border border-white/10 px-4 py-3">
+              <div key={u.id} className="rounded-xl border border-[rgba(169,178,204,0.18)] px-4 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="text-sm">
                     <b>{u.username}</b>{" "}
@@ -130,7 +127,7 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
         {msg && <p className="mt-3 text-sm text-white/70">{msg}</p>}
       </div>
 
-      <div className="rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left backdrop-blur-md">
+      <div className={`${cardCls} text-left`}>
         <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-white/60">Create an account</p>
         <p className="mt-2 text-xs leading-relaxed text-white/45">
           New accounts must change their password on first sign-in before any staff feature works.

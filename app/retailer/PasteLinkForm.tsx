@@ -13,6 +13,10 @@ import { useState } from "react";
 // dictionary (same language as the page) instead of being hardcoded
 // English.
 import type { RetailerStrings } from "@/lib/retailer-i18n";
+// v0.16.0, P2 batch, audit J-P2-02: shared Vault atoms — the card,
+// input and button classes used to be the old navy/gold versions
+// inline here.
+import { inputCls, goldBtn, cardCls } from "@/lib/ui";
 
 export default function PasteLinkForm({ t }: { t: RetailerStrings }) {
   const [value, setValue] = useState("");
@@ -42,7 +46,7 @@ export default function PasteLinkForm({ t }: { t: RetailerStrings }) {
   return (
     <form
       onSubmit={open}
-      className="mx-auto mt-4 max-w-md rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md"
+      className={`mx-auto mt-4 max-w-md ${cardCls} text-left`}
     >
       <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-white/60">
         {t.pasteHeading}
@@ -50,7 +54,7 @@ export default function PasteLinkForm({ t }: { t: RetailerStrings }) {
       <label className="mt-3 block text-xs text-white/50">
         {t.pasteLabel}
         <input
-          className="mt-1 w-full rounded-lg border border-white/15 bg-navy-950/80 px-3 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-gold focus:outline-none"
+          className={inputCls + " mt-1"}
           type="text"
           autoComplete="off"
           placeholder={t.pastePlaceholder}
@@ -63,7 +67,7 @@ export default function PasteLinkForm({ t }: { t: RetailerStrings }) {
       </label>
       <button
         type="submit"
-        className="mt-4 w-full rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40"
+        className={`${goldBtn} mt-4 w-full`}
         disabled={!value.trim()}
       >
         {t.pasteButton}

@@ -1,12 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
-
-const inputCls =
-  "w-full rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-gold";
-const goldBtn =
-  "rounded-lg bg-gold px-5 py-2.5 text-sm font-bold text-[#231600] transition-colors hover:bg-gold-soft disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40";
-const ghostBtn =
-  "rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 transition-colors hover:border-gold hover:text-white";
+// v0.16.0, P2 batch, audit J-P2-02: the input + button atoms live in
+// the shared module now — this page used to carry its own copies in
+// the old navy/gold tokens.
+import { inputCls, goldBtn, ghostBtn, cardCls } from "@/lib/ui";
 
 interface Me {
   loggedIn: boolean;
@@ -111,12 +108,12 @@ export default function LoginPage() {
 
   return (
     <main className="relative z-10 mx-auto max-w-md px-5 pb-24 pt-16 text-center">
-      <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-gold">DueMate · Staff sign in</p>
+      <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-vault-gold">DueMate · Staff sign in</p>
       <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">
         Staff{" "}sign in.
       </h1>
 
-      <div className="mt-8 rounded-3xl border border-white/12 bg-navy-900/70 p-6 text-left shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] backdrop-blur-md">
+      <div className={`${cardCls} mt-8 text-left`}>
         {me === null ? (
           <p className="text-sm text-white/60">Checking who is signed in…</p>
         ) : me.loggedIn && me.mustChangePassword ? (
