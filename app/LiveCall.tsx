@@ -213,10 +213,10 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  Real AI · speaks Bangla
  </span>
  </div>
- <p className="mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-200">
- Demo — browser only, not a phone call. You play the retailer here;
- the AI is real, the call is not a phone call.
- </p>
+ {/* v0.16.0, P2 batch, audit J-P2-04: the demo disclaimer lives
+     once, in the queue page's AI-demo section note above this panel
+     — this amber box repeated it. The privacy disclosure below
+     (where the voice goes) is a different explanation and stays. */}
  {/* v0.12.1, post-§16 owner-approved batch (audit J-P1-06, disclosure
      copy only): where the retailer's voice and words go. No
      retention/deletion job is built here — disclosure only. */}

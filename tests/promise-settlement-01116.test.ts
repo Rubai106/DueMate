@@ -198,8 +198,12 @@ test("item 3: no 'simulated card' in the settlement story — simulated payments
 
 test("item 3: each payment reads as exactly one of recorded / confirmed / matched / settled", () => {
   const page = src("app/dashboard/settlement/page.tsx");
+  // v0.16.0, P2 batch, audit J-P2-04: paymentState returns the bare
+  // state string now — the per-row meaning field (and its render)
+  // was the repeat of the legend, so it is gone. Same assertion,
+  // same strength: the four states are still the only answers.
   for (const state of ["Recorded", "Confirmed", "Matched", "Settled"]) {
-    assert.match(page, new RegExp(`state: "${state}"`), `paymentState can answer ${state}`);
+    assert.match(page, new RegExp(`return "${state}"`), `paymentState can answer ${state}`);
   }
   assert.match(page, /Recorded — written down, counts for nothing yet/, "the legend defines Recorded");
   assert.match(page, /Confirmed — the owner confirmed the cash/, "the legend defines Confirmed");

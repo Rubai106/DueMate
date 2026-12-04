@@ -161,7 +161,7 @@ export default async function LandingPage() {
         </div>
 
         {/* ---------- how it works ---------- */}
-        <section className="mx-auto max-w-[1120px] px-6 pt-[140px] max-[600px]:pt-24" id="how">
+        <section className="mx-auto max-w-[1120px] px-6 pt-16 max-[600px]:pt-12" id="how">
           <div className="rv mx-auto max-w-[600px] text-center">
             <p className="landing-mono mb-[18px] text-[0.68rem] font-medium uppercase tracking-[0.3em] text-[#e9b949]">
               How it works
@@ -196,7 +196,7 @@ export default async function LandingPage() {
         </section>
 
         {/* ---------- features ---------- */}
-        <section className="mx-auto max-w-[1120px] px-6 pt-[140px] max-[600px]:pt-24" id="features">
+        <section className="mx-auto max-w-[1120px] px-6 pt-16 max-[600px]:pt-12" id="features">
           <div className="rv mx-auto max-w-[600px] text-center">
             <p className="landing-mono mb-[18px] text-[0.68rem] font-medium uppercase tracking-[0.3em] text-[#e9b949]">
               The essentials
@@ -226,13 +226,13 @@ export default async function LandingPage() {
         </section>
 
         {/* ---------- pricing ---------- */}
-        <p className="rv mx-auto max-w-[640px] px-6 pt-[140px] text-center text-base leading-[1.7] text-[#8493a8] max-[600px]:pt-24" id="pricing">
+        <p className="rv mx-auto max-w-[640px] px-6 pt-16 text-center text-base leading-[1.7] text-[#8493a8] max-[600px]:pt-12" id="pricing">
           <b className="font-bold text-white">Pricing:</b> one monthly subscription for the ledger, plus usage-based
           charges for AI voice calls — no cut of your payments, ever.
         </p>
 
         {/* ---------- final CTA ---------- */}
-        <section className="relative mx-auto max-w-[880px] px-6 pb-10 pt-[150px] text-center max-[600px]:pt-[104px]" id="start">
+        <section className="relative mx-auto max-w-[880px] px-6 pb-10 pt-16 text-center max-[600px]:pt-12" id="start">
           <h2 className="mx-auto max-w-[640px] text-[clamp(1.9rem,5vw,3rem)] font-extrabold leading-[1.12] tracking-[-0.02em] text-white">
             Start with the khata you already keep.
           </h2>

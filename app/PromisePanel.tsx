@@ -106,7 +106,7 @@ export default function PromisePanel({
  if (Array.isArray(data.options)) setOptions(data.options);
  setVerdict(
  res.ok
- ? { ok: true, text: `✓ Locked — promise accepted. This screen never sees the retailer's cap.` }
+ ? { ok: true, text: `✓ Locked — promise accepted.` }
  : { ok: false, text: `✕ Blocked — ${data.error ?? "the Lock refused this promise"}. Try a smaller amount or a later date.` }
  );
  if (res.ok) setAmount("");
@@ -264,12 +264,9 @@ export default function PromisePanel({
  <p className="mt-3 text-sm text-vault-muted">No open invoices.</p>
  ) : (
  <>
- <p className="mt-3 text-sm leading-relaxed text-vault-ink/70">
- The Lock checks the retailer&apos;s weekly cap on the server.
- This screen never sees the cap, the locked total, or the room
- left — the answer is only yes or no, plus other ways to pay
- that fit.
- </p>
+ {/* v0.16.0, P2 batch, audit J-P2-04: the Lock privacy explanation
+     lives once, in the Promises page intro above this panel — this
+     paragraph repeated it. */}
  <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
  Invoice to lock
  <select className={inputCls + " mt-2"} value={selInvId} onChange={(e) => { setInvId(Number(e.target.value)); setVerdict(null); }}>

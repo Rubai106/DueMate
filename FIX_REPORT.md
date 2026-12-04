@@ -2007,6 +2007,66 @@ trust-bonus drop (both open decisions, his word).
   is to delete the `-wal`/`-shm` sidecars whenever a throwaway DB
   file is replaced; the second copy verified clean.
 
+- **Push for item 2 (4 Dec evening, this session):** LANDED. The
+  owner approved the push on the card (no timeout). Commit
+  `d51111e37d0323b5dfa7384f76be4604f3898880` on main — "v0.16.0 (P2
+  item 2): focus rings + 44px targets". Final gate before pushing:
+  full suite **653/653 green**, tsc clean, production build clean
+  (the known environmental TTS/Google-403 failure did not
+  reproduce). Manifest 416 paths (415 + the 1 new test file),
+  verified exact against the tree before pushing (zero diff, all
+  UTF-8). Parity verified after the push via the GitHub API tree
+  (`?recursive=1`, not truncated): **416 remote blobs = 416
+  manifest paths, zero missing, zero stale**. Sync record appended
+  (38 entries). CI status for `d51111e` was NOT verified in this
+  session — the parent agent should confirm the CI run for this
+  commit.
+- **Item 3 (audit J-P2-04, cut the repeated explanations):** each
+  of the three repeats now appears once. (1) Demo disclaimer on the
+  Queue page: the canonical one stays — the AI-demo section note
+  ("Demo — browser only, not a phone call. You play the retailer
+  and the real AI answers in Bangla. No live phone calls yet…").
+  The LiveCall panel's amber box repeating the same sentence is
+  gone (LiveCall renders only on this page; its "Demo voice call"
+  heading, "Real AI · speaks Bangla" badge and privacy disclosure
+  stay — the disclosure is a different explanation), and the
+  sample-script note is one line now ("Training material only — a
+  fixed script preview… The real demo is the AI conversation
+  above."). The "failed, with the reason" sentence also appeared
+  twice (auto-call note + phone-call status paragraph) — it stays in
+  the auto-call note only. (2) Payment-state legend: the legend
+  paragraph in "Payments on record" defines all four states in one
+  place and stays; the per-row meaning text is gone (rows keep their
+  state pill), and `paymentState()` now returns the bare state
+  string instead of `{state, meaning}`. (3) Lock privacy: the
+  canonical one stays — the Promises page intro. The PromisePanel
+  intro paragraph repeating it is gone (the panel renders only on
+  that page, directly under the intro), and the lock verdict is just
+  "✓ Locked — promise accepted." (4) Landing section padding cut to
+  the dashboard rhythm: the three `pt-[140px]` section gaps and the
+  `pt-[150px]` CTA gap are `pt-16` (64px; dashboard sections sit
+  48px apart) — the hero's own top padding is untouched. Two older
+  tests were updated to the new commissioned behaviour with citation
+  comments (same assertions, same strength): `real-workflow.test.ts`
+  (the demo sentence is asserted once, in the page, not the panel)
+  and `promise-settlement-01116.test.ts` item 3 (`paymentState`
+  answers the four states as bare strings). Tests: 4 new in
+  `tests/cut-repeats-0160.test.ts`; **657/657 green**, tsc clean,
+  production build clean. Live on a production build with a
+  throwaway seeded DB (deleted after; server stopped, port confirmed
+  down): signed in as demo-staff-d1, queue/settlement/promises/
+  landing all 200; the served queue page carries the disclaimer once
+  (rendered + flight copy) with no "It is not a call and not the
+  demo"; the served promises page carries the Lock intro with no
+  "This screen never sees the cap"; the landing carries `pt-16` with
+  no `pt-[140px]`; the settlement legend did NOT render on the pure
+  seed (its only payment is the simulated STRIPE fixture, and the
+  section only lists real payments — expected, not a regression), so
+  a second throwaway with one real CASH payment added verified it:
+  legend present once, LIVE-CHECK row present with its Confirmed
+  pill, zero per-row meanings. Seed re-verified pristine afterwards
+  (5/5/2/1/1/1, DM-1042 intact).
+
 - **Push for item 1 (4 Dec evening, this session):** LANDED. The
   owner approved the push on the card (no timeout). Commit
   `e3db207126755729641b74505cdb2b642c214d45` on main — "v0.16.0 (P2

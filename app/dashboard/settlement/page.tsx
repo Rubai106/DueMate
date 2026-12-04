@@ -14,7 +14,10 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 // One payment, one state (v0.11.16): recorded, confirmed, matched or
-// settled — never two at once, and each with a plain-language meaning.
+// settled — never two at once. The plain-language meanings live in
+// exactly one place: the legend paragraph in "Payments on record"
+// below (v0.16.0, P2 batch, audit J-P2-04 — the per-row meaning text
+// repeated the legend, so it is gone; the row keeps its state pill).
 //   Recorded — written down, but not yet confirmed or matched: it
 //     counts for nothing yet. (Unmatched cash.)
 //   Confirmed — cash the owner confirmed: it counts against the
@@ -32,29 +35,11 @@ function paymentState(p: {
   source: string;
   matched: number;
   invoice_id: number | null;
-}, invoiceSettled: boolean): { state: PaymentState; meaning: string } {
-  if (invoiceSettled) {
-    return {
-      state: "Settled",
-      meaning: "This payment closed the invoice — nothing more is owed on it.",
-    };
-  }
-  if (p.matched === 1 && p.source === "CASH") {
-    return {
-      state: "Confirmed",
-      meaning: "The owner confirmed this cash — it counts against the invoice.",
-    };
-  }
-  if (p.matched === 1) {
-    return {
-      state: "Matched",
-      meaning: "Verified and linked to an invoice — it counts against what is still owed.",
-    };
-  }
-  return {
-    state: "Recorded",
-    meaning: "Written down, but not yet confirmed or matched — it counts for nothing yet.",
-  };
+}, invoiceSettled: boolean): PaymentState {
+  if (invoiceSettled) return "Settled";
+  if (p.matched === 1 && p.source === "CASH") return "Confirmed";
+  if (p.matched === 1) return "Matched";
+  return "Recorded";
 }
 
 /** Plain-language source for the latest-matched line. Simulated
@@ -241,10 +226,9 @@ export default async function SettlementPage() {
                 <div key={p.id} className="mt-2 flex flex-wrap items-center gap-x-3 border-t border-dashed border-white/10 pt-2 text-sm">
                   <span className="font-mono text-xs text-vault-muted">{p.reference || "—"}</span>
                   <b>{fmt(p.amount)}</b>
-                  <span className={`shrink-0 rounded-full border border-[rgba(169,178,204,0.28)] px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] ${st.state === "Settled" ? "bg-emerald-400/15 text-emerald-300" : st.state === "Matched" ? "bg-emerald-400/15 text-emerald-300" : st.state === "Confirmed" ? "bg-sky-400/15 text-sky-300" : "bg-amber-400/15 text-amber-200"}`}>
-                    {st.state}
+                  <span className={`shrink-0 rounded-full border border-[rgba(169,178,204,0.28)] px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] ${st === "Settled" ? "bg-emerald-400/15 text-emerald-300" : st === "Matched" ? "bg-emerald-400/15 text-emerald-300" : st === "Confirmed" ? "bg-sky-400/15 text-sky-300" : "bg-amber-400/15 text-amber-200"}`}>
+                    {st}
                   </span>
-                  <span className="text-xs text-vault-muted">{st.meaning}</span>
                   {p.paid_at && <span className="text-xs text-vault-muted">{formatDateBD(p.paid_at.slice(0, 10))}</span>}
                 </div>
                 );

@@ -570,7 +570,6 @@ test("3: transaction-note guards — anon 401, empty number 400, unknown invoice
 
 test("demo label: the browser voice call says it is a demo, not a phone call", () => {
   const liveSrc = readFileSync(path.join(process.cwd(), "app", "LiveCall.tsx"), "utf8");
-  assert.match(liveSrc, /Demo — browser only, not a phone call/, "demo badge/line on the panel");
   assert.match(liveSrc, /Demo voice call/, "panel heading is a demo call, not a live one");
   assert.match(liveSrc, /Real AI · speaks Bangla/, "the real-AI fact stays — the Groq AI is real");
   assert.match(liveSrc, /Start the demo call/, "the start button says demo");
@@ -578,5 +577,11 @@ test("demo label: the browser voice call says it is a demo, not a phone call", (
   const pageSrc = readFileSync(path.join(process.cwd(), "app", "dashboard", "queue", "page.tsx"), "utf8");
   assert.doesNotMatch(pageSrc, /It calls/, "section heading no longer reads as if the site places calls");
   assert.match(pageSrc, /Try the Bangla call/, "heading is now a try-it-yourself demo");
-  assert.match(pageSrc, /Demo — browser only, not a phone call/, "page copy says demo too");
+  // v0.16.0, P2 batch, audit J-P2-04: the demo disclaimer lives in
+  // exactly ONE place — the queue page's AI-demo section note. The
+  // LiveCall panel used to repeat the same sentence in its amber box;
+  // that repeat is gone, so the sentence must appear once across
+  // both files, in the page.
+  assert.match(pageSrc, /Demo — browser only, not a phone call/, "page copy says demo");
+  assert.doesNotMatch(liveSrc, /Demo — browser only, not a phone call/, "the panel no longer repeats the disclaimer");
 });

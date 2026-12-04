@@ -217,12 +217,11 @@ export default async function QueuePage() {
           <section aria-label="Phone-call status" className="mt-12">
             <Kicker>Phone-call status</Kicker>
             <h3 className="mt-2 font-vault text-[1.05rem] font-semibold">Every call leaves a real outcome.</h3>
-            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-vault-muted">
+            <p className="mt-3 text-sm leading-relaxed text-vault-muted">
               Each row in the prioritisation list above shows the last real
               call for that invoice — its outcome, or the button to place
               one. The auto-call worker above shows the same for the calls
-              it placed, with the live status of each attempt. A call that
-              never reached a phone is shown as failed, with the reason.
+              it placed, with the live status of each attempt.
             </p>
           </section>
 
@@ -238,10 +237,8 @@ export default async function QueuePage() {
               Sample script — training material only
             </summary>
             <p className="mt-3 text-sm leading-relaxed text-vault-muted">
-              Training material only: a fixed, scripted preview of the call wording — the same lines every time, played
-              back in the browser. It is not a call and not the demo — the real demo is
-              the AI conversation above, where the AI answers what you
-              actually say. Open this only to preview the wording. Nothing here locks a promise or dials a phone.
+              Training material only — a fixed script preview of the call wording. The real demo is
+              the AI conversation above. Nothing here locks a promise or dials a phone.
             </p>
             <div className="mt-6">
               <CallPanel shops={callShops} />
