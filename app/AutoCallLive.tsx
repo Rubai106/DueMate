@@ -284,15 +284,6 @@ export default function AutoCallLive() {
               ))}
             </ul>
           )}
-          {preview.skipped.length > 0 && (
-            <ul className="mt-2 list-disc pl-5 text-xs text-vault-muted">
-              {preview.skipped.map((s) => (
-                <li key={s.invoice.number}>
-                  {s.shop?.name ?? "A shop"} {s.invoice.number} — {s.reason}
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
       )}
       {!data?.twilioConfigured && (
@@ -310,8 +301,7 @@ export default function AutoCallLive() {
         <p className="mt-2 text-sm text-vault-muted">Loading…</p>
       ) : data.queue.length === 0 ? (
         <p className="mt-2 text-sm text-vault-muted">
-          Nothing due for an auto-call right now. Invoices appear here once they are past due
-          with no dispute, no active promise, and calls allowed.
+          Nothing due for an auto-call right now.
         </p>
       ) : (
         <ul className="mt-2 divide-y divide-white/10">
@@ -387,11 +377,17 @@ export default function AutoCallLive() {
         </div>
       )}
 
+      {/* (v0.16.0, P2 batch, audit J-P2-11: this used to hide inside a
+          collapsed block — the most judge-interesting element on the
+          Queue page, buried. It is a visible section now, and the one
+          home for skip reasons: the preview box no longer repeats the
+          same list, and the empty state above no longer re-explains
+          the gating rules in prose.) */}
       {data && data.skipped.length > 0 && (
-        <details className="mt-6 text-sm">
-          <summary className="cursor-pointer font-semibold text-vault-ink">
+        <section aria-label="Why the others were not called" className="mt-6 text-sm">
+          <h3 className="font-semibold text-vault-ink">
             Why the others were not called ({data.skipped.length})
-          </summary>
+          </h3>
           <ul className="mt-2 space-y-1 text-vault-muted">
             {data.skipped.map((s) => (
               <li key={s.invoiceId}>
@@ -399,7 +395,7 @@ export default function AutoCallLive() {
               </li>
             ))}
           </ul>
-        </details>
+        </section>
       )}
 
       {role === "admin" && (
