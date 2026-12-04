@@ -173,7 +173,15 @@ export default function PromisePanel({
  const [expectedDeliveryDate, setExpectedDeliveryDate] = useState("");
  const [products, setProducts] = useState("");
  const [price, setPrice] = useState("");
- const [evidence, setEvidence] = useState("");
+ // Delivery evidence (v0.15.0, Batch 4, audit J-P1-11): a REQUIRED
+ // structured note — what, how many, in what condition — plus an
+ // evidence type. A photo delivery additionally carries a PNG photo,
+ // uploaded right after the delivery is recorded.
+ const [evidenceWhat, setEvidenceWhat] = useState("");
+ const [evidenceQty, setEvidenceQty] = useState("");
+ const [evidenceCondition, setEvidenceCondition] = useState("");
+ const [evidenceType, setEvidenceType] = useState<"note" | "photo">("note");
+ const [evidencePhoto, setEvidencePhoto] = useState<File | null>(null);
  const [deliveryMsg, setDeliveryMsg] = useState<string | null>(null);
  // The shift applied by the confirm call itself (v0.11.8, gap 1):
  // recording a delivery with an agreed date moves the due date in
@@ -184,6 +192,15 @@ export default function PromisePanel({
 
  async function recordDelivery() {
  if (!prom) return;
+ const noteReady = evidenceWhat.trim() && evidenceQty.trim() && evidenceCondition.trim();
+ if (!noteReady) {
+ setDeliveryMsg("✕ Evidence is required — say what was delivered, how many, and in what condition.");
+ return;
+ }
+ if (evidenceType === "photo" && !evidencePhoto) {
+ setDeliveryMsg("✕ Attach the PNG photo for this delivery.");
+ return;
+ }
  try {
  const res = await fetch("/api/deliveries/confirm", {
  method: "POST",
@@ -194,11 +211,24 @@ export default function PromisePanel({
  expectedDeliveryDate: expectedDeliveryDate || undefined,
  products,
  price: Number(price),
- evidence,
+ evidenceNote: { what: evidenceWhat.trim(), qty: evidenceQty.trim(), condition: evidenceCondition.trim() },
+ evidenceType,
  }),
  });
  const data = await res.json().catch(() => ({}));
- setDeliveryMsg(res.ok ? `✓ ${data.message}` : `✕ ${data.error ?? "Couldn't record this delivery."}`);
+ if (!res.ok) {
+ setDeliveryMsg(`✕ ${data.error ?? "Couldn't record this delivery."}`);
+ return;
+ }
+ let photoNote = "";
+ if (evidenceType === "photo" && evidencePhoto) {
+ const form = new FormData();
+ form.append("photo", evidencePhoto);
+ const photoRes = await fetch(`/api/deliveries/${data.id}/photo`, { method: "POST", body: form });
+ const photoData = await photoRes.json().catch(() => ({}));
+ photoNote = photoRes.ok ? " Photo evidence attached." : ` Photo NOT attached: ${photoData.error ?? "upload failed"} — the delivery is recorded without its photo.`;
+ }
+ setDeliveryMsg(`✓ ${data.message}${photoNote}`);
  if (res.ok) {
  // The confirm call already moved the due date when the delivery
  // had an agreed date — say so plainly, with the new date.
@@ -216,7 +246,10 @@ export default function PromisePanel({
  setExpectedDeliveryDate("");
  setProducts("");
  setPrice("");
- setEvidence("");
+ setEvidenceWhat("");
+ setEvidenceQty("");
+ setEvidenceCondition("");
+ setEvidencePhoto(null);
  }
  } catch {
  setDeliveryMsg("✕ Couldn't reach the server — check the connection and try again.");
@@ -372,13 +405,31 @@ export default function PromisePanel({
  </label>
  </div>
  <input className={inputCls + " mt-3"} placeholder="Products delivered (e.g. 20 cartons soap)" value={products} onChange={(e) => setProducts(e.target.value)} />
- <input className={inputCls + " mt-3"} placeholder="Evidence — note or photo reference" value={evidence} onChange={(e) => setEvidence(e.target.value)} />
- <button onClick={recordDelivery} disabled={!deliveryDate || !products} className={`${ghostBtn} mt-3 w-full`}>
+ {/* Delivery evidence (v0.15.0, Batch 4, audit J-P1-11): a REQUIRED
+     structured note — what, how many, in what condition — plus a
+     type. A photo delivery additionally carries a PNG photo. */}
+ <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-vault-muted">Delivery evidence — required</p>
+ <div className="mt-2 flex gap-2" role="group" aria-label="Evidence type">
+ <button type="button" onClick={() => setEvidenceType("note")} aria-pressed={evidenceType === "note"} className={`${ghostBtn} flex-1 ${evidenceType === "note" ? "border-vault-gold text-vault-ink" : ""}`}>Note</button>
+ <button type="button" onClick={() => setEvidenceType("photo")} aria-pressed={evidenceType === "photo"} className={`${ghostBtn} flex-1 ${evidenceType === "photo" ? "border-vault-gold text-vault-ink" : ""}`}>Photo</button>
+ </div>
+ <input className={inputCls + " mt-2"} placeholder="What was delivered (e.g. 20 cartons soap)" value={evidenceWhat} onChange={(e) => setEvidenceWhat(e.target.value)} aria-label="What was delivered" />
+ <div className="mt-2 grid grid-cols-2 gap-2">
+ <input className={inputCls} placeholder="How many (e.g. 20 cartons)" value={evidenceQty} onChange={(e) => setEvidenceQty(e.target.value)} aria-label="How many delivered" />
+ <input className={inputCls} placeholder="Condition (e.g. Good, 2 damaged)" value={evidenceCondition} onChange={(e) => setEvidenceCondition(e.target.value)} aria-label="Condition of the goods" />
+ </div>
+ {evidenceType === "photo" && (
+ <label className="mt-2 block text-xs text-vault-muted">
+ PNG photo of the delivery (up to 5 MB)
+ <input className={inputCls + " mt-1"} type="file" accept="image/png" onChange={(e) => setEvidencePhoto(e.target.files?.[0] ?? null)} aria-label="Photo of the delivery" />
+ </label>
+ )}
+ <button onClick={recordDelivery} disabled={!deliveryDate || !products || !evidenceWhat.trim() || !evidenceQty.trim() || !evidenceCondition.trim() || (evidenceType === "photo" && !evidencePhoto)} className={`${ghostBtn} mt-3 w-full`}>
  Record delivery
  </button>
- {(!deliveryDate || !products) && (
+ {(!deliveryDate || !products || !evidenceWhat.trim() || !evidenceQty.trim() || !evidenceCondition.trim() || (evidenceType === "photo" && !evidencePhoto)) && (
  <p className="mt-2 text-xs leading-relaxed text-vault-muted">
- Enter the delivery date and the products first — the button stays grey until both are there.
+ Enter the delivery date and the products first — plus the evidence: what was delivered, how many, and in what condition{evidenceType === "photo" ? ", and the PNG photo" : ""}. The button stays grey until all of them are there.
  </p>
  )}
  {deliveryMsg && <p className="mt-3 text-sm leading-relaxed text-vault-ink/75">{deliveryMsg}</p>}

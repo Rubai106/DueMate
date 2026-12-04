@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
-import { listShops, listInvoices, listPromises, getShopRule, listReceipts, paidTotalForInvoice, listInstalmentPlans } from "@/lib/db";
+import { listShops, listInvoices, listPromises, getShopRule, listReceipts, paidTotalForInvoice, listInstalmentPlans, getDeliveryForPromise } from "@/lib/db";
+import { evidenceSummary } from "@/lib/delivery-evidence";
 import PromisePanel from "../../PromisePanel";
 import InstalmentPlanLock from "../../InstalmentPlanLock";
 import CopyHashButton from "./CopyHashButton";
@@ -46,6 +47,13 @@ export default async function PromisesPage() {
       // page can show the exact promise against what is actually left.
       const invoice = invoices.find((i) => i.id === p.invoice_id);
       const outstanding = invoice ? Math.max(0, invoice.amount - paidTotalForInvoice(invoice.id)) : p.amount;
+      // Delivery evidence (v0.15.0, Batch 4, audit J-P1-11): the
+      // latest delivery for this promise, so the Two-Way Promise's
+      // fairness claim can be shown on the promise itself — its
+      // structured note, its photo reference, or the honest flag that
+      // nothing was recorded. No delivery yet means no evidence line.
+      const delivery = getDeliveryForPromise(p.id);
+      const summary = delivery ? evidenceSummary(delivery) : null;
       return {
         id: p.id,
         label: `${p.shop_name} · ${p.invoice_number} · ${fmt(p.amount)}`,
@@ -57,6 +65,10 @@ export default async function PromisesPage() {
         outstanding,
         invoiceNumber: p.invoice_number ?? invoice?.number ?? "",
         shopName: p.shop_name ?? "",
+        deliveryId: delivery?.id ?? null,
+        deliveryEvidenceText: summary?.text ?? "",
+        deliveryHasPhoto: summary?.hasPhoto ?? false,
+        deliveryHasEvidence: summary !== null && summary.kind !== "none",
       };
     });
 
@@ -200,6 +212,20 @@ export default async function PromisesPage() {
                   <span>Promised <b>{fmt(p.amount)}</b></span>
                   <span>Still owed on the invoice <b>{fmt(p.outstanding)}</b></span>
                   <span>Promised for <b>{formatDateBD(p.promisedDate)}</b></span>
+                  {p.deliveryId !== null && (
+                    p.deliveryHasEvidence ? (
+                      <span className="text-vault-muted">
+                        Delivery evidence: <b className="text-vault-ink">{p.deliveryEvidenceText || "Photo evidence"}</b>
+                        {p.deliveryHasPhoto && (
+                          <a href={`/api/deliveries/${p.deliveryId}/photo`} className="ml-2 font-semibold text-vault-gold hover:text-vault-goldsoft">
+                            View photo →
+                          </a>
+                        )}
+                      </span>
+                    ) : (
+                      <span className="font-semibold text-amber-300">No evidence recorded for this delivery</span>
+                    )
+                  )}
                 </div>
               ))}
             </div>

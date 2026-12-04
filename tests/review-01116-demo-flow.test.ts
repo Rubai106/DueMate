@@ -173,11 +173,12 @@ test("v0.11.16-4a: Overview has one obvious Import-a-khata first action at the t
   assert.match(o, /aria-label="First step"/, "a headed First step section sits at the top");
   assert.match(o, /Import a khata/, "the first action says Import a khata");
   assert.match(o, /href="\/dashboard\/add-records"/, "the first action links to Add Records");
-  // It comes before the stats: a first-time distributor meets it
-  // before any number.
+  // It comes before the strip: a first-time distributor meets it
+  // before any number. (v0.15.0, Batch 4, audit J-P1-01: the "Stat
+  // row" is the money strip now.)
   assert.ok(
-    o.indexOf("Import a khata") < o.indexOf("Stat row"),
-    "the first action comes before the stat row"
+    o.indexOf("Import a khata") < o.indexOf("money strip"),
+    "the first action comes before the money strip"
   );
 });
 
@@ -194,19 +195,16 @@ test("v0.11.16-4c: Overview carries the demo-data indicator, word for word", () 
   assert.match(o, /Demo data — seeded shops · Sandbox payments/, "the exact demo-data indicator is on the Overview");
 });
 
-test("v0.11.16-4d: pilot panel renders the honest empty state — nothing invented", () => {
+test("v0.11.16-4d: pilot panel is gone from the Overview — the honest empty state lives in the submission summary", () => {
   const o = dash("page.tsx");
-  // v0.12.0, §16 item 11: the pilot panel moved out of the main
-  // operational view to a status section at the bottom, below the
-  // retailer links — it is still there, and still honest.
-  assert.match(o, /aria-label="Status — pilot evidence"/, "a pilot-evidence status section sits at the bottom of the Overview");
-  assert.ok(
-    o.indexOf("Retailer links") < o.indexOf("Status — pilot evidence"),
-    "the pilot evidence sits below the retailer links, out of the main view"
-  );
-  assert.match(o, /getPilotEvidence/, "the panel reads the pilot-evidence hook, not hard-coded figures");
-  assert.match(o, /No pilot data yet/, "the empty state says plainly that there is no pilot data yet");
-  // Behavioural: the hook returns no data at all today — no pilot
+  // v0.15.0, Batch 4, audit J-P1-01: the pilot card is OUT of the
+  // Overview entirely — the honest "no pilot yet" line belongs in
+  // the one-page submission summary (CONGRESS/one-page-summary.md),
+  // not on the working dashboard.
+  assert.doesNotMatch(o, /aria-label="Status — pilot evidence"/, "no pilot-evidence section on the Overview");
+  assert.doesNotMatch(o, /getPilotEvidence/, "the Overview no longer reads pilot evidence");
+  assert.doesNotMatch(o, /No pilot data yet/, "no pilot empty-state copy on the working dashboard");
+  // Behavioural: the hook still returns no data at all — no pilot
   // numbers, LOIs, quotes or traction exist anywhere in the repo.
   assert.deepEqual(getPilotEvidence(), { hasData: false }, "the hook returns empty until real data is added");
   const hook = libSrc("pilot-evidence.ts");
@@ -338,7 +336,13 @@ test("v0.11.16-7b: this wave's pages render no raw ISO date", () => {
   }
   const o = dash("page.tsx");
   assert.match(o, /\{dayLabel\}/, "the Overview header shows the human day label");
-  assert.match(o, /shortDate\(day\)/, "chart labels go through the short human formatter");
+  // v0.15.0, Batch 4, audit J-P1-01: the collections-over-time
+  // chart is gone from the Overview, so its shortDate formatter
+  // goes with it. The Promised earliest date is the only other
+  // date on the page and it is formatted in place with
+  // toLocaleDateString — never rendered raw.
+  assert.doesNotMatch(o, /shortDate\(day\)/, "no collections chart left to label");
+  assert.match(o, /Earliest \$\{/, "the Promised card shows its earliest date, human-formatted");
   const d = dash("disputes/page.tsx");
   assert.match(d, /grantedAt: rec\.captured_at/, "provenance travels as raw data to the panel, which formats it");
 });

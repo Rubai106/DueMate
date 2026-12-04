@@ -181,7 +181,12 @@ test("item 3: no 'simulated card' in the settlement story — simulated payments
   assert.doesNotMatch(blocks, /simulated card/i, "SettlementBlocks never calls a payment a simulated card");
   const overview = src("app/dashboard/page.tsx");
   assert.doesNotMatch(overview, /simulated card/i, "the Overview never calls a payment a simulated card");
-  assert.match(overview, /Matched payments only — /, "the collections-by-source caption lists only the sources actually present");
+  // v0.15.0, Batch 4, audit J-P1-01: the collections-by-source chart
+  // is gone from the Overview, so its "Matched payments only — "
+  // caption goes with it. Simulated payments still never headline
+  // anywhere — the strip's collected figure excludes them in
+  // lib/money-strip.ts.
+  assert.doesNotMatch(overview, /Matched payments only — /, "no by-source caption — the chart is gone");
   assert.match(page, /Simulated — no real money/, "a simulated payment carries a Simulated tag");
   // v0.12.0, §16 item 14 supersedes the old headline: simulated
   // payments never headline this page at all — the latest-matched

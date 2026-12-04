@@ -249,19 +249,25 @@ test("item 10: the fake 'Next payout: Scheduled' card is deleted from the landin
 
 // --- Items 11 + 12: operational dashboard, no sidebar Lock % -----------
 
-test("item 11: dashboard shows operational metrics, a conditional first step + demo badge, and pilot evidence out of the main view (source pin)", () => {
+test("item 11: dashboard shows the money strip, a conditional first step + demo badge, and no pilot card (source pin)", () => {
   const dash = src("app/dashboard/page.tsx");
-  for (const label of ["Total outstanding", "Overdue", "Disputed", "Promised repayments", "Collected", "Retailers needing attention"]) {
+  // v0.15.0, Batch 4, audit J-P1-01: the old six labels are the money
+  // strip now — Disputed is an amount ("no ask"), Promised carries
+  // its earliest date, attention excludes disputed and promised
+  // shops. "Total outstanding" is gone: disputed money is never
+  // mixed into outstanding-to-chase.
+  for (const label of ["Outstanding", "Overdue", "Disputed — no ask", "Promised", "Collected", "Needing attention"]) {
     assert.match(dash, new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), `dashboard must show "${label}"`);
   }
   assert.doesNotMatch(dash, /Promise-kept/, "decorative promise-kept % must be gone");
   assert.match(dash, /invoices\.length === 0 &&/, "first-step card must show only with no invoices");
   assert.match(dash, /isDemoSeedData\(distributorId\)/, "demo badge must be conditional on actual seeded state");
-  // Pilot evidence lives after the retailer-links section now.
-  assert.ok(
-    dash.indexOf("Retailer links") < dash.indexOf("Status — pilot evidence"),
-    "pilot evidence must sit below retailer links, out of the main operational view"
-  );
+  // J-P1-01 removes the pilot card from the Overview entirely — the
+  // honest "no pilot yet" line belongs in the submission summary,
+  // not on the working dashboard.
+  assert.doesNotMatch(dash, /Status — pilot evidence/, "no pilot-evidence section on the Overview");
+  assert.doesNotMatch(dash, /getPilotEvidence/, "the Overview no longer reads pilot evidence");
+  assert.match(dash, /computeMoneyStrip/, "the strip figures come from the one shared definition");
 });
 
 test("item 12: the sidebar Promise Lock percentage is gone (source pin)", () => {
@@ -281,7 +287,14 @@ test("item 14: simulated payments never headline or join real totals (source pin
   assert.match(settle, /Simulated test payments/, "simulated payments live in their own labelled section");
   assert.doesNotMatch(settle, /Matched \(simulated/, "no simulated headline anymore");
   const dash = src("app/dashboard/page.tsx");
-  assert.match(dash, /!isSimulatedPayment\(p\.source\)/, "dashboard collected totals must exclude simulated payments");
+  // v0.15.0, Batch 4, audit J-P1-01: the dashboard no longer
+  // totals collected inline — it routes every strip figure through
+  // computeMoneyStrip, which excludes simulated payments in
+  // lib/money-strip.ts (same rule, one definition).
+  assert.match(dash, /computeMoneyStrip\(invoices, payments, promises/, "dashboard figures come from the money strip");
+  const strip = src("lib/money-strip.ts");
+  assert.match(strip, /isSimulatedPaymentSource/, "the strip excludes simulated payments by source");
+  assert.match(strip, /STRIPE_SIM/, "simulated Stripe checkout never counts as collected");
   const ui = src("app/dashboard/ui.tsx");
   assert.match(ui, /isSimulatedPayment/, "the simulated-payment check is shared");
 });

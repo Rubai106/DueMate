@@ -1510,7 +1510,7 @@ directly to GitHub as each passes. No zip is built in this batch.
   re-verified pristine afterwards (5 shops / 5 invoices / 2
   promises / 1 payment / 1 receipt / 1 dispute; DM-1042 intact).
 
-### 6. Warn at creation for unusable shop phones (audit J-P1-14) — DONE, NOT YET PUSHED
+### 6. Warn at creation for unusable shop phones (audit J-P1-14) — DONE
 
 - **Problem:** `canonicaliseBDPhone()` passes invalid numbers
   through by design, and `toE164BD()` returns null at call time —
@@ -1550,13 +1550,9 @@ directly to GitHub as each passes. No zip is built in this batch.
   Queue showed it on both unusable-phone invoice rows. Work-tree
   seed re-verified pristine afterwards (5 shops / 5 invoices / 2
   promises / 1 payment / 1 receipt / 1 dispute; DM-1042 intact).
-- **Push status:** NOT PUSHED — the push approval for the previous
-  item (J-P1-10, commit pending) timed out before the push ran, so
-  no push was attempted for this item. Items J-P1-10 + J-P1-14 are
-  both built, verified, and waiting in the work tree for the owner
-  to re-approve a push.
+- **Push status:** PUSHED 2026-12-04 in `df559ff` (see "Push (items 5–8)" below).
 
-### 7. "Assigned to you" visible in the TopBar (audit J-P1-12) — DONE, NOT YET PUSHED
+### 7. "Assigned to you" visible in the TopBar (audit J-P1-12) — DONE
 
 - **Problem:** escalation `notify` was dashboard-only and the
   assignee badge rendered only inside the PolicyPanel — a staff
@@ -1588,13 +1584,9 @@ directly to GitHub as each passes. No zip is built in this batch.
   Work-tree seed re-verified pristine afterwards (5 shops / 5
   invoices / 2 promises / 1 payment / 1 receipt / 1 dispute;
   DM-1042 intact).
-- **Push status:** NOT PUSHED — same as items J-P1-10 + J-P1-14:
-  the push approval timed out before the first push ran, so no
-  push was attempted for this item. Items J-P1-10, J-P1-14 and
-  J-P1-12 are all built, verified, and waiting in the work tree
-  for the owner to re-approve a push.
+- **Push status:** PUSHED 2026-12-04 in `df559ff` (see "Push (items 5–8)" below).
 
-### 8. Narrow the PromiseProof claim to the receipt artifact (audit J-P1-15) — DONE, NOT YET PUSHED
+### 8. Narrow the PromiseProof claim to the receipt artifact (audit J-P1-15) — DONE
 
 - **Problem:** the receipt artifact IS positive-only, but three
   surfaces claimed "no ranking anywhere" for the whole product —
@@ -1639,8 +1631,277 @@ directly to GitHub as each passes. No zip is built in this batch.
   the queue still rendered INV-221. Work-tree seed re-verified
   pristine afterwards (5 shops / 5 invoices / 2 promises / 1
   payment / 1 receipt / 1 dispute; DM-1042 intact).
-- **Push status:** NOT PUSHED — same as items J-P1-10, J-P1-14 and
-  J-P1-12: the push approval timed out before the first push ran,
-  so no push was attempted for this item. Items J-P1-10, J-P1-14,
-  J-P1-12 and J-P1-15 are all built, verified, and waiting in the
-  work tree for the owner to re-approve a push.
+- **Push status:** PUSHED 2026-12-04 in `df559ff` (see "Push (items 5–8)" below).
+
+### Push (items 5–8) — DONE 2026-12-04
+
+- **Re-approval:** the owner re-approved the push in chat 2026-12-04
+  15:54 ("Push the last four") after the first push approval timed
+  out while he was away.
+- **Final gate before the push:** work tree verified untouched since
+  Batch 3 finished (all 5 new files present, package.json 0.14.0);
+  full suite **592/592 green**, tsc clean, production build clean.
+- **Commit:** `df559ff2538f4a5d7afb5572b201aaa4362bb0ee` on main —
+  "v0.14.0 (Batch 3 items 4–7): search + filter, phone warnings,
+  assigned-to-you, PromiseProof claim narrowing". One push carrying
+  all four items (J-P1-10, J-P1-14, J-P1-12, J-P1-15). No zip built.
+- **Parity:** GitHub API tree at the new commit vs the manifest —
+  **399 remote blobs = 399 manifest paths, zero missing, zero
+  stale** (tree not truncated). Sync record appended (34 entries).
+- Batch 3 is now fully on GitHub: items 1–4 in `2f4d71a`, `90ebb30`,
+  `7745181`, `055f884`; items 5–8 in `df559ff`. Still open from this
+  batch: the kept-promises trust bonus in prioritise() — dropping it
+  is the owner's decision (J-P1-15 option b).
+
+## Batch 4 — steady climb (4 Dec) — v0.15.0
+
+Owner-approved 2026-12-03 21:57 ("do everything to slowly make the
+score to 85+", "make sure nothing is broken", "push it directly",
+"no zip"). One item at a time, verified end to end after each, pushed
+directly to GitHub as each passes. No zip is built in this batch.
+
+Baseline note (4 Dec, before item 1): the full suite reads 591/592
+with ONE failure — `tests/voice-fixes-0123.test.ts` "TTS: the route
+returns real audio with the vendored CLI at mode 644" (502, not 200).
+This is environmental, not a code regression: running the vendored
+gTTS directly returns "Error: 403 (Forbidden) from TTS API" — Google
+refuses the API call from the sandbox egress (a plain page fetch to
+translate.google.com still returns 200). The v0.12.3 interpreter fix
+itself works: python3 runs the CLI and reaches Google. The per-item
+gate in this batch is therefore "no NEW failures" — the suite must
+show the baseline failure only, plus all new tests passing.
+
+### 1. Overview becomes the operational money strip (audit J-P1-01) — DONE
+
+- **What changed:** new `lib/money-strip.ts` — `computeMoneyStrip`
+  (pure function of the rows + the Dhaka date) defines the six
+  figures once: Outstanding = remaining on OPEN invoices (disputed
+  money excluded — the old `outstandingTotal` mixed it in);
+  Overdue = remaining on OPEN invoices past due; Disputed =
+  remaining on DISPUTED invoices ("no ask"); Promised = LOCKED
+  total + earliest LOCKED promised_date; Collected = matched
+  payments only, simulated/seeded Stripe (STRIPE_SIM, STRIPE)
+  excluded; Attention = distinct shops with at least one overdue
+  OPEN invoice that has NO locked promise on that invoice.
+  `app/dashboard/page.tsx` renders the strip from it, keeps only
+  the open-invoices-by-due-date chart (the collections-over-time,
+  owed-against-received and by-source charts are gone — they
+  repeated strip figures or cut the same money a second way), and
+  the pilot-evidence section is REMOVED from the Overview — the
+  honest "no pilot yet" line belongs in the one-page submission
+  summary (CONGRESS/one-page-summary.md), not on the working
+  dashboard. The landing hero proof (one locked promise + receipt
+  DM-1042) was already real since v0.12.1 and is unchanged.
+- **Files:** `lib/money-strip.ts` (new), `app/dashboard/page.tsx`,
+  `tests/money-strip-0150.test.ts` (new, 9 tests),
+  `tests/phase2-01200.test.ts` (items 11 + 14 pins updated),
+  `tests/phase4.test.ts` (4-15b pin updated),
+  `tests/promise-settlement-01116.test.ts` (item 3 pin updated),
+  `tests/review-01116-demo-flow.test.ts` (4a, 4d, 7b pins updated),
+  `tests/tenant-isolation-01116-pages.test.ts` (dashboard pin
+  updated) — all eight pin updates carry citation comments naming
+  the commissioned J-P1-01 change; the underlying rules they guard
+  (simulated payments never count as collected, tenant scoping, no
+  raw ISO dates on screen) are unchanged.
+- **Proved by:** 9 new tests pass (pinned the new behaviour first —
+  the file failed to load before the helper existed). Full suite
+  **600/601 green**, tsc clean, production build clean — the 1
+  failure is the baseline environmental TTS/Google-403 failure
+  above, unchanged. Live on a production build with a throwaway
+  seeded DB (deleted after): the strip read ৳38,200 Outstanding /
+  ৳0 Overdue / ৳12,500 Disputed — no ask / ৳30,000 Promised,
+  Earliest 12 Dec 2026 / ৳0 Collected / 0 Needing attention —
+  matching independent SQL on the seed (old strip would have read
+  ৳50,700 outstanding, Disputed "1", attention 1); after adding an
+  uncovered overdue invoice (৳6,000) and a covered one (৳4,000 with
+  a locked promise) it read ৳48,200 / ৳10,000 / ৳12,500 / ৳34,000,
+  Earliest 10 Dec 2026 / ৳0 / 1 Needing attention; the removed
+  charts and the pilot section are absent from the served HTML and
+  only the aging chart remains; the landing still shows the real
+  DM-1042 hero receipt, the proposition sentence and the who-pays
+  line. Work-tree seed re-verified pristine afterwards (5 shops /
+  5 invoices / 2 promises / 1 payment / 1 receipt / 1 dispute;
+  DM-1042 intact).
+- **Build note:** the first production build in this batch printed
+  the route table but left no `.next/BUILD_ID` (the backgrounded
+  build was cut off before finalising) and `next start` refused to
+  boot; re-running the build in the foreground finalised it
+  (BUILD_ID present). Nothing in the app changed for this — it is a
+  sandbox process-lifecycle quirk to watch for.
+
+### 2. Demo-day preflight: one command, one checklist (audit J-P1-05) — DONE
+
+- **What changed:** new `lib/preflight.ts` — `runPreflight()` checks
+  nine things and reports PASS / FAIL / WARN / SKIP per item, each
+  FAIL naming the exact fix: Groq configured + reachable; Twilio
+  (WARN when unconfigured — the browser demo still works, real
+  calls need it); demo accounts present and active; seed loaded
+  (exact demo fixture: 5 shops / 5 invoices / 2 promises / 1
+  receipt / 1 dispute, via `isDemoSeedData(1)` + counts);
+  AUTO_CALL_TICK_SECRET set; auto-call setting (OFF is the safe
+  demo state — ON is a WARN, not a FAIL); sample-khata path honest
+  (expects the Batch 2 removal: no button reference + no file =
+  PASS; a reference to a missing file = FAIL); live site awake
+  (probes `{NEXT_PUBLIC_APP_URL}/api/health` — SKIP, never a fake
+  PASS, when no URL is configured; Render is still suspended, so
+  the deploy-dependent check will SKIP honestly until the live
+  deploy exists); boot secrets set. `ok` is false only when a check
+  FAILs. No check ever prints a secret — booleans and counts only.
+  The same checks run two ways: `node scripts/preflight.mjs
+  [--url ...]` (exit 0 when nothing FAILs, 1 when anything does)
+  and admin-only `GET /api/admin/preflight` (401 without a session,
+  403 for staff).
+- **Files:** `lib/preflight.ts` (new), `scripts/preflight.mjs`
+  (new), `app/api/admin/preflight/route.ts` (new),
+  `tests/preflight-0150.test.ts` (new, 6 tests), `README.md`.
+- **Proved by:** 6 new tests pass (clean fixture all-green except
+  the honest Twilio WARN + live-url SKIP; flag off fails demo
+  accounts; extra shop fails seed counts; tick secret missing
+  fails; Groq unreachable fails; auto-call ON warns; live URL
+  probes honestly; dead button reference fails the sample-khata
+  check; admin route is admin-only; the CLI prints the checklist
+  and exits 1 on a FAIL). Full suite **607/607 green**, tsc clean,
+  production build clean. Live on a production build with a
+  throwaway seeded DB (deleted after): `node scripts/preflight.mjs`
+  exited 0 with 7/9 checks passing (Twilio WARN, live-url SKIP);
+  with AUTO_CALL_TICK_SECRET removed it exited 1 naming the
+  Render-dashboard fix; GET /api/admin/preflight returned 401
+  without a session and, as admin, the same 9 checks with ok:true.
+  Work-tree seed re-verified pristine afterwards (5 shops /
+  5 invoices / 2 promises / 1 payment / 1 receipt / 1 dispute;
+  DM-1042 intact).
+- **Note:** a mid-batch full-suite run failed on `tests/qr.test.ts`
+  (`Cannot find package 'qrcode'`) because the earlier push-prep
+  had removed `node_modules/` — re-running `npm ci` fixed it; not
+  a code defect (same environmental note as Batch 3).
+
+### 3. Delivery evidence (minimum viable, audit J-P1-11) — DONE
+
+- **What changed:** a delivery now carries evidence you can see,
+  not a free-text box. The form asks for a structured note —
+  what was delivered, how many, in what condition — stored as
+  JSON in `deliveries.evidence`, plus an evidence type (note |
+  photo). A photo delivery additionally carries a PNG photo:
+  uploaded after the delivery is recorded at
+  `POST /api/deliveries/:id/photo` (multipart, field `photo`),
+  stored as a local file under `data/evidence/<id>.png` with the
+  reference in `deliveries.evidence_photo_path`, served back at
+  `GET /api/deliveries/:id/photo` (staff-only, same distributor).
+  Photo rules: PNG only (magic bytes checked, not just the
+  extension — the push snapshot is text-only and `*.png` is
+  already excluded from the manifest, so a PNG upload can never
+  break a push), 5 MB max. `DUEMATE_EVIDENCE_DIR` overrides the
+  photo folder (tests point it at a temp dir; a deploy can point
+  it at a persistent disk). The Promises page shows the latest
+  delivery's evidence on the promise itself — its note line
+  ("50 kg × 50 kg rice — Good"), a "View photo →" link when a
+  photo is attached, or the honest flag "No evidence recorded
+  for this delivery" when there is none. The form will not record
+  without the three note fields (button stays grey, hint says
+  what is missing); a photo delivery also needs the PNG chosen.
+  The API still accepts a delivery with no evidence (201) — a
+  half-filled note that IS sent is refused (400), and another
+  distributor's promise still answers 404 first, so the
+  tenant-isolation pins hold. Old free-text evidence still
+  records and still shows as a legacy note.
+- **Files:** `lib/delivery-evidence.ts` (new),
+  `lib/db.ts` (`deliveries.evidence_type` +
+  `evidence_photo_path` via ensureColumn, `recordDelivery`
+  gains the type, new `attachDeliveryPhoto`),
+  `app/api/deliveries/confirm/route.ts` (structured note +
+  type; evidence check moved after the tenant check),
+  `app/api/deliveries/[id]/photo/route.ts` (new, POST + GET),
+  `app/dashboard/promises/page.tsx` (evidence on locked rows),
+  `app/PromisePanel.tsx` (structured-note form + type toggle +
+  PNG input), `tests/delivery-evidence-0150.test.ts` (new,
+  17 tests), `README.md`.
+- **Proved by:** 17 new tests pass (note validation + round-trip;
+  legacy text shows as legacy; no-evidence summary is `none`;
+  PNG magic-byte check; photo save/find; confirm records the
+  JSON note, refuses a half-filled note, records no-evidence and
+  flags it, keeps legacy text; photo attaches and serves back
+  byte-identical, refuses non-PNG and over-5 MB, cross-tenant
+  404, no-photo 404; page + panel source pins). Full suite
+  **624/624 green**, tsc clean, production build clean. Live on
+  a production build with a throwaway seeded DB (deleted after):
+  a no-evidence delivery recorded (201) and the Promises page
+  showed "No evidence recorded for this delivery"; a
+  structured-note + photo delivery recorded (201), the PNG
+  uploaded (201, `evidence/2.png`), the page showed
+  "50 kg × 50 kg rice — Good" and "View photo →", the photo
+  served back 200 `image/png` byte-identical to the upload, and
+  a non-PNG upload was refused 400 ("The photo must be a PNG
+  file."); the form rendered "What was delivered / How many /
+  Condition / Delivery evidence — required". Work-tree seed
+  re-verified pristine afterwards (5 shops / 5 invoices /
+  2 promises / 1 payment / 1 receipt / 1 dispute; DM-1042
+  intact; no `data/evidence/` in the work tree). Two older
+  tests failed on the first run and were fixed by the build,
+  not by touching the tests: the review-01111 pin on the
+  Record-delivery hint text (restored the exact phrase) and the
+  tenant-isolation cross-tenant confirm (evidence validation
+  now runs after the tenant check; no-evidence confirms stay
+  201, per the J wording that a delivery without evidence is
+  flagged, not refused).
+
+### Push (item 1) — approval TIMED OUT in this session, NOT pushed
+
+- **Two push attempts (4 Dec ~17:05 Dhaka) both denied:**
+  `policy_denied` — "This request was denied because it is not
+  permitted during background preparation" (connector github,
+  method mcp.write, approval_id null). No approval card was ever
+  raised, so this is not a timeout and not a user refusal — the
+  write is blocked by policy from this background session. The
+  push was NOT retried a third time.
+- **One push attempt (4 Dec ~17:08 Dhaka) in the resumed session:**
+  `approval_expired` — "egress approval timed out for this
+  invocation. The action was not performed." (connector github,
+  method mcp.write, approval_id
+  `connector-attempt-e29a8ab60d47a34a00840c62f37e63df0073052e95015699c9ec5fd0793c506a`).
+  An approval card was raised and not answered in time. Per the
+  standing rule the push was NOT retried. The card may remain
+  available for future work.
+- **Verification by the resumed session (4 Dec ~16:40–17:05 Dhaka):**
+  item 1 re-verified end to end independently — full suite
+  **601/601 green** (the baseline environmental TTS failure did
+  NOT reproduce this run; the TTS route test passed), tsc clean,
+  production build clean (BUILD_ID present), live on a production
+  build with a throwaway seeded DB: the strip read ৳38,200
+  Outstanding / ৳0 Overdue / ৳12,500 Disputed — no ask / ৳30,000
+  Promised, Earliest 12 Dec 2026 / ৳0 Collected / 0 Needing
+  attention — matching independent SQL on the distributor-1 seed
+  rows (shop 5 is distributor 2's; the old strip would have read
+  ৳50,700 outstanding). Removed charts and the pilot section are
+  absent from the served HTML; only the aging chart remains.
+  Work-tree seed re-verified pristine afterwards (5 shops /
+  5 invoices / 2 promises / 1 payment / 1 receipt / 1 dispute;
+  DM-1042 intact). Throwaway DB deleted, test server stopped.
+- **State:** item 1 is built, verified and push-ready in the work
+  tree (manifest verified against the tree: 401 paths, exact
+  match). It needs a push from a session where the approval can
+  be answered, or a re-dispatch once the owner is around to tap
+  the card.
+- **Batch 4 items 2–5:** the resumed session continues building
+  them per the brief (Batch 3 precedent: built items wait in the
+  tree for re-approval); each item's push is attempted once and,
+  if its approval times out, recorded and left for re-approval.
+- **One push attempt for items 1–2 (4 Dec ~17:44 Dhaka):**
+  INTERRUPTED, NOT landed. The push call was dispatched and the
+  service restarted while it was running, so no result came back.
+  Verified afterwards (fresh repo-page crawl 11:46 UTC): main is
+  still at `df559ff` (51 commits), README still v0.14.0 — the push
+  had no effect. NOT retried in this session: the item-1 approval
+  had already timed out once today and the owner has not tapped a
+  card since, so the combined push waits for his re-approval like
+  Batch 3's items did.
+- **One push attempt for items 1–3 (4 Dec ~18:10 Dhaka, this
+  session):** `approval_expired` — "egress approval timed out for
+  this invocation. The action was not performed." (connector
+  github, method mcp.write, approval_id
+  `connector-attempt-6a17df99d6ce89dd5bf1f0b1e434c852686e0849f01076e4abfd90323bc0f38f`).
+  An approval card was raised and not answered in time. Per the
+  standing rule the push was NOT retried. Verified afterwards via
+  the GitHub API: main HEAD is still `df559ff` (v0.14.0) — nothing
+  landed. Manifest at push time: 408 paths (405 + the 3 new
+  item-3 files). Items 1–3 wait in the work tree for the owner's
+  re-approval to push; items 4–5 not started.

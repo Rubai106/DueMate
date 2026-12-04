@@ -1,16 +1,28 @@
 import { NextResponse } from "next/server";
 import { listInvoices, listPromises, recordDelivery, applyDeliveryShift } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
+import { validateEvidenceNote, formatEvidenceNote } from "@/lib/delivery-evidence";
 
 export const runtime = "nodejs";
 
 // Record a delivery against a locked promise: what was delivered, when,
-// for how much, and the evidence (a note or a photo reference). This is the
-// delivery half of a Two-Way Promise — and since v0.11.8 (gap 1) the
-// date shift is applied HERE, in the same call, when the delivery
-// carries an agreed date: lateness is derived from the delivery record
-// (actual minus agreed, floored at 0) and the invoice's due date moves
-// under the shop's rule, via applyDeliveryShift (lib/db.ts) — the same
+// for how much, and the evidence. Evidence is a REQUIRED structured
+// note (v0.15.0, Batch 4, audit J-P1-11) — what was delivered, how
+// many, in what condition — sent as `evidenceNote` { what, qty,
+// condition } and stored as JSON in deliveries.evidence, with
+// `evidenceType` 'note' (default) or 'photo' (the PNG itself is
+// attached afterwards at POST /api/deliveries/[id]/photo). A plain
+// `evidence` string is still accepted for older callers — it is stored
+// as legacy free text — but the product UI never sends it. A call with
+// neither records the delivery with empty evidence, and the promise
+// shows "No evidence recorded" — that flag, not a refusal, is the J
+// requirement. A note that IS sent but is missing a field is refused,
+// so a half-filled note never lands as a complete one.
+// of a Two-Way Promise — and since v0.11.8 (gap 1) the date shift is
+// applied HERE, in the same call, when the delivery carries an agreed
+// date: lateness is derived from the delivery record (actual minus
+// agreed, floored at 0) and the invoice's due date moves under the
+// shop's rule, via applyDeliveryShift (lib/db.ts) — the same
 // computation /api/promises/delay runs for older deliveries. No staff
 // second step: confirming the delivery IS the shift. Without an agreed
 // date the delivery is recorded but nothing can be derived from it,
@@ -32,7 +44,7 @@ export async function POST(req: Request) {
   const expectedDeliveryDate = String(body?.expectedDeliveryDate ?? "").trim();
   const products = String(body?.products ?? "").trim();
   const price = Number(body?.price ?? 0);
-  const evidence = String(body?.evidence ?? "").trim();
+  const evidenceType = body?.evidenceType === "photo" ? "photo" : "note";
   if (!promiseId || !/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate)) {
     return NextResponse.json(
       { error: "promiseId and deliveryDate (yyyy-mm-dd) are required" },
@@ -64,7 +76,26 @@ export async function POST(req: Request) {
   if (invoice && invoice.status !== "OPEN") {
     return NextResponse.json({ error: `invoice is ${invoice.status.toLowerCase()}` }, { status: 409 });
   }
-  const id = recordDelivery(promiseId, deliveryDate, products, price, evidence, expectedDeliveryDate || undefined);
+  // Evidence (v0.15.0, Batch 4, audit J-P1-11): a structured note
+  // first (the product UI always sends it — the form will not record
+  // without what, how many and condition); legacy free text second
+  // (older callers + tests). Neither is a refusal at this layer: a
+  // delivery recorded with no evidence at all is stored with empty
+  // evidence and flagged "No evidence recorded" wherever deliveries
+  // render — that is the J requirement, not a 400. A note that IS
+  // sent but is missing a field is refused, so a half-filled note
+  // never lands as a complete one. This runs after the tenant check
+  // above, so another distributor's promise still answers 404 first.
+  const legacyEvidence = String(body?.evidence ?? "").trim();
+  let evidence = legacyEvidence;
+  if (body?.evidenceNote !== undefined && body?.evidenceNote !== null) {
+    const checked = validateEvidenceNote(body.evidenceNote);
+    if (!checked.ok) {
+      return NextResponse.json({ error: checked.error }, { status: 400 });
+    }
+    evidence = formatEvidenceNote(checked.note);
+  }
+  const id = recordDelivery(promiseId, deliveryDate, products, price, evidence, expectedDeliveryDate || undefined, evidenceType);
   // Gap 1 (v0.11.8): the shift happens here, on confirm — when the
   // delivery has an agreed date, the due date moves in this same call.
   const shift = expectedDeliveryDate ? applyDeliveryShift(promiseId, id) : null;

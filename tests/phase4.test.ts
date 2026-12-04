@@ -623,8 +623,11 @@ test("4-15b: routing split — each dashboard route exists, gates once in the la
   assert.match(layout, /redirect\("\/login"\)/, "the layout gates every /dashboard/* route");
 
   const overview = readFileSync(path.join(process.cwd(), "app", "dashboard", "page.tsx"), "utf8");
-  assert.match(overview, /Collections over time/, "the Overview shows charts, not stacked sections");
-  assert.match(overview, /Outstanding vs collected/, "the Overview has an outstanding-vs-collected chart");
+  // v0.15.0, Batch 4, audit J-P1-01: the Overview shows ONE chart
+  // (aging) — the collections-over-time and outstanding-vs-collected
+  // charts repeated strip figures and are gone.
+  assert.doesNotMatch(overview, /Collections over time/, "no collections-over-time chart — it repeated the strip");
+  assert.doesNotMatch(overview, /Outstanding vs collected/, "no outstanding-vs-collected chart — it repeated two strip figures");
   assert.match(overview, /Open invoices by due date/, "the Overview has an aging chart");
   assert.doesNotMatch(overview, /Who owes what/, "the Overview does not stack the ledger");
   assert.doesNotMatch(overview, /In this order/, "the Overview does not stack the call queue");

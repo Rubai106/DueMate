@@ -234,6 +234,13 @@ ensurePerDistributorAutoCallSettings();
   // v0.11.0, Phase 2 item 2e: the agreed delivery date a delay is
   // measured against (actual delivery_date minus this date, floor 0).
   ensureColumn("deliveries", "expected_delivery_date", "TEXT NOT NULL DEFAULT ''");
+  // v0.15.0, Batch 4, audit J-P1-11: delivery evidence has a type
+  // (note | photo) and a photo reference. Pre-existing rows keep
+  // 'note' with an empty path — their free-text evidence still shows
+  // as a legacy note, and a row with neither is flagged as having no
+  // evidence wherever deliveries render.
+  ensureColumn("deliveries", "evidence_type", "TEXT NOT NULL DEFAULT 'note'");
+  ensureColumn("deliveries", "evidence_photo_path", "TEXT NOT NULL DEFAULT ''");
   // v0.11.0, Phase 2 item 2a(i): canonicalise phones already stored.
   // Shops written before canonicalisation may hold +88017… or 88017…;
   // folding them to the 01… form here makes the cross-distributor sum
@@ -2159,27 +2166,48 @@ export interface DeliveryRow {
   products: string;
   price: number;
   evidence: string;
+  // Evidence type + photo reference (v0.15.0, Batch 4, audit
+  // J-P1-11): 'note' (structured note in `evidence`) or 'photo'
+  // (structured note + a PNG under data/evidence/<id>.png, referenced
+  // here). Pre-existing rows keep 'note' with an empty path.
+  evidence_type: string;
+  evidence_photo_path: string;
   created_at: string;
 }
 
 /** Record a delivery against a promise, with evidence (a note or a photo
  *  reference supplied by the distributor). `expectedDeliveryDate` is the
  *  date the delivery was agreed for — the delay endpoint derives
- *  lateness from it, never from a caller-supplied number of days. */
+ *  lateness from it, never from a caller-supplied number of days.
+ *  `evidenceType` is 'note' unless the caller says 'photo' (the photo
+ *  itself is attached afterwards by attachDeliveryPhoto). */
 export function recordDelivery(
   promiseId: number,
   deliveryDate: string,
   products: string,
   price: number,
   evidence: string,
-  expectedDeliveryDate?: string
+  expectedDeliveryDate?: string,
+  evidenceType?: string
 ): number {
+  const type = evidenceType === "photo" ? "photo" : "note";
   const info = getDb()
     .prepare(
-      "INSERT INTO deliveries (promise_id, delivery_date, products, price, evidence, expected_delivery_date) VALUES (?, ?, ?, ?, ?, ?)"
+      "INSERT INTO deliveries (promise_id, delivery_date, products, price, evidence, expected_delivery_date, evidence_type) VALUES (?, ?, ?, ?, ?, ?, ?)"
     )
-    .run(promiseId, deliveryDate, products, price, evidence, expectedDeliveryDate ?? "");
+    .run(promiseId, deliveryDate, products, price, evidence, expectedDeliveryDate ?? "", type);
   return Number(info.lastInsertRowid);
+}
+
+/** Attach a photo to a recorded delivery (v0.15.0, Batch 4, audit
+ *  J-P1-11): marks the row as photo evidence and stores the reference
+ *  to the PNG file. The file itself is written by the caller (see
+ *  lib/delivery-evidence.ts saveEvidencePhoto) — this only records
+ *  where it lives. */
+export function attachDeliveryPhoto(deliveryId: number, photoPath: string): void {
+  getDb()
+    .prepare("UPDATE deliveries SET evidence_type = 'photo', evidence_photo_path = ? WHERE id = ?")
+    .run(photoPath, deliveryId);
 }
 
 export function getDeliveryById(id: number): DeliveryRow | null {

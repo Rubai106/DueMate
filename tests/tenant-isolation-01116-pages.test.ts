@@ -41,7 +41,9 @@ const PAGES: { file: string; scoped: RegExp[] }[] = [
       /listInvoices\(distributorId\)/,
       /listPayments\(distributorId\)/,
       /listPromises\(distributorId\)/,
-      /outstandingTotal\(distributorId\)/,
+      // v0.15.0, Batch 4, audit J-P1-01: the page no longer calls
+      // outstandingTotal — the money strip computes every figure
+      // from the three scoped lists above.
     ],
   },
   {
