@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { formatDateBD } from "@/lib/dates";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms
 // live in the shared module now — this file used to carry its
@@ -84,6 +84,11 @@ export default function AutoCallLive() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tickMsg, setTickMsg] = useState<string | null>(null);
   const [tickBusy, setTickBusy] = useState(false);
+  // v0.16.0, P2 batch, audit J-P2-08: a staff "Run now" spends the
+  // day's auto-call slot, so it asks first — two taps, never one.
+  // The confirm box states the cost plainly; Cancel leaves the slot
+  // untouched.
+  const [confirmRun, setConfirmRun] = useState(false);
   const [preview, setPreview] = useState<{ ran: boolean; reason?: string; due: { invoice: { number: string }; shop?: { name: string }; daysOverdue: number }[]; skipped: { invoice: { number: string }; shop?: { name: string }; reason: string }[] } | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
@@ -95,7 +100,6 @@ export default function AutoCallLive() {
     daysOverdue: 1,
     maxPerDay: 1,
   });
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const refresh = useCallback(async () => {
     const res = await fetch("/api/calls/auto/recent").catch(() => null);
@@ -112,11 +116,40 @@ export default function AutoCallLive() {
     setData(json);
   }, []);
 
+  // v0.16.0, P2 batch, audit J-P2-08: the live view polls every 5 s —
+  // but not while the tab is hidden. A hidden tab burns fetches for
+  // nobody, so the interval stops on `visibilitychange` and resumes
+  // (with an immediate refresh) when the tab is visible again. The
+  // interval callback also guards on `document.hidden` directly, so
+  // a poll can never fire while hidden even if the listener missed.
   useEffect(() => {
+    let interval: ReturnType<typeof setInterval> | null = null;
+    const start = () => {
+      if (interval) return;
+      interval = setInterval(() => {
+        if (!document.hidden) void refresh();
+      }, 5000);
+    };
+    const stop = () => {
+      if (interval) {
+        clearInterval(interval);
+        interval = null;
+      }
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        stop();
+      } else {
+        void refresh();
+        start();
+      }
+    };
     void refresh();
-    timer.current = setInterval(() => void refresh(), 5000);
+    if (!document.hidden) start();
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      if (timer.current) clearInterval(timer.current);
+      stop();
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [refresh]);
 
@@ -133,6 +166,7 @@ export default function AutoCallLive() {
   }, []);
 
   async function runNow() {
+    setConfirmRun(false);
     setTickMsg(null);
     setPreview(null);
     setTickBusy(true);
@@ -207,11 +241,30 @@ export default function AutoCallLive() {
           <button type="button" className={ghostBtn} onClick={() => void previewTick()} disabled={previewBusy || tickBusy}>
             {previewBusy ? "Checking…" : "Preview"}
           </button>
-          <button type="button" className={goldBtn} onClick={() => void runNow()} disabled={tickBusy}>
+          <button type="button" className={goldBtn} onClick={() => setConfirmRun(true)} disabled={tickBusy || confirmRun}>
             {tickBusy ? "Running…" : "Run now"}
           </button>
         </span>
       </div>
+      {confirmRun && (
+        <div className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm">
+          <p className="font-semibold text-amber-200">
+            Run the tick now? This spends today&apos;s auto-call slot for the due invoices.
+          </p>
+          <p className="mt-1 text-xs text-amber-200/80">
+            Preview first if you have not checked what it would dial — the tick itself records
+            nothing until it runs.
+          </p>
+          <div className="mt-2 flex gap-2">
+            <button type="button" className={goldBtn} onClick={() => void runNow()} disabled={tickBusy}>
+              {tickBusy ? "Running…" : "Run the tick"}
+            </button>
+            <button type="button" className={ghostBtn} onClick={() => setConfirmRun(false)} disabled={tickBusy}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
       {tickMsg && <p className="mt-3 text-sm text-vault-ink/80">{tickMsg}</p>}
       {preview && (
         <div className="mt-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm">
