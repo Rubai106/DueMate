@@ -191,8 +191,14 @@ test("v0.11.16-4b: Overview footer block is gone; the gold Retailer view button 
 });
 
 test("v0.11.16-4c: Overview carries the demo-data indicator, word for word", () => {
+  // (v0.16.0, P2 batch, audit J-P2-10: the badge lives once in the
+  // shared TopBar now — the Overview renders it through the TopBar,
+  // gated on seeded data, with no copy of its own.)
+  const top = readSrc(path.join(process.cwd(), "app", "dashboard", "ui.tsx"));
+  assert.match(top, /Demo data — seeded shops · Sandbox payments/, "the exact demo-data indicator is in the TopBar");
+  assert.match(top, /isDemoSeedData\(me\.distributorId\)/, "the TopBar badge is gated on seeded data");
   const o = dash("page.tsx");
-  assert.match(o, /Demo data — seeded shops · Sandbox payments/, "the exact demo-data indicator is on the Overview");
+  assert.doesNotMatch(o, /Demo data — seeded shops · Sandbox payments/, "the Overview carries no badge copy of its own");
 });
 
 test("v0.11.16-4d: pilot panel is gone from the Overview — the honest empty state lives in the submission summary", () => {

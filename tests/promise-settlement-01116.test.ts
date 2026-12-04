@@ -215,8 +215,14 @@ test("item 3: each payment reads as exactly one of recorded / confirmed / matche
 });
 
 test("item 3: settlement shows the sandbox status and the demo-data indicator", () => {
+  // (v0.16.0, P2 batch, audit J-P2-10: the badge no longer sits on
+  // this page — it lives once in the shared TopBar, shown only on
+  // seeded demo data. The sandbox labelling below is unchanged.)
+  const top = src("app/dashboard/ui.tsx");
+  assert.match(top, /Demo data — seeded shops · Sandbox payments/, "the exact demo-data indicator is in the TopBar");
+  assert.match(top, /isDemoSeedData\(me\.distributorId\)/, "the TopBar badge is gated on seeded data");
   const page = src("app/dashboard/settlement/page.tsx");
-  assert.match(page, /Demo data — seeded shops · Sandbox payments/, "the exact demo-data indicator is on the Settlement page");
+  assert.doesNotMatch(page, /Demo data — seeded shops · Sandbox payments/, "the Settlement page carries no badge copy of its own");
   assert.match(page, /bKash: Sandbox — test payments only, no real money moves/, "sandbox bKash is unmistakable");
   assert.match(page, /bKash: Live — real payments/, "live bKash is labelled the other way");
   const blocks = src("app/SettlementBlocks.tsx");

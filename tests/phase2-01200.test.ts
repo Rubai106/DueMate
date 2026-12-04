@@ -260,8 +260,13 @@ test("item 11: dashboard shows the money strip, a conditional first step + demo 
     assert.match(dash, new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), `dashboard must show "${label}"`);
   }
   assert.doesNotMatch(dash, /Promise-kept/, "decorative promise-kept % must be gone");
-  assert.match(dash, /invoices\.length === 0 &&/, "first-step card must show only with no invoices");
-  assert.match(dash, /isDemoSeedData\(distributorId\)/, "demo badge must be conditional on actual seeded state");
+  // (v0.16.0, P2 batch, audit J-P2-10: the card is now a real branch —
+  // full card at zero invoices, one muted line otherwise — and the
+  // badge lives once in the TopBar, gated on seeded data.)
+  assert.match(dash, /invoices\.length === 0 \? \(/, "first-step card must show only with no invoices");
+  assert.match(dash, /Import a khata →/, "the collapsed one-line import link is there when invoices exist");
+  const top = src("app/dashboard/ui.tsx");
+  assert.match(top, /isDemoSeedData\(me\.distributorId\)/, "demo badge must be conditional on actual seeded state");
   // J-P1-01 removes the pilot card from the Overview entirely — the
   // honest "no pilot yet" line belongs in the submission summary,
   // not on the working dashboard.

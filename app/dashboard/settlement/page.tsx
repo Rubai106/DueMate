@@ -112,11 +112,9 @@ export default async function SettlementPage() {
       <TopBar section="settlement" />
 
       <div className="px-5 pb-24 pt-6 min-[901px]:px-7 min-[901px]:pt-[26px]">
-        {/* Compact demo/sandbox indicator (v0.11.16) — the same text
-            sits on the dashboard, so the two match. */}
-        <p className="mb-4 inline-block rounded-full border border-[rgba(169,178,204,0.28)] px-3 py-1 font-mono text-[0.65rem] uppercase tracking-[0.12em] text-vault-muted">
-          Demo data — seeded shops · Sandbox payments
-        </p>
+        {/* (v0.16.0, P2 batch, audit J-P2-10: the demo-data badge used
+            to sit here unconditionally — it now lives once in the
+            TopBar, shown only on seeded demo data.) */}
         <section aria-label="Settlement" className={cardCls}>
           <Kicker>Settlement</Kicker>
           <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">Latest matched</h2>

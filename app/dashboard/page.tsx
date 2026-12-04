@@ -1,6 +1,6 @@
 import {
   listShops, listInvoices, listPayments, listPromises,
-  paidTotalForInvoice, isDemoSeedData,
+  paidTotalForInvoice,
 } from "@/lib/db";
 import { dhakaTodayISO } from "@/lib/dates";
 import { computeMoneyStrip } from "@/lib/money-strip";
@@ -105,12 +105,13 @@ export default async function Dashboard() {
           </a>
         </div>
 
-        {/* First step (v0.11.16, review item 8; v0.12.0, §16 item 11):
-            shown ONLY while the distributor has no invoices — a
-            working distributor does not need a permanent import card
-            in the middle of the operational view. The audit called
-            this a "banner"; it is a card, and this is the fix. */}
-        {invoices.length === 0 && (
+        {/* First step (v0.11.16, review item 8; v0.12.0, §16 item 11;
+            v0.16.0, P2 batch, audit J-P2-10): the full card shows ONLY
+            while the distributor has no invoices — a working
+            distributor does not need a permanent import card in the
+            middle of the operational view. Once invoices exist it
+            collapses to one line, the link to add records. */}
+        {invoices.length === 0 ? (
         <section aria-label="First step" className="mt-5 rounded-[14px] border border-[rgba(233,185,73,0.4)] bg-[rgba(233,185,73,0.08)] p-5">
           <Kicker>First step</Kicker>
           <h2 className="mt-2 font-vault text-[1.25rem] font-semibold">Import a khata</h2>
@@ -127,15 +128,11 @@ export default async function Dashboard() {
             </a>
           </p>
         </section>
-        )}
-        {/* Demo-data badge (v0.12.0, §16 item 11): shown only when the
-            distributor's data is actually the demo seed — once a real
-            shop or invoice exists, the badge goes away. */}
-        {isDemoSeedData(distributorId) && (
-        <p className="mt-3">
-          <span className="inline-block rounded-full border border-[rgba(169,178,204,0.28)] px-3 py-1 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-vault-muted">
-            Demo data — seeded shops · Sandbox payments
-          </span>
+        ) : (
+        <p className="mt-3 text-sm text-vault-muted">
+          <a href="/dashboard/add-records" className="font-semibold text-vault-gold hover:text-vault-goldsoft">
+            Import a khata →
+          </a>
         </p>
         )}
 

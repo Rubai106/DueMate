@@ -3,7 +3,7 @@
 // each page renders the same frame without duplicating markup.
 import { cookies } from "next/headers";
 import { getMePayload } from "@/lib/auth";
-import { countAssignedOpenEscalations } from "@/lib/db";
+import { countAssignedOpenEscalations, isDemoSeedData } from "@/lib/db";
 import StaffBar from "../StaffBar";
 
 // v0.16.0, P2 batch, audit J-P2-02: the card class lives in the
@@ -71,6 +71,17 @@ export async function TopBar({ section }: { section: string }) {
         duemate · dashboard / {section}
       </p>
       <div className="flex flex-wrap items-center gap-3">
+        {/* Demo-data badge (v0.16.0, P2 batch, audit J-P2-10): one
+            home now — the TopBar, so it is on every dashboard page
+            without a copy pasted per page. Shown only when the
+            distributor's data is actually the demo seed; once a real
+            shop or invoice exists, isDemoSeedData goes false and the
+            badge goes away. */}
+        {me.loggedIn && me.distributorId !== undefined && isDemoSeedData(me.distributorId) && (
+          <span className="inline-block rounded-full border border-[rgba(169,178,204,0.28)] px-3 py-1 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-vault-muted">
+            Demo data — seeded shops · Sandbox payments
+          </span>
+        )}
         {me.loggedIn && (
           <a
             href="/dashboard/disputes"
