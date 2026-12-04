@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import PhoneCallButton, { type LatestCall } from "./PhoneCallButton";
+import { matchesQuery } from "../lib/search-filter";
+import { PHONE_WARNING } from "../lib/phones";
 
 export interface QueueRow {
   shopName: string;
@@ -17,6 +19,9 @@ export interface QueueRow {
   // instalment still to arrange for this invoice, if the retailer
   // picked a plan — a plan, never a locked promise.
   nextInstalment: { amount: number; dueDate: string; index: number; total: number } | null;
+  // v0.14.0, Batch 3, audit J-P1-14: the shop has no usable phone —
+  // the row flags it instead of failing at call time, mid-queue.
+  noUsablePhone: boolean;
 }
 
 type Mode = "rule" | "amount" | "due";
@@ -47,6 +52,21 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
     if (mode === "due") live.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
     return [...live, ...held];
   }, [rows, mode]);
+  // Search + filter (v0.14.0, Batch 3, audit J-P1-10): a plain
+  // substring match on shop name and invoice number, applied AFTER
+  // the sort — filtering never reorders the queue, and clearing the
+  // filter restores the rule order exactly. The rank shown is the
+  // row's place in the full queue, not in the filtered view, so a
+  // filtered row never pretends to be rank 1.
+  const [query, setQuery] = useState("");
+  const visible = useMemo(
+    () => sorted.filter((r) => matchesQuery(`${r.shopName} ${r.number}`, query)),
+    [sorted, query]
+  );
+  const rankOf = (r: QueueRow) => {
+    const si = sorted.indexOf(r);
+    return si + 1 - sorted.slice(0, si).filter((x) => x.disputed).length;
+  };
 
   return (
     <div>
@@ -76,8 +96,29 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
         that kept their promises ranked up. Biggest first sorts by amount
         only; Due first by due date only.
       </p>
+      <label className="mt-3 block">
+        <span className="sr-only">Search shops or invoices</span>
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search shop or invoice…"
+          aria-label="Search shops or invoices"
+          className="w-full rounded-lg border border-[rgba(169,178,204,0.28)] bg-vault-navy3 px-4 py-2 text-sm text-vault-ink placeholder:text-vault-muted focus:border-vault-gold focus:outline-none"
+        />
+      </label>
+      {query.trim() !== "" && (
+        <p className="mt-2 text-xs text-vault-muted" role="status">
+          {visible.length === 0
+            ? `No rows match “${query.trim()}”.`
+            : `Showing ${visible.length} of ${sorted.length} rows.`}{" "}
+          <button type="button" onClick={() => setQuery("")} className="font-semibold text-vault-gold hover:text-vault-goldsoft">
+            Clear search
+          </button>
+        </p>
+      )}
       <div className="mt-2 text-left">
-        {sorted.map((r, i) => (
+        {visible.map((r) => (
           <div
             key={r.number}
             className={`flex items-start gap-3 border-b border-[rgba(169,178,204,0.1)] py-3 last:border-b-0 ${
@@ -85,7 +126,7 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
             }`}
           >
             <b className="w-6 shrink-0 pt-[2px] text-center font-vault text-[1.25rem] font-semibold leading-none text-vault-gold">
-              {r.disputed ? "—" : i + 1 - sorted.slice(0, i).filter((x) => x.disputed).length}
+              {r.disputed ? "—" : rankOf(r)}
             </b>
             <div className="min-w-0 flex-1">
               <b className="block truncate text-[0.92rem] font-semibold text-vault-ink">{r.shopName}</b>
@@ -96,6 +137,9 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
               >
                 {r.reason}
               </span>
+              {r.noUsablePhone && (
+                <span className="mt-1 block text-xs font-semibold text-amber-300">{PHONE_WARNING}</span>
+              )}
               {!r.disputed && (
                 <PhoneCallButton invoiceId={r.invoiceId} permission={r.permission} latestCall={r.latestCall} />
               )}
@@ -112,6 +156,9 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
             </div>
           </div>
         ))}
+        {visible.length === 0 && sorted.length > 0 && (
+          <p className="py-3 text-sm text-vault-muted">No rows match the search — clear it to see the full queue.</p>
+        )}
         {sorted.length === 0 && <p className="py-3 text-sm text-vault-muted">Nothing outstanding.</p>}
       </div>
     </div>

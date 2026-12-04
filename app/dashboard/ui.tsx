@@ -3,6 +3,7 @@
 // each page renders the same frame without duplicating markup.
 import { cookies } from "next/headers";
 import { getMePayload } from "@/lib/auth";
+import { countAssignedOpenEscalations } from "@/lib/db";
 import StaffBar from "../StaffBar";
 
 export const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
@@ -49,12 +50,37 @@ export async function TopBar({ section }: { section: string }) {
       headers: { cookie: (await cookies()).toString() },
     })
   );
+  // "Assigned to you (N)" (v0.14.0, Batch 3, audit J-P1-12): the
+  // open escalations handed to the signed-in staff member, in their
+  // distributor only. The count sits in the TopBar so it is on every
+  // dashboard page — a staff member never learns they own a case
+  // otherwise. Zero shows as (0), never hidden: "no cases" is an
+  // answer, not an absence. A filled pill when N > 0, so owned cases
+  // are unmissable at a glance.
+  const assigned =
+    me.loggedIn && me.username && me.distributorId !== undefined
+      ? countAssignedOpenEscalations(me.distributorId, me.username)
+      : 0;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[rgba(169,178,204,0.18)] px-5 py-3">
       <p className="font-mono text-[0.68rem] tracking-[0.08em] text-vault-muted2">
         duemate · dashboard / {section}
       </p>
-      <StaffBar initialMe={me} />
+      <div className="flex flex-wrap items-center gap-3">
+        {me.loggedIn && (
+          <a
+            href="/dashboard/disputes"
+            className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+              assigned > 0
+                ? "bg-vault-gold text-[#241a02] hover:bg-vault-goldsoft"
+                : "border border-[rgba(169,178,204,0.28)] text-vault-muted hover:border-vault-gold"
+            }`}
+          >
+            Assigned to you ({assigned})
+          </a>
+        )}
+        <StaffBar initialMe={me} />
+      </div>
     </div>
   );
 }

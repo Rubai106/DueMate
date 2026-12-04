@@ -9,6 +9,7 @@ import CallPanel from "../../CallPanel";
 import LiveCall from "../../LiveCall";
 import AutoCallLive from "../../AutoCallLive";
 import { prioritise } from "@/lib/rules";
+import { isUsableBDPhone } from "@/lib/phones";
 import { cardCls, Kicker, SectionHeading, TopBar } from "../ui";
 import { dashboardDistributorId } from "../tenant";
 
@@ -90,6 +91,10 @@ export default async function QueuePage() {
             total: planRows.length,
           }
         : null,
+      // v0.14.0, Batch 3, audit J-P1-14: flag the row when the shop
+      // has no usable phone — the failure used to surface only at
+      // call time, mid-queue.
+      noUsablePhone: !isUsableBDPhone(shops.find((s) => s.id === q.inv.shop_id)?.phone ?? ""),
     };
   });
 

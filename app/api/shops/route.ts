@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createShop, listShops } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
+import { canonicaliseBDPhone, isUsableBDPhone, PHONE_WARNING } from "@/lib/phones";
 
 export const runtime = "nodejs";
 
@@ -23,5 +24,14 @@ export async function POST(req: Request) {
   if (!Number.isFinite(weeklyCap) || weeklyCap < 0)
     return NextResponse.json({ error: "weeklyCap must be a non-negative number" }, { status: 400 });
   const id = createShop(name, String(body?.phone ?? ""), weeklyCap, session.distributorId);
-  return NextResponse.json({ id }, { status: 201 });
+  // Warn at creation for an unusable phone (v0.14.0, Batch 3, audit
+  // J-P1-14): the failure used to surface only at call time,
+  // mid-queue. Never block creation — a shop with no phone is
+  // legitimate. The stored value is the canonical form, so the check
+  // runs on what is actually saved.
+  const stored = canonicaliseBDPhone(String(body?.phone ?? ""));
+  return NextResponse.json(
+    { id, warning: isUsableBDPhone(stored) ? null : PHONE_WARNING },
+    { status: 201 }
+  );
 }

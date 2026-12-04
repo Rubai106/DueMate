@@ -1,5 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { matchesQuery } from "../lib/search-filter";
+import { PHONE_WARNING } from "../lib/phones";
 
 export interface LedgerCard {
   shopName: string;
@@ -13,6 +15,10 @@ export interface LedgerCard {
   // OPEN → /dashboard/queue. A card with no detail page has no href.
   href?: string;
   hrefLabel?: string;
+  // v0.14.0, Batch 3, audit J-P1-14: the shop has no usable phone —
+  // the row flags it ("No usable phone — calls + WhatsApp off")
+  // instead of failing at call time, mid-queue.
+  phoneWarning?: boolean;
 }
 
 // Design 1 "Vault Sidebar" ledger (v0.11.8): flat rows, not tilt cards —
@@ -24,11 +30,47 @@ export interface LedgerCard {
 // that owns the detail.
 export default function LedgerCards({ cards }: { cards: LedgerCard[] }) {
   const [sel, setSel] = useState(0);
+  // Search + filter (v0.14.0, Batch 3, audit J-P1-10): a plain
+  // substring match on shop name and the invoice line (the meta
+  // carries "Invoice INV-…"), over the rows already rendered — no
+  // fetch, instant. Clearing the filter restores the list in its
+  // original order. Changing the query resets the expanded row, so
+  // the selection never points at a different shop after filtering.
+  const [query, setQuery] = useState("");
+  const visible = useMemo(
+    () => cards.filter((c) => matchesQuery(`${c.shopName} ${c.meta}`, query)),
+    [cards, query]
+  );
+  const onQuery = (q: string) => {
+    setQuery(q);
+    setSel(0);
+  };
 
   return (
     <div>
+      <label className="block">
+        <span className="sr-only">Search shops or invoices</span>
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => onQuery(e.target.value)}
+          placeholder="Search shop or invoice…"
+          aria-label="Search shops or invoices"
+          className="w-full rounded-lg border border-[rgba(169,178,204,0.28)] bg-vault-navy3 px-4 py-2 text-sm text-vault-ink placeholder:text-vault-muted focus:border-vault-gold focus:outline-none"
+        />
+      </label>
+      {query.trim() !== "" && (
+        <p className="mt-2 text-xs text-vault-muted" role="status">
+          {visible.length === 0
+            ? `No shops match “${query.trim()}”.`
+            : `Showing ${visible.length} of ${cards.length} shops.`}{" "}
+          <button type="button" onClick={() => onQuery("")} className="font-semibold text-vault-gold hover:text-vault-goldsoft">
+            Clear search
+          </button>
+        </p>
+      )}
       <div>
-        {cards.map((c, i) => (
+        {visible.map((c, i) => (
           <div key={c.shopName}>
             <button
               type="button"
@@ -42,6 +84,9 @@ export default function LedgerCards({ cards }: { cards: LedgerCard[] }) {
               <span className="min-w-0 flex-1">
                 <span className="block break-words text-[0.95rem] font-semibold text-vault-ink">{c.shopName}</span>
                 <span className="mt-0.5 block break-words text-[0.8rem] leading-relaxed text-vault-muted">{c.meta}</span>
+                {c.phoneWarning && (
+                  <span className="mt-0.5 block text-[0.8rem] font-semibold text-amber-300">{PHONE_WARNING}</span>
+                )}
               </span>
               <span className={`shrink-0 rounded-full border border-[rgba(169,178,204,0.28)] px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] ${c.pillCls}`}>
                 {c.pill}

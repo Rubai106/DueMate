@@ -38,9 +38,16 @@ export async function POST(req: Request) {
     promiseId,
     outcome,
     receiptCode,
+    // v0.14.0, Batch 3, audit J-P1-15: the BROKEN message had the
+    // direction backwards — it said a broken promise moves the shop
+    // up the queue. A broken promise costs the shop the +5
+    // kept-promises trust bonus in prioritise(), so it drops in the
+    // queue (overdue/size/history still count). The trust bonus
+    // itself stays — dropping it is the owner's decision, recorded
+    // open in FIX_REPORT.md.
     message:
       outcome === "KEPT"
         ? `Promise kept. Receipt #${receiptCode} issued.`
-        : "Promise marked broken. No receipt, no public record — the shop just moves up the call queue.",
+        : "Promise marked broken. No receipt, no public record — the shop loses its kept-promise standing in the call queue.",
   });
 }

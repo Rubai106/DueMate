@@ -13,10 +13,16 @@ export function AddShopForm() {
  // v0.12.0, §16 item 17: a failed add used to reset the form and say
  // nothing. Now the form keeps its values and shows the error.
  const [error, setError] = useState<string | null>(null);
+ // v0.14.0, Batch 3, audit J-P1-14: the server warns when the shop
+ // was created with an unusable phone — shown in amber, never a
+ // block. The shop IS saved; the warning says calls + WhatsApp are
+ // off until the number is fixed.
+ const [warning, setWarning] = useState<string | null>(null);
  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
  e.preventDefault();
  setBusy(true);
  setError(null);
+ setWarning(null);
  const fd = new FormData(e.currentTarget);
  let res: Response | null = null;
  try {
@@ -41,6 +47,7 @@ export function AddShopForm() {
  return;
  }
  (e.target as HTMLFormElement).reset();
+ setWarning(data?.warning ?? null);
  setBusy(false);
  router.refresh();
  }
@@ -51,6 +58,7 @@ export function AddShopForm() {
  <input name="weeklyCap" type="number" min="0" step="500" placeholder="Weekly cap ৳" className={`${inputCls} min-w-[120px] flex-1`} />
  <button disabled={busy} className={btnCls}>{busy ? "Adding…" : "Add shop"}</button>
  {error && <p className="w-full text-sm text-red-300">{error}</p>}
+ {warning && <p className="w-full text-sm text-amber-300">{warning}</p>}
  </form>
  );
 }

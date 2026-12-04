@@ -1471,3 +1471,176 @@ directly to GitHub as each passes. No zip is built in this batch.
   00:08 Dhaka on 2026-12-04 — the rule works.) Work-tree seed
   re-verified pristine afterwards (5 shops / 5 invoices / 2
   promises / 1 payment / 1 receipt / 1 dispute; DM-1042 intact).
+
+### 5. Search + filter on Ledger and Queue (audit J-P1-10) — DONE
+
+- **Problem:** both lists rendered the full ledger with no search.
+  With 5 seed shops this is invisible; a real distributor has
+  hundreds of shops and the list becomes unusable.
+- **Fix:** a search box on both lists ("Search shop or invoice…"),
+  a plain substring match on shop name + invoice number through the
+  shared `matchesQuery()` helper in `lib/search-filter.ts`
+  (trim/lowercase/collapse whitespace, one normalisation for every
+  list). The filter runs over the rows already rendered — no fetch,
+  no debounce, instant. The Queue filters AFTER the sort, so
+  filtering never reorders the queue and clearing restores the rule
+  order exactly; the rank shown is the row's place in the FULL
+  queue, never its place in the filtered view. The Ledger resets the
+  expanded row when the query changes, so the selection never points
+  at a different shop after filtering. Both show a "Showing N of M"
+  count and a Clear search button; the empty-filter state is its own
+  message, distinct from "nothing outstanding".
+- **Files:** `lib/search-filter.ts` (new), `app/LedgerCards.tsx`,
+  `app/PriorityQueue.tsx`, `README.md` (v0.14.0 entry extended).
+- **Proved by:** `tests/search-filter-0140.test.ts` (6 new):
+  helper unit cases (empty/case/substring/invoice/whitespace) plus
+  source pins that both components search shop name + invoice
+  number, filter after sorting, keep "rule" the default, and show
+  ranks from the full queue. Full suite **579/579 green**, tsc
+  clean, production build clean. Live on a production build with a
+  throwaway seeded DB (deleted after) holding 200 extra shops +
+  invoices: the Ledger rendered all 200 rows with the search input,
+  the Queue rendered all 200 rows with the search input and ranks
+  1–5 in rule order at the top, and the filter code is present in
+  both pages' shipped client bundles. Caveat: the keystroke itself
+  (typing "alam" and watching rows narrow) is client-side JS and
+  was not exercised in a real browser here — the mechanism is a
+  synchronous substring match over already-rendered rows with no
+  network round-trip, and the helper is unit-tested. Work-tree seed
+  re-verified pristine afterwards (5 shops / 5 invoices / 2
+  promises / 1 payment / 1 receipt / 1 dispute; DM-1042 intact).
+
+### 6. Warn at creation for unusable shop phones (audit J-P1-14) — DONE, NOT YET PUSHED
+
+- **Problem:** `canonicaliseBDPhone()` passes invalid numbers
+  through by design, and `toE164BD()` returns null at call time —
+  the failure was discovered at the worst moment, mid-queue.
+- **Fix:** `isUsableBDPhone()` in `lib/phones.ts` (canonical form
+  must be `^01\d{9}$`) with the single flag text `PHONE_WARNING`
+  ("No usable phone — calls + WhatsApp off"). POST /api/shops
+  returns `{ id, warning }` — the warning when the stored phone is
+  unusable, null when it is fine — and NEVER blocks creation: a
+  shop with no phone is legitimate. Import confirm returns a
+  `warnings` array (new field on `ImportConfirmResult`) with one
+  entry per shop the import created without a phone, and the
+  ImportPanel shows them in the saved message; the AddShopForm
+  shows the server warning in amber on success. The Ledger row
+  (`LedgerCard.phoneWarning`) and the Queue row
+  (`QueueRow.noUsablePhone`) both show the flag, derived from the
+  stored phone on the server-rendered page.
+- **Files:** `lib/phones.ts`, `app/api/shops/route.ts`,
+  `app/AddForms.tsx`, `lib/db.ts` (`ImportConfirmResult` +
+  `confirmImportAtomic`), `app/ImportPanel.tsx`,
+  `app/dashboard/ledger/page.tsx`, `app/LedgerCards.tsx`,
+  `app/dashboard/queue/page.tsx`, `app/PriorityQueue.tsx`,
+  `README.md` (v0.14.0 entry extended).
+- **Proved by:** `tests/phone-warning-0140.test.ts` (6 new):
+  helper unit cases (all three BD spellings pass; empty/short/
+  long/landline fail), POST /api/shops warns on "12345" and on no
+  phone while still creating the shop, passes clean on
+  "01710000001", import confirm warns once per created shop and
+  never again for the same shop, and source pins for both row flags
+  plus both form/panel surfaces. Full suite **585/585 green**, tsc
+  clean, production build clean. Live on a production build with a
+  throwaway seeded DB (deleted after): POST /api/shops with
+  "12345" → 201 + the warning (shop created), with "01710000001"
+  → 201 + warning null; import confirm warned for the created
+  shop; the Ledger showed the flag on the bad-phone row and on the
+  imported no-phone row but not on the good-phone row, and the
+  Queue showed it on both unusable-phone invoice rows. Work-tree
+  seed re-verified pristine afterwards (5 shops / 5 invoices / 2
+  promises / 1 payment / 1 receipt / 1 dispute; DM-1042 intact).
+- **Push status:** NOT PUSHED — the push approval for the previous
+  item (J-P1-10, commit pending) timed out before the push ran, so
+  no push was attempted for this item. Items J-P1-10 + J-P1-14 are
+  both built, verified, and waiting in the work tree for the owner
+  to re-approve a push.
+
+### 7. "Assigned to you" visible in the TopBar (audit J-P1-12) — DONE, NOT YET PUSHED
+
+- **Problem:** escalation `notify` was dashboard-only and the
+  assignee badge rendered only inside the PolicyPanel — a staff
+  member never learned they own a case.
+- **Fix:** `countAssignedOpenEscalations(distributorId, username)`
+  in `lib/db.ts` — the assignee's OPEN escalations, in their
+  distributor only (DONE cases never count, an unassigned case
+  counts for nobody). The shared TopBar in `app/dashboard/ui.tsx`
+  renders "Assigned to you (N)" linking to /dashboard/disputes on
+  every dashboard page (all seven render the TopBar). Zero shows as
+  (0), never hidden; N > 0 gets a filled gold pill so owned cases
+  are unmissable at a glance.
+- **Files:** `lib/db.ts`, `app/dashboard/ui.tsx`, `README.md`
+  (v0.14.0 entry extended).
+- **Proved by:** `tests/assigned-to-you-0140.test.ts` (2 new):
+  the counter counts only the assignee's open cases in their
+  distributor (DONE excluded, unassigned counts for nobody, other
+  distributor excluded), and source pins that the TopBar renders
+  the count with the disputes link and that all seven dashboard
+  pages render the TopBar. Full suite **587/587 green**, tsc clean,
+  production build clean. Live on a production build with a
+  throwaway seeded DB (deleted after): an escalation created
+  through the app assigned to demo-staff-d1 showed "Assigned to
+  you (1)" in a filled gold pill on the overview AND the ledger
+  page; demo-staff-d2 (other distributor) showed "Assigned to you
+  (0)". (Note: React splits the label across comment nodes in the
+  server HTML — "Assigned to you (<!-- -->1<!--" — so the live
+  check reads the rendered segments, not the contiguous string.)
+  Work-tree seed re-verified pristine afterwards (5 shops / 5
+  invoices / 2 promises / 1 payment / 1 receipt / 1 dispute;
+  DM-1042 intact).
+- **Push status:** NOT PUSHED — same as items J-P1-10 + J-P1-14:
+  the push approval timed out before the first push ran, so no
+  push was attempted for this item. Items J-P1-10, J-P1-14 and
+  J-P1-12 are all built, verified, and waiting in the work tree
+  for the owner to re-approve a push.
+
+### 8. Narrow the PromiseProof claim to the receipt artifact (audit J-P1-15) — DONE, NOT YET PUSHED
+
+- **Problem:** the receipt artifact IS positive-only, but three
+  surfaces claimed "no ranking anywhere" for the whole product —
+  which is false: the staff call queue orders shops by
+  overdue/size/history with a visible rank, and a broken promise
+  costs the shop its kept-promises trust bonus. A judge who reads
+  the queue would catch the wording.
+- **Fix (copy only):** the claim is narrowed to the artifact
+  everywhere it appeared — the pitch rehearsal's safeguards beat
+  ("PromiseProof itself is positive-only — the receipt carries no
+  score — and the staff call queue is separately ordered by overdue,
+  size and history, with a plain-language reason the retailer never
+  sees"), its Q&A row, and the demo video plan's on-screen line.
+  The one-page summary already carried the narrowed wording (from
+  v0.12.2) and is unchanged; the receipt card's own "Voluntary ·
+  positive only · no score" stays — it IS the artifact claim.
+  The BROKEN close message is also fixed: it said the shop "moves
+  up the call queue" — backwards. A broken promise costs the +5
+  kept-promises trust bonus in prioritise(), so the shop DROPS in
+  the queue (overdue/size/history still count); the message now
+  says the shop "loses its kept-promise standing in the call
+  queue".
+- **NOT changed (owner decision, recorded open):** the kept-promises
+  trust bonus in prioritise() stays. Dropping it would remove the
+  one component that turns a broken promise into a visible
+  demotion — the audit offers it as an option, not a demand, and
+  the task brief keeps it. If the owner later says drop it, the
+  change is one formula term plus a re-check that the queue still
+  ranks overdue-first on seed data.
+- **Files:** `app/api/promises/close/route.ts`,
+  `CONGRESS/pitch-rehearsal.md`, `CONGRESS/demo-video-plan.md`,
+  `README.md` (v0.14.0 entry extended).
+- **Proved by:** `tests/promiseproof-claim-0140.test.ts` (5 new):
+  no surface claims "no ranking" for the whole product; the
+  narrowed claim names artifact + queue separately in all three
+  docs; the receipt card keeps the artifact claim; the BROKEN
+  message states the real consequence; the +5 trust bonus is still
+  in prioritise(). Full suite **592/592 green**, tsc clean,
+  production build clean. Live on a production build with a
+  throwaway seeded DB (deleted after): closing the seeded LOCKED
+  promise as BROKEN returned the corrected message verbatim, and
+  the queue still rendered INV-221. Work-tree seed re-verified
+  pristine afterwards (5 shops / 5 invoices / 2 promises / 1
+  payment / 1 receipt / 1 dispute; DM-1042 intact).
+- **Push status:** NOT PUSHED — same as items J-P1-10, J-P1-14 and
+  J-P1-12: the push approval timed out before the first push ran,
+  so no push was attempted for this item. Items J-P1-10, J-P1-14,
+  J-P1-12 and J-P1-15 are all built, verified, and waiting in the
+  work tree for the owner to re-approve a push.

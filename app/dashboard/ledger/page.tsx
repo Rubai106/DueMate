@@ -5,6 +5,7 @@ import {
 import LedgerCards, { type LedgerCard } from "../../LedgerCards";
 import { shiftDueDate } from "@/lib/rules";
 import { formatDateBD } from "@/lib/dates";
+import { isUsableBDPhone } from "@/lib/phones";
 import { fmt, cardCls, Kicker, TopBar } from "../ui";
 import { dashboardDistributorId } from "../tenant";
 
@@ -57,8 +58,11 @@ export default async function LedgerPage() {
     const outstanding = invs
       .filter((i) => i.status !== "SETTLED")
       .reduce((s, i) => s + Math.max(0, i.amount - paidTotalForInvoice(i.id)), 0);
+    // v0.14.0, Batch 3, audit J-P1-14: flag the row when the shop has
+    // no usable phone — the failure used to surface only at call time.
+    const phoneWarning = !isUsableBDPhone(shop.phone);
     if (!primary) {
-      return { shopName: shop.name, amount: 0, pill: "No invoices", pillCls: pillCls.OPEN, meta: "", detail: "No invoices yet for this shop." };
+      return { shopName: shop.name, amount: 0, pill: "No invoices", pillCls: pillCls.OPEN, meta: "", detail: "No invoices yet for this shop.", phoneWarning };
     }
     const amount = outstanding > 0 ? outstanding : primary.amount;
     const prom = promiseFor(primary.id);
@@ -79,7 +83,7 @@ export default async function LedgerPage() {
       return {
         shopName: shop.name, amount, pill: "Dispute open · no ask", pillCls: pillCls.DISPUTED, meta: metaWithNote,
         detail: "A dispute is open, so the system stays silent about money. A person reviews the damaged cartons.",
-        href: "/dashboard/disputes", hrefLabel: "Open the dispute →",
+        href: "/dashboard/disputes", hrefLabel: "Open the dispute →", phoneWarning,
       };
     }
     if (prom && prom.status === "LOCKED") {
@@ -87,13 +91,13 @@ export default async function LedgerPage() {
       return {
         shopName: shop.name, amount, pill: "Promise locked", pillCls: pillCls.OPEN, meta: metaWithNote,
         detail: `Payment promised for ${eff}. One reminder, the day before — then quiet.`,
-        href: "/dashboard/promises", hrefLabel: "Open the promise →",
+        href: "/dashboard/promises", hrefLabel: "Open the promise →", phoneWarning,
       };
     }
     return {
       shopName: shop.name, amount, pill: "In the call queue", pillCls: pillCls.OPEN, meta: metaWithNote,
       detail: "No promise yet. This shop gets the next consent-based Bangla call.",
-      href: "/dashboard/queue", hrefLabel: "Open the call queue →",
+      href: "/dashboard/queue", hrefLabel: "Open the call queue →", phoneWarning,
     };
   });
 

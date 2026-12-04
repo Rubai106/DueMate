@@ -418,6 +418,11 @@ export interface ImportConfirmResult {
   created: number;
   skipped: string[];
   errors: { row: string; error: string }[];
+  // v0.14.0, Batch 3, audit J-P1-14: one warning per shop the import
+  // created with no usable phone. Import rows carry no phone, so a
+  // newly created shop always has none — calls + WhatsApp are off
+  // until someone adds a number. A warning, never a block.
+  warnings: string[];
 }
 
 /** Atomic import confirm (v0.12.0, §16 item 18). A batch is
@@ -471,17 +476,21 @@ export function confirmImportAtomic(
   conn.exec("BEGIN IMMEDIATE");
   try {
     let created = 0;
+    const warnings: string[] = [];
     for (const r of valid) {
       let shopId = shopByName.get(r.shopName.toLowerCase());
       if (!shopId) {
         shopId = createShop(r.shopName, "", 50000, distributorId);
         shopByName.set(r.shopName.toLowerCase(), shopId);
+        // v0.14.0, Batch 3, audit J-P1-14: an import-created shop has
+        // no phone at all — say so now, not at call time mid-queue.
+        warnings.push(`Shop “${r.shopName}” was created with no phone — calls + WhatsApp off.`);
       }
       createInvoice(shopId, r.number, r.amount, r.dueDate);
       created++;
     }
     conn.exec("COMMIT");
-    return { created, skipped, errors };
+    return { created, skipped, errors, warnings };
   } catch (e) {
     try {
       conn.exec("ROLLBACK");
@@ -2537,6 +2546,17 @@ export function listEscalations(distributorId?: number): EscalationRow[] {
          ORDER BY e.id DESC`;
   const args = distributorId === undefined ? [] : [distributorId];
   return plain<EscalationRow>(getDb().prepare(sql).all(...args));
+}
+
+/** Open escalations handed to one staff member (v0.14.0, Batch 3,
+ *  audit J-P1-12): the "Assigned to you (N)" count in the TopBar.
+ *  Scoped to the distributor, so staff see only their distributor's
+ *  cases; DONE cases never count, and an unassigned case counts for
+ *  nobody. */
+export function countAssignedOpenEscalations(distributorId: number, username: string): number {
+  return listEscalations(distributorId).filter(
+    (e) => e.assignee === username && e.status === "OPEN"
+  ).length;
 }
 
 export function outstandingTotal(distributorId?: number): number {

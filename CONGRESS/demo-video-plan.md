@@ -29,7 +29,7 @@ Recorded on the local build with the pristine demo seed, in one continuous take 
 ### 2:25–2:40 — AI architecture and safeguards
 - **Visual:** a simple diagram — voice → Whisper → GPT-OSS → gTTS, with a second box: "Deterministic backend validates every financial fact."
 - **Voiceover (≈45 words):** "Speech, conversation, and voice run on Groq and Google's speech service. But no amount or date reaches the ledger without the backend checking it: capacity, disputes, consent, and tenant. Saying 'don't call me again' stops all calls, everywhere — even when the words are slightly mis-heard. Call records are kept 90 days, then deleted — and the retailer can delete them sooner."
-- **On screen:** "No credit score. No ranking. No shaming." (PromiseProof is positive-only by design.)
+- **On screen:** "No credit score. No shaming." (PromiseProof is positive-only by design — the receipt carries no score — while the staff call queue is separately ordered by overdue, size and history, with a plain-language reason.)
 
 ### 2:40–3:00 — Impact, KPIs, next steps
 - **Visual:** the dashboard's operational numbers on demo data, labelled as demo data.

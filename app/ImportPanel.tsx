@@ -122,9 +122,11 @@ export default function ImportPanel() {
  setBusy("");
  if (res.ok) {
  const reasons = (data.errors ?? []).map((e: { row: string; error: string }) => `${e.row}: ${e.error}`);
+ const warnings = (data.warnings ?? []) as string[];
  setMsg(
  `Saved ${data.created} invoice${data.created === 1 ? "" : "s"}${data.skipped?.length ? ` · skipped ${data.skipped.join(", ")}` : ""}.` +
- (reasons.length ? ` ${reasons.join(" ")}` : "")
+ (reasons.length ? ` ${reasons.join(" ")}` : "") +
+ (warnings.length ? ` ${warnings.join(" ")}` : "")
  );
  setRows(null);
  router.refresh();

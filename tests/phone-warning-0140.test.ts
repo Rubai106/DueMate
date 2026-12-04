@@ -1,0 +1,127 @@
+// Warn at creation for unusable shop phones (audit J-P1-14, Batch 3 item 5).
+//
+// POST /api/shops (and import confirm) returns a warning when the
+// canonicalised phone is not ^01\d{9}$; the Ledger/queue row flags
+// it ("No usable phone — calls + WhatsApp off"). Creation is never
+// blocked — a shop with no phone is legitimate.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { removeTestDir } from "./test-helpers.ts";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+register("./auth-hooks.mjs", import.meta.url);
+
+const dir = mkdtempSync(path.join(tmpdir(), "duemate-phone-warning-0140-"));
+process.env.DATABASE_FILE = path.join(dir, "test.db");
+
+const db = await import("../lib/db.ts");
+const auth = await import("../lib/auth.ts");
+const shopsRoute = await import("../app/api/shops/route.ts");
+const importConfirmRoute = await import("../app/api/import/confirm/route.ts");
+const loginRoute = await import("../app/api/auth/login/route.ts");
+import { isUsableBDPhone, PHONE_WARNING } from "../lib/phones.ts";
+
+after(() => removeTestDir(dir, db));
+
+test("isUsableBDPhone: only a canonical Bangladeshi mobile counts", () => {
+  assert.equal(isUsableBDPhone("01710000001"), true);
+  assert.equal(isUsableBDPhone("+8801710000001"), true);
+  assert.equal(isUsableBDPhone("8801710000001"), true);
+  assert.equal(isUsableBDPhone("0171 000 0001"), true);
+  assert.equal(isUsableBDPhone(""), false);
+  assert.equal(isUsableBDPhone("12345"), false);
+  assert.equal(isUsableBDPhone("0171000000"), false);
+  assert.equal(isUsableBDPhone("017100000011"), false);
+  assert.equal(isUsableBDPhone("0222333444"), false);
+  assert.equal(isUsableBDPhone(null), false);
+  assert.equal(isUsableBDPhone(undefined), false);
+});
+
+const conn = db.getDb();
+conn.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (1, ?)").run("DueMate demo distributor");
+const staff = db.createUser("staff-pw", auth.hashPassword("staffpass1"), "staff", 1);
+db.setUserPassword(staff, auth.hashPassword("staffpass1"), new Date().toISOString());
+
+function cookieOf(res: Response): string {
+  const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
+  const raw = getSetCookie?.call(res.headers)?.[0] ?? res.headers.get("set-cookie") ?? "";
+  return raw.split(";")[0];
+}
+
+let cookie = "";
+test("fixture login", async () => {
+  const res = await loginRoute.POST(
+    new Request("http://localhost/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "staff-pw", password: "staffpass1" }),
+    })
+  );
+  assert.equal(res.status, 200);
+  cookie = cookieOf(res);
+  assert.ok(cookie);
+});
+
+function reqWithCookie(url: string, body: unknown): Request {
+  const headers = new Headers({ "Content-Type": "application/json" });
+  headers.set("cookie", cookie);
+  return new Request(url, { method: "POST", headers, body: JSON.stringify(body) });
+}
+
+test("POST /api/shops warns on an unusable phone but still creates the shop", async () => {
+  const res = await shopsRoute.POST(reqWithCookie("http://localhost/api/shops", { name: "Bad Phone Shop", phone: "12345" }));
+  assert.equal(res.status, 201);
+  const data = await res.json();
+  assert.equal(data.warning, PHONE_WARNING);
+  assert.ok(db.listShops(1).some((s) => s.name === "Bad Phone Shop"), "the shop IS created — the warning never blocks");
+});
+
+test("POST /api/shops passes clean on a good number, warns on no number", async () => {
+  const good = await shopsRoute.POST(reqWithCookie("http://localhost/api/shops", { name: "Good Phone Shop", phone: "01710000001" }));
+  assert.equal(good.status, 201);
+  assert.equal((await good.json()).warning, null);
+  const none = await shopsRoute.POST(reqWithCookie("http://localhost/api/shops", { name: "No Phone Shop", phone: "" }));
+  assert.equal(none.status, 201);
+  assert.equal((await none.json()).warning, PHONE_WARNING);
+});
+
+test("import confirm warns for each shop it creates without a phone", async () => {
+  const res = await importConfirmRoute.POST(
+    reqWithCookie("http://localhost/api/import/confirm", {
+      rows: [{ shopName: "Imported No Phone", number: "INV-PW1", amount: 5000, dueDate: "2026-12-20" }],
+    })
+  );
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.created, 1);
+  assert.equal(data.warnings.length, 1);
+  assert.match(data.warnings[0], /Imported No Phone/);
+  assert.match(data.warnings[0], /no phone/);
+  // A second import for the same shop creates no new shop, so no new warning.
+  const res2 = await importConfirmRoute.POST(
+    reqWithCookie("http://localhost/api/import/confirm", {
+      rows: [{ shopName: "Imported No Phone", number: "INV-PW2", amount: 4000, dueDate: "2026-12-20" }],
+    })
+  );
+  assert.equal((await res2.json()).warnings.length, 0);
+});
+
+test("the Ledger and Queue rows flag an unusable phone", () => {
+  const ledger = readFileSync(new URL("../app/LedgerCards.tsx", import.meta.url), "utf8");
+  assert.match(ledger, /c\.phoneWarning/, "the Ledger row reads the flag");
+  assert.match(ledger, /PHONE_WARNING/, "the Ledger row shows the flag text");
+  const ledgerPage = readFileSync(new URL("../app/dashboard/ledger/page.tsx", import.meta.url), "utf8");
+  assert.match(ledgerPage, /isUsableBDPhone\(shop\.phone\)/, "the Ledger page derives the flag from the stored phone");
+  const queue = readFileSync(new URL("../app/PriorityQueue.tsx", import.meta.url), "utf8");
+  assert.match(queue, /r\.noUsablePhone/, "the Queue row reads the flag");
+  assert.match(queue, /PHONE_WARNING/, "the Queue row shows the flag text");
+  const queuePage = readFileSync(new URL("../app/dashboard/queue/page.tsx", import.meta.url), "utf8");
+  assert.match(queuePage, /noUsablePhone: !isUsableBDPhone/, "the Queue page derives the flag from the stored phone");
+  const addForms = readFileSync(new URL("../app/AddForms.tsx", import.meta.url), "utf8");
+  assert.match(addForms, /data\?\.warning/, "the add-shop form shows the server warning");
+  const importPanel = readFileSync(new URL("../app/ImportPanel.tsx", import.meta.url), "utf8");
+  assert.match(importPanel, /data\.warnings/, "the import panel shows the confirm warnings");
+});

@@ -140,7 +140,10 @@ already proved the product.
 
 > "Consent is default-deny: no permission record, no call. An open
 > dispute stops everything. There is no credit score anywhere in the
-> product, and no ranking of retailers. Call recordings are kept for
+> product. PromiseProof itself is positive-only — the receipt carries
+> no score — and the staff call queue is separately ordered by
+> overdue, size and history, with a plain-language reason the
+> retailer never sees. Call recordings are kept for
 > 90 days and then deleted — and the retailer can delete them sooner
 > from their own page."
 
@@ -162,7 +165,7 @@ already proved the product.
 | How is this different from KarbarX? | KarbarX calls in Bangla and records a keypad promise — we do not claim that is new. What is new is that when two distributors call the same shopkeeper, the second one cannot promise away money the first one already locked. |
 | What if the retailer never answers? | The AI never threatens and never keeps pushing: 8 turns, then it stops, and the case goes to a person. Saying "don't call me again" ends all calls on every channel. |
 | What does it cost? | A subscription plus the call cost passed through — never a cut of the payments. The price is set after the pilot, below the ৳1,500-a-month anchor while we are unproven. |
-| Is the retailer's data safe? | Transcripts are kept 90 days then deleted, and the retailer can delete them sooner from their own page. Voice goes to Groq in the US, reply text to Google for speech. No credit score, no ranking. |
+| Is the retailer's data safe? | Transcripts are kept 90 days then deleted, and the retailer can delete them sooner from their own page. Voice goes to Groq in the US, reply text to Google for speech. No credit score. PromiseProof receipts carry no score; the staff call queue is separately ordered by overdue, size and history, with a plain-language reason the retailer never sees. |
 | Can it work outside Bangladesh? | The mechanism travels; this build is Bangladeshi — Bangla, taka, bKash. West Bengal would be first, because Bangla carries over. |
 | What breaks if the internet drops? | The refusal, the receipt check, and the ledger all run on the server we control. The voice needs the network; the money decisions do not. |
 

@@ -41,6 +41,19 @@ export function toWaMeNumber(phone: string | null | undefined): string | null {
   return "880" + canonical.slice(1);
 }
 
+/** True when the phone can actually be called or messaged: the
+ *  canonical form is a Bangladeshi mobile, 01 followed by 9 digits.
+ *  A shop with no phone is legitimate — this is a warning, never a
+ *  block — but a shop that fails this check can never receive a call
+ *  or a WhatsApp message, and the failure used to surface only at
+ *  call time, mid-queue (audit J-P1-14). */
+export function isUsableBDPhone(phone: string | null | undefined): boolean {
+  return /^01\d{9}$/.test(canonicaliseBDPhone(phone ?? ""));
+}
+
+/** The one-line flag shown wherever an unusable phone matters. */
+export const PHONE_WARNING = "No usable phone — calls + WhatsApp off";
+
 /** Full wa.me send link for a message, or null when the shop has no
  *  usable phone. The message goes through encodeURIComponent verbatim
  *  — the link inside it is never altered, only encoded. */
