@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { listInvoices, recordCashPaymentAtomic } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
+import { formatTaka } from "@/lib/format";
 
 export const runtime = "nodejs";
 
@@ -81,10 +82,10 @@ export async function POST(req: Request) {
         outcome === "pending"
           ? "Recorded — waiting for the owner to confirm before it counts as paid."
           : outcome === "overpaid"
-            ? `Overpaid by ৳${excess.toLocaleString("en-IN")} — invoice settled, but ৳${excess.toLocaleString("en-IN")} too much was taken. Return or credit the excess.`
+            ? `Overpaid by ${formatTaka(excess)} — invoice settled, but ${formatTaka(excess)} too much was taken. Return or credit the excess.`
             : outcome === "settled"
               ? "Fully paid — invoice settled."
-              : `Installment recorded. ৳${(invoice.amount - paidTotal).toLocaleString("en-IN")} still outstanding.`,
+              : `Installment recorded. ${formatTaka((invoice.amount - paidTotal))} still outstanding.`,
     },
     { headers: { "Idempotency-Key": idempotencyKey } }
   );

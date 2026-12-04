@@ -5,9 +5,8 @@ import { formatDateBD } from "@/lib/dates";
 // live in the shared module now — this file used to carry its
 // own copies.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
+import { formatTaka } from "@/lib/format";
 
-
-const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
 interface Settings {
   enabled: boolean;
@@ -267,7 +266,7 @@ export default function AutoCallLive() {
             <li key={q.invoiceId} className="flex flex-wrap items-baseline gap-x-3 py-2 text-sm">
               <span className="font-semibold text-vault-ink">{q.shopName}</span>
               <span className="text-vault-muted">{q.number}</span>
-              <span className="text-vault-ink">{fmt(q.amount)}</span>
+              <span className="text-vault-ink">{formatTaka(q.amount)}</span>
               <span className="text-xs text-vault-muted">
                 {q.daysOverdue} day{q.daysOverdue === 1 ? "" : "s"} overdue (due {formatDateBD(q.dueDate)})
               </span>
@@ -306,7 +305,7 @@ export default function AutoCallLive() {
                   <td className="py-2 pr-3 font-semibold text-vault-ink">{r.shopName}</td>
                   <td className="py-2 pr-3 text-vault-muted">
                     {r.invoiceNumber}
-                    {r.amount !== null ? <span className="block text-vault-ink">{fmt(r.amount)}</span> : null}
+                    {r.amount !== null ? <span className="block text-vault-ink">{formatTaka(r.amount)}</span> : null}
                   </td>
                   <td className="py-2 pr-3">
                     <span

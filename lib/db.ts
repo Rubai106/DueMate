@@ -8,6 +8,7 @@ import { canonicaliseBDPhone } from "./phones.ts";
 import { dhakaTodayISO } from "./dates.ts";
 import { isRealCalendarDate } from "./importRows.ts";
 import { receiptHash, verifyReceiptHashKind, generateReceiptCode, type ReceiptHashKind } from "./receipts.ts";
+import { formatTaka } from "./format.ts";
 
 // SQLite for local/dev (zero-config). The schema in lib/schema.sql is plain
 // SQL and the repository functions below are the only data access points, so
@@ -1616,7 +1617,7 @@ export function applyPaymentReconciliation(
     const remaining = invoice.amount - paidRow.total;
     if (rec.amount > remaining) {
       conn.exec("ROLLBACK");
-      return { applied: false, reason: `amount exceeds the invoice balance of ৳${remaining.toLocaleString("en-IN")} — no room to apply yet` };
+      return { applied: false, reason: `amount exceeds the invoice balance of ${formatTaka(remaining)} — no room to apply yet` };
     }
     // Conditional: only an unmatched payment flips to matched.
     const flipped = conn
@@ -1954,7 +1955,7 @@ export function lockPromiseAtomic(
         ok: false,
         error:
           amount > outstanding
-            ? `promise of ৳${amount.toLocaleString("en-IN")} exceeds the outstanding balance of ৳${outstanding.toLocaleString("en-IN")}`
+            ? `promise of ${formatTaka(amount)} exceeds the outstanding balance of ${formatTaka(outstanding)}`
             : "amount must be a positive number",
         lockedBefore,
       };

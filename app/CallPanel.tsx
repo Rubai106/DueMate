@@ -6,6 +6,7 @@ import { whatsappUrl } from "../lib/phones.ts";
 // live in the shared module now — this file used to carry its
 // own copies.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
+import { formatTaka } from "@/lib/format";
 
 
 export interface CallShop {
@@ -36,7 +37,6 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  return `Hello ${shopName} — this is DueMate, about the dispute on invoice ${invoiceNumber}. Can we talk it through?`;
 }
 
-const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
  export default function CallPanel({ shops }: { shops: CallShop[] }) {
  const router = useRouter();
@@ -70,7 +70,7 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  const script: { who: "ai" | "shop"; bn: string; en: string }[] = shop
  ? [
  { who: "ai", bn: "আসসালামু আলাইকুম, আমি DueMate থেকে বলছি।", en: "Hello — this is DueMate, calling with permission." },
- { who: "ai", bn: `${shop.number} নম্বর চালানে ${fmt(shop.remaining)} বাকি আছে। হিসাবটা কি ঠিক আছে?`, en: `Invoice ${shop.number} shows ${fmt(shop.remaining)} outstanding. Is the balance right?` },
+ { who: "ai", bn: `${shop.number} নম্বর চালানে ${formatTaka(shop.remaining)} বাকি আছে। হিসাবটা কি ঠিক আছে?`, en: `Invoice ${shop.number} shows ${formatTaka(shop.remaining)} outstanding. Is the balance right?` },
  { who: "shop", bn: "হ্যাঁ, হিসাবটা ঠিক আছে।", en: "Yes, the balance is right." },
  { who: "ai", bn: "ধন্যবাদ। কবে দিতে পারবেন?", en: "Thank you. When can you pay?" },
  { who: "shop", bn: "শুক্রবারের মধ্যে দিয়ে দেব।", en: "By Friday." },
@@ -147,7 +147,7 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  >
  {shops.map((s) => (
  <option key={s.shopId} value={s.shopId} className="text-black">
- {s.shopName} — {s.number} — {fmt(s.amount)}
+ {s.shopName} — {s.number} — {formatTaka(s.amount)}
  </option>
  ))}
  </select>
@@ -166,7 +166,7 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  <div className="mt-4 rounded-2xl border border-red-400/40 bg-red-400/10 p-4 text-left">
  <p className="text-sm font-bold text-red-200">Dispute open — no payment ask</p>
  <p className="mt-2 break-words text-sm leading-relaxed text-vault-ink/85">
- <b>{shop.shopName}</b> · {shop.number} · {fmt(shop.remaining)}
+ <b>{shop.shopName}</b> · {shop.number} · {formatTaka(shop.remaining)}
  </p>
  {shop.disputeReason && (
  <p className="mt-1 break-words text-sm leading-relaxed text-red-200">“{shop.disputeReason}”</p>

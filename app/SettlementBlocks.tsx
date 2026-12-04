@@ -6,6 +6,7 @@ import { formatDateBD } from "@/lib/dates";
 // live in the shared module now — this file used to carry its
 // own copies.
 import { inputCls, goldBtn } from "@/lib/ui";
+import { formatTaka } from "@/lib/format";
 
 
 export interface OpenInvoice {
@@ -262,7 +263,7 @@ export default function SettlementBlocks({
  >
  {openInvoices.map((i) => (
  <option key={i.id} value={i.id} className="text-black">
- {i.number} — {i.shopName} — ৳{i.amount.toLocaleString("en-IN")}
+ {i.number} — {i.shopName} — {formatTaka(i.amount)}
  </option>
  ))}
  </select>
@@ -311,7 +312,7 @@ export default function SettlementBlocks({
  Recorded — waiting for owner confirmation · Recorded by {p.recordedBy || "staff"} · {formatDateBD(p.createdAt.slice(0, 10))}
  </p>
  </div>
- <b className="font-vault text-lg font-black">৳{p.amount.toLocaleString("en-IN")}</b>
+ <b className="font-vault text-lg font-black">{formatTaka(p.amount)}</b>
  </div>
  {isAdmin ? (
  <button
@@ -356,7 +357,7 @@ export default function SettlementBlocks({
  >
  {openInvoices.map((i) => (
  <option key={i.id} value={i.id} className="text-black">
- {i.number} — {i.shopName} — ৳{i.amount.toLocaleString("en-IN")}
+ {i.number} — {i.shopName} — {formatTaka(i.amount)}
  </option>
  ))}
  </select>

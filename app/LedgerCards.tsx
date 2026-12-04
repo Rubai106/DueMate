@@ -5,6 +5,7 @@ import { PHONE_WARNING } from "../lib/phones";
 // v0.16.0, P2 batch, audit J-P2-03: the filter input uses the
 // shared atoms now (focus ring included).
 import { inputCls } from "@/lib/ui";
+import { formatTaka } from "@/lib/format";
 
 export interface LedgerCard {
   shopName: string;
@@ -95,7 +96,7 @@ export default function LedgerCards({ cards }: { cards: LedgerCard[] }) {
                 {c.pill}
               </span>
               <b className="shrink-0 whitespace-nowrap font-vault text-[1.15rem] font-semibold text-vault-goldsoft">
-                ৳{c.amount.toLocaleString("en-IN")}
+                {formatTaka(c.amount)}
               </b>
             </button>
             {sel === i && (

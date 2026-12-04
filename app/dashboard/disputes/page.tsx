@@ -5,8 +5,9 @@ import {
 } from "@/lib/db";
 import PolicyPanel from "../../PolicyPanel";
 import DisputeResolveCard from "../../DisputeResolveCard";
-import { fmt, cardCls, Kicker, SectionHeading, TopBar } from "../ui";
+import { cardCls, Kicker, SectionHeading, TopBar } from "../ui";
 import { dashboardDistributorId } from "../tenant";
+import { formatTaka } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -64,7 +65,7 @@ export default async function DisputesPage() {
     });
   const openCases = invoices
     .filter((i) => i.status !== "SETTLED")
-    .map((i) => ({ invoiceId: i.id, label: `${shops.find((s) => s.id === i.shop_id)?.name ?? ""} · ${i.number} · ${fmt(i.amount)}` }));
+    .map((i) => ({ invoiceId: i.id, label: `${shops.find((s) => s.id === i.shop_id)?.name ?? ""} · ${i.number} · ${formatTaka(i.amount)}` }));
   const escalationRows = listEscalations(distributorId).map((e) => ({
     id: e.id, shopName: e.shop_name, invoiceNumber: e.invoice_number, summary: e.summary,
     assignee: e.assignee ?? "",
@@ -99,7 +100,7 @@ export default async function DisputesPage() {
                   invoiceId={d.invoiceId}
                   shopName={d.shopName}
                   number={d.number}
-                  amount={fmt(d.amount)}
+                  amount={formatTaka(d.amount)}
                   reason={d.reason}
                   phone={d.phone}
                 />

@@ -11,11 +11,11 @@ import RetailerLanguageToggle from "./RetailerLanguageToggle";
 // v0.16.0, P2 batch, audit J-P2-02: shared Vault atoms — this page
 // used to carry the old navy/gold card + button classes inline.
 import { inputCls, goldBtn, cardCls } from "@/lib/ui";
+import { formatTaka } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
 // Retailer side: a shop opens its bills through the signed one-time
 // link its distributor sends (see /retailer/link). The link opens a
@@ -161,7 +161,7 @@ export default async function RetailerPage({
                     <p className="mt-0.5 text-sm text-white/60">{fill(t.due, { date: formatDateBD(inv.due_date) })}</p>
                   </div>
                   <div className="text-right">
-                    <b className="block font-display text-2xl font-black">{fmt(inv.amount)}</b>
+                    <b className="block font-display text-2xl font-black">{formatTaka(inv.amount)}</b>
                     <span
                       className={`text-[10px] font-semibold uppercase tracking-wider ${
                         inv.status === "SETTLED"
@@ -178,7 +178,7 @@ export default async function RetailerPage({
 
                 {confirmations.length > 0 && (
                   <p className="mt-3 text-sm text-emerald-300">
-                    ✓ {t.confirmed} {fmt(confirmations[0].amount)}
+                    ✓ {t.confirmed} {formatTaka(confirmations[0].amount)}
                     {confirmations[0].note ? ` — “${confirmations[0].note}”` : ""} ({formatDateBD(confirmations[0].created_at.slice(0, 10))})
                   </p>
                 )}

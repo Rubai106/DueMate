@@ -6,8 +6,9 @@ import LedgerCards, { type LedgerCard } from "../../LedgerCards";
 import { shiftDueDate } from "@/lib/rules";
 import { formatDateBD } from "@/lib/dates";
 import { isUsableBDPhone } from "@/lib/phones";
-import { fmt, cardCls, Kicker, TopBar } from "../ui";
+import { cardCls, Kicker, TopBar } from "../ui";
 import { dashboardDistributorId } from "../tenant";
+import { formatTaka } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -72,8 +73,8 @@ export default async function LedgerPage() {
     const primaryRemaining = Math.max(0, primary.amount - primaryPaid);
     const meta =
       primary.status === "OPEN" && primaryPaid > 0
-        ? `Invoice ${primary.number} · ${fmt(primary.amount)} · ${fmt(primaryPaid)} paid, ${fmt(primaryRemaining)} left · due ${formatDateBD(primary.due_date)}`
-        : `Invoice ${primary.number} · ${fmt(primary.amount)} · due ${formatDateBD(primary.due_date)}`;
+        ? `Invoice ${primary.number} · ${formatTaka(primary.amount)} · ${formatTaka(primaryPaid)} paid, ${formatTaka(primaryRemaining)} left · due ${formatDateBD(primary.due_date)}`
+        : `Invoice ${primary.number} · ${formatTaka(primary.amount)} · due ${formatDateBD(primary.due_date)}`;
     // What was agreed when a dispute was resolved (smooth dispute flow):
     // shown under the invoice on the staff dashboard. A still-open
     // dispute shows no note — only a resolved one does.

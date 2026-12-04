@@ -7,6 +7,7 @@ import { formatDateBD, formatDateLongBD, defaultPromiseDateISO } from "@/lib/dat
 // live in the shared module now — this file used to carry its
 // own copies.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
+import { formatTaka } from "@/lib/format";
 
 
 export interface LockOption {
@@ -27,7 +28,7 @@ export interface LockedPromise {
 const blockCls =
  "rounded-2xl border border-[rgba(169,178,204,0.18)] bg-vault-panel p-5 text-left sm:p-6";
 const blockTitle = "font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted";
-const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
+
 
 /** Instalment display (v0.11.16, review P1 item 4 decision — label
  *  only; v0.14.0, Batch 3, audit J-P1-02: the plan is now STORED
@@ -332,7 +333,7 @@ export default function PromisePanel({
             )}
  {inst && (
  <span className="mt-1 block text-xs font-normal leading-relaxed text-vault-ink/70">
- First instalment only — {fmt(inst.first)} is locked now; {fmt(inst.remaining)} still to arrange, not locked and not promised yet. The full plan is saved on the Promises page.
+ First instalment only — {formatTaka(inst.first)} is locked now; {formatTaka(inst.remaining)} still to arrange, not locked and not promised yet. The full plan is saved on the Promises page.
  </span>
  )}
  </button>

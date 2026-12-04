@@ -7,6 +7,7 @@ import { PHONE_WARNING } from "../lib/phones";
 // shared atoms now (focus ring included); the sort pills and the
 // clear-search button are 44px targets.
 import { inputCls } from "@/lib/ui";
+import { formatTaka } from "@/lib/format";
 
 export interface QueueRow {
   shopName: string;
@@ -34,7 +35,7 @@ export interface QueueRow {
 }
 
 type Mode = "rule" | "amount" | "due";
-const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
+
 
 // Design 1 "Vault Sidebar" queue (v0.11.8): flat rows under the mockup's
 // .q-row shape — Manrope gold rank, name, mono reason pill, amount
@@ -161,12 +162,12 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
               {r.nextInstalment && (
                 <span className="mt-1 block text-xs leading-relaxed text-vault-muted">
                   Next instalment {r.nextInstalment.index} of {r.nextInstalment.total} —{" "}
-                  {fmt(r.nextInstalment.amount)} due {r.nextInstalment.dueDate} — to arrange, not locked yet.
+                  {formatTaka(r.nextInstalment.amount)} due {r.nextInstalment.dueDate} — to arrange, not locked yet.
                 </span>
               )}
             </div>
             <div className="shrink-0 text-right">
-              <b className="block whitespace-nowrap text-[0.95rem] font-semibold text-vault-ink">{fmt(r.amount)}</b>
+              <b className="block whitespace-nowrap text-[0.95rem] font-semibold text-vault-ink">{formatTaka(r.amount)}</b>
               <span className="whitespace-nowrap font-mono text-[11px] text-vault-muted">{r.number}</span>
             </div>
           </div>

@@ -6,6 +6,7 @@ import {
   updatePaymentAttempt,
 } from "./db.ts";
 import { bkashConfigured, bkashSandbox, grantToken, createPayment } from "./bkash.ts";
+import { formatTaka } from "./format.ts";
 
 // Shared bKash Tokenized Checkout starter (v0.11.7). The staff route
 // used to own this logic; the retailer route owns it now — the
@@ -61,7 +62,7 @@ export async function startBkashCheckout(
     return {
       ok: false,
       status: 400,
-      error: `amount exceeds the invoice balance of ৳${available.toLocaleString("en-IN")}`,
+      error: `amount exceeds the invoice balance of ${formatTaka(available)}`,
     };
   }
   if (!bkashConfigured()) {
@@ -91,7 +92,7 @@ export async function startBkashCheckout(
     return {
       ok: false,
       status: 400,
-      error: `amount exceeds the invoice balance of ৳${reserved.available.toLocaleString("en-IN")}`,
+      error: `amount exceeds the invoice balance of ${formatTaka(reserved.available)}`,
     };
   }
   const attempt = reserved.attempt;

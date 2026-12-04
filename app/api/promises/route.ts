@@ -10,6 +10,7 @@ import {
 } from "@/lib/db";
 import { canAskPayment, validatePromiseAmount, validatePromiseDate, promiseOptions } from "@/lib/rules";
 import { requireStaffUser } from "@/lib/auth";
+import { formatTaka } from "@/lib/format";
 
 export const runtime = "nodejs";
 
@@ -153,7 +154,7 @@ export async function POST(req: Request) {
     {
       id,
       allowed: true,
-      message: `Promise locked: ৳${amount.toLocaleString("en-IN")} for ${invoice.number} on ${promisedDate}.`,
+      message: `Promise locked: ${formatTaka(amount)} for ${invoice.number} on ${promisedDate}.`,
       options,
     },
     { status: 201 }

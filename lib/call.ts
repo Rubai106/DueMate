@@ -17,6 +17,7 @@ import {
 import { canAskPayment, validatePromiseAmount, validatePromiseDate, addDaysISO } from "./rules.ts";
 import { dhakaTodayISO } from "./dates.ts";
 import { groqChat } from "./groq.ts";
+import { formatTaka } from "./format.ts";
 
 export interface CallTurn {
   role: "assistant" | "user";
@@ -89,8 +90,8 @@ export function buildCallSystem(invoice: InvoiceRow, shop: ShopRow | undefined, 
   const todayWeekday = dayNames[new Date(today + "T00:00:00Z").getUTCDay()];
   return [
     `You are DueMate, a polite AI caller phoning a Bangladeshi retail shop about an unpaid wholesale invoice. Today is ${todayWeekday} ${today}. The next seven days are: ${weekAhead}. Use these exact dates when the retailer names a weekday.`,
-    `Shop: ${shop?.name}. Invoice: ${invoice.number}. Amount due: ৳${outstanding.toLocaleString("en-IN")}. Due date: ${invoice.due_date}.`,
-    `Distributor rules you must stay inside — never agree beyond them: (1) never agree a payment date later than ${latestDate}; (2) the retailer may pay in up to 3 installments, but the first installment must be at least ৳${minInstallment.toLocaleString("en-IN")}; (3) the retailer has a weekly promise cap — never promise an amount above what they agree to pay, and if the amount they agree does not fit the cap, say a person will check it (the server checks the cap after they agree — you never see the cap number); (4) never offer a discount or change the amount owed. If they ask for something outside these rules, say a person will check it.`,
+    `Shop: ${shop?.name}. Invoice: ${invoice.number}. Amount due: ${formatTaka(outstanding)}. Due date: ${invoice.due_date}.`,
+    `Distributor rules you must stay inside — never agree beyond them: (1) never agree a payment date later than ${latestDate}; (2) the retailer may pay in up to 3 installments, but the first installment must be at least ${formatTaka(minInstallment)}; (3) the retailer has a weekly promise cap — never promise an amount above what they agree to pay, and if the amount they agree does not fit the cap, say a person will check it (the server checks the cap after they agree — you never see the cap number); (4) never offer a discount or change the amount owed. If they ask for something outside these rules, say a person will check it.`,
     `Speak ONLY in Bangla (Bengali script), in short natural spoken sentences — one or two per reply. Never speak English except the invoice number.`,
     `Your goals, in order: greet in Bangla and say you are DueMate's automated assistant — for example "আমি DueMate-এর স্বয়ংক্রিয় সহকারী" — calling with permission; ask them to confirm the balance is correct; if they confirm, ask when they can pay; accept a specific day/date they offer, or a partial payment of at least the minimum installment with a date; thank them and close politely.`,
     // v0.12.1, post-§16 owner-approved batch (audit J-P0-08): the
@@ -437,7 +438,7 @@ export function greetingFallback(invoice: InvoiceRow, shop: ShopRow | undefined)
   // before any payment ask — including here, the deterministic
   // fallback used when Groq is down, so the disclosure survives an
   // AI outage. Wording UNVERIFIED by a native speaker.
-  return `আসসালামু আলাইকুম, আমি DueMate-এর স্বয়ংক্রিয় সহকারী। ${shop?.name ?? "আপনার দোকানের"} ${invoice.number} নম্বর চালানে ৳${outstanding.toLocaleString("en-IN")} বাকি আছে। হিসাবটা কি ঠিক আছে?`;
+  return `আসসালামু আলাইকুম, আমি DueMate-এর স্বয়ংক্রিয় সহকারী। ${shop?.name ?? "আপনার দোকানের"} ${invoice.number} নম্বর চালানে ${formatTaka(outstanding)} বাকি আছে। হিসাবটা কি ঠিক আছে?`;
 }
 
 // Phrases (Bangla + English) that mean "stop calling me". Checked against
@@ -552,7 +553,7 @@ export function lockAgreedPromise(
   if (amount !== undefined && amount > outstanding) {
     return {
       ok: false,
-      error: `The agreed amount ৳${amount.toLocaleString("en-IN")} is more than the outstanding balance of ৳${outstanding.toLocaleString("en-IN")} — repeat the correct amount back and ask the retailer to confirm it.`,
+      error: `The agreed amount ${formatTaka(amount)} is more than the outstanding balance of ${formatTaka(outstanding)} — repeat the correct amount back and ask the retailer to confirm it.`,
     };
   }
   const amt = amount && amount > 0 ? amount : outstanding;

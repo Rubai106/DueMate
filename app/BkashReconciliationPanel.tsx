@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 // live in the shared module now — this file used to carry its
 // own copies.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
+import { formatTaka } from "@/lib/format";
 
 
 export interface ReconciliationItem {
@@ -15,7 +16,6 @@ export interface ReconciliationItem {
   reason: string;
 }
 
-const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
 /** bKash reconciliation UI (v0.12.0, §16 item 16). The backend
  *  (POST /api/payments/bkash/reconcile, owner-only) existed; there
@@ -65,7 +65,7 @@ export default function BkashReconciliationPanel({ items }: { items: Reconciliat
     }
     setMsg(
       resolution === "apply"
-        ? `✓ Applied ${fmt(item.amount)} to ${item.invoiceNumber}${data?.settled ? " — invoice settled." : "."}`
+        ? `✓ Applied ${formatTaka(item.amount)} to ${item.invoiceNumber}${data?.settled ? " — invoice settled." : "."}`
         : `✓ Closed with a note — ${item.invoiceNumber}.`
     );
     router.refresh();
@@ -84,7 +84,7 @@ export default function BkashReconciliationPanel({ items }: { items: Reconciliat
       {items.map((item) => (
         <div key={item.id} className="rounded-xl border border-[rgba(169,178,204,0.18)] bg-vault-panel p-4">
           <p className="text-sm text-vault-ink">
-            <b>{fmt(item.amount)}</b> · {item.invoiceNumber}
+            <b>{formatTaka(item.amount)}</b> · {item.invoiceNumber}
             {item.trxId ? <span className="font-mono text-xs text-vault-muted"> · {item.trxId}</span> : null}
           </p>
           <p className="mt-1 text-xs leading-relaxed text-vault-muted">{item.reason}</p>

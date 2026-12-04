@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { confirmCashPaymentAtomic, listPayments } from "@/lib/db";
 import { requireAdminUser } from "@/lib/auth";
+import { formatTaka } from "@/lib/format";
 
 export const runtime = "nodejs";
 
@@ -46,9 +47,9 @@ export async function POST(req: Request) {
       result.outcome === "confirmed"
         ? "Confirmed — counted in the totals as unreferenced cash."
         : result.outcome === "overpaid"
-          ? `Overpaid by ৳${result.excess.toLocaleString("en-IN")} — invoice settled, but ৳${result.excess.toLocaleString("en-IN")} too much was taken. Return or credit the excess.`
+          ? `Overpaid by ${formatTaka(result.excess)} — invoice settled, but ${formatTaka(result.excess)} too much was taken. Return or credit the excess.`
           : result.settled
             ? "Fully paid — invoice settled."
-            : `Confirmed. ৳${result.remaining.toLocaleString("en-IN")} still outstanding on the invoice.`,
+            : `Confirmed. ${formatTaka(result.remaining)} still outstanding on the invoice.`,
   });
 }

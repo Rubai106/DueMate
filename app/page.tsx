@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import LandingClient from "./LandingClient";
 import { getDemoHeroReceipt } from "@/lib/db";
 import { formatDateBD } from "@/lib/dates";
+import { formatTaka } from "@/lib/format";
 
 export const metadata: Metadata = {
   title: "DueMate — Unpaid invoices become promises retailers set themselves",
@@ -132,7 +133,7 @@ export default async function LandingPage() {
                   Promise kept — real record
                 </p>
                 <p className="mt-2 text-[0.95rem] leading-relaxed text-white">
-                  {heroReceipt.shop_name} · {heroReceipt.invoice_number} · ৳{heroReceipt.amount.toLocaleString("en-IN")} ·{" "}
+                  {heroReceipt.shop_name} · {heroReceipt.invoice_number} · {formatTaka(heroReceipt.amount)} ·{" "}
                   {formatDateBD(heroReceipt.promised_date)}
                 </p>
                 <p className="mt-1 text-[0.9rem] leading-relaxed text-[#8493a8]">

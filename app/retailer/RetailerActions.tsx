@@ -6,7 +6,8 @@ import { fill, type RetailerStrings } from "@/lib/retailer-i18n";
 // the shared module now — this file used to carry its own copies in
 // the old navy/gold tokens.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
-const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
+import { formatTaka } from "@/lib/format";
+
 
 export function ConfirmForm({ invoiceId, amount, t }: { invoiceId: number; amount: number; t: RetailerStrings }) {
   const router = useRouter();
@@ -42,7 +43,7 @@ export function ConfirmForm({ invoiceId, amount, t }: { invoiceId: number; amoun
         <input className={inputCls} placeholder={t.notePlaceholder} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
       <button onClick={confirm} disabled={busy || !Number(value)} className={`${goldBtn} mt-2 w-full`}>
-        {busy ? t.confirming : fill(t.confirmButton, { amount: fmt(Number(value) || 0) })}
+        {busy ? t.confirming : fill(t.confirmButton, { amount: formatTaka(Number(value) || 0) })}
       </button>
       {!Number(value) && !busy && (
         <p className="mt-2 text-xs text-white/40">{t.amountHint}</p>
@@ -133,7 +134,7 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
         </p>
       )}
       <p className="mt-2 text-sm leading-relaxed text-white/70">
-        {fill(t.payBody, { remaining: fmt(remaining) })}
+        {fill(t.payBody, { remaining: formatTaka(remaining) })}
       </p>
       <div className="mt-2 grid grid-cols-2 gap-2">
         <input
@@ -145,7 +146,7 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
           onChange={(e) => setValue(e.target.value)}
           aria-label={t.payAmountLabel}
         />
-        <span className="self-center text-sm text-white/50">{fill(t.ofTotal, { amount: fmt(amount) })}</span>
+        <span className="self-center text-sm text-white/50">{fill(t.ofTotal, { amount: formatTaka(amount) })}</span>
       </div>
       <button
         onClick={pay}
@@ -158,12 +159,12 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
         }
         className="mt-2 w-full rounded-lg bg-[#e2136e] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#c0105e] disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40"
       >
-        {busy ? t.openingBkash : fill(t.payButton, { amount: fmt(Number(value) || 0) })}
+        {busy ? t.openingBkash : fill(t.payButton, { amount: formatTaka(Number(value) || 0) })}
       </button>
       {(() => {
         const payAmount = Number(value);
         return (!Number.isFinite(payAmount) || payAmount < 1 || payAmount > remaining) && !busy ? (
-          <p className="mt-2 text-xs text-white/40">{fill(t.payAmountHint, { remaining: fmt(remaining) })}</p>
+          <p className="mt-2 text-xs text-white/40">{fill(t.payAmountHint, { remaining: formatTaka(remaining) })}</p>
         ) : null;
       })()}
       {msg && <p className="mt-2 text-sm leading-relaxed text-white/75">{msg}</p>}
@@ -229,7 +230,7 @@ export function WeeklyCapForm({ currentCap, t }: { currentCap: number; t: Retail
     const data = await res.json();
     // Success line localised here — the API answers in English (see
     // ConfirmForm above; errors still show server words).
-    setMsg(res.ok ? `✓ ${fill(t.capSuccess, { cap: fmt(cap) })}` : `✕ ${data.error}`);
+    setMsg(res.ok ? `✓ ${fill(t.capSuccess, { cap: formatTaka(cap) })}` : `✕ ${data.error}`);
     setBusy(false);
     if (res.ok) router.refresh();
   }
@@ -238,7 +239,7 @@ export function WeeklyCapForm({ currentCap, t }: { currentCap: number; t: Retail
     <div className="mt-3">
       <p className="text-xs uppercase tracking-wider text-white/50">{t.capHeading}</p>
       <p className="mt-2 text-sm leading-relaxed text-white/70">
-        {fill(t.capBody, { cap: fmt(currentCap) })}
+        {fill(t.capBody, { cap: formatTaka(currentCap) })}
       </p>
       <div className="mt-2 grid grid-cols-2 gap-2">
         <input

@@ -4,11 +4,11 @@ import { formatDateBD } from "@/lib/dates";
 // v0.16.0, P2 batch, audit J-P2-02: shared Vault atoms — the button
 // and input used to be the old navy/gold versions inline here.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
+import { formatTaka } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
 // v0.11.17 (final): plain-text actions are proper buttons.
 // (v0.16.0: ghostBtn now comes from the shared atoms module.)
@@ -98,7 +98,7 @@ export default async function VerifyReceiptPage({
             <p className="flex justify-between"><span className="text-white/50">Receipt</span><b>#{result.code}</b></p>
             <p className="flex justify-between"><span className="text-white/50">Shop</span><b>{result.shop_name}</b></p>
             <p className="flex justify-between"><span className="text-white/50">Invoice</span><b>{result.invoice_number}</b></p>
-            <p className="flex justify-between"><span className="text-white/50">Amount</span><b>{fmt(result.amount)}</b></p>
+            <p className="flex justify-between"><span className="text-white/50">Amount</span><b>{formatTaka(result.amount)}</b></p>
             <p className="flex justify-between"><span className="text-white/50">Promised</span><b>{formatDateBD(result.promised_date)}</b></p>
             <p className="flex justify-between"><span className="text-white/50">Hash</span><b>{result.hashKind === "hmac" ? "HMAC-SHA256" : result.hashKind === "legacy" ? "SHA-256 (legacy)" : "unknown"} {result.hashPrefix}…</b></p>
           </div>

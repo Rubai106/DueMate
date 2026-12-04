@@ -7,8 +7,9 @@ import {
 import { bkashSandbox } from "@/lib/bkash";
 import SettlementBlocks from "../../SettlementBlocks";
 import BkashReconciliationPanel from "../../BkashReconciliationPanel";
-import { fmt, sourceLabel, isSimulatedPayment, cardCls, Kicker, SectionHeading, TopBar } from "../ui";
+import { sourceLabel, isSimulatedPayment, cardCls, Kicker, SectionHeading, TopBar } from "../ui";
 import { formatDateBD } from "@/lib/dates";
+import { formatTaka } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -139,11 +140,11 @@ export default async function SettlementPage() {
                   reads as "Unreferenced cash" instead of a number.
                   v0.12.0, §16 item 14: this line is a real payment
                   only — simulated payments never headline here. */}
-              {`${settlementSourceLabel(latestMatched.source)} ${fmt(latestMatched.amount)} → ${shopName.get(latestMatched.shop_id ?? latestMatchedInvoice?.shop_id ?? -1) ?? ""} → ${latestMatchedInvoice ? latestMatchedInvoice.number : "Unreferenced cash"} → `}
+              {`${settlementSourceLabel(latestMatched.source)} ${formatTaka(latestMatched.amount)} → ${shopName.get(latestMatched.shop_id ?? latestMatchedInvoice?.shop_id ?? -1) ?? ""} → ${latestMatchedInvoice ? latestMatchedInvoice.number : "Unreferenced cash"} → `}
               <b className="font-semibold text-emerald-300">Verified.</b>
               {pendingCash.length > 0 && (
                 <>
-                  {" "}Cash {fmt(pendingCash[0].amount)} from {pendingCash[0].shopName} still needs the
+                  {" "}Cash {formatTaka(pendingCash[0].amount)} from {pendingCash[0].shopName} still needs the
                   owner to confirm it{pendingCash.length > 1 ? ` (${pendingCash.length} waiting)` : ""}.
                 </>
               )}
@@ -153,7 +154,7 @@ export default async function SettlementPage() {
               No matched payments yet — the first verified payment shows here.
               {pendingCash.length > 0 && (
                 <>
-                  {" "}Cash {fmt(pendingCash[0].amount)} from {pendingCash[0].shopName} still needs the
+                  {" "}Cash {formatTaka(pendingCash[0].amount)} from {pendingCash[0].shopName} still needs the
                   owner to confirm it{pendingCash.length > 1 ? ` (${pendingCash.length} waiting)` : ""}.
                 </>
               )}
@@ -225,7 +226,7 @@ export default async function SettlementPage() {
                 return (
                 <div key={p.id} className="mt-2 flex flex-wrap items-center gap-x-3 border-t border-dashed border-white/10 pt-2 text-sm">
                   <span className="font-mono text-xs text-vault-muted">{p.reference || "—"}</span>
-                  <b>{fmt(p.amount)}</b>
+                  <b>{formatTaka(p.amount)}</b>
                   <span className={`shrink-0 rounded-full border border-[rgba(169,178,204,0.28)] px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] ${st === "Settled" ? "bg-emerald-400/15 text-emerald-300" : st === "Matched" ? "bg-emerald-400/15 text-emerald-300" : st === "Confirmed" ? "bg-sky-400/15 text-sky-300" : "bg-amber-400/15 text-amber-200"}`}>
                     {st}
                   </span>
@@ -248,7 +249,7 @@ export default async function SettlementPage() {
               {payments.filter((p) => isSimulatedPayment(p.source)).map((p) => (
                 <div key={p.id} className="mt-2 flex flex-wrap items-center gap-x-3 border-t border-dashed border-white/10 pt-2 text-sm">
                   <span className="font-mono text-xs text-vault-muted">{p.reference || "—"}</span>
-                  <b>{fmt(p.amount)}</b>
+                  <b>{formatTaka(p.amount)}</b>
                   <span className="shrink-0 rounded-full border border-amber-300/50 bg-amber-400/10 px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] text-amber-200">
                     Simulated — no real money
                   </span>

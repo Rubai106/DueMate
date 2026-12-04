@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { listShops, setShopWeeklyCap } from "@/lib/db";
 import { requireRetailer } from "@/lib/retailer-links";
+import { formatTaka } from "@/lib/format";
 
 export const runtime = "nodejs";
 
@@ -31,6 +32,6 @@ export async function POST(req: Request) {
   return NextResponse.json({
     shopId: shop.id,
     weeklyCap: cap,
-    message: `Your weekly promise cap is now ৳${cap.toLocaleString("en-IN")}. Promises in any one week cannot total more than this.`,
+    message: `Your weekly promise cap is now ${formatTaka(cap)}. Promises in any one week cannot total more than this.`,
   });
 }

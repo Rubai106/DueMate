@@ -6,7 +6,8 @@ import { dhakaTodayISO } from "@/lib/dates";
 import { computeMoneyStrip } from "@/lib/money-strip";
 import { dashboardDistributorId } from "./tenant";
 import RetailerLinkPanel from "../RetailerLinkPanel";
-import { fmt, cardCls, Kicker, TopBar, VBarChart } from "./ui";
+import { cardCls, Kicker, TopBar, VBarChart } from "./ui";
+import { formatTaka } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -53,11 +54,11 @@ export default async function Dashboard() {
           day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dhaka",
         })}`;
   const stats: { value: string; label: string; sub?: string }[] = [
-    { value: fmt(strip.outstanding), label: "Outstanding" },
-    { value: fmt(strip.overdue), label: "Overdue" },
-    { value: fmt(strip.disputed), label: "Disputed — no ask" },
-    { value: fmt(strip.promised), label: "Promised", sub: earliestPromised },
-    { value: fmt(strip.collected), label: "Collected" },
+    { value: formatTaka(strip.outstanding), label: "Outstanding" },
+    { value: formatTaka(strip.overdue), label: "Overdue" },
+    { value: formatTaka(strip.disputed), label: "Disputed — no ask" },
+    { value: formatTaka(strip.promised), label: "Promised", sub: earliestPromised },
+    { value: formatTaka(strip.collected), label: "Collected" },
     { value: String(strip.attention), label: "Needing attention" },
   ];
 
@@ -78,7 +79,7 @@ export default async function Dashboard() {
   const aging = buckets.map((b) => {
     const invs = invoices.filter((i) => i.status !== "SETTLED" && b.test(i.due_date));
     const value = invs.reduce((s, i) => s + Math.max(0, i.amount - paidTotalForInvoice(i.id)), 0);
-    return { label: b.label, sub: `${invs.length} invoice${invs.length === 1 ? "" : "s"}`, value, display: fmt(value) };
+    return { label: b.label, sub: `${invs.length} invoice${invs.length === 1 ? "" : "s"}`, value, display: formatTaka(value) };
   });
 
   return (

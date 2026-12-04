@@ -151,8 +151,10 @@ test("item 2: each locked promise shows the exact promise amount, the outstandin
   const page = src("app/dashboard/promises/page.tsx");
   assert.match(page, /paidTotalForInvoice/, "the outstanding balance is wired from matched payments");
   assert.match(page, /outstanding = invoice \? Math\.max\(0, invoice\.amount - paidTotalForInvoice\(invoice\.id\)\)/, "outstanding is invoice amount minus matched payments");
-  assert.match(page, /Promised <b>\{fmt\(p\.amount\)\}<\/b>/, "the exact promise amount is shown");
-  assert.match(page, /Still owed on the invoice <b>\{fmt\(p\.outstanding\)\}<\/b>/, "the actual remaining balance is shown");
+  // (v0.16.0, P2 batch, audit J-P2-07: the local fmt() is now the shared
+  // formatTaka() from lib/format.ts — same rendering, one formatter.)
+  assert.match(page, /Promised <b>\{formatTaka\(p\.amount\)\}<\/b>/, "the exact promise amount is shown");
+  assert.match(page, /Still owed on the invoice <b>\{formatTaka\(p\.outstanding\)\}<\/b>/, "the actual remaining balance is shown");
   assert.match(page, /Promised for <b>\{formatDateBD\(p\.promisedDate\)\}<\/b>/, "the promised date is shown, formatted");
 });
 

@@ -6,6 +6,7 @@ import type { CallShop } from "./CallPanel";
 // live in the shared module now — this file used to carry its
 // own copies.
 import { inputCls, goldBtn } from "@/lib/ui";
+import { formatTaka } from "@/lib/format";
 
 
 interface Turn { role: "assistant" | "user"; content: string }
@@ -15,7 +16,6 @@ type Action =
  | { type: "DISPUTE"; detail?: string }
  | { type: "STOP" };
 
-const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
  export default function LiveCall({ shops }: { shops: CallShop[] }) {
  const router = useRouter();
@@ -235,7 +235,7 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  >
  {shops.map((s) => (
  <option key={s.shopId} value={s.shopId} className="text-black">
- {s.shopName} — {s.number} — {fmt(s.remaining ?? s.amount)}{(s.remaining ?? s.amount) < s.amount ? ` left of ${fmt(s.amount)}` : ""}
+ {s.shopName} — {s.number} — {formatTaka(s.remaining ?? s.amount)}{(s.remaining ?? s.amount) < s.amount ? ` left of ${formatTaka(s.amount)}` : ""}
  </option>
  ))}
  </select>
@@ -330,8 +330,8 @@ const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
  {action.type === "PROMISE" && (
  <button onClick={lockPromise} className="mt-3 w-full rounded-lg bg-emerald-400 px-5 py-2.5 text-sm font-bold text-[#062b16]">
  {action.amount && action.amount > 0 && action.amount < (shop?.remaining ?? shop?.amount ?? 0)
- ? `Lock a partial promise — ${fmt(action.amount)} on ${action.date} (${fmt((shop?.remaining ?? shop?.amount ?? 0) - action.amount)} still outstanding)`
- : `Lock the promise — ${fmt(shop?.remaining ?? shop?.amount ?? 0)} on ${action.date}`}
+ ? `Lock a partial promise — ${formatTaka(action.amount)} on ${action.date} (${formatTaka((shop?.remaining ?? shop?.amount ?? 0) - action.amount)} still outstanding)`
+ : `Lock the promise — ${formatTaka(shop?.remaining ?? shop?.amount ?? 0)} on ${action.date}`}
  </button>
  )}
  {action.type === "DISPUTE" && (

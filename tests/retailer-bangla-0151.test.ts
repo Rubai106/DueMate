@@ -104,7 +104,9 @@ test("J-P1-13: the retailer page reads the cookie and renders the dictionary", (
   assert.match(page, /retailerStrings\(lang\)/, "the page renders the dictionary for that language");
   assert.match(page, /<RetailerLanguageToggle lang=\{lang\} label=\{t\.toggleLabel\} \/>/, "the toggle sits on the page");
   // Amounts and dates still come from the page's own formatters.
-  assert.match(page, /fmt\(inv\.amount\)/, "invoice amounts still render through fmt()");
+  // (v0.16.0, P2 batch, audit J-P2-07: the local fmt() is now the shared
+  // formatTaka() from lib/format.ts — same rendering, one formatter.)
+  assert.match(page, /formatTaka\(inv\.amount\)/, "invoice amounts still render through formatTaka()");
   assert.match(page, /formatDateBD\(inv\.due_date\)/, "due dates still render through formatDateBD()");
   // Every action form gets the strings — no form left in hardcoded English.
   for (const form of ["WeeklyCapForm", "DeleteCallHistoryForm", "PayWithBkash", "ConfirmForm", "DisputeForm"]) {

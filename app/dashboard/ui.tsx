@@ -12,7 +12,6 @@ import StaffBar from "../StaffBar";
 // page keeps importing it from this file unchanged.
 export { cardCls } from "@/lib/ui";
 
-export const fmt = (n: number) => "৳" + n.toLocaleString("en-IN");
 
 export const sourceLabel = (source: string) =>
   source === "BKASH" ? "bKash" : source === "CASH" ? "Cash" : source;

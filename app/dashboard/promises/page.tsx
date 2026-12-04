@@ -6,9 +6,10 @@ import InstalmentPlanLock from "../../InstalmentPlanLock";
 import CopyHashButton from "./CopyHashButton";
 import { resolveAppBaseUrl } from "@/lib/urls";
 import QRCode from "qrcode";
-import { fmt, Kicker, SectionHeading, TopBar } from "../ui";
+import { Kicker, SectionHeading, TopBar } from "../ui";
 import { dashboardDistributorId } from "../tenant";
 import { formatDateBD } from "@/lib/dates";
+import { formatTaka } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -56,7 +57,7 @@ export default async function PromisesPage() {
       const summary = delivery ? evidenceSummary(delivery) : null;
       return {
         id: p.id,
-        label: `${p.shop_name} · ${p.invoice_number} · ${fmt(p.amount)}`,
+        label: `${p.shop_name} · ${p.invoice_number} · ${formatTaka(p.amount)}`,
         promisedDate: p.promised_date,
         deliveryLateDays: p.delivery_late_days,
         ruleShiftPerLateDay: rule.shiftPerLateDay,
@@ -157,7 +158,7 @@ export default async function PromisesPage() {
                 <p className="flex justify-between"><span className="text-[#1c1a15]/55">Receipt</span><b>#{receipt.code}</b></p>
                 <p className="flex justify-between"><span className="text-[#1c1a15]/55">Shop</span><b>{receipt.shop_name}</b></p>
                 <p className="flex justify-between"><span className="text-[#1c1a15]/55">Invoice</span><b>{receipt.invoice_number}</b></p>
-                <p className="flex justify-between"><span className="text-[#1c1a15]/55">Amount</span><b>{fmt(receipt.amount)}</b></p>
+                <p className="flex justify-between"><span className="text-[#1c1a15]/55">Amount</span><b>{formatTaka(receipt.amount)}</b></p>
                 <p className="flex justify-between"><span className="text-[#1c1a15]/55">Promised</span><b>{formatDateBD(receipt.promised_date)}</b></p>
                 <p className="flex justify-between"><span className="text-[#1c1a15]/55">Status</span><b className="text-emerald-700">KEPT ✓</b></p>
                 {receipt.hash && (
@@ -209,8 +210,8 @@ export default async function PromisesPage() {
               {lockedPromises.map((p) => (
                 <div key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-dashed border-white/10 pt-3 text-sm">
                   <b>{p.shopName} · {p.invoiceNumber}</b>
-                  <span>Promised <b>{fmt(p.amount)}</b></span>
-                  <span>Still owed on the invoice <b>{fmt(p.outstanding)}</b></span>
+                  <span>Promised <b>{formatTaka(p.amount)}</b></span>
+                  <span>Still owed on the invoice <b>{formatTaka(p.outstanding)}</b></span>
                   <span>Promised for <b>{formatDateBD(p.promisedDate)}</b></span>
                   {p.deliveryId !== null && (
                     p.deliveryHasEvidence ? (
@@ -251,7 +252,7 @@ export default async function PromisesPage() {
                 <div key={r.code} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-dashed border-white/10 pt-3 text-sm">
                   <b>#{r.code}</b>
                   <span>{r.shop_name} · {r.invoice_number}</span>
-                  <span><b>{fmt(r.amount)}</b></span>
+                  <span><b>{formatTaka(r.amount)}</b></span>
                   <span>Promised for <b>{formatDateBD(r.promised_date)}</b></span>
                   <a href={`/receipts/verify?code=${r.code}`} className="font-semibold text-vault-gold hover:text-vault-goldsoft">
                     Verify →
@@ -285,7 +286,7 @@ export default async function PromisesPage() {
                       {rows.map((r) => (
                         <div key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                           <span>{r.plan_index} of {total}</span>
-                          <span><b>{fmt(r.amount)}</b></span>
+                          <span><b>{formatTaka(r.amount)}</b></span>
                           <span>Due <b>{formatDateBD(r.due_date)}</b></span>
                           <span className="text-vault-muted">{planStatusLabel[r.status] ?? r.status}</span>
                           {next && r.id === next.id && invoice?.status === "OPEN" && !hasLocked && (

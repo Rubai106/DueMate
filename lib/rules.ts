@@ -5,6 +5,7 @@
 // lib/receipts.ts (server-only) for exactly that reason.
 // lib/dates is pure (no node:* imports), so it is safe here too.
 import { formatDateBD, dhakaTodayISO } from "./dates.ts";
+import { formatTaka } from "./format.ts";
 
 export interface DeliveryRule {
   shiftPerLateDay: number;
@@ -52,7 +53,7 @@ export function applyDeliveryRule(lateDays: number, rule: DeliveryRule): number 
 export function validatePromiseAmount(amount: number, outstandingBalance: number): string | null {
   if (!Number.isFinite(amount) || amount <= 0) return "amount must be a positive number";
   if (amount > outstandingBalance) {
-    return `promise of ৳${amount.toLocaleString("en-IN")} exceeds the outstanding balance of ৳${outstandingBalance.toLocaleString("en-IN")}`;
+    return `promise of ${formatTaka(amount)} exceeds the outstanding balance of ${formatTaka(outstandingBalance)}`;
   }
   return null;
 }
@@ -291,14 +292,14 @@ export function promiseOptions(
   const dueDate = invoice.dueDateISO;
   const nearDate =
     dueDate >= today ? (addDaysISO(today, 3) <= dueDate ? addDaysISO(today, 3) : dueDate) : addDaysISO(today, 3);
-  const fmt = (n: number) => `৳${n.toLocaleString("en-IN")}`;
+
   // The distributor name (if known) rides on every label so the retailer
   // sees whose offer this is. It is a name only — never a cap number.
   const dist = shop.distributorName ? ` (${shop.distributorName})` : "";
   const options: PromiseOption[] = [];
 
   if (amount > 0 && amount <= room) {
-    options.push({ label: `Pay in full — ${fmt(amount)} by ${formatDateBD(dueDate)}${dist}`, amount, date: dueDate });
+    options.push({ label: `Pay in full — ${formatTaka(amount)} by ${formatDateBD(dueDate)}${dist}`, amount, date: dueDate });
   }
   if (room > 0 && room < amount) {
     // No amount anywhere on this option (v0.11.17): the partial
@@ -318,8 +319,8 @@ export function promiseOptions(
       options.push({
         label:
           amounts.length === 3
-            ? `First of 3 payments — ${fmt(amounts[0])} by ${formatDateBD(dueDate)}, then ${fmt(amounts[1])} + ${fmt(amounts[2])} still to arrange${dist}`
-            : `First of 2 payments — ${fmt(amounts[0])} by ${formatDateBD(dueDate)}, then ${fmt(amounts[1])} still to arrange${dist}`,
+            ? `First of 3 payments — ${formatTaka(amounts[0])} by ${formatDateBD(dueDate)}, then ${formatTaka(amounts[1])} + ${formatTaka(amounts[2])} still to arrange${dist}`
+            : `First of 2 payments — ${formatTaka(amounts[0])} by ${formatDateBD(dueDate)}, then ${formatTaka(amounts[1])} still to arrange${dist}`,
         amount: amounts[0],
         date: dueDate,
         installments: { count: amounts.length, amounts },

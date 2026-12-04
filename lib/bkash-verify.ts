@@ -8,6 +8,7 @@ import {
   type PaymentAttemptRow,
 } from "./db.ts";
 import { grantToken, executePayment, queryPayment } from "./bkash.ts";
+import { formatTaka } from "./format.ts";
 
 // Shared bKash verification (v0.11.2, review P1 1b + P2 2f) — the one
 // place that turns a bKash execute + query round-trip into a ledger
@@ -174,7 +175,7 @@ export async function verifyBkashAttempt(
       status !== "Completed"
         ? `bKash reports the payment as ${status || "not completed"}`
         : !Number.isFinite(queryAmount) || queryAmount !== attempt.amount
-          ? `bKash reports ৳${Number.isFinite(queryAmount) ? queryAmount.toLocaleString("en-IN") : "an unknown amount"} — expected ৳${attempt.amount.toLocaleString("en-IN")}`
+          ? `bKash reports ${Number.isFinite(queryAmount) ? formatTaka(queryAmount) : "an unknown amount"} — expected ${formatTaka(attempt.amount)}`
           : trxID === ""
             ? "bKash reported no transaction ID"
             : currency === ""

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { listInvoices, confirmBalance } from "@/lib/db";
 import { requireRetailer } from "@/lib/retailer-links";
+import { formatTaka } from "@/lib/format";
 
 export const runtime = "nodejs";
 
@@ -47,7 +48,7 @@ export async function POST(req: Request) {
   }
   if (amount > invoice.amount) {
     return NextResponse.json(
-      { error: `confirmed amount exceeds the invoice amount of ৳${invoice.amount.toLocaleString("en-IN")}` },
+      { error: `confirmed amount exceeds the invoice amount of ${formatTaka(invoice.amount)}` },
       { status: 400 }
     );
   }
@@ -57,7 +58,7 @@ export async function POST(req: Request) {
       id,
       invoiceId,
       amount,
-      message: `Balance confirmed: ৳${amount.toLocaleString("en-IN")} for ${invoice.number}. Recorded — not a payment.`,
+      message: `Balance confirmed: ${formatTaka(amount)} for ${invoice.number}. Recorded — not a payment.`,
     },
     { status: 201 }
   );
