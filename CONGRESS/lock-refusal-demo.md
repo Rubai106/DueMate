@@ -2,10 +2,33 @@
 
 **Status: VERIFIED LIVE 2026-12-03 against a throwaway seeded
 database on a production build** (v0.12.2 code; the throwaway DB was
-deleted afterwards and the work-tree seed is untouched). The scenario
-is the audit's (Deliverable G §1): Distributor 2 attempts ৳25,000
-against a ৳50,000 cap with ৳30,000 already LOCKED on INV-221 — refused
-409 — then ৳20,000 succeeds.
+deleted afterwards and the work-tree seed is untouched), and
+**re-verified 2026-12-08** during the v0.17.0 fresh audit — same
+three outcomes on the same fixture: 400 control (amount above the
+outstanding balance), 409 cap refusal with no figure, 201
+alternative locks. The scenario is the audit's (Deliverable G §1):
+Distributor 2 attempts ৳25,000 against a ৳50,000 cap with ৳30,000
+already LOCKED on INV-221 — refused 409 — then ৳20,000 succeeds.
+
+**Final-day dates (read before 26 Dec):** the dates in this runbook
+(12/14 Dec, ISO week 2026-W50, Mon 7 – Sun 13 Dec) work only while
+that week is current. On final day, 26 Dec, the seed's 12 Dec
+promise has expired — a LOCKED promise whose date passes unpaid
+counts as broken and is excluded from the room (v0.17.0, F-01) — so
+the room would be the full ৳50,000 and the refusal would not fire.
+Re-stage in the final week (2026-W52, Mon 21 – Sun 27 Dec):
+1. Reset the demo database.
+2. As demo-staff-d1, create a staging invoice for Karim Traders
+   (Distributor 1) — ৳30,000, due 28 Dec — and lock ৳30,000 for
+   26 Dec. Say out loud that it is a staging invoice.
+3. As demo-staff-d2, create INV-226 (Karim Traders (Distributor 2),
+   ৳25,000, due 28 Dec), attempt ৳25,000 for 26 Dec → **409**,
+   then ৳20,000 for 26 Dec → **201**.
+The script lines stay the same ("thirty thousand already locked
+this week", "twenty thousand fits — exactly the room that was
+left", "locked promises now total fifty thousand"). Re-verify this
+exact sequence on final-day dates the morning of the final — do not
+trust the rehearsal-week dates on stage.
 
 ## Why this is the centrepiece
 
@@ -77,7 +100,12 @@ amount: 25000, promisedDate: "2026-12-12"}` → 409:**
 (50,000), no locked total (30,000), and no room figure. The partial
 option carries no amount at all; the instalment amounts are derived
 from the invoice's own ৳25,000, not from the room. Distributor 2's
-screen shows only "no" plus alternatives.
+screen shows only "no" plus alternatives. Honest limit (v0.17.0,
+F-09): the *option set* does leak the room by presence or absence —
+pay-in-full is absent because ৳25,000 does not fit, instalments are
+present because the first instalment does — so a distributor staging
+invoices of varying amounts could infer the room by elimination.
+No figure ever appears; see DEPLOY.md, "Cap privacy".
 
 **2. The success — POST /api/promises `{invoiceId: INV-226,
 amount: 20000, promisedDate: "2026-12-12"}` → 201:**
@@ -95,6 +123,11 @@ amount: 20000, promisedDate: "2026-12-12"}` → 201:**
 | **Total locked** | **৳50,000 = the cap, exactly** | |
 
 ## Stage runbook (2 minutes, in the pitch)
+
+The steps below use the rehearsal-week dates (12/14 Dec). **On
+final day, 26 Dec, use the "Final-day dates" procedure at the top
+of this document instead — the seed's 12 Dec promise is expired by
+then and the refusal would not fire.**
 
 1. Reset the demo database; confirm the login page offers the demo
    entry. Sign in as `demo-staff-d2`.

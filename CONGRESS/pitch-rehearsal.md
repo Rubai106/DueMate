@@ -1,4 +1,4 @@
-# DueMate — 3-Minute Pitch Rehearsal Script (Congress Final)
+# DueMate — 3-Minute Pitch Rehearsal Script (Congress Final, v0.17.0)
 
 **Final: Sat 26 Dec 2026, DIU Ashulia — live in-person pitch: 1 min
 transition + 3 min pitch + 1 min scoring.** The final round is the
@@ -33,7 +33,11 @@ Have this open and checked before the team is called up:
    ৳20,000, so any amount above the room is refused for exceeding
    the balance first. INV-226's ৳25,000 balance lets the cap check
    be the one that fires (full procedure in
-   `CONGRESS/lock-refusal-demo.md`).
+   `CONGRESS/lock-refusal-demo.md`). **Final day, 26 Dec:** the
+   12/14 Dec dates are stale — the seed's 12 Dec promise is expired
+   by then and the room is the full cap — so re-stage in week W52
+   per `CONGRESS/lock-refusal-demo.md`, "Final-day dates", and
+   re-verify the sequence that morning.
 3. **Tab 2:** the public receipt verifier, empty and ready.
 4. **Tab 3 (only if the browser call is attempted):** the LiveCall
    demo screen, microphone permission granted, speakers audible from
@@ -163,9 +167,9 @@ already proved the product.
 
 > "What we do not have yet: no pilot has run, so we claim no results.
 > No call has been placed on a real phone line yet — the gateway test
-> is running on our own phone. The next step is a small permissioned
-> pilot with real distributors, and the pilot numbers are what set
-> the price. Thank you."
+> has not run yet; it is next, on our own phone. The next step is a
+> small permissioned pilot with real distributors, and the pilot
+> numbers are what set the price. Thank you."
 
 **Stop talking at 3:00.** Do not add a closing line.
 

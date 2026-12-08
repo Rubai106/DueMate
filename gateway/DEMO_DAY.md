@@ -1,8 +1,8 @@
-# Demo-day checklist — gateway phone (DueMate, v0.12.0)
+# Demo-day checklist — gateway phone (DueMate, v0.17.0)
 
-**Status: the gateway is NOT integrated in v0.12.0.** The phone proof
+**Status: the gateway is NOT integrated in v0.17.0.** The phone proof
 of concept (see the separate handset-specific PoC guide handed to the
-owner) must pass first, and the server integration (brief §16 item
+owner) has not run yet, and the server integration (brief §16 item
 21) does not exist yet. Until both are done and rehearsed, **do not
 present a gateway call on stage** — the honest fallback is the
 in-browser demo call, labelled as a browser call.
