@@ -145,13 +145,30 @@ export function parseCallAction(raw: string, history: CallTurn[]): { reply: stri
   const lastUser = [...history]
     .reverse()
     .find((h) => h?.role === "user" && typeof h.content === "string");
+  // v0.17.0, F-14: the marker's date is validated at parse time. A
+  // model (or a mis-heard turn) can emit an impossible date such as
+  // 2026-13-40 — the shape matches, but no such day exists. That
+  // marker is NONE, not a promise: downstream gates (validatePromiseDate
+  // in the lock path) would refuse it anyway, but the action itself
+  // must never claim a promise on a date that does not exist. The
+  // marker text is still stripped from the reply either way, so the
+  // spoken reply stays clean. Only calendar validity is checked here
+  // (not the today-or-later / 90-day bounds) — those stay with the
+  // lock path, which owns the decision.
+  const dateIsReal = (iso: string): boolean => {
+    const [y, m, d] = iso.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  };
   const action: CallAction = !marker
     ? { type: "NONE" }
     : marker[1] === "DISPUTE"
       ? { type: "DISPUTE", detail: lastUser?.content ?? "" }
       : marker[1] === "NONE"
         ? { type: "NONE" }
-        : {
+        : !dateIsReal(marker[2])
+          ? { type: "NONE" }
+          : {
             type: "PROMISE",
             date: marker[2],
             // A marker with no digit amount may still carry the agreed
@@ -629,8 +646,9 @@ export function lockAgreedPromise(
   // enforced server-side, not just in the prompt. The 90-day outer
   // bound is the API's own rule (validatePromiseDate); the due + 14
   // days bound is the negotiation bound the model is told. Past dates
-  // are NOT rejected here — that decision is open (the owner's word
-  // is needed); see FIX_REPORT.md.
+  // ARE rejected here — validatePromiseDate refuses any date before
+  // the Dhaka calendar date (Batch 3, v0.14.0, owner decision
+  // 2026-12-03 23:44, "whatever is realistic do it").
   const dateError = validatePromiseDate(date);
   if (dateError) return { ok: false, error: dateError };
   const latestDate = addDaysISO(invoice.due_date, 14);

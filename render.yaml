@@ -75,6 +75,8 @@ services:
         sync: false
       - key: RECEIPT_HMAC_SECRET
         sync: false
+      - key: AUTO_CALL_TICK_SECRET
+        sync: false
       - key: CALL_HOURS_START
         value: "09:00"
       - key: CALL_HOURS_END
