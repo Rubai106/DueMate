@@ -55,7 +55,28 @@ function hangForever(): void {
     const signal = (init as { signal?: AbortSignal } | undefined)?.signal;
     seenSignal = signal ?? null;
     return new Promise((_resolve, reject) => {
-      signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      // AbortSignal.timeout's timer is UNREFED: it does not keep the
+      // event loop alive on its own. In production that is fine (the
+      // server always has live handles), but in this test process the
+      // abort would never get the chance to fire — Node 22 cancels
+      // the pending test with "Promise resolution is still pending
+      // but the event loop has already resolved" (that is exactly how
+      // CI run 48075347219 failed). So the mock holds the loop open
+      // with a refed timer, cleared the moment the abort fires; if
+      // the abort never fires, the test fails loudly after 5 s
+      // instead of hanging or being cancelled mysteriously.
+      const keepAlive = setTimeout(
+        () => reject(new Error("mock fetch never answered and its abort never fired")),
+        5000
+      );
+      signal?.addEventListener(
+        "abort",
+        () => {
+          clearTimeout(keepAlive);
+          reject(signal.reason);
+        },
+        { once: true }
+      );
     });
   }) as unknown as typeof fetch;
 }
