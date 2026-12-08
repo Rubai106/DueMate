@@ -6,13 +6,26 @@
 const CHAT_MODEL = "openai/gpt-oss-120b";
 const ASR_MODEL = "whisper-large-v3";
 
+// v0.17.0, final transformation, audit F-02 — Groq timeouts: a hung
+// provider must never hang a call turn or an ASR request forever.
+// Chat gets ~30 s, transcription ~60 s (audio uploads are slower);
+// the abort surfaces as a TimeoutError, which the callers' existing
+// catch maps to 502 ("The AI line is unavailable right now." /
+// "Could not hear that — try again."). The timeoutMs override exists
+// so tests can prove the abort fires without waiting the full 30/60 s.
+export const GROQ_CHAT_TIMEOUT_MS = 30_000;
+export const GROQ_ASR_TIMEOUT_MS = 60_000;
+
 function apiKey(): string {
   const key = process.env.GROQ_API_KEY;
   if (!key) throw new Error("GROQ_API_KEY is not set");
   return key;
 }
 
-export async function groqChat(messages: { role: string; content: string }[]): Promise<string> {
+export async function groqChat(
+  messages: { role: string; content: string }[],
+  opts?: { timeoutMs?: number }
+): Promise<string> {
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -21,6 +34,7 @@ export async function groqChat(messages: { role: string; content: string }[]): P
       "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
     },
     body: JSON.stringify({ model: CHAT_MODEL, messages, temperature: 0.4 }),
+    signal: AbortSignal.timeout(opts?.timeoutMs ?? GROQ_CHAT_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`groq chat ${res.status}`);
   const data = await res.json();
@@ -29,7 +43,11 @@ export async function groqChat(messages: { role: string; content: string }[]): P
   return text;
 }
 
-export async function groqTranscribe(audio: Buffer, filename: string): Promise<string> {
+export async function groqTranscribe(
+  audio: Buffer,
+  filename: string,
+  opts?: { timeoutMs?: number }
+): Promise<string> {
   const form = new FormData();
   form.append("file", new Blob([new Uint8Array(audio)]), filename);
   form.append("model", ASR_MODEL);
@@ -42,6 +60,7 @@ export async function groqTranscribe(audio: Buffer, filename: string): Promise<s
       "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
     },
     body: form,
+    signal: AbortSignal.timeout(opts?.timeoutMs ?? GROQ_ASR_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`groq asr ${res.status}`);
   const data = await res.json();

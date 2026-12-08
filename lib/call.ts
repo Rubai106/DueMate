@@ -149,7 +149,11 @@ export function parseCallAction(raw: string, history: CallTurn[]): { reply: stri
  *  reply (marker stripped) and the parsed action. */
 export async function runCallTurn(
   invoiceId: number,
-  history: CallTurn[]
+  history: CallTurn[],
+  // v0.17.0, F-02: Groq timeout override (ms) — production callers
+  // pass nothing and get the groq.ts defaults (chat ~30 s); tests
+  // pass a small value to prove the abort fires without waiting.
+  opts?: { groqTimeoutMs?: number }
 ): Promise<{ ok: true; reply: string; action: CallAction } | { ok: false; status: number; error: string }> {
   const gate = canPhoneCall(invoiceId);
   if (!gate.ok) return gate;
@@ -179,7 +183,7 @@ export async function runCallTurn(
       .map((h) => ({ role: h.role === "assistant" ? "assistant" : "user", content: h.content })),
   ];
   try {
-    const raw = await groqChat(messages);
+    const raw = await groqChat(messages, opts?.groqTimeoutMs !== undefined ? { timeoutMs: opts.groqTimeoutMs } : undefined);
     const parsed = parseCallAction(raw, history);
     // Repeat-back gate (v0.11.16, review P1 item 5): a PROMISE marker
     // is only honoured when the transcript already holds the
