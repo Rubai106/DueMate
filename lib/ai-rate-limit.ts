@@ -18,7 +18,9 @@
 // SIZE — audio uploads are capped at 10 MB (a 413 when the uploaded
 // file is bigger; the Content-Length pre-check allows 64 KB of
 // multipart framing above that, so a 10 MB file is never rejected
-// for its envelope), JSON bodies at 64 KB. /api/call/audio is NOT
+// for its envelope), JSON bodies at 64 KB, and khata images for OCR
+// at 10 MB (same shape: Content-Length pre-check, then the parsed
+// file's own size — v0.17.0, F-04). /api/call/audio is NOT
 // limited here: it stays public by design — Twilio fetches it with
 // no session cookie, and its 16-hex content-hash id is the bearer
 // token (see v0.10.1 security fix 4 / README).
@@ -32,6 +34,10 @@ export const AI_RATE_LIMIT_MAX = 30;
 export const AI_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 /** Largest audio upload accepted by /api/call/asr (10 MB). */
 export const AI_MAX_AUDIO_BYTES = 10 * 1024 * 1024;
+/** Largest khata image accepted by /api/import/ocr (10 MB, v0.17.0 F-04). */
+export const OCR_MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+/** Multipart framing slack for the OCR Content-Length pre-check (same 64 KB as audio). */
+export const OCR_CONTENT_LENGTH_SLACK = 64 * 1024;
 /** Multipart framing slack for the Content-Length pre-check: the
  *  envelope around the audio file, so the pre-check never rejects a
  *  file the exact-size check would accept. */
