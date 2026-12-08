@@ -403,6 +403,23 @@ export function createShop(name: string, phone: string, weeklyCap: number, distr
   return Number(info.lastInsertRowid);
 }
 
+/** v0.17.0, F-08: true when another shop already uses this phone.
+ *  The check is deliberately cross-distributor and runs on the
+ *  canonical form — the Lock sums by phone across distributors (see
+ *  lockedTotalForShop), so +880/880/01 spellings of one number are
+ *  the same retailer and a duplicate in ANY distributor shares the
+ *  cap. An empty phone never matches: shops with no phone are
+ *  unlinked to any retailer. The caller only learns that a duplicate
+ *  exists — never the other shop's name, distributor, or locks. */
+export function hasShopWithPhone(phone: string, excludeShopId?: number): boolean {
+  const canonical = canonicaliseBDPhone(phone);
+  if (!canonical) return false;
+  const row = getDb()
+    .prepare("SELECT id FROM shops WHERE phone = ? AND id <> ? LIMIT 1")
+    .get(canonical, excludeShopId ?? -1) as unknown as { id: number } | undefined;
+  return !!row;
+}
+
 export function createInvoice(
   shopId: number,
   number: string,

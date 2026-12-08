@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { createShop, listShops } from "@/lib/db";
+import { createShop, hasShopWithPhone, listShops } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
-import { canonicaliseBDPhone, isUsableBDPhone, PHONE_WARNING } from "@/lib/phones";
+import { canonicaliseBDPhone, isUsableBDPhone, DUPLICATE_PHONE_WARNING, PHONE_WARNING } from "@/lib/phones";
 
 export const runtime = "nodejs";
 
@@ -29,9 +29,18 @@ export async function POST(req: Request) {
   // mid-queue. Never block creation — a shop with no phone is
   // legitimate. The stored value is the canonical form, so the check
   // runs on what is actually saved.
+  // v0.17.0, F-08: warn when another shop already uses this number.
+  // Retailer identity IS the canonical phone — two shops sharing one
+  // number share one weekly promise cap, across distributors — so a
+  // shared family phone or a reassigned number is a real merge the
+  // staff member should see now, not discover through a refused
+  // promise later. Still never a block: the shop IS saved.
   const stored = canonicaliseBDPhone(String(body?.phone ?? ""));
+  const warnings: string[] = [];
+  if (hasShopWithPhone(stored, id)) warnings.push(DUPLICATE_PHONE_WARNING);
+  if (!isUsableBDPhone(stored)) warnings.push(PHONE_WARNING);
   return NextResponse.json(
-    { id, warning: isUsableBDPhone(stored) ? null : PHONE_WARNING },
+    { id, warning: warnings.length ? warnings.join(" — ") : null },
     { status: 201 }
   );
 }

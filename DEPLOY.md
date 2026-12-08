@@ -384,6 +384,32 @@ still pending — the bKash sandbox is connected in v0.10.0, but live
 payments wait for the Postgres move plus bKash merchant onboarding
 (see "bKash sandbox payments" below).
 
+## Retailer identity is the phone number (v0.17.0, F-08)
+
+DueMate has no retailer accounts — a retailer is identified by their
+phone number, stored in canonical 11-digit form (`01XXXXXXXXX`;
+`+880`/`880` spellings fold to the same number at write time). The
+weekly Promise Lock sums locked promises by that number, across
+distributors: **two shops sharing one number share one weekly cap**,
+and **a number reassigned to a new retailer inherits the old
+retailer's locked promises** until they expire or close. A shop with
+no phone is unlinked to any retailer — it can never share a cap.
+
+Consequences for operations:
+
+- Creating a shop with a number another shop already uses shows a
+  warning ("Another shop already uses this number — both shops share
+  one weekly promise cap"). It is a warning, never a block — a shared
+  family phone is legitimate, but staff should see the merge.
+- If a retailer changes their number, update the shop's phone before
+  promising anything: promises locked under the old number stay
+  attached to the old number.
+- If a number is reassigned, the new retailer's promises are refused
+  against the old retailer's still-locked promises until those expire
+  (a LOCKED promise whose date passes unpaid expires and counts as
+  broken) or close. There is no identity override — the number is
+  the identity.
+
 ## Back up and restore the database (v0.11.16)
 
 The whole database is one SQLite file, so a backup is a file copy —

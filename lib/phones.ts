@@ -54,6 +54,15 @@ export function isUsableBDPhone(phone: string | null | undefined): boolean {
 /** The one-line flag shown wherever an unusable phone matters. */
 export const PHONE_WARNING = "No usable phone — calls + WhatsApp off";
 
+/** v0.17.0, F-08: the flag shown when a shop is created with a phone
+ *  another shop already uses. Retailer identity IS the canonical
+ *  phone (see lib/db.ts lockedTotalForShop): two shops sharing one
+ *  number share one weekly promise cap, across distributors. The
+ *  warning says so at creation — a shared family phone or a
+ *  reassigned number is a real merge, not a typo to ignore. */
+export const DUPLICATE_PHONE_WARNING =
+  "Another shop already uses this number — both shops share one weekly promise cap";
+
 /** Full wa.me send link for a message, or null when the shop has no
  *  usable phone. The message goes through encodeURIComponent verbatim
  *  — the link inside it is never altered, only encoded. */

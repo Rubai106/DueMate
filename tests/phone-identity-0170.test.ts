@@ -1,0 +1,114 @@
+// Phone identity model (v0.17.0, F-08): retailer identity IS the
+// canonical phone number. lockedTotalForShop sums locked promises by
+// phone across distributors, so two shops sharing one number share
+// one weekly cap, and a reassigned number inherits the old retailer's
+// locks. Creating a shop with a number another shop already uses
+// warns (never blocks); shops with no phone are unlinked and never
+// share.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import { mkdtempSync } from "node:fs";
+import { removeTestDir } from "./test-helpers.ts";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+register("./auth-hooks.mjs", import.meta.url);
+
+const dir = mkdtempSync(path.join(tmpdir(), "duemate-phoneid-0170-"));
+process.env.DATABASE_FILE = path.join(dir, "test.db");
+
+const db = await import("../lib/db.ts");
+const auth = await import("../lib/auth.ts");
+const shopsRoute = await import("../app/api/shops/route.ts");
+const loginRoute = await import("../app/api/auth/login/route.ts");
+
+after(() => removeTestDir(dir, db));
+
+const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+
+function cookieOf(res: Response): string | null {
+  const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
+  const raw = getSetCookie?.call(res.headers)?.[0] ?? res.headers.get("set-cookie") ?? "";
+  return raw.split(";")[0] || null;
+}
+
+async function bossSession(): Promise<string> {
+  const res = await loginRoute.POST(
+    new Request("http://localhost/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "boss", password: "bosspass1" }),
+    })
+  );
+  assert.equal(res.status, 200);
+  return cookieOf(res)!;
+}
+
+async function createShopApi(cookie: string, name: string, phone: string) {
+  const res = await shopsRoute.POST(
+    new Request("http://localhost/api/shops", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ name, phone, weeklyCap: 50000 }),
+    })
+  );
+  return { status: res.status, body: await res.json() };
+}
+
+test("two shops sharing one number share one cap sum", () => {
+  const a = db.createShop("Shop A", "01710000101", 50000);
+  const b = db.createShop("Shop B", "+8801710000101", 50000);
+  const invA = db.createInvoice(a, "INV-PA", 30000, "2026-12-12");
+  db.createPromise(invA, 30000, "2026-12-12");
+  assert.equal(db.lockedTotalForShop(a), 30000);
+  assert.equal(db.lockedTotalForShop(b), 30000, "same canonical phone, same cap sum");
+});
+
+test("shops with no phone never share a cap", () => {
+  const a = db.createShop("No Phone A", "", 50000);
+  const b = db.createShop("No Phone B", "", 50000);
+  const invA = db.createInvoice(a, "INV-NA", 30000, "2026-12-12");
+  db.createPromise(invA, 30000, "2026-12-12");
+  assert.equal(db.lockedTotalForShop(a), 30000);
+  assert.equal(db.lockedTotalForShop(b), 0, "no phone, no shared identity");
+});
+
+test("hasShopWithPhone folds spellings, excludes self, ignores empty", () => {
+  const a = db.createShop("Fold Shop", "01710000102", 50000);
+  assert.equal(db.hasShopWithPhone("+8801710000102"), true);
+  assert.equal(db.hasShopWithPhone("8801710000102"), true);
+  assert.equal(db.hasShopWithPhone("01710000102", a), false, "excluding self, no duplicate");
+  assert.equal(db.hasShopWithPhone(""), false);
+  assert.equal(db.hasShopWithPhone("01710000999"), false);
+});
+
+test("POST /api/shops warns on a duplicate phone, and leaks nothing", async () => {
+  const cookie = await bossSession();
+  const first = await createShopApi(cookie, "Dup One", "01710000103");
+  assert.equal(first.status, 201);
+  assert.equal(first.body.warning, null, "first shop with a fresh number: no warning");
+  const second = await createShopApi(cookie, "Dup Two", "+8801710000103");
+  assert.equal(second.status, 201, "duplicate is a warning, never a block");
+  assert.ok(
+    String(second.body.warning).includes("share one weekly promise cap"),
+    "warning names the shared cap"
+  );
+  assert.ok(
+    !String(second.body.warning).includes("Dup One"),
+    "warning never names the other shop"
+  );
+});
+
+test("POST /api/shops: a fresh usable number gets no warning, a no-phone shop gets only the phone warning", async () => {
+  const cookie = await bossSession();
+  const fresh = await createShopApi(cookie, "Fresh Shop", "01710000104");
+  assert.equal(fresh.body.warning, null);
+  const nophone = await createShopApi(cookie, "No Phone Shop", "");
+  assert.equal(nophone.body.warning, "No usable phone — calls + WhatsApp off");
+  assert.ok(
+    !String(nophone.body.warning).includes("share one weekly promise cap"),
+    "no duplicate warning for an empty phone"
+  );
+});
