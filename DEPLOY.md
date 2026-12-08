@@ -410,6 +410,32 @@ Consequences for operations:
   broken) or close. There is no identity override — the number is
   the identity.
 
+## Cap privacy: what the promise options do and do not reveal (v0.17.0, F-09)
+
+No response, receipt, or call prompt ever carries the weekly cap,
+the locked total, or the remaining room as a number — that is pinned
+by tests (`tests/promise-lock-leaks-01116.test.ts`, `tests/phone-lock-gaps-0130.test.ts`)
+and the server validates every agreed amount against the cap after
+the retailer agrees, atomically, inside the lock transaction.
+
+One leak remains, by design, and it is stated here rather than
+hidden: **which options appear depends on the room**. The promise
+options (`lib/rules.ts`, `promiseOptions`) show pay-in-full only when
+the invoice amount fits the room, partial only when the room is
+positive but smaller than the amount, and instalments only when the
+first instalment fits the room. A distributor staging invoices of
+varying amounts can therefore infer the room by presence or absence
+— including room consumed by *another* distributor's locks. No
+figure ever appears; the inference is by elimination only.
+
+This is accepted, not fixed. The alternative — showing every option
+and refusing at lock time — would offer retailers promises the Lock
+then refuses, which is worse for the retailer and no better for the
+distributor: the lock decision itself is still made server-side,
+atomically, and the refusal message never carries a figure. What the
+options never reveal is the cap itself, the locked total, or the
+room as a number — only whether a given amount would fit.
+
 ## Back up and restore the database (v0.11.16)
 
 The whole database is one SQLite file, so a backup is a file copy —
