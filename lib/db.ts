@@ -2235,11 +2235,33 @@ export function openDispute(
   reason: string,
   category: DisputeCategory = "OTHER"
 ): number {
-  const info = getDb()
-    .prepare("INSERT INTO disputes (invoice_id, reason, category) VALUES (?, ?, ?)")
-    .run(invoiceId, reason, category);
-  getDb().prepare("UPDATE invoices SET status = 'DISPUTED' WHERE id = ?").run(invoiceId);
-  return Number(info.lastInsertRowid);
+  // v0.17.0, F-12: the dispute insert and the invoice status flip
+  // are one financial transition — they commit or roll back
+  // together. A crash between the two used to leave a dispute row
+  // with no DISPUTED invoice (collection continued) or, worse, a
+  // DISPUTED invoice with no dispute row to resolve. Same
+  // isTransaction guard as settleInvoice: opens its own transaction
+  // only when the caller does not already hold one.
+  const conn = getDb();
+  const inTxn = conn.isTransaction;
+  if (!inTxn) conn.exec("BEGIN IMMEDIATE");
+  try {
+    const info = conn
+      .prepare("INSERT INTO disputes (invoice_id, reason, category) VALUES (?, ?, ?)")
+      .run(invoiceId, reason, category);
+    conn.prepare("UPDATE invoices SET status = 'DISPUTED' WHERE id = ?").run(invoiceId);
+    if (!inTxn) conn.exec("COMMIT");
+    return Number(info.lastInsertRowid);
+  } catch (e) {
+    if (!inTxn) {
+      try {
+        conn.exec("ROLLBACK");
+      } catch {
+        // Already rolled back — nothing to do.
+      }
+    }
+    throw e;
+  }
 }
 
 /** Retailer balance confirmation: the retailer agrees an amount for an
@@ -2386,15 +2408,35 @@ export function applyDeliveryShift(promiseId: number, deliveryId: number): Deliv
   // v0.12.0, §16 item 4: shift from the ORIGINAL promised date, and
   // move BOTH dates to the effective date — invoice due date and
   // promise date together, never one without the other.
+  // v0.17.0, F-12: the three writes (delay marker, promise date,
+  // invoice due date) are one transition — they commit or roll back
+  // together. A crash between them used to leave the promise moved
+  // with the invoice behind, or vice versa. Same isTransaction guard
+  // as settleInvoice.
   const originalDate = promise.original_promised_date || promise.promised_date;
   const effectiveDate = shiftDueDate(originalDate, shiftDays);
-  setPromiseDelay(promiseId, daysLate);
-  getDb()
-    .prepare(
-      "UPDATE promises SET promised_date = ?, original_promised_date = COALESCE(NULLIF(original_promised_date, ''), ?) WHERE id = ?"
-    )
-    .run(effectiveDate, promise.promised_date, promiseId);
-  if (invoice) updateInvoiceDueDate(invoice.id, effectiveDate);
+  const conn = getDb();
+  const inTxn = conn.isTransaction;
+  if (!inTxn) conn.exec("BEGIN IMMEDIATE");
+  try {
+    setPromiseDelay(promiseId, daysLate);
+    conn
+      .prepare(
+        "UPDATE promises SET promised_date = ?, original_promised_date = COALESCE(NULLIF(original_promised_date, ''), ?) WHERE id = ?"
+      )
+      .run(effectiveDate, promise.promised_date, promiseId);
+    if (invoice) updateInvoiceDueDate(invoice.id, effectiveDate);
+    if (!inTxn) conn.exec("COMMIT");
+  } catch (e) {
+    if (!inTxn) {
+      try {
+        conn.exec("ROLLBACK");
+      } catch {
+        // Already rolled back — nothing to do.
+      }
+    }
+    throw e;
+  }
   return { daysLate, shiftDays, effectiveDate, originalDate, rule };
 }
 
@@ -2408,10 +2450,31 @@ export function updateInvoiceDueDate(invoiceId: number, dueDate: string): void {
  *  trimmed, capped at 500 chars, "" when absent or empty. */
 export function resolveDispute(invoiceId: number, note?: string): void {
   const clean = (note ?? "").trim().slice(0, 500);
-  getDb()
-    .prepare("UPDATE disputes SET status = 'RESOLVED', resolution_note = ? WHERE invoice_id = ? AND status = 'OPEN'")
-    .run(clean, invoiceId);
-  getDb().prepare("UPDATE invoices SET status = 'OPEN' WHERE id = ?").run(invoiceId);
+  // v0.17.0, F-12: the dispute resolve and the invoice reopen are
+  // one transition — a crash between them used to leave a RESOLVED
+  // dispute on a still-DISPUTED invoice (collection stayed blocked
+  // with nothing left to resolve) or an OPEN invoice with an OPEN
+  // dispute row (collection resumed under an unresolved dispute).
+  // Same isTransaction guard as settleInvoice.
+  const conn = getDb();
+  const inTxn = conn.isTransaction;
+  if (!inTxn) conn.exec("BEGIN IMMEDIATE");
+  try {
+    conn
+      .prepare("UPDATE disputes SET status = 'RESOLVED', resolution_note = ? WHERE invoice_id = ? AND status = 'OPEN'")
+      .run(clean, invoiceId);
+    conn.prepare("UPDATE invoices SET status = 'OPEN' WHERE id = ?").run(invoiceId);
+    if (!inTxn) conn.exec("COMMIT");
+  } catch (e) {
+    if (!inTxn) {
+      try {
+        conn.exec("ROLLBACK");
+      } catch {
+        // Already rolled back — nothing to do.
+      }
+    }
+    throw e;
+  }
 }
 
 /** The "what we agreed" note from the most recently RESOLVED dispute
