@@ -1,9 +1,11 @@
 # DueMate — 3-Minute Pitch Rehearsal Script (Congress Final)
 
 **Final: Sat 26 Dec 2026, DIU Ashulia — live in-person pitch: 1 min
-transition/setup + 3 min pitch + 1 min scoring.** There is no second
-video or summary as a final deliverable; the recorded walkthrough is a
-backup only. This script is the thing to rehearse.
+transition + 3 min pitch + 1 min scoring.** The final round is the
+live pitch; the submission also needs a YouTube demo video of 3
+minutes or less (mandatory — without it the submission is marked
+Incomplete). The recorded walkthrough is a backup only. This script
+is the thing to rehearse.
 
 **The test the pitch must pass** (audit J): after 3 minutes, a judge
 can state what DueMate is, who pays, and why a DueMate promise is
@@ -23,8 +25,15 @@ Have this open and checked before the team is called up:
    (`DUEMATE_SEED_DEMO_STAFF=true node scripts/reset-demo.mjs`) —
    5 shops / 5 invoices / 2 promises / 1 receipt DM-1042.
    Confirm the login page offers "Explore the demo as demo-staff-d1".
-2. **Tab 1:** signed in as `demo-staff-d2` (Distributor 2), on the
-   invoice list — INV-225 (Karim Traders, ৳20,000, due 14 Dec) visible.
+2. **Tab 1:** signed in as `demo-staff-d2` (Distributor 2). Create
+   the staging invoice INV-226 through Add Records — Karim Traders
+   (Distributor 2), ৳25,000, due 14 Dec — and say out loud on stage
+   that it is a staging invoice for this demo. The pristine seed
+   cannot show the cap refusing on its own: its INV-225 is only
+   ৳20,000, so any amount above the room is refused for exceeding
+   the balance first. INV-226's ৳25,000 balance lets the cap check
+   be the one that fires (full procedure in
+   `CONGRESS/lock-refusal-demo.md`).
 3. **Tab 2:** the public receipt verifier, empty and ready.
 4. **Tab 3 (only if the browser call is attempted):** the LiveCall
    demo screen, microphone permission granted, speakers audible from
@@ -75,7 +84,10 @@ every step; let the refusal land before moving on.
 > locked promise of thirty thousand taka for this week — against a
 > fifty-thousand cap the retailer set himself."
 
-**Action:** Tab 1 shows Distributor 2's view. Open INV-225.
+**Action:** Tab 1 shows Distributor 2's view. Open the staging
+invoice INV-226 (created in the setup minute — the seed's own
+INV-225 is only twenty thousand, so it can never show the cap
+refusing).
 
 > "Now Distributor 2 tries to lock twenty-five thousand more."
 
@@ -89,7 +101,7 @@ with a smaller amount offered instead.
 > just a number. A cap nobody can see is a commitment device."
 
 **Action:** attempt ৳20,000, promised 12 Dec.
-**The screen accepts: 201 — "Promise locked: ৳20,000 for INV-225."**
+**The screen accepts: 201 — "Promise locked: ৳20,000 for INV-226."**
 
 > "Twenty thousand fits — exactly the room that was left. Locked
 > promises now total fifty thousand: the cap, exactly. The second
