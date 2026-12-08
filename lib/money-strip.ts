@@ -9,16 +9,21 @@
 // - Overdue: remaining on OPEN invoices past their due date.
 // - Disputed: remaining on DISPUTED invoices ("no ask" — the
 //   distributor does not chase money under dispute).
-// - Promised: LOCKED total, with the earliest LOCKED promised date.
+// - Promised: LOCKED total, with the earliest LOCKED promised date —
+//   excluding EXPIRED promises (v0.17.0, F-01): a LOCKED promise
+//   whose date passed unpaid counts as broken, not promised.
 // - Collected: matched payments only; simulated/seeded Stripe
 //   payments (STRIPE_SIM, STRIPE) never count as real money.
 // - Attention: distinct shops with at least one overdue OPEN
 //   invoice that has NO locked promise on that invoice. A shop
 //   whose overdue invoice is covered by a locked promise is being
-//   handled; a disputed invoice never counts.
+//   handled; a disputed invoice never counts — and an invoice
+//   covered only by an EXPIRED promise counts again (v0.17.0, F-01),
+//   because the promise is broken and nobody is handling it.
 //
 // Pure function of the rows + the Dhaka date, so the definitions
 // are pinned by tests/money-strip-0150.test.ts without a database.
+import { isPromiseExpired } from "./dates.ts";
 export interface MoneyStripInvoice {
   id: number;
   shop_id: number;
@@ -77,6 +82,10 @@ export function computeMoneyStrip(
   let promisedEarliest: string | null = null;
   for (const p of promises) {
     if (p.status !== "LOCKED") continue;
+    // Expired (v0.17.0, F-01): a LOCKED promise whose date passed
+    // unpaid is broken, not promised — it counts no money here and
+    // it does not suppress attention for its invoice.
+    if (isPromiseExpired(p.status, p.promised_date, todayISO)) continue;
     lockedByInvoice.add(p.invoice_id);
     promised += p.amount;
     if (promisedEarliest === null || p.promised_date < promisedEarliest) {

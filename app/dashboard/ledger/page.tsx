@@ -4,7 +4,7 @@ import {
 } from "@/lib/db";
 import LedgerCards, { type LedgerCard } from "../../LedgerCards";
 import { shiftDueDate } from "@/lib/rules";
-import { formatDateBD } from "@/lib/dates";
+import { formatDateBD, dhakaTodayISO, isPromiseExpired } from "@/lib/dates";
 import { isUsableBDPhone } from "@/lib/phones";
 import { cardCls, Kicker, TopBar } from "../ui";
 import { dashboardDistributorId } from "../tenant";
@@ -27,6 +27,9 @@ export default async function LedgerPage() {
   const shops = listShops(distributorId);
   const invoices = listInvoices(distributorId);
   const promises = listPromises(distributorId);
+  // v0.17.0, F-01: the Dhaka date, so an expired promise does not
+  // read as "Promise locked" here.
+  const todayISO = dhakaTodayISO();
 
   const byShop = new Map<number, typeof invoices>();
   for (const inv of invoices) {
@@ -87,7 +90,9 @@ export default async function LedgerPage() {
         href: "/dashboard/disputes", hrefLabel: "Open the dispute →", phoneWarning,
       };
     }
-    if (prom && prom.status === "LOCKED") {
+    // v0.17.0, F-01: an expired promise is broken, not locked — it
+    // reads as "In the call queue" below, not "Promise locked".
+    if (prom && prom.status === "LOCKED" && !isPromiseExpired(prom.status, prom.promised_date, todayISO)) {
       const eff = shiftDueDate(prom.promised_date, prom.delivery_late_days);
       return {
         shopName: shop.name, amount, pill: "Promise locked", pillCls: pillCls.OPEN, meta: metaWithNote,

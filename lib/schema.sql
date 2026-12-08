@@ -33,6 +33,13 @@ CREATE TABLE IF NOT EXISTS promises (
   promised_date TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'LOCKED', -- LOCKED | KEPT | BROKEN
   delivery_late_days INTEGER NOT NULL DEFAULT 0,
+  -- v0.17.0, F-01: UTC datetime the promise expired ('' = never
+  -- expired). The status becomes BROKEN and expired_at records when,
+  -- so the expiry stays visible in the promise history even after
+  -- the invoice later settles (settlement closes an expired promise
+  -- as KEPT, paid late — the marker stays). Old DBs gain it via
+  -- ensureColumn.
+  expired_at TEXT NOT NULL DEFAULT '',
   -- v0.12.0, §16 item 4: promised_date before the first delivery
   -- shift ('' = never shifted). Old DBs gain it via ensureColumn.
   original_promised_date TEXT NOT NULL DEFAULT '',

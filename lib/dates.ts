@@ -40,6 +40,19 @@ export function dhakaTodayISO(now: Date = new Date()): string {
   }).format(now);
 }
 
+/** Promise expiry (v0.17.0, final transformation, audit F-01): a LOCKED
+ *  promise whose promised date has passed unpaid is expired — it counts
+ *  as BROKEN for queue trust (owner decision 2026-12-08, "whatever is
+ *  realistic"). `todayISO` is the Dhaka date. KEPT/BROKEN promises are
+ *  never "expired" — they already closed, one way or the other. The
+ *  same rule is used by the money strip, the cap sum, the ledger, and
+ *  the Promises page, so a promise reads expired everywhere at once;
+ *  expireOverduePromises() in lib/db.ts persists the same transition
+ *  (status BROKEN + expired_at) for the history. */
+export function isPromiseExpired(status: string, promisedDate: string, todayISO: string): boolean {
+  return status === "LOCKED" && promisedDate < todayISO;
+}
+
 /** Default promise date (v0.11.16, review item 7; moved here from
  *  PromisePanel in v0.11.18 so plain node tests can import it — the
  *  component file pulls in next/navigation, which node cannot load):

@@ -8,7 +8,7 @@ import { resolveAppBaseUrl } from "@/lib/urls";
 import QRCode from "qrcode";
 import { Kicker, SectionHeading, TopBar } from "../ui";
 import { dashboardDistributorId } from "../tenant";
-import { formatDateBD } from "@/lib/dates";
+import { formatDateBD, dhakaTodayISO, isPromiseExpired } from "@/lib/dates";
 import { formatTaka } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +24,9 @@ export default async function PromisesPage() {
   const shops = listShops(distributorId);
   const invoices = listInvoices(distributorId);
   const promises = listPromises(distributorId);
+  // v0.17.0, F-01: the Dhaka date, so an expired promise reads
+  // expired on this page even before the startup job persists it.
+  const todayISO = dhakaTodayISO();
 
   // The Lock panel never receives the cap or the locked total — the server
   // checks those privately and answers only yes or no, plus other ways
@@ -40,7 +43,10 @@ export default async function PromisesPage() {
     });
 
   const lockedPromises = promises
-    .filter((p) => p.status === "LOCKED")
+    // v0.17.0, F-01: an expired promise is not locked — it reads in
+    // the broken history below, not here, and the panel cannot close
+    // it (a paid-late promise closes through settlement, as KEPT).
+    .filter((p) => p.status === "LOCKED" && !isPromiseExpired(p.status, p.promised_date, todayISO))
     .map((p) => {
       const rule = p.shop_id ? getShopRule(p.shop_id) : { shiftPerLateDay: 1, maxShiftDays: 7 };
       // Outstanding balance (v0.11.16): what is still owed on this
@@ -74,6 +80,16 @@ export default async function PromisesPage() {
     });
 
   const receipts = listReceipts(distributorId);
+  // Broken promises — the history (v0.17.0, F-01): promises that did
+  // not get kept. An expired promise (persisted BROKEN with
+  // expired_at, or a still-LOCKED row whose date has passed) reads
+  // "Expired — date passed, unpaid"; a manually broken one reads
+  // "Broken". Expired counts as broken for queue trust, and
+  // re-locking is allowed — the one-active-promise rule only blocks
+  // LOCKED.
+  const brokenPromises = promises.filter(
+    (p) => p.status === "BROKEN" || isPromiseExpired(p.status, p.promised_date, todayISO)
+  );
   const receipt = receipts[0];
   // Instalment plans (v0.14.0, Batch 3, audit J-P1-02): the full
   // schedule a retailer picked, stored when the first instalment
@@ -233,6 +249,37 @@ export default async function PromisesPage() {
           )}
         </section>
 
+        {/* Broken promises — the history (v0.17.0, F-01): promises
+            that did not get kept, including expired ones. An expired
+            promise is shown distinctly — it counts as broken for
+            queue trust, and a new promise can be locked in its
+            place. A promise paid after its date closes through
+            settlement as KEPT, not here. */}
+        <section aria-label="Broken promises" className="mt-12">
+          <Kicker>Broken promises</Kicker>
+          <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">What did not get kept</h2>
+          {brokenPromises.length === 0 ? (
+            <p className="mt-3 text-[0.9rem] leading-relaxed text-vault-muted">
+              No broken promises — every promise so far was kept, or is still locked.
+            </p>
+          ) : (
+            <div className="mt-4 space-y-2">
+              {brokenPromises.map((p) => (
+                <div key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-dashed border-white/10 pt-3 text-sm">
+                  <b>{p.shop_name} · {p.invoice_number}</b>
+                  <span><b>{formatTaka(p.amount)}</b></span>
+                  <span>Promised for <b>{formatDateBD(p.promised_date)}</b></span>
+                  <span className="font-semibold text-amber-300">
+                    {(p.expired_at && p.expired_at !== "") || isPromiseExpired(p.status, p.promised_date, todayISO)
+                      ? "Expired — date passed, unpaid"
+                      : "Broken"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         {/* Receipt history (v0.14.0, Batch 3, audit J-P1-09): every
             kept promise's receipt, not just the latest — the latest
             stays the featured card above. One receipt is an anecdote;
@@ -277,7 +324,7 @@ export default async function PromisesPage() {
                 const first = rows[0];
                 const total = rows.length;
                 const invoice = invoices.find((i) => i.id === invoiceId);
-                const hasLocked = promises.some((p) => p.invoice_id === invoiceId && p.status === "LOCKED");
+                const hasLocked = promises.some((p) => p.invoice_id === invoiceId && p.status === "LOCKED" && !isPromiseExpired(p.status, p.promised_date, todayISO));
                 const next = rows.find((r) => r.status === "TO_ARRANGE");
                 return (
                   <div key={invoiceId} className="border-t border-dashed border-white/10 pt-3">

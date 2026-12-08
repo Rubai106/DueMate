@@ -46,6 +46,24 @@ export async function register() {
             e instanceof Error ? e.message : e
           )
       );
+      // Promise expiry (v0.17.0, F-01): a LOCKED promise whose date
+      // passed unpaid counts as BROKEN — expire them once at server
+      // start. The lock and settle paths expire inside their own
+      // transactions too, and the strip, cap sum and ledger derive
+      // expiry, so nothing shows stale between runs. Same guards as
+      // retention: never during a build, never blocking boot.
+      try {
+        const { expireOverduePromises } = await import("./lib/db.ts");
+        const n = expireOverduePromises();
+        if (n > 0) {
+          console.log(`[DueMate] Promise expiry: ${n} overdue promise(s) expired (now BROKEN).`);
+        }
+      } catch (e) {
+        console.error(
+          "[DueMate] Promise expiry failed at startup (expiry also runs inside lock/settle):",
+          e instanceof Error ? e.message : e
+        );
+      }
     }
   }
 }

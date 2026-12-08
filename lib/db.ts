@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseDeliveryRule, cashOutcome, isoWeekKey, checkPromiseLock, shiftDueDate, applyDeliveryRule, validatePromiseDate, promiseOptions, instalmentPlanDates, type DeliveryRule } from "./rules.ts";
 import { canonicaliseBDPhone } from "./phones.ts";
-import { dhakaTodayISO } from "./dates.ts";
+import { dhakaTodayISO, isPromiseExpired } from "./dates.ts";
 import { isRealCalendarDate } from "./importRows.ts";
 import { receiptHash, verifyReceiptHashKind, generateReceiptCode, type ReceiptHashKind } from "./receipts.ts";
 import { formatTaka } from "./format.ts";
@@ -173,6 +173,8 @@ export function getDb(): DatabaseSync {
   // shift, so a re-applied shift always recomputes from the original
   // date and never shifts twice.
   ensureColumn("promises", "original_promised_date", "TEXT NOT NULL DEFAULT ''");
+  // v0.17.0, F-01: when a LOCKED promise expired ('' = never expired).
+  ensureColumn("promises", "expired_at", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("shops", "delivery_rule", `TEXT NOT NULL DEFAULT '{"shiftPerLateDay":1,"maxShiftDays":7}'`);
   ensureColumn("shops", "distributor_id", "INTEGER NOT NULL DEFAULT 1");
   ensureColumn("disputes", "category", "TEXT NOT NULL DEFAULT 'OTHER'");
@@ -1055,14 +1057,25 @@ function mintReceiptForPromiseOnConn(
 }
 
 /** Close every still-LOCKED promise on an invoice as KEPT, receipting
- *  each (v0.12.0, §16 item 1). Runs on the caller's connection inside
- *  the caller's transaction — no BEGIN/COMMIT of its own. */
+ *  each (v0.12.0, §16 item 1) — and, v0.17.0 F-01, every EXPIRED
+ *  promise too (BROKEN with expired_at set): a promise paid after its
+ *  date is kept, even if late — the expired_at marker stays, so the
+ *  history still shows it expired. A manually BROKEN promise (no
+ *  expired_at) never becomes KEPT here. Runs on the caller's
+ *  connection inside the caller's transaction — no BEGIN/COMMIT of
+ *  its own. */
 function closeLockedPromisesForInvoiceOnConn(conn: DatabaseSync, invoiceId: number): void {
-  const locked = conn
-    .prepare("SELECT id FROM promises WHERE invoice_id = ? AND status = 'LOCKED'")
+  const closable = conn
+    .prepare(
+      `SELECT id FROM promises WHERE invoice_id = ?
+       AND (status = 'LOCKED' OR (status = 'BROKEN' AND expired_at <> ''))`
+    )
     .all(invoiceId) as unknown as { id: number }[];
-  for (const p of locked) {
-    conn.prepare("UPDATE promises SET status = 'KEPT' WHERE id = ? AND status = 'LOCKED'").run(p.id);
+  for (const p of closable) {
+    conn.prepare(
+      `UPDATE promises SET status = 'KEPT' WHERE id = ?
+       AND (status = 'LOCKED' OR (status = 'BROKEN' AND expired_at <> ''))`
+    ).run(p.id);
     mintReceiptForPromiseOnConn(conn, p.id);
   }
 }
@@ -1087,6 +1100,11 @@ export function settleInvoice(invoiceId: number): void {
   const inTxn = conn.isTransaction;
   if (!inTxn) conn.exec("BEGIN IMMEDIATE");
   try {
+    // Promise expiry (v0.17.0, F-01): expire overdue promises
+    // first, in this transaction — a promise paid after its date
+    // must close as KEPT with the expiry still recorded (paid late),
+    // not as a plain LOCKED promise that never expired.
+    expireOverduePromisesOnConn(conn, dhakaTodayISO());
     conn.prepare("UPDATE invoices SET status = 'SETTLED' WHERE id = ?").run(invoiceId);
     closeLockedPromisesForInvoiceOnConn(conn, invoiceId);
     closeInstalmentPlanForInvoiceOnConn(conn, invoiceId);
@@ -1666,6 +1684,8 @@ export interface PromiseRow {
   status: string;
   created_at: string;
   delivery_late_days: number;
+  // v0.17.0, F-01: UTC datetime the promise expired ('' = never).
+  expired_at: string;
   shop_id?: number;
   invoice_number?: string;
   shop_name?: string;
@@ -1716,30 +1736,37 @@ export function listPromises(distributorId?: number): PromiseRow[] {
  *  Resolving the dispute returns the invoice to OPEN and the promise
  *  counts again, automatically and exactly once: the exclusion is a
  *  read-time filter on invoice status, never a status change on the
- *  promise, so nothing can be double-counted or lost. */
-export function lockedTotalForShop(shopId: number, weekDateISO?: string): number {
+ *  promise, so nothing can be double-counted or lost.
+ *
+ *  EXPIRED (v0.17.0, F-01): a LOCKED promise whose promised date
+ *  passed unpaid counts as ZERO — it is broken, not locked. Same
+ *  read-time filter as DISPUTED (promised_date >= today, Dhaka):
+ *  the persisted transition (expireOverduePromises) records it as
+ *  BROKEN for the history, but the cap sum never waits for a job. */
+export function lockedTotalForShop(shopId: number, weekDateISO?: string, todayISO?: string): number {
   const shop = getDb()
     .prepare("SELECT phone FROM shops WHERE id = ?")
     .get(shopId) as unknown as { phone: string } | undefined;
   const weekKey = weekDateISO ? isoWeekKey(weekDateISO) : null;
+  const today = todayISO ?? dhakaTodayISO();
   const rows = (
     !shop || !shop.phone
       ? getDb()
           .prepare(
             `SELECT p.amount AS amount, p.promised_date AS promised_date
              FROM promises p JOIN invoices i ON i.id = p.invoice_id
-             WHERE i.shop_id = ? AND p.status = 'LOCKED' AND i.status <> 'DISPUTED'`
+             WHERE i.shop_id = ? AND p.status = 'LOCKED' AND i.status <> 'DISPUTED' AND p.promised_date >= ?`
           )
-          .all(shopId)
+          .all(shopId, today)
       : getDb()
           .prepare(
             `SELECT p.amount AS amount, p.promised_date AS promised_date
              FROM promises p
              JOIN invoices i ON i.id = p.invoice_id
              JOIN shops s ON s.id = i.shop_id
-             WHERE s.phone = ? AND p.status = 'LOCKED' AND i.status <> 'DISPUTED'`
+             WHERE s.phone = ? AND p.status = 'LOCKED' AND i.status <> 'DISPUTED' AND p.promised_date >= ?`
           )
-          .all(shop.phone)
+          .all(shop.phone, today)
   ) as unknown as { amount: number; promised_date: string }[];
   return rows.reduce(
     (sum, r) => (weekKey === null || isoWeekKey(r.promised_date) === weekKey ? sum + r.amount : sum),
@@ -1862,6 +1889,61 @@ function closeInstalmentPlanForInvoiceOnConn(conn: DatabaseSync, invoiceId: numb
     .run(invoiceId);
 }
 
+/** Expire overdue promises (v0.17.0, final transformation, audit
+ *  F-01): a LOCKED promise whose promised date passed unpaid is
+ *  expired — it counts as BROKEN for queue trust (owner decision
+ *  2026-12-08, "whatever is realistic"). The transition is persisted
+ *  (status BROKEN + expired_at set) so the expiry stays visible in
+ *  the promise history even after the invoice later settles
+ *  (settlement closes an expired promise as KEPT, paid late — the
+ *  marker stays). Only OPEN invoices expire: a disputed invoice's
+ *  promise is frozen by the dispute, not broken by it — resolving
+ *  the dispute returns the invoice to OPEN and the next expiry run
+ *  catches it if the date has still passed. The instalment plan row
+ *  carrying the promise follows it to BROKEN. Runs on the caller's
+ *  connection inside the caller's transaction — no BEGIN/COMMIT of
+ *  its own. */
+function expireOverduePromisesOnConn(conn: DatabaseSync, todayISO: string): number {
+  const rows = conn
+    .prepare(
+      `SELECT p.id FROM promises p JOIN invoices i ON i.id = p.invoice_id
+       WHERE p.status = 'LOCKED' AND p.promised_date < ? AND i.status = 'OPEN'`
+    )
+    .all(todayISO) as unknown as { id: number }[];
+  for (const r of rows) {
+    conn
+      .prepare(
+        "UPDATE promises SET status = 'BROKEN', expired_at = datetime('now') WHERE id = ? AND status = 'LOCKED'"
+      )
+      .run(r.id);
+    conn
+      .prepare("UPDATE instalment_plans SET status = 'BROKEN' WHERE promise_id = ? AND status = 'LOCKED'")
+      .run(r.id);
+  }
+  return rows.length;
+}
+
+/** Expire overdue promises in its own transaction (see above). Runs
+ *  at server startup (instrumentation.ts) and on demand — the lock
+ *  and settle paths expire inside their own transactions instead. */
+export function expireOverduePromises(todayISO?: string): number {
+  const conn = getDb();
+  const today = todayISO ?? dhakaTodayISO();
+  conn.exec("BEGIN IMMEDIATE");
+  try {
+    const n = expireOverduePromisesOnConn(conn, today);
+    conn.exec("COMMIT");
+    return n;
+  } catch (e) {
+    try {
+      conn.exec("ROLLBACK");
+    } catch {
+      // Already rolled back — nothing to do.
+    }
+    throw e;
+  }
+}
+
 /** Atomic promise lock (v0.11.0, Phase 2 item 2a-iii). The cap check
  *  and the promise insert happen in ONE transaction (BEGIN IMMEDIATE,
  *  so separate processes/connections serialise — two concurrent locks
@@ -1901,6 +1983,10 @@ export function lockPromiseAtomic(
       conn.exec("ROLLBACK");
       return { ok: false, error: "shop not found", lockedBefore: 0 };
     }
+    // Promise expiry (v0.17.0, F-01): expire overdue promises first,
+    // in this transaction — the cap total and the one-active-promise
+    // check below must see the freed capacity, not a stale LOCKED row.
+    expireOverduePromisesOnConn(conn, dhakaTodayISO());
     const lockedBefore = lockedTotalForShop(shop.id, promisedDate);
     // 90-day outer bound (Batch 2, v0.13.0, audit J-P0-07 E2): the
     // atomic lock enforces the API's own date rule too, so no caller
