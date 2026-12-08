@@ -266,6 +266,12 @@ const BN_WORD_VALUES: Record<string, number> = {
   ত্রিশ: 30, চল্লিশ: 40, পঞ্চাশ: 50, ষাট: 60, সত্তর: 70, আশি: 80, নব্বই: 90,
   একশো: 100, একশ: 100, দুইশো: 200, দুইশ: 200, তিনশো: 300, তিনশ: 300, চারশো: 400, চারশ: 400,
   পাঁচশো: 500, পাঁচশ: 500, ছয়শো: 600, ছয়শ: 600, সাতশো: 700, সাতশ: 700, আটশো: 800, আটশ: 800, নয়শো: 900, নয়শ: 900,
+  // v0.17.0, F-06 — halves: আড়াই = 2.5, দেড় = 1.5 (as values, so
+  // "আড়াই হাজার" reads 2,500 and "দেড় লাখ" reads 150,000), and
+  // their hundred-compounds আড়াইশো = 250, দেড়শো = 150. সাড়ে is
+  // not a value — it is a prefix modifier handled in wordAmounts
+  // ("সাড়ে পাঁচ হাজার" = 5,500).
+  আড়াই: 2.5, দেড়: 1.5, আড়াইশো: 250, দেড়শো: 150,
 };
 const BN_SCALES: Record<string, number> = { শত: 100, হাজার: 1000, লাখ: 100000, লক্ষ: 100000, কোটি: 10000000 };
 const EN_WORD_VALUES: Record<string, number> = {
@@ -276,9 +282,17 @@ const EN_WORD_VALUES: Record<string, number> = {
 };
 const EN_SCALES: Record<string, number> = { hundred: 100, thousand: 1000, lakh: 100000, million: 1000000, crore: 10000000 };
 
-type NumberToken = { kind: "value"; n: number } | { kind: "scale"; n: number } | { kind: "digit"; n: number };
+type NumberToken =
+  | { kind: "value"; n: number }
+  | { kind: "scale"; n: number }
+  | { kind: "digit"; n: number }
+  // v0.17.0, F-06 — সাড়ে ("and a half") is a prefix modifier, not
+  // a value: it adds half of the NEXT value's unit (see wordAmounts).
+  | { kind: "half" };
 
 function classifyNumberToken(token: string): NumberToken | null {
+  // v0.17.0, F-06: সাড়ে prefixes a number word ("সাড়ে পাঁচ হাজার").
+  if (token === "সাড়ে") return { kind: "half" };
   if (BN_WORD_VALUES[token] !== undefined) return { kind: "value", n: BN_WORD_VALUES[token] };
   if (BN_SCALES[token] !== undefined) return { kind: "scale", n: BN_SCALES[token] };
   const lower = token.toLowerCase();
@@ -306,6 +320,15 @@ function isCurrencyToken(token: string): boolean {
  *  — a date word like "তেরো তারিখে" — returns nothing. A bare digit
  *  run ("৫০০০ টাকা") returns nothing: digits belong to digitGroups,
  *  and a word parse must never invent a digit amount. */
+/** The half a সাড়ে prefix adds to the value that follows it: half
+ *  of that value's unit — 50 for a hundred-word (সাড়ে তিনশো = 350,
+ *  সাড়ে পাঁচশো = 550, সাড়ে একশো = 150), 0.5 otherwise (সাড়ে পাঁচ
+ *  = 5.5, সাড়ে বিশ = 20.5). A lone সাড়ে with no value after it adds
+ *  nothing — the run fails closed on the amount check below. */
+function halfValue(n: number): number {
+  return n + (n >= 100 && n % 100 === 0 ? 50 : 0.5);
+}
+
 export function wordAmounts(text: string): number[] {
   const tokens = text
     .split(/\s+/)
@@ -322,10 +345,21 @@ export function wordAmounts(text: string): number[] {
     let result = 0;
     let j = i;
     let sawWord = false;
+    // v0.17.0, F-06: a সাড়ে prefix waiting for its value ("সাড়ে
+    // পাঁচ হাজার" = 5.5 × 1000). Cleared by a scale with no fresh
+    // value — "পাঁচ সাড়ে হাজার" is not real Bangla, so a dangling
+    // half is dropped rather than invented into the amount.
+    let halfPending = false;
     while (j < tokens.length) {
       const t = classifyNumberToken(tokens[j]);
       if (!t) break;
+      if (t.kind === "half") {
+        halfPending = true;
+        j++;
+        continue;
+      }
       if (t.kind === "scale") {
+        halfPending = false;
         // A scale with no multiplier ("হাজার টাকা", "কয়েক হাজার
         // টাকা") is NOT an amount — fail closed. Only an explicit
         // multiplier counts ("পাঁচ হাজার" = 5 × 1000).
@@ -339,7 +373,8 @@ export function wordAmounts(text: string): number[] {
         continue;
       }
       if (t.kind === "value") {
-        current += t.n;
+        current += halfPending ? halfValue(t.n) : t.n;
+        halfPending = false;
         sawWord = true;
         j++;
         continue;
@@ -347,7 +382,8 @@ export function wordAmounts(text: string): number[] {
       // Digit token: only as the multiplier at the start of a run
       // ("৫ হাজার") — a digit after words ends the run.
       if (current === 0 && result === 0) {
-        current = t.n;
+        current = halfPending ? t.n + 0.5 : t.n;
+        halfPending = false;
         j++;
         continue;
       }
@@ -448,6 +484,12 @@ export function greetingFallback(invoice: InvoiceRow, shop: ShopRow | undefined)
 // Phrases (Bangla + English) that mean "stop calling me". Checked against
 // the retailer's transcribed words on every phone turn; a match flips the
 // shop's call permission off and ends the call.
+//
+// v0.17.0, F-05: colloquial/informal refusals count too — "আর ফোন
+// কইরেন না" (কইরেন = colloquial "do", normalised to করবেন below),
+// "আমাকে আর বিরক্ত করবেন না" ("don't bother me any more"), "আর ফোন
+// করিস না" (informal "you"). The symmetric কল forms are listed
+// alongside the ফোন ones.
 const STOP_PHRASES = [
   "আর ফোন করবেন না",
   "আর কল করবেন না",
@@ -455,6 +497,9 @@ const STOP_PHRASES = [
   "কল করবেন না",
   "আর ডাকবেন না",
   "ফোন দিবেন না",
+  "আর বিরক্ত করবেন না",
+  "ফোন করিস না",
+  "কল করিস না",
   "don't call",
   "do not call",
   "stop calling",
@@ -467,6 +512,8 @@ const STOP_PHRASES = [
 // variants back to the canonical phrase before matching, so a
 // mis-heard refusal still stops the call (v0.12.3, E2E defect 2:
 // "আর ফন করেন না" was heard instead of "আর ফোন করবেন না").
+// v0.17.0, F-05: কইরেন/কইরো are the colloquial forms of করবেন
+// ("আর ফোন কইরেন না", "আর ফোন কইরো না") — same normalisation.
 // The phrase list itself is unchanged — normalisation only maps
 // noise onto phrases that already mean "stop calling" — and every
 // Bangla stop phrase still needs the "না" negation, so ordinary
@@ -477,13 +524,36 @@ function normaliseStopText(lower: string): string {
   return lower
     .replace(/ফন(?=[\s,।?!]|$)/g, "ফোন")
     .replace(/করেন(?=[\s,।?!]|$)/g, "করবেন")
+    .replace(/কইরেন(?=[\s,।?!]|$)/g, "করবেন")
+    .replace(/কইরো(?=[\s,।?!]|$)/g, "করবেন")
     .replace(/ডাকেন(?=[\s,।?!]|$)/g, "ডাকবেন")
     .replace(/দেবেন(?=[\s,।?!]|$)/g, "দিবেন");
 }
 
+// A refusal quoted to deny it — "কল করবেন না বলিনি" ("I didn't say
+// 'don't call'") — must NOT revoke. A stop-phrase occurrence counts
+// only when the text right after it does not start with a denial
+// (বলিনি / বলি নি / বলিনাই / বলি নাই). v0.17.0, F-05 + F-16.
+const DENIAL_AFTER_RE = /^\s*বলি\s*(নি|নাই)/;
+const WORD_BOUNDARY_RE = /[\s,।?!.]/;
+
 export function isStopRequest(text: string): boolean {
   const lower = normaliseStopText(text.toLowerCase());
-  return STOP_PHRASES.some((p) => lower.includes(p));
+  return STOP_PHRASES.some((p) => {
+    let from = 0;
+    for (;;) {
+      const at = lower.indexOf(p, from);
+      if (at === -1) return false;
+      // Word-boundary guards: the phrase must start and end at a
+      // word edge — "ফোন করবেন নাকি?" ("will you call, or what?")
+      // is a question, not a refusal, and must not match.
+      const startOk = at === 0 || WORD_BOUNDARY_RE.test(lower[at - 1]);
+      const after = lower.slice(at + p.length);
+      const endOk = after.length === 0 || WORD_BOUNDARY_RE.test(after[0]);
+      if (startOk && endOk && !DENIAL_AFTER_RE.test(after)) return true;
+      from = at + p.length;
+    }
+  });
 }
 
 // Calls only inside agreed hours, default 09:00–20:00 Asia/Dhaka.
