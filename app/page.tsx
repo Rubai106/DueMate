@@ -28,9 +28,9 @@ export const dynamic = "force-dynamic";
 // line states the model (subscription + usage-based calls) without
 // amounts, so it is a statement, not a destination.
 export default async function LandingPage() {
-  let heroReceipt: ReturnType<typeof getDemoHeroReceipt> = null;
+  let heroReceipt: Awaited<ReturnType<typeof getDemoHeroReceipt>> = null;
   try {
-    heroReceipt = getDemoHeroReceipt();
+    heroReceipt = await getDemoHeroReceipt();
   } catch {
     heroReceipt = null;
   }

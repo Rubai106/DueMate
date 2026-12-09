@@ -32,7 +32,7 @@ export const runtime = "nodejs";
 // a finally, so no upload — success, failure, or crash — leaves a
 // khata behind in the temp dir.
 export async function POST(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const declared = req.headers.get("content-length");
   if (declared !== null && Number(declared) > OCR_MAX_IMAGE_BYTES + OCR_CONTENT_LENGTH_SLACK) {
@@ -75,7 +75,7 @@ export async function POST(req: Request) {
     lines.set(key, entry);
   }
 
-  const shops = listShops(session.distributorId);
+  const shops = await listShops(session.distributorId);
   const drafts = [...lines.values()]
     .map(({ words, confs }) => {
       const raw = words.join(" ").replace(/\s+/g, " ").trim();

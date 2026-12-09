@@ -1,10 +1,11 @@
 // Local Media Streams test harness — NOT part of `npm test` (it spawns
-// the bridge as a child process). Run it directly:
+// the bridge as a child process). Run it directly, with DATABASE_URL set
+// (source ~/workspace/duemate-neon.env first — never print that file):
 //
 //   node tests/media-harness.mjs
 //
 // What it does, with no network, no Groq key, no Twilio and no ffmpeg:
-//   1. Seeds a throwaway SQLite DB (shop + invoice + call rows).
+//   1. Seeds a throwaway Postgres test schema (shop + invoice + call rows).
 //   2. Starts the bridge on a test port with MEDIA_BRIDGE_TTS_STUB=1, so
 //      spoken replies are a sine tone instead of gTTS/ffmpeg.
 //   3. Opens a WS client speaking the Twilio Media Streams protocol:
@@ -27,42 +28,42 @@
 //
 // Exit 0 = all assertions passed. Anything else prints the failure and
 // exits 1. The bridge's own stdout/stderr are shown on failure.
+//
+// v0.18.0: Postgres — the throwaway database is a per-run test schema
+// (setupTestSchema), and the bridge child inherits DATABASE_URL +
+// DUEMATE_TEST_SCHEMA from this process, so it talks to the same schema.
 
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { WebSocket } from "ws";
 import { fileURLToPath } from "node:url";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = 18081;
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-harness-"));
-const dbFile = path.join(dir, "harness.db");
 
-process.env.DATABASE_FILE = dbFile;
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
 delete process.env.GROQ_API_KEY;
 delete process.env.TWILIO_ACCOUNT_SID;
 
-const db = await import("../lib/db.ts");
+const { schema, db } = await setupTestSchema("media_harness");
 const audio = await import("../server/media-audio.mjs");
 
-const shop = db.createShop("Harness Shop", "01710000021", 50000);
-db.setPermission(shop, true); // default-deny (Phase 2 item 2d): the harness shop grants explicitly
-const inv = db.createInvoice(shop, "INV-H1", 10000, "2026-12-20");
-db.recordCall(inv, shop, "CA-harness-1", "in-progress");
-db.recordCall(inv, shop, "CA-harness-3", "in-progress");
-db.recordCall(inv, shop, "CA-harness-4", "in-progress");
-db.recordCall(inv, shop, "CA-harness-5", "in-progress");
+const shop = await db.createShop("Harness Shop", "01710000021", 50000);
+await db.setPermission(shop, true); // default-deny (Phase 2 item 2d): the harness shop grants explicitly
+const inv = await db.createInvoice(shop, "INV-H1", 10000, "2026-12-20");
+await db.recordCall(inv, shop, "CA-harness-1", "in-progress");
+await db.recordCall(inv, shop, "CA-harness-3", "in-progress");
+await db.recordCall(inv, shop, "CA-harness-4", "in-progress");
+await db.recordCall(inv, shop, "CA-harness-5", "in-progress");
 // The stream token is minted with the call row (v0.10.1, security fix
 // 5): a real Twilio stream carries it as a custom parameter, and the
 // bridge closes the socket without it. The harness reads the stored
 // tokens and presents them like Twilio would.
-const token1 = db.getCallBySid("CA-harness-1")?.stream_token ?? "";
-const token3 = db.getCallBySid("CA-harness-3")?.stream_token ?? "";
+const token1 = (await db.getCallBySid("CA-harness-1"))?.stream_token ?? "";
+const token3 = (await db.getCallBySid("CA-harness-3"))?.stream_token ?? "";
 assert.match(token1, /^[a-f0-9]{64}$/, "harness call 1 has a minted token");
 assert.match(token3, /^[a-f0-9]{64}$/, "harness call 3 has a minted token");
 
@@ -85,7 +86,6 @@ try {
     cwd: ROOT,
     env: {
       ...process.env,
-      DATABASE_FILE: dbFile,
       MEDIA_BRIDGE_PORT: String(PORT),
       MEDIA_BRIDGE_TTS_STUB: "1",
     },
@@ -154,8 +154,8 @@ try {
     await check("conn1: bridge sent outbound media frames (greeting + closing)", () => {
       assert.ok(outboundMedia >= 10, `expected >= 10 outbound media frames, got ${outboundMedia}`);
     });
-    await check("conn1: call row outcome is 'failed' (ASR down, no Groq key)", () => {
-      assert.equal(db.getCallBySid("CA-harness-1")?.outcome, "failed");
+    await check("conn1: call row outcome is 'failed' (ASR down, no Groq key)", async () => {
+      assert.equal((await db.getCallBySid("CA-harness-1"))?.outcome, "failed");
     });
     await check("conn1: call row status is completed after finalise", async () => {
       // The bridge finalises in its own socket-close handler, which can
@@ -163,17 +163,17 @@ try {
       // instead of asserting on a single read (pre-existing race in the
       // harness, not the bridge: the row always reaches completed).
       const deadline = Date.now() + 2000;
-      let row = db.getCallBySid("CA-harness-1");
+      let row = await db.getCallBySid("CA-harness-1");
       while (row?.status !== "completed" && Date.now() < deadline) {
         await sleep(50);
-        row = db.getCallBySid("CA-harness-1");
+        row = await db.getCallBySid("CA-harness-1");
       }
       // The greeting was the canned fallback (Groq down), which the
       // TwiML route speaks without storing in history — the bridge
       // mirrors that exactly, so history stays empty here by design.
       // What must hold: the row was finalised, outcome 'failed'.
       assert.equal(row?.status, "completed");
-      assert.deepEqual(db.getCallHistory(row.id), []);
+      assert.deepEqual(await db.getCallHistory(row.id), []);
     });
   }
 
@@ -214,8 +214,8 @@ try {
     const closed = await waitClose(ws, 5000);
     await check("conn3: stop closes the socket cleanly", () => assert.equal(closed, true));
     await sleep(300);
-    await check("conn3: call row is marked completed on stop", () => {
-      const row = db.getCallBySid("CA-harness-3");
+    await check("conn3: call row is marked completed on stop", async () => {
+      const row = await db.getCallBySid("CA-harness-3");
       assert.equal(row?.outcome, "completed");
       assert.equal(row?.status, "completed");
     });
@@ -241,8 +241,8 @@ try {
     const closed = await waitClose(ws, 5000);
     await check("conn4: wrong stream token closes the socket", () => assert.equal(closed, true));
     await check("conn4: no greeting media is sent to an unauthenticated stream", () => assert.equal(outboundMedia, 0));
-    await check("conn4: call row is untouched (no outcome, still in-progress)", () => {
-      const row = db.getCallBySid("CA-harness-4");
+    await check("conn4: call row is untouched (no outcome, still in-progress)", async () => {
+      const row = await db.getCallBySid("CA-harness-4");
       assert.equal(row?.outcome, "");
       assert.equal(row?.status, "in-progress");
     });
@@ -255,9 +255,9 @@ try {
     const ws = await connect("/wrong-path");
     const closed = await waitClose(ws, 5000);
     await check("conn5: wrong path is rejected (socket closed)", () => assert.equal(closed, true));
-    await check("conn5: call rows untouched by a wrong-path connection", () => {
-      assert.equal(db.getCallBySid("CA-harness-5")?.outcome, "");
-      assert.equal(db.getCallBySid("CA-harness-5")?.status, "in-progress");
+    await check("conn5: call rows untouched by a wrong-path connection", async () => {
+      assert.equal((await db.getCallBySid("CA-harness-5"))?.outcome, "");
+      assert.equal((await db.getCallBySid("CA-harness-5"))?.status, "in-progress");
     });
   }
 
@@ -283,8 +283,8 @@ try {
     const closed = await waitClose(ws, 5000);
     await check("conn6: missing stream token closes the socket", () => assert.equal(closed, true));
     await check("conn6: no greeting media is sent without a token", () => assert.equal(outboundMedia, 0));
-    await check("conn6: call row is untouched (no outcome, still in-progress)", () => {
-      const row = db.getCallBySid("CA-harness-5");
+    await check("conn6: call row is untouched (no outcome, still in-progress)", async () => {
+      const row = await db.getCallBySid("CA-harness-5");
       assert.equal(row?.outcome, "");
       assert.equal(row?.status, "in-progress");
     });
@@ -297,7 +297,7 @@ try {
     await new Promise((r) => setTimeout(r, 1000));
     if (bridge.exitCode === null) bridge.kill("SIGKILL");
   }
-  rmSync(dir, { recursive: true, force: true });
+  await teardownTestSchema(schema, db);
 }
 
 if (failures.length > 0) {

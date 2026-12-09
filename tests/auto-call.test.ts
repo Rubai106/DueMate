@@ -5,6 +5,7 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 // Route handlers run under plain node via the next/server stub + @/
 // alias (same pattern as tests/calls.test.ts) — needed for the tick /
@@ -13,12 +14,11 @@ import path from "node:path";
 // mid-file top-level await once made the runner fire the after()
 // hook early (v0.11.12, test 216) — never again.
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("auto_call");
 
 // The DB path is read when lib/db.ts is first imported, so the temp DB
 // must be chosen BEFORE any app module is loaded. Nothing here touches
 // the shipped database.
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-autocall-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 // Manual call hours wide open (the auto window is the setting under
 // test, not CALL_HOURS_*).
 process.env.CALL_HOURS_START = "00:00";
@@ -28,7 +28,6 @@ delete process.env.TWILIO_ACCOUNT_SID;
 delete process.env.TWILIO_AUTH_TOKEN;
 delete process.env.TWILIO_PHONE_NUMBER;
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const autoCall = await import("../lib/auto-call.ts");
 const phone = await import("../lib/phone.ts");
@@ -37,7 +36,14 @@ const tickRoute = await import("../app/api/calls/auto/tick/route.ts");
 const settingsRoute = await import("../app/api/calls/auto/settings/route.ts");
 const recentRoute = await import("../app/api/calls/auto/recent/route.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
+
+// Fixture users for the route-auth tests below. Created here (top of file):
+// a mid-file top-level await once made the runner fire the after() hook early.
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const staffId = await db.createUser("sr1", auth.hashPassword("staffpass1"), "staff");
+await db.setUserPassword(staffId, auth.hashPassword("staffpass1"), new Date().toISOString());
 
 // Dates are relative to the real current Dhaka date, so the suite
 // stays green on any day it runs — never a hardcoded 2026-12-01.
@@ -57,15 +63,15 @@ function atDhaka(hhmm: string): Date {
   return new Date(`${todayISO}T${hhmm}:00+06:00`);
 }
 
-function mkCallable(number: string, dueISO: string, amount = 10000): { shop: number; inv: number } {
-  const shop = db.createShop(`Auto Shop ${number}`, "01710000031", 50000);
-  const inv = db.createInvoice(shop, number, amount, dueISO);
-  db.setPermission(shop, true); // default-deny: the callable fixture grants explicitly
+async function mkCallable(number: string, dueISO: string, amount = 10000): Promise<{ shop: number; inv: number }> {
+  const shop = await db.createShop(`Auto Shop ${number}`, "01710000031", 50000);
+  const inv = await db.createInvoice(shop, number, amount, dueISO);
+  await db.setPermission(shop, true); // default-deny: the callable fixture grants explicitly
   return { shop, inv };
 }
 
-test("Auto-call settings default to 10:00–18:00, 1 day overdue, 1 per day, DISABLED (v0.11.16: safe default)", () => {
-  assert.deepEqual(db.getAutoCallSettings(), {
+test("Auto-call settings default to 10:00–18:00, 1 day overdue, 1 per day, DISABLED (v0.11.16: safe default)", async () => {
+  assert.deepEqual(await db.getAutoCallSettings(), {
     enabled: false,
     windowStart: "10:00",
     windowEnd: "18:00",
@@ -74,43 +80,43 @@ test("Auto-call settings default to 10:00–18:00, 1 day overdue, 1 per day, DIS
   });
 });
 
-test("Auto-call settings save and persist; out-of-range values clamp", () => {
-  const saved = db.saveAutoCallSettings({ windowStart: "09:30", daysOverdue: 3, maxPerDay: 2 });
+test("Auto-call settings save and persist; out-of-range values clamp", async () => {
+  const saved = await db.saveAutoCallSettings({ windowStart: "09:30", daysOverdue: 3, maxPerDay: 2 });
   assert.equal(saved.windowStart, "09:30");
   assert.equal(saved.daysOverdue, 3);
   assert.equal(saved.maxPerDay, 2);
-  assert.deepEqual(db.getAutoCallSettings(), saved);
-  const clamped = db.saveAutoCallSettings({ daysOverdue: 99, maxPerDay: 99, windowStart: "25:00" });
+  assert.deepEqual(await db.getAutoCallSettings(), saved);
+  const clamped = await db.saveAutoCallSettings({ daysOverdue: 99, maxPerDay: 99, windowStart: "25:00" });
   assert.equal(clamped.daysOverdue, 30);
   assert.equal(clamped.maxPerDay, 5);
   assert.equal(clamped.windowStart, "09:30"); // invalid window keeps the old value
-  db.saveAutoCallSettings({ enabled: true, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay: 1 });
+  await db.saveAutoCallSettings({ enabled: true, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay: 1 });
 });
 
-test("Auto-call window respects the settings, including overnight", () => {
+test("Auto-call window respects the settings, including overnight", async () => {
   const s = { enabled: true, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay: 1 };
-  assert.equal(autoCall.withinAutoCallWindow(atDhaka("10:00"), s), true);
-  assert.equal(autoCall.withinAutoCallWindow(atDhaka("12:30"), s), true);
-  assert.equal(autoCall.withinAutoCallWindow(atDhaka("09:59"), s), false);
-  assert.equal(autoCall.withinAutoCallWindow(atDhaka("18:00"), s), false);
+  assert.equal(await autoCall.withinAutoCallWindow(atDhaka("10:00"), s), true);
+  assert.equal(await autoCall.withinAutoCallWindow(atDhaka("12:30"), s), true);
+  assert.equal(await autoCall.withinAutoCallWindow(atDhaka("09:59"), s), false);
+  assert.equal(await autoCall.withinAutoCallWindow(atDhaka("18:00"), s), false);
   const overnight = { ...s, windowStart: "22:00", windowEnd: "06:00" };
-  assert.equal(autoCall.withinAutoCallWindow(atDhaka("23:00"), overnight), true);
-  assert.equal(autoCall.withinAutoCallWindow(atDhaka("05:00"), overnight), true);
-  assert.equal(autoCall.withinAutoCallWindow(atDhaka("12:00"), overnight), false);
+  assert.equal(await autoCall.withinAutoCallWindow(atDhaka("23:00"), overnight), true);
+  assert.equal(await autoCall.withinAutoCallWindow(atDhaka("05:00"), overnight), true);
+  assert.equal(await autoCall.withinAutoCallWindow(atDhaka("12:00"), overnight), false);
 });
 
-test("Selection picks overdue invoices and skips the rest with reasons", () => {
-  const due = mkCallable("INV-A1", isoDaysAgo(2));
-  const notYet = mkCallable("INV-A2", isoDaysAgo(0)); // due today, 0 days overdue
-  const future = mkCallable("INV-A3", isoDaysAhead(3));
-  const blocked = mkCallable("INV-A4", isoDaysAgo(5));
-  db.setPermission(blocked.shop, false); // do-not-call
-  const disputed = mkCallable("INV-A5", isoDaysAgo(5));
-  db.openDispute(disputed.inv, "goods were damaged", "OTHER");
-  const settled = mkCallable("INV-A6", isoDaysAgo(5));
-  db.settleInvoice(settled.inv);
+test("Selection picks overdue invoices and skips the rest with reasons", async () => {
+  const due = await mkCallable("INV-A1", isoDaysAgo(2));
+  const notYet = await mkCallable("INV-A2", isoDaysAgo(0)); // due today, 0 days overdue
+  const future = await mkCallable("INV-A3", isoDaysAhead(3));
+  const blocked = await mkCallable("INV-A4", isoDaysAgo(5));
+  await db.setPermission(blocked.shop, false); // do-not-call
+  const disputed = await mkCallable("INV-A5", isoDaysAgo(5));
+  await db.openDispute(disputed.inv, "goods were damaged", "OTHER");
+  const settled = await mkCallable("INV-A6", isoDaysAgo(5));
+  await db.settleInvoice(settled.inv);
 
-  const sel = autoCall.selectAutoCallCandidates(atDhaka("12:00"));
+  const sel = await autoCall.selectAutoCallCandidates(atDhaka("12:00"));
   const dueIds = sel.due.map((d) => d.invoice.id);
   assert.ok(dueIds.includes(due.inv), "2 days overdue is due");
   assert.ok(!dueIds.includes(notYet.inv), "due today is not 1 day overdue yet");
@@ -125,12 +131,12 @@ test("Selection picks overdue invoices and skips the rest with reasons", () => {
   assert.match(reasons.get(future.inv) ?? "", /not due yet/);
 });
 
-test("An active promise blocks the auto-call; an expired one does not", () => {
-  const promised = mkCallable("INV-A7", isoDaysAgo(4));
-  db.lockPromiseAtomic(promised.inv, 5000, isoDaysAhead(2)); // LOCKED, date in the future
-  const expired = mkCallable("INV-A8", isoDaysAgo(4));
-  db.lockPromiseAtomic(expired.inv, 5000, isoDaysAgo(1)); // LOCKED, date already passed
-  const sel = autoCall.selectAutoCallCandidates(atDhaka("12:00"));
+test("An active promise blocks the auto-call; an expired one does not", async () => {
+  const promised = await mkCallable("INV-A7", isoDaysAgo(4));
+  await db.lockPromiseAtomic(promised.inv, 5000, isoDaysAhead(2)); // LOCKED, date in the future
+  const expired = await mkCallable("INV-A8", isoDaysAgo(4));
+  await db.lockPromiseAtomic(expired.inv, 5000, isoDaysAgo(1)); // LOCKED, date already passed
+  const sel = await autoCall.selectAutoCallCandidates(atDhaka("12:00"));
   const dueIds = sel.due.map((d) => d.invoice.id);
   assert.ok(!dueIds.includes(promised.inv), "active promise blocks");
   assert.ok(dueIds.includes(expired.inv), "expired promise does not block");
@@ -138,49 +144,49 @@ test("An active promise blocks the auto-call; an expired one does not", () => {
   assert.match(reason, /active promise/);
 });
 
-test("Once-per-day counts auto attempts only, up to maxPerDay", () => {
-  const one = mkCallable("INV-A9", isoDaysAgo(3));
-  db.recordCall(one.inv, one.shop, "", "failed", { source: "auto", outcome: "no_provider" });
-  let sel = autoCall.selectAutoCallCandidates(atDhaka("12:00"));
+test("Once-per-day counts auto attempts only, up to maxPerDay", async () => {
+  const one = await mkCallable("INV-A9", isoDaysAgo(3));
+  await db.recordCall(one.inv, one.shop, "", "failed", { source: "auto", outcome: "no_provider" });
+  let sel = await autoCall.selectAutoCallCandidates(atDhaka("12:00"));
   assert.ok(!sel.due.some((d) => d.invoice.id === one.inv), "one auto attempt today is the daily cap");
 
-  const two = mkCallable("INV-A10", isoDaysAgo(3));
-  db.recordCall(two.inv, two.shop, "CA-manual-1", "completed", { source: "manual" });
-  sel = autoCall.selectAutoCallCandidates(atDhaka("12:00"));
+  const two = await mkCallable("INV-A10", isoDaysAgo(3));
+  await db.recordCall(two.inv, two.shop, "CA-manual-1", "completed", { source: "manual" });
+  sel = await autoCall.selectAutoCallCandidates(atDhaka("12:00"));
   assert.ok(sel.due.some((d) => d.invoice.id === two.inv), "a manual call does not count toward the auto cap");
 
   // With maxPerDay 2, one auto attempt still leaves room; two do not.
-  db.saveAutoCallSettings({ maxPerDay: 2 });
+  await db.saveAutoCallSettings({ maxPerDay: 2 });
   try {
-    sel = autoCall.selectAutoCallCandidates(atDhaka("12:00"));
+    sel = await autoCall.selectAutoCallCandidates(atDhaka("12:00"));
     assert.ok(sel.due.some((d) => d.invoice.id === two.inv), "1 of 2 auto calls used — still due");
-    db.recordCall(two.inv, two.shop, "", "failed", { source: "auto", outcome: "no_provider" });
-    sel = autoCall.selectAutoCallCandidates(atDhaka("12:00"));
+    await db.recordCall(two.inv, two.shop, "", "failed", { source: "auto", outcome: "no_provider" });
+    sel = await autoCall.selectAutoCallCandidates(atDhaka("12:00"));
     assert.ok(sel.due.some((d) => d.invoice.id === two.inv), "1 auto + 1 manual — still due under max 2");
-    db.recordCall(two.inv, two.shop, "", "failed", { source: "auto", outcome: "no_provider" });
-    sel = autoCall.selectAutoCallCandidates(atDhaka("12:00"));
+    await db.recordCall(two.inv, two.shop, "", "failed", { source: "auto", outcome: "no_provider" });
+    sel = await autoCall.selectAutoCallCandidates(atDhaka("12:00"));
     assert.ok(!sel.due.some((d) => d.invoice.id === two.inv), "2 auto attempts today is the cap");
   } finally {
-    db.saveAutoCallSettings({ maxPerDay: 1 });
+    await db.saveAutoCallSettings({ maxPerDay: 1 });
   }
 });
 
 test("Tick does nothing when disabled or outside the window", async () => {
-  const autoBefore = db.listRecentCalls(50).filter((c) => c.source === "auto").length;
-  db.saveAutoCallSettings({ enabled: false });
+  const autoBefore = (await db.listRecentCalls(50)).filter((c) => c.source === "auto").length;
+  await db.saveAutoCallSettings({ enabled: false });
   try {
     const off = await autoCall.runAutoCallTick(atDhaka("12:00"));
     assert.equal(off.ran, false);
     assert.match(off.reason ?? "", /disabled/);
     assert.equal(off.attempted, 0);
   } finally {
-    db.saveAutoCallSettings({ enabled: true });
+    await db.saveAutoCallSettings({ enabled: true });
   }
   const early = await autoCall.runAutoCallTick(atDhaka("08:00"));
   assert.equal(early.ran, false);
   assert.match(early.reason ?? "", /outside the auto-call window/);
   // Neither tick placed or logged anything.
-  assert.equal(db.listRecentCalls(50).filter((c) => c.source === "auto").length, autoBefore);
+  assert.equal((await db.listRecentCalls(50)).filter((c) => c.source === "auto").length, autoBefore);
 });
 
 test("Tick without a provider logs failed attempts — never a pretend call", async () => {
@@ -191,7 +197,7 @@ test("Tick without a provider logs failed attempts — never a pretend call", as
     throw new Error("fetch must not be called without a provider");
   }) as typeof fetch;
   try {
-    const target = mkCallable("INV-A11", isoDaysAgo(2));
+    const target = await mkCallable("INV-A11", isoDaysAgo(2));
     const result = await autoCall.runAutoCallTick(atDhaka("12:00"));
     assert.equal(result.ran, true);
     assert.equal(fetchCalls, 0);
@@ -202,7 +208,7 @@ test("Tick without a provider logs failed attempts — never a pretend call", as
     assert.equal(attempt.sid, "");
     // The failed attempt is in the log, and the once-per-day rule
     // counts it — a second tick the same day does not retry it.
-    const rows = db.listCallsForInvoice(target.inv);
+    const rows = await db.listCallsForInvoice(target.inv);
     assert.equal(rows[0]?.status, "failed");
     assert.equal(rows[0]?.outcome, "no_provider");
     assert.equal(rows[0]?.source, "auto");
@@ -225,14 +231,14 @@ test("Tick with a provider places the call and logs the SID as auto", async () =
     });
   }) as typeof fetch;
   try {
-    const target = mkCallable("INV-A12", isoDaysAgo(2));
+    const target = await mkCallable("INV-A12", isoDaysAgo(2));
     const result = await autoCall.runAutoCallTick(atDhaka("12:00"));
     assert.equal(result.ran, true);
     const attempt = result.attempts.find((a) => a.invoiceId === target.inv);
     assert.ok(attempt);
     assert.equal(attempt.status, "queued");
     assert.equal(attempt.sid, "CA-auto-1");
-    const row = db.getCallBySid("CA-auto-1");
+    const row = await db.getCallBySid("CA-auto-1");
     assert.equal(row?.invoice_id, target.inv);
     assert.equal(row?.source, "auto");
     assert.equal(row?.status, "queued");
@@ -253,15 +259,15 @@ test("Tick with a distributor id reports attempted as the tenant-filtered count 
   process.env.TWILIO_AUTH_TOKEN = "tok-test";
   process.env.TWILIO_PHONE_NUMBER = "+15551234567";
   const stubDial = async () => ({ status: 200, body: { status: "queued", sid: "CA-tenant-count" } });
-  const before = db.getAutoCallSettings();
-  db.saveAutoCallSettings({ enabled: true, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay: 1 });
+  const before = await db.getAutoCallSettings();
+  await db.saveAutoCallSettings({ enabled: true, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay: 1 });
   try {
     // One due invoice per distributor, both callable, neither called yet.
-    const d1 = mkCallable("INV-A16", isoDaysAgo(2));
-    const d2Shop = db.createShop("Auto Shop D2", "01710000032", 50000, 2);
-    const d2Inv = db.createInvoice(d2Shop, "INV-A17", 10000, isoDaysAgo(2));
-    db.setPermission(d2Shop, true);
-    const sel = autoCall.selectAutoCallCandidates(atDhaka("12:00"));
+    const d1 = await mkCallable("INV-A16", isoDaysAgo(2));
+    const d2Shop = await db.createShop("Auto Shop D2", "01710000032", 50000, 2);
+    const d2Inv = await db.createInvoice(d2Shop, "INV-A17", 10000, isoDaysAgo(2));
+    await db.setPermission(d2Shop, true);
+    const sel = await autoCall.selectAutoCallCandidates(atDhaka("12:00"));
     assert.ok(sel.due.some((d) => d.invoice.id === d1.inv), "the distributor-1 invoice is due");
     assert.ok(sel.due.some((d) => d.invoice.id === d2Inv), "the distributor-2 invoice is due");
     const d1Count = sel.due.filter((d) => (d.shop?.distributor_id ?? 1) === 1).length;
@@ -273,12 +279,12 @@ test("Tick with a distributor id reports attempted as the tenant-filtered count 
     assert.ok(result.attempts.some((a) => a.invoiceId === d1.inv), "the distributor-1 invoice was attempted");
     assert.ok(!result.attempts.some((a) => a.invoiceId === d2Inv), "the distributor-2 invoice was not attempted");
     assert.equal(
-      db.listCallsForInvoice(d2Inv).filter((c) => c.source === "auto").length,
+      (await db.listCallsForInvoice(d2Inv)).filter((c) => c.source === "auto").length,
       0,
       "no auto call was logged for the distributor-2 invoice"
     );
   } finally {
-    db.saveAutoCallSettings(before);
+    await db.saveAutoCallSettings(before);
     delete process.env.TWILIO_ACCOUNT_SID;
     delete process.env.TWILIO_AUTH_TOKEN;
     delete process.env.TWILIO_PHONE_NUMBER;
@@ -297,11 +303,11 @@ test("Manual outbound still logs as manual — the auto flag is not leaked", asy
     });
   }) as typeof fetch;
   try {
-    const target = mkCallable("INV-A13", isoDaysAgo(1));
+    const target = await mkCallable("INV-A13", isoDaysAgo(1));
     const req = new Request("http://localhost:3000/api/call/outbound", { method: "POST" });
     const result = await phone.requestPhoneCall(target.inv, req);
     assert.equal(result.status, 200);
-    assert.equal(db.getCallBySid("CA-manual-2")?.source, "manual");
+    assert.equal((await db.getCallBySid("CA-manual-2"))?.source, "manual");
   } finally {
     globalThis.fetch = realFetch;
     delete process.env.TWILIO_ACCOUNT_SID;
@@ -312,10 +318,6 @@ test("Manual outbound still logs as manual — the auto flag is not leaked", asy
 
 // --- Route auth + settings -----------------------------------------------
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
-const staffId = db.createUser("sr1", auth.hashPassword("staffpass1"), "staff");
-db.setUserPassword(staffId, auth.hashPassword("staffpass1"), new Date().toISOString());
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -410,18 +412,18 @@ test("Settings route: staff can read, only admin can write, bad values are 400",
   const okBody = (await ok.json()) as { settings: { windowStart: string; daysOverdue: number } };
   assert.equal(okBody.settings.windowStart, "09:00");
   assert.equal(okBody.settings.daysOverdue, 2);
-  assert.equal(db.getAutoCallSettings().windowStart, "09:00");
+  assert.equal((await db.getAutoCallSettings()).windowStart, "09:00");
   // Restore the defaults the other tests assume.
-  db.saveAutoCallSettings({ enabled: true, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay: 1 });
+  await db.saveAutoCallSettings({ enabled: true, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay: 1 });
 });
 
 test("Recent endpoint returns the queue, the skips and the latest calls", async () => {
-  const target = mkCallable("INV-A14", isoDaysAgo(2));
+  const target = await mkCallable("INV-A14", isoDaysAgo(2));
   // The ringing call is logged against a DIFFERENT invoice: an auto
   // call logged for the target today would spend its once-per-day
   // cap and drop it out of the live queue.
-  const other = mkCallable("INV-A15", isoDaysAgo(2));
-  db.recordCall(other.inv, other.shop, "CA-recent-1", "ringing", { source: "auto" });
+  const other = await mkCallable("INV-A15", isoDaysAgo(2));
+  await db.recordCall(other.inv, other.shop, "CA-recent-1", "ringing", { source: "auto" });
   const cookie = await sessionFor("sr1", "staffpass1");
   const res = await recentRoute.GET(reqWithCookie("http://localhost/api/calls/auto/recent", cookie));
   assert.equal(res.status, 200);

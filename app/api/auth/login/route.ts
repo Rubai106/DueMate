@@ -40,17 +40,17 @@ export async function POST(req: Request) {
     { status: 429 }
   );
   if (!username || !password) return generic;
-  if (isLoginLocked(username)) return locked;
-  const user = getUserByUsername(username);
+  if (await isLoginLocked(username)) return locked;
+  const user = await getUserByUsername(username);
   if (!user || user.active !== 1) return generic;
   if (!verifyPassword(password, user.password_hash)) {
-    if (recordLoginFailure(username)) return locked;
+    if (await recordLoginFailure(username)) return locked;
     return generic;
   }
-  resetLoginFailures(username);
+  await resetLoginFailures(username);
   const token = newSessionToken();
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
-  createSession(user.id, hashToken(token), expiresAt);
+  await createSession(user.id, hashToken(token), expiresAt);
   const res = NextResponse.json({
     username: user.username,
     role: user.role,

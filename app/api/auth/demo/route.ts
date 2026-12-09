@@ -27,21 +27,21 @@ export const runtime = "nodejs";
 // the gate failed. The demo account is staff-role, seeded-demo only;
 // its password_changed_at is set at seed, so no forced-change loop.
 export async function GET() {
-  return NextResponse.json(demoEntryAvailable());
+  return NextResponse.json(await demoEntryAvailable());
 }
 
 export async function POST() {
-  const gate = demoEntryAvailable();
+  const gate = await demoEntryAvailable();
   if (!gate.available) {
     return NextResponse.json({ error: "demo unavailable" }, { status: 404 });
   }
-  const user = getUserByUsername("demo-staff-d1");
+  const user = await getUserByUsername("demo-staff-d1");
   if (!user || user.active !== 1) {
     return NextResponse.json({ error: "demo unavailable" }, { status: 404 });
   }
   const token = newSessionToken();
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
-  createSession(user.id, hashToken(token), expiresAt);
+  await createSession(user.id, hashToken(token), expiresAt);
   const res = NextResponse.json({
     username: user.username,
     role: user.role,

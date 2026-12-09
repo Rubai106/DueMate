@@ -20,7 +20,7 @@ export const runtime = "nodejs";
 // requestPhoneCall (lib/phone.ts) before any gate or Twilio call, so
 // another distributor's retailer is never phoned from here.
 export async function POST(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const result = await requestPhoneCall(Number(body?.invoiceId), req, body?.mode, "manual", session.distributorId);

@@ -8,12 +8,12 @@
 // is a failed row with its real reason, never a silent nothing and
 // never a pretend success.
 import {
+  getPool,
   listDistributors,
   listInvoices,
   listShops,
   listPromises,
   getAutoCallSettings,
-  getDb,
   recordCall,
   reserveAutoCallSlot,
   type AutoCallSettings,
@@ -28,7 +28,7 @@ export type { AutoCallSettings };
 export { DEFAULT_AUTO_CALL_SETTINGS } from "./db.ts";
 
 /** Dhaka calendar date (YYYY-MM-DD) for a moment. created_at is UTC
- *  (SQLite datetime('now')), so "today" for the once-per-day rule is
+ *  (Postgres now(), UTC), so "today" for the once-per-day rule is
  *  the Dhaka date, not the UTC one. */
 export function dhakaDate(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -52,8 +52,8 @@ export function dhakaTime(now: Date = new Date()): string {
 /** Inside the auto-call window? Same overnight handling as
  *  withinCallHours in lib/call.ts: 22:00–06:00 means 22:00–24:00 or
  *  00:00–06:00. */
-export function withinAutoCallWindow(now: Date = new Date(), settings?: AutoCallSettings): boolean {
-  const s = settings ?? getAutoCallSettings();
+export async function withinAutoCallWindow(now: Date = new Date(), settings?: AutoCallSettings): Promise<boolean> {
+  const s = settings ?? (await getAutoCallSettings());
   const hhmm = dhakaTime(now);
   if (s.windowStart <= s.windowEnd) return hhmm >= s.windowStart && hhmm < s.windowEnd;
   return hhmm >= s.windowStart || hhmm < s.windowEnd;
@@ -63,9 +63,10 @@ export function withinAutoCallWindow(now: Date = new Date(), settings?: AutoCall
  *  promised date of today or later. KEPT/BROKEN promises and promises
  *  whose date has passed do not block — the retailer already broke
  *  their word, or kept it. */
-export function hasActivePromise(invoiceId: number, todayISO?: string): boolean {
+export async function hasActivePromise(invoiceId: number, todayISO?: string): Promise<boolean> {
   const today = todayISO ?? dhakaDate();
-  return listPromises().some(
+  const promises = await listPromises();
+  return promises.some(
     (p) => p.invoice_id === invoiceId && p.status === "LOCKED" && p.promised_date >= today
   );
 }
@@ -73,15 +74,14 @@ export function hasActivePromise(invoiceId: number, todayISO?: string): boolean 
 /** Auto-calls already placed for this invoice on this Dhaka date —
  *  the once-per-day rule counts attempts, not successes, so a failed
  *  dial does not get retried until tomorrow either. created_at is UTC,
- *  so the date is shifted +6h into Dhaka inside SQLite. */
-export function autoCallsToday(invoiceId: number, todayISO?: string): number {
+ *  so the date is shifted into Dhaka inside Postgres (AT TIME ZONE 'Asia/Dhaka'). */
+export async function autoCallsToday(invoiceId: number, todayISO?: string): Promise<number> {
   const today = todayISO ?? dhakaDate();
-  const row = getDb()
-    .prepare(
-      "SELECT COUNT(*) AS n FROM calls WHERE invoice_id = ? AND source = 'auto' AND date(created_at, '+6 hours') = ?"
-    )
-    .get(invoiceId, today) as unknown as { n: number };
-  return row.n;
+  const res = await getPool().query(
+    "SELECT COUNT(*) AS n FROM calls WHERE invoice_id = $1 AND source = 'auto' AND (created_at AT TIME ZONE 'Asia/Dhaka')::date = $2",
+    [invoiceId, today]
+  );
+  return Number(res.rows[0]?.n ?? 0);
 }
 
 export interface AutoCallCandidate {
@@ -110,17 +110,19 @@ export interface AutoCallSelection {
  *  already had `maxPerDay` auto-calls today. The skip reasons are
  *  returned, not swallowed, so the live view can show why an invoice
  *  was not called. */
-export function selectAutoCallCandidates(
+export async function selectAutoCallCandidates(
   now: Date = new Date(),
   settings?: AutoCallSettings,
   distributorId?: number
-): AutoCallSelection {
-  const s = settings ?? getAutoCallSettings(distributorId);
+): Promise<AutoCallSelection> {
+  const s = settings ?? (await getAutoCallSettings(distributorId));
   const today = dhakaDate(now);
   const due: AutoCallCandidate[] = [];
   const skipped: AutoCallSkip[] = [];
-  for (const invoice of listInvoices(distributorId)) {
-    const shop = listShops().find((sh) => sh.id === invoice.shop_id);
+  const invoices = await listInvoices(distributorId);
+  const shops = await listShops();
+  for (const invoice of invoices) {
+    const shop = shops.find((sh) => sh.id === invoice.shop_id);
     if (invoice.status === "SETTLED") {
       skipped.push({ invoice, shop, reason: "settled" });
       continue;
@@ -137,16 +139,16 @@ export function selectAutoCallCandidates(
       });
       continue;
     }
-    const gate = canPhoneCall(invoice.id);
+    const gate = await canPhoneCall(invoice.id);
     if (!gate.ok) {
       skipped.push({ invoice, shop, reason: gate.error });
       continue;
     }
-    if (hasActivePromise(invoice.id, today)) {
+    if (await hasActivePromise(invoice.id, today)) {
       skipped.push({ invoice, shop, reason: "active promise — retailer already agreed a date" });
       continue;
     }
-    if (autoCallsToday(invoice.id, today) >= s.maxPerDay) {
+    if ((await autoCallsToday(invoice.id, today)) >= s.maxPerDay) {
       skipped.push({ invoice, shop, reason: `already called ${s.maxPerDay} time${s.maxPerDay === 1 ? "" : "s"} today` });
       continue;
     }
@@ -172,30 +174,30 @@ export interface AutoCallDryRun {
  *  distributor in turn. Returns the due list with each item's
  *  maxPerDay, the skipped list with reasons, and whether any
  *  distributor would actually run. */
-function collectTickSelection(
+async function collectTickSelection(
   now: Date,
   distributorId?: number
-): { ran: boolean; reason?: string; due: (AutoCallCandidate & { maxPerDay: number })[]; skipped: AutoCallSkip[] } {
+): Promise<{ ran: boolean; reason?: string; due: (AutoCallCandidate & { maxPerDay: number })[]; skipped: AutoCallSkip[] }> {
   const distributorIds =
     distributorId === undefined
-      ? listDistributors().map((d) => d.id)
+      ? (await listDistributors()).map((d) => d.id)
       : [distributorId];
   const due: (AutoCallCandidate & { maxPerDay: number })[] = [];
   const skipped: AutoCallSkip[] = [];
   let ran = false;
   let firstReason: string | undefined;
   for (const id of distributorIds) {
-    const settings = getAutoCallSettings(id);
+    const settings = await getAutoCallSettings(id);
     if (!settings.enabled) {
       firstReason ??= "auto-call is disabled";
       continue;
     }
-    if (!withinAutoCallWindow(now, settings)) {
+    if (!(await withinAutoCallWindow(now, settings))) {
       firstReason ??= `outside the auto-call window (${settings.windowStart}–${settings.windowEnd} Asia/Dhaka)`;
       continue;
     }
     ran = true;
-    const sel = selectAutoCallCandidates(now, settings, id);
+    const sel = await selectAutoCallCandidates(now, settings, id);
     due.push(...sel.due.map((d) => ({ ...d, maxPerDay: settings.maxPerDay })));
     skipped.push(...sel.skipped);
   }
@@ -214,8 +216,8 @@ function collectTickSelection(
  *  queue (GET /api/calls/auto/recent) shows the same selection but
  *  not the gating, so a disabled or out-of-window tick still looks
  *  diallable there; this is the honest preview. */
-export function previewAutoCallTick(now: Date = new Date(), distributorId?: number): AutoCallDryRun {
-  const sel = collectTickSelection(now, distributorId);
+export async function previewAutoCallTick(now: Date = new Date(), distributorId?: number): Promise<AutoCallDryRun> {
+  const sel = await collectTickSelection(now, distributorId);
   if (!sel.ran) return { ran: false, reason: sel.reason, due: [], skipped: [] };
   return {
     ran: true,
@@ -275,8 +277,8 @@ export async function runAutoCallTick(
   const attempts: AutoCallTickResult["attempts"] = [];
   let placed = 0;
   let failed = 0;
-  const dialFn = dial ?? ((invoiceId: number, req: Request) => requestPhoneCall(invoiceId, req, undefined, "auto"));
-  const sel = collectTickSelection(now, distributorId);
+  const dialFn = dial ?? (async (invoiceId: number, req: Request) => await requestPhoneCall(invoiceId, req, undefined, "auto"));
+  const sel = await collectTickSelection(now, distributorId);
   if (!sel.ran) {
     return { ran: false, reason: sel.reason ?? "auto-call is disabled", attempted: 0, placed: 0, failed: 0, attempts: [] };
   }
@@ -306,7 +308,7 @@ export async function runAutoCallTick(
     // v0.11.18, review P1: reserve the day's slot BEFORE contacting
     // Twilio. Without this, two ticks overlapping in time both pass
     // the daily-limit check (no call recorded yet) and both dial.
-    if (!reserveAutoCallSlot(invoice.id, item.maxPerDay, today)) {
+    if (!(await reserveAutoCallSlot(invoice.id, item.maxPerDay, today))) {
       attempts.push({
         invoiceId: invoice.id,
         invoiceNumber: invoice.number,
@@ -325,7 +327,7 @@ export async function runAutoCallTick(
       // the live view shows it failed, with the reason, and the
       // once-per-day rule counts it, so the worker does not retry it
       // on the next tick.
-      recordCall(invoice.id, invoice.shop_id, "", "failed", { source: "auto", outcome: "no_provider" });
+      await recordCall(invoice.id, invoice.shop_id, "", "failed", { source: "auto", outcome: "no_provider" });
       failed++;
       attempts.push({
         invoiceId: invoice.id,
@@ -368,7 +370,7 @@ export async function runAutoCallTick(
         // mid-tick, number unusable, Twilio error) — log it as a
         // failed attempt with the real error, never as placed.
         const outcome = result.status === 503 ? "no_provider" : "failed";
-        recordCall(invoice.id, invoice.shop_id, "", "failed", { source: "auto", outcome });
+        await recordCall(invoice.id, invoice.shop_id, "", "failed", { source: "auto", outcome });
         failed++;
         attempts.push({
           invoiceId: invoice.id,
@@ -379,7 +381,7 @@ export async function runAutoCallTick(
         });
       }
     } catch {
-      recordCall(invoice.id, invoice.shop_id, "", "failed", { source: "auto", outcome: "failed" });
+      await recordCall(invoice.id, invoice.shop_id, "", "failed", { source: "auto", outcome: "failed" });
       failed++;
       attempts.push({
         invoiceId: invoice.id,

@@ -54,7 +54,7 @@ function settlementSourceLabel(source: string): string {
 // matched payment, the full settlement panel, and the payments on
 // record — nothing else.
 export default async function SettlementPage() {
-  const me = getMePayload(
+  const me = await getMePayload(
     new Request("http://localhost/", {
       headers: { cookie: (await cookies()).toString() },
     })
@@ -62,25 +62,25 @@ export default async function SettlementPage() {
   // v0.11.16, tenant isolation (review P0): every row on this page
   // is the signed-in admin/staff user's distributor's only.
   const distributorId = me.loggedIn ? (me.distributorId ?? 1) : -1;
-  const shops = listShops(distributorId);
-  const invoices = listInvoices(distributorId);
-  const payments = listPayments(distributorId);
+  const shops = await listShops(distributorId);
+  const invoices = await listInvoices(distributorId);
+  const payments = await listPayments(distributorId);
   const shopName = new Map(shops.map((s) => [s.id, s.name]));
 
-  const openInvoices = invoices
+  const openInvoices = await Promise.all(invoices
     .filter((i) => i.status === "OPEN")
-    .map((i) => ({
+    .map(async (i) => ({
       id: i.id,
       number: i.number,
       amount: i.amount,
       // Outstanding balance (v0.11.1): a partially-paid invoice stays
       // OPEN, so the bKash amount field defaults to what is left, not
       // the full invoice amount.
-      remaining: Math.max(0, i.amount - paidTotalForInvoice(i.id)),
+      remaining: Math.max(0, i.amount - await paidTotalForInvoice(i.id)),
       shopName: shopName.get(i.shop_id) ?? "",
-    }));
+    })));
 
-  const pendingCash = listPendingCashPayments(distributorId);
+  const pendingCash = await listPendingCashPayments(distributorId);
   // v0.12.0, §16 item 14: the headline matched payment is a REAL one
   // only — simulated payments (STRIPE_SIM + the seeded STRIPE
   // fixture) never headline this page. When no real payment has
@@ -90,7 +90,7 @@ export default async function SettlementPage() {
     .sort((a, b) => b.id - a.id)[0];
   // v0.12.0, §16 item 16: open bKash reconciliations for the owner to
   // work through (scoped to this distributor — see item 7).
-  const openReconciliations = listOpenPaymentReconciliations(distributorId);
+  const openReconciliations = await listOpenPaymentReconciliations(distributorId);
   const invoiceById = new Map(invoices.map((i) => [i.id, i]));
   const latestMatchedInvoice = latestMatched
     ? invoices.find((i) => i.id === latestMatched.invoice_id)
@@ -101,10 +101,10 @@ export default async function SettlementPage() {
   // Whether each invoice is settled, for the one-state-per-payment
   // mapping below (a payment on a settled invoice reads "Settled").
   const invoiceSettled = new Map(
-    invoices.map((i) => [
+    await Promise.all(invoices.map(async (i): Promise<[number, boolean]> => [
       i.id,
-      i.status === "SETTLED" || Math.max(0, i.amount - paidTotalForInvoice(i.id)) === 0,
-    ])
+      i.status === "SETTLED" || Math.max(0, i.amount - await paidTotalForInvoice(i.id)) === 0,
+    ]))
   );
 
   return (
@@ -177,8 +177,8 @@ export default async function SettlementPage() {
               openInvoices={openInvoices}
               isAdmin={me.role === "admin"}
               currentUsername={me.username ?? ""}
-              pendingCash={listPendingCashPayments(distributorId)}
-              trxNotes={listBkashTrxNotes(distributorId)}
+              pendingCash={await listPendingCashPayments(distributorId)}
+              trxNotes={await listBkashTrxNotes(distributorId)}
               shops={shops.map((s) => ({ id: s.id, name: s.name }))}
               bkashSandbox={isBkashSandbox}
             />

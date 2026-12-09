@@ -14,6 +14,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+const { schema, db } = await setupTestSchema("sample_khata_0130");
 
 const panel = readFileSync(path.join(process.cwd(), "app", "ImportPanel.tsx"), "utf8");
 

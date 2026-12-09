@@ -15,7 +15,7 @@ export const runtime = "nodejs";
 // anything is frozen. A missing session is 401; another shop's
 // invoice is 403, never a dispute.
 export async function POST(req: Request) {
-  const retailer = requireRetailer(req);
+  const retailer = await requireRetailer(req);
   if (retailer instanceof Response) return retailer;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
@@ -33,7 +33,7 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  const invoice = listInvoices().find((i) => i.id === invoiceId);
+  const invoice = (await listInvoices()).find((i) => i.id === invoiceId);
   if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   if (invoice.shop_id !== retailer.shopId) {
     return NextResponse.json(
@@ -44,6 +44,6 @@ export async function POST(req: Request) {
   if (invoice.status !== "OPEN") {
     return NextResponse.json({ error: `invoice is ${invoice.status.toLowerCase()}` }, { status: 409 });
   }
-  const id = openDispute(invoiceId, reason, category as DisputeCategory);
+  const id = await openDispute(invoiceId, reason, category as DisputeCategory);
   return NextResponse.json({ id, invoiceId, category, message: "Dispute open. Payment asks are paused for this invoice." }, { status: 201 });
 }

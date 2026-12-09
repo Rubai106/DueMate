@@ -10,27 +10,26 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("delivery_guard");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-guard-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const confirmRoute = await import("../app/api/deliveries/confirm/route.ts");
 const delayRoute = await import("../app/api/promises/delay/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
-after(() => {
-  removeTestDir(dir, db);
+after(async () => {
+  await teardownTestSchema(schema, db);
 });
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 
-const shop = db.createShop("Guard Shop", "01710000024", 50000);
-const invoice = db.createInvoice(shop, "INV-G1", 10000, "2026-12-20");
+const shop = await db.createShop("Guard Shop", "01710000024", 50000);
+const invoice = await db.createInvoice(shop, "INV-G1", 10000, "2026-12-20");
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -81,8 +80,8 @@ function deliveryBody(promiseId: number) {
 
 test("2d: delivery confirmation on a closed promise is 409 and records nothing", async () => {
   const cookie = await bossSession();
-  const promiseId = db.createPromise(invoice, 5000, "2026-12-20");
-  db.closePromise(promiseId, "KEPT");
+  const promiseId = await db.createPromise(invoice, 5000, "2026-12-20");
+  await db.closePromise(promiseId, "KEPT");
   const { res, body } = await postJson(
     confirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/deliveries/confirm",
@@ -91,14 +90,14 @@ test("2d: delivery confirmation on a closed promise is 409 and records nothing",
   );
   assert.equal(res.status, 409);
   assert.match(String(body.error), /already kept/i);
-  assert.equal(db.getDeliveryForPromise(promiseId), null, "no delivery recorded");
+  assert.equal(await db.getDeliveryForPromise(promiseId), null, "no delivery recorded");
 });
 
 test("2d: delivery confirmation on a settled invoice is 409 and records nothing", async () => {
   const cookie = await bossSession();
-  const inv = db.createInvoice(shop, "INV-G2", 8000, "2026-12-20");
-  const promiseId = db.createPromise(inv, 5000, "2026-12-20");
-  db.settleInvoice(inv);
+  const inv = await db.createInvoice(shop, "INV-G2", 8000, "2026-12-20");
+  const promiseId = await db.createPromise(inv, 5000, "2026-12-20");
+  await db.settleInvoice(inv);
   const { res, body } = await postJson(
     confirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/deliveries/confirm",
@@ -110,14 +109,14 @@ test("2d: delivery confirmation on a settled invoice is 409 and records nothing"
   // the promise check fires before the invoice check — either message
   // is the same guard (409, nothing recorded).
   assert.match(String(body.error), /invoice is settled|already kept/i);
-  assert.equal(db.getDeliveryForPromise(promiseId), null, "no delivery recorded");
+  assert.equal(await db.getDeliveryForPromise(promiseId), null, "no delivery recorded");
 });
 
 test("2d: delay processing on a closed promise is 409 and moves nothing", async () => {
   const cookie = await bossSession();
-  const promiseId = db.createPromise(invoice, 5000, "2026-12-20");
-  const deliveryId = db.recordDelivery(promiseId, "2026-12-22", "20 cartons soap", 1000, "note", "2026-12-20");
-  db.closePromise(promiseId, "KEPT");
+  const promiseId = await db.createPromise(invoice, 5000, "2026-12-20");
+  const deliveryId = await db.recordDelivery(promiseId, "2026-12-22", "20 cartons soap", 1000, "note", "2026-12-20");
+  await db.closePromise(promiseId, "KEPT");
   const { res, body } = await postJson(
     delayRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/promises/delay",
@@ -126,15 +125,15 @@ test("2d: delay processing on a closed promise is 409 and moves nothing", async 
   );
   assert.equal(res.status, 409);
   assert.match(String(body.error), /already kept/i);
-  assert.equal(db.listPromises().find((p) => p.id === promiseId)?.delivery_late_days, 0, "no delay applied");
+  assert.equal((await db.listPromises()).find((p) => p.id === promiseId)?.delivery_late_days, 0, "no delay applied");
 });
 
 test("2d: delay processing on a settled invoice is 409 and moves nothing", async () => {
   const cookie = await bossSession();
-  const inv = db.createInvoice(shop, "INV-G3", 8000, "2026-12-20");
-  const promiseId = db.createPromise(inv, 5000, "2026-12-20");
-  const deliveryId = db.recordDelivery(promiseId, "2026-12-22", "20 cartons soap", 1000, "note", "2026-12-20");
-  db.settleInvoice(inv);
+  const inv = await db.createInvoice(shop, "INV-G3", 8000, "2026-12-20");
+  const promiseId = await db.createPromise(inv, 5000, "2026-12-20");
+  const deliveryId = await db.recordDelivery(promiseId, "2026-12-22", "20 cartons soap", 1000, "note", "2026-12-20");
+  await db.settleInvoice(inv);
   const { res, body } = await postJson(
     delayRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/promises/delay",
@@ -145,13 +144,13 @@ test("2d: delay processing on a settled invoice is 409 and moves nothing", async
   // v0.12.0, §16 item 1: see the delivery-confirm test above — the
   // settled invoice's promise is KEPT now, so either guard message.
   assert.match(String(body.error), /invoice is settled|already kept/i);
-  assert.equal(db.listPromises().find((p) => p.id === promiseId)?.delivery_late_days, 0, "no delay applied");
-  assert.equal(db.listInvoices().find((i) => i.id === inv)?.due_date, "2026-12-20", "due date unmoved");
+  assert.equal((await db.listPromises()).find((p) => p.id === promiseId)?.delivery_late_days, 0, "no delay applied");
+  assert.equal((await db.listInvoices()).find((i) => i.id === inv)?.due_date, "2026-12-20", "due date unmoved");
 });
 
 test("2d: control — delivery + delay still work on a LOCKED promise with an OPEN invoice", async () => {
   const cookie = await bossSession();
-  const promiseId = db.createPromise(invoice, 5000, "2026-12-20");
+  const promiseId = await db.createPromise(invoice, 5000, "2026-12-20");
   const confirmed = await postJson(
     confirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/deliveries/confirm",

@@ -19,7 +19,7 @@ export const runtime = "nodejs";
 // with no permission record is NOT callable; staff must grant it
 // explicitly here.
 export async function POST(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const shopId = Number(body?.shopId);
@@ -30,9 +30,9 @@ export async function POST(req: Request) {
   // v0.11.16, tenant isolation (review P0): a distributor's staff may
   // only touch their own distributor's shops — another distributor's
   // shop answers 404, the same as a missing shop.
-  if (!listShops(session.distributorId).some((s) => s.id === shopId)) {
+  if (!(await listShops(session.distributorId)).some((s) => s.id === shopId)) {
     return NextResponse.json({ error: "shop not found" }, { status: 404 });
   }
-  setPermission(shopId, allowed, { capturedBy: session.username, channel: "staff-toggle" });
+  await setPermission(shopId, allowed, { capturedBy: session.username, channel: "staff-toggle" });
   return NextResponse.json({ shopId, allowed, capturedBy: session.username, channel: "staff-toggle", scope: "ai-calls" });
 }

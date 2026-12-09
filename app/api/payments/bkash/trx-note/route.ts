@@ -17,7 +17,7 @@ export const runtime = "nodejs";
 // the caller's distributor — another distributor's invoice answers
 // 404, the same as a missing one.
 export async function POST(req: Request) {
-  const sessionUser = requireStaffUser(req);
+  const sessionUser = await requireStaffUser(req);
   if (sessionUser instanceof Response) return sessionUser;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
@@ -28,9 +28,9 @@ export async function POST(req: Request) {
   if (trxNumber.length > 100) {
     return NextResponse.json({ error: "transaction number is too long" }, { status: 400 });
   }
-  const invoice = listInvoices(sessionUser.distributorId).find((i) => i.id === invoiceId);
+  const invoice = (await listInvoices(sessionUser.distributorId)).find((i) => i.id === invoiceId);
   if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
-  const noteId = recordBkashTrxNote(invoiceId, trxNumber, sessionUser.username);
+  const noteId = await recordBkashTrxNote(invoiceId, trxNumber, sessionUser.username);
   return NextResponse.json({
     ok: true,
     noteId,

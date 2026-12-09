@@ -38,7 +38,7 @@ export const runtime = "nodejs";
 // 404, the same as a missing one. The recorder is the session user
 // (requireStaffUser), never a second session resolution.
 export async function POST(req: Request) {
-  const sessionUser = requireStaffUser(req);
+  const sessionUser = await requireStaffUser(req);
   if (sessionUser instanceof Response) return sessionUser;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
   if (!invoiceId || !Number.isFinite(amount) || amount <= 0) {
     return NextResponse.json({ error: "invoiceId and a positive amount are required" }, { status: 400 });
   }
-  const invoice = listInvoices(sessionUser.distributorId).find((i) => i.id === invoiceId);
+  const invoice = (await listInvoices(sessionUser.distributorId)).find((i) => i.id === invoiceId);
   if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   // No OPEN pre-check here on purpose: a retry with the same key must
   // return the ORIGINAL result even after the first payment was
@@ -56,7 +56,7 @@ export async function POST(req: Request) {
   const headerKey = (req.headers.get("idempotency-key") ?? "").trim();
   const bodyKey = String(body?.idempotencyKey ?? "").trim();
   const idempotencyKey = headerKey || bodyKey || randomUUID();
-  const result = recordCashPaymentAtomic(
+  const result = await recordCashPaymentAtomic(
     invoiceId,
     amount,
     "CASH",

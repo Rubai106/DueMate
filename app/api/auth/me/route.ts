@@ -7,5 +7,5 @@ export const runtime = "nodejs";
 // show the login state and to tell a first-time user they must change
 // their password before staff routes answer.
 export async function GET(req: Request) {
-  return NextResponse.json(getMePayload(req));
+  return NextResponse.json(await getMePayload(req));
 }

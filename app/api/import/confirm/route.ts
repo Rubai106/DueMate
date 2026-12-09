@@ -27,7 +27,7 @@ export const runtime = "nodejs";
 // skipped (invoice numbers are globally unique, so the insert would
 // fail — it is reported as a skip, never a crash).
 export async function POST(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const rows = Array.isArray(body?.rows) ? body.rows : null;
@@ -35,7 +35,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "rows are required" }, { status: 400 });
   }
   try {
-    const result = confirmImportAtomic(rows, session.distributorId);
+    const result = await confirmImportAtomic(rows, session.distributorId);
     return NextResponse.json(result);
   } catch {
     return NextResponse.json(

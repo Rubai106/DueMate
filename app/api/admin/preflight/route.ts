@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 // the exact fix. `ok` is false when any check FAILs. The response
 // carries NO secret, key or token — booleans and counts only.
 export async function GET(req: Request) {
-  const admin = requireAdmin(req);
+  const admin = await requireAdmin(req);
   if (admin) return admin;
   const result = await runPreflight();
   return NextResponse.json(result);

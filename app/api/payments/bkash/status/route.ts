@@ -15,17 +15,17 @@ export const runtime = "nodejs";
 // belong to the caller's distributor — another distributor's attempt
 // answers 404, the same as a missing one.
 export async function GET(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const attemptId = Number(new URL(req.url).searchParams.get("attemptId") ?? "");
   if (!attemptId) {
     return NextResponse.json({ error: "attemptId is required" }, { status: 400 });
   }
-  const attempt = getPaymentAttempt(attemptId);
+  const attempt = await getPaymentAttempt(attemptId);
   if (!attempt) {
     return NextResponse.json({ error: "payment attempt not found" }, { status: 404 });
   }
-  if (!listInvoices(session.distributorId).some((i) => i.id === attempt.invoice_id)) {
+  if (!(await listInvoices(session.distributorId)).some((i) => i.id === attempt.invoice_id)) {
     return NextResponse.json({ error: "payment attempt not found" }, { status: 404 });
   }
   return NextResponse.json({ attempt });

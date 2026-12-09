@@ -20,16 +20,16 @@ export const runtime = "nodejs";
 // shop would open that shop's bills to whoever holds the link, so it
 // answers 404, the same as a missing shop.
 export async function POST(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const shopId = Number(body?.shopId);
   if (!shopId) {
     return NextResponse.json({ error: "shopId is required" }, { status: 400 });
   }
-  const shop = listShops(session.distributorId).find((s) => s.id === shopId);
+  const shop = (await listShops(session.distributorId)).find((s) => s.id === shopId);
   if (!shop) return NextResponse.json({ error: "shop not found" }, { status: 404 });
-  const { token, expiresAt } = mintRetailerLink(shopId);
+  const { token, expiresAt } = await mintRetailerLink(shopId);
   const origin = new URL(req.url).origin;
   return NextResponse.json({
     shopId: shop.id,

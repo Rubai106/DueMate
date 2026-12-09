@@ -12,21 +12,20 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("phone_identity_0170");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-phoneid-0170-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const shopsRoute = await import("../app/api/shops/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -57,31 +56,31 @@ async function createShopApi(cookie: string, name: string, phone: string) {
   return { status: res.status, body: await res.json() };
 }
 
-test("two shops sharing one number share one cap sum", () => {
-  const a = db.createShop("Shop A", "01710000101", 50000);
-  const b = db.createShop("Shop B", "+8801710000101", 50000);
-  const invA = db.createInvoice(a, "INV-PA", 30000, "2026-12-12");
-  db.createPromise(invA, 30000, "2026-12-12");
-  assert.equal(db.lockedTotalForShop(a), 30000);
-  assert.equal(db.lockedTotalForShop(b), 30000, "same canonical phone, same cap sum");
+test("two shops sharing one number share one cap sum", async () => {
+  const a = await db.createShop("Shop A", "01710000101", 50000);
+  const b = await db.createShop("Shop B", "+8801710000101", 50000);
+  const invA = await db.createInvoice(a, "INV-PA", 30000, "2026-12-12");
+  await db.createPromise(invA, 30000, "2026-12-12");
+  assert.equal(await db.lockedTotalForShop(a), 30000);
+  assert.equal(await db.lockedTotalForShop(b), 30000, "same canonical phone, same cap sum");
 });
 
-test("shops with no phone never share a cap", () => {
-  const a = db.createShop("No Phone A", "", 50000);
-  const b = db.createShop("No Phone B", "", 50000);
-  const invA = db.createInvoice(a, "INV-NA", 30000, "2026-12-12");
-  db.createPromise(invA, 30000, "2026-12-12");
-  assert.equal(db.lockedTotalForShop(a), 30000);
-  assert.equal(db.lockedTotalForShop(b), 0, "no phone, no shared identity");
+test("shops with no phone never share a cap", async () => {
+  const a = await db.createShop("No Phone A", "", 50000);
+  const b = await db.createShop("No Phone B", "", 50000);
+  const invA = await db.createInvoice(a, "INV-NA", 30000, "2026-12-12");
+  await db.createPromise(invA, 30000, "2026-12-12");
+  assert.equal(await db.lockedTotalForShop(a), 30000);
+  assert.equal(await db.lockedTotalForShop(b), 0, "no phone, no shared identity");
 });
 
-test("hasShopWithPhone folds spellings, excludes self, ignores empty", () => {
-  const a = db.createShop("Fold Shop", "01710000102", 50000);
-  assert.equal(db.hasShopWithPhone("+8801710000102"), true);
-  assert.equal(db.hasShopWithPhone("8801710000102"), true);
-  assert.equal(db.hasShopWithPhone("01710000102", a), false, "excluding self, no duplicate");
-  assert.equal(db.hasShopWithPhone(""), false);
-  assert.equal(db.hasShopWithPhone("01710000999"), false);
+test("hasShopWithPhone folds spellings, excludes self, ignores empty", async () => {
+  const a = await db.createShop("Fold Shop", "01710000102", 50000);
+  assert.equal(await db.hasShopWithPhone("+8801710000102"), true);
+  assert.equal(await db.hasShopWithPhone("8801710000102"), true);
+  assert.equal(await db.hasShopWithPhone("01710000102", a), false, "excluding self, no duplicate");
+  assert.equal(await db.hasShopWithPhone(""), false);
+  assert.equal(await db.hasShopWithPhone("01710000999"), false);
 });
 
 test("POST /api/shops warns on a duplicate phone, and leaks nothing", async () => {

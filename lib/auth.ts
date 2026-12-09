@@ -89,17 +89,17 @@ interface ResolvedSession {
 
 /** Resolve the request's session cookie to its user, or null. An expired
  *  session is deleted on sight; a disabled account has no session. */
-function resolveSession(req: Request): ResolvedSession | null {
+async function resolveSession(req: Request): Promise<ResolvedSession | null> {
   const token = cookieToken(req);
   if (!token) return null;
   const tokenHash = hashToken(token);
-  const session = getSessionByTokenHash(tokenHash);
+  const session = await getSessionByTokenHash(tokenHash);
   if (!session) return null;
   if (new Date(session.expires_at).getTime() <= Date.now()) {
-    deleteSession(tokenHash);
+    await deleteSession(tokenHash);
     return null;
   }
-  const user = getUserById(session.user_id);
+  const user = await getUserById(session.user_id);
   if (!user || user.active !== 1) return null;
   return { user, mustChangePassword: user.password_changed_at === null };
 }
@@ -114,8 +114,8 @@ export function sessionKeyForRequest(req: Request): string | null {
 }
 
 /** The logged-in user, or null. Safe for pages and /api/auth/me. */
-export function getSessionUser(req: Request): SessionUser | null {
-  const s = resolveSession(req);
+export async function getSessionUser(req: Request): Promise<SessionUser | null> {
+  const s = await resolveSession(req);
   if (!s) return null;
   return {
     id: s.user.id,
@@ -130,19 +130,19 @@ export function getSessionUser(req: Request): SessionUser | null {
  *  distributor without resolving the session twice. Returns the
  *  401/403 Response when the guard fails — the route returns it
  *  directly, exactly like requireStaff's result. */
-export function requireStaffUser(req: Request): SessionUser | Response {
-  const err = requireStaff(req);
+export async function requireStaffUser(req: Request): Promise<SessionUser | Response> {
+  const err = await requireStaff(req);
   if (err) return err;
-  return getSessionUser(req)!;
+  return (await getSessionUser(req))!;
 }
 
 /** Like requireAdmin, but returns the resolved session user when the
  *  guard passes (the admin is scoped to their distributor like any
  *  staff account — see SessionUser). */
-export function requireAdminUser(req: Request): SessionUser | Response {
-  const err = requireAdmin(req);
+export async function requireAdminUser(req: Request): Promise<SessionUser | Response> {
+  const err = await requireAdmin(req);
   if (err) return err;
-  return getSessionUser(req)!;
+  return (await getSessionUser(req))!;
 }
 
 /** The /api/auth/me payload (also served by /api/auth/status).
@@ -151,16 +151,16 @@ export function requireAdminUser(req: Request): SessionUser | Response {
  *  yet and the deployer must set DUEMATE_ADMIN_PASSWORD and re-seed
  *  (v0.11.0, Phase 1 item 1c). It reveals only that count's
  *  existence, never who the users are. */
-export function getMePayload(req: Request): {
+export async function getMePayload(req: Request): Promise<{
   loggedIn: boolean;
   username?: string;
   role?: string;
   distributorId?: number;
   mustChangePassword?: boolean;
   usersExist: boolean;
-} {
-  const usersExist = listUsers().length > 0;
-  const s = resolveSession(req);
+}> {
+  const usersExist = (await listUsers()).length > 0;
+  const s = await resolveSession(req);
   if (!s) return { loggedIn: false, usersExist };
   return {
     loggedIn: true,
@@ -184,8 +184,8 @@ function jsonError(error: string, status: number): Response {
  *  A user who has never set their own password gets 403
  *  ("password change required") on every staff route until they change
  *  it — the change-password and me endpoints do not use this guard. */
-export function requireStaff(req: Request): Response | null {
-  const s = resolveSession(req);
+export async function requireStaff(req: Request): Promise<Response | null> {
+  const s = await resolveSession(req);
   if (!s) {
     return jsonError("sign in required — staff sign in at /login", 401);
   }
@@ -201,8 +201,8 @@ export function requireStaff(req: Request): Response | null {
 /** Like requireStaff, plus the user must be an admin. 401 when not
  *  signed in, 403 when signed in as staff (or when a password change is
  *  still pending). */
-export function requireAdmin(req: Request): Response | null {
-  const s = resolveSession(req);
+export async function requireAdmin(req: Request): Promise<Response | null> {
+  const s = await resolveSession(req);
   if (!s) {
     return jsonError("sign in required — staff sign in at /login", 401);
   }

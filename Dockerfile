@@ -24,11 +24,11 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 # The app. data/ is NOT copied in any meaningful way: on Render the
-# SQLite file lives on the persistent disk mounted at /app/data (see
-# render.yaml), and the start script seeds it on first boot.
+# database is a managed Postgres service (see render.yaml), and the
+# start script migrates + seeds it on first boot.
 COPY . .
 
-# Build the Next.js app. (No DATABASE_FILE is needed at build time.)
+# Build the Next.js app. (No DATABASE_URL is needed at build time.)
 RUN npm run build
 
 # Render routes public traffic to $PORT (default 3000 here); the media

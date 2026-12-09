@@ -16,17 +16,16 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("number_words_0140");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-numwords-0140-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const call = await import("../lib/call.ts");
 
-after(() => {
-  removeTestDir(dir, db);
+after(async () => {
+  await teardownTestSchema(schema, db);
 });
 
 test("wordAmounts: Bangla scales and compounds", () => {
@@ -98,17 +97,17 @@ test("gate: ambiguous word amounts fail closed", () => {
   assert.equal(call.hasRepeatBackConfirmation(vague, 5000, "2026-12-11"), false);
 });
 
-test("gate: a word repeat-back locks ৳5,000 through lockAgreedPromise", () => {
-  const shop = db.createShop("Word Shop", "01710000085", 50000);
-  const inv = db.createInvoice(shop, "INV-NW1", 10000, "2026-12-20");
-  db.setPermission(shop, true);
+test("gate: a word repeat-back locks ৳5,000 through lockAgreedPromise", async () => {
+  const shop = await db.createShop("Word Shop", "01710000085", 50000);
+  const inv = await db.createInvoice(shop, "INV-NW1", 10000, "2026-12-20");
+  await db.setPermission(shop, true);
   const history = [
     { role: "assistant", content: "আপনি কি নিশ্চিত, শুক্রবার পাঁচ হাজার টাকা দেবেন?" },
     { role: "user", content: "হ্যাঁ, ঠিক আছে" },
   ] as { role: "assistant" | "user"; content: string }[];
-  const result = call.lockAgreedPromise(inv, "2026-12-11", 5000, history);
+  const result = await call.lockAgreedPromise(inv, "2026-12-11", 5000, history);
   assert.equal(result.ok, true, "the word repeat-back must lock like the digit one");
-  const promises = db.listPromises(1).filter((p) => p.invoice_id === inv);
+  const promises = (await db.listPromises(1)).filter((p) => p.invoice_id === inv);
   assert.equal(promises.length, 1);
   assert.equal(promises[0].amount, 5000);
 });

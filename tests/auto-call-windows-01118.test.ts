@@ -12,14 +12,14 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("auto_call_windows_01118");
 
 // The DB path is read when lib/db.ts is first imported, so the temp DB
 // must be chosen BEFORE any app module is loaded. All dynamic imports
 // are at the TOP of this file (v0.11.12, test 216).
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-autocall-win-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 // The GLOBAL window under test: the 09:00–20:00 default. Individual
 // tests narrow it further and restore it in finally blocks.
 process.env.CALL_HOURS_START = "09:00";
@@ -28,11 +28,10 @@ process.env.TWILIO_ACCOUNT_SID = "AC-test";
 process.env.TWILIO_AUTH_TOKEN = "tok-test";
 process.env.TWILIO_PHONE_NUMBER = "+15551234567";
 
-const db = await import("../lib/db.ts");
 const autoCall = await import("../lib/auto-call.ts");
 const phone = await import("../lib/phone.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
 const todayISO = autoCall.dhakaDate(new Date());
 function isoDaysAgo(n: number): string {
@@ -42,10 +41,10 @@ function isoDaysAgo(n: number): string {
 function atDhaka(hhmm: string): Date {
   return new Date(`${todayISO}T${hhmm}:00+06:00`);
 }
-function mkCallable(number: string, dueISO: string): { shop: number; inv: number } {
-  const shop = db.createShop(`Win Shop ${number}`, "01710000051", 50000);
-  const inv = db.createInvoice(shop, number, 10000, dueISO);
-  db.setPermission(shop, true);
+async function mkCallable(number: string, dueISO: string): Promise<{ shop: number; inv: number }> {
+  const shop = await db.createShop(`Win Shop ${number}`, "01710000051", 50000);
+  const inv = await db.createInvoice(shop, number, 10000, dueISO);
+  await db.setPermission(shop, true);
   return { shop, inv };
 }
 function stubFetch(sid: string): void {
@@ -57,8 +56,8 @@ function stubFetch(sid: string): void {
 }
 
 test("Auto tick at 21:30 succeeds on a 21:00–23:00 distributor window, past the 20:00 global end", async () => {
-  db.saveAutoCallSettings({ enabled: true, windowStart: "21:00", windowEnd: "23:00", daysOverdue: 1, maxPerDay: 1 });
-  const target = mkCallable("INV-W1", isoDaysAgo(2));
+  await db.saveAutoCallSettings({ enabled: true, windowStart: "21:00", windowEnd: "23:00", daysOverdue: 1, maxPerDay: 1 });
+  const target = await mkCallable("INV-W1", isoDaysAgo(2));
   const realFetch = globalThis.fetch;
   stubFetch("CA-win-1");
   try {
@@ -69,25 +68,25 @@ test("Auto tick at 21:30 succeeds on a 21:00–23:00 distributor window, past th
     assert.ok(attempt);
     assert.equal(attempt.status, "queued");
     assert.equal(attempt.sid, "CA-win-1");
-    const row = db.getCallBySid("CA-win-1");
+    const row = await db.getCallBySid("CA-win-1");
     assert.equal(row?.invoice_id, target.inv);
     assert.equal(row?.source, "auto");
   } finally {
     globalThis.fetch = realFetch;
-    db.saveAutoCallSettings({ enabled: true, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay: 1 });
+    await db.saveAutoCallSettings({ enabled: true, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay: 1 });
   }
 });
 
 test("Auto tick outside the distributor window still does not run", async () => {
-  db.saveAutoCallSettings({ enabled: true, windowStart: "21:00", windowEnd: "23:00", daysOverdue: 1, maxPerDay: 1 });
+  await db.saveAutoCallSettings({ enabled: true, windowStart: "21:00", windowEnd: "23:00", daysOverdue: 1, maxPerDay: 1 });
   try {
-    const target = mkCallable("INV-W2", isoDaysAgo(2));
+    const target = await mkCallable("INV-W2", isoDaysAgo(2));
     const result = await autoCall.runAutoCallTick(atDhaka("19:00"));
     assert.equal(result.ran, false, "19:00 is outside the 21:00–23:00 distributor window");
     assert.match(result.reason ?? "", /outside the auto-call window/);
-    assert.equal(db.listCallsForInvoice(target.inv).length, 0, "nothing dialled");
+    assert.equal((await db.listCallsForInvoice(target.inv)).length, 0, "nothing dialled");
   } finally {
-    db.saveAutoCallSettings({ enabled: true, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay: 1 });
+    await db.saveAutoCallSettings({ enabled: true, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay: 1 });
   }
 });
 
@@ -103,13 +102,13 @@ test("Manual call outside the global window is still blocked", async () => {
     throw new Error("fetch must not be called for a blocked manual call");
   }) as typeof fetch;
   try {
-    const target = mkCallable("INV-W3", isoDaysAgo(1));
+    const target = await mkCallable("INV-W3", isoDaysAgo(1));
     const req = new Request("http://localhost:3000/api/call/outbound", { method: "POST" });
     const result = await phone.requestPhoneCall(target.inv, req);
     assert.equal(result.status, 409);
     assert.match(String(result.body.error), /Outside call hours/);
     assert.equal(fetchCalls, 0, "Twilio is never reached");
-    assert.equal(db.listCallsForInvoice(target.inv).length, 0, "no call row for a refused dial");
+    assert.equal((await db.listCallsForInvoice(target.inv)).length, 0, "no call row for a refused dial");
   } finally {
     globalThis.fetch = realFetch;
     process.env.CALL_HOURS_START = "09:00";
@@ -123,12 +122,12 @@ test("Manual call inside the global window still dials", async () => {
   const realFetch = globalThis.fetch;
   stubFetch("CA-win-2");
   try {
-    const target = mkCallable("INV-W4", isoDaysAgo(1));
+    const target = await mkCallable("INV-W4", isoDaysAgo(1));
     const req = new Request("http://localhost:3000/api/call/outbound", { method: "POST" });
     const result = await phone.requestPhoneCall(target.inv, req);
     assert.equal(result.status, 200);
     assert.equal(result.body.sid, "CA-win-2");
-    assert.equal(db.getCallBySid("CA-win-2")?.source, "manual");
+    assert.equal((await db.getCallBySid("CA-win-2"))?.source, "manual");
   } finally {
     globalThis.fetch = realFetch;
     process.env.CALL_HOURS_START = "09:00";

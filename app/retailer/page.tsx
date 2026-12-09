@@ -42,12 +42,12 @@ export default async function RetailerPage({
   const cookieHeader = cookieStore.toString();
   const lang = retailerLangFromCookie(cookieHeader);
   const t = retailerStrings(lang);
-  const shopId = getRetailerShopId(
+  const shopId = await getRetailerShopId(
     new Request("http://localhost/retailer", { headers: { cookie: cookieHeader } })
   );
-  const shop = shopId !== null ? listShops().find((s) => s.id === shopId) : undefined;
+  const shop = shopId !== null ? (await listShops()).find((s) => s.id === shopId) : undefined;
   const invoices = shop
-    ? listInvoices().filter((i) => i.shop_id === shop.id && (!number || i.number === number))
+    ? (await listInvoices()).filter((i) => i.shop_id === shop.id && (!number || i.number === number))
     : [];
 
   if (!shop) {
@@ -89,6 +89,75 @@ export default async function RetailerPage({
       </main>
     );
   }
+
+  // Invoice cards need per-invoice reads (confirmations, dispute
+  // reason, resolution note, paid total), so they are built here —
+  // before the return — instead of inside the JSX map below.
+  const invoiceCards = await Promise.all(
+    invoices.map(async (inv) => {
+      const confirmations = await listConfirmationsForInvoice(inv.id);
+      const dispute = inv.status === "DISPUTED" ? await openDisputeReason(inv.id) : null;
+      // What was agreed when a dispute was resolved (smooth dispute
+      // flow): shown on the invoice card once it is open again.
+      const resolutionNote = inv.status !== "DISPUTED" ? await getResolutionNote(inv.id) : null;
+      const remaining = Math.max(0, inv.amount - (await paidTotalForInvoice(inv.id)));
+      return (
+        <div key={inv.id} className={cardCls}>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <b className="font-display text-xl font-black">{inv.number}</b>
+              <p className="mt-0.5 text-sm text-white/60">{fill(t.due, { date: formatDateBD(inv.due_date) })}</p>
+            </div>
+            <div className="text-right">
+              <b className="block font-display text-2xl font-black">{formatTaka(inv.amount)}</b>
+              <span
+                className={`text-[10px] font-semibold uppercase tracking-wider ${
+                  inv.status === "SETTLED"
+                    ? "text-emerald-300"
+                    : inv.status === "DISPUTED"
+                      ? "text-red-300"
+                      : "text-vault-goldsoft"
+                }`}
+              >
+                {inv.status === "SETTLED" ? t.statusSettled : inv.status === "DISPUTED" ? t.statusDisputed : t.statusOpen}
+              </span>
+            </div>
+          </div>
+
+          {confirmations.length > 0 && (
+            <p className="mt-3 text-sm text-emerald-300">
+              ✓ {t.confirmed} {formatTaka(confirmations[0].amount)}
+              {confirmations[0].note ? ` — “${confirmations[0].note}”` : ""} ({formatDateBD(confirmations[0].created_at.slice(0, 10))})
+            </p>
+          )}
+          {dispute && (
+            <p className="mt-3 rounded-xl border border-red-400/40 bg-red-400/10 px-4 py-3 text-sm text-red-200">
+              {fill(t.disputeOpen, { reason: dispute })}
+            </p>
+          )}
+          {resolutionNote && (
+            <p className="mt-3 text-sm text-white/70">
+              {fill(t.agreed, { note: resolutionNote })}
+            </p>
+          )}
+
+          {inv.status === "OPEN" && (
+            <>
+              <PayWithBkash
+                invoiceId={inv.id}
+                amount={inv.amount}
+                remaining={remaining}
+                sandbox={bkashSandbox()}
+                t={t}
+              />
+              <ConfirmForm invoiceId={inv.id} amount={inv.amount} t={t} />
+              <DisputeForm invoiceId={inv.id} t={t} />
+            </>
+          )}
+        </div>
+      );
+    })
+  );
 
   return (
     <main className="relative z-10 mx-auto max-w-2xl px-5 pb-24 pt-16 text-center">
@@ -144,71 +213,7 @@ export default async function RetailerPage({
 
       {invoices.length > 0 && (
         <div className="mx-auto mt-8 max-w-md space-y-4 text-left">
-          {invoices.map((inv) => {
-            const confirmations = listConfirmationsForInvoice(inv.id);
-            const dispute = inv.status === "DISPUTED" ? openDisputeReason(inv.id) : null;
-            // What was agreed when a dispute was resolved (smooth dispute
-            // flow): shown on the invoice card once it is open again.
-            const resolutionNote = inv.status !== "DISPUTED" ? getResolutionNote(inv.id) : null;
-            return (
-              <div
-                key={inv.id}
-                className={cardCls}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <b className="font-display text-xl font-black">{inv.number}</b>
-                    <p className="mt-0.5 text-sm text-white/60">{fill(t.due, { date: formatDateBD(inv.due_date) })}</p>
-                  </div>
-                  <div className="text-right">
-                    <b className="block font-display text-2xl font-black">{formatTaka(inv.amount)}</b>
-                    <span
-                      className={`text-[10px] font-semibold uppercase tracking-wider ${
-                        inv.status === "SETTLED"
-                          ? "text-emerald-300"
-                          : inv.status === "DISPUTED"
-                            ? "text-red-300"
-                            : "text-vault-goldsoft"
-                      }`}
-                    >
-                      {inv.status === "SETTLED" ? t.statusSettled : inv.status === "DISPUTED" ? t.statusDisputed : t.statusOpen}
-                    </span>
-                  </div>
-                </div>
-
-                {confirmations.length > 0 && (
-                  <p className="mt-3 text-sm text-emerald-300">
-                    ✓ {t.confirmed} {formatTaka(confirmations[0].amount)}
-                    {confirmations[0].note ? ` — “${confirmations[0].note}”` : ""} ({formatDateBD(confirmations[0].created_at.slice(0, 10))})
-                  </p>
-                )}
-                {dispute && (
-                  <p className="mt-3 rounded-xl border border-red-400/40 bg-red-400/10 px-4 py-3 text-sm text-red-200">
-                    {fill(t.disputeOpen, { reason: dispute })}
-                  </p>
-                )}
-                {resolutionNote && (
-                  <p className="mt-3 text-sm text-white/70">
-                    {fill(t.agreed, { note: resolutionNote })}
-                  </p>
-                )}
-
-                {inv.status === "OPEN" && (
-                  <>
-                    <PayWithBkash
-                      invoiceId={inv.id}
-                      amount={inv.amount}
-                      remaining={Math.max(0, inv.amount - paidTotalForInvoice(inv.id))}
-                      sandbox={bkashSandbox()}
-                      t={t}
-                    />
-                    <ConfirmForm invoiceId={inv.id} amount={inv.amount} t={t} />
-                    <DisputeForm invoiceId={inv.id} t={t} />
-                  </>
-                )}
-              </div>
-            );
-          })}
+          {invoiceCards}
         </div>
       )}
 

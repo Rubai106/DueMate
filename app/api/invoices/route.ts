@@ -9,13 +9,13 @@ export const runtime = "nodejs";
 // belong to one of their own distributor's shops — another
 // distributor's shop answers 404, the same as a missing one.
 export async function GET(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
-  return NextResponse.json(listInvoices(session.distributorId));
+  return NextResponse.json(await listInvoices(session.distributorId));
 }
 
 export async function POST(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const shopId = Number(body?.shopId);
@@ -25,11 +25,11 @@ export async function POST(req: Request) {
   if (!shopId || !number || !Number.isFinite(amount) || amount <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
     return NextResponse.json({ error: "shopId, number, positive amount and dueDate (yyyy-mm-dd) are required" }, { status: 400 });
   }
-  if (!listShops(session.distributorId).some((s) => s.id === shopId)) {
+  if (!(await listShops(session.distributorId)).some((s) => s.id === shopId)) {
     return NextResponse.json({ error: "shop not found" }, { status: 404 });
   }
   try {
-    const id = createInvoice(shopId, number, amount, dueDate);
+    const id = await createInvoice(shopId, number, amount, dueDate);
     return NextResponse.json({ id }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "invoice number must be unique" }, { status: 409 });

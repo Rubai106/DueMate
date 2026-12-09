@@ -21,10 +21,10 @@ export default async function Dashboard() {
   // v0.11.16, tenant isolation (review P0): every row on this page
   // is the signed-in user's distributor's only — see tenant.ts.
   const distributorId = await dashboardDistributorId();
-  const shops = listShops(distributorId);
-  const invoices = listInvoices(distributorId);
-  const payments = listPayments(distributorId);
-  const promises = listPromises(distributorId);
+  const shops = await listShops(distributorId);
+  const invoices = await listInvoices(distributorId);
+  const payments = await listPayments(distributorId);
+  const promises = await listPromises(distributorId);
   // v0.12.0, §16 item 5: "today" is the Dhaka date.
   const todayISO = dhakaTodayISO();
 
@@ -76,11 +76,13 @@ export default async function Dashboard() {
     { label: "Due next week", sub: "8–14 days", test: (due: string) => due > addDays(todayISO, 7) && due <= addDays(todayISO, 14) },
     { label: "Due later", sub: "after 14 days", test: (due: string) => due > addDays(todayISO, 14) },
   ];
-  const aging = buckets.map((b) => {
+  const aging = await Promise.all(buckets.map(async (b) => {
     const invs = invoices.filter((i) => i.status !== "SETTLED" && b.test(i.due_date));
-    const value = invs.reduce((s, i) => s + Math.max(0, i.amount - paidTotalForInvoice(i.id)), 0);
+    const value = (
+      await Promise.all(invs.map(async (i) => Math.max(0, i.amount - (await paidTotalForInvoice(i.id)))))
+    ).reduce((s, v) => s + v, 0);
     return { label: b.label, sub: `${invs.length} invoice${invs.length === 1 ? "" : "s"}`, value, display: formatTaka(value) };
-  });
+  }));
 
   return (
     <>

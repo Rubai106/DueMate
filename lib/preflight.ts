@@ -18,7 +18,7 @@ import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  getDb,
+  getPool,
   getUserByUsername,
   isDemoSeedData,
   listInvoices,
@@ -69,16 +69,17 @@ async function defaultProbe(url: string): Promise<{ reachable: boolean; ok: bool
   }
 }
 
-function counts(): { shops: number; invoices: number; promises: number; receipts: number; disputes: number } {
-  const db = getDb();
-  const one = (sql: string) =>
-    (db.prepare(sql).get() as unknown as { c: number }).c;
+type Counts = { shops: number; invoices: number; promises: number; receipts: number; disputes: number };
+
+async function counts(): Promise<Counts> {
+  const pool = getPool();
+  const one = async (sql: string) => Number((await pool.query(sql)).rows[0].c);
   return {
-    shops: one("SELECT COUNT(*) c FROM shops"),
-    invoices: one("SELECT COUNT(*) c FROM invoices"),
-    promises: one("SELECT COUNT(*) c FROM promises"),
-    receipts: one("SELECT COUNT(*) c FROM receipts"),
-    disputes: one("SELECT COUNT(*) c FROM disputes"),
+    shops: await one("SELECT COUNT(*) c FROM shops"),
+    invoices: await one("SELECT COUNT(*) c FROM invoices"),
+    promises: await one("SELECT COUNT(*) c FROM promises"),
+    receipts: await one("SELECT COUNT(*) c FROM receipts"),
+    disputes: await one("SELECT COUNT(*) c FROM disputes"),
   };
 }
 
@@ -87,7 +88,7 @@ function counts(): { shops: number; invoices: number; promises: number; receipts
  *  database (distributor 1 sees 4 shops / 4 invoices). */
 const SEED_COUNTS = { shops: 5, invoices: 5, promises: 2, receipts: 1, disputes: 1 };
 
-function countsDetail(c: ReturnType<typeof counts>): string {
+function countsDetail(c: Counts): string {
   return `${c.shops} shops / ${c.invoices} invoices / ${c.promises} promises / ${c.receipts} receipt(s) / ${c.disputes} dispute(s)`;
 }
 
@@ -160,8 +161,8 @@ export async function runPreflight(opts: PreflightOptions = {}): Promise<Preflig
   // 3. Demo accounts — both published demo logins present and active.
   const flagOn =
     String(process.env.DUEMATE_SEED_DEMO_STAFF ?? "").trim().toLowerCase() === "true";
-  const d1 = getUserByUsername("demo-staff-d1");
-  const d2 = getUserByUsername("demo-staff-d2");
+  const d1 = await getUserByUsername("demo-staff-d1");
+  const d2 = await getUserByUsername("demo-staff-d2");
   if (!flagOn) {
     checks.push({
       id: "demo-accounts",
@@ -196,8 +197,8 @@ export async function runPreflight(opts: PreflightOptions = {}): Promise<Preflig
   }
 
   // 4. Seed counts — the database is exactly the demo seed.
-  const c = counts();
-  const seedOk = isDemoSeedData(1) && listShops(1).length === 4 && listInvoices(1).length === 4;
+  const c = await counts();
+  const seedOk = (await isDemoSeedData(1)) && (await listShops(1)).length === 4 && (await listInvoices(1)).length === 4;
   const countsExact =
     c.shops === SEED_COUNTS.shops &&
     c.invoices === SEED_COUNTS.invoices &&
@@ -241,7 +242,7 @@ export async function runPreflight(opts: PreflightOptions = {}): Promise<Preflig
   );
 
   // 6. Auto-call setting — OFF is the safe demo state.
-  const settings = getAutoCallSettings(1);
+  const settings = await getAutoCallSettings(1);
   checks.push(
     settings.enabled
       ? {

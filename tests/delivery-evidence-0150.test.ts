@@ -7,27 +7,30 @@
 // Route handlers are imported directly (the auth-hooks module maps
 // "next/server" to a local stub and "@ /..." to the repo root —
 // required for the bracketed [id] photo route, whose file URL
-// otherwise breaks bare-specifier resolution), with a throwaway DB
-// chosen before any app module is loaded — same pattern as
-// tests/auth.test.ts. Nothing here touches the shipped database.
+// otherwise breaks bare-specifier resolution), with the pg test
+// schema set up before any app module is loaded — same pattern as
+// tests/auth.test.ts. The throwaway tmp dir is only for the evidence
+// photos now (DUEMATE_EVIDENCE_DIR); the database lives in the test
+// schema. Nothing here touches the shipped database.
+//
+// v0.18.0: rewritten for the Postgres harness.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { register } from "node:module";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+import { removeTestDir } from "./test-helpers.ts";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("delivery_evidence_0150");
 
 const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "duemate-evidence-"));
-process.env.DATABASE_FILE = path.join(tmp, "duemate.db");
 process.env.DUEMATE_EVIDENCE_DIR = path.join(tmp, "evidence-data");
 const { hashPassword, newSessionToken, hashToken, SESSION_COOKIE } = await import("../lib/auth.ts");
 
-const { getDb, closeDb, createUser, createSession, setUserPassword, recordDelivery, getDeliveryById, attachDeliveryPhoto } = await import(
-  "../lib/db.ts"
-);
 const {
   validateEvidenceNote,
   formatEvidenceNote,
@@ -51,9 +54,9 @@ function readSrc(rel: string): string {
   return fs.readFileSync(path.join(repoRoot, rel), "utf8");
 }
 
-function sessionFor(userId: number): string {
+async function sessionFor(userId: number): Promise<string> {
   const token = newSessionToken();
-  createSession(userId, hashToken(token), new Date(Date.now() + 3600_000).toISOString());
+  await db.createSession(userId, hashToken(token), new Date(Date.now() + 3600_000).toISOString());
   return `${SESSION_COOKIE}=${token}`;
 }
 
@@ -65,9 +68,9 @@ function asStaff(body: Record<string, unknown>, cookie: string): Request {
   });
 }
 
-test.after(() => {
-  closeDb();
-  fs.rmSync(tmp, { recursive: true, force: true });
+test.after(async () => {
+  await teardownTestSchema(schema, db);
+  await removeTestDir(tmp);
 });
 
 // ── Fixture: two distributors, each with a shop, an invoice and a
@@ -77,38 +80,26 @@ let otherCookie = "";
 let promiseId = 0;
 let otherPromiseId = 0;
 
-test.before(() => {
-  getDb();
+test.before(async () => {
   const hash = hashPassword("password");
-  const staffId = createUser("staff-evid", hash, "staff", 1, 1);
-  const otherId = createUser("staff-evid-2", hash, "staff", 1, 2);
+  const staffId = await db.createUser("staff-evid", hash, "staff", 1, 1);
+  const otherId = await db.createUser("staff-evid-2", hash, "staff", 1, 2);
   // A fresh account has password_changed_at NULL, and requireStaff
   // refuses it until a password change is recorded — same as the
   // tenant-isolation fixture.
-  setUserPassword(staffId, hash, new Date().toISOString());
-  setUserPassword(otherId, hash, new Date().toISOString());
-  const db = getDb();
-  db.prepare("INSERT INTO shops (name, phone, distributor_id) VALUES ('Karim Traders', '01711111111', 1)").run();
-  db.prepare("INSERT INTO shops (name, phone, distributor_id) VALUES ('Other Traders', '01722222222', 2)").run();
-  const s1 = db.prepare("SELECT id FROM shops WHERE phone = '01711111111'").get() as { id: number };
-  const s2 = db.prepare("SELECT id FROM shops WHERE phone = '01722222222'").get() as { id: number };
-  db.prepare("INSERT INTO invoices (number, shop_id, amount, due_date, status) VALUES ('INV-E1', ?, 10000, '2026-12-10', 'OPEN')").run(s1.id);
-  db.prepare("INSERT INTO invoices (number, shop_id, amount, due_date, status) VALUES ('INV-E2', ?, 10000, '2026-12-10', 'OPEN')").run(s2.id);
-  const i1 = db.prepare("SELECT id FROM invoices WHERE number = 'INV-E1'").get() as { id: number };
-  const i2 = db.prepare("SELECT id FROM invoices WHERE number = 'INV-E2'").get() as { id: number };
+  await db.setUserPassword(staffId, hash, new Date().toISOString());
+  await db.setUserPassword(otherId, hash, new Date().toISOString());
+  const s1 = await db.createShop("Karim Traders", "01711111111", 50000, 1);
+  const s2 = await db.createShop("Other Traders", "01722222222", 50000, 2);
+  const i1 = await db.createInvoice(s1, "INV-E1", 10000, "2026-12-10");
+  const i2 = await db.createInvoice(s2, "INV-E2", 10000, "2026-12-10");
   // promises carry no shop/distributor columns — listPromises joins
   // invoices + shops to derive them, so the tenant check runs through
-  // the shop's distributor_id.
-  db.prepare(
-    "INSERT INTO promises (invoice_id, amount, promised_date, status) VALUES (?, 10000, '2026-12-13', 'LOCKED')"
-  ).run(i1.id);
-  db.prepare(
-    "INSERT INTO promises (invoice_id, amount, promised_date, status) VALUES (?, 10000, '2026-12-13', 'LOCKED')"
-  ).run(i2.id);
-  promiseId = (db.prepare("SELECT id FROM promises WHERE invoice_id = ?").get(i1.id) as { id: number }).id;
-  otherPromiseId = (db.prepare("SELECT id FROM promises WHERE invoice_id = ?").get(i2.id) as { id: number }).id;
-  staffCookie = sessionFor(staffId);
-  otherCookie = sessionFor(otherId);
+  // the shop's distributor_id. createPromise already locks.
+  promiseId = await db.createPromise(i1, 10000, "2026-12-13");
+  otherPromiseId = await db.createPromise(i2, 10000, "2026-12-13");
+  staffCookie = await sessionFor(staffId);
+  otherCookie = await sessionFor(otherId);
 });
 
 // ── Structured note: validation, storage, display ──────────────────
@@ -169,7 +160,7 @@ test("confirm: structured note records as JSON with type note", async () => {
   );
   assert.equal(res.status, 201);
   const body = await res.json();
-  const row = getDeliveryById(body.id);
+  const row = await db.getDeliveryById(body.id);
   assert.equal(row?.evidence_type, "note");
   assert.deepEqual(parseEvidenceNote(row?.evidence ?? ""), { what: "20 cartons soap", qty: "20 cartons", condition: "Good" });
 });
@@ -192,7 +183,7 @@ test("confirm: no evidence at all records — and is flagged, not refused", asyn
   );
   assert.equal(res.status, 201);
   const body = await res.json();
-  const row = getDeliveryById(body.id);
+  const row = await db.getDeliveryById(body.id);
   assert.equal(row?.evidence, "");
   assert.equal(evidenceSummary(row!).kind, "none");
 });
@@ -203,14 +194,14 @@ test("confirm: legacy free-text evidence still records (backward compat)", async
   );
   assert.equal(res.status, 201);
   const body = await res.json();
-  const row = getDeliveryById(body.id);
+  const row = await db.getDeliveryById(body.id);
   assert.equal(row?.evidence, "left at the gate");
   assert.equal(evidenceSummary(row!).kind, "legacy");
 });
 
 // ── Photo route: upload, serve, refuse ─────────────────────────────
 test("photo: a real PNG attaches and serves back byte-identical", async () => {
-  const deliveryId = recordDelivery(promiseId, "2026-12-04", "rice", 1000, formatEvidenceNote({ what: "rice", qty: "50 kg", condition: "Good" }), undefined, "photo");
+  const deliveryId = await db.recordDelivery(promiseId, "2026-12-04", "rice", 1000, formatEvidenceNote({ what: "rice", qty: "50 kg", condition: "Good" }), undefined, "photo");
   const form = new FormData();
   form.append("photo", new Blob([PNG_BYTES], { type: "image/png" }), "delivery.png");
   const res = await uploadPhoto(
@@ -218,7 +209,7 @@ test("photo: a real PNG attaches and serves back byte-identical", async () => {
     { params: Promise.resolve({ id: String(deliveryId) }) }
   );
   assert.equal(res.status, 201);
-  const row = getDeliveryById(deliveryId);
+  const row = await db.getDeliveryById(deliveryId);
   assert.equal(row?.evidence_type, "photo");
   assert.equal(row?.evidence_photo_path, `evidence/${deliveryId}.png`);
   const served = await servePhoto(
@@ -232,7 +223,7 @@ test("photo: a real PNG attaches and serves back byte-identical", async () => {
 });
 
 test("photo: a non-PNG is refused and nothing is stored", async () => {
-  const deliveryId = recordDelivery(promiseId, "2026-12-04", "rice", 1000, formatEvidenceNote({ what: "rice", qty: "50 kg", condition: "Good" }), undefined, "photo");
+  const deliveryId = await db.recordDelivery(promiseId, "2026-12-04", "rice", 1000, formatEvidenceNote({ what: "rice", qty: "50 kg", condition: "Good" }), undefined, "photo");
   const form = new FormData();
   form.append("photo", new Blob([Buffer.from([0xff, 0xd8, 0xff, 0xe0])], { type: "image/jpeg" }), "delivery.jpg");
   const res = await uploadPhoto(
@@ -240,11 +231,11 @@ test("photo: a non-PNG is refused and nothing is stored", async () => {
     { params: Promise.resolve({ id: String(deliveryId) }) }
   );
   assert.equal(res.status, 400);
-  assert.equal(getDeliveryById(deliveryId)?.evidence_photo_path, "");
+  assert.equal((await db.getDeliveryById(deliveryId))?.evidence_photo_path, "");
 });
 
 test("photo: over 5 MB is refused", async () => {
-  const deliveryId = recordDelivery(promiseId, "2026-12-04", "rice", 1000, formatEvidenceNote({ what: "rice", qty: "50 kg", condition: "Good" }), undefined, "photo");
+  const deliveryId = await db.recordDelivery(promiseId, "2026-12-04", "rice", 1000, formatEvidenceNote({ what: "rice", qty: "50 kg", condition: "Good" }), undefined, "photo");
   const big = Buffer.alloc(MAX_EVIDENCE_PHOTO_BYTES + 1, 0);
   big.set(PNG_BYTES.subarray(0, 8));
   const form = new FormData();
@@ -258,7 +249,7 @@ test("photo: over 5 MB is refused", async () => {
 });
 
 test("photo: another distributor's delivery answers 404", async () => {
-  const deliveryId = recordDelivery(otherPromiseId, "2026-12-04", "rice", 1000, formatEvidenceNote({ what: "rice", qty: "50 kg", condition: "Good" }), undefined, "photo");
+  const deliveryId = await db.recordDelivery(otherPromiseId, "2026-12-04", "rice", 1000, formatEvidenceNote({ what: "rice", qty: "50 kg", condition: "Good" }), undefined, "photo");
   const form = new FormData();
   form.append("photo", new Blob([PNG_BYTES], { type: "image/png" }), "delivery.png");
   const res = await uploadPhoto(
@@ -269,7 +260,7 @@ test("photo: another distributor's delivery answers 404", async () => {
 });
 
 test("photo: no photo attached serves 404", async () => {
-  const deliveryId = recordDelivery(promiseId, "2026-12-04", "rice", 1000, formatEvidenceNote({ what: "rice", qty: "50 kg", condition: "Good" }));
+  const deliveryId = await db.recordDelivery(promiseId, "2026-12-04", "rice", 1000, formatEvidenceNote({ what: "rice", qty: "50 kg", condition: "Good" }));
   const res = await servePhoto(
     new Request(`http://localhost/api/deliveries/${deliveryId}/photo`, { headers: { Cookie: staffCookie } }),
     { params: Promise.resolve({ id: String(deliveryId) }) }

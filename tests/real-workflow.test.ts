@@ -10,11 +10,11 @@ import { mkdtempSync, readFileSync, existsSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("real_workflow");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-real-workflow-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
 process.env.BKASH_USERNAME = "test-user";
@@ -28,7 +28,6 @@ delete process.env.TWILIO_PHONE_NUMBER;
 delete process.env.MEDIA_STREAM_URL;
 delete process.env.NEXT_PUBLIC_APP_URL;
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const retailerLinks = await import("../lib/retailer-links.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
@@ -40,7 +39,7 @@ const cashConfirmRoute = await import("../app/api/payments/cash/confirm/route.ts
 const trxNoteRoute = await import("../app/api/payments/bkash/trx-note/route.ts");
 
 const realFetch = globalThis.fetch;
-after(() => {
+after(async () => {
   globalThis.fetch = realFetch;
   delete process.env.BKASH_USERNAME;
   delete process.env.BKASH_PASSWORD;
@@ -49,28 +48,28 @@ after(() => {
   delete process.env.CALL_HOURS_START;
   delete process.env.CALL_HOURS_END;
   delete process.env.RETAILER_LINK_SECRET;
-  removeTestDir(dir, db);
+  await teardownTestSchema(schema, db);
 });
 
 // --- fixtures -------------------------------------------------------------
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
-const staffId = db.createUser("staff1", auth.hashPassword("staffpass1"), "staff");
-db.setUserPassword(staffId, auth.hashPassword("staffpass1"), new Date().toISOString());
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const staffId = await db.createUser("staff1", auth.hashPassword("staffpass1"), "staff");
+await db.setUserPassword(staffId, auth.hashPassword("staffpass1"), new Date().toISOString());
 void bossId;
 void staffId;
 
-const shopA = db.createShop("Workflow Shop A", "01710000081", 50000);
-const shopB = db.createShop("Workflow Shop B", "01710000082", 50000);
-const invPay = db.createInvoice(shopA, "INV-W-PAY", 20000, "2026-12-20");
-const invOther = db.createInvoice(shopB, "INV-W-OTHER", 20000, "2026-12-20");
-const invDisputed = db.createInvoice(shopA, "INV-W-DISP", 20000, "2026-12-20");
-const invSettled = db.createInvoice(shopA, "INV-W-SET", 20000, "2026-12-20");
-db.settleInvoice(invSettled);
-const invCash = db.createInvoice(shopA, "INV-W-CASH", 10000, "2026-12-20");
-const invCashFull = db.createInvoice(shopA, "INV-W-CASHFULL", 10000, "2026-12-20");
-const invTrx = db.createInvoice(shopA, "INV-W-TRX", 20000, "2026-12-20");
+const shopA = await db.createShop("Workflow Shop A", "01710000081", 50000);
+const shopB = await db.createShop("Workflow Shop B", "01710000082", 50000);
+const invPay = await db.createInvoice(shopA, "INV-W-PAY", 20000, "2026-12-20");
+const invOther = await db.createInvoice(shopB, "INV-W-OTHER", 20000, "2026-12-20");
+const invDisputed = await db.createInvoice(shopA, "INV-W-DISP", 20000, "2026-12-20");
+const invSettled = await db.createInvoice(shopA, "INV-W-SET", 20000, "2026-12-20");
+await db.settleInvoice(invSettled);
+const invCash = await db.createInvoice(shopA, "INV-W-CASH", 10000, "2026-12-20");
+const invCashFull = await db.createInvoice(shopA, "INV-W-CASHFULL", 10000, "2026-12-20");
+const invTrx = await db.createInvoice(shopA, "INV-W-TRX", 20000, "2026-12-20");
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -99,10 +98,10 @@ async function loginAs(username: string, password: string): Promise<string> {
 }
 
 /** A retailer session cookie for a shop, via the real link flow. */
-function retailerCookieForShop(shopId: number): string {
-  const { token } = retailerLinks.mintRetailerLink(shopId);
-  assert.equal(retailerLinks.consumeRetailerLinkToken(token), shopId);
-  const sessionToken = retailerLinks.createRetailerSessionToken(shopId);
+async function retailerCookieForShop(shopId: number): Promise<string> {
+  const { token } = await retailerLinks.mintRetailerLink(shopId);
+  assert.equal(await retailerLinks.consumeRetailerLinkToken(token), shopId);
+  const sessionToken = await retailerLinks.createRetailerSessionToken(shopId);
   return `${retailerLinks.RETAILER_COOKIE}=${sessionToken}`;
 }
 
@@ -198,29 +197,29 @@ test("1: the staff bKash create route is gone, and no dashboard code calls it", 
 // --- 2: the retailer starts the payment ------------------------------------
 
 test("2: retailer create happy path — session shop, OPEN invoice, returns bkashURL + sandbox", async () => {
-  const cookie = retailerCookieForShop(shopA);
-  const restore = stubBkashFetch();
+  const cookie = await retailerCookieForShop(shopA);
+  const restore = await stubBkashFetch();
   try {
     const { res, body } = await retailerCreate(cookie, invPay, 5000);
     assert.equal(res.status, 200);
     assert.match(String(body.bkashURL), /sandbox\.bka\.sh\/checkout\//);
     assert.equal(body.sandbox, true);
     assert.equal(typeof body.attemptId, "number");
-    const attempt = db.getPaymentAttempt(body.attemptId as number);
+    const attempt = await db.getPaymentAttempt(body.attemptId as number);
     assert.ok(attempt, "attempt row stored");
     assert.equal(attempt.status, "created");
     assert.equal(attempt.invoice_id, invPay);
     assert.equal(attempt.amount, 5000);
-    assert.equal(db.reservedTotalForInvoice(invPay), 5000, "the checkout reserves its amount");
-    assert.equal(db.paidTotalForInvoice(invPay), 0, "no money moved yet");
+    assert.equal(await db.reservedTotalForInvoice(invPay), 5000, "the checkout reserves its amount");
+    assert.equal(await db.paidTotalForInvoice(invPay), 0, "no money moved yet");
   } finally {
     restore();
   }
 });
 
 test("2: retailer create refuses another shop's invoice with 404 — no leak", async () => {
-  const cookie = retailerCookieForShop(shopA);
-  const restore = stubBkashFetch();
+  const cookie = await retailerCookieForShop(shopA);
+  const restore = await stubBkashFetch();
   try {
     const { res, body } = await retailerCreate(cookie, invOther, 5000);
     assert.equal(res.status, 404);
@@ -233,10 +232,10 @@ test("2: retailer create refuses another shop's invoice with 404 — no leak", a
 });
 
 test("2: retailer create refuses disputed and settled invoices with 409", async () => {
-  db.openDispute(invDisputed, "wrong amount", "WRONG_CHARGE");
-  assert.equal(db.listInvoices().find((i) => i.id === invDisputed)?.status, "DISPUTED");
-  const cookie = retailerCookieForShop(shopA);
-  const restore = stubBkashFetch();
+  await db.openDispute(invDisputed, "wrong amount", "WRONG_CHARGE");
+  assert.equal((await db.listInvoices()).find((i) => i.id === invDisputed)?.status, "DISPUTED");
+  const cookie = await retailerCookieForShop(shopA);
+  const restore = await stubBkashFetch();
   try {
     const disputed = await retailerCreate(cookie, invDisputed, 5000);
     assert.equal(disputed.res.status, 409);
@@ -250,8 +249,8 @@ test("2: retailer create refuses disputed and settled invoices with 409", async 
 });
 
 test("2: retailer create refuses an amount over the balance with 400", async () => {
-  const cookie = retailerCookieForShop(shopA);
-  const restore = stubBkashFetch();
+  const cookie = await retailerCookieForShop(shopA);
+  const restore = await stubBkashFetch();
   try {
     // 5000 is already reserved on invPay from the happy-path test.
     const { res, body } = await retailerCreate(cookie, invPay, 20000);
@@ -265,7 +264,7 @@ test("2: retailer create refuses an amount over the balance with 400", async () 
 });
 
 test("2: retailer create needs a retailer session — anon 401, staff session 401", async () => {
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     const anon = await retailerCreate(null, invPay, 5000);
     assert.equal(anon.res.status, 401);
@@ -282,7 +281,7 @@ test("2: retailer create needs a retailer session — anon 401, staff session 40
 });
 
 test("2: retailer create without bKash credentials is a clean 503", async () => {
-  const cookie = retailerCookieForShop(shopA);
+  const cookie = await retailerCookieForShop(shopA);
   delete process.env.BKASH_USERNAME;
   delete process.env.BKASH_PASSWORD;
   delete process.env.BKASH_APP_KEY;
@@ -318,10 +317,10 @@ test("2: the retailer page shows the Pay button only on OPEN invoices, with the 
 test("3: reconcile is admin-only — anon 401, staff 403, admin OK", async () => {
   // An OPEN reconciliation item, built directly: a verified bKash
   // payment of 15000 that could not be applied.
-  const attempt = db.createPaymentAttempt(invTrx, 15000);
-  db.updatePaymentAttempt(attempt.id, { bkash_payment_id: "TR-W-REC", status: "verified" });
-  const paymentId = db.recordPayment(invTrx, 15000, "BKASH", "TRX-W-REC", false, undefined, attempt.id);
-  const rec = db.createPaymentReconciliation(attempt.id, invTrx, paymentId, 15000, "TRX-W-REC", "test reason");
+  const attempt = await db.createPaymentAttempt(invTrx, 15000);
+  await db.updatePaymentAttempt(attempt.id, { bkash_payment_id: "TR-W-REC", status: "verified" });
+  const paymentId = await db.recordPayment(invTrx, 15000, "BKASH", "TRX-W-REC", false, undefined, attempt.id);
+  const rec = await db.createPaymentReconciliation(attempt.id, invTrx, paymentId, 15000, "TRX-W-REC", "test reason");
   const body = { action: "resolve", reconciliationId: rec.id, resolution: "note", note: "refunded offline" };
   const anon = await postJson(
     bkashReconcileRoute.POST as (req: Request) => Promise<Response>,
@@ -339,7 +338,7 @@ test("3: reconcile is admin-only — anon 401, staff 403, admin OK", async () =>
   );
   assert.equal(staff.res.status, 403, "staff cannot verify / resolve — the owner alone does");
   assert.match(String(staff.body.error), /admin/);
-  assert.equal(db.getPaymentReconciliation(rec.id)?.status, "OPEN", "the staff attempt changed nothing");
+  assert.equal((await db.getPaymentReconciliation(rec.id))?.status, "OPEN", "the staff attempt changed nothing");
   const bossCookie = await loginAs("boss", "bosspass1");
   const admin = await postJson(
     bkashReconcileRoute.POST as (req: Request) => Promise<Response>,
@@ -350,11 +349,11 @@ test("3: reconcile is admin-only — anon 401, staff 403, admin OK", async () =>
   assert.equal(admin.res.status, 200);
   assert.equal(admin.body.ok, true);
   assert.equal(admin.body.resolved, true);
-  assert.equal(db.getPaymentReconciliation(rec.id)?.status, "RESOLVED");
+  assert.equal((await db.getPaymentReconciliation(rec.id))?.status, "RESOLVED");
 });
 
 test("3: bKash status stays staff-readable — it mutates nothing", async () => {
-  const attempt = db.createPaymentAttempt(invTrx, 1000);
+  const attempt = await db.createPaymentAttempt(invTrx, 1000);
   const staffCookie = await loginAs("staff1", "staffpass1");
   const res = await bkashStatusRoute.GET(
     reqWithCookie(`http://localhost/api/payments/bkash/status?attemptId=${attempt.id}`, staffCookie)
@@ -382,12 +381,12 @@ test("5: staff cash record is pending — matched 0, invoice OPEN, paid total un
   assert.equal(body.outcome, "pending");
   assert.equal(body.recordedBy, "staff1");
   assert.match(String(body.message), /waiting for the owner to confirm/);
-  const payment = db.listPayments().find((p) => p.id === body.paymentId);
+  const payment = (await db.listPayments()).find((p) => p.id === body.paymentId);
   assert.ok(payment);
   assert.equal(payment.matched, 0, "unmatched until the owner confirms");
-  assert.equal(db.paidTotalForInvoice(invCash), 0);
-  assert.equal(db.listInvoices().find((i) => i.id === invCash)?.status, "OPEN");
-  const pending = db.listPendingCashPayments().find((p) => p.id === body.paymentId);
+  assert.equal(await db.paidTotalForInvoice(invCash), 0);
+  assert.equal((await db.listInvoices()).find((i) => i.id === invCash)?.status, "OPEN");
+  const pending = (await db.listPendingCashPayments()).find((p) => p.id === body.paymentId);
   assert.ok(pending, "the pending list carries it for the owner");
   assert.equal(pending.invoiceNumber, "INV-W-CASH");
   assert.equal(pending.shopName, "Workflow Shop A");
@@ -415,10 +414,10 @@ test("5: owner confirm settles when covered; double-confirm is 409", async () =>
   assert.equal(confirmed.res.status, 200);
   assert.equal(confirmed.body.outcome, "settled");
   assert.equal(confirmed.body.settled, true);
-  assert.equal(db.paidTotalForInvoice(invCashFull), 10000);
-  assert.equal(db.listInvoices().find((i) => i.id === invCashFull)?.status, "SETTLED");
-  assert.equal(db.listPayments().find((p) => p.id === paymentId)?.matched, 1);
-  assert.equal(db.listPendingCashPayments().find((p) => p.id === paymentId), undefined, "no longer pending");
+  assert.equal(await db.paidTotalForInvoice(invCashFull), 10000);
+  assert.equal((await db.listInvoices()).find((i) => i.id === invCashFull)?.status, "SETTLED");
+  assert.equal((await db.listPayments()).find((p) => p.id === paymentId)?.matched, 1);
+  assert.equal((await db.listPendingCashPayments()).find((p) => p.id === paymentId), undefined, "no longer pending");
   const again = await postJson(
     cashConfirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/payments/cash/confirm",
@@ -455,7 +454,7 @@ test("5: staff confirm is 403, anon confirm is 401, missing / non-cash confirm i
   );
   assert.equal(staff.res.status, 403, "staff record cash; only the owner confirms it");
   assert.match(String(staff.body.error), /admin/);
-  assert.equal(db.listPayments().find((p) => p.id === paymentId)?.matched, 0, "the staff attempt changed nothing");
+  assert.equal((await db.listPayments()).find((p) => p.id === paymentId)?.matched, 0, "the staff attempt changed nothing");
   const missing = await postJson(
     cashConfirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/payments/cash/confirm",
@@ -465,7 +464,7 @@ test("5: staff confirm is 403, anon confirm is 401, missing / non-cash confirm i
   assert.equal(missing.res.status, 409);
   assert.match(String(missing.body.error), /not found/);
   // A non-cash payment (simulated Stripe) cannot be "confirmed" as cash.
-  const simId = db.recordPayment(invCash, 500, "STRIPE_SIM", "SIM-1", true);
+  const simId = await db.recordPayment(invCash, 500, "STRIPE_SIM", "SIM-1", true);
   const notCash = await postJson(
     cashConfirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/payments/cash/confirm",
@@ -495,14 +494,14 @@ test("5: idempotent re-record returns the original payment, no duplicate", async
   assert.equal(second.body.paymentId, first.body.paymentId);
   assert.equal(second.body.duplicate, true);
   assert.equal(second.body.outcome, "pending");
-  assert.equal(db.listPayments().filter((p) => p.invoice_id === invCash && p.amount === 2000).length, 1);
+  assert.equal((await db.listPayments()).filter((p) => p.invoice_id === invCash && p.amount === 2000).length, 1);
 });
 
-test("5: dashboard shows the pending list with an owner-only Confirm, and staff see only their own wait", () => {
+test("5: dashboard shows the pending list with an owner-only Confirm, and staff see only their own wait", async () => {
   const pageSrc = readFileSync(path.join(process.cwd(), "app", "dashboard", "settlement", "page.tsx"), "utf8");
   assert.match(pageSrc, /isAdmin=\{me\.role === "admin"\}/, "owner flag comes from the session role");
-  assert.match(pageSrc, /pendingCash=\{listPendingCashPayments\(distributorId\)\}/, "owner pending list is loaded server-side, tenant-scoped (v0.11.16)");
-  assert.match(pageSrc, /trxNotes=\{listBkashTrxNotes\(distributorId\)\}/, "noted transaction numbers are loaded server-side, tenant-scoped (v0.11.16)");
+  assert.match(pageSrc, /pendingCash=\{await listPendingCashPayments\(distributorId\)\}/, "owner pending list is loaded server-side, tenant-scoped (v0.11.16)");
+  assert.match(pageSrc, /trxNotes=\{await listBkashTrxNotes\(distributorId\)\}/, "noted transaction numbers are loaded server-side, tenant-scoped (v0.11.16)");
   const settlementSrc = readFileSync(path.join(process.cwd(), "app", "SettlementBlocks.tsx"), "utf8");
   assert.match(settlementSrc, /Cash waiting for owner confirmation/, "pending-cash section exists");
   assert.match(settlementSrc, /Confirm — count it as paid/, "owner Confirm button exists");
@@ -526,15 +525,15 @@ test("3: staff note a bKash transaction number; it is stored and visible to the 
   assert.equal(body.ok, true);
   assert.equal(body.trxNumber, "TRX9TEST123");
   assert.equal(body.recordedBy, "staff1");
-  const notes = db.listBkashTrxNotes().filter((n) => n.invoiceId === invTrx);
+  const notes = (await db.listBkashTrxNotes()).filter((n) => n.invoiceId === invTrx);
   assert.equal(notes.length, 1);
   assert.equal(notes[0].trxNumber, "TRX9TEST123");
   assert.equal(notes[0].recordedBy, "staff1");
   assert.equal(notes[0].invoiceNumber, "INV-W-TRX");
   assert.equal(notes[0].shopName, "Workflow Shop A");
   // A note never settles or counts: the invoice is untouched.
-  assert.equal(db.paidTotalForInvoice(invTrx), 0);
-  assert.equal(db.listInvoices().find((i) => i.id === invTrx)?.status, "OPEN");
+  assert.equal(await db.paidTotalForInvoice(invTrx), 0);
+  assert.equal((await db.listInvoices()).find((i) => i.id === invTrx)?.status, "OPEN");
   const settlementSrc = readFileSync(path.join(process.cwd(), "app", "SettlementBlocks.tsx"), "utf8");
   assert.match(settlementSrc, /bKash transaction number/, "dashboard has the transaction-number box");
   assert.match(settlementSrc, /Noted transaction numbers/, "dashboard lists the noted numbers");

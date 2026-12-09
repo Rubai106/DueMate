@@ -21,17 +21,17 @@ export const runtime = "nodejs";
 // not found", the route's established not-found signal — so the two
 // cases stay indistinguishable and no existence leaks.
 export async function POST(req: Request) {
-  const session = requireAdminUser(req);
+  const session = await requireAdminUser(req);
   if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const paymentId = Number(body?.paymentId);
   if (!paymentId) {
     return NextResponse.json({ error: "paymentId is required" }, { status: 400 });
   }
-  if (!listPayments(session.distributorId).some((p) => p.id === paymentId)) {
+  if (!(await listPayments(session.distributorId)).some((p) => p.id === paymentId)) {
     return NextResponse.json({ error: "payment not found" }, { status: 409 });
   }
-  const result = confirmCashPaymentAtomic(paymentId);
+  const result = await confirmCashPaymentAtomic(paymentId);
   if (!result.ok) {
     return NextResponse.json({ error: result.reason }, { status: 409 });
   }

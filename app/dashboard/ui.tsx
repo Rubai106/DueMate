@@ -49,7 +49,7 @@ export function SectionHeading({ children }: { children: React.ReactNode }) {
 // The mockup's frame bar, live: address + identity. Each route page
 // renders it with its own section name.
 export async function TopBar({ section }: { section: string }) {
-  const me = getMePayload(
+  const me = await getMePayload(
     new Request("http://localhost/", {
       headers: { cookie: (await cookies()).toString() },
     })
@@ -63,7 +63,7 @@ export async function TopBar({ section }: { section: string }) {
   // are unmissable at a glance.
   const assigned =
     me.loggedIn && me.username && me.distributorId !== undefined
-      ? countAssignedOpenEscalations(me.distributorId, me.username)
+      ? await countAssignedOpenEscalations(me.distributorId, me.username)
       : 0;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[rgba(169,178,204,0.18)] px-5 py-3">
@@ -77,7 +77,7 @@ export async function TopBar({ section }: { section: string }) {
             distributor's data is actually the demo seed; once a real
             shop or invoice exists, isDemoSeedData goes false and the
             badge goes away. */}
-        {me.loggedIn && me.distributorId !== undefined && isDemoSeedData(me.distributorId) && (
+        {me.loggedIn && me.distributorId !== undefined && await isDemoSeedData(me.distributorId) && (
           <span className="inline-block rounded-full border border-[rgba(169,178,204,0.28)] px-3 py-1 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-vault-muted">
             Demo data — seeded shops · Sandbox payments
           </span>

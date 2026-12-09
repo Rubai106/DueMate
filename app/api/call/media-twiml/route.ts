@@ -20,7 +20,7 @@ export const runtime = "nodejs";
 // from the call row by the CallSid Twilio POSTs; a GET (no CallSid —
 // Twilio itself POSTs) serves the Stream without a token, and the bridge
 // rejects such a stream.
-function respond(req: Request, params: Record<string, string>) {
+async function respond(req: Request, params: Record<string, string>): Promise<NextResponse> {
   const signature = req.headers.get("x-twilio-signature");
   if (!validateTwilioSignature(req.url, params, signature)) {
     return new NextResponse("Forbidden", { status: 403 });
@@ -33,7 +33,7 @@ function respond(req: Request, params: Record<string, string>) {
     });
   }
   const callSid = params.CallSid ?? "";
-  const streamToken = callSid ? getCallBySid(callSid)?.stream_token ?? null : null;
+  const streamToken = callSid ? (await getCallBySid(callSid))?.stream_token ?? null : null;
   return new NextResponse(buildMediaTwiml(streamUrl, streamToken), {
     headers: { "Content-Type": "text/xml" },
   });

@@ -16,22 +16,22 @@ export const runtime = "nodejs";
 // account in that same distributor. Another distributor's escalation
 // answers 404, the same as a missing one.
 export async function POST(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const escalationId = Number(body?.escalationId);
   if (!escalationId) {
     return NextResponse.json({ error: "escalationId is required" }, { status: 400 });
   }
-  const escalation = listEscalations(session.distributorId).find((e) => e.id === escalationId);
+  const escalation = (await listEscalations(session.distributorId)).find((e) => e.id === escalationId);
   if (!escalation) {
     return NextResponse.json({ error: "escalation not found" }, { status: 404 });
   }
-  const resolved = resolveAssignee(body?.assignee, session.distributorId);
+  const resolved = await resolveAssignee(body?.assignee, session.distributorId);
   if ("error" in resolved) {
     return NextResponse.json({ error: resolved.error }, { status: 400 });
   }
-  assignEscalation(escalationId, resolved.assignee);
+  await assignEscalation(escalationId, resolved.assignee);
   return NextResponse.json({
     id: escalationId,
     assignee: resolved.assignee,

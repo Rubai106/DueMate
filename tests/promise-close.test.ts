@@ -11,26 +11,25 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("promise_close");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-close-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const closeRoute = await import("../app/api/promises/close/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
-after(() => {
-  removeTestDir(dir, db);
+after(async () => {
+  await teardownTestSchema(schema, db);
 });
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 
-const shop = db.createShop("Close Shop", "01710000021", 50000);
-const invoice = db.createInvoice(shop, "INV-C1", 10000, "2026-12-20");
+const shop = await db.createShop("Close Shop", "01710000021", 50000);
+const invoice = await db.createInvoice(shop, "INV-C1", 10000, "2026-12-20");
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -69,7 +68,7 @@ async function closePromise(
 
 test("2a: two simultaneous closes of one promise — one succeeds, one 409, exactly one receipt", async () => {
   const cookie = await bossSession();
-  const promiseId = db.createPromise(invoice, 10000, "2026-12-20");
+  const promiseId = await db.createPromise(invoice, 10000, "2026-12-20");
   const [first, second] = await Promise.all([
     closePromise(cookie, promiseId, "KEPT"),
     closePromise(cookie, promiseId, "KEPT"),
@@ -81,34 +80,34 @@ test("2a: two simultaneous closes of one promise — one succeeds, one 409, exac
   assert.equal(winner.body.outcome, "KEPT");
   assert.match(String(winner.body.receiptCode), /^DM-[A-Z2-9]{16}$/);
   assert.match(String(loser.body.error), /already kept/i, "loser is told the promise is already closed");
-  assert.equal(db.listReceipts().filter((r) => r.promise_id === promiseId).length, 1, "exactly one receipt minted");
-  assert.equal(db.listPromises().find((p) => p.id === promiseId)?.status, "KEPT");
+  assert.equal((await db.listReceipts()).filter((r) => r.promise_id === promiseId).length, 1, "exactly one receipt minted");
+  assert.equal((await db.listPromises()).find((p) => p.id === promiseId)?.status, "KEPT");
 });
 
 test("2a: a BROKEN close after a KEPT close is 409 and never overwrites the outcome", async () => {
   const cookie = await bossSession();
-  const promiseId = db.createPromise(invoice, 5000, "2026-12-20");
+  const promiseId = await db.createPromise(invoice, 5000, "2026-12-20");
   const kept = await closePromise(cookie, promiseId, "KEPT");
   assert.equal(kept.res.status, 200);
   const broken = await closePromise(cookie, promiseId, "BROKEN");
   assert.equal(broken.res.status, 409);
   assert.match(String(broken.body.error), /already kept/i);
-  assert.equal(db.listPromises().find((p) => p.id === promiseId)?.status, "KEPT", "outcome stays KEPT");
-  assert.equal(db.listReceipts().filter((r) => r.promise_id === promiseId).length, 1);
+  assert.equal((await db.listPromises()).find((p) => p.id === promiseId)?.status, "KEPT", "outcome stays KEPT");
+  assert.equal((await db.listReceipts()).filter((r) => r.promise_id === promiseId).length, 1);
 });
 
-test("2a: db-level closePromise reports the loser instead of overwriting", () => {
-  const promiseId = db.createPromise(invoice, 5000, "2026-12-20");
-  const first = db.closePromise(promiseId, "KEPT");
+test("2a: db-level closePromise reports the loser instead of overwriting", async () => {
+  const promiseId = await db.createPromise(invoice, 5000, "2026-12-20");
+  const first = await db.closePromise(promiseId, "KEPT");
   assert.equal(first.ok, true);
   assert.ok(first.receiptCode);
-  const second = db.closePromise(promiseId, "BROKEN");
+  const second = await db.closePromise(promiseId, "BROKEN");
   assert.equal(second.ok, false);
   if (!second.ok) {
     assert.equal(second.alreadyClosed, true);
     assert.equal(second.status, "KEPT");
     assert.equal(second.receiptCode, first.receiptCode, "second close returns the same receipt, no duplicate row");
   }
-  assert.equal(db.listPromises().find((p) => p.id === promiseId)?.status, "KEPT");
-  assert.equal(db.listReceipts().filter((r) => r.promise_id === promiseId).length, 1);
+  assert.equal((await db.listPromises()).find((p) => p.id === promiseId)?.status, "KEPT");
+  assert.equal((await db.listReceipts()).filter((r) => r.promise_id === promiseId).length, 1);
 });

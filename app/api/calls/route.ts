@@ -12,14 +12,14 @@ export const runtime = "nodejs";
 // the caller's distributor — another distributor's invoice answers
 // 404, the same as a missing one, so its call log never leaks.
 export async function GET(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const invoiceId = Number(new URL(req.url).searchParams.get("invoiceId"));
   if (!invoiceId) return NextResponse.json({ error: "invoiceId is required" }, { status: 400 });
-  if (!listInvoices(session.distributorId).some((i) => i.id === invoiceId)) {
+  if (!(await listInvoices(session.distributorId)).some((i) => i.id === invoiceId)) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   }
-  const calls = listCallsForInvoice(invoiceId).map((c) => ({
+  const calls = (await listCallsForInvoice(invoiceId)).map((c) => ({
     id: c.id,
     sid: c.twilio_sid,
     status: c.status,

@@ -12,9 +12,9 @@ export const runtime = "nodejs";
 // shop; the call rows stay as the audit log (status, outcome, date),
 // and promises, invoices, and payments are untouched.
 export async function POST(req: Request) {
-  const retailer = requireRetailer(req);
+  const retailer = await requireRetailer(req);
   if (retailer instanceof Response) return retailer;
-  const scrubbed = scrubCallHistoryForShop(retailer.shopId);
+  const scrubbed = await scrubCallHistoryForShop(retailer.shopId);
   return NextResponse.json({
     transcriptsDeleted: scrubbed,
     message:

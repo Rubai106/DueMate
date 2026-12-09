@@ -1,17 +1,24 @@
-// Shared test teardown helpers (v0.11.9).
+// Shared test teardown helpers (v0.11.9, rewritten v0.18.0 for Postgres).
 //
-// Windows cannot delete a directory while a file inside it is still open
-// (Linux happily unlinks open files). Every test file that opens a
-// throwaway SQLite DB must therefore close it before removing its temp
-// dir — and retry briefly, because antivirus / file indexing can hold
-// the handle for a moment even after close. The `after` hooks in the
-// test files call removeTestDir instead of rmSync directly.
+// v0.11.9 (SQLite): Windows cannot delete a directory while a file
+// inside it is still open (Linux happily unlinks open files). Every
+// test file that opened a throwaway SQLite DB therefore had to close
+// it before removing its temp dir — and retry briefly, because
+// antivirus / file indexing can hold the handle for a moment even
+// after close.
+//
+// v0.18.0 (Postgres): there is no throwaway file any more — each test
+// file gets its own schema on the shared Postgres database (see
+// tests/pg-test-setup.mjs). Teardown drops that schema and closes the
+// pool. The temp-dir helper below stays for files that still use a
+// temp dir for other things (evidence photos, uploads): it still
+// closes the DB first (closeDb is async now) and retries the delete.
 
 import { rmSync } from "node:fs";
 
-/** Close the lib/db.ts singleton if it was opened. Safe to call twice. */
-export function closeTestDb(dbModule: { closeDb?: () => void }): void {
-  dbModule.closeDb?.();
+/** Close the lib/db.ts pool if it was opened. Safe to call twice. */
+export async function closeTestDb(dbModule: { closeDb?: () => Promise<void> | void }): Promise<void> {
+  await dbModule.closeDb?.();
 }
 
 /**
@@ -21,8 +28,8 @@ export function closeTestDb(dbModule: { closeDb?: () => void }): void {
  * attempt fails, so a real problem still fails loudly instead of being
  * swallowed.
  */
-export function removeTestDir(dir: string, dbModule?: { closeDb?: () => void }): void {
-  if (dbModule) closeTestDb(dbModule);
+export async function removeTestDir(dir: string, dbModule?: { closeDb?: () => Promise<void> | void }): Promise<void> {
+  if (dbModule) await closeTestDb(dbModule);
   let lastError: unknown;
   for (let attempt = 0; attempt < 10; attempt++) {
     try {
@@ -30,14 +37,25 @@ export function removeTestDir(dir: string, dbModule?: { closeDb?: () => void }):
       return;
     } catch (err) {
       lastError = err;
-      sleepSync(50);
+      await sleep(50);
     }
   }
   throw lastError;
 }
 
-function sleepSync(ms: number): void {
-  // Atomics.wait is the synchronous sleep Node provides; it works on the
-  // main thread in Node (unlike browsers).
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+/**
+ * Drop a test file's Postgres schema and close the pool (v0.18.0).
+ * Prefer this in `after()` hooks: `after(() => removeTestSchema(schema, db))`.
+ * Delegates to tests/pg-test-setup.mjs so there is one teardown path.
+ */
+export async function removeTestSchema(
+  schema: string,
+  dbModule?: { closeDb?: () => Promise<void> | void }
+): Promise<void> {
+  const { teardownTestSchema } = await import("./pg-test-setup.mjs");
+  await teardownTestSchema(schema, dbModule);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }

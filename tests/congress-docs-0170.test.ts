@@ -14,6 +14,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+const { schema, db } = await setupTestSchema("congress_docs_0170");
 
 function readDoc(p: string): string {
   return readFileSync(new URL(p, import.meta.url), "utf8");

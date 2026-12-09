@@ -4,6 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+const { schema, db } = await setupTestSchema("p3_cleanups_0170");
 
 function readSrc(p: string): string {
   return readFileSync(new URL(p, import.meta.url), "utf8");

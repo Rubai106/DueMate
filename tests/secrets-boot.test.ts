@@ -15,6 +15,8 @@ import {
   assertProductionSecrets,
   missingProductionSecrets,
 } from "../lib/startup-secrets.ts";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+const { schema, db } = await setupTestSchema("secrets_boot");
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 

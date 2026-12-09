@@ -11,63 +11,58 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { mkdtempSync, existsSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { removeTestDir } from "./test-helpers.ts";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("demo_accounts_01118");
 
 // The DB path is read when lib/db.ts is first imported, so the temp DB
 // must be chosen BEFORE any app module is loaded. Nothing here touches
 // the shipped database. All dynamic imports are at the TOP of this
 // file: a mid-file top-level await once made the runner fire the
 // after() hook early (v0.11.12, test 216) — never again.
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-demoaccts-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 delete process.env.DUEMATE_SEED_DEMO_STAFF;
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-function mkOldDemoAccounts(): { d1: number; d2: number; real: number } {
+async function mkOldDemoAccounts(): Promise<{ d1: number; d2: number; real: number }> {
   // An old-style database: the two demo accounts enabled with
   // password_changed_at set (so they sign straight in), each holding
   // a live session — plus one real staff account that must never be
   // touched by the migration.
   const changedAt = new Date().toISOString();
-  const d1 = db.createUser("demo-staff-d1", auth.hashPassword("demo-d1-staff"), "staff", 1);
-  db.setUserPassword(d1, auth.hashPassword("demo-d1-staff"), changedAt);
-  const d2 = db.createUser("demo-staff-d2", auth.hashPassword("demo-d2-staff"), "staff", 2);
-  db.setUserPassword(d2, auth.hashPassword("demo-d2-staff"), changedAt);
-  const real = db.createUser("real-staff", auth.hashPassword("realpass1"), "staff", 1);
-  db.setUserPassword(real, auth.hashPassword("realpass1"), changedAt);
+  const d1 = await db.createUser("demo-staff-d1", auth.hashPassword("demo-d1-staff"), "staff", 1);
+  await db.setUserPassword(d1, auth.hashPassword("demo-d1-staff"), changedAt);
+  const d2 = await db.createUser("demo-staff-d2", auth.hashPassword("demo-d2-staff"), "staff", 2);
+  await db.setUserPassword(d2, auth.hashPassword("demo-d2-staff"), changedAt);
+  const real = await db.createUser("real-staff", auth.hashPassword("realpass1"), "staff", 1);
+  await db.setUserPassword(real, auth.hashPassword("realpass1"), changedAt);
   const expires = new Date(Date.now() + 60 * 60 * 1000).toISOString();
-  db.createSession(d1, auth.hashToken("tok-d1"), expires);
-  db.createSession(d2, auth.hashToken("tok-d2"), expires);
-  db.createSession(real, auth.hashToken("tok-real"), expires);
+  await db.createSession(d1, auth.hashToken("tok-d1"), expires);
+  await db.createSession(d2, auth.hashToken("tok-d2"), expires);
+  await db.createSession(real, auth.hashToken("tok-real"), expires);
   return { d1, d2, real };
 }
 
 test("Upgrade migration disables the two published-password demo accounts and revokes their sessions (flag off)", async () => {
-  const { d1, d2, real } = mkOldDemoAccounts();
-  const result = db.disableStaleDemoAccounts();
+  const { d1, d2, real } = await mkOldDemoAccounts();
+  const result = await db.disableStaleDemoAccounts();
   assert.equal(result.disabled, 2, "both demo accounts are disabled");
-  assert.equal(db.getUserByUsername("demo-staff-d1")?.active, 0);
-  assert.equal(db.getUserByUsername("demo-staff-d2")?.active, 0);
-  assert.equal(db.getSessionByTokenHash(auth.hashToken("tok-d1")), null, "demo-staff-d1 session revoked");
-  assert.equal(db.getSessionByTokenHash(auth.hashToken("tok-d2")), null, "demo-staff-d2 session revoked");
+  assert.equal((await db.getUserByUsername("demo-staff-d1"))?.active, 0);
+  assert.equal((await db.getUserByUsername("demo-staff-d2"))?.active, 0);
+  assert.equal(await db.getSessionByTokenHash(auth.hashToken("tok-d1")), null, "demo-staff-d1 session revoked");
+  assert.equal(await db.getSessionByTokenHash(auth.hashToken("tok-d2")), null, "demo-staff-d2 session revoked");
   // A real account is untouched — same active flag, same session.
-  assert.equal(db.getUserByUsername("real-staff")?.active, 1);
-  assert.ok(db.getSessionByTokenHash(auth.hashToken("tok-real")), "real staff session kept");
+  assert.equal((await db.getUserByUsername("real-staff"))?.active, 1);
+  assert.ok(await db.getSessionByTokenHash(auth.hashToken("tok-real")), "real staff session kept");
   // A disabled demo account cannot sign in (generic 401, like an
   // unknown user — the response never says the account is disabled).
   const res = await loginRoute.POST(
@@ -79,40 +74,39 @@ test("Upgrade migration disables the two published-password demo accounts and re
   );
   assert.equal(res.status, 401);
   // Idempotent: a second run disables nothing.
-  assert.equal(db.disableStaleDemoAccounts().disabled, 0);
+  assert.equal((await db.disableStaleDemoAccounts()).disabled, 0);
   // Clean up the fixture users so later tests in this file start fresh.
-  db.getDb().prepare("DELETE FROM sessions WHERE user_id IN (?, ?, ?)").run(d1, d2, real);
-  db.getDb().prepare("DELETE FROM users WHERE id IN (?, ?, ?)").run(d1, d2, real);
+  await db.getPool().query("DELETE FROM sessions WHERE user_id IN ($1, $2, $3)", [d1, d2, real]);
+  await db.getPool().query("DELETE FROM users WHERE id IN ($1, $2, $3)", [d1, d2, real]);
 });
 
-test("With DUEMATE_SEED_DEMO_STAFF=true the demo accounts stay enabled", () => {
-  const { d1, d2, real } = mkOldDemoAccounts();
+test("With DUEMATE_SEED_DEMO_STAFF=true the demo accounts stay enabled", async () => {
+  const { d1, d2, real } = await mkOldDemoAccounts();
   process.env.DUEMATE_SEED_DEMO_STAFF = "true";
   try {
-    assert.equal(db.disableStaleDemoAccounts().disabled, 0, "flag on: nothing disabled");
-    assert.equal(db.getUserByUsername("demo-staff-d1")?.active, 1);
-    assert.equal(db.getUserByUsername("demo-staff-d2")?.active, 1);
-    assert.ok(db.getSessionByTokenHash(auth.hashToken("tok-d1")), "session kept when demo accounts are enabled");
-    assert.ok(db.getSessionByTokenHash(auth.hashToken("tok-d2")), "session kept when demo accounts are enabled");
+    assert.equal((await db.disableStaleDemoAccounts()).disabled, 0, "flag on: nothing disabled");
+    assert.equal((await db.getUserByUsername("demo-staff-d1"))?.active, 1);
+    assert.equal((await db.getUserByUsername("demo-staff-d2"))?.active, 1);
+    assert.ok(await db.getSessionByTokenHash(auth.hashToken("tok-d1")), "session kept when demo accounts are enabled");
+    assert.ok(await db.getSessionByTokenHash(auth.hashToken("tok-d2")), "session kept when demo accounts are enabled");
   } finally {
     delete process.env.DUEMATE_SEED_DEMO_STAFF;
   }
-  db.getDb().prepare("DELETE FROM sessions WHERE user_id IN (?, ?, ?)").run(d1, d2, real);
-  db.getDb().prepare("DELETE FROM users WHERE username IN ('demo-staff-d1', 'demo-staff-d2', 'real-staff')").run();
+  await db.getPool().query("DELETE FROM sessions WHERE user_id IN ($1, $2, $3)", [d1, d2, real]);
+  await db.getPool().query("DELETE FROM users WHERE username IN ('demo-staff-d1', 'demo-staff-d2', 'real-staff')");
 });
 
 // --- Reset script guard -------------------------------------------------
+// v0.18.0: the reset script drops the whole PUBLIC schema and re-seeds
+// it, so it can only ever run against a disposable demo database. The
+// old tests built a throwaway SQLite file and pointed the script at it
+// with DATABASE_FILE; there is no equivalent switch any more —
+// DATABASE_URL is the shared test database — so the flagged run cannot
+// be tested here and is skipped explicitly below (not silently). The
+// refusal run is still testable: it exits before touching any database.
 
-function mkMarkerDb(file: string): void {
-  const m = new DatabaseSync(file);
-  m.exec(readFileSync(path.join(repoRoot, "lib", "schema.sql"), "utf8"));
-  m.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (1, 'D1'), (2, 'D2')").run();
-  m.prepare("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES ('Marker Shop', '01710000099', 1000, 1)").run();
-  m.close();
-}
-
-function runReset(file: string, withFlag: boolean): { code: number; stderr: string } {
-  const env = { ...process.env, DATABASE_FILE: file };
+function runReset(withFlag: boolean): { code: number; stderr: string } {
+  const env = { ...process.env };
   if (withFlag) env.DUEMATE_SEED_DEMO_STAFF = "true";
   else delete env.DUEMATE_SEED_DEMO_STAFF;
   try {
@@ -124,28 +118,23 @@ function runReset(file: string, withFlag: boolean): { code: number; stderr: stri
   }
 }
 
-test("Reset script refuses without the demo flag and leaves the database untouched", () => {
-  const file = path.join(dir, "reset-target.db");
-  mkMarkerDb(file);
-  const { code, stderr } = runReset(file, false);
+test("Reset script refuses without the demo flag and leaves the database untouched", async () => {
+  const markerShop = await db.createShop("Marker Shop", "01710000099", 1000, 1);
+  const { code, stderr } = runReset(false);
   assert.notEqual(code, 0, "refusal exits non-zero");
   assert.match(stderr, /Refusing to reset/);
-  assert.ok(existsSync(file), "the database file is still there");
-  const m = new DatabaseSync(file);
-  const n = (m.prepare("SELECT COUNT(*) AS n FROM shops").get() as { n: number }).n;
-  m.close();
+  const n = Number(
+    (await db.getPool().query("SELECT COUNT(*) AS n FROM shops WHERE id = $1", [markerShop])).rows[0].n
+  );
   assert.equal(n, 1, "the marker shop is untouched");
+  await db.getPool().query("DELETE FROM shops WHERE id = $1", [markerShop]);
 });
 
-test("Reset script works with the flag and re-seeds the demo fixture", () => {
-  const file = path.join(dir, "reset-target2.db");
-  mkMarkerDb(file);
-  const { code } = runReset(file, true);
-  assert.equal(code, 0, "flagged reset succeeds");
-  const m = new DatabaseSync(file);
-  const shops = (m.prepare("SELECT COUNT(*) AS n FROM shops").get() as { n: number }).n;
-  const demo = (m.prepare("SELECT COUNT(*) AS n FROM users WHERE username IN ('demo-staff-d1','demo-staff-d2')").get() as { n: number }).n;
-  m.close();
-  assert.equal(shops, 5, "the fresh fixture has five shops");
-  assert.equal(demo, 2, "the flagged reset seeds the demo staff accounts");
+test.skip("Reset script works with the flag and re-seeds the demo fixture", () => {
+  // NOT RUN: scripts/reset-demo.mjs drops the entire public schema and
+  // re-seeds it. There is no per-test database to point it at — the
+  // shared Neon database's public schema is not disposable — so this
+  // case can only be verified by hand against a throwaway database
+  // (see scripts/reset-demo.mjs header). Skipped explicitly, not
+  // silently: the old SQLite version ran it against a throwaway file.
 });

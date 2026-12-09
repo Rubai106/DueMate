@@ -11,6 +11,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+const { schema, db } = await setupTestSchema("tenant_isolation_01116_pages");
 
 function src(rel: string): string {
   return readFileSync(path.join(process.cwd(), rel), "utf8");
@@ -118,24 +120,24 @@ test("queue + disputes pages: the global permissions map is only ever keyed by s
   }
 });
 
-test("retailer page: invoices are filtered to the session shop only", () => {
+test("retailer page: invoices are filtered to the session shop only", async () => {
   const text = src("app/retailer/page.tsx");
   assert.match(text, /getRetailerShopId\(/, "the shop comes from the retailer session, never a parameter");
   assert.match(
     text,
-    /listInvoices\(\)\.filter\(\(i\) => i\.shop_id === shop\.id/,
+    /\(await listInvoices\(\)\)\.filter\(\(i\) => i\.shop_id === shop\.id/,
     "only the session shop's invoices are listed"
   );
   assert.doesNotMatch(text, /searchParams.*shopId|shopId.*searchParams/, "no shop id is accepted from the URL");
 });
 
-test("retailer routes: every invoice action checks the session shop", () => {
+test("retailer routes: every invoice action checks the session shop", async () => {
   const confirm = src("app/api/retailer/confirm/route.ts");
   assert.match(confirm, /invoice\.shop_id !== retailer\.shopId/, "confirm checks the invoice belongs to the session shop");
   const dispute = src("app/api/retailer/dispute/route.ts");
   assert.match(dispute, /invoice\.shop_id !== retailer\.shopId/, "dispute checks the invoice belongs to the session shop");
   const cap = src("app/api/retailer/cap/route.ts");
-  assert.match(cap, /listShops\(\)\.find\(\(s\) => s\.id === retailer\.shopId\)/, "the cap route touches only the session shop");
+  assert.match(cap, /\(await listShops\(\)\)\.find\(\(s\) => s\.id === retailer\.shopId\)/, "the cap route touches only the session shop");
   assert.doesNotMatch(cap, /body\?\.shopId/, "the cap route takes no shop id from the body");
   const bkash = src("app/api/retailer/payments/bkash/create/route.ts");
   assert.match(bkash, /!invoice \|\| invoice\.shop_id !== retailer\.shopId/, "bKash checkout checks the invoice belongs to the session shop");

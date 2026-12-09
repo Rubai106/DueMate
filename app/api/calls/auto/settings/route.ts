@@ -9,18 +9,18 @@ export const runtime = "nodejs";
 // editable). POST: admin only, strict validation — a bad value is a
 // 400 with the reason, never a silent clamp.
 export async function GET(req: Request) {
-  const staff = requireStaff(req);
+  const staff = await requireStaff(req);
   if (staff) return staff;
-  const user = getSessionUser(req);
-  return NextResponse.json({ settings: getAutoCallSettings(user?.distributorId ?? 1), role: user?.role ?? "staff" });
+  const user = await getSessionUser(req);
+  return NextResponse.json({ settings: await getAutoCallSettings(user?.distributorId ?? 1), role: user?.role ?? "staff" });
 }
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export async function POST(req: Request) {
-  const admin = requireAdmin(req);
+  const admin = await requireAdmin(req);
   if (admin) return admin;
-  const user = getSessionUser(req);
+  const user = await getSessionUser(req);
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") {
     return NextResponse.json({ error: "settings body is required" }, { status: 400 });
@@ -55,5 +55,5 @@ export async function POST(req: Request) {
   if (Object.keys(patch).length === 0) {
     return NextResponse.json({ error: "no settings to save" }, { status: 400 });
   }
-  return NextResponse.json({ settings: saveAutoCallSettings(patch, user?.distributorId ?? 1) });
+  return NextResponse.json({ settings: await saveAutoCallSettings(patch, user?.distributorId ?? 1) });
 }

@@ -11,32 +11,31 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("escalations_assign");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-escalation-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const escalateRoute = await import("../app/api/escalations/route.ts");
 const assignRoute = await import("../app/api/escalations/assign/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
-after(() => {
-  removeTestDir(dir, db);
+after(async () => {
+  await teardownTestSchema(schema, db);
 });
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
-const rahimId = db.createUser("rahim", auth.hashPassword("rahimpass1"), "staff");
-db.setUserPassword(rahimId, auth.hashPassword("rahimpass1"), new Date().toISOString());
-const karimId = db.createUser("karim", auth.hashPassword("karimpass1"), "staff");
-db.setUserPassword(karimId, auth.hashPassword("karimpass1"), new Date().toISOString());
-db.setUserActive(karimId, false);
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const rahimId = await db.createUser("rahim", auth.hashPassword("rahimpass1"), "staff");
+await db.setUserPassword(rahimId, auth.hashPassword("rahimpass1"), new Date().toISOString());
+const karimId = await db.createUser("karim", auth.hashPassword("karimpass1"), "staff");
+await db.setUserPassword(karimId, auth.hashPassword("karimpass1"), new Date().toISOString());
+await db.setUserActive(karimId, false);
 
-const shop = db.createShop("Escalation Shop", "01710000029", 50000);
-const invoice = db.createInvoice(shop, "INV-E1", 10000, "2026-12-20");
+const shop = await db.createShop("Escalation Shop", "01710000029", 50000);
+const invoice = await db.createInvoice(shop, "INV-E1", 10000, "2026-12-20");
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -82,13 +81,13 @@ test("gap3: escalation with an assignee stores it and names the dashboard notify
   assert.equal(notify.channel, "dashboard");
   assert.equal(notify.assignee, "rahim");
   assert.match(notify.message, /Assigned to you/);
-  const stored = db.listEscalations().find((e) => e.id === Number(body.id));
+  const stored = (await db.listEscalations()).find((e) => e.id === Number(body.id));
   assert.equal(stored?.assignee, "rahim", "assignee is stored on the row");
 });
 
 test("gap3: unknown or disabled assignee is 400 and stores nothing", async () => {
   const cookie = await bossSession();
-  const before = db.listEscalations().length;
+  const before = (await db.listEscalations()).length;
   const ghost = await postJson(
     escalateRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/escalations",
@@ -105,7 +104,7 @@ test("gap3: unknown or disabled assignee is 400 and stores nothing", async () =>
   );
   assert.equal(disabled.res.status, 400);
   assert.match(String(disabled.body.error), /disabled/);
-  assert.equal(db.listEscalations().length, before, "rejected escalations store nothing");
+  assert.equal((await db.listEscalations()).length, before, "rejected escalations store nothing");
 });
 
 test("gap3: no assignee means unassigned and visible to all staff", async () => {
@@ -122,7 +121,7 @@ test("gap3: no assignee means unassigned and visible to all staff", async () => 
   assert.equal(notify.channel, "dashboard");
   assert.equal(notify.assignee, null);
   assert.match(notify.message, /Unassigned/);
-  assert.equal(db.listEscalations().find((e) => e.id === Number(body.id))?.assignee, "");
+  assert.equal((await db.listEscalations()).find((e) => e.id === Number(body.id))?.assignee, "");
 });
 
 test("gap3: reassign moves the case, clearing returns it to unassigned", async () => {
@@ -142,7 +141,7 @@ test("gap3: reassign moves the case, clearing returns it to unassigned", async (
   );
   assert.equal(moved.res.status, 200, `reassign must work: ${JSON.stringify(moved.body)}`);
   assert.equal(moved.body.assignee, "rahim");
-  assert.equal(db.listEscalations().find((e) => e.id === id)?.assignee, "rahim");
+  assert.equal((await db.listEscalations()).find((e) => e.id === id)?.assignee, "rahim");
   const cleared = await postJson(
     assignRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/escalations/assign",
@@ -151,7 +150,7 @@ test("gap3: reassign moves the case, clearing returns it to unassigned", async (
   );
   assert.equal(cleared.res.status, 200);
   assert.equal(cleared.body.assignee, "");
-  assert.equal(db.listEscalations().find((e) => e.id === id)?.assignee, "");
+  assert.equal((await db.listEscalations()).find((e) => e.id === id)?.assignee, "");
 });
 
 test("gap3: assign refuses unknown people and missing cases, and needs a session", async () => {

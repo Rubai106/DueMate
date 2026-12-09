@@ -12,39 +12,37 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("assigned_to_you_0140");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-assigned-0140-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
-const conn = db.getDb();
-conn.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (1, ?)").run("DueMate demo distributor");
-conn.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (2, ?)").run("Demo Distributor 2");
-const shopA = db.createShop("Assigned Shop A", "01710000090", 50000, 1);
-const shopB = db.createShop("Assigned Shop B", "01710000091", 50000, 2);
-const invA = db.createInvoice(shopA, "INV-AS1", 5000, "2026-12-20");
-const invA2 = db.createInvoice(shopA, "INV-AS2", 4000, "2026-12-20");
-const invB = db.createInvoice(shopB, "INV-AS3", 3000, "2026-12-20");
+await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (1, $1) ON CONFLICT DO NOTHING", ["DueMate demo distributor"]);
+await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (2, $1) ON CONFLICT DO NOTHING", ["Demo Distributor 2"]);
+const shopA = await db.createShop("Assigned Shop A", "01710000090", 50000, 1);
+const shopB = await db.createShop("Assigned Shop B", "01710000091", 50000, 2);
+const invA = await db.createInvoice(shopA, "INV-AS1", 5000, "2026-12-20");
+const invA2 = await db.createInvoice(shopA, "INV-AS2", 4000, "2026-12-20");
+const invB = await db.createInvoice(shopB, "INV-AS3", 3000, "2026-12-20");
 
-test("countAssignedOpenEscalations counts only the assignee's open cases, in their distributor", () => {
-  const e1 = db.createEscalation(invA, "case for staff-a", "staff-a");
-  const e2 = db.createEscalation(invA2, "second case for staff-a", "staff-a");
-  const e3 = db.createEscalation(invA, "case for staff-b", "staff-b");
-  const e4 = db.createEscalation(invA, "unassigned case", "");
-  const e5 = db.createEscalation(invB, "distributor 2 case for staff-a", "staff-a");
+test("countAssignedOpenEscalations counts only the assignee's open cases, in their distributor", async () => {
+  const e1 = await db.createEscalation(invA, "case for staff-a", "staff-a");
+  const e2 = await db.createEscalation(invA2, "second case for staff-a", "staff-a");
+  const e3 = await db.createEscalation(invA, "case for staff-b", "staff-b");
+  const e4 = await db.createEscalation(invA, "unassigned case", "");
+  const e5 = await db.createEscalation(invB, "distributor 2 case for staff-a", "staff-a");
   // One of staff-a's cases is DONE — it must stop counting.
-  db.getDb().prepare("UPDATE escalations SET status = 'DONE' WHERE id = ?").run(e2);
+  await db.getPool().query("UPDATE escalations SET status = 'DONE' WHERE id = $1", [e2]);
 
-  assert.equal(db.countAssignedOpenEscalations(1, "staff-a"), 1, "only e1 counts: e2 is DONE, e5 is another distributor");
-  assert.equal(db.countAssignedOpenEscalations(1, "staff-b"), 1, "e3 only");
-  assert.equal(db.countAssignedOpenEscalations(1, "staff-c"), 0, "unassigned-to-them is 0 — the unassigned case counts for nobody");
-  assert.equal(db.countAssignedOpenEscalations(2, "staff-a"), 1, "distributor 2 sees only its own case");
-  assert.equal(db.countAssignedOpenEscalations(2, "staff-b"), 0, "staff-b owns nothing in distributor 2");
+  assert.equal(await db.countAssignedOpenEscalations(1, "staff-a"), 1, "only e1 counts: e2 is DONE, e5 is another distributor");
+  assert.equal(await db.countAssignedOpenEscalations(1, "staff-b"), 1, "e3 only");
+  assert.equal(await db.countAssignedOpenEscalations(1, "staff-c"), 0, "unassigned-to-them is 0 — the unassigned case counts for nobody");
+  assert.equal(await db.countAssignedOpenEscalations(2, "staff-a"), 1, "distributor 2 sees only its own case");
+  assert.equal(await db.countAssignedOpenEscalations(2, "staff-b"), 0, "staff-b owns nothing in distributor 2");
 });
 
 test("the TopBar shows the count on every dashboard page and links to Disputes", () => {

@@ -31,7 +31,7 @@ export default async function VerifyReceiptPage({
 }) {
   const { code: rawCode } = await searchParams;
   const code = (rawCode ?? "").trim();
-  const result = code ? verifyReceipt(code) : null;
+  const result = code ? await verifyReceipt(code) : null;
 
   return (
     <main className="relative z-10 mx-auto max-w-xl px-5 py-16 text-center">

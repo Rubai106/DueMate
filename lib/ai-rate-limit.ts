@@ -10,10 +10,10 @@
 // one staff member's demo cannot eat another's quota, and a
 // signed-out (or never signed-in) caller never reaches the counter
 // at all: requireStaff runs first in every route. Counters live in
-// the ai_rate_limits table (lib/schema.sql); the check-and-increment
-// is one BEGIN IMMEDIATE transaction, so concurrent turns cannot
-// both slip under the cap. Over the limit answers 429 with a plain
-// message and a Retry-After header.
+// the ai_rate_limits table; the check-and-increment is one
+// transaction with SELECT ... FOR UPDATE on the counter row, so
+// concurrent turns cannot both slip under the cap. Over the limit
+// answers 429 with a plain message and a Retry-After header.
 //
 // SIZE — audio uploads are capped at 10 MB (a 413 when the uploaded
 // file is bigger; the Content-Length pre-check allows 64 KB of
@@ -25,7 +25,7 @@
 // no session cookie, and its 16-hex content-hash id is the bearer
 // token (see v0.10.1 security fix 4 / README).
 
-import { getDb } from "./db.ts";
+import { withTx } from "./db.ts";
 import { sessionKeyForRequest } from "./auth.ts";
 
 /** Requests allowed per session per endpoint per window. */
@@ -52,52 +52,47 @@ export interface AiRateLimitResult {
 }
 
 /** Check-and-increment for one session + endpoint. `now` is exposed
- *  so tests can move the clock instead of waiting 10 minutes. */
-export function checkAiRateLimit(
+ *  so tests can move the clock instead of waiting 10 minutes.
+ *
+ *  Postgres (v0.18.0): one transaction with SELECT ... FOR UPDATE on
+ *  the counter row — the same serialisation the old BEGIN IMMEDIATE
+ *  gave. The deny path writes nothing, so a flood cannot push the
+ *  window further out. */
+export async function checkAiRateLimit(
   sessionKey: string,
   endpoint: string,
   now: number = Date.now()
-): AiRateLimitResult {
-  const conn = getDb();
-  conn.exec("BEGIN IMMEDIATE");
-  try {
-    const row = conn
-      .prepare("SELECT window_start, count FROM ai_rate_limits WHERE session_hash = ? AND endpoint = ?")
-      .get(sessionKey, endpoint) as unknown as { window_start: number; count: number } | undefined;
+): Promise<AiRateLimitResult> {
+  return await withTx(async (client) => {
+    const res = await client.query(
+      "SELECT window_start, count FROM ai_rate_limits WHERE session_hash = $1 AND endpoint = $2 FOR UPDATE",
+      [sessionKey, endpoint]
+    );
+    const row = res.rows[0] as { window_start: number; count: number } | undefined;
     if (!row || now - row.window_start >= AI_RATE_LIMIT_WINDOW_MS) {
       // No row yet, or the window expired: start a fresh window.
-      conn
-        .prepare(
-          `INSERT INTO ai_rate_limits (session_hash, endpoint, window_start, count) VALUES (?, ?, ?, 1)
-           ON CONFLICT(session_hash, endpoint) DO UPDATE SET window_start = excluded.window_start, count = 1`
-        )
-        .run(sessionKey, endpoint, now);
-      conn.exec("COMMIT");
+      await client.query(
+        `INSERT INTO ai_rate_limits (session_hash, endpoint, window_start, count) VALUES ($1, $2, $3, 1)
+         ON CONFLICT(session_hash, endpoint) DO UPDATE SET window_start = excluded.window_start, count = 1`,
+        [sessionKey, endpoint, now]
+      );
       return { allowed: true, remaining: AI_RATE_LIMIT_MAX - 1, resetAt: now + AI_RATE_LIMIT_WINDOW_MS };
     }
     if (row.count >= AI_RATE_LIMIT_MAX) {
       // Over the limit: deny WITHOUT incrementing, so a flood cannot
       // push the window further out.
-      conn.exec("ROLLBACK");
       return { allowed: false, remaining: 0, resetAt: row.window_start + AI_RATE_LIMIT_WINDOW_MS };
     }
-    conn
-      .prepare("UPDATE ai_rate_limits SET count = count + 1 WHERE session_hash = ? AND endpoint = ?")
-      .run(sessionKey, endpoint);
-    conn.exec("COMMIT");
+    await client.query("UPDATE ai_rate_limits SET count = count + 1 WHERE session_hash = $1 AND endpoint = $2", [
+      sessionKey,
+      endpoint,
+    ]);
     return {
       allowed: true,
       remaining: AI_RATE_LIMIT_MAX - (row.count + 1),
       resetAt: row.window_start + AI_RATE_LIMIT_WINDOW_MS,
     };
-  } catch (e) {
-    try {
-      conn.exec("ROLLBACK");
-    } catch {
-      // Already rolled back / no transaction — nothing to do.
-    }
-    throw e;
-  }
+  });
 }
 
 /** The 429 a caller gets over the limit: a plain message, plus
@@ -117,10 +112,10 @@ export function aiRateLimitResponse(resetAt: number): Response {
  *  this endpoint, otherwise the 429 Response the route should return
  *  directly. Call AFTER requireStaff: with no session there is no
  *  key, and an unauthenticated request must answer 401, never 429. */
-export function requireAiRateLimit(req: Request, endpoint: string): Response | null {
+export async function requireAiRateLimit(req: Request, endpoint: string): Promise<Response | null> {
   const key = sessionKeyForRequest(req);
   if (!key) return null;
-  const result = checkAiRateLimit(key, endpoint);
+  const result = await checkAiRateLimit(key, endpoint);
   return result.allowed ? null : aiRateLimitResponse(result.resetAt);
 }
 

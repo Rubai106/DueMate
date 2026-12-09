@@ -59,19 +59,22 @@ You need three accounts, all free to create:
 ## One service, one disk, two processes — read this first
 
 DueMate is **one Render web service** running **two processes** in the
-same container, on **one persistent disk**:
+same container, on **one managed Postgres database**:
 
 - the Next.js app (`npm start`, the foreground process), and
 - the media bridge (`node server/media-bridge.mjs`, background) — only
   when `MEDIA_STREAM_URL` is set.
 
-They share one service because two Render services cannot share one
-SQLite file, and the app and the bridge must read the same database.
-`server/start.mjs` is the container's command: it seeds the disk
-database first (idempotent — it exits at once when shops already
-exist), starts the bridge when configured, then runs Next.js. If
-either process exits, the other is stopped and Render restarts the
-service instead of leaving half of it running.
+They share one service because the app and the bridge must read the
+same database, and that database is the Postgres service declared in
+`render.yaml` (v0.18.0 — the old persistent-disk + SQLite file setup
+is gone: there is no `disk:` block any more and `DATABASE_FILE` is
+retired). `server/start.mjs` is the container's command: it migrates +
+seeds the database first (idempotent — migrations skip what is already
+applied, the seed exits at once when shops already exist), starts the
+bridge when configured, then runs Next.js. If either process exits, the
+other is stopped and Render restarts the service instead of leaving
+half of it running.
 
 The service builds from the **Dockerfile** at the repo root (Render
 `env: docker`), which provisions what the plain Node runtime does not
@@ -79,19 +82,20 @@ have: **Tesseract** (`tesseract-ocr` + `tesseract-ocr-ben`, Bangla +
 English OCR for the khata import), **ffmpeg** (the bridge transcodes
 spoken replies to 8 kHz mu-law with it), and **python3**.
 
-**Paid plan required.** Render disks are not available on the free
-tier, so this service is on the **Starter plan** (the cheapest plan
-that allows a disk — see `render.yaml`). Do NOT move it back to free:
-the disk — and the data on it — goes with the paid plan. On the free
-tier the SQLite file is ephemeral and lost on redeploy/restart; that is
-why the old free-tier deploy reseeded demo data on every build, and why
-live data must never run on it.
+**Paid plan required.** The web service is on the **Starter plan**.
+Do NOT move it back to free: free web services spin down after ~15
+minutes of inactivity, and the Postgres database is on the paid
+`basic-256mb` tier — Render's free Postgres expires after 90 days and
+is not a production database (see `render.yaml`).
 
-**SQLite, honestly:** the disk makes the one SQLite file durable on
-this one service — data survives redeploys and restarts, which the free
-tier never did. It is still a single SQLite file, not Postgres: one
-writer, one host, no replication, no managed backups. Live payments
-still wait for the Postgres move (see "The database" below).
+**Postgres, honestly:** the managed database makes the data durable —
+it survives redeploys and restarts, with managed backups on the paid
+tier, and the app + bridge share it over the network instead of over
+a disk file. It is still one database on one host (no replication on
+the entry tier). **Live payments still wait for bKash merchant
+onboarding** (see "bKash sandbox payments" below) — do not take real
+money through this deployment until that is done. The Postgres move
+itself is done (v0.18.0).
 
 **Media bridge reachability, honestly:** Render routes public traffic
 only to the service's single public port (`$PORT`, the Next.js app).
@@ -100,8 +104,8 @@ the container, so Twilio cannot reach `wss://your-host:8080` on
 Render — a Twilio Media Stream pointed at that URL will not connect.
 The Gather-loop calls (the default) work unchanged on Render. Live
 media-stream calls need the bridge on a host where its port is
-publicly reachable; the co-located bridge on Render keeps the SQLite
-shared and the code identical, but its port is not publicly routed.
+publicly reachable; the co-located bridge on Render keeps the
+database shared and the code identical, but its port is not publicly routed.
 Set `MEDIA_STREAM_URL` to the bridge's public WebSocket URL wherever
 that host is — on Render, leave it empty and the bridge simply does
 not start.
@@ -149,7 +153,7 @@ is the repo now.)
    | Variable | Value |
    | --- | --- |
    | `NODE_VERSION` | `22` |
-   | `DATABASE_FILE` | `/app/data/duemate.db` (the SQLite file on the persistent disk) |
+   | `DATABASE_URL` | injected from the `duemate-db` Postgres service (`fromDatabase`, see `render.yaml`) — never set it by hand on Render; locally it is the connection string in `.env` |
    | `GROQ_API_KEY` | your Groq key |
    | `TWILIO_ACCOUNT_SID` | from the Twilio console (Step 3) |
    | `TWILIO_AUTH_TOKEN` | from the Twilio console (Step 3) — **never share this** |
@@ -302,15 +306,15 @@ words, "stop calling" flips permission off, 8-turn cap).
 `server/media-bridge.mjs`, started by `server/start.mjs` next to the
 app — but ONLY when `MEDIA_STREAM_URL` is set. It listens on
 `0.0.0.0:$MEDIA_BRIDGE_PORT` (default `8080`) and reads the same
-SQLite file as the app (`DATABASE_FILE`, same default), so the two
-processes share the database file on the disk. Locally:
+Postgres database as the app (`DATABASE_URL`, same value), so the two
+processes share the database over the network. Locally:
 
 ```bash
 npm run ws
 ```
 
 Two environment variables, on the **app** (the bridge itself only
-needs `MEDIA_BRIDGE_PORT` + `DATABASE_FILE` + `GROQ_API_KEY`):
+needs `MEDIA_BRIDGE_PORT` + `DATABASE_URL` + `GROQ_API_KEY`):
 
 | Variable | Value |
 | --- | --- |
@@ -367,22 +371,24 @@ $0.19 ($0.18 voice + $0.01 streaming).
 
 ## The database — read this before trusting the deploy
 
-DueMate stores everything in a SQLite file (`/app/data/duemate.db` on
-Render, `data/duemate.db` locally — `DATABASE_FILE`, and the seed
-respects the same variable). **On the Starter plan with the disk, that
-file survives redeploys and restarts.** On the free tier it did not —
-that is why the old free-tier deploy reseeded the demo dataset on
-every build, and why live data must never run on free.
+DueMate stores everything in a managed Postgres database (v0.18.0 —
+the old SQLite file is gone). On Render it is the `duemate-db`
+service declared in `render.yaml` (plan `basic-256mb`, region
+Singapore, Postgres 16); `DATABASE_URL` is injected from it via
+`fromDatabase` and never appears in the repo. Locally it is the
+connection string in `.env` — a Neon database, or the docker-compose
+one (`docker compose up -d`, Postgres 16 on localhost:5432; see
+`docker-compose.yml`). **The app refuses to start without
+`DATABASE_URL` and never falls back to a local file.**
 
-The disk is durable on this one service, but it is still one SQLite
-file: one writer, one host, no replication, no managed backups. Back
-the file up before any risky change (Render's disk snapshots, or copy
-`data/duemate.db` off the host). **Live payments must wait for the
-Postgres move.** Do not take real money through this deployment. The
-database move (hosted Postgres, e.g. Neon or Supabase free tier) is
-still pending — the bKash sandbox is connected in v0.10.0, but live
-payments wait for the Postgres move plus bKash merchant onboarding
-(see "bKash sandbox payments" below).
+The schema is created by migrations (`migrations/`, run by
+`npm run migrate`, by the seed, and once at server start — never
+during a build). The seed (`npm run seed`) inserts the demo fixture
+only when the database is empty. **Live payments still wait for
+bKash merchant onboarding** (see "bKash sandbox payments" below) —
+do not take real money through this deployment until that is done.
+The database move (hosted Postgres) is done; the remaining gate is
+the merchant account, not the database.
 
 ## Retailer identity is the phone number (v0.17.0, F-08)
 
@@ -436,41 +442,38 @@ atomically, and the refusal message never carries a figure. What the
 options never reveal is the cap itself, the locked total, or the
 room as a number — only whether a given amount would fit.
 
-## Back up and restore the database (v0.11.16)
+## Back up and restore the database (v0.11.16, rewritten v0.18.0 for Postgres)
 
-The whole database is one SQLite file, so a backup is a file copy —
-but copy it while the app is stopped, or the copy can catch a write
-half-done (SQLite's -wal sidecar holds uncheckpointed writes).
+The database is a managed Postgres, so a backup is a `pg_dump` — a
+consistent snapshot taken while the app is running (no need to stop
+it; `pg_dump` reads a single transaction).
 
-**Locally:**
-
-```bash
-# Stop the app first (Ctrl-C on `npm run dev` / `npm start`).
-cp data/duemate.db "data/duemate.db.bak-$(date +%Y%m%d)"
-cp data/duemate.db-wal "data/duemate.db-wal.bak-$(date +%Y%m%d)" 2>/dev/null || true
-cp data/duemate.db-shm "data/duemate.db-shm.bak-$(date +%Y%m%d)" 2>/dev/null || true
-```
-
-**On Render** (the file is `/app/data/duemate.db` on the
-`duemate-data` disk): open the service's **Shell** tab, stop the
-service first (Manual Deploy → the service must not be running while
-you copy), then copy the file to a second name on the same disk:
+**Locally** (docker-compose database; `pg_dump` ships with the
+Postgres client tools — on Windows, install PostgreSQL and use its
+`bin\pg_dump.exe`):
 
 ```bash
-cp /app/data/duemate.db "/app/data/duemate.db.bak-$(date +%Y%m%d)"
+# From the repo root, with DATABASE_URL set (see .env.example).
+pg_dump "$DATABASE_URL" > "duemate-bak-$(date +%Y%m%d).sql"
 ```
 
-A disk copy is not an off-site backup — it dies with the disk. For
-anything that matters, download the backup file from the shell
-(`cat` it out, or copy it somewhere durable) as well. Render's own
-disk snapshots are the other option, on the service's disk page.
+**On Render** (the `duemate-db` service): open the service's
+**Shell** tab and run the same `pg_dump` against its `DATABASE_URL`
+(the variable is already set on the service), then download the
+`.sql` file — a dump that only lives on Render is not an off-site
+backup. Render's own automated backups (paid tiers) are the other
+option, on the database's page.
 
-**Restore:** stop the app/service, replace the live file with the
-backup (including its -wal/-shm sidecars if you kept them — or delete
-any live -wal/-shm first so a stale sidecar cannot resurrect old
-writes), then start the app again. The start script re-runs the seed,
-which exits at once when shops already exist, so a restore is never
-double-seeded.
+**Restore:** drop the database contents and reload the dump, then
+start the app again. The start script re-runs the seed, which exits
+at once when shops already exist, so a restore is never
+double-seeded. Locally:
+
+```bash
+# Drop everything, then reload (psql ships with the same tools as pg_dump).
+psql "$DATABASE_URL" -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+psql "$DATABASE_URL" -f "duemate-bak-20261208.sql"
+```
 
 ## Reset the demo database (v0.11.16)
 
@@ -484,15 +487,15 @@ DUEMATE_SEED_DEMO_STAFF=true node scripts/reset-demo.mjs
 
 The `DUEMATE_SEED_DEMO_STAFF=true` confirmation is REQUIRED (v0.11.18):
 without it the script refuses to run at all, so a mistyped
-`DATABASE_FILE` — or a run against a real database — can never wipe
-real records. That deletes the SQLite file (and its -wal/-shm
-sidecars) and re-runs `prisma/seed.mjs`. It deletes EVERYTHING in
+`DATABASE_URL` — or a run against a real database — can never wipe
+real records. That drops the whole public schema and re-runs
+`prisma/seed.mjs` (migrations first, then the fixture). It deletes EVERYTHING in
 that database — your added shops, invoices, promises, calls and users
-— so back it up first (above) if anything in it matters. `DATABASE_FILE` may point
-it at another database; it defaults to `data/duemate.db`. On Render,
-run it from the service's **Shell** tab so it resets the disk file
-(`/app/data/duemate.db`), not your laptop's copy — and stop the
-service first, so the app is not writing while the file is deleted.
+— so back it up first (above) if anything in it matters. `DATABASE_URL` points
+the reset at the database to wipe; it has no default. On Render,
+run it from the service's **Shell** tab so it resets the Render
+database, not your laptop's copy — and stop the
+service first, so the app is not writing while the schema is dropped.
 The seed creates the first admin only when `DUEMATE_ADMIN_PASSWORD`
 is set (in the environment or `.env`); without it, no admin exists
 after the reset and `/login` says so — same as a first deploy. The reset runs the seed with DUEMATE_SEED_DEMO_STAFF=true, so the freshly seeded demo database keeps its demo staff accounts (demo-staff-d1 / demo-staff-d2).
@@ -660,9 +663,9 @@ its bills through a signed one-time link its distributor sends.
 ## About render.yaml
 
 `render.yaml` at the repository root is the same service declared as
-code (Blueprint): Docker runtime, Starter plan, the persistent disk
-(`duemate-data`, mounted at `/app/data`), `DATABASE_FILE` pointing at
-the disk, and the same env vars. Since v0.9.0 flattened the repo,
+code (Blueprint): Docker runtime, Starter plan, the managed Postgres
+database (`duemate-db`, plan `basic-256mb`, Postgres 16, Singapore),
+`DATABASE_URL` injected from it via `fromDatabase`, and the same env vars. Since v0.9.0 flattened the repo,
 Render finds it by auto-discovery — New → Blueprint → pick
 Rubai106/DueMate, no Blueprint Path needed. The secret env vars
 (`sync: false` in the file) still have to be filled in on Render's
@@ -739,6 +742,6 @@ rehearsed; the honest fallback is the in-browser demo call above.
 | Call button says “No permission” (403) | That shop has no call permission — grant it in section 07 (default-deny: no record means no calls) |
 | The shop's phone never rings | On a trial Twilio account, only verified numbers can be called — verify the number or upgrade |
 | Audio says nothing on the call | gTTS needs network to Google on the host; check the Render logs for voice errors |
-| My added shops/invoices vanished | The disk is gone or the service is back on free — check the service has the `duemate-data` disk and a paid plan; on the free tier the SQLite file is ephemeral |
+| My added shops/invoices vanished | The database was reset or the service is pointed at a different database — check `DATABASE_URL` on the service (it must come from the `duemate-db` database service via `fromDatabase`) and that nobody ran the demo reset (`scripts/reset-demo.mjs`) against it |
 | Media bridge never starts | `MEDIA_STREAM_URL` is empty — on Render leave it empty (see the reachability note above); the bridge only starts when it is set |
 | Docker build fails on apt packages | Render's Docker build needs network to Debian mirrors — retry the deploy; the Dockerfile pins nothing exotic |

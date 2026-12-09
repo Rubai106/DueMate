@@ -19,11 +19,11 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("security");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-security-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 process.env.MEDIA_STREAM_URL = "wss://example.com:8080/media";
 delete process.env.TWILIO_ACCOUNT_SID;
 delete process.env.TWILIO_AUTH_TOKEN;
@@ -31,7 +31,6 @@ delete process.env.TWILIO_PHONE_NUMBER;
 delete process.env.NEXT_PUBLIC_APP_URL;
 delete process.env.GROQ_API_KEY;
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const retailerLinks = await import("../lib/retailer-links.ts");
 process.env.RETAILER_LINK_SECRET = "test-only-retailer-link-secret";
@@ -55,34 +54,34 @@ const verifyRoute = await import("../app/api/receipts/verify/route.ts");
 const mediaTwimlRoute = await import("../app/api/call/media-twiml/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
-after(() => {
+after(async () => {
   delete process.env.MEDIA_STREAM_URL;
-  removeTestDir(dir, db);
+  await teardownTestSchema(schema, db);
 });
 
 // --- fixtures -------------------------------------------------------------
 
 // "admin" is still on changeme (the forced-change fixture); "boss" is a
 // second admin whose password is already changed.
-const adminId = db.createUser("admin", auth.hashPassword("changeme"), "admin");
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const adminId = await db.createUser("admin", auth.hashPassword("changeme"), "admin");
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 void adminId;
 
-const shopA = db.createShop("Security Shop A", "01710000001", 50000);
-db.setPermission(shopA, true); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly
-const shopB = db.createShop("Security Shop B", "01710000002", 50000);
-const invP1 = db.createInvoice(shopA, "INV-S1", 10000, "2026-12-20");
-const invP3 = db.createInvoice(shopA, "INV-S3", 10000, "2026-12-20");
-const invC1 = db.createInvoice(shopA, "INV-S4", 10000, "2026-12-20");
-const invS1 = db.createInvoice(shopA, "INV-S5", 5000, "2026-12-20");
-const invD1 = db.createInvoice(shopA, "INV-S6", 10000, "2026-12-20");
-const invD2 = db.createInvoice(shopB, "INV-S7", 10000, "2026-12-20");
-const invD3 = db.createInvoice(shopB, "INV-S8", 10000, "2026-12-20");
-const invR1 = db.createInvoice(shopB, "INV-S9", 10000, "2026-12-20");
-const invCall = db.createInvoice(shopA, "INV-S10", 10000, "2026-12-20");
-const promiseP1 = db.createPromise(invP1, 4000, "2026-12-20");
-const promiseP3 = db.createPromise(invP3, 3000, "2026-12-20");
+const shopA = await db.createShop("Security Shop A", "01710000001", 50000);
+await db.setPermission(shopA, true); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly
+const shopB = await db.createShop("Security Shop B", "01710000002", 50000);
+const invP1 = await db.createInvoice(shopA, "INV-S1", 10000, "2026-12-20");
+const invP3 = await db.createInvoice(shopA, "INV-S3", 10000, "2026-12-20");
+const invC1 = await db.createInvoice(shopA, "INV-S4", 10000, "2026-12-20");
+const invS1 = await db.createInvoice(shopA, "INV-S5", 5000, "2026-12-20");
+const invD1 = await db.createInvoice(shopA, "INV-S6", 10000, "2026-12-20");
+const invD2 = await db.createInvoice(shopB, "INV-S7", 10000, "2026-12-20");
+const invD3 = await db.createInvoice(shopB, "INV-S8", 10000, "2026-12-20");
+const invR1 = await db.createInvoice(shopB, "INV-S9", 10000, "2026-12-20");
+const invCall = await db.createInvoice(shopA, "INV-S10", 10000, "2026-12-20");
+const promiseP1 = await db.createPromise(invP1, 4000, "2026-12-20");
+const promiseP3 = await db.createPromise(invP3, 3000, "2026-12-20");
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -125,10 +124,10 @@ async function mustChangeSession(): Promise<string> {
 
 /** A retailer session cookie for a shop, via the real link flow:
  *  mint a signed link, consume it (single-use), open the session. */
-function retailerSessionCookie(shopId: number): string {
-  const { token } = retailerLinks.mintRetailerLink(shopId);
-  assert.equal(retailerLinks.consumeRetailerLinkToken(token), shopId, "link must consume for its shop");
-  const sessionToken = retailerLinks.createRetailerSessionToken(shopId);
+async function retailerSessionCookie(shopId: number): Promise<string> {
+  const { token } = await retailerLinks.mintRetailerLink(shopId);
+  assert.equal(await retailerLinks.consumeRetailerLinkToken(token), shopId, "link must consume for its shop");
+  const sessionToken = await retailerLinks.createRetailerSessionToken(shopId);
   return `${retailerLinks.RETAILER_COOKIE}=${sessionToken}`;
 }
 
@@ -323,7 +322,7 @@ test("promises close/delay: 401 anon, 403 must-change, work with a staff session
   // the delivery for promiseP3 was agreed for 2026-12-20 and actually
   // arrived 2026-12-22 — 2 days late — so the promised date 2026-12-20
   // shifts by 2 days under the default rule (1 per late day, max 7).
-  const deliveryP3 = db.recordDelivery(promiseP3, "2026-12-22", "20 cartons soap", 1000, "note", "2026-12-20");
+  const deliveryP3 = await db.recordDelivery(promiseP3, "2026-12-22", "20 cartons soap", 1000, "note", "2026-12-20");
   await assertGuarded(
     (c) =>
       postJsonRaw(
@@ -380,8 +379,8 @@ test("payments cash/simulate: 401 anon, 403 must-change, work with a staff sessi
   // The recorder is the session user, not a client-supplied name:
   // no authorizer was sent, and the response names the staff account.
   assert.equal(cash.body.recordedBy, "boss");
-  assert.equal(db.paidTotalForInvoice(invC1), 0, "an unconfirmed record counts for nothing");
-  assert.equal(db.listInvoices().find((i) => i.id === invC1)?.status, "OPEN");
+  assert.equal(await db.paidTotalForInvoice(invC1), 0, "an unconfirmed record counts for nothing");
+  assert.equal((await db.listInvoices()).find((i) => i.id === invC1)?.status, "OPEN");
   const forged = await postJson(
     cashRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/payments/cash",
@@ -390,7 +389,7 @@ test("payments cash/simulate: 401 anon, 403 must-change, work with a staff sessi
   );
   assert.equal(forged.res.status, 200);
   assert.equal(forged.body.recordedBy, "boss", "a client-supplied authorizer is ignored");
-  assert.equal(db.paidTotalForInvoice(invC1), 0);
+  assert.equal(await db.paidTotalForInvoice(invC1), 0);
   await assertGuarded(
     (c) =>
       postJsonRaw(
@@ -409,7 +408,7 @@ test("payments cash/simulate: 401 anon, 403 must-change, work with a staff sessi
   );
   assert.equal(sim.res.status, 200);
   assert.equal(sim.body.outcome, "simulated_settled");
-  assert.equal(db.listInvoices().find((i) => i.id === invS1)?.status, "SETTLED");
+  assert.equal((await db.listInvoices()).find((i) => i.id === invS1)?.status, "SETTLED");
 });
 
 // --- Fix 1: disputes (staff) + retailer dispute (public, phone-checked) ---
@@ -434,7 +433,7 @@ test("disputes POST is staff-only; retailer dispute needs a retailer session for
     { invoiceId: invD1, category: "WRONG_CHARGE", reason: "staff report" }
   );
   assert.equal(staffDispute.res.status, 201);
-  assert.equal(db.listInvoices().find((i) => i.id === invD1)?.status, "DISPUTED");
+  assert.equal((await db.listInvoices()).find((i) => i.id === invD1)?.status, "DISPUTED");
 
   // The retailer path needs a signed-link session for the shop that
   // owns the invoice — no session is 401, another shop's session is
@@ -449,20 +448,20 @@ test("disputes POST is staff-only; retailer dispute needs a retailer session for
   const wrongShop = await postJson(
     retailerDisputeRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/dispute",
-    retailerSessionCookie(shopA),
+    await retailerSessionCookie(shopA),
     { invoiceId: invD2, category: "RETURN", reason: "not my shop" }
   );
   assert.equal(wrongShop.res.status, 403, "another shop's invoice is 403");
   const retailerDispute = await postJson(
     retailerDisputeRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/dispute",
-    retailerSessionCookie(shopB),
+    await retailerSessionCookie(shopB),
     { invoiceId: invD2, category: "RETURN", reason: "goods returned" }
   );
   assert.equal(retailerDispute.res.status, 201);
-  assert.equal(db.listInvoices().find((i) => i.id === invD2)?.status, "DISPUTED");
+  assert.equal((await db.listInvoices()).find((i) => i.id === invD2)?.status, "DISPUTED");
   // invD3 is untouched: neither the no-session nor the wrong-shop attempt froze it.
-  assert.equal(db.listInvoices().find((i) => i.id === invD3)?.status, "OPEN");
+  assert.equal((await db.listInvoices()).find((i) => i.id === invD3)?.status, "OPEN");
 });
 
 // --- Fix 1: import ----------------------------------------------------------
@@ -498,7 +497,7 @@ test("import ocr/confirm: 401 anon, 403 must-change, work with a staff session",
   );
   assert.equal(confirmed.res.status, 200);
   assert.equal(confirmed.body.created, 1);
-  assert.ok(db.listInvoices().some((i) => i.number === "INV-S12"));
+  assert.ok((await db.listInvoices()).some((i) => i.number === "INV-S12"));
 });
 
 // --- Fix 1: browser live-call routes ----------------------------------------
@@ -584,14 +583,14 @@ test("receipt verify stays public; retailer confirm needs a retailer session for
   const wrongShop = await postJson(
     retailerConfirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/confirm",
-    retailerSessionCookie(shopA),
+    await retailerSessionCookie(shopA),
     { invoiceId: invR1, amount: 1000, note: "ok" }
   );
   assert.equal(wrongShop.res.status, 403, "another shop's invoice is 403");
   const confirmed = await postJson(
     retailerConfirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/confirm",
-    retailerSessionCookie(shopB),
+    await retailerSessionCookie(shopB),
     { invoiceId: invR1, amount: 1000, note: "ok" }
   );
   assert.equal(confirmed.res.status, 201);
@@ -621,9 +620,9 @@ test("session cookie carries Secure in production, not in development", async ()
 // --- Fix 5: media-twiml stream token ------------------------------------------
 
 test("media-twiml emits the call's stream token to Twilio, and none without a call", async () => {
-  const callId = db.recordCall(invCall, shopA, "CA-sec-1", "in-progress");
+  const callId = await db.recordCall(invCall, shopA, "CA-sec-1", "in-progress");
   assert.ok(callId > 0);
-  const token = db.getCallBySid("CA-sec-1")?.stream_token ?? "";
+  const token = (await db.getCallBySid("CA-sec-1"))?.stream_token ?? "";
   assert.match(token, /^[a-f0-9]{64}$/, "minted token is 64 hex chars");
   const { res, text } = await postForm(
     mediaTwimlRoute.POST as (req: Request) => Promise<Response>,

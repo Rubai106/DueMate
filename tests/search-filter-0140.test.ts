@@ -10,6 +10,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { matchesQuery } from "../lib/search-filter.ts";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+const { schema, db } = await setupTestSchema("search_filter_0140");
 
 test("matchesQuery: empty query matches everything", () => {
   assert.equal(matchesQuery("Alam Store INV-223", ""), true);

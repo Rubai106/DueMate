@@ -16,22 +16,22 @@ export const runtime = "nodejs";
 // and escalations — nothing else.
 export default async function DisputesPage() {
   // v0.11.16, tenant isolation (review P0): this distributor's rows
-  // only. getPermissions() stays global — it is looked up by these
+  // only. await getPermissions() stays global — it is looked up by these
   // scoped shop ids only. The staff list for escalation assignment is
   // this distributor's active accounts only.
   const distributorId = await dashboardDistributorId();
-  const shops = listShops(distributorId);
-  const invoices = listInvoices(distributorId);
+  const shops = await listShops(distributorId);
+  const invoices = await listInvoices(distributorId);
 
   // Default-deny (v0.11.0, Phase 2 item 2d): a shop with no permission
   // record is NOT callable, so the fallback here is false, not true.
-  const permissions = getPermissions();
-  const permissionRecords = getPermissionRecords();
-  const policyShops = shops.map((s2) => {
+  const permissions = await getPermissions();
+  const permissionRecords = await getPermissionRecords();
+  const policyShops = await Promise.all(shops.map(async (s2) => {
     const rec = permissionRecords.get(s2.id);
     return {
       shopId: s2.id, shopName: s2.name, permission: permissions.get(s2.id) ?? false,
-      deliveryRule: getShopRule(s2.id),
+      deliveryRule: await getShopRule(s2.id),
       hasOpenDispute: invoices.some((i) => i.shop_id === s2.id && i.status === "DISPUTED"),
       // Consent provenance (v0.11.16, review item 8): who granted it,
       // when, through what channel, for what scope, whether withdrawn
@@ -49,29 +49,29 @@ export default async function DisputesPage() {
           }
         : null,
     };
-  });
-  const openDisputes = invoices
+  }));
+  const openDisputes = await Promise.all(invoices
     .filter((i) => i.status === "DISPUTED")
-    .map((i) => {
+    .map(async (i) => {
       const shop = shops.find((s) => s.id === i.shop_id);
       return {
         invoiceId: i.id,
         shopName: shop?.name ?? "",
         number: i.number,
         amount: i.amount,
-        reason: openDisputeReason(i.id),
+        reason: await openDisputeReason(i.id),
         phone: shop?.phone ?? null,
       };
-    });
+    }));
   const openCases = invoices
     .filter((i) => i.status !== "SETTLED")
     .map((i) => ({ invoiceId: i.id, label: `${shops.find((s) => s.id === i.shop_id)?.name ?? ""} · ${i.number} · ${formatTaka(i.amount)}` }));
-  const escalationRows = listEscalations(distributorId).map((e) => ({
+  const escalationRows = (await listEscalations(distributorId)).map((e) => ({
     id: e.id, shopName: e.shop_name, invoiceNumber: e.invoice_number, summary: e.summary,
     assignee: e.assignee ?? "",
   }));
   // Staff who can take an escalation (v0.11.8, gap 3): active accounts only.
-  const staffNames = listUsers(distributorId).filter((u) => u.active === 1).map((u) => u.username);
+  const staffNames = (await listUsers(distributorId)).filter((u) => u.active === 1).map((u) => u.username);
 
   return (
     <>

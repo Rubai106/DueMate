@@ -25,7 +25,7 @@ export const runtime = "nodejs";
 // behind it — must belong to the caller's distributor. Another
 // distributor's promise answers 404, the same as a missing one.
 export async function POST(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const promiseId = Number(body?.promiseId);
@@ -39,7 +39,7 @@ export async function POST(req: Request) {
   if (!promiseId || !deliveryId) {
     return NextResponse.json({ error: "promiseId and deliveryId are required" }, { status: 400 });
   }
-  const promise = listPromises(session.distributorId).find((p) => p.id === promiseId);
+  const promise = (await listPromises(session.distributorId)).find((p) => p.id === promiseId);
   if (!promise) return NextResponse.json({ error: "promise not found" }, { status: 404 });
   // A delay shift belongs to a live promise on a live invoice (v0.11.2,
   // review item 2d): shifting a closed promise — or one whose invoice
@@ -48,11 +48,11 @@ export async function POST(req: Request) {
   if (promise.status !== "LOCKED") {
     return NextResponse.json({ error: `promise is already ${promise.status.toLowerCase()}` }, { status: 409 });
   }
-  const invoice = listInvoices(session.distributorId).find((i) => i.id === promise.invoice_id);
+  const invoice = (await listInvoices(session.distributorId)).find((i) => i.id === promise.invoice_id);
   if (invoice && invoice.status !== "OPEN") {
     return NextResponse.json({ error: `invoice is ${invoice.status.toLowerCase()}` }, { status: 409 });
   }
-  const delivery = getDeliveryById(deliveryId);
+  const delivery = await getDeliveryById(deliveryId);
   if (!delivery) return NextResponse.json({ error: "delivery not found" }, { status: 404 });
   if (delivery.promise_id !== promiseId) {
     return NextResponse.json({ error: "delivery does not belong to this promise" }, { status: 400 });
@@ -64,7 +64,7 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  const shift = applyDeliveryShift(promiseId, deliveryId);
+  const shift = await applyDeliveryShift(promiseId, deliveryId);
   return NextResponse.json({
     promiseId,
     deliveryId,

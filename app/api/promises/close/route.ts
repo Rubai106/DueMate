@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 // the caller's distributor — another distributor's promise answers
 // 404, the same as a missing one.
 export async function POST(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const promiseId = Number(body?.promiseId);
@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   if (!promiseId || (outcome !== "KEPT" && outcome !== "BROKEN")) {
     return NextResponse.json({ error: "promiseId and outcome KEPT|BROKEN are required" }, { status: 400 });
   }
-  const promise = listPromises(session.distributorId).find((p) => p.id === promiseId);
+  const promise = (await listPromises(session.distributorId)).find((p) => p.id === promiseId);
   if (!promise) return NextResponse.json({ error: "promise not found" }, { status: 404 });
   // The LOCKED check lives INSIDE closePromise (v0.11.2, review item
   // 2a): a check here, outside the transaction, races — two concurrent
@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   // outcome. closePromise's conditional UPDATE (WHERE status =
   // 'LOCKED') admits exactly one closer; the loser gets alreadyClosed
   // and this route answers 409 instead of overwriting.
-  const result = closePromise(promiseId, outcome);
+  const result = await closePromise(promiseId, outcome);
   if (!result.ok) {
     return NextResponse.json(
       { error: `promise is already ${result.status.toLowerCase()}` },

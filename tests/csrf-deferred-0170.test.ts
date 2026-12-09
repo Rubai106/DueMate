@@ -10,6 +10,8 @@
 // Revisit only with a dedicated auth pass and a full regression run.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+const { schema, db } = await setupTestSchema("csrf_deferred_0170");
 
 test("F-11 basis: staff and retailer session cookies are HttpOnly + SameSite=Lax", async () => {
   const auth = await import("../lib/auth.ts");

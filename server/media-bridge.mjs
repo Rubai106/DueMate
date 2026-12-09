@@ -2,7 +2,7 @@
 //
 //   npm run ws            (node server/media-bridge.mjs)
 //   MEDIA_BRIDGE_PORT     (default 8080, listens on 0.0.0.0)
-//   DATABASE_FILE         (same SQLite file as the app — same default)
+//   DATABASE_URL          (the same Postgres database as the app)
 //   MEDIA_BRIDGE_TTS_STUB=1  (test only: speak a sine tone instead of
 //                             gTTS + ffmpeg, so the harness runs offline)
 //
@@ -248,14 +248,15 @@ class StreamSession {
   /** Mark the call row finished when the stream ends, but never
    *  overwrite an outcome the conversation already set (promise_locked,
    *  dispute, opted_out, failed, …). Mirrors applyCallStatusUpdate. */
-  finalize() {
+  async finalize() {
     if (this.finalized || !this.callId) return;
     this.finalized = true;
-    const call = getCall(this.callId);
+    const call = await getCall(this.callId);
     if (!call) return;
-    if (call.twilio_sid) updateCallStatus(call.twilio_sid, "completed");
-    if (!call.outcome) setCallOutcome(this.callId, "completed");
-    log(`stream ${this.streamSid}: call ${call.twilio_sid} finalised (outcome ${getCall(this.callId)?.outcome})`);
+    if (call.twilio_sid) await updateCallStatus(call.twilio_sid, "completed");
+    if (!call.outcome) await setCallOutcome(this.callId, "completed");
+    const fresh = await getCall(this.callId);
+    log(`stream ${this.streamSid}: call ${call.twilio_sid} finalised (outcome ${fresh?.outcome})`);
   }
 
   // -- stream setup -------------------------------------------------------
@@ -268,7 +269,7 @@ class StreamSession {
     // which must never land in a log.
     log(`stream ${this.streamSid}: started, CallSid ${this.callSid}, params [${Object.keys(params).join(",")}]`);
 
-    const call = this.callSid ? getCallBySid(this.callSid) : null;
+    const call = this.callSid ? await getCallBySid(this.callSid) : null;
     if (!call) {
       log(`stream ${this.streamSid}: no call row for CallSid ${this.callSid} — ending stream`);
       await this.end();
@@ -300,14 +301,14 @@ class StreamSession {
     // Greeting, exactly like the TwiML route's first hit: the brain's
     // first reply, or the canned Bangla greeting when Groq is down.
     const turn = await runCallTurn(this.invoiceId, []);
-    const gate = canPhoneCall(this.invoiceId);
-    const greeting = turn.ok ? turn.reply : gate.ok ? greetingFallback(gate.invoice, gate.shop) : null;
+    const gate = await canPhoneCall(this.invoiceId);
+    const greeting = turn.ok ? turn.reply : gate.ok ? await greetingFallback(gate.invoice, gate.shop) : null;
     if (!greeting) {
       log(`stream ${this.streamSid}: no greeting available — ending stream`);
       await this.end();
       return;
     }
-    if (turn.ok) appendCallTurn(this.callId, "assistant", turn.reply);
+    if (turn.ok) await appendCallTurn(this.callId, "assistant", turn.reply);
     this.lastAssistantReply = greeting;
     await this.speak(greeting);
   }
@@ -377,7 +378,7 @@ class StreamSession {
     if (!speechSeen) {
       this.noInputCount++;
       if (this.noInputCount >= 2) {
-        setCallOutcome(this.callId, "no_answer");
+        await setCallOutcome(this.callId, "no_answer");
         await this.speak(GOODBYE_NO_ANSWER);
         await this.drainAndClose();
         return;
@@ -392,7 +393,7 @@ class StreamSession {
       text = (await groqTranscribe(wav, "utterance.wav")).trim();
     } catch (err) {
       log(`stream ${this.streamSid}: transcription failed (${err.message})`);
-      setCallOutcome(this.callId, "failed");
+      await setCallOutcome(this.callId, "failed");
       await this.speak(GOODBYE_AI_DOWN);
       await this.drainAndClose();
       return;
@@ -400,7 +401,7 @@ class StreamSession {
     if (!text) {
       this.noInputCount++;
       if (this.noInputCount >= 2) {
-        setCallOutcome(this.callId, "no_answer");
+        await setCallOutcome(this.callId, "no_answer");
         await this.speak(GOODBYE_NO_ANSWER);
         await this.drainAndClose();
         return;
@@ -411,26 +412,26 @@ class StreamSession {
 
     this.noInputCount = 0;
     this.userTurns++;
-    appendCallTurn(this.callId, "user", text);
+    await appendCallTurn(this.callId, "user", text);
     log(`stream ${this.streamSid}: retailer said ${JSON.stringify(text)}`);
 
     if (isStopRequest(text)) {
-      setPermission(this.shopId, false, { capturedBy: "retailer" });
-      setCallOutcome(this.callId, "opted_out");
+      await setPermission(this.shopId, false, { capturedBy: "retailer" });
+      await setCallOutcome(this.callId, "opted_out");
       await this.speak(GOODBYE_OPT_OUT);
       await this.drainAndClose();
       return;
     }
 
-    const history = getCallHistory(this.callId);
+    const history = await getCallHistory(this.callId);
     const turn = await runCallTurn(this.invoiceId, history);
     if (!turn.ok) {
-      setCallOutcome(this.callId, "failed");
+      await setCallOutcome(this.callId, "failed");
       await this.speak(GOODBYE_AI_DOWN);
       await this.drainAndClose();
       return;
     }
-    appendCallTurn(this.callId, "assistant", turn.reply);
+    await appendCallTurn(this.callId, "assistant", turn.reply);
     this.lastAssistantReply = turn.reply;
 
     if (turn.action.type === "PROMISE") {
@@ -439,17 +440,17 @@ class StreamSession {
       // repeat-back gate inside lockAgreedPromise can check it, exactly
       // as the TwiML Gather loop does. Without it a marker with no
       // confirmed repeat-back could lock on this path.
-      const lock = lockAgreedPromise(this.invoiceId, turn.action.date, turn.action.amount, history);
+      const lock = await lockAgreedPromise(this.invoiceId, turn.action.date, turn.action.amount, history);
       if (lock.ok) {
-        setCallOutcome(this.callId, "promise_locked");
+        await setCallOutcome(this.callId, "promise_locked");
         await this.speak(turn.reply);
         await this.drainAndClose();
         return;
       }
       // The model agreed, but the lock rules say no — never confirm a
       // promise that was not locked. Hand it to a person instead.
-      setCallOutcome(this.callId, "promise_blocked");
-      createEscalation(
+      await setCallOutcome(this.callId, "promise_blocked");
+      await createEscalation(
         this.invoiceId,
         `Phone call (live media stream): retailer agreed ${turn.action.date} but the promise could not be locked — ${lock.error}`
       );
@@ -460,8 +461,8 @@ class StreamSession {
 
     if (turn.action.type === "DISPUTE") {
       const detail = turn.action.detail?.trim() || text;
-      openDispute(this.invoiceId, `Retailer on phone call: "${detail}"`, "OTHER");
-      setCallOutcome(this.callId, "dispute");
+      await openDispute(this.invoiceId, `Retailer on phone call: "${detail}"`, "OTHER");
+      await setCallOutcome(this.callId, "dispute");
       await this.speak(turn.reply);
       await this.drainAndClose();
       return;
@@ -470,7 +471,7 @@ class StreamSession {
     // No agreement, no dispute — keep talking, up to MAX_TURNS turns.
     await this.speak(turn.reply);
     if (this.userTurns >= MAX_TURNS) {
-      setCallOutcome(this.callId, "completed");
+      await setCallOutcome(this.callId, "completed");
       await this.drainAndClose();
     }
   }
@@ -548,7 +549,7 @@ wss.on("connection", (ws, req) => {
     session.onMessage(data).catch((err) => log(`message handler error: ${err.message}`));
   });
   ws.on("close", () => {
-    session.finalize();
+    session.finalize().catch((err) => log(`finalize error: ${err.message}`));
     log(`connection closed (stream ${session.streamSid})`);
   });
   ws.on("error", (err) => log(`socket error: ${err.message}`));
@@ -556,7 +557,7 @@ wss.on("connection", (ws, req) => {
 
 wss.on("listening", () => {
   log(`media bridge listening on 0.0.0.0:${PORT} (path: ${EXPECTED_PATH} only — Twilio connects to MEDIA_STREAM_URL; max ${MAX_CONNECTIONS} streams, max message ${MAX_PAYLOAD_BYTES} bytes)`);
-  log(`DATABASE_FILE: ${process.env.DATABASE_FILE ?? "(default data/duemate.db)"}`);
+  log(`DATABASE_URL: ${process.env.DATABASE_URL ? "set" : "MISSING — the bridge cannot reach the database"}`);
   log(`GROQ_API_KEY: ${process.env.GROQ_API_KEY ? "set" : "MISSING — transcription and the call brain will fail"}`);
   log(`ffmpeg: ${ffmpegAvailable() ? "present — spoken replies will be transcoded" : "MISSING — spoken replies unavailable, streams will end cleanly instead (see DEPLOY.md)"}`);
   log(`TTS stub: ${TTS_STUB ? "ON (test tone instead of gTTS/ffmpeg)" : "off"}`);

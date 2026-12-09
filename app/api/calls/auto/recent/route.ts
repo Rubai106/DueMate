@@ -26,24 +26,24 @@ export const runtime = "nodejs";
 // only ever carries the rows of that distributor, and an admin reads
 // and edits only the hours and limits of their own distributor.
 export async function GET(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const distributorId = session.distributorId;
-  const settings = getAutoCallSettings(distributorId);
-  const { due, skipped } = selectAutoCallCandidates(new Date(), settings, distributorId);
+  const settings = await getAutoCallSettings(distributorId);
+  const { due, skipped } = await selectAutoCallCandidates(new Date(), settings, distributorId);
   // v0.11.17: the selection is already scoped to this distributor,
   // so the per-row filter is no longer needed.
   const myDue = due;
   const mySkipped = skipped;
-  const invoices = listInvoices(distributorId);
-  const shops = listShops(distributorId);
-  const recent = listRecentCalls(10, distributorId).map((c) => {
-    const history = getCallHistory(c.id);
+  const invoices = await listInvoices(distributorId);
+  const shops = await listShops(distributorId);
+  const recent = await Promise.all((await listRecentCalls(10, distributorId)).map(async (c) => {
+    const history = await getCallHistory(c.id);
     const lastAssistant = [...history].reverse().find((t) => t.role === "assistant");
     const invoice = invoices.find((i) => i.id === c.invoice_id);
     const shop = shops.find((s) => s.id === c.shop_id);
     const greeting =
-      lastAssistant?.content ?? (invoice ? greetingFallback(invoice, shop) : null);
+      lastAssistant?.content ?? (invoice ? await greetingFallback(invoice, shop) : null);
     return {
       id: c.id,
       sid: c.twilio_sid,
@@ -57,7 +57,7 @@ export async function GET(req: Request) {
       amount: invoice?.amount ?? null,
       greeting,
     };
-  });
+  }));
   return NextResponse.json({
     settings,
     twilioConfigured: twilioConfigured(),

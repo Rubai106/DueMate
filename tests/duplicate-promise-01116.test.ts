@@ -10,25 +10,24 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("duplicate_promise_01116");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-duppromise-01116-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const promisesRoute = await import("../app/api/promises/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 
-const shop = db.createShop("Dup Shop", "01710000051", 50000);
-const inv = db.createInvoice(shop, "INV-D1", 20000, "2026-12-20");
-const inv2 = db.createInvoice(shop, "INV-D2", 20000, "2026-12-20");
+const shop = await db.createShop("Dup Shop", "01710000051", 50000);
+const inv = await db.createInvoice(shop, "INV-D1", 20000, "2026-12-20");
+const inv2 = await db.createInvoice(shop, "INV-D2", 20000, "2026-12-20");
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -48,25 +47,25 @@ async function bossSession(): Promise<string> {
   return cookieOf(res)!;
 }
 
-test("lockPromiseAtomic: a second lock on the same invoice is a duplicate conflict", () => {
-  const first = db.lockPromiseAtomic(inv, 10000, "2026-12-20");
+test("lockPromiseAtomic: a second lock on the same invoice is a duplicate conflict", async () => {
+  const first = await db.lockPromiseAtomic(inv, 10000, "2026-12-20");
   assert.equal(first.ok, true);
-  const second = db.lockPromiseAtomic(inv, 5000, "2026-12-20");
+  const second = await db.lockPromiseAtomic(inv, 5000, "2026-12-20");
   assert.equal(second.ok, false);
   if (second.ok) return;
   assert.equal(second.duplicate, true);
   assert.match(second.error, /already locked/);
   assert.equal(
-    db.listPromises().filter((p) => p.invoice_id === inv && p.status === "LOCKED").length,
+    (await db.listPromises()).filter((p) => p.invoice_id === inv && p.status === "LOCKED").length,
     1,
     "exactly one LOCKED row survives"
   );
 });
 
-test("lockPromiseAtomic: closing the promise frees the invoice for a new lock", () => {
-  const promise = db.listPromises().find((p) => p.invoice_id === inv && p.status === "LOCKED")!;
-  assert.equal(db.closePromise(promise.id, "KEPT").ok, true);
-  const again = db.lockPromiseAtomic(inv, 8000, "2026-12-20");
+test("lockPromiseAtomic: closing the promise frees the invoice for a new lock", async () => {
+  const promise = (await db.listPromises()).find((p) => p.invoice_id === inv && p.status === "LOCKED")!;
+  assert.equal((await db.closePromise(promise.id, "KEPT")).ok, true);
+  const again = await db.lockPromiseAtomic(inv, 8000, "2026-12-20");
   assert.equal(again.ok, true, "a KEPT promise does not block a new lock");
 });
 
@@ -92,7 +91,7 @@ test("promises POST: the second lock on one invoice is 409 with a plain message"
   assert.match(String(body.error), /already locked/);
   assert.doesNotMatch(String(body.error), /\d{4,}/, "the conflict message carries no amounts");
   assert.equal(
-    db.listPromises().filter((p) => p.invoice_id === inv2 && p.status === "LOCKED").length,
+    (await db.listPromises()).filter((p) => p.invoice_id === inv2 && p.status === "LOCKED").length,
     1
   );
 });

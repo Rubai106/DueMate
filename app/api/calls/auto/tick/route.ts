@@ -39,7 +39,7 @@ export const runtime = "nodejs";
 // the tick dials for all distributors. A staff session caller gets
 // their distributor id back, and the tick below dials only that
 // distributor's due invoices (and reports only those attempts).
-function tickAuth(req: Request): { distributorId?: number } | Response {
+async function tickAuth(req: Request): Promise<{ distributorId?: number } | Response> {
   const header = req.headers.get("x-auto-call-secret") ?? "";
   if (header) {
     const secret = tickSecret();
@@ -53,13 +53,13 @@ function tickAuth(req: Request): { distributorId?: number } | Response {
   if (supplied) {
     return NextResponse.json({ error: "bad auto-call tick token" }, { status: 403 });
   }
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   return { distributorId: session.distributorId };
 }
 
 async function tick(req: Request) {
-  const auth = tickAuth(req);
+  const auth = await tickAuth(req);
   if (auth instanceof Response) return auth;
   // Batch 2, v0.13.0, audit J-P0-04: ?dryRun=1 is the preview — exactly
   // what a tick would dial and why the rest are skipped — with the same
@@ -67,7 +67,7 @@ async function tick(req: Request) {
   // call rows, no dials. The staff "Run now" button uses the real tick
   // below; the preview is for checking before spending the day's slot.
   if (new URL(req.url).searchParams.get("dryRun") === "1") {
-    const preview = previewAutoCallTick(new Date(), auth.distributorId);
+    const preview = await previewAutoCallTick(new Date(), auth.distributorId);
     return NextResponse.json({ dryRun: true, ...preview, tickSecretConfigured: Boolean(tickSecret()) });
   }
   if (!tickSecret() && !tickTokenValid(req)) {

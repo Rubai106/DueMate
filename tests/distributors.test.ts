@@ -7,41 +7,39 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+const { schema, db } = await setupTestSchema("distributors");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-dist-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const { checkPromiseLock, promiseOptions } = await import("../lib/rules.ts");
 
 // Two distributors, one retailer (same phone 01710000002), cap ৳50,000.
-const conn = db.getDb();
 // v0.11.0, Phase 3 item 3e: getDb() already ensures distributors 1
 // and 2 exist (same ids and names), so these inserts tolerate them.
-conn.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (1, ?)").run("DueMate demo distributor");
-conn.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (2, ?)").run("Demo Distributor 2");
+await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (1, $1) ON CONFLICT DO NOTHING", ["DueMate demo distributor"]);
+await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (2, $1) ON CONFLICT DO NOTHING", ["Demo Distributor 2"]);
 const shopA = Number(
-  conn.prepare("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES (?, ?, ?, ?)").run("Karim Traders", "01710000002", 50000, 1).lastInsertRowid
+  (await db.getPool().query("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES ($1, $2, $3, $4) RETURNING id", ["Karim Traders", "01710000002", 50000, 1])).rows[0].id
 );
 const shopB = Number(
-  conn.prepare("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES (?, ?, ?, ?)").run("Karim Traders (Distributor 2)", "01710000002", 50000, 2).lastInsertRowid
+  (await db.getPool().query("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES ($1, $2, $3, $4) RETURNING id", ["Karim Traders (Distributor 2)", "01710000002", 50000, 2])).rows[0].id
 );
 const invA = Number(
-  conn.prepare("INSERT INTO invoices (shop_id, number, amount, due_date, status) VALUES (?, ?, ?, ?, ?)").run(shopA, "INV-221", 30000, "2026-12-12", "OPEN").lastInsertRowid
+  (await db.getPool().query("INSERT INTO invoices (shop_id, number, amount, due_date, status) VALUES ($1, $2, $3, $4, $5) RETURNING id", [shopA, "INV-221", 30000, "2026-12-12", "OPEN"])).rows[0].id
 );
 const invB = Number(
-  conn.prepare("INSERT INTO invoices (shop_id, number, amount, due_date, status) VALUES (?, ?, ?, ?, ?)").run(shopB, "INV-225", 20000, "2026-12-14", "OPEN").lastInsertRowid
+  (await db.getPool().query("INSERT INTO invoices (shop_id, number, amount, due_date, status) VALUES ($1, $2, $3, $4, $5) RETURNING id", [shopB, "INV-225", 20000, "2026-12-14", "OPEN"])).rows[0].id
 );
 // Distributor 1 locks ৳30,000. That alone fits the ৳50,000 cap.
-db.createPromise(invA, 30000, "2026-12-12");
+await db.createPromise(invA, 30000, "2026-12-12");
 
-test("lockedTotalForShop sums LOCKED promises across distributors sharing a phone", () => {
-  assert.equal(db.lockedTotalForShop(shopA, "2026-12-12"), 30000);
-  assert.equal(db.lockedTotalForShop(shopB, "2026-12-12"), 30000, "distributor 2 sees distributor 1's lock");
+test("lockedTotalForShop sums LOCKED promises across distributors sharing a phone", async () => {
+  assert.equal(await db.lockedTotalForShop(shopA, "2026-12-12"), 30000);
+  assert.equal(await db.lockedTotalForShop(shopB, "2026-12-12"), 30000, "distributor 2 sees distributor 1's lock");
 });
 
-test("a lock that fits one distributor exceeds the shared cap once the other is counted", () => {
-  const shared = db.lockedTotalForShop(shopB, "2026-12-12");
+test("a lock that fits one distributor exceeds the shared cap once the other is counted", async () => {
+  const shared = await db.lockedTotalForShop(shopB, "2026-12-12");
   // ৳25,000 more would fit distributor 2 alone (cap 50000, nothing locked
   // there) but exceeds the shared cap once distributor 1's ৳30,000 counts.
   assert.equal(checkPromiseLock(50000, 0, 25000).allowed, true, "fits distributor 2 alone");
@@ -50,8 +48,8 @@ test("a lock that fits one distributor exceeds the shared cap once the other is 
   assert.equal(r.reason, "Exceeds the retailer's weekly cap");
 });
 
-test("promise options for the second distributor are reduced by the first's lock", () => {
-  const shared = db.lockedTotalForShop(shopB, "2026-12-12");
+test("promise options for the second distributor are reduced by the first's lock", async () => {
+  const shared = await db.lockedTotalForShop(shopB, "2026-12-12");
   const { options, suggestedAmount } = promiseOptions(
     { amount: 20000, dueDateISO: "2026-12-14" },
     { weeklyCap: 50000, distributorName: "Demo Distributor 2" },
@@ -65,9 +63,9 @@ test("promise options for the second distributor are reduced by the first's lock
   assert.match(full.label, /\(Demo Distributor 2\)$/);
 });
 
-test("options shrink when the other distributor locks more", () => {
-  db.createPromise(invA, 15000, "2026-12-12"); // shared locked now 45000
-  const shared = db.lockedTotalForShop(shopB, "2026-12-12");
+test("options shrink when the other distributor locks more", async () => {
+  await db.createPromise(invA, 15000, "2026-12-12"); // shared locked now 45000
+  const shared = await db.lockedTotalForShop(shopB, "2026-12-12");
   assert.equal(shared, 45000);
   const { options, suggestedAmount } = promiseOptions(
     { amount: 20000, dueDateISO: "2026-12-14" },
@@ -85,11 +83,11 @@ test("options shrink when the other distributor locks more", () => {
   assert.match(partial.label, /\(Demo Distributor 2\)$/);
 });
 
-test("distributor names resolve from the shops table", () => {
-  assert.equal(db.getDistributorNameForShop(shopA), "DueMate demo distributor");
-  assert.equal(db.getDistributorNameForShop(shopB), "Demo Distributor 2");
+test("distributor names resolve from the shops table", async () => {
+  assert.equal(await db.getDistributorNameForShop(shopA), "DueMate demo distributor");
+  assert.equal(await db.getDistributorNameForShop(shopB), "Demo Distributor 2");
   assert.deepEqual(
-    db.listDistributors().map((d) => d.name),
+    (await db.listDistributors()).map((d) => d.name),
     ["DueMate demo distributor", "Demo Distributor 2"]
   );
 });

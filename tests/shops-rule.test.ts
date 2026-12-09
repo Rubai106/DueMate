@@ -9,25 +9,24 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("shops_rule");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-rule-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const ruleRoute = await import("../app/api/shops/rule/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
-after(() => {
-  removeTestDir(dir, db);
+after(async () => {
+  await teardownTestSchema(schema, db);
 });
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 
-const shop = db.createShop("Rule Shop", "01710000025", 50000);
+const shop = await db.createShop("Rule Shop", "01710000025", 50000);
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;

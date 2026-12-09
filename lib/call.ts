@@ -42,8 +42,8 @@ export type CallGate =
  *  DEFAULT-DENY (v0.11.0, Phase 2 item 2d): a shop is callable ONLY
  *  with an explicit permission record saying so. A shop with NO record
  *  at all — or an explicit false — gets 403. Silence is not consent. */
-export function canPhoneCall(invoiceId: number): CallGate {
-  const invoice = listInvoices().find((i) => i.id === invoiceId);
+export async function canPhoneCall(invoiceId: number): Promise<CallGate> {
+  const invoice = (await listInvoices()).find((i) => i.id === invoiceId);
   if (!invoice) return { ok: false, status: 404, error: "invoice not found" };
   if (!canAskPayment(invoice.status === "DISPUTED")) {
     return { ok: false, status: 409, error: "Dispute open — the Gate blocks this call." };
@@ -51,8 +51,8 @@ export function canPhoneCall(invoiceId: number): CallGate {
   if (invoice.status !== "OPEN") {
     return { ok: false, status: 409, error: `invoice is ${invoice.status.toLowerCase()}` };
   }
-  const shop = listShops().find((s) => s.id === invoice.shop_id);
-  const perms = getPermissions();
+  const shop = (await listShops()).find((s) => s.id === invoice.shop_id);
+  const perms = await getPermissions();
   if (!shop || perms.get(shop.id) !== true) {
     return { ok: false, status: 403, error: "No permission — calls blocked for this shop." };
   }
@@ -88,11 +88,11 @@ export function safePromptValue(value: string): string {
     .slice(0, 120);
 }
 
-export function buildCallSystem(invoice: InvoiceRow, shop: ShopRow | undefined, now: Date = new Date()): string {
+export async function buildCallSystem(invoice: InvoiceRow, shop: ShopRow | undefined, now: Date = new Date()): Promise<string> {
   // What is still owed (v0.11.16, review P1 item 4): the model
   // negotiates the outstanding balance, never the original total — a
   // partially-paid invoice is only ever asked for what is left.
-  const outstanding = invoice.amount - paidTotalForInvoice(invoice.id);
+  const outstanding = invoice.amount - (await paidTotalForInvoice(invoice.id));
   const due = new Date(invoice.due_date + "T00:00:00Z");
   due.setUTCDate(due.getUTCDate() + 14);
   const latestDate = due.toISOString().slice(0, 10);
@@ -193,7 +193,7 @@ export async function runCallTurn(
   // pass a small value to prove the abort fires without waiting.
   opts?: { groqTimeoutMs?: number }
 ): Promise<{ ok: true; reply: string; action: CallAction } | { ok: false; status: number; error: string }> {
-  const gate = canPhoneCall(invoiceId);
+  const gate = await canPhoneCall(invoiceId);
   if (!gate.ok) return gate;
   const { invoice, shop } = gate;
   // v0.12.0, §16 item 8 — opt-out in the BROWSER path too. The phone
@@ -207,7 +207,7 @@ export async function runCallTurn(
   // channel, until staff re-grant it.
   const lastUser = [...history].reverse().find((h) => h?.role === "user" && typeof h.content === "string");
   if (lastUser && isStopRequest(lastUser.content)) {
-    if (shop) setPermission(shop.id, false, { capturedBy: "retailer" });
+    if (shop) await setPermission(shop.id, false, { capturedBy: "retailer" });
     return {
       ok: true,
       reply: "দুঃখিত, আর ফোন করব না। ধন্যবাদ।",
@@ -215,7 +215,7 @@ export async function runCallTurn(
     };
   }
   const messages = [
-    { role: "system", content: buildCallSystem(invoice, shop) },
+    { role: "system", content: await buildCallSystem(invoice, shop) },
     ...history
       .filter((h) => h && typeof h.content === "string")
       .map((h) => ({ role: h.role === "assistant" ? "assistant" : "user", content: h.content })),
@@ -231,7 +231,7 @@ export async function runCallTurn(
     // retailer gets another chance to confirm. Nothing is locked on a
     // marker the retailer never confirmed.
     if (parsed.action.type === "PROMISE") {
-      const outstanding = invoice.amount - paidTotalForInvoice(invoice.id);
+      const outstanding = invoice.amount - (await paidTotalForInvoice(invoice.id));
       const amt = parsed.action.amount ?? outstanding;
       if (!hasRepeatBackConfirmation(history, amt, parsed.action.date)) {
         return { ok: true, reply: parsed.reply, action: { type: "NONE" } };
@@ -509,8 +509,8 @@ export function hasRepeatBackConfirmation(history: CallTurn[], amount: number, d
  *  phone call still starts with a real Bangla greeting instead of dying.
  *  States the OUTSTANDING balance (v0.11.16, review P1 item 4), never
  *  the original total. */
-export function greetingFallback(invoice: InvoiceRow, shop: ShopRow | undefined): string {
-  const outstanding = invoice.amount - paidTotalForInvoice(invoice.id);
+export async function greetingFallback(invoice: InvoiceRow, shop: ShopRow | undefined): Promise<string> {
+  const outstanding = invoice.amount - (await paidTotalForInvoice(invoice.id));
   // v0.12.1, post-§16 owner-approved batch (audit J-P0-08): the
   // greeting states the caller is an automated assistant, in Bangla,
   // before any payment ask — including here, the deterministic
@@ -633,13 +633,13 @@ export function withinCallHours(now: Date = new Date()): boolean {
  *  transcript skips this check, and that path must not be used for a
  *  live call. runCallTurn already gates the marker itself, so a
  *  PROMISE action can only reach here after a confirmed repeat-back. */
-export function lockAgreedPromise(
+export async function lockAgreedPromise(
   invoiceId: number,
   date: string,
   amount?: number,
   history?: CallTurn[]
-): { ok: true; promiseId: number } | { ok: false; error: string } {
-  const gate = canPhoneCall(invoiceId);
+): Promise<{ ok: true; promiseId: number } | { ok: false; error: string }> {
+  const gate = await canPhoneCall(invoiceId);
   if (!gate.ok) return { ok: false, error: gate.error };
   const { invoice, shop } = gate;
   // E2 (Batch 2, v0.13.0, audit J-P0-07): the date bounds are
@@ -658,7 +658,7 @@ export function lockAgreedPromise(
       error: `The agreed date ${date} is later than the latest date the call can agree (due date + 14 days: ${latestDate}) — agree an earlier date.`,
     };
   }
-  const outstanding = invoice.amount - paidTotalForInvoice(invoice.id);
+  const outstanding = invoice.amount - (await paidTotalForInvoice(invoice.id));
   // E3 (Batch 2, v0.13.0, audit J-P0-07): never silently clamp a
   // marker amount above the outstanding to a different figure — reject
   // it, so the model repeats the correct amount back and the retailer
@@ -680,7 +680,7 @@ export function lockAgreedPromise(
   const amountError = validatePromiseAmount(amt, outstanding);
   if (amountError) return { ok: false, error: amountError };
   if (!shop) return { ok: false, error: "shop not found" };
-  const lock = lockPromiseAtomic(invoiceId, amt, date);
+  const lock = await lockPromiseAtomic(invoiceId, amt, date);
   if (!lock.ok) {
     return {
       ok: false,

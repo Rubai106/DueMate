@@ -18,9 +18,9 @@ export const runtime = "nodejs";
 // already truncated to 400 characters, so a normal demo turn never
 // comes near either limit.
 export async function POST(req: Request) {
-  const staff = requireStaff(req);
+  const staff = await requireStaff(req);
   if (staff) return staff;
-  const limited = requireAiRateLimit(req, "tts");
+  const limited = await requireAiRateLimit(req, "tts");
   if (limited) return limited;
   const parsed = await readJsonBodyWithLimit(req);
   if ("response" in parsed) return parsed.response;

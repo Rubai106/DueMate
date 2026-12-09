@@ -17,6 +17,6 @@ export async function POST(req: Request) {
   if (!validateTwilioSignature(req.url, params, signature)) {
     return new Response("Forbidden", { status: 403 });
   }
-  applyCallStatusUpdate(params);
+  await applyCallStatusUpdate(params);
   return new Response("ok");
 }

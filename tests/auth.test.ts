@@ -12,13 +12,12 @@ import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("auth");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-auth-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 const logoutRoute = await import("../app/api/auth/logout/route.ts");
@@ -27,7 +26,7 @@ const changePwRoute = await import("../app/api/auth/change-password/route.ts");
 const usersRoute = await import("../app/api/users/route.ts");
 const userIdRoute = await import("../app/api/users/[id]/route.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -61,18 +60,18 @@ async function meAs(cookie: string | null) {
 // Seed accounts on the throwaway DB. The admin starts with
 // password_changed_at NULL (must change); staff "rahim" has already
 // changed theirs; "off" is disabled.
-const adminId = db.createUser("admin", auth.hashPassword("changeme"), "admin");
-const staffId = db.createUser("rahim", auth.hashPassword("staffpass1"), "staff");
-db.setUserPassword(staffId, auth.hashPassword("staffpass1"), new Date().toISOString());
-const offId = db.createUser("off", auth.hashPassword("offpass12"), "staff");
-db.setUserPassword(offId, auth.hashPassword("offpass12"), new Date().toISOString());
-db.setUserActive(offId, false);
+const adminId = await db.createUser("admin", auth.hashPassword("changeme"), "admin");
+const staffId = await db.createUser("rahim", auth.hashPassword("staffpass1"), "staff");
+await db.setUserPassword(staffId, auth.hashPassword("staffpass1"), new Date().toISOString());
+const offId = await db.createUser("off", auth.hashPassword("offpass12"), "staff");
+await db.setUserPassword(offId, auth.hashPassword("offpass12"), new Date().toISOString());
+await db.setUserActive(offId, false);
 // Lockout fixtures (v0.10.1, security fix 3): dedicated users so the
 // lockout tests never interfere with the admin/rahim flows above.
-const victimId = db.createUser("victim", auth.hashPassword("victimpass1"), "staff");
-db.setUserPassword(victimId, auth.hashPassword("victimpass1"), new Date().toISOString());
-const resetId = db.createUser("resettable", auth.hashPassword("resetpass1"), "staff");
-db.setUserPassword(resetId, auth.hashPassword("resetpass1"), new Date().toISOString());
+const victimId = await db.createUser("victim", auth.hashPassword("victimpass1"), "staff");
+await db.setUserPassword(victimId, auth.hashPassword("victimpass1"), new Date().toISOString());
+const resetId = await db.createUser("resettable", auth.hashPassword("resetpass1"), "staff");
+await db.setUserPassword(resetId, auth.hashPassword("resetpass1"), new Date().toISOString());
 
 test("scrypt passwords verify, reject wrong ones, and salt differently", () => {
   const a = auth.hashPassword("correct horse");
@@ -134,7 +133,7 @@ test("forced password change: mustChangePassword user gets 403 on staff routes",
     ((await list.json()) as Record<string, unknown>).error as string,
     /password change required/
   );
-  const staff = auth.requireStaff(reqWithCookie("http://localhost/api/permissions", cookie));
+  const staff = await auth.requireStaff(reqWithCookie("http://localhost/api/permissions", cookie));
   assert.ok(staff, "requireStaff blocks the must-change user");
   assert.equal(staff.status, 403);
 });
@@ -245,14 +244,14 @@ test("admin creates a staff user; duplicates, short passwords and bad roles are 
   const karim = await loginAs("karim", "karimpass1");
   assert.equal(karim.body.mustChangePassword, true);
   assert.equal(
-    auth.requireStaff(reqWithCookie("http://localhost/api/calls", karim.cookie))?.status,
+    (await auth.requireStaff(reqWithCookie("http://localhost/api/calls", karim.cookie)))?.status,
     403
   );
 });
 
 test("session expiry: an expired session is a 401 and is deleted", async () => {
   const token = auth.newSessionToken();
-  db.createSession(
+  await db.createSession(
     staffId,
     auth.hashToken(token),
     new Date(Date.now() - 1000).toISOString()
@@ -260,15 +259,15 @@ test("session expiry: an expired session is a 401 and is deleted", async () => {
   const cookie = `duemate_session=${token}`;
   const me = await meAs(cookie);
   assert.equal(me.loggedIn, false);
-  const guard = auth.requireStaff(reqWithCookie("http://localhost/api/calls", cookie));
+  const guard = await auth.requireStaff(reqWithCookie("http://localhost/api/calls", cookie));
   assert.ok(guard);
   assert.equal(guard.status, 401);
-  assert.equal(db.getSessionByTokenHash(auth.hashToken(token)), null, "expired session is deleted");
+  assert.equal(await db.getSessionByTokenHash(auth.hashToken(token)), null, "expired session is deleted");
 });
 
 test("the old PIN cookie authorises nothing", async () => {
   const pinCookie = `duemate_staff=${createHash("sha256").update("1234").digest("hex")}`;
-  const guard = auth.requireStaff(
+  const guard = await auth.requireStaff(
     reqWithCookie("http://localhost/api/permissions", pinCookie)
   );
   assert.ok(guard);
@@ -290,7 +289,7 @@ test("login lockout: 5 consecutive failures lock the account (429), and the righ
   assert.match(String(fifth.body.error), /too many failed sign-in attempts/);
   const correctWhileLocked = await loginAs("victim", "victimpass1");
   assert.equal(correctWhileLocked.res.status, 429, "even the right password is 429 while locked");
-  const row = db.getLoginAttempt("victim");
+  const row = await db.getLoginAttempt("victim");
   assert.ok(row, "a lock row exists");
   assert.equal(row.failures, 5);
   assert.ok(row.locked_until && new Date(row.locked_until).getTime() > Date.now(), "locked_until is in the future");
@@ -302,7 +301,7 @@ test("login lockout: a successful sign-in resets the counter", async () => {
   }
   const ok = await loginAs("resettable", "resetpass1");
   assert.equal(ok.res.status, 200, "4 failures then the right password still signs in");
-  assert.equal(db.getLoginAttempt("resettable"), null, "success clears the record");
+  assert.equal(await db.getLoginAttempt("resettable"), null, "success clears the record");
   for (let i = 0; i < 4; i++) {
     assert.equal((await loginAs("resettable", "wrong-password")).res.status, 401, "after a reset, 4 more failures are still 401, not 429");
   }
@@ -312,13 +311,11 @@ test("login lockout: a successful sign-in resets the counter", async () => {
 test("login lockout: an expired lock lets the user in again", async () => {
   // "victim" is locked by the earlier test. Move the deadline into the
   // past: the next correct sign-in must succeed and clear the record.
-  assert.equal(db.getLoginAttempt("victim")?.locked_until != null, true, "victim is locked before this test");
-  db.getDb()
-    .prepare("UPDATE login_attempts SET locked_until = ? WHERE username = ?")
-    .run(new Date(Date.now() - 1000).toISOString(), "victim");
+  assert.equal((await db.getLoginAttempt("victim"))?.locked_until != null, true, "victim is locked before this test");
+  await db.getPool().query("UPDATE login_attempts SET locked_until = $1 WHERE username = $2", [new Date(Date.now() - 1000).toISOString(), "victim"]);
   const ok = await loginAs("victim", "victimpass1");
   assert.equal(ok.res.status, 200);
-  assert.equal(db.getLoginAttempt("victim"), null, "success after expiry clears the record");
+  assert.equal(await db.getLoginAttempt("victim"), null, "success after expiry clears the record");
 });
 
 test("login lockout: unknown usernames are never counted", async () => {
@@ -326,7 +323,7 @@ test("login lockout: unknown usernames are never counted", async () => {
     const failed = await loginAs("ghost-user", "whatever123");
     assert.equal(failed.res.status, 401, "unknown user stays 401, never 429");
   }
-  assert.equal(db.getLoginAttempt("ghost-user"), null, "no lock row is created for an unknown username");
+  assert.equal(await db.getLoginAttempt("ghost-user"), null, "no lock row is created for an unknown username");
 });
 
 test("logout deletes the session; the cookie stops working", async () => {
@@ -339,7 +336,7 @@ test("logout deletes the session; the cookie stops working", async () => {
   assert.equal(out.status, 200);
   assert.match(out.headers.get("set-cookie") ?? "", /Max-Age=0/);
   assert.equal((await meAs(cookie)).loggedIn, false);
-  const guard = auth.requireStaff(reqWithCookie("http://localhost/api/calls", cookie));
+  const guard = await auth.requireStaff(reqWithCookie("http://localhost/api/calls", cookie));
   assert.ok(guard);
   assert.equal(guard.status, 401);
 });

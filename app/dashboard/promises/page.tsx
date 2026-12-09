@@ -21,9 +21,9 @@ export default async function PromisesPage() {
   // only — including the receipt, so another distributor's latest
   // PromiseProof never renders here.
   const distributorId = await dashboardDistributorId();
-  const shops = listShops(distributorId);
-  const invoices = listInvoices(distributorId);
-  const promises = listPromises(distributorId);
+  const shops = await listShops(distributorId);
+  const invoices = await listInvoices(distributorId);
+  const promises = await listPromises(distributorId);
   // v0.17.0, F-01: the Dhaka date, so an expired promise reads
   // expired on this page even before the startup job persists it.
   const todayISO = dhakaTodayISO();
@@ -42,24 +42,24 @@ export default async function PromisesPage() {
       };
     });
 
-  const lockedPromises = promises
+  const lockedPromises = await Promise.all(promises
     // v0.17.0, F-01: an expired promise is not locked — it reads in
     // the broken history below, not here, and the panel cannot close
     // it (a paid-late promise closes through settlement, as KEPT).
     .filter((p) => p.status === "LOCKED" && !isPromiseExpired(p.status, p.promised_date, todayISO))
-    .map((p) => {
-      const rule = p.shop_id ? getShopRule(p.shop_id) : { shiftPerLateDay: 1, maxShiftDays: 7 };
+    .map(async (p) => {
+      const rule = p.shop_id ? await getShopRule(p.shop_id) : { shiftPerLateDay: 1, maxShiftDays: 7 };
       // Outstanding balance (v0.11.16): what is still owed on this
       // invoice — the invoice amount minus matched payments — so the
       // page can show the exact promise against what is actually left.
       const invoice = invoices.find((i) => i.id === p.invoice_id);
-      const outstanding = invoice ? Math.max(0, invoice.amount - paidTotalForInvoice(invoice.id)) : p.amount;
+      const outstanding = invoice ? Math.max(0, invoice.amount - await paidTotalForInvoice(invoice.id)) : p.amount;
       // Delivery evidence (v0.15.0, Batch 4, audit J-P1-11): the
       // latest delivery for this promise, so the Two-Way Promise's
       // fairness claim can be shown on the promise itself — its
       // structured note, its photo reference, or the honest flag that
       // nothing was recorded. No delivery yet means no evidence line.
-      const delivery = getDeliveryForPromise(p.id);
+      const delivery = await getDeliveryForPromise(p.id);
       const summary = delivery ? evidenceSummary(delivery) : null;
       return {
         id: p.id,
@@ -77,9 +77,9 @@ export default async function PromisesPage() {
         deliveryHasPhoto: summary?.hasPhoto ?? false,
         deliveryHasEvidence: summary !== null && summary.kind !== "none",
       };
-    });
+    }));
 
-  const receipts = listReceipts(distributorId);
+  const receipts = await listReceipts(distributorId);
   // Broken promises — the history (v0.17.0, F-01): promises that did
   // not get kept. An expired promise (persisted BROKEN with
   // expired_at, or a still-LOCKED row whose date has passed) reads
@@ -95,7 +95,7 @@ export default async function PromisesPage() {
   // schedule a retailer picked, stored when the first instalment
   // locked. Only the LOCKED row is a promise — the TO_ARRANGE rows
   // are a plan, labelled as such, never as locked promises.
-  const plans = listInstalmentPlans(distributorId);
+  const plans = await listInstalmentPlans(distributorId);
   const planGroups = new Map<number, typeof plans>();
   for (const p of plans) {
     const arr = planGroups.get(p.invoice_id) ?? [];

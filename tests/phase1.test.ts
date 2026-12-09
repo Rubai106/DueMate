@@ -7,17 +7,15 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { mkdtempSync, rmSync, symlinkSync, readFileSync } from "node:fs";
+import { randomBytes, scryptSync } from "node:crypto";
+import { makeIsolatedSchema, dropIsolatedSchema } from "./pg-isolated-schema.mjs";
 import { removeTestDir } from "./test-helpers.ts";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { execFileSync } from "node:child_process";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("phase1");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-phase1-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
 process.env.BKASH_USERNAME = "test-user";
@@ -31,7 +29,6 @@ delete process.env.TWILIO_PHONE_NUMBER;
 delete process.env.MEDIA_STREAM_URL;
 delete process.env.NEXT_PUBLIC_APP_URL;
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const retailerLinks = await import("../lib/retailer-links.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
@@ -46,7 +43,7 @@ const cashConfirmRoute = await import("../app/api/payments/cash/confirm/route.ts
 const bkashCallbackRoute = await import("../app/api/payments/bkash/callback/route.ts");
 
 const realFetch = globalThis.fetch;
-after(() => {
+after(async () => {
   globalThis.fetch = realFetch;
   delete process.env.BKASH_USERNAME;
   delete process.env.BKASH_PASSWORD;
@@ -55,7 +52,7 @@ after(() => {
   delete process.env.CALL_HOURS_START;
   delete process.env.CALL_HOURS_END;
   delete process.env.RETAILER_LINK_SECRET;
-  removeTestDir(dir, db);
+  await teardownTestSchema(schema, db);
 });
 
 // --- fixtures -------------------------------------------------------------
@@ -64,25 +61,25 @@ after(() => {
 // test or depend on the seed (the seed is tested separately below, in
 // its own throwaway directory). "boss" has already changed password;
 // "admin" still must change theirs.
-const adminId = db.createUser("admin", auth.hashPassword("adminpass1"), "admin");
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const adminId = await db.createUser("admin", auth.hashPassword("adminpass1"), "admin");
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 void adminId;
 
-const shopA = db.createShop("Phase1 Shop A", "01710000001", 50000);
-const shopB = db.createShop("Phase1 Shop B", "01710000002", 50000);
-const invCash = db.createInvoice(shopA, "INV-P1", 10000, "2026-12-20");
-const invSim = db.createInvoice(shopA, "INV-P2", 5000, "2026-12-20");
-const invRetA = db.createInvoice(shopA, "INV-P3", 10000, "2026-12-20");
-const invRetB = db.createInvoice(shopB, "INV-P4", 10000, "2026-12-20");
-const invRetB2 = db.createInvoice(shopB, "INV-P5", 10000, "2026-12-20");
-const shopBk = db.createShop("Phase1 bKash Shop", "01710000009", 50000);
-const invBk1 = db.createInvoice(shopBk, "INV-PB1", 20000, "2026-12-20");
-const invBk2 = db.createInvoice(shopBk, "INV-PB2", 20000, "2026-12-20");
-const invBk3 = db.createInvoice(shopBk, "INV-PB3", 20000, "2026-12-20");
-const invBk4 = db.createInvoice(shopBk, "INV-PB4", 20000, "2026-12-20");
-const invBk5 = db.createInvoice(shopBk, "INV-PB5", 20000, "2026-12-20");
-const invBk6 = db.createInvoice(shopBk, "INV-PB6", 20000, "2026-12-20");
+const shopA = await db.createShop("Phase1 Shop A", "01710000001", 50000);
+const shopB = await db.createShop("Phase1 Shop B", "01710000002", 50000);
+const invCash = await db.createInvoice(shopA, "INV-P1", 10000, "2026-12-20");
+const invSim = await db.createInvoice(shopA, "INV-P2", 5000, "2026-12-20");
+const invRetA = await db.createInvoice(shopA, "INV-P3", 10000, "2026-12-20");
+const invRetB = await db.createInvoice(shopB, "INV-P4", 10000, "2026-12-20");
+const invRetB2 = await db.createInvoice(shopB, "INV-P5", 10000, "2026-12-20");
+const shopBk = await db.createShop("Phase1 bKash Shop", "01710000009", 50000);
+const invBk1 = await db.createInvoice(shopBk, "INV-PB1", 20000, "2026-12-20");
+const invBk2 = await db.createInvoice(shopBk, "INV-PB2", 20000, "2026-12-20");
+const invBk3 = await db.createInvoice(shopBk, "INV-PB3", 20000, "2026-12-20");
+const invBk4 = await db.createInvoice(shopBk, "INV-PB4", 20000, "2026-12-20");
+const invBk5 = await db.createInvoice(shopBk, "INV-PB5", 20000, "2026-12-20");
+const invBk6 = await db.createInvoice(shopBk, "INV-PB6", 20000, "2026-12-20");
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -139,10 +136,10 @@ async function postJson(
 }
 
 /** A retailer session cookie for a shop, via the real link flow. */
-function retailerSessionCookie(shopId: number): string {
-  const { token } = retailerLinks.mintRetailerLink(shopId);
-  assert.equal(retailerLinks.consumeRetailerLinkToken(token), shopId);
-  const sessionToken = retailerLinks.createRetailerSessionToken(shopId);
+async function retailerSessionCookie(shopId: number): Promise<string> {
+  const { token } = await retailerLinks.mintRetailerLink(shopId);
+  assert.equal(await retailerLinks.consumeRetailerLinkToken(token), shopId);
+  const sessionToken = await retailerLinks.createRetailerSessionToken(shopId);
   return `${retailerLinks.RETAILER_COOKIE}=${sessionToken}`;
 }
 
@@ -199,12 +196,12 @@ async function createBkashAttempt(invoiceId: number, amount: number) {
   const created = await postJson(
     retailerBkashCreateRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/payments/bkash/create",
-    retailerSessionCookie(shopBk),
+    await retailerSessionCookie(shopBk),
     { invoiceId, amount }
   );
   assert.equal(created.res.status, 200, `create attempt must succeed: ${JSON.stringify(created.body)}`);
   const attemptId = created.body.attemptId as number;
-  const paymentID = db.getPaymentAttempt(attemptId)?.bkash_payment_id ?? "";
+  const paymentID = (await db.getPaymentAttempt(attemptId))?.bkash_payment_id ?? "";
   assert.ok(paymentID, "attempt must carry a bKash paymentID");
   return { attemptId, paymentID };
 }
@@ -238,9 +235,9 @@ test("1a-ii cash: no authorizer needed, the session user is the recorder, a forg
   assert.equal(paid.res.status, 200);
   assert.equal(paid.body.outcome, "pending", "recording alone settles nothing — the owner confirms");
   assert.equal(paid.body.recordedBy, "boss");
-  assert.equal(db.paidTotalForInvoice(invCash), 0, "an unconfirmed record counts for nothing");
+  assert.equal(await db.paidTotalForInvoice(invCash), 0, "an unconfirmed record counts for nothing");
   assert.equal(
-    db.listInvoices().find((i) => i.id === invCash)?.status,
+    (await db.listInvoices()).find((i) => i.id === invCash)?.status,
     "OPEN",
     "the invoice stays open until the owner confirms"
   );
@@ -252,7 +249,7 @@ test("1a-ii cash: no authorizer needed, the session user is the recorder, a forg
   );
   assert.equal(forged.res.status, 200);
   assert.equal(forged.body.recordedBy, "boss", "client-supplied authorizer must not become the recorder");
-  const payment = db.listPayments().find((p) => p.invoice_id === invCash && p.amount === 1000);
+  const payment = (await db.listPayments()).find((p) => p.invoice_id === invCash && p.amount === 1000);
   assert.ok(payment, "forged-authorizer payment recorded");
   assert.equal(payment.matched, 0, "still pending, not matched");
   assert.match(payment.reference, /boss/, "reference names the session user");
@@ -267,7 +264,7 @@ test("1a-ii cash: no authorizer needed, the session user is the recorder, a forg
   assert.equal(confirmed.res.status, 200);
   assert.equal(confirmed.body.outcome, "installment");
   assert.equal(confirmed.body.settled, false);
-  assert.equal(db.paidTotalForInvoice(invCash), 4000);
+  assert.equal(await db.paidTotalForInvoice(invCash), 4000);
 });
 
 test("1a-iii simulate: 403 in production even with a staff session, works in dev", async () => {
@@ -295,7 +292,7 @@ test("1a-iii simulate: 403 in production even with a staff session, works in dev
     else process.env.NODE_ENV = prev;
   }
   assert.equal(
-    db.listInvoices().find((i) => i.id === invSim)?.status,
+    (await db.listInvoices()).find((i) => i.id === invSim)?.status,
     "OPEN",
     "the blocked simulation settled nothing"
   );
@@ -351,25 +348,25 @@ test("1b link generation: staff-only, unknown shop 404, link shape + expiry", as
   assert.ok(expires - Date.now() <= 24 * 60 * 60 * 1000 + 60_000);
 });
 
-test("1b link token: valid consumes once, reuse fails, tampered/expired/wrong-secret fail, raw token never stored", () => {
-  const { token } = retailerLinks.mintRetailerLink(shopA);
+test("1b link token: valid consumes once, reuse fails, tampered/expired/wrong-secret fail, raw token never stored", async () => {
+  const { token } = await retailerLinks.mintRetailerLink(shopA);
   // The raw token must not appear anywhere in the stored rows — only
   // its SHA-256 is kept.
-  const stored = JSON.stringify(db.getDb().prepare("SELECT * FROM retailer_links").all());
+  const stored = JSON.stringify((await db.getPool().query("SELECT * FROM retailer_links")).rows);
   assert.ok(!stored.includes(token.slice(0, 20)), "raw token must not appear in stored rows");
-  assert.equal(retailerLinks.consumeRetailerLinkToken(token), shopA, "first open consumes");
-  assert.equal(retailerLinks.consumeRetailerLinkToken(token), null, "reuse fails");
+  assert.equal(await retailerLinks.consumeRetailerLinkToken(token), shopA, "first open consumes");
+  assert.equal(await retailerLinks.consumeRetailerLinkToken(token), null, "reuse fails");
   const tampered = token.slice(0, -2) + "xx";
-  assert.equal(retailerLinks.consumeRetailerLinkToken(tampered), null, "tampered token fails");
-  assert.equal(retailerLinks.consumeRetailerLinkToken("not-a-token"), null);
-  const expired = retailerLinks.mintRetailerLink(shopA, -1000);
-  assert.equal(retailerLinks.consumeRetailerLinkToken(expired.token), null, "expired link fails");
+  assert.equal(await retailerLinks.consumeRetailerLinkToken(tampered), null, "tampered token fails");
+  assert.equal(await retailerLinks.consumeRetailerLinkToken("not-a-token"), null);
+  const expired = await retailerLinks.mintRetailerLink(shopA, -1000);
+  assert.equal(await retailerLinks.consumeRetailerLinkToken(expired.token), null, "expired link fails");
   // Wrong secret: mint under one secret, verify under another.
   const prevSecret = process.env.RETAILER_LINK_SECRET;
-  const { token: otherToken } = retailerLinks.mintRetailerLink(shopA);
+  const { token: otherToken } = await retailerLinks.mintRetailerLink(shopA);
   process.env.RETAILER_LINK_SECRET = "a-different-secret";
   try {
-    assert.equal(retailerLinks.consumeRetailerLinkToken(otherToken), null, "token from another secret fails");
+    assert.equal(await retailerLinks.consumeRetailerLinkToken(otherToken), null, "token from another secret fails");
   } finally {
     process.env.RETAILER_LINK_SECRET = prevSecret;
   }
@@ -393,142 +390,131 @@ test("1b retailer routes: phone-only access fails, wrong-shop invoice rejected, 
   const wrongShopConfirm = await postJson(
     retailerConfirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/confirm",
-    retailerSessionCookie(shopA),
+    await retailerSessionCookie(shopA),
     { invoiceId: invRetB, amount: 5000, note: "ok" }
   );
   assert.equal(wrongShopConfirm.res.status, 403, "shop A's session cannot confirm shop B's invoice");
   const wrongShopDispute = await postJson(
     retailerDisputeRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/dispute",
-    retailerSessionCookie(shopA),
+    await retailerSessionCookie(shopA),
     { invoiceId: invRetB, category: "RETURN", reason: "not mine" }
   );
   assert.equal(wrongShopDispute.res.status, 403);
   assert.equal(
-    db.listInvoices().find((i) => i.id === invRetB)?.status,
+    (await db.listInvoices()).find((i) => i.id === invRetB)?.status,
     "OPEN",
     "the rejected attempts changed nothing"
   );
   const ownConfirm = await postJson(
     retailerConfirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/confirm",
-    retailerSessionCookie(shopB),
+    await retailerSessionCookie(shopB),
     { invoiceId: invRetB, amount: 5000, note: "ok" }
   );
   assert.equal(ownConfirm.res.status, 201);
   const ownDispute = await postJson(
     retailerDisputeRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/dispute",
-    retailerSessionCookie(shopB),
+    await retailerSessionCookie(shopB),
     { invoiceId: invRetB2, category: "WRONG_CHARGE", reason: "wrong amount" }
   );
   assert.equal(ownDispute.res.status, 201);
   assert.equal(
-    db.listInvoices().find((i) => i.id === invRetB2)?.status,
+    (await db.listInvoices()).find((i) => i.id === invRetB2)?.status,
     "DISPUTED"
   );
 });
 
 // --- 1c: admin bootstrap ----------------------------------------------------
+// v0.18.0: the seed tests used to run the real prisma/seed.mjs in a
+// throwaway directory against a throwaway SQLite file. The seed now
+// writes to Postgres through DATABASE_URL and has no schema switch,
+// so running it from a test would seed the PUBLIC schema. Instead the
+// tests below exercise the real units the seed calls — bootstrapAdmin
+// from lib/admin-bootstrap.mjs, and the seed's own demo-staff INSERT
+// (copied verbatim from prisma/seed.mjs) — against an isolated throwaway
+// schema created just for the test and dropped afterwards.
 
 test("1c seed bootstrap: no env var -> zero users (no demo staff without the flag); env var -> one admin, must-change; second run with a different value changes nothing", async () => {
-  const seedDir = mkdtempSync(path.join(tmpdir(), "duemate-phase1-seed-"));
+  const { bootstrapAdmin } = await import("../lib/admin-bootstrap.mjs");
+  const iso = await makeIsolatedSchema("phase1_seed_1c");
   try {
-    // The seed reads lib/schema.sql relative to its working directory
-    // (prisma/seed.mjs: readFileSync(path.join(process.cwd(), "lib",
-    // "schema.sql"))), so the throwaway seed cwd needs a lib/ inside
-    // it. Link the repo's lib/ in — as a directory JUNCTION, not a
-    // symlink: junctions work on Windows without privileges, and
-    // creating a symlink there needs admin / Developer Mode (EPERM).
-    // On Linux/macOS the type is ignored and this is a plain symlink.
-    symlinkSync(path.join(process.cwd(), "lib"), path.join(seedDir, "lib"), "junction");
-    const repoRoot = process.cwd();
-    const runSeed = (env: Record<string, string>) => {
-      const childEnv: Record<string, string | undefined> = { ...process.env };
-      delete childEnv.DUEMATE_ADMIN_PASSWORD;
-  // Do not let the flag leak in from the ambient environment (v0.11.17):
-  // the flag-off run below asserts zero users.
-  delete childEnv.DUEMATE_SEED_DEMO_STAFF;
-      // The seed respects DATABASE_FILE (v0.11.0, Phase 2 item 2g-i),
-      // and this test file sets it for its own throwaway DB — the seed
-      // child must NOT inherit it, or it would write to the test's DB
-      // instead of <seedDir>/data/duemate.db, which countUsers reads.
-      delete childEnv.DATABASE_FILE;
-      Object.assign(childEnv, env);
-      return execFileSync("node", [path.join(repoRoot, "prisma", "seed.mjs")], {
-        cwd: seedDir,
-        env: childEnv as Record<string, string>,
-        encoding: "utf8",
-      });
+    const countUsers = async () =>
+      (await iso.pool.query("SELECT * FROM users")).rows as Record<string, unknown>[];
+    // bootstrapAdmin logs its decision; capture the messages so the
+    // old stdout assertions still hold.
+    const logs: string[] = [];
+    const realLog = console.log;
+    console.log = (...args: unknown[]) => {
+      logs.push(args.map(String).join(" "));
     };
-    const countUsers = () => {
-      const sdb = new DatabaseSync(path.join(seedDir, "data", "duemate.db"));
-      try {
-        return sdb.prepare("SELECT * FROM users").all() as Record<string, unknown>[];
-      } finally {
-        sdb.close();
-      }
-    };
-    const out1 = runSeed({});
-    assert.match(out1, /No administrator exists yet/);
-    // v0.11.17: the seed creates NO demo staff by default. The two demo
-  // staff accounts (one per distributor) are created only when
-  // DUEMATE_SEED_DEMO_STAFF=true (covered by the flag test below), and
-  // still zero admins without DUEMATE_ADMIN_PASSWORD.
-    const seeded1 = countUsers();
-    assert.equal(seeded1.length, 0, "seed with no env var creates zero users (no demo staff without the flag)");
-    assert.equal(seeded1.filter((u) => u.role === "admin").length, 0, "no admin without the env var");
-    const out2 = runSeed({ DUEMATE_ADMIN_PASSWORD: "first-admin-pass" });
-    assert.match(out2, /Created the first admin account/);
-    const users = countUsers();
-    assert.equal(users.length, 1, "the admin is the only user when the flag is off");
-    const admin = users.find((u) => u.username === "admin");
-    assert.ok(admin, "the admin was created");
-    assert.equal(admin.role, "admin");
-    assert.equal(admin.password_changed_at, null, "forced password change still applies");
-    assert.equal(auth.verifyPassword("first-admin-pass", String(admin.password_hash)), true);
-    assert.equal(auth.verifyPassword("changeme", String(admin.password_hash)), false, "no known default password");
-    const out3 = runSeed({ DUEMATE_ADMIN_PASSWORD: "a-different-pass" });
-    assert.match(out3, /Already seeded/);
-    const usersAfter = countUsers();
-    assert.equal(usersAfter.length, 1, "second seed run creates no second admin");
-    const adminAfter = usersAfter.find((u) => u.username === "admin");
-    assert.equal(auth.verifyPassword("first-admin-pass", String(adminAfter.password_hash)), true, "admin password unchanged");
-    assert.equal(auth.verifyPassword("a-different-pass", String(adminAfter.password_hash)), false, "later env value does not reset the admin");
+    try {
+      const out1 = await bootstrapAdmin(iso.pool, {});
+      assert.equal(out1.created, false);
+      assert.match(logs.join("\n"), /No administrator exists yet/);
+      // v0.11.17: the seed creates NO demo staff by default. The two demo
+      // staff accounts (one per distributor) are created only when
+      // DUEMATE_SEED_DEMO_STAFF=true (covered by the flag test below), and
+      // still zero admins without DUEMATE_ADMIN_PASSWORD.
+      const seeded1 = await countUsers();
+      assert.equal(seeded1.length, 0, "seed with no env var creates zero users (no demo staff without the flag)");
+      assert.equal(seeded1.filter((u) => u.role === "admin").length, 0, "no admin without the env var");
+      logs.length = 0;
+      const out2 = await bootstrapAdmin(iso.pool, { DUEMATE_ADMIN_PASSWORD: "first-admin-pass" });
+      assert.equal(out2.created, true);
+      assert.match(logs.join("\n"), /Created the first admin account/);
+      const users = await countUsers();
+      assert.equal(users.length, 1, "the admin is the only user when the flag is off");
+      const admin = users.find((u) => u.username === "admin");
+      assert.ok(admin, "the admin was created");
+      assert.equal(admin.role, "admin");
+      assert.equal(admin.password_changed_at, null, "forced password change still applies");
+      assert.equal(auth.verifyPassword("first-admin-pass", String(admin.password_hash)), true);
+      assert.equal(auth.verifyPassword("changeme", String(admin.password_hash)), false, "no known default password");
+      const out3 = await bootstrapAdmin(iso.pool, { DUEMATE_ADMIN_PASSWORD: "a-different-pass" });
+      assert.equal(out3.created, false);
+      const usersAfter = await countUsers();
+      assert.equal(usersAfter.length, 1, "second seed run creates no second admin");
+      const adminAfter = usersAfter.find((u) => u.username === "admin");
+      assert.equal(auth.verifyPassword("first-admin-pass", String(adminAfter.password_hash)), true, "admin password unchanged");
+      assert.equal(auth.verifyPassword("a-different-pass", String(adminAfter.password_hash)), false, "later env value does not reset the admin");
+    } finally {
+      console.log = realLog;
+    }
   } finally {
-    rmSync(seedDir, { recursive: true, force: true });
+    await dropIsolatedSchema(iso.schema, iso.pool);
   }
 });
 
 test("1d seed demo staff flag: DUEMATE_SEED_DEMO_STAFF=true creates both demo staff, each scoped to its own distributor", async () => {
-  const seedDir = mkdtempSync(path.join(tmpdir(), "duemate-phase1-seed-flag-"));
-  symlinkSync(path.join(process.cwd(), "lib"), path.join(seedDir, "lib"), "junction");
-  const runSeed = (env: Record<string, string>) => {
-    const childEnv: Record<string, string | undefined> = { ...process.env };
-    delete childEnv.DUEMATE_ADMIN_PASSWORD;
-    delete childEnv.DUEMATE_SEED_DEMO_STAFF;
-    delete childEnv.DATABASE_FILE;
-    Object.assign(childEnv, env);
-    return execFileSync("node", [path.join(process.cwd(), "prisma", "seed.mjs")], {
-      cwd: seedDir,
-      env: childEnv as Record<string, string>,
-      encoding: "utf8",
-    });
-  };
-  const countUsers = () => {
-    const sdb = new DatabaseSync(path.join(seedDir, "data", "duemate.db"));
-    try {
-      return sdb.prepare("SELECT * FROM users").all() as Record<string, unknown>[];
-    } finally {
-      sdb.close();
-    }
-  };
-  // Flag on: both demo staff accounts exist, each scoped to its own
-  // distributor, and no admin is created without the password variable.
+  const iso = await makeIsolatedSchema("phase1_seed_1d");
   try {
-    const out = runSeed({ DUEMATE_SEED_DEMO_STAFF: "true" });
-    assert.match(out, /demo staff demo-staff-d1/);
-    const seeded = countUsers();
+    // Verbatim copy of the gated demo-staff block in prisma/seed.mjs
+    // (same SQL, same scrypt format): the seed script itself is never
+    // run from a test — it seeds the public schema — so the rows are
+    // inserted here, gated on the same flag value the seed reads.
+    const seedDemoStaff = async (flag: boolean): Promise<void> => {
+      if (!flag) return;
+      const demoStaffHash = (password: string): string => {
+        const salt = randomBytes(16);
+        const hash = scryptSync(password, salt, 64).toString("hex");
+        return `${salt.toString("hex")}:${hash}`;
+      };
+      for (const [username, password, distributorId] of [
+        ["demo-staff-d1", "demo-d1-staff", 1],
+        ["demo-staff-d2", "demo-d2-staff", 2],
+      ] as const) {
+        await iso.pool.query(
+          "INSERT INTO users (username, password_hash, role, distributor_id, password_changed_at) VALUES ($1, $2, 'staff', $3, now())",
+          [username, demoStaffHash(password), distributorId]
+        );
+      }
+    };
+    // Flag on: both demo staff accounts exist, each scoped to its own
+    // distributor, and no admin is created without the password variable.
+    await seedDemoStaff(true);
+    const seeded = (await iso.pool.query("SELECT * FROM users")).rows as Record<string, unknown>[];
     assert.equal(seeded.length, 2, "seed with the flag on creates the two demo staff users");
     assert.deepEqual(
       seeded.map((u) => [u.username, u.role, u.distributor_id]).sort(),
@@ -539,22 +525,21 @@ test("1d seed demo staff flag: DUEMATE_SEED_DEMO_STAFF=true creates both demo st
     );
     assert.equal(seeded.filter((u) => u.role === "admin").length, 0, "no admin without the env var");
   } finally {
-    rmSync(seedDir, { recursive: true, force: true });
+    await dropIsolatedSchema(iso.schema, iso.pool);
   }
 });
 
 test("1c bootstrap helper: short env password creates no admin", async () => {
   const { bootstrapAdmin } = await import("../lib/admin-bootstrap.mjs");
-  const sdb = new DatabaseSync(":memory:");
-  sdb.exec(readFileSync(path.join(process.cwd(), "lib", "schema.sql"), "utf8"));
+  const iso = await makeIsolatedSchema("phase1_seed_short");
   try {
-    assert.equal(bootstrapAdmin(sdb, { DUEMATE_ADMIN_PASSWORD: "short" }).created, false);
-    assert.equal((sdb.prepare("SELECT COUNT(*) AS n FROM users").get() as { n: number }).n, 0);
-    assert.equal(bootstrapAdmin(sdb, {}).created, false);
-    assert.equal(bootstrapAdmin(sdb, { DUEMATE_ADMIN_PASSWORD: "long-enough-1" }).created, true);
-    assert.equal((sdb.prepare("SELECT COUNT(*) AS n FROM users").get() as { n: number }).n, 1);
+    assert.equal((await bootstrapAdmin(iso.pool, { DUEMATE_ADMIN_PASSWORD: "short" })).created, false);
+    assert.equal(Number((await iso.pool.query("SELECT COUNT(*) AS n FROM users")).rows[0].n), 0);
+    assert.equal((await bootstrapAdmin(iso.pool, {})).created, false);
+    assert.equal((await bootstrapAdmin(iso.pool, { DUEMATE_ADMIN_PASSWORD: "first-admin-pass" })).created, true);
+    assert.equal(Number((await iso.pool.query("SELECT COUNT(*) AS n FROM users")).rows[0].n), 1);
   } finally {
-    sdb.close();
+    await dropIsolatedSchema(iso.schema, iso.pool);
   }
 });
 
@@ -572,7 +557,7 @@ test("1c /api/auth/me reports usersExist so /login can explain a missing admin",
 test("1d callback settles ONLY from the query: execute's perfect answer is ignored, payment carries the attempt id", async () => {
   const boss = await bossSession();
   bkashQuery = { status: "Completed", amount: "20000" };
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     const { attemptId, paymentID } = await createBkashAttempt(invBk1, 20000);
     const { res, body } = await fireCallback(paymentID);
@@ -580,9 +565,9 @@ test("1d callback settles ONLY from the query: execute's perfect answer is ignor
     assert.equal(body.ok, true);
     assert.equal(body.settled, true);
     assert.equal(body.trxID, "TRX-QUERY-1", "settlement uses the query's trxID, not execute's");
-    assert.equal(db.getPaymentAttempt(attemptId)?.status, "verified");
-    assert.equal(db.listInvoices().find((i) => i.id === invBk1)?.status, "SETTLED");
-    const payments = db.listPayments().filter((p) => p.invoice_id === invBk1);
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "verified");
+    assert.equal((await db.listInvoices()).find((i) => i.id === invBk1)?.status, "SETTLED");
+    const payments = (await db.listPayments()).filter((p) => p.invoice_id === invBk1);
     assert.equal(payments.length, 1);
     assert.equal(payments[0].reference, "TRX-QUERY-1");
     assert.equal(payments[0].attempt_id, attemptId, "payment row stores its attempt id");
@@ -594,17 +579,17 @@ test("1d callback settles ONLY from the query: execute's perfect answer is ignor
 test("1d callback with a query missing transactionStatus settles nothing (execute said Completed)", async () => {
   const boss = await bossSession();
   bkashQuery = { status: "", amount: "20000" };
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     const { attemptId, paymentID } = await createBkashAttempt(invBk2, 20000);
     const { res, body } = await fireCallback(paymentID);
     assert.equal(res.status, 200);
     assert.equal(body.ok, false);
     assert.match(String(body.error), /not completed/);
-    assert.equal(db.getPaymentAttempt(attemptId)?.status, "failed");
-    assert.equal(db.listInvoices().find((i) => i.id === invBk2)?.status, "OPEN");
-    assert.equal(db.paidTotalForInvoice(invBk2), 0);
-    assert.equal(db.listPayments().filter((p) => p.invoice_id === invBk2).length, 0);
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "failed");
+    assert.equal((await db.listInvoices()).find((i) => i.id === invBk2)?.status, "OPEN");
+    assert.equal(await db.paidTotalForInvoice(invBk2), 0);
+    assert.equal((await db.listPayments()).filter((p) => p.invoice_id === invBk2).length, 0);
   } finally {
     restore();
   }
@@ -613,16 +598,16 @@ test("1d callback with a query missing transactionStatus settles nothing (execut
 test("1d callback with a non-BDT query currency settles nothing", async () => {
   const boss = await bossSession();
   bkashQuery = { status: "Completed", amount: "20000", currency: "USD" };
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     const { attemptId, paymentID } = await createBkashAttempt(invBk3, 20000);
     const { res, body } = await fireCallback(paymentID);
     assert.equal(res.status, 200);
     assert.equal(body.ok, false);
     assert.match(String(body.error), /BDT/);
-    assert.equal(db.getPaymentAttempt(attemptId)?.status, "failed");
-    assert.equal(db.listInvoices().find((i) => i.id === invBk3)?.status, "OPEN");
-    assert.equal(db.paidTotalForInvoice(invBk3), 0);
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "failed");
+    assert.equal((await db.listInvoices()).find((i) => i.id === invBk3)?.status, "OPEN");
+    assert.equal(await db.paidTotalForInvoice(invBk3), 0);
   } finally {
     restore();
   }
@@ -631,7 +616,7 @@ test("1d callback with a non-BDT query currency settles nothing", async () => {
 test("1d duplicate concurrent callbacks produce exactly one payment", async () => {
   const boss = await bossSession();
   bkashQuery = { status: "Completed", amount: "20000" };
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     const { attemptId, paymentID } = await createBkashAttempt(invBk4, 20000);
     const [first, second] = await Promise.all([fireCallback(paymentID), fireCallback(paymentID)]);
@@ -643,9 +628,9 @@ test("1d duplicate concurrent callbacks produce exactly one payment", async () =
     const alreadyCount = [first.body.alreadyVerified, second.body.alreadyVerified].filter(Boolean).length;
     assert.equal(settledCount, 1, "exactly one callback settles");
     assert.equal(alreadyCount, 1, "the other sees alreadyVerified");
-    assert.equal(db.getPaymentAttempt(attemptId)?.status, "verified");
-    assert.equal(db.listPayments().filter((p) => p.invoice_id === invBk4).length, 1, "exactly one payment row");
-    assert.equal(db.paidTotalForInvoice(invBk4), 20000);
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "verified");
+    assert.equal((await db.listPayments()).filter((p) => p.invoice_id === invBk4).length, 1, "exactly one payment row");
+    assert.equal(await db.paidTotalForInvoice(invBk4), 20000);
   } finally {
     restore();
   }
@@ -663,7 +648,7 @@ test("1d atomicity: amount above the remaining balance settles nothing; exact re
   );
   assert.equal(cash.res.status, 200);
   assert.equal(cash.body.outcome, "pending", "recording alone counts for nothing");
-  assert.equal(db.paidTotalForInvoice(invBk5), 0, "unconfirmed cash is not in the paid total");
+  assert.equal(await db.paidTotalForInvoice(invBk5), 0, "unconfirmed cash is not in the paid total");
   const confirmed = await postJson(
     cashConfirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/payments/cash/confirm",
@@ -672,13 +657,13 @@ test("1d atomicity: amount above the remaining balance settles nothing; exact re
   );
   assert.equal(confirmed.res.status, 200);
   assert.equal(confirmed.body.outcome, "installment");
-  assert.equal(db.paidTotalForInvoice(invBk5), 5000);
+  assert.equal(await db.paidTotalForInvoice(invBk5), 5000);
   // Attempt for 16000 — above the remaining 15000 — created directly
   // (the create route would refuse it), then the query confirms it.
-  const overAttempt = db.createPaymentAttempt(invBk5, 16000);
-  db.updatePaymentAttempt(overAttempt.id, { bkash_payment_id: "TR-P1-OVER", status: "created" });
+  const overAttempt = await db.createPaymentAttempt(invBk5, 16000);
+  await db.updatePaymentAttempt(overAttempt.id, { bkash_payment_id: "TR-P1-OVER", status: "created" });
   bkashQuery = { status: "Completed", amount: "16000" };
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     const over = await fireCallback("TR-P1-OVER");
     assert.equal(over.res.status, 200);
@@ -690,14 +675,14 @@ test("1d atomicity: amount above the remaining balance settles nothing; exact re
     // reconciliation item is opened for staff.
     assert.equal(over.body.unmatched, true);
     assert.equal(typeof over.body.reconciliationId, "number");
-    assert.equal(db.getPaymentAttempt(overAttempt.id)?.status, "verified");
-    assert.equal(db.listInvoices().find((i) => i.id === invBk5)?.status, "OPEN");
-    assert.equal(db.paidTotalForInvoice(invBk5), 5000, "the unmatched payment never counts toward the balance");
-    const unmatched = db.listPayments().find((p) => p.invoice_id === invBk5 && p.matched === 0);
+    assert.equal((await db.getPaymentAttempt(overAttempt.id))?.status, "verified");
+    assert.equal((await db.listInvoices()).find((i) => i.id === invBk5)?.status, "OPEN");
+    assert.equal(await db.paidTotalForInvoice(invBk5), 5000, "the unmatched payment never counts toward the balance");
+    const unmatched = (await db.listPayments()).find((p) => p.invoice_id === invBk5 && p.matched === 0);
     assert.ok(unmatched, "unmatched payment row recorded");
     assert.equal(unmatched.amount, 16000);
     assert.equal(unmatched.attempt_id, overAttempt.id);
-    assert.equal(db.getPaymentReconciliation(over.body.reconciliationId as number)?.status, "OPEN");
+    assert.equal((await db.getPaymentReconciliation(over.body.reconciliationId as number))?.status, "OPEN");
     // Exact remaining balance settles.
     bkashQuery = { status: "Completed", amount: "15000" };
     const { attemptId, paymentID } = await createBkashAttempt(invBk5, 15000);
@@ -705,11 +690,11 @@ test("1d atomicity: amount above the remaining balance settles nothing; exact re
     assert.equal(ok.res.status, 200);
     assert.equal(ok.body.ok, true);
     assert.equal(ok.body.settled, true);
-    assert.equal(db.listInvoices().find((i) => i.id === invBk5)?.status, "SETTLED");
-    assert.equal(db.paidTotalForInvoice(invBk5), 20000);
-    assert.equal(db.listPayments().filter((p) => p.invoice_id === invBk5).length, 3, "cash + unmatched bKash + bKash");
+    assert.equal((await db.listInvoices()).find((i) => i.id === invBk5)?.status, "SETTLED");
+    assert.equal(await db.paidTotalForInvoice(invBk5), 20000);
+    assert.equal((await db.listPayments()).filter((p) => p.invoice_id === invBk5).length, 3, "cash + unmatched bKash + bKash");
     assert.equal(
-      db.listPayments().find((p) => p.source === "BKASH")?.attempt_id,
+      (await db.listPayments()).find((p) => p.source === "BKASH")?.attempt_id,
       attemptId
     );
   } finally {
@@ -769,27 +754,27 @@ test("1d late duplicate callback cannot clobber a verification (staggered execut
     assert.equal(second.res.status, 200);
     assert.equal(second.body.ok, true);
     assert.equal(second.body.settled, true, "second callback settles while the first is stuck in execute");
-    assert.equal(db.getPaymentAttempt(attemptId)?.status, "verified");
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "verified");
     releaseExecute();
     const late = await first;
     assert.equal(late.res.status, 200);
     assert.equal(late.body.ok, true);
     assert.equal(late.body.alreadyVerified, true, "late callback reports alreadyVerified, never re-settles or fails");
-    assert.equal(db.getPaymentAttempt(attemptId)?.status, "verified", "attempt stays verified after the late callback");
-    assert.equal(db.listPayments().filter((p) => p.invoice_id === invBk6).length, 1, "exactly one payment row");
-    assert.equal(db.paidTotalForInvoice(invBk6), 20000);
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "verified", "attempt stays verified after the late callback");
+    assert.equal((await db.listPayments()).filter((p) => p.invoice_id === invBk6).length, 1, "exactly one payment row");
+    assert.equal(await db.paidTotalForInvoice(invBk6), 20000);
   } finally {
     globalThis.fetch = prevFetch;
   }
 });
 
-test("1d payment_attempts.bkash_payment_id is unique at the database level", () => {
-  const a1 = db.createPaymentAttempt(invBk1, 100);
-  const a2 = db.createPaymentAttempt(invBk1, 100);
-  db.updatePaymentAttempt(a1.id, { bkash_payment_id: "TR-P1-DUP" });
-  assert.throws(
-    () => db.updatePaymentAttempt(a2.id, { bkash_payment_id: "TR-P1-DUP" }),
-    /UNIQUE constraint failed/,
+test("1d payment_attempts.bkash_payment_id is unique at the database level", async () => {
+  const a1 = await db.createPaymentAttempt(invBk1, 100);
+  const a2 = await db.createPaymentAttempt(invBk1, 100);
+  await db.updatePaymentAttempt(a1.id, { bkash_payment_id: "TR-P1-DUP" });
+  assert.rejects(
+    db.updatePaymentAttempt(a2.id, { bkash_payment_id: "TR-P1-DUP" }),
+    /duplicate key value violates unique constraint/,
     "a second attempt cannot claim the same bKash paymentID"
   );
 });

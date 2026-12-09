@@ -12,27 +12,26 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("delivery_autoshift");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-autoshift-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const confirmRoute = await import("../app/api/deliveries/confirm/route.ts");
 const delayRoute = await import("../app/api/promises/delay/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
-after(() => {
-  removeTestDir(dir, db);
+after(async () => {
+  await teardownTestSchema(schema, db);
 });
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 
-const shop = db.createShop("AutoShift Shop", "01710000025", 50000);
-const invoice = db.createInvoice(shop, "INV-A1", 10000, "2026-12-20");
+const shop = await db.createShop("AutoShift Shop", "01710000025", 50000);
+const invoice = await db.createInvoice(shop, "INV-A1", 10000, "2026-12-20");
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -72,7 +71,7 @@ async function postJson(
 
 test("gap1: late delivery confirm moves the due date in the same call", async () => {
   const cookie = await bossSession();
-  const promiseId = db.createPromise(invoice, 5000, "2026-12-20");
+  const promiseId = await db.createPromise(invoice, 5000, "2026-12-20");
   const { res, body } = await postJson(
     confirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/deliveries/confirm",
@@ -93,12 +92,12 @@ test("gap1: late delivery confirm moves the due date in the same call", async ()
   assert.equal(shift.shiftDays, 2);
   assert.equal(shift.effectiveDate, "2026-12-22");
   assert.equal(
-    db.listInvoices().find((i) => i.id === invoice)?.due_date,
+    (await db.listInvoices()).find((i) => i.id === invoice)?.due_date,
     "2026-12-22",
     "invoice due date moved on confirm — no second step"
   );
   assert.equal(
-    db.listPromises().find((p) => p.id === promiseId)?.delivery_late_days,
+    (await db.listPromises()).find((p) => p.id === promiseId)?.delivery_late_days,
     2,
     "promise records the lateness on confirm"
   );
@@ -106,8 +105,8 @@ test("gap1: late delivery confirm moves the due date in the same call", async ()
 
 test("gap1: on-time delivery confirm shifts 0 days and leaves the due date", async () => {
   const cookie = await bossSession();
-  const inv = db.createInvoice(shop, "INV-A2", 8000, "2026-12-20");
-  const promiseId = db.createPromise(inv, 4000, "2026-12-20");
+  const inv = await db.createInvoice(shop, "INV-A2", 8000, "2026-12-20");
+  const promiseId = await db.createPromise(inv, 4000, "2026-12-20");
   const { res, body } = await postJson(
     confirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/deliveries/confirm",
@@ -126,13 +125,13 @@ test("gap1: on-time delivery confirm shifts 0 days and leaves the due date", asy
   assert.equal(shift.daysLate, 0);
   assert.equal(shift.shiftDays, 0);
   assert.equal(shift.effectiveDate, "2026-12-20");
-  assert.equal(db.listInvoices().find((i) => i.id === inv)?.due_date, "2026-12-20");
+  assert.equal((await db.listInvoices()).find((i) => i.id === inv)?.due_date, "2026-12-20");
 });
 
 test("gap1: confirm without an agreed date records but shifts nothing", async () => {
   const cookie = await bossSession();
-  const inv = db.createInvoice(shop, "INV-A3", 8000, "2026-12-20");
-  const promiseId = db.createPromise(inv, 4000, "2026-12-20");
+  const inv = await db.createInvoice(shop, "INV-A3", 8000, "2026-12-20");
+  const promiseId = await db.createPromise(inv, 4000, "2026-12-20");
   const { res, body } = await postJson(
     confirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/deliveries/confirm",
@@ -147,14 +146,14 @@ test("gap1: confirm without an agreed date records but shifts nothing", async ()
   );
   assert.equal(res.status, 201);
   assert.equal(body.shift, undefined, "no agreed date, no shift to report");
-  assert.equal(db.listInvoices().find((i) => i.id === inv)?.due_date, "2026-12-20", "due date unmoved");
-  assert.equal(db.listPromises().find((p) => p.id === promiseId)?.delivery_late_days, 0);
+  assert.equal((await db.listInvoices()).find((i) => i.id === inv)?.due_date, "2026-12-20", "due date unmoved");
+  assert.equal((await db.listPromises()).find((p) => p.id === promiseId)?.delivery_late_days, 0);
 });
 
 test("gap1: the delay endpoint re-applies the same shift — idempotent", async () => {
   const cookie = await bossSession();
-  const inv = db.createInvoice(shop, "INV-A4", 8000, "2026-12-20");
-  const promiseId = db.createPromise(inv, 4000, "2026-12-20");
+  const inv = await db.createInvoice(shop, "INV-A4", 8000, "2026-12-20");
+  const promiseId = await db.createPromise(inv, 4000, "2026-12-20");
   const confirmed = await postJson(
     confirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/deliveries/confirm",
@@ -179,15 +178,15 @@ test("gap1: the delay endpoint re-applies the same shift — idempotent", async 
   assert.equal(delayed.res.status, 200);
   assert.equal(delayed.body.daysLate, 2);
   assert.equal(delayed.body.effectiveDate, "2026-12-22", "same shift, computed from the original promised date");
-  assert.equal(db.listInvoices().find((i) => i.id === inv)?.due_date, "2026-12-22");
+  assert.equal((await db.listInvoices()).find((i) => i.id === inv)?.due_date, "2026-12-22");
 });
 
 test("gap1: auto-shift honours the shop rule and its maximum", async () => {
   const cookie = await bossSession();
-  const ruleShop = db.createShop("Rule Shop", "01710000026", 50000);
-  db.setShopRule(ruleShop, { shiftPerLateDay: 2, maxShiftDays: 3 });
-  const inv = db.createInvoice(ruleShop, "INV-A5", 8000, "2026-12-20");
-  const promiseId = db.createPromise(inv, 4000, "2026-12-20");
+  const ruleShop = await db.createShop("Rule Shop", "01710000026", 50000);
+  await db.setShopRule(ruleShop, { shiftPerLateDay: 2, maxShiftDays: 3 });
+  const inv = await db.createInvoice(ruleShop, "INV-A5", 8000, "2026-12-20");
+  const promiseId = await db.createPromise(inv, 4000, "2026-12-20");
   const { res, body } = await postJson(
     confirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/deliveries/confirm",
@@ -206,5 +205,5 @@ test("gap1: auto-shift honours the shop rule and its maximum", async () => {
   assert.equal(shift.daysLate, 5);
   assert.equal(shift.shiftDays, 3, "5 late days x 2 per day, capped at the 3-day maximum");
   assert.equal(shift.effectiveDate, "2026-12-23");
-  assert.equal(db.listInvoices().find((i) => i.id === inv)?.due_date, "2026-12-23");
+  assert.equal((await db.listInvoices()).find((i) => i.id === inv)?.due_date, "2026-12-23");
 });

@@ -20,7 +20,7 @@ export const runtime = "nodejs";
 // check incl. reservations, atomic reserve, bKash grant/create) is
 // the shared helper in lib/bkash-create.ts.
 export async function POST(req: Request) {
-  const retailer = requireRetailer(req);
+  const retailer = await requireRetailer(req);
   if (retailer instanceof Response) return retailer;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   if (!invoiceId || !Number.isFinite(amount)) {
     return NextResponse.json({ error: "invoiceId and amount are required" }, { status: 400 });
   }
-  const invoice = listInvoices().find((i) => i.id === invoiceId);
+  const invoice = (await listInvoices()).find((i) => i.id === invoiceId);
   if (!invoice || invoice.shop_id !== retailer.shopId) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   }

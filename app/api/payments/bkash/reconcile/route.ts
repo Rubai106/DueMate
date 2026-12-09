@@ -51,22 +51,22 @@ export const runtime = "nodejs";
 //      is required and is stored on the item, so its history says
 //      HOW it closed.
 export async function POST(req: Request) {
-  const session = requireAdminUser(req);
+  const session = await requireAdminUser(req);
   if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const action = body?.action;
   // Tenant check, shared by both actions: the row's invoice must be
   // one of this admin's distributor's invoices.
-  const invoiceIsMine = (invoiceId: number) =>
-    listInvoices(session.distributorId).some((i) => i.id === invoiceId);
+  const invoiceIsMine = async (invoiceId: number) =>
+    (await listInvoices(session.distributorId)).some((i) => i.id === invoiceId);
 
   if (action === "reverify") {
     const attemptId = Number(body?.attemptId);
     if (!attemptId) {
       return NextResponse.json({ error: "attemptId is required" }, { status: 400 });
     }
-    const attempt = getPaymentAttempt(attemptId);
-    if (!attempt || !invoiceIsMine(attempt.invoice_id)) {
+    const attempt = await getPaymentAttempt(attemptId);
+    if (!attempt || !(await invoiceIsMine(attempt.invoice_id))) {
       return NextResponse.json({ error: "payment attempt not found" }, { status: 404 });
     }
     if (!attempt.bkash_payment_id) {
@@ -89,8 +89,8 @@ export async function POST(req: Request) {
     if (!reconciliationId) {
       return NextResponse.json({ error: "reconciliationId is required" }, { status: 400 });
     }
-    const rec = getPaymentReconciliation(reconciliationId);
-    if (!rec || !invoiceIsMine(rec.invoice_id)) {
+    const rec = await getPaymentReconciliation(reconciliationId);
+    if (!rec || !(await invoiceIsMine(rec.invoice_id))) {
       return NextResponse.json({ error: "reconciliation not found" }, { status: 404 });
     }
     if (rec.status !== "OPEN") {
@@ -101,7 +101,7 @@ export async function POST(req: Request) {
     }
     const resolution = body?.resolution;
     if (resolution === "apply") {
-      const result = applyPaymentReconciliation(reconciliationId);
+      const result = await applyPaymentReconciliation(reconciliationId);
       if (!result.applied) {
         return NextResponse.json({ ok: false, error: result.reason }, { status: 409 });
       }
@@ -123,7 +123,7 @@ export async function POST(req: Request) {
           { status: 400 }
         );
       }
-      resolvePaymentReconciliation(reconciliationId, note);
+      await resolvePaymentReconciliation(reconciliationId, note);
       return NextResponse.json({ ok: true, resolved: true, reconciliationId });
     }
     return NextResponse.json(

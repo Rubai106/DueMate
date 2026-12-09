@@ -15,11 +15,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { removeTestDir } from "./test-helpers.ts";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("preflight_0150");
 
 const dir = mkdtempSync(path.join(tmpdir(), "duemate-0150-preflight-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 // The demo-deploy env the preflight expects.
 process.env.DUEMATE_SEED_DEMO_STAFF = "true";
 process.env.AUTO_CALL_TICK_SECRET = "test-tick-secret";
@@ -28,13 +29,12 @@ process.env.RECEIPT_HMAC_SECRET = "test-receipt-secret";
 process.env.GROQ_API_KEY = "test-groq-key";
 delete process.env.NEXT_PUBLIC_APP_URL;
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const preflight = await import("../lib/preflight.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 const preflightRoute = await import("../app/api/admin/preflight/route.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const okProbe = async () => ({ reachable: true, ok: true });
@@ -43,35 +43,29 @@ const deadProbe = async () => ({ reachable: false, ok: false });
 // The demo seed fixture, rebuilt with the app's own writers: seed
 // shop names / invoice numbers, exact counts (5 shops / 5 invoices /
 // 2 promises / 1 receipt / 1 dispute).
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
-const d1Id = db.createUser("demo-staff-d1", auth.hashPassword("demo-d1-staff"), "staff", 1);
-db.setUserPassword(d1Id, auth.hashPassword("demo-d1-staff"), new Date().toISOString());
-const d2Id = db.createUser("demo-staff-d2", auth.hashPassword("demo-d2-staff"), "staff", 2);
-db.setUserPassword(d2Id, auth.hashPassword("demo-d2-staff"), new Date().toISOString());
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const d1Id = await db.createUser("demo-staff-d1", auth.hashPassword("demo-d1-staff"), "staff", 1);
+await db.setUserPassword(d1Id, auth.hashPassword("demo-d1-staff"), new Date().toISOString());
+const d2Id = await db.createUser("demo-staff-d2", auth.hashPassword("demo-d2-staff"), "staff", 2);
+await db.setUserPassword(d2Id, auth.hashPassword("demo-d2-staff"), new Date().toISOString());
 
-const shop1 = db.createShop("Rahela Store", "01710000001", 50000, 1);
-const shop2 = db.createShop("Karim Traders", "01710000002", 50000, 1);
-const shop3 = db.createShop("Alam Store", "01710000003", 50000, 1);
-const shop4 = db.createShop("New Market Store", "01710000004", 50000, 1);
-const shop5 = db.createShop("Karim Traders (Distributor 2)", "01710000005", 50000, 2);
-const inv218 = db.createInvoice(shop1, "INV-218", 12500, "2026-12-05");
-const inv219 = db.createInvoice(shop2, "INV-219", 30000, "2026-12-12");
-const inv221 = db.createInvoice(shop3, "INV-221", 8200, "2026-12-13");
-const inv223 = db.createInvoice(shop4, "INV-223", 15000, "2026-11-25");
-const inv225 = db.createInvoice(shop5, "INV-225", 20000, "2026-12-14");
-db.getDb()
-  .prepare("INSERT INTO promises (invoice_id, amount, promised_date, status) VALUES (?, ?, ?, 'LOCKED')")
-  .run(inv219, 30000, "2026-12-12");
+const shop1 = await db.createShop("Rahela Store", "01710000001", 50000, 1);
+const shop2 = await db.createShop("Karim Traders", "01710000002", 50000, 1);
+const shop3 = await db.createShop("Alam Store", "01710000003", 50000, 1);
+const shop4 = await db.createShop("New Market Store", "01710000004", 50000, 1);
+const shop5 = await db.createShop("Karim Traders (Distributor 2)", "01710000005", 50000, 2);
+const inv218 = await db.createInvoice(shop1, "INV-218", 12500, "2026-12-05");
+const inv219 = await db.createInvoice(shop2, "INV-219", 30000, "2026-12-12");
+const inv221 = await db.createInvoice(shop3, "INV-221", 8200, "2026-12-13");
+const inv223 = await db.createInvoice(shop4, "INV-223", 15000, "2026-11-25");
+const inv225 = await db.createInvoice(shop5, "INV-225", 20000, "2026-12-14");
+await db.getPool().query("INSERT INTO promises (invoice_id, amount, promised_date, status) VALUES ($1, $2, $3, 'LOCKED')", [inv219, 30000, "2026-12-12"]);
 const promiseId = Number(
-  db.getDb().prepare("INSERT INTO promises (invoice_id, amount, promised_date, status) VALUES (?, ?, ?, 'KEPT')").run(inv223, 15000, "2026-11-25").lastInsertRowid,
+  (await db.getPool().query("INSERT INTO promises (invoice_id, amount, promised_date, status) VALUES ($1, $2, $3, 'KEPT') RETURNING id", [inv223, 15000, "2026-11-25"])).rows[0].id,
 );
-db.getDb()
-  .prepare("INSERT INTO receipts (promise_id, code, hash) VALUES (?, 'DM-1042', 'test-hash')")
-  .run(promiseId);
-db.getDb()
-  .prepare("INSERT INTO disputes (invoice_id, reason, category) VALUES (?, 'Damaged cartons', 'RETURN')")
-  .run(inv218);
+await db.getPool().query("INSERT INTO receipts (promise_id, code, hash) VALUES ($1, 'DM-1042', 'test-hash')", [promiseId]);
+await db.getPool().query("INSERT INTO disputes (invoice_id, reason, category) VALUES ($1, 'Damaged cartons', 'RETURN')", [inv218]);
 
 function check(result: preflight.PreflightResult, id: string): preflight.PreflightCheck {
   const found = result.checks.find((c) => c.id === id);
@@ -123,14 +117,14 @@ test("preflight: flag off fails demo accounts; extra shop fails seed counts; tic
     process.env.DUEMATE_SEED_DEMO_STAFF = "true";
   }
 
-  const extraShop = db.createShop("Extra Shop", "01710000009", 50000, 1);
+  const extraShop = await db.createShop("Extra Shop", "01710000009", 50000, 1);
   try {
     const mutated = await preflight.runPreflight({ probe: okProbe });
     assert.equal(mutated.ok, false);
     assert.equal(check(mutated, "seed-counts").status, "fail");
     assert.match(check(mutated, "seed-counts").fix ?? "", /reset-demo/);
   } finally {
-    db.getDb().prepare("DELETE FROM shops WHERE id = ?").run(extraShop);
+    await db.getPool().query("DELETE FROM shops WHERE id = $1", [extraShop]);
   }
 
   delete process.env.AUTO_CALL_TICK_SECRET;
@@ -158,14 +152,14 @@ test("preflight: Groq unreachable fails; auto-call ON warns; live URL probes hon
     process.env.GROQ_API_KEY = "test-groq-key";
   }
 
-  db.saveAutoCallSettings({ enabled: true }, 1);
+  await db.saveAutoCallSettings({ enabled: true }, 1);
   try {
     const on = await preflight.runPreflight({ probe: okProbe });
     assert.equal(on.ok, true, "auto-call ON is a warn, not a fail");
     assert.equal(check(on, "auto-call").status, "warn");
     assert.match(check(on, "auto-call").fix ?? "", /Turn auto-call off/);
   } finally {
-    db.saveAutoCallSettings({ enabled: false }, 1);
+    await db.saveAutoCallSettings({ enabled: false }, 1);
   }
 
   const liveOk = await preflight.runPreflight({ probe: okProbe, publicUrl: "https://demo.example" });
@@ -218,7 +212,6 @@ test("preflight: admin route is admin-only and returns the same checks", async (
 test("preflight: the CLI script prints the checklist and exits 1 when a check fails", () => {
   const baseEnv = {
     ...process.env,
-    DATABASE_FILE: path.join(dir, "test.db"),
     DUEMATE_SEED_DEMO_STAFF: "true",
     AUTO_CALL_TICK_SECRET: "test-tick-secret",
     RETAILER_LINK_SECRET: "test-retailer-secret",

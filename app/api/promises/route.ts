@@ -24,7 +24,7 @@ export const runtime = "nodejs";
 // total, the remaining room, or the suggestedAmount (review P1).
 
 export async function GET(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const distributorId = session.distributorId;
   const invoiceId = Number(new URL(req.url).searchParams.get("invoiceId") ?? "");
@@ -32,26 +32,26 @@ export async function GET(req: Request) {
     // Privacy-safe offers for one invoice: computed server-side, carrying
     // only the invoice's own figures and the offers. Never the cap, the
     // locked total, the remaining room, or a suggested amount.
-    const invoice = listInvoices(distributorId).find((i) => i.id === invoiceId);
+    const invoice = (await listInvoices(distributorId)).find((i) => i.id === invoiceId);
     if (!invoice) {
       return NextResponse.json({ error: "invoice not found" }, { status: 404 });
     }
-    const shop = listShops(distributorId).find((s) => s.id === invoice.shop_id);
+    const shop = (await listShops(distributorId)).find((s) => s.id === invoice.shop_id);
     if (!shop) {
       return NextResponse.json({ error: "shop not found" }, { status: 404 });
     }
-    const outstanding = invoice.amount - paidTotalForInvoice(invoice.id);
+    const outstanding = invoice.amount - await paidTotalForInvoice(invoice.id);
     const { options } = promiseOptions(
       { amount: outstanding, dueDateISO: invoice.due_date },
-      { weeklyCap: shop.weekly_cap, distributorName: getDistributorNameForShop(shop.id) ?? undefined },
+      { weeklyCap: shop.weekly_cap, distributorName: await getDistributorNameForShop(shop.id) ?? undefined },
       // Weekly room (v0.11.0, Phase 2 item 2a): offers are computed
       // against LOCKED promises in the ISO week of the invoice due date
       // — the week a promise for this invoice would fall in.
-      lockedTotalForShop(shop.id, invoice.due_date)
+      await lockedTotalForShop(shop.id, invoice.due_date)
     );
     return NextResponse.json({ invoiceId, options });
   }
-  return NextResponse.json(listPromises(distributorId));
+  return NextResponse.json(await listPromises(distributorId));
 }
 
 // Create a payment promise. The server — not the UI — enforces the Lock:
@@ -65,7 +65,7 @@ export async function GET(req: Request) {
 // NEVER sent to the caller — the distributor's screen sees only "yes"
 // or "no" plus the offers.
 export async function POST(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const distributorId = session.distributorId;
   const body = await req.json().catch(() => null);
@@ -78,7 +78,7 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  const invoices = listInvoices(distributorId);
+  const invoices = await listInvoices(distributorId);
   const invoice = invoices.find((i) => i.id === invoiceId);
   if (!invoice) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
@@ -108,13 +108,13 @@ export async function POST(req: Request) {
   // A promise may never exceed what is still owed on the invoice
   // (v0.11.16, review P1 item 4): the outstanding balance — the
   // invoice amount minus matched payments — not the original total.
-  const outstanding = invoice.amount - paidTotalForInvoice(invoice.id);
+  const outstanding = invoice.amount - await paidTotalForInvoice(invoice.id);
   const amountError = validatePromiseAmount(amount, outstanding);
   if (amountError) {
     return NextResponse.json({ error: amountError }, { status: 400 });
   }
 
-  const shop = listShops(distributorId).find((s) => s.id === invoice.shop_id);
+  const shop = (await listShops(distributorId)).find((s) => s.id === invoice.shop_id);
   if (!shop) {
     return NextResponse.json({ error: "shop not found" }, { status: 404 });
   }
@@ -122,19 +122,19 @@ export async function POST(req: Request) {
   // (lockPromiseAtomic, BEGIN IMMEDIATE): two concurrent locks for the
   // same retailer cannot both see the same room and both get in. The
   // week is the ISO week of the new promise's promised_date.
-  const lock = lockPromiseAtomic(invoiceId, amount, promisedDate);
+  const lock = await lockPromiseAtomic(invoiceId, amount, promisedDate);
   // Offers are computed from the room before this lock and returned on
   // both outcomes — the blocked caller gets alternatives to tap, the
   // successful caller gets what else still fits. The offers carry
   // amounts to pay, never the cap, the locked total or the room.
-  const offers = () =>
+  const offers = async () =>
     promiseOptions(
       { amount: outstanding, dueDateISO: invoice.due_date },
-      { weeklyCap: shop.weekly_cap, distributorName: getDistributorNameForShop(shop.id) ?? undefined },
-      lockedTotalForShop(shop.id, promisedDate)
+      { weeklyCap: shop.weekly_cap, distributorName: await getDistributorNameForShop(shop.id) ?? undefined },
+      await lockedTotalForShop(shop.id, promisedDate)
     );
   if (!lock.ok) {
-    const { options } = offers();
+    const { options } = await offers();
     const amountFault = /exceeds the (invoice amount|outstanding balance)|positive number/.test(lock.error);
     return NextResponse.json(
       {
@@ -149,7 +149,7 @@ export async function POST(req: Request) {
   }
 
   const id = lock.promiseId;
-  const { options } = offers();
+  const { options } = await offers();
   return NextResponse.json(
     {
       id,

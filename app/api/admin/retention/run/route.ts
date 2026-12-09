@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 // rows stay as the audit log) and TTS audio older than the period is
 // deleted. Returns the counts so the admin can see what happened.
 export async function POST(req: Request) {
-  const admin = requireAdmin(req);
+  const admin = await requireAdmin(req);
   if (admin) return admin;
   try {
     const result = await runRetentionCleanup();

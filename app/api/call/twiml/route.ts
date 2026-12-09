@@ -73,13 +73,13 @@ export async function POST(req: Request) {
   // CallSid from a different invoice, must not continue any
   // conversation or lock anything — it gets the polite Hangup, never a
   // stack trace and never another call's turns.
-  const call = callSid ? getCallBySid(callSid) : null;
+  const call = callSid ? await getCallBySid(callSid) : null;
   if (!call || call.invoice_id !== invoiceId) {
     return xml(
       `<?xml version="1.0" encoding="UTF-8"?><Response><Say language="bn-BD">দুঃখিত, সমস্যা হয়েছে।</Say><Hangup/></Response>`
     );
   }
-  if (callStatus) updateCallStatus(call.twilio_sid, callStatus);
+  if (callStatus) await updateCallStatus(call.twilio_sid, callStatus);
 
   const actionUrl = `${base}/api/call/twiml?invoiceId=${invoiceId}`;
   const audioUrlFor = async (text: string): Promise<string | null> => {
@@ -91,28 +91,28 @@ export async function POST(req: Request) {
     }
   };
 
-  const history = getCallHistory(call.id) as CallTurn[];
+  const history = await getCallHistory(call.id) as CallTurn[];
 
   // ---- A Gather result: the retailer spoke. ----
   if (speech) {
-    appendCallTurn(call.id, "user", speech);
+    await appendCallTurn(call.id, "user", speech);
 
     if (isStopRequest(speech)) {
       // The retailer themself asked to stop: record that provenance —
       // the grant was revoked by the retailer, not by staff.
-      setPermission(call.shop_id, false, { capturedBy: "retailer" });
-      setCallOutcome(call.id, "opted_out");
+      await setPermission(call.shop_id, false, { capturedBy: "retailer" });
+      await setCallOutcome(call.id, "opted_out");
       const audio = await audioUrlFor(GOODBYE_OPT_OUT);
       return xml(buildClosingTwiml(audio, GOODBYE_OPT_OUT));
     }
 
     const turn = await runCallTurn(invoiceId, [...history, { role: "user" as const, content: speech }]);
     if (!turn.ok) {
-      setCallOutcome(call.id, "failed");
+      await setCallOutcome(call.id, "failed");
       const audio = await audioUrlFor(GOODBYE_AI_DOWN);
       return xml(buildClosingTwiml(audio, GOODBYE_AI_DOWN));
     }
-    appendCallTurn(call.id, "assistant", turn.reply);
+    await appendCallTurn(call.id, "assistant", turn.reply);
 
     if (turn.action.type === "PROMISE") {
       // v0.11.16, tenant isolation follow-up (CORE handoff): pass the
@@ -120,20 +120,20 @@ export async function POST(req: Request) {
       // assistant's reply — so the repeat-back gate inside
       // lockAgreedPromise has the retailer's confirmation to check
       // against. Without it the gate can never see a confirmation.
-      const lock = lockAgreedPromise(invoiceId, turn.action.date, turn.action.amount, [
+      const lock = await lockAgreedPromise(invoiceId, turn.action.date, turn.action.amount, [
         ...history,
         { role: "user" as const, content: speech },
         { role: "assistant" as const, content: turn.reply },
       ]);
       if (lock.ok) {
-        setCallOutcome(call.id, "promise_locked");
+        await setCallOutcome(call.id, "promise_locked");
         const audio = await audioUrlFor(turn.reply);
         return xml(buildClosingTwiml(audio, turn.reply));
       }
       // The model agreed, but the lock rules say no — never confirm a
       // promise that was not locked. Hand it to a person instead.
-      setCallOutcome(call.id, "promise_blocked");
-      createEscalation(
+      await setCallOutcome(call.id, "promise_blocked");
+      await createEscalation(
         invoiceId,
         `Phone call: retailer agreed ${turn.action.date} but the promise could not be locked — ${lock.error}`
       );
@@ -143,8 +143,8 @@ export async function POST(req: Request) {
 
     if (turn.action.type === "DISPUTE") {
       const detail = turn.action.detail?.trim() || speech;
-      openDispute(invoiceId, `Retailer on phone call: "${detail}"`, "OTHER");
-      setCallOutcome(call.id, "dispute");
+      await openDispute(invoiceId, `Retailer on phone call: "${detail}"`, "OTHER");
+      await setCallOutcome(call.id, "dispute");
       const audio = await audioUrlFor(turn.reply);
       return xml(buildClosingTwiml(audio, turn.reply));
     }
@@ -155,7 +155,7 @@ export async function POST(req: Request) {
     ).length;
     const audio = await audioUrlFor(turn.reply);
     if (userTurns >= MAX_TURNS) {
-      setCallOutcome(call.id, "completed");
+      await setCallOutcome(call.id, "completed");
       return xml(buildClosingTwiml(audio, turn.reply));
     }
     return xml(buildTurnTwiml(audio, turn.reply, actionUrl));
@@ -164,22 +164,22 @@ export async function POST(req: Request) {
   // ---- No speech: first hit (greeting) or a Gather timeout. ----
   if (history.length === 0) {
     const turn = await runCallTurn(invoiceId, []);
-    const gate = canPhoneCall(invoiceId);
-    const greeting = turn.ok ? turn.reply : gate.ok ? greetingFallback(gate.invoice, gate.shop) : null;
+    const gate = await canPhoneCall(invoiceId);
+    const greeting = turn.ok ? turn.reply : gate.ok ? await greetingFallback(gate.invoice, gate.shop) : null;
     if (!greeting) {
       return xml(
         `<?xml version="1.0" encoding="UTF-8"?><Response><Say language="bn-BD">${escapeXml(GOODBYE_AI_DOWN)}</Say><Hangup/></Response>`
       );
     }
-    if (turn.ok) appendCallTurn(call.id, "assistant", turn.reply);
+    if (turn.ok) await appendCallTurn(call.id, "assistant", turn.reply);
     const audio = await audioUrlFor(greeting);
     return xml(buildGreetingTwiml(audio, greeting, actionUrl));
   }
 
   // Gather timed out with no speech. One retry, then give up politely.
-  const noInput = bumpCallNoInput(call.id);
+  const noInput = await bumpCallNoInput(call.id);
   if (noInput >= 2) {
-    setCallOutcome(call.id, "no_answer");
+    await setCallOutcome(call.id, "no_answer");
     const audio = await audioUrlFor(GOODBYE_NO_ANSWER);
     return xml(buildClosingTwiml(audio, GOODBYE_NO_ANSWER));
   }

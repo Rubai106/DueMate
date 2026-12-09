@@ -4,10 +4,10 @@
 // what catches them first.
 //
 // Usage:
-//   DATABASE_FILE=/path/to/demo.db node scripts/preflight.mjs [--url https://your-live-site]
-//   DATABASE_FILE defaults to data/duemate.db, the same default the
-//   app uses. The script only READS the database (the app's startup
-//   migrations run on open, exactly as booting the app does).
+//   DATABASE_URL=postgres://... node scripts/preflight.mjs [--url https://your-live-site]
+//   DATABASE_URL is required (the app no longer falls back to a
+//   local file). The script only READS the database (the app's
+//   startup migrations run on open, exactly as booting the app does).
 //   --url overrides NEXT_PUBLIC_APP_URL for the live-site check.
 //
 // Exit code: 0 when nothing FAILs (WARN and SKIP do not fail the run),
@@ -20,7 +20,7 @@ for (let i = 0; i < args.length; i++) {
   if (args[i] === "--url" && args[i + 1]) publicUrl = args[++i];
   else if (args[i] === "--help" || args[i] === "-h") {
     console.log(
-      "Usage: DATABASE_FILE=/path/to/demo.db node scripts/preflight.mjs [--url https://your-live-site]",
+      "Usage: DATABASE_URL=postgres://... node scripts/preflight.mjs [--url https://your-live-site]",
     );
     process.exit(0);
   }

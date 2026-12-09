@@ -9,11 +9,11 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("review_01116_tick_health");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-review01116-tick-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
 process.env.AUTO_CALL_TICK_SECRET = "test-tick-secret-01116";
@@ -26,11 +26,10 @@ delete process.env.BKASH_PASSWORD;
 delete process.env.BKASH_APP_KEY;
 delete process.env.BKASH_APP_SECRET;
 
-const db = await import("../lib/db.ts");
 const tickRoute = await import("../app/api/calls/auto/tick/route.ts");
 const healthRoute = await import("../app/api/health/route.ts");
 
-after(() => {
+after(async () => {
   delete process.env.CALL_HOURS_START;
   delete process.env.CALL_HOURS_END;
   delete process.env.AUTO_CALL_TICK_SECRET;
@@ -42,7 +41,7 @@ after(() => {
   delete process.env.BKASH_PASSWORD;
   delete process.env.BKASH_APP_KEY;
   delete process.env.BKASH_APP_SECRET;
-  removeTestDir(dir, db);
+  await teardownTestSchema(schema, db);
 });
 
 const TICK = "http://localhost/api/calls/auto/tick";

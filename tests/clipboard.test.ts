@@ -14,6 +14,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { copyText, type DocumentLike } from "../lib/clipboard.ts";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+const { schema, db } = await setupTestSchema("clipboard");
 
 function makeFakeDocument(opts: { execResult?: boolean; execThrows?: Error } = {}) {
   const calls: string[] = [];
@@ -122,7 +124,7 @@ test("clipboard: no deps in plain node — typeof guards hold, rejects instead o
   await assert.rejects(() => copyText("x"), /no clipboard is available/);
 });
 
-test("clipboard: buttons are wired to the helper — no bare clipboard call, no silent catch left", () => {
+test("clipboard: buttons are wired to the helper — no bare clipboard call, no silent catch left", async () => {
   const panel = readFileSync(path.join(process.cwd(), "app", "RetailerLinkPanel.tsx"), "utf8");
   assert.match(panel, /from "\.\.\/lib\/clipboard\.ts"/, "panel imports the helper");
   assert.match(panel, /await copyText\(value\)/, "panel copy() uses the helper");

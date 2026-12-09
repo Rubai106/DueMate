@@ -13,11 +13,11 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("asr_gate");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-asr-gate-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
 // A dummy key so groqTranscribe reaches the (stubbed) fetch instead
@@ -29,50 +29,49 @@ delete process.env.TWILIO_AUTH_TOKEN;
 delete process.env.TWILIO_PHONE_NUMBER;
 delete process.env.NEXT_PUBLIC_APP_URL;
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 const asrRoute = await import("../app/api/call/asr/route.ts");
 
 const realFetch = globalThis.fetch;
-after(() => {
+after(async () => {
   globalThis.fetch = realFetch;
   delete process.env.GROQ_API_KEY;
   delete process.env.CALL_HOURS_START;
   delete process.env.CALL_HOURS_END;
-  removeTestDir(dir, db);
+  await teardownTestSchema(schema, db);
 });
 
 // --- fixtures -------------------------------------------------------------
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 
 // No permission record at all — the default-deny case.
-const shopNoPerm = db.createShop("NoPerm Shop", "01710000011", 50000);
-const invNoPerm = db.createInvoice(shopNoPerm, "INV-AG1", 10000, "2026-12-20");
+const shopNoPerm = await db.createShop("NoPerm Shop", "01710000011", 50000);
+const invNoPerm = await db.createInvoice(shopNoPerm, "INV-AG1", 10000, "2026-12-20");
 
 // Explicit do-not-call.
-const shopDenied = db.createShop("Denied Shop", "01710000012", 50000);
-const invDenied = db.createInvoice(shopDenied, "INV-AG2", 5000, "2026-12-20");
-db.setPermission(shopDenied, false, { capturedBy: "test" });
+const shopDenied = await db.createShop("Denied Shop", "01710000012", 50000);
+const invDenied = await db.createInvoice(shopDenied, "INV-AG2", 5000, "2026-12-20");
+await db.setPermission(shopDenied, false, { capturedBy: "test" });
 
 // Permission granted, but the invoice is settled.
-const shopSettled = db.createShop("Settled Shop", "01710000013", 50000);
-const invSettled = db.createInvoice(shopSettled, "INV-AG3", 5000, "2026-12-20");
-db.setPermission(shopSettled, true, { capturedBy: "test" });
-db.settleInvoice(invSettled);
+const shopSettled = await db.createShop("Settled Shop", "01710000013", 50000);
+const invSettled = await db.createInvoice(shopSettled, "INV-AG3", 5000, "2026-12-20");
+await db.setPermission(shopSettled, true, { capturedBy: "test" });
+await db.settleInvoice(invSettled);
 
 // Permission granted, but the invoice is disputed.
-const shopDisputed = db.createShop("Disputed Shop", "01710000014", 50000);
-const invDisputed = db.createInvoice(shopDisputed, "INV-AG4", 5000, "2026-12-20");
-db.setPermission(shopDisputed, true, { capturedBy: "test" });
-db.openDispute(invDisputed, "goods were damaged", "OTHER");
+const shopDisputed = await db.createShop("Disputed Shop", "01710000014", 50000);
+const invDisputed = await db.createInvoice(shopDisputed, "INV-AG4", 5000, "2026-12-20");
+await db.setPermission(shopDisputed, true, { capturedBy: "test" });
+await db.openDispute(invDisputed, "goods were damaged", "OTHER");
 
 // Permission granted, invoice OPEN — the only case that may transcribe.
-const shopOk = db.createShop("Ok Shop", "01710000015", 50000);
-const invOk = db.createInvoice(shopOk, "INV-AG5", 10000, "2026-12-20");
-db.setPermission(shopOk, true, { capturedBy: "test" });
+const shopOk = await db.createShop("Ok Shop", "01710000015", 50000);
+const invOk = await db.createInvoice(shopOk, "INV-AG5", 10000, "2026-12-20");
+await db.setPermission(shopOk, true, { capturedBy: "test" });
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;

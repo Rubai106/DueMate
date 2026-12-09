@@ -16,23 +16,23 @@ import { mkdtempSync, readFileSync, writeFileSync, chmodSync, readdirSync, exist
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("ocr_hardening_0170");
 
 const dir = mkdtempSync(path.join(tmpdir(), "duemate-ocr-0170-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 process.env.RECEIPT_HMAC_SECRET = "test-only-receipt-hmac-secret-for-ocr-tests-0170";
 process.env.RETAILER_LINK_SECRET = "test-only-retailer-link-secret-for-ocr-tests-0170";
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const ocr = await import("../lib/ocr.ts");
 const ocrRoute = await import("../app/api/import/ocr/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
 // --- staff session (same shape as tests/security.test.ts) -------------------
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -78,9 +78,9 @@ function removeFakeTesseract(): void {
   process.env.PATH = realPath;
 }
 
-after(() => {
+after(async () => {
   process.env.PATH = realPath;
-  removeTestDir(dir, db);
+  await teardownTestSchema(schema, db);
 });
 
 // v0.11.13: normalise CRLF.

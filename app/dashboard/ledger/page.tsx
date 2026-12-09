@@ -24,9 +24,9 @@ const pillCls: Record<string, string> = {
 export default async function LedgerPage() {
   // v0.11.16, tenant isolation (review P0): this distributor's rows only.
   const distributorId = await dashboardDistributorId();
-  const shops = listShops(distributorId);
-  const invoices = listInvoices(distributorId);
-  const promises = listPromises(distributorId);
+  const shops = await listShops(distributorId);
+  const invoices = await listInvoices(distributorId);
+  const promises = await listPromises(distributorId);
   // v0.17.0, F-01: the Dhaka date, so an expired promise does not
   // read as "Promise locked" here.
   const todayISO = dhakaTodayISO();
@@ -44,7 +44,7 @@ export default async function LedgerPage() {
   // settled invoice belongs on the Settlement page, not here. A shop
   // with no invoices at all still gets a card, so the list never
   // silently drops a shop.
-  const cards: LedgerCard[] = shops
+  const cards: LedgerCard[] = await Promise.all(shops
     .filter((shop) => {
       const invs = byShop.get(shop.id) ?? [];
       const primary =
@@ -53,15 +53,19 @@ export default async function LedgerPage() {
         invs[0];
       return primary?.status !== "SETTLED";
     })
-    .map((shop) => {
+    .map(async (shop) => {
     const invs = byShop.get(shop.id) ?? [];
     const primary =
       invs.find((i) => i.status === "DISPUTED") ??
       invs.find((i) => i.status === "OPEN") ??
       invs[0];
-    const outstanding = invs
-      .filter((i) => i.status !== "SETTLED")
-      .reduce((s, i) => s + Math.max(0, i.amount - paidTotalForInvoice(i.id)), 0);
+    const outstanding = (
+      await Promise.all(
+        invs
+          .filter((i) => i.status !== "SETTLED")
+          .map(async (i) => Math.max(0, i.amount - (await paidTotalForInvoice(i.id))))
+      )
+    ).reduce((s, v) => s + v, 0);
     // v0.14.0, Batch 3, audit J-P1-14: flag the row when the shop has
     // no usable phone — the failure used to surface only at call time.
     const phoneWarning = !isUsableBDPhone(shop.phone);
@@ -72,7 +76,7 @@ export default async function LedgerPage() {
     const prom = promiseFor(primary.id);
     // A partially-paid invoice shows what is left, not just its total
     // (v0.11.1: bKash installments leave it OPEN until fully covered).
-    const primaryPaid = paidTotalForInvoice(primary.id);
+    const primaryPaid = await paidTotalForInvoice(primary.id);
     const primaryRemaining = Math.max(0, primary.amount - primaryPaid);
     const meta =
       primary.status === "OPEN" && primaryPaid > 0
@@ -81,7 +85,7 @@ export default async function LedgerPage() {
     // What was agreed when a dispute was resolved (smooth dispute flow):
     // shown under the invoice on the staff dashboard. A still-open
     // dispute shows no note — only a resolved one does.
-    const resolutionNote = primary.status !== "DISPUTED" ? getResolutionNote(primary.id) : null;
+    const resolutionNote = primary.status !== "DISPUTED" ? await getResolutionNote(primary.id) : null;
     const metaWithNote = resolutionNote ? `${meta} · Agreed: “${resolutionNote}”` : meta;
     if (primary.status === "DISPUTED") {
       return {
@@ -105,7 +109,7 @@ export default async function LedgerPage() {
       detail: "No promise yet. This shop gets the next consent-based Bangla call.",
       href: "/dashboard/queue", hrefLabel: "Open the call queue →", phoneWarning,
     };
-  });
+  }));
 
   return (
     <>

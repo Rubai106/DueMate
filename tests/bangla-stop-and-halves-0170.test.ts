@@ -20,16 +20,15 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("bangla_stop_and_halves_0170");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-bangla-0170-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const call = await import("../lib/call.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
 test("F-05: colloquial and informal refusals stop the call", () => {
   assert.equal(call.isStopRequest("আর ফোন কইরেন না"), true, "কইরেন is the colloquial 'do'");

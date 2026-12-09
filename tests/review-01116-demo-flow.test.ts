@@ -14,6 +14,7 @@ import path from "node:path";
 import { getPilotEvidence } from "../lib/pilot-evidence.ts";
 import { formatDateBD, formatDateLongBD } from "../lib/dates.ts";
 import { removeTestDir } from "./test-helpers.ts";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 // v0.11.13: normalise CRLF — a Windows checkout has \r\n line endings,
 // so a literal \n in a pin regex never matches. Every source read in
@@ -125,17 +126,17 @@ test("v0.11.16-3: disputes page resolves in place — card per open dispute, no 
 // invoice is OPEN again — with no navigation involved. Uses a
 // throwaway SQLite file so the real data/duemate.db is untouched.
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("review_01116_demo_flow");
 const resolveDir = mkdtempSync(path.join(tmpdir(), "duemate-01116-dispute-"));
-process.env.DATABASE_FILE = path.join(resolveDir, "test.db");
 const resolveDb = await import("../lib/db.ts");
 const resolveAuth = await import("../lib/auth.ts");
 const resolveLogin = await import("../app/api/auth/login/route.ts");
 const resolveRoute = await import("../app/api/disputes/resolve/route.ts");
-after(() => removeTestDir(resolveDir, resolveDb));
+after(async () => await removeTestDir(resolveDir, resolveDb));
 
 test("v0.11.16-3b: the card's resolve payload completes the resolution (behaviour)", async () => {
-  const bossId = resolveDb.createUser("boss-01116", resolveAuth.hashPassword("bosspass1"), "admin");
-  resolveDb.setUserPassword(bossId, resolveAuth.hashPassword("bosspass1"), new Date().toISOString());
+  const bossId = await resolveDb.createUser("boss-01116", resolveAuth.hashPassword("bosspass1"), "admin");
+  await resolveDb.setUserPassword(bossId, resolveAuth.hashPassword("bosspass1"), new Date().toISOString());
   const loginRes = await resolveLogin.POST(
     new Request("http://localhost/api/auth/login", {
       method: "POST",
@@ -149,10 +150,10 @@ test("v0.11.16-3b: the card's resolve payload completes the resolution (behaviou
   const cookie = raw.split(";")[0];
   assert.ok(cookie, "fixture login must set a session cookie");
 
-  const shop = resolveDb.createShop("Resolve Shop", "01710000031", 50000);
-  const inv = resolveDb.createInvoice(shop, "INV-RES-1", 8000, "2026-12-20");
-  resolveDb.openDispute(inv, "goods were damaged", "OTHER");
-  assert.equal(resolveDb.listInvoices().find((i) => i.id === inv)?.status, "DISPUTED");
+  const shop = await resolveDb.createShop("Resolve Shop", "01710000031", 50000);
+  const inv = await resolveDb.createInvoice(shop, "INV-RES-1", 8000, "2026-12-20");
+  await resolveDb.openDispute(inv, "goods were damaged", "OTHER");
+  assert.equal((await resolveDb.listInvoices()).find((i) => i.id === inv)?.status, "DISPUTED");
 
   // Exactly what DisputeResolveCard sends.
   const res = await resolveRoute.POST(
@@ -163,8 +164,8 @@ test("v0.11.16-3b: the card's resolve payload completes the resolution (behaviou
     })
   );
   assert.equal(res.status, 200, "the resolve call succeeds");
-  assert.equal(resolveDb.getResolutionNote(inv), "2 cartons damaged — deduct ৳400", "the what-we-agreed note is stored");
-  assert.equal(resolveDb.listInvoices().find((i) => i.id === inv)?.status, "OPEN", "the invoice is open again");
+  assert.equal(await resolveDb.getResolutionNote(inv), "2 cartons damaged — deduct ৳400", "the what-we-agreed note is stored");
+  assert.equal((await resolveDb.listInvoices()).find((i) => i.id === inv)?.status, "OPEN", "the invoice is open again");
 });
 
 // --- Item 4: Overview first action + footer removal + pilot panel ----
@@ -272,33 +273,33 @@ test("v0.11.16-6b: each shop shows its consent provenance — never a staff gran
 // Behavioural: the provenance the panel displays is the record the
 // CORE agent extended — channel decides what counts as verified
 // retailer consent, and a revocation records when it was withdrawn.
-test("v0.11.16-6c: provenance rules — only a retailer channel is verified consent (behaviour)", () => {
-  const shopPhone = resolveDb.createShop("Consent Shop", "01710000041", 50000);
-  resolveDb.setPermission(shopPhone, true, { capturedBy: "retailer", channel: "retailer-phone" });
-  const byPhone = resolveDb.getPermissionRecords().get(shopPhone);
+test("v0.11.16-6c: provenance rules — only a retailer channel is verified consent (behaviour)", async () => {
+  const shopPhone = await resolveDb.createShop("Consent Shop", "01710000041", 50000);
+  await resolveDb.setPermission(shopPhone, true, { capturedBy: "retailer", channel: "retailer-phone" });
+  const byPhone = (await resolveDb.getPermissionRecords()).get(shopPhone);
   assert.ok(byPhone);
   assert.equal(byPhone.channel, "retailer-phone");
   assert.equal(byPhone.captured_by, "retailer");
   assert.equal(resolveDb.isRetailerVerifiedConsent(byPhone), true, "retailer-phone is verified consent");
 
-  const shopStaff = resolveDb.createShop("Staff Shop", "01710000042", 50000);
-  resolveDb.setPermission(shopStaff, true, { capturedBy: "boss", channel: "staff-toggle" });
-  const byStaff = resolveDb.getPermissionRecords().get(shopStaff);
+  const shopStaff = await resolveDb.createShop("Staff Shop", "01710000042", 50000);
+  await resolveDb.setPermission(shopStaff, true, { capturedBy: "boss", channel: "staff-toggle" });
+  const byStaff = (await resolveDb.getPermissionRecords()).get(shopStaff);
   assert.ok(byStaff);
   assert.equal(resolveDb.isRetailerVerifiedConsent(byStaff), false, "a staff toggle is never verified consent");
 
-  const shopSeed = resolveDb.createShop("Seed Shop", "01710000043", 50000);
-  resolveDb.setPermission(shopSeed, true, { capturedBy: "seed", channel: "seed-demo" });
-  const bySeed = resolveDb.getPermissionRecords().get(shopSeed);
+  const shopSeed = await resolveDb.createShop("Seed Shop", "01710000043", 50000);
+  await resolveDb.setPermission(shopSeed, true, { capturedBy: "seed", channel: "seed-demo" });
+  const bySeed = (await resolveDb.getPermissionRecords()).get(shopSeed);
   assert.ok(bySeed);
   assert.equal(resolveDb.isRetailerVerifiedConsent(bySeed), false, "the demo seed is never verified consent");
 
   // Revoking records when it was withdrawn; granting again clears it.
-  resolveDb.setPermission(shopPhone, false, { capturedBy: "retailer", channel: "retailer-phone" });
-  const withdrawn = resolveDb.getPermissionRecords().get(shopPhone);
+  await resolveDb.setPermission(shopPhone, false, { capturedBy: "retailer", channel: "retailer-phone" });
+  const withdrawn = (await resolveDb.getPermissionRecords()).get(shopPhone);
   assert.ok(withdrawn?.withdrawn_at, "a revocation records withdrawn_at");
-  resolveDb.setPermission(shopPhone, true, { capturedBy: "retailer", channel: "retailer-phone" });
-  assert.equal(resolveDb.getPermissionRecords().get(shopPhone)?.withdrawn_at, null, "granting again clears withdrawn_at");
+  await resolveDb.setPermission(shopPhone, true, { capturedBy: "retailer", channel: "retailer-phone" });
+  assert.equal((await resolveDb.getPermissionRecords()).get(shopPhone)?.withdrawn_at, null, "granting again clears withdrawn_at");
 });
 
 // --- Item 7: date formatting ------------------------------------------

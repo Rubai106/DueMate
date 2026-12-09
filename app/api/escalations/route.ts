@@ -19,7 +19,7 @@ export const runtime = "nodejs";
 // to the caller's distributor (404 otherwise), and the assignee must
 // name an active account in that same distributor.
 export async function POST(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
@@ -27,14 +27,14 @@ export async function POST(req: Request) {
   if (!invoiceId || !summary) {
     return NextResponse.json({ error: "invoiceId and a one-line summary are required" }, { status: 400 });
   }
-  if (!listInvoices(session.distributorId).some((i) => i.id === invoiceId)) {
+  if (!(await listInvoices(session.distributorId)).some((i) => i.id === invoiceId)) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   }
-  const resolved = resolveAssignee(body?.assignee, session.distributorId);
+  const resolved = await resolveAssignee(body?.assignee, session.distributorId);
   if ("error" in resolved) {
     return NextResponse.json({ error: resolved.error }, { status: 400 });
   }
-  const id = createEscalation(invoiceId, summary, resolved.assignee);
+  const id = await createEscalation(invoiceId, summary, resolved.assignee);
   return NextResponse.json(
     { id, invoiceId, assignee: resolved.assignee, message: "With human review now.", notify: escalationNotify(resolved.assignee) },
     { status: 201 }

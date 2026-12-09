@@ -31,15 +31,15 @@ export const runtime = "nodejs";
 // the caller's distributor — another distributor's invoice answers
 // 404 before the brain (and its amounts and caps) is ever reached.
 export async function POST(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
-  const limited = requireAiRateLimit(req, "respond");
+  const limited = await requireAiRateLimit(req, "respond");
   if (limited) return limited;
   const parsed = await readJsonBodyWithLimit(req);
   if ("response" in parsed) return parsed.response;
   const body = parsed.body as { invoiceId?: unknown; history?: unknown } | null;
   const invoiceId = Number(body?.invoiceId);
-  if (invoiceId && !listInvoices(session.distributorId).some((i) => i.id === invoiceId)) {
+  if (invoiceId && !(await listInvoices(session.distributorId)).some((i) => i.id === invoiceId)) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   }
   const history = Array.isArray(body?.history) ? body.history : [];

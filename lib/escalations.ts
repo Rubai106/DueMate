@@ -14,10 +14,10 @@ import { getUserByUsername } from "./db.ts";
  *  cannot open, and would confirm that account exists. The error
  *  message stays the same either way, so no cross-tenant account is
  *  confirmed or denied. */
-export function resolveAssignee(raw: unknown, distributorId?: number): { assignee: string } | { error: string } {
+export async function resolveAssignee(raw: unknown, distributorId?: number): Promise<{ assignee: string } | { error: string }> {
   const assignee = String(raw ?? "").trim();
   if (!assignee) return { assignee: "" };
-  const user = getUserByUsername(assignee);
+  const user = await getUserByUsername(assignee);
   if (!user) return { error: `no staff account named "${assignee}"` };
   if (user.active !== 1) return { error: `"${assignee}" is disabled` };
   if (distributorId !== undefined && (user.distributor_id ?? 1) !== distributorId) {

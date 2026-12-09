@@ -31,9 +31,9 @@ export const runtime = "nodejs";
 // the caller's distributor — another distributor's invoice answers
 // 404 before the gate or any audio reaches Groq.
 export async function POST(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
-  const limited = requireAiRateLimit(req, "asr");
+  const limited = await requireAiRateLimit(req, "asr");
   if (limited) return limited;
   const declared = req.headers.get("content-length");
   if (declared !== null && Number(declared) > AI_MAX_AUDIO_BYTES + AI_AUDIO_CONTENT_LENGTH_SLACK) {
@@ -48,10 +48,10 @@ export async function POST(req: Request) {
   if (audio.size > AI_MAX_AUDIO_BYTES) {
     return aiBodyTooLargeResponse();
   }
-  if (!listInvoices(session.distributorId).some((i) => i.id === invoiceId)) {
+  if (!(await listInvoices(session.distributorId)).some((i) => i.id === invoiceId)) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   }
-  const gate = canPhoneCall(invoiceId);
+  const gate = await canPhoneCall(invoiceId);
   if (!gate.ok) {
     return NextResponse.json({ error: gate.error }, { status: gate.status });
   }

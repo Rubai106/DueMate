@@ -13,14 +13,14 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("auto_call_concurrency_01118");
 
 // The DB path is read when lib/db.ts is first imported, so the temp DB
 // must be chosen BEFORE any app module is loaded. All dynamic imports
 // are at the TOP of this file (v0.11.12, test 216).
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-autocall-conc-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
 // Twilio "configured" so the tick reaches the injected dial stub — the
@@ -29,10 +29,9 @@ process.env.TWILIO_ACCOUNT_SID = "AC-test";
 process.env.TWILIO_AUTH_TOKEN = "tok-test";
 process.env.TWILIO_PHONE_NUMBER = "+15551234567";
 
-const db = await import("../lib/db.ts");
 const autoCall = await import("../lib/auto-call.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
 const todayISO = autoCall.dhakaDate(new Date());
 function isoDaysAgo(n: number): string {
@@ -42,20 +41,20 @@ function isoDaysAgo(n: number): string {
 function atDhaka(hhmm: string): Date {
   return new Date(`${todayISO}T${hhmm}:00+06:00`);
 }
-function mkCallable(number: string, dueISO: string): { shop: number; inv: number } {
-  const shop = db.createShop(`Conc Shop ${number}`, "01710000041", 50000);
-  const inv = db.createInvoice(shop, number, 10000, dueISO);
-  db.setPermission(shop, true);
+async function mkCallable(number: string, dueISO: string): Promise<{ shop: number; inv: number }> {
+  const shop = await db.createShop(`Conc Shop ${number}`, "01710000041", 50000);
+  const inv = await db.createInvoice(shop, number, 10000, dueISO);
+  await db.setPermission(shop, true);
   return { shop, inv };
 }
-function enableAuto(maxPerDay = 1): void {
-  db.saveAutoCallSettings({ enabled: true, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay });
+async function enableAuto(maxPerDay = 1): Promise<void> {
+  await db.saveAutoCallSettings({ enabled: true, windowStart: "10:00", windowEnd: "18:00", daysOverdue: 1, maxPerDay });
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 test("Two concurrent ticks place only ONE call for the same invoice", async () => {
-  enableAuto(1);
-  const target = mkCallable("INV-C1", isoDaysAgo(2));
+  await enableAuto(1);
+  const target = await mkCallable("INV-C1", isoDaysAgo(2));
   let dialCalls = 0;
   // A slow dial: while the first tick is still dialling, the second
   // tick starts, selects the same invoice (no call recorded yet) and
@@ -71,7 +70,7 @@ test("Two concurrent ticks place only ONE call for the same invoice", async () =
   ]);
   assert.equal(dialCalls, 1, "the provider was contacted exactly once");
   assert.equal(
-    db.countAutoCallReservations(target.inv, todayISO),
+    await db.countAutoCallReservations(target.inv, todayISO),
     1,
     "exactly one daily slot is reserved"
   );
@@ -85,12 +84,12 @@ test("Two concurrent ticks place only ONE call for the same invoice", async () =
   assert.match(skip?.outcome ?? "", /already reserved/);
   // The skipped tick logged no call row: no call was placed, so
   // nothing is recorded as failed either.
-  assert.equal(db.listCallsForInvoice(target.inv).length, 0, "a stub dial records no call row");
+  assert.equal((await db.listCallsForInvoice(target.inv)).length, 0, "a stub dial records no call row");
 });
 
 test("Sequential ticks with a stub dial: the second tick skips on the reservation, not a second dial", async () => {
-  enableAuto(1);
-  const target = mkCallable("INV-C2", isoDaysAgo(2));
+  await enableAuto(1);
+  const target = await mkCallable("INV-C2", isoDaysAgo(2));
   let dialCalls = 0;
   const stubDial = async () => {
     dialCalls++;
@@ -107,14 +106,14 @@ test("Sequential ticks with a stub dial: the second tick skips on the reservatio
   );
 });
 
-test("reserveAutoCallSlot honours maxPerDay: 2 slots, then no more", () => {
-  const target = mkCallable("INV-C3", isoDaysAgo(2));
-  assert.equal(db.reserveAutoCallSlot(target.inv, 2, todayISO), true, "slot 1");
-  assert.equal(db.reserveAutoCallSlot(target.inv, 2, todayISO), true, "slot 2");
-  assert.equal(db.reserveAutoCallSlot(target.inv, 2, todayISO), false, "no third slot under maxPerDay 2");
-  assert.equal(db.countAutoCallReservations(target.inv, todayISO), 2);
+test("reserveAutoCallSlot honours maxPerDay: 2 slots, then no more", async () => {
+  const target = await mkCallable("INV-C3", isoDaysAgo(2));
+  assert.equal(await db.reserveAutoCallSlot(target.inv, 2, todayISO), true, "slot 1");
+  assert.equal(await db.reserveAutoCallSlot(target.inv, 2, todayISO), true, "slot 2");
+  assert.equal(await db.reserveAutoCallSlot(target.inv, 2, todayISO), false, "no third slot under maxPerDay 2");
+  assert.equal(await db.countAutoCallReservations(target.inv, todayISO), 2);
   // A different invoice is unaffected, and a different date is a fresh day.
-  const other = mkCallable("INV-C4", isoDaysAgo(2));
-  assert.equal(db.reserveAutoCallSlot(other.inv, 1, todayISO), true);
-  assert.equal(db.reserveAutoCallSlot(target.inv, 1, "2999-01-01"), true, "another date is a fresh day");
+  const other = await mkCallable("INV-C4", isoDaysAgo(2));
+  assert.equal(await db.reserveAutoCallSlot(other.inv, 1, todayISO), true);
+  assert.equal(await db.reserveAutoCallSlot(target.inv, 1, "2999-01-01"), true, "another date is a fresh day");
 });

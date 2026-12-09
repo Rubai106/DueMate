@@ -20,21 +20,20 @@ import path from "node:path";
 // DB and failed with a foreign-key error. Static imports resolve
 // before any test is registered, so no such pause exists.
 import * as phones from "../lib/phones.ts";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("retailer_link");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-link-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const retailerLinks = await import("../lib/retailer-links.ts");
 const linkRoute = await import("../app/retailer/link/route.ts");
 
-after(() => {
-  removeTestDir(dir, db);
+after(async () => {
+  await teardownTestSchema(schema, db);
 });
 
-const shop = db.createShop("Link Shop", "01710000023", 50000);
+const shop = await db.createShop("Link Shop", "01710000023", 50000);
 
 function linkUrl(token: string): string {
   return `http://localhost/retailer/link?token=${encodeURIComponent(token)}`;
@@ -56,7 +55,7 @@ function setCookieOf(res: Response): string {
 }
 
 test("2c: GET does not consume — GET twice, then POST works and opens a session", async () => {
-  const { token } = retailerLinks.mintRetailerLink(shop);
+  const { token } = await retailerLinks.mintRetailerLink(shop);
   // A preview/scanner fetching the link twice must not burn it.
   const first = await getLink(token);
   assert.equal(first.res.status, 200);
@@ -66,11 +65,11 @@ test("2c: GET does not consume — GET twice, then POST works and opens a sessio
   assert.equal(second.res.status, 200);
   assert.match(second.text, /Open your bills — this link works once/);
   // The token is still unused after both GETs.
-  assert.equal(retailerLinks.peekRetailerLinkToken(token), shop);
-  assert.equal(retailerLinks.consumeRetailerLinkToken(token), shop, "still consumable after the GETs");
+  assert.equal(await retailerLinks.peekRetailerLinkToken(token), shop);
+  assert.equal(await retailerLinks.consumeRetailerLinkToken(token), shop, "still consumable after the GETs");
   // ...but that consume was the test's own check — mint a fresh link
   // for the real POST flow below.
-  const fresh = retailerLinks.mintRetailerLink(shop);
+  const fresh = await retailerLinks.mintRetailerLink(shop);
   await getLink(fresh.token);
   const posted = await postLink(fresh.token);
   assert.equal(posted.status, 302, "POST consumes and redirects to /retailer");
@@ -79,7 +78,7 @@ test("2c: GET does not consume — GET twice, then POST works and opens a sessio
   assert.match(sessionCookie, /^duemate_retailer=/, "POST sets the retailer session cookie");
   // The session the POST opened is bound to this shop.
   const sessionReq = new Request("http://localhost/retailer", { headers: { cookie: sessionCookie } });
-  assert.equal(retailerLinks.getRetailerShopId(sessionReq), shop);
+  assert.equal(await retailerLinks.getRetailerShopId(sessionReq), shop);
   // And the link is now used up: GET and POST both refuse it.
   const afterGet = await getLink(fresh.token);
   assert.match(afterGet.text, /doesn&apos;t work/);
@@ -89,21 +88,21 @@ test("2c: GET does not consume — GET twice, then POST works and opens a sessio
 });
 
 test("2c: GET of an invalid, tampered or expired link explains itself and consumes nothing", async () => {
-  const { token } = retailerLinks.mintRetailerLink(shop);
+  const { token } = await retailerLinks.mintRetailerLink(shop);
   const tampered = token.slice(0, -2) + "xx";
   const bad = await getLink(tampered);
   assert.equal(bad.res.status, 200);
   assert.match(bad.text, /doesn&apos;t work/);
   assert.match(bad.text, /already been used/);
-  const expired = retailerLinks.mintRetailerLink(shop, -1000);
+  const expired = await retailerLinks.mintRetailerLink(shop, -1000);
   const exp = await getLink(expired.token);
   assert.match(exp.text, /doesn&apos;t work/);
   // The untouched token is still fine afterwards.
-  assert.equal(retailerLinks.peekRetailerLinkToken(token), shop);
+  assert.equal(await retailerLinks.peekRetailerLinkToken(token), shop);
 });
 
 test("2c: POST of an already-used link does not open a session", async () => {
-  const { token } = retailerLinks.mintRetailerLink(shop);
+  const { token } = await retailerLinks.mintRetailerLink(shop);
   const first = await postLink(token);
   assert.equal(first.status, 302);
   const second = await postLink(token);
@@ -208,7 +207,7 @@ test("dispute WhatsApp: same message shape for another shop + invoice", () => {
 // after a tap, and no link text anywhere in the DOM.
 const panelSrc = readFileSync(path.join(process.cwd(), "app", "RetailerLinkPanel.tsx"), "utf8");
 
-test("direct-send: one tap creates the link via POST, then builds the wa.me URL with the returned link", () => {
+test("direct-send: one tap creates the link via POST, then builds the wa.me URL with the returned link", async () => {
   assert.match(panelSrc, /Make a one-time link and send on WhatsApp/, "single one-tap button label");
   assert.match(panelSrc, /onClick=\{makeAndSend\}/, "button wired to the one-tap handler");
   const fetchAt = panelSrc.indexOf('fetch("/api/retailer/links"');
@@ -239,8 +238,8 @@ test("direct-send: no link text rendered anywhere in the panel", () => {
   assert.match(panelSrc, /Link made — WhatsApp opened for \$\{shop\.name\}\./, "after-send confirmation names the shop only, no link text");
 });
 
-test("direct-send: the real chain — minted link + whatsappUrl gives a wa.me URL carrying the link verbatim", () => {
-  const { token } = retailerLinks.mintRetailerLink(shop);
+test("direct-send: the real chain — minted link + whatsappUrl gives a wa.me URL carrying the link verbatim", async () => {
+  const { token } = await retailerLinks.mintRetailerLink(shop);
   const link = `http://localhost:3101/retailer/link?token=${token}`;
   const text = `আসসালামু আলাইকুম ${"Link Shop"}, আপনার DueMate বিলের লিংক: ${link} — একবার ব্যবহার করা যাবে, ২৪ ঘণ্টা বৈধ।`;
   const url = phones.whatsappUrl("01710000023", text);
@@ -258,7 +257,7 @@ test("direct-send: disabled without a usable phone, with the existing note", () 
   assert.equal(phones.whatsappUrl("", "hello"), null, "no phone -> no wa.me URL at all");
 });
 
-test("direct-send: copy option makes a link first when there is none, then copies it without showing it", () => {
+test("direct-send: copy option makes a link first when there is none, then copies it without showing it", async () => {
   assert.match(panelSrc, /Copy link/, "copy option stays");
   assert.match(panelSrc, /✓ Copied — send it to the retailer/, "copied confirmation");
   const copyAt = panelSrc.indexOf("async function copy()");

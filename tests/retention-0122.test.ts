@@ -12,16 +12,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { removeTestDir } from "./test-helpers.ts";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("retention_0122");
 
 // The DB path is read when lib/db.ts is first imported, so the temp DB
 // must be chosen BEFORE any app module is loaded. All dynamic imports
 // are at the TOP of this file (see v0.11.12, test 216).
 const dir = mkdtempSync(path.join(tmpdir(), "duemate-0122-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const retailerLinks = await import("../lib/retailer-links.ts");
 const retention = await import("../lib/retention.ts");
@@ -30,7 +30,7 @@ const deleteCallsRoute = await import("../app/api/retailer/delete-calls/route.ts
 const retentionRunRoute = await import("../app/api/admin/retention/run/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 function readSrc(rel: string): string {
@@ -42,24 +42,19 @@ const NOW = new Date("2026-12-03T12:00:00.000Z");
 // Cutoff: 2026-09-04 12:00:00 UTC.
 const CUTOFF = "2026-09-04 12:00:00";
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
-const staffId = db.createUser("staff1", auth.hashPassword("staffpass1"), "staff", 1);
-db.setUserPassword(staffId, auth.hashPassword("staffpass1"), new Date().toISOString());
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const staffId = await db.createUser("staff1", auth.hashPassword("staffpass1"), "staff", 1);
+await db.setUserPassword(staffId, auth.hashPassword("staffpass1"), new Date().toISOString());
 
-const shopA = db.createShop("Retention Shop A", "01710000031", 50000, 1);
-const shopB = db.createShop("Retention Shop B", "01710000032", 50000, 1);
-const invoiceA = db.createInvoice(shopA, "INV-R1", 10000, "2026-12-20");
-const invoiceB = db.createInvoice(shopB, "INV-R2", 10000, "2026-12-20");
+const shopA = await db.createShop("Retention Shop A", "01710000031", 50000, 1);
+const shopB = await db.createShop("Retention Shop B", "01710000032", 50000, 1);
+const invoiceA = await db.createInvoice(shopA, "INV-R1", 10000, "2026-12-20");
+const invoiceB = await db.createInvoice(shopB, "INV-R2", 10000, "2026-12-20");
 
-function insertCall(shopId: number, invoiceId: number, history: string, createdAt: string): number {
-  const info = db
-    .getDb()
-    .prepare(
-      "INSERT INTO calls (invoice_id, shop_id, twilio_sid, status, outcome, history, created_at) VALUES (?, ?, ?, 'completed', 'completed', ?, ?)"
-    )
-    .run(invoiceId, shopId, `CA-${invoiceId}-${createdAt.slice(0, 10)}`, history, createdAt);
-  return Number(info.lastInsertRowid);
+async function insertCall(shopId: number, invoiceId: number, history: string, createdAt: string): Promise<number> {
+  const info = await db.getPool().query("INSERT INTO calls (invoice_id, shop_id, twilio_sid, status, outcome, history, created_at) VALUES ($1, $2, $3, 'completed', 'completed', $4, $5) RETURNING id", [invoiceId, shopId, `CA-${invoiceId}-${createdAt.slice(0, 10)}`, history, createdAt]);
+  return Number(info.rows[0].id);
 }
 
 function cookieOf(res: Response): string | null {
@@ -69,7 +64,7 @@ function cookieOf(res: Response): string | null {
 }
 
 async function retailerSession(shopId: number): Promise<string> {
-  const { token } = retailerLinks.mintRetailerLink(shopId);
+  const { token } = await retailerLinks.mintRetailerLink(shopId);
   const posted = await linkRoute.POST(
     new Request(`http://localhost/retailer/link?token=${token}`, { method: "POST" })
   );
@@ -96,40 +91,40 @@ test("retention: the cutoff is exactly 90 days before now", () => {
   assert.equal(retention.CALL_RETENTION_DAYS, 90);
 });
 
-test("retention: old transcripts are scrubbed, recent ones kept, the row stays", () => {
-  const oldId = insertCall(shopA, invoiceA, '[{"role":"assistant","content":"hello"}]', "2026-09-04 11:59:59");
-  const edgeId = insertCall(shopA, invoiceA, '[{"role":"assistant","content":"edge"}]', CUTOFF);
-  const newId = insertCall(shopA, invoiceA, '[{"role":"assistant","content":"fresh"}]', "2026-11-01 00:00:00");
-  const emptyId = insertCall(shopA, invoiceA, "[]", "2026-08-01 00:00:00");
+test("retention: old transcripts are scrubbed, recent ones kept, the row stays", async () => {
+  const oldId = await insertCall(shopA, invoiceA, '[{"role":"assistant","content":"hello"}]', "2026-09-04 11:59:59");
+  const edgeId = await insertCall(shopA, invoiceA, '[{"role":"assistant","content":"edge"}]', CUTOFF);
+  const newId = await insertCall(shopA, invoiceA, '[{"role":"assistant","content":"fresh"}]', "2026-11-01 00:00:00");
+  const emptyId = await insertCall(shopA, invoiceA, "[]", "2026-08-01 00:00:00");
 
-  const scrubbed = retention.scrubOldCallTranscripts(NOW);
+  const scrubbed = await retention.scrubOldCallTranscripts(NOW);
   assert.equal(scrubbed, 1, "only the strictly-older-than-cutoff transcript is scrubbed");
 
-  const old = db.getCall(oldId)!;
+  const old = await db.getCall(oldId)!;
   assert.equal(old.history, "[]", "the old transcript is gone");
   assert.equal(old.status, "completed", "the call row itself stays — status kept");
   assert.equal(old.outcome, "completed", "outcome kept");
-  assert.equal(old.created_at, "2026-09-04 11:59:59", "created date kept");
-  assert.equal(db.getCall(edgeId)!.history, '[{"role":"assistant","content":"edge"}]', "exactly at the cutoff is kept");
-  assert.equal(db.getCall(newId)!.history, '[{"role":"assistant","content":"fresh"}]', "recent transcript kept");
-  assert.equal(db.getCall(emptyId)!.history, "[]", "already-empty stays empty");
+  assert.equal(old.created_at, "2026-09-04T11:59:59.000Z", "created date kept (pg returns timestamps as ISO strings)");
+  assert.equal((await db.getCall(edgeId))!.history, '[{"role":"assistant","content":"edge"}]', "exactly at the cutoff is kept");
+  assert.equal((await db.getCall(newId))!.history, '[{"role":"assistant","content":"fresh"}]', "recent transcript kept");
+  assert.equal((await db.getCall(emptyId))!.history, "[]", "already-empty stays empty");
   // Promises and invoices are untouched by the job.
-  assert.equal(db.listInvoices(1).length >= 2, true);
+  assert.equal((await db.listInvoices(1)).length >= 2, true);
 });
 
-test("retention: the retailer's own erasure scrubs only their shop", () => {
+test("retention: the retailer's own erasure scrubs only their shop", async () => {
   // Fresh shops: earlier tests leave non-empty transcripts on shopA.
-  const shopC = db.createShop("Retention Shop C", "01710000033", 50000, 1);
-  const shopD = db.createShop("Retention Shop D", "01710000034", 50000, 1);
-  const invoiceC = db.createInvoice(shopC, "INV-R3", 10000, "2026-12-20");
-  const invoiceD = db.createInvoice(shopD, "INV-R4", 10000, "2026-12-20");
-  const aId = insertCall(shopC, invoiceC, '[{"role":"user","content":"a"}]', "2026-11-20 00:00:00");
-  const bId = insertCall(shopD, invoiceD, '[{"role":"user","content":"b"}]', "2026-11-20 00:00:00");
-  const scrubbed = retention.scrubCallHistoryForShop(shopC);
+  const shopC = await db.createShop("Retention Shop C", "01710000033", 50000, 1);
+  const shopD = await db.createShop("Retention Shop D", "01710000034", 50000, 1);
+  const invoiceC = await db.createInvoice(shopC, "INV-R3", 10000, "2026-12-20");
+  const invoiceD = await db.createInvoice(shopD, "INV-R4", 10000, "2026-12-20");
+  const aId = await insertCall(shopC, invoiceC, '[{"role":"user","content":"a"}]', "2026-11-20 00:00:00");
+  const bId = await insertCall(shopD, invoiceD, '[{"role":"user","content":"b"}]', "2026-11-20 00:00:00");
+  const scrubbed = await retention.scrubCallHistoryForShop(shopC);
   assert.equal(scrubbed, 1);
-  assert.equal(db.getCall(aId)!.history, "[]");
-  assert.equal(db.getCall(bId)!.history, '[{"role":"user","content":"b"}]', "the other shop is untouched");
-  assert.equal(retention.scrubCallHistoryForShop(shopC), 0, "second scrub finds nothing — idempotent");
+  assert.equal((await db.getCall(aId))!.history, "[]");
+  assert.equal((await db.getCall(bId))!.history, '[{"role":"user","content":"b"}]', "the other shop is untouched");
+  assert.equal(await retention.scrubCallHistoryForShop(shopC), 0, "second scrub finds nothing — idempotent");
 });
 
 test("retention: old TTS audio is deleted, new audio and other files kept", async () => {
@@ -156,9 +151,9 @@ test("retention: old TTS audio is deleted, new audio and other files kept", asyn
 });
 
 test("retention: the combined job reports both counts", async () => {
-  const shopE = db.createShop("Retention Shop E", "01710000035", 50000, 1);
-  const invoiceE = db.createInvoice(shopE, "INV-R5", 10000, "2026-12-20");
-  const oldId = insertCall(shopE, invoiceE, '[{"role":"assistant","content":"job"}]', "2026-08-15 00:00:00");
+  const shopE = await db.createShop("Retention Shop E", "01710000035", 50000, 1);
+  const invoiceE = await db.createInvoice(shopE, "INV-R5", 10000, "2026-12-20");
+  const oldId = await insertCall(shopE, invoiceE, '[{"role":"assistant","content":"job"}]', "2026-08-15 00:00:00");
   const audioDir = retention.ttsAudioDir();
   mkdirSync(audioDir, { recursive: true });
   const oldMp3 = path.join(audioDir, "cccccccccccccccc.mp3");
@@ -171,19 +166,19 @@ test("retention: the combined job reports both counts", async () => {
     const result = await retention.runRetentionCleanup(NOW);
     assert.equal(result.transcriptsScrubbed, 1);
     assert.equal(result.audioDeleted, 1);
-    assert.equal(db.getCall(oldId)!.history, "[]");
+    assert.equal((await db.getCall(oldId))!.history, "[]");
   } finally {
     rmSync(oldMp3, { force: true });
   }
 });
 
 test("retention: retailer delete-calls route needs a session and scrubs only their shop", async () => {
-  const shopF = db.createShop("Retention Shop F", "01710000036", 50000, 1);
-  const shopG = db.createShop("Retention Shop G", "01710000037", 50000, 1);
-  const invoiceF = db.createInvoice(shopF, "INV-R6", 10000, "2026-12-20");
-  const invoiceG = db.createInvoice(shopG, "INV-R7", 10000, "2026-12-20");
-  const aId = insertCall(shopF, invoiceF, '[{"role":"user","content":"route-a"}]', "2026-11-25 00:00:00");
-  const bId = insertCall(shopG, invoiceG, '[{"role":"user","content":"route-b"}]', "2026-11-25 00:00:00");
+  const shopF = await db.createShop("Retention Shop F", "01710000036", 50000, 1);
+  const shopG = await db.createShop("Retention Shop G", "01710000037", 50000, 1);
+  const invoiceF = await db.createInvoice(shopF, "INV-R6", 10000, "2026-12-20");
+  const invoiceG = await db.createInvoice(shopG, "INV-R7", 10000, "2026-12-20");
+  const aId = await insertCall(shopF, invoiceF, '[{"role":"user","content":"route-a"}]', "2026-11-25 00:00:00");
+  const bId = await insertCall(shopG, invoiceG, '[{"role":"user","content":"route-b"}]', "2026-11-25 00:00:00");
 
   const noAuth = await deleteCallsRoute.POST(new Request("http://localhost/api/retailer/delete-calls", { method: "POST" }));
   assert.equal(noAuth.status, 401, "no retailer session is 401");
@@ -195,8 +190,8 @@ test("retention: retailer delete-calls route needs a session and scrubs only the
   assert.equal(res.status, 200);
   const body = (await res.json()) as { transcriptsDeleted: number; message: string };
   assert.equal(body.transcriptsDeleted, 1);
-  assert.equal(db.getCall(aId)!.history, "[]", "the caller's transcripts are gone");
-  assert.equal(db.getCall(bId)!.history, '[{"role":"user","content":"route-b"}]', "the other shop is untouched");
+  assert.equal((await db.getCall(aId))!.history, "[]", "the caller's transcripts are gone");
+  assert.equal((await db.getCall(bId))!.history, '[{"role":"user","content":"route-b"}]', "the other shop is untouched");
 
   const again = await deleteCallsRoute.POST(
     new Request("http://localhost/api/retailer/delete-calls", { method: "POST", headers: { cookie } })
@@ -205,9 +200,9 @@ test("retention: retailer delete-calls route needs a session and scrubs only the
 });
 
 test("retention: admin run route is admin-only and reports counts", async () => {
-  const shopH = db.createShop("Retention Shop H", "01710000038", 50000, 1);
-  const invoiceH = db.createInvoice(shopH, "INV-R8", 10000, "2026-12-20");
-  const oldId = insertCall(shopH, invoiceH, '[{"role":"assistant","content":"admin-run"}]', "2026-08-20 00:00:00");
+  const shopH = await db.createShop("Retention Shop H", "01710000038", 50000, 1);
+  const invoiceH = await db.createInvoice(shopH, "INV-R8", 10000, "2026-12-20");
+  const oldId = await insertCall(shopH, invoiceH, '[{"role":"assistant","content":"admin-run"}]', "2026-08-20 00:00:00");
 
   const noAuth = await retentionRunRoute.POST(new Request("http://localhost/api/admin/retention/run", { method: "POST" }));
   assert.equal(noAuth.status, 401, "no session is 401");
@@ -229,7 +224,7 @@ test("retention: admin run route is admin-only and reports counts", async () => 
   // leave one boundary call that is older than the REAL now, so the
   // count is not pinned to exactly 1 — the planted call is the proof.
   assert.equal(body.transcriptsScrubbed >= 1, true, "the admin run scrubs old transcripts");
-  assert.equal(db.getCall(oldId)!.history, "[]");
+  assert.equal((await db.getCall(oldId))!.history, "[]");
 });
 
 test("retention: the retailer page states the 90 days and offers deletion", () => {

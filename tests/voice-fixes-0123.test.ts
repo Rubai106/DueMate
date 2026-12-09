@@ -17,20 +17,19 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { removeTestDir } from "./test-helpers.ts";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("voice_fixes_0123");
 
 // The DB path is read when lib/db.ts is first imported, so the temp DB
 // must be chosen BEFORE any app module is loaded. All dynamic imports
 // are at the TOP of this file (see v0.11.12, test 216).
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-0123-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 // Call-hours window wide open for the route tests (real time in Dhaka
 // may be outside 09:00–20:00 when the suite runs).
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const call = await import("../lib/call.ts");
 const ttsAudio = await import("../lib/tts-audio.ts");
@@ -38,13 +37,13 @@ const loginRoute = await import("../app/api/auth/login/route.ts");
 const ttsRoute = await import("../app/api/call/tts/route.ts");
 const respondRoute = await import("../app/api/call/respond/route.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const vendoredCli = path.join(repoRoot, "vendor", "bin", "gtts-cli");
 
-const staffId = db.createUser("staff1", auth.hashPassword("staffpass1"), "staff", 1);
-db.setUserPassword(staffId, auth.hashPassword("staffpass1"), new Date().toISOString());
+const staffId = await db.createUser("staff1", auth.hashPassword("staffpass1"), "staff", 1);
+await db.setUserPassword(staffId, auth.hashPassword("staffpass1"), new Date().toISOString());
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -130,9 +129,9 @@ test("Stop phrases: ordinary non-stop phrases must NOT trigger a stop", () => {
 
 test("Stop phrases: a mis-heard refusal ends the call and blocks further turns", async () => {
   const cookie = await staffSession();
-  const shopId = db.createShop("Stop Test Shop", "01710000041", 50000, 1);
-  const invoiceId = db.createInvoice(shopId, "INV-S1", 10000, "2026-12-20");
-  db.setPermission(shopId, true);
+  const shopId = await db.createShop("Stop Test Shop", "01710000041", 50000, 1);
+  const invoiceId = await db.createInvoice(shopId, "INV-S1", 10000, "2026-12-20");
+  await db.setPermission(shopId, true);
   const first = await respondRoute.POST(
     new Request("http://localhost/api/call/respond", {
       method: "POST",
@@ -147,7 +146,7 @@ test("Stop phrases: a mis-heard refusal ends the call and blocks further turns",
   const firstBody = (await first.json()) as { reply?: string; action?: { type?: string } };
   assert.equal(firstBody.action?.type, "STOP", "the mis-heard refusal must parse as STOP");
   assert.match(firstBody.reply ?? "", /দুঃখিত/);
-  assert.equal(db.getPermissions().get(shopId), false, "permission must be revoked");
+  assert.equal((await db.getPermissions()).get(shopId), false, "permission must be revoked");
   const second = await respondRoute.POST(
     new Request("http://localhost/api/call/respond", {
       method: "POST",

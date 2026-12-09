@@ -8,11 +8,11 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("phase3");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-phase3-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
 process.env.RECEIPT_HMAC_SECRET = "phase3-test-secret-not-a-real-secret";
@@ -22,7 +22,6 @@ delete process.env.TWILIO_PHONE_NUMBER;
 delete process.env.NEXT_PUBLIC_APP_URL;
 delete process.env.GROQ_API_KEY;
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const receipts = await import("../lib/receipts.ts");
 const rules = await import("../lib/rules.ts");
@@ -34,20 +33,20 @@ const asrRoute = await import("../app/api/call/asr/route.ts");
 const ttsRoute = await import("../app/api/call/tts/route.ts");
 const verifyRoute = await import("../app/api/receipts/verify/route.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
 // --- fixtures -------------------------------------------------------------
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
-const boss2Id = db.createUser("boss2", auth.hashPassword("boss2pass1"), "admin");
-db.setUserPassword(boss2Id, auth.hashPassword("boss2pass1"), new Date().toISOString());
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const boss2Id = await db.createUser("boss2", auth.hashPassword("boss2pass1"), "admin");
+await db.setUserPassword(boss2Id, auth.hashPassword("boss2pass1"), new Date().toISOString());
 
-const shop = db.createShop("Phase3 Shop", "01710000001", 50000);
-db.setPermission(shop, true, { capturedBy: "test" });
-const invOpen = db.createInvoice(shop, "INV-P3", 10000, "2026-12-20");
-const invKept = db.createInvoice(shop, "INV-P3K", 15000, "2026-11-25");
-const invLegacy = db.createInvoice(shop, "INV-P3L", 15000, "2026-11-25");
+const shop = await db.createShop("Phase3 Shop", "01710000001", 50000);
+await db.setPermission(shop, true, { capturedBy: "test" });
+const invOpen = await db.createInvoice(shop, "INV-P3", 10000, "2026-12-20");
+const invKept = await db.createInvoice(shop, "INV-P3K", 15000, "2026-11-25");
+const invLegacy = await db.createInvoice(shop, "INV-P3L", 15000, "2026-11-25");
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -105,29 +104,27 @@ test("3a: generated receipt codes are random DM- + 16 alphanumerics", () => {
   }
 });
 
-test("3a: closePromise mints a random HMAC receipt, verifies as hmac, and is idempotent", () => {
-  const promiseId = db.createPromise(invKept, 15000, "2026-11-25");
-  const first = db.closePromise(promiseId, "KEPT");
+test("3a: closePromise mints a random HMAC receipt, verifies as hmac, and is idempotent", async () => {
+  const promiseId = await db.createPromise(invKept, 15000, "2026-11-25");
+  const first = await db.closePromise(promiseId, "KEPT");
   assert.ok(first.receiptCode);
   assert.match(first.receiptCode, /^DM-[A-Z2-9]{16}$/);
   assert.notEqual(first.receiptCode, "DM-1042");
-  const verified = db.verifyReceipt(first.receiptCode);
+  const verified = await db.verifyReceipt(first.receiptCode);
   assert.ok(verified);
   assert.equal(verified.valid, true);
   assert.equal(verified.hashKind, "hmac");
-  const second = db.closePromise(promiseId, "KEPT");
+  const second = await db.closePromise(promiseId, "KEPT");
   assert.equal(second.receiptCode, first.receiptCode, "closing twice returns the same receipt, no duplicate row");
-  assert.equal(db.listReceipts().filter((r) => r.promise_id === promiseId).length, 1);
+  assert.equal((await db.listReceipts()).filter((r) => r.promise_id === promiseId).length, 1);
 });
 
 test("3a: a legacy (plain-SHA) receipt verifies as legacy, via db and via the route", async () => {
-  const promiseId = db.createPromise(invLegacy, 15000, "2026-11-25");
-  db.getDb().prepare("UPDATE promises SET status = 'KEPT' WHERE id = ?").run(promiseId);
+  const promiseId = await db.createPromise(invLegacy, 15000, "2026-11-25");
+  await db.getPool().query("UPDATE promises SET status = 'KEPT' WHERE id = $1", [promiseId]);
   const legacyHash = receipts.legacyReceiptHash("DM-1042", promiseId, 15000, "2026-11-25");
-  db.getDb()
-    .prepare("INSERT INTO receipts (promise_id, code, hash) VALUES (?, ?, ?)")
-    .run(promiseId, "DM-1042", legacyHash);
-  const verified = db.verifyReceipt("DM-1042");
+  await db.getPool().query("INSERT INTO receipts (promise_id, code, hash) VALUES ($1, $2, $3)", [promiseId, "DM-1042", legacyHash]);
+  const verified = await db.verifyReceipt("DM-1042");
   assert.ok(verified);
   assert.equal(verified.valid, true);
   assert.equal(verified.hashKind, "legacy");
@@ -140,28 +137,28 @@ test("3a: a legacy (plain-SHA) receipt verifies as legacy, via db and via the ro
   assert.equal(body.hashKind, "legacy");
 });
 
-test("3a: BROKEN close mints no receipt", () => {
-  const promiseId = db.createPromise(invOpen, 5000, "2026-12-20");
-  const result = db.closePromise(promiseId, "BROKEN");
+test("3a: BROKEN close mints no receipt", async () => {
+  const promiseId = await db.createPromise(invOpen, 5000, "2026-12-20");
+  const result = await db.closePromise(promiseId, "BROKEN");
   assert.equal(result.receiptCode, null);
-  assert.equal(db.listReceipts().filter((r) => r.promise_id === promiseId).length, 0);
+  assert.equal((await db.listReceipts()).filter((r) => r.promise_id === promiseId).length, 0);
 });
 
 // --- 3b: AI-endpoint rate + size limits -----------------------------------
 
-test("3b: limiter allows 30, denies the 31st, and resets in a new window", () => {
+test("3b: limiter allows 30, denies the 31st, and resets in a new window", async () => {
   const key = "test-session-key-3b";
   const t0 = Date.now();
   for (let i = 0; i < 30; i++) {
-    const r = rateLimit.checkAiRateLimit(key, "unit-test-endpoint", t0);
+    const r = await rateLimit.checkAiRateLimit(key, "unit-test-endpoint", t0);
     assert.equal(r.allowed, true, `request ${i + 1} must be allowed`);
   }
-  assert.equal(rateLimit.checkAiRateLimit(key, "unit-test-endpoint", t0).allowed, false);
-  assert.equal(rateLimit.checkAiRateLimit(key, "unit-test-endpoint", t0).remaining, 0);
+  assert.equal((await rateLimit.checkAiRateLimit(key, "unit-test-endpoint", t0)).allowed, false);
+  assert.equal((await rateLimit.checkAiRateLimit(key, "unit-test-endpoint", t0)).remaining, 0);
   // A different session is unaffected.
-  assert.equal(rateLimit.checkAiRateLimit("another-session-key", "unit-test-endpoint", t0).allowed, true);
+  assert.equal((await rateLimit.checkAiRateLimit("another-session-key", "unit-test-endpoint", t0)).allowed, true);
   // A new 10-minute window resets the counter.
-  const fresh = rateLimit.checkAiRateLimit(key, "unit-test-endpoint", t0 + 11 * 60 * 1000);
+  const fresh = await rateLimit.checkAiRateLimit(key, "unit-test-endpoint", t0 + 11 * 60 * 1000);
   assert.equal(fresh.allowed, true);
   assert.equal(fresh.remaining, 29);
 });
@@ -181,7 +178,7 @@ test("3b: respond under the limit passes the limiter (502: no Groq key in tests)
 test("3b: respond over the limit answers 429 with Retry-After; another session is unaffected", async () => {
   const key = sessionKey(bossCookie);
   for (let i = 0; i < rateLimit.AI_RATE_LIMIT_MAX; i++) {
-    rateLimit.checkAiRateLimit(key, "respond");
+    await rateLimit.checkAiRateLimit(key, "respond");
   }
   const res = await respondRoute.POST(
     reqWithCookie("http://localhost/api/call/respond", bossCookie, {
@@ -229,7 +226,7 @@ test("3b: asr rejects a 10 MB+ audio upload with 413 and accepts a small one", a
 test("3b: tts over the limit answers 429", async () => {
   const key = sessionKey(bossCookie);
   for (let i = 0; i < rateLimit.AI_RATE_LIMIT_MAX; i++) {
-    rateLimit.checkAiRateLimit(key, "tts");
+    await rateLimit.checkAiRateLimit(key, "tts");
   }
   const res = await ttsRoute.POST(
     reqWithCookie("http://localhost/api/call/tts", bossCookie, {
@@ -312,10 +309,14 @@ test("3d: confidence drops for missing amount / bad date / missing shop; clean r
 
 // --- 3e: distributor foreign key ------------------------------------------
 
-test("3e: foreign keys are ON, shops.distributor_id references distributors, and a bad distributor fails", () => {
-  const fkOn = db.getDb().prepare("PRAGMA foreign_keys").get() as unknown as { foreign_keys: number };
-  assert.equal(fkOn.foreign_keys, 1);
-  const fkList = db.getDb().prepare("PRAGMA foreign_key_list(shops)").all() as unknown as {
+test("3e: foreign keys are ON, shops.distributor_id references distributors, and a bad distributor fails", async () => {
+  // Postgres has no PRAGMA: foreign keys are always enforced, and the
+  // constraint is checked in information_schema instead.
+  const fkList = (
+    await db.getPool().query(
+      "SELECT kcu.column_name AS \"from\", ccu.table_name AS \"table\", ccu.column_name AS \"to\" FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema JOIN information_schema.constraint_column_usage ccu ON tc.constraint_name = ccu.constraint_name AND tc.table_schema = ccu.table_schema WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_name = 'shops'"
+    )
+  ).rows as unknown as {
     from: string;
     table: string;
     to: string;
@@ -326,20 +327,16 @@ test("3e: foreign keys are ON, shops.distributor_id references distributors, and
   assert.equal(distFk.to, "id");
   // The demo distributors exist (getDb ensures them), so normal shop
   // creation works…
-  const id = db.createShop("Phase3 FK Shop", "01710000099", 50000);
+  const id = await db.createShop("Phase3 FK Shop", "01710000099", 50000);
   assert.ok(id);
   assert.deepEqual(
-    db.listDistributors().map((d) => d.id),
+    (await db.listDistributors()).map((d) => d.id),
     [1, 2]
   );
   // …but a shop pointing at a distributor that does not exist fails.
-  assert.throws(
-    () =>
-      db
-        .getDb()
-        .prepare("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES (?, ?, ?, ?)")
-        .run("Ghost Shop", "01710000098", 50000, 999),
-    /FOREIGN KEY constraint failed/
+  await assert.rejects(
+    db.getPool().query("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES ($1, $2, $3, $4)", ["Ghost Shop", "01710000098", 50000, 999]),
+    /violates foreign key constraint/
   );
 });
 

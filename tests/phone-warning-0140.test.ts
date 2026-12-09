@@ -13,18 +13,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("phone_warning_0140");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-phone-warning-0140-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const shopsRoute = await import("../app/api/shops/route.ts");
 const importConfirmRoute = await import("../app/api/import/confirm/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 import { isUsableBDPhone, PHONE_WARNING } from "../lib/phones.ts";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
 test("isUsableBDPhone: only a canonical Bangladeshi mobile counts", () => {
   assert.equal(isUsableBDPhone("01710000001"), true);
@@ -40,11 +39,6 @@ test("isUsableBDPhone: only a canonical Bangladeshi mobile counts", () => {
   assert.equal(isUsableBDPhone(undefined), false);
 });
 
-const conn = db.getDb();
-conn.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (1, ?)").run("DueMate demo distributor");
-const staff = db.createUser("staff-pw", auth.hashPassword("staffpass1"), "staff", 1);
-db.setUserPassword(staff, auth.hashPassword("staffpass1"), new Date().toISOString());
-
 function cookieOf(res: Response): string {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
   const raw = getSetCookie?.call(res.headers)?.[0] ?? res.headers.get("set-cookie") ?? "";
@@ -53,6 +47,12 @@ function cookieOf(res: Response): string {
 
 let cookie = "";
 test("fixture login", async () => {
+  // Fixture setup lives inside the test: a mid-file top-level await
+  // fires after the first test() registers and node:test aborts the
+  // file ("unsettled top-level await").
+  await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (1, $1) ON CONFLICT DO NOTHING", ["DueMate demo distributor"]);
+  const staff = await db.createUser("staff-pw", auth.hashPassword("staffpass1"), "staff", 1);
+  await db.setUserPassword(staff, auth.hashPassword("staffpass1"), new Date().toISOString());
   const res = await loginRoute.POST(
     new Request("http://localhost/api/auth/login", {
       method: "POST",
@@ -76,7 +76,7 @@ test("POST /api/shops warns on an unusable phone but still creates the shop", as
   assert.equal(res.status, 201);
   const data = await res.json();
   assert.equal(data.warning, PHONE_WARNING);
-  assert.ok(db.listShops(1).some((s) => s.name === "Bad Phone Shop"), "the shop IS created — the warning never blocks");
+  assert.ok((await db.listShops(1)).some((s) => s.name === "Bad Phone Shop"), "the shop IS created — the warning never blocks");
 });
 
 test("POST /api/shops passes clean on a good number, warns on no number", async () => {

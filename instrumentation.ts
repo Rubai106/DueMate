@@ -31,8 +31,24 @@ export async function register() {
     // carries on, and the admin can re-run it on demand from
     // POST /api/admin/retention/run.
     if (process.env.NEXT_PHASE !== "phase-production-build") {
+      // Postgres migrations (v0.18.0): apply any pending migrations
+      // once at server start, so a deploy never serves against an
+      // old schema. Never during a build (NEXT_PHASE) — the build
+      // must not touch the database — and never blocking boot: a
+      // failure is logged loudly and the server carries on, and the
+      // admin can run `npm run migrate` by hand. Idempotent: already
+      // applied migrations are skipped.
+      try {
+        const { runMigrations } = await import("./scripts/migrate.mjs");
+        await runMigrations();
+      } catch (e) {
+        console.error(
+          "[DueMate] Migrations failed at startup (run `npm run migrate` by hand):",
+          e instanceof Error ? e.message : e
+        );
+      }
       const { runRetentionCleanup } = await import("./lib/retention.ts");
-      runRetentionCleanup().then(
+      await runRetentionCleanup().then(
         (r) => {
           if (r.transcriptsScrubbed > 0 || r.audioDeleted > 0) {
             console.log(
@@ -54,7 +70,7 @@ export async function register() {
       // retention: never during a build, never blocking boot.
       try {
         const { expireOverduePromises } = await import("./lib/db.ts");
-        const n = expireOverduePromises();
+        const n = await expireOverduePromises();
         if (n > 0) {
           console.log(`[DueMate] Promise expiry: ${n} overdue promise(s) expired (now BROKEN).`);
         }

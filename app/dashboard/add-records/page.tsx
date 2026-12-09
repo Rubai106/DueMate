@@ -13,7 +13,7 @@ export default async function AddRecordsPage() {
   // v0.11.16, tenant isolation (review P0): the invoice form's shop
   // list is this distributor's shops only — a shop from another
   // distributor can neither be picked nor invoiced from here.
-  const shops = listShops(await dashboardDistributorId());
+  const shops = await listShops(await dashboardDistributorId());
 
   return (
     <>

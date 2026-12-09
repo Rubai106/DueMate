@@ -11,25 +11,24 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("repeat_back_consent_01116");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-repeatback-01116-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 process.env.GROQ_API_KEY = "test-key";
 
-const db = await import("../lib/db.ts");
 const call = await import("../lib/call.ts");
 
-after(() => {
+after(async () => {
   delete process.env.GROQ_API_KEY;
-  removeTestDir(dir, db);
+  await teardownTestSchema(schema, db);
 });
 
-const shop = db.createShop("Repeat Shop", "01710000071", 50000);
-const inv = db.createInvoice(shop, "INV-R1", 10000, "2026-12-20");
-db.setPermission(shop, true);
-const inv2 = db.createInvoice(shop, "INV-R2", 10000, "2026-12-20");
+const shop = await db.createShop("Repeat Shop", "01710000071", 50000);
+const inv = await db.createInvoice(shop, "INV-R1", 10000, "2026-12-20");
+await db.setPermission(shop, true);
+const inv2 = await db.createInvoice(shop, "INV-R2", 10000, "2026-12-20");
 
 // 2026-12-11 is a Friday (শুক্রবার) — the prompt's own example day.
 const CONFIRMED: { role: "assistant" | "user"; content: string }[] = [
@@ -120,7 +119,7 @@ test("runCallTurn: a PROMISE marker with no repeat-back is downgraded to NONE", 
     assert.equal(result.ok, true);
     if (!result.ok) return;
     assert.equal(result.action.type, "NONE", "the unconfirmed marker must not become a promise");
-    assert.equal(db.listPromises().filter((p) => p.invoice_id === inv).length, 0);
+    assert.equal((await db.listPromises()).filter((p) => p.invoice_id === inv).length, 0);
   } finally {
     restore();
   }
@@ -138,25 +137,25 @@ test("runCallTurn: a PROMISE marker after a confirmed repeat-back is honoured", 
   }
 });
 
-test("lockAgreedPromise: with a transcript, no confirmed repeat-back means no lock", () => {
-  const refused = call.lockAgreedPromise(inv2, "2026-12-11", 5000, [
+test("lockAgreedPromise: with a transcript, no confirmed repeat-back means no lock", async () => {
+  const refused = await call.lockAgreedPromise(inv2, "2026-12-11", 5000, [
     { role: "user", content: "শুক্রবার ৫,০০০ টাকা দেব।" },
   ]);
   assert.equal(refused.ok, false);
   if (refused.ok) return;
   assert.match(refused.error, /has not confirmed the amount and date/);
-  assert.equal(db.listPromises().filter((p) => p.invoice_id === inv2).length, 0);
+  assert.equal((await db.listPromises()).filter((p) => p.invoice_id === inv2).length, 0);
 
-  const locked = call.lockAgreedPromise(inv2, "2026-12-11", 5000, CONFIRMED);
+  const locked = await call.lockAgreedPromise(inv2, "2026-12-11", 5000, CONFIRMED);
   assert.equal(locked.ok, true, "the confirmed repeat-back locks");
 });
 
 // --- Consent provenance -----------------------------------------------------
 
-test("setPermission records who, when, channel, scope — and a withdrawal", () => {
-  const s2 = db.createShop("Consent Shop", "01710000072", 50000);
-  db.setPermission(s2, true, { capturedBy: "boss", channel: "staff-toggle" });
-  const granted = db.getPermissionRecords().get(s2)!;
+test("setPermission records who, when, channel, scope — and a withdrawal", async () => {
+  const s2 = await db.createShop("Consent Shop", "01710000072", 50000);
+  await db.setPermission(s2, true, { capturedBy: "boss", channel: "staff-toggle" });
+  const granted = (await db.getPermissionRecords()).get(s2)!;
   assert.equal(granted.calls_allowed, 1);
   assert.equal(granted.captured_by, "boss");
   assert.ok(granted.captured_at, "when is recorded");
@@ -165,27 +164,27 @@ test("setPermission records who, when, channel, scope — and a withdrawal", () 
   assert.equal(granted.withdrawn_at, null, "nothing withdrawn yet");
   assert.equal(db.isRetailerVerifiedConsent(granted), false, "a staff toggle is NOT retailer consent");
 
-  db.setPermission(s2, false, { capturedBy: "retailer", channel: "retailer-phone" });
-  const revoked = db.getPermissionRecords().get(s2)!;
+  await db.setPermission(s2, false, { capturedBy: "retailer", channel: "retailer-phone" });
+  const revoked = (await db.getPermissionRecords()).get(s2)!;
   assert.equal(revoked.calls_allowed, 0);
   assert.ok(revoked.withdrawn_at, "the withdrawal is timestamped");
   assert.equal(db.isRetailerVerifiedConsent(revoked), false, "a revoked grant is not consent");
 
-  db.setPermission(s2, true, { capturedBy: "retailer", channel: "retailer-phone" });
-  const regranted = db.getPermissionRecords().get(s2)!;
+  await db.setPermission(s2, true, { capturedBy: "retailer", channel: "retailer-phone" });
+  const regranted = (await db.getPermissionRecords()).get(s2)!;
   assert.equal(regranted.withdrawn_at, null, "re-granting clears the withdrawal");
   assert.equal(db.isRetailerVerifiedConsent(regranted), true, "the retailer themself granting it IS consent");
 
-  db.setPermission(s2, true, { capturedBy: "seed", channel: "seed-demo" });
+  await db.setPermission(s2, true, { capturedBy: "seed", channel: "seed-demo" });
   assert.equal(
-    db.isRetailerVerifiedConsent(db.getPermissionRecords().get(s2)),
+    db.isRetailerVerifiedConsent((await db.getPermissionRecords()).get(s2)),
     false,
     "a seed fixture grant is NOT retailer consent"
   );
 });
 
-test("auto-call is OFF by default on a fresh database", () => {
-  assert.equal(db.getAutoCallSettings().enabled, false, "safe default: no auto-calls until the admin turns them on");
+test("auto-call is OFF by default on a fresh database", async () => {
+  assert.equal((await db.getAutoCallSettings()).enabled, false, "safe default: no auto-calls until the admin turns them on");
   assert.equal(db.DEFAULT_AUTO_CALL_SETTINGS.enabled, false);
 });
 

@@ -14,14 +14,14 @@ export const runtime = "nodejs";
 // account answers 404, the same as a missing one, so it can neither
 // be read nor disabled from here.
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = requireAdminUser(req);
+  const session = await requireAdminUser(req);
   if (session instanceof Response) return session;
   const { id } = await params;
   const userId = Number(id);
   if (!userId) {
     return NextResponse.json({ error: "user id is required" }, { status: 400 });
   }
-  const user = getUserById(userId);
+  const user = await getUserById(userId);
   if (!user || (user.distributor_id ?? 1) !== session.distributorId) {
     return NextResponse.json({ error: "user not found" }, { status: 404 });
   }
@@ -39,8 +39,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       { status: 400 }
     );
   }
-  setUserActive(userId, active);
-  if (!active) deleteSessionsForUser(userId);
-  const updated = getUserById(userId);
+  await setUserActive(userId, active);
+  if (!active) await deleteSessionsForUser(userId);
+  const updated = await getUserById(userId);
   return NextResponse.json({ user: updated ? toPublicUser(updated) : null });
 }

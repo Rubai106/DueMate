@@ -23,15 +23,15 @@ export const runtime = "nodejs";
 // shows a Promise Lock percentage — the aggregate was wrong — so this
 // layout no longer computes one.
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const me = getMePayload(
+  const me = await getMePayload(
     new Request("http://localhost/", {
       headers: { cookie: (await cookies()).toString() },
     })
   );
   if (!me.loggedIn || me.mustChangePassword) redirect("/login");
   const distributorId = me.distributorId ?? 1;
-  const shops = listShops(distributorId);
-  const invoices = listInvoices(distributorId);
+  const shops = await listShops(distributorId);
+  const invoices = await listInvoices(distributorId);
   const dueCount = invoices.filter((i) => i.status === "OPEN").length;
   const disputeCount = invoices.filter((i) => i.status === "DISPUTED").length;
 

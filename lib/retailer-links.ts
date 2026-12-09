@@ -82,17 +82,17 @@ function hashToken(token: string): string {
  *  exposed so tests can mint an already-expired link; production callers
  *  leave it at the 24-hour default. Returns the token the staff member
  *  shares, plus its expiry. */
-export function mintRetailerLink(
+export async function mintRetailerLink(
   shopId: number,
   ttlMs: number = RETAILER_LINK_TTL_MS
-): { token: string; expiresAt: string } {
+): Promise<{ token: string; expiresAt: string }> {
   const secret = getRetailerLinkSecret();
   const nonce = randomBytes(16).toString("hex");
   const expiresAt = new Date(Date.now() + ttlMs).toISOString();
   const payload = b64url(JSON.stringify({ shopId, nonce, exp: expiresAt }));
   const sig = createHmac("sha256", secret).update(payload).digest("base64url");
   const token = `${payload}.${sig}`;
-  createRetailerLink(shopId, hashToken(token), expiresAt);
+  await createRetailerLink(shopId, hashToken(token), expiresAt);
   return { token, expiresAt };
 }
 
@@ -133,10 +133,10 @@ function verifyLinkToken(token: string): LinkPayload | null {
  *  when the token is invalid, expired, already used, or unknown. This
  *  is what the link's GET page uses — a preview or scanner hitting the
  *  URL must leave the token usable for the retailer's real tap. */
-export function peekRetailerLinkToken(token: string): number | null {
+export async function peekRetailerLinkToken(token: string): Promise<number | null> {
   const payload = verifyLinkToken(token);
   if (!payload) return null;
-  const row = getRetailerLinkByTokenHash(hashToken(token));
+  const row = await getRetailerLinkByTokenHash(hashToken(token));
   if (!row || row.shop_id !== payload.shopId) return null;
   if (row.used_at !== null) return null;
   if (new Date(row.expires_at).getTime() <= Date.now()) return null;
@@ -146,21 +146,21 @@ export function peekRetailerLinkToken(token: string): number | null {
 /** Consume a link token: verify it, then mark its row used — exactly
  *  once. Returns the shop id, or null when the token is invalid,
  *  expired, already used, or unknown. */
-export function consumeRetailerLinkToken(token: string): number | null {
+export async function consumeRetailerLinkToken(token: string): Promise<number | null> {
   const payload = verifyLinkToken(token);
   if (!payload) return null;
-  const row = getRetailerLinkByTokenHash(hashToken(token));
+  const row = await getRetailerLinkByTokenHash(hashToken(token));
   if (!row || row.shop_id !== payload.shopId) return null;
-  if (!consumeRetailerLink(row.id)) return null;
+  if (!(await consumeRetailerLink(row.id))) return null;
   return payload.shopId;
 }
 
 /** Open a retailer session for a shop. Returns the raw token for the
  *  cookie; only its SHA-256 is stored. */
-export function createRetailerSessionToken(shopId: number): string {
+export async function createRetailerSessionToken(shopId: number): Promise<string> {
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + RETAILER_SESSION_TTL_MS).toISOString();
-  createRetailerSession(shopId, hashToken(token), expiresAt);
+  await createRetailerSession(shopId, hashToken(token), expiresAt);
   return token;
 }
 
@@ -187,22 +187,22 @@ function retailerCookieToken(req: Request): string | null {
 
 /** The shop id bound to the request's retailer session, or null.
  *  An expired session is deleted on sight. */
-export function getRetailerShopId(req: Request): number | null {
+export async function getRetailerShopId(req: Request): Promise<number | null> {
   const token = retailerCookieToken(req);
   if (!token) return null;
-  const session = getRetailerSessionByTokenHash(hashToken(token));
+  const session = await getRetailerSessionByTokenHash(hashToken(token));
   return session ? session.shop_id : null;
 }
 
-export function deleteRetailerSessionForRequest(req: Request): void {
+export async function deleteRetailerSessionForRequest(req: Request): Promise<void> {
   const token = retailerCookieToken(req);
-  if (token) deleteRetailerSession(hashToken(token));
+  if (token) await deleteRetailerSession(hashToken(token));
 }
 
 /** Returns null when the request carries a valid retailer session,
  *  otherwise a 401 Response the route should return directly. */
-export function requireRetailer(req: Request): { shopId: number } | Response {
-  const shopId = getRetailerShopId(req);
+export async function requireRetailer(req: Request): Promise<{ shopId: number } | Response> {
+  const shopId = await getRetailerShopId(req);
   if (shopId === null) {
     return new Response(
       JSON.stringify({ error: "a valid retailer link is required — ask your distributor for a new link" }),

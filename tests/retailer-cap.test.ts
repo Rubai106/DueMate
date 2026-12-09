@@ -11,13 +11,12 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("retailer_cap");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-cap-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const retailerLinks = await import("../lib/retailer-links.ts");
 const linkRoute = await import("../app/retailer/link/route.ts");
@@ -25,16 +24,16 @@ const capRoute = await import("../app/api/retailer/cap/route.ts");
 const promisesRoute = await import("../app/api/promises/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
-after(() => {
-  removeTestDir(dir, db);
+after(async () => {
+  await teardownTestSchema(schema, db);
 });
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 
-const shopA = db.createShop("Cap Shop A", "01710000027", 50000);
-const shopB = db.createShop("Cap Shop B", "01710000028", 50000);
-const invoiceA = db.createInvoice(shopA, "INV-C1", 10000, "2026-12-20");
+const shopA = await db.createShop("Cap Shop A", "01710000027", 50000);
+const shopB = await db.createShop("Cap Shop B", "01710000028", 50000);
+const invoiceA = await db.createInvoice(shopA, "INV-C1", 10000, "2026-12-20");
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -43,7 +42,7 @@ function cookieOf(res: Response): string | null {
 }
 
 async function retailerSession(shopId: number): Promise<string> {
-  const { token } = retailerLinks.mintRetailerLink(shopId);
+  const { token } = await retailerLinks.mintRetailerLink(shopId);
   const posted = await linkRoute.POST(
     new Request(`http://localhost/retailer/link?token=${token}`, { method: "POST" })
   );
@@ -84,7 +83,7 @@ test("gap2: the retailer sets their own cap and it sticks", async () => {
   assert.equal(res.status, 200, `cap set must work: ${JSON.stringify(body)}`);
   assert.equal(body.shopId, shopA);
   assert.equal(body.weeklyCap, 12000);
-  assert.equal(db.listShops().find((s) => s.id === shopA)?.weekly_cap, 12000);
+  assert.equal((await db.listShops()).find((s) => s.id === shopA)?.weekly_cap, 12000);
 });
 
 test("gap2: the new cap is live in the promise lock on the next promise", async () => {
@@ -127,9 +126,9 @@ test("gap2: one retailer cannot change another shop's cap", async () => {
   const cookieA = await retailerSession(shopA);
   const { res } = await postCap(cookieA, { weeklyCap: 7000 });
   assert.equal(res.status, 200);
-  assert.equal(db.listShops().find((s) => s.id === shopA)?.weekly_cap, 7000);
+  assert.equal((await db.listShops()).find((s) => s.id === shopA)?.weekly_cap, 7000);
   assert.equal(
-    db.listShops().find((s) => s.id === shopB)?.weekly_cap,
+    (await db.listShops()).find((s) => s.id === shopB)?.weekly_cap,
     50000,
     "shop B's cap is untouched by shop A's session"
   );
@@ -143,5 +142,5 @@ test("gap2: no retailer session is 401, bad values are 400", async () => {
   assert.equal(negative.res.status, 400);
   const nan = await postCap(cookie, { weeklyCap: "lots" });
   assert.equal(nan.res.status, 400);
-  assert.equal(db.listShops().find((s) => s.id === shopA)?.weekly_cap, 7000, "rejected values change nothing");
+  assert.equal((await db.listShops()).find((s) => s.id === shopA)?.weekly_cap, 7000, "rejected values change nothing");
 });

@@ -10,7 +10,7 @@ import { getMePayload } from "@/lib/auth";
 // distributor's. Pages pass the result to the scoped list* calls in
 // lib/db.ts; they change no presentation, only which rows load.
 export async function dashboardDistributorId(): Promise<number> {
-  const me = getMePayload(
+  const me = await getMePayload(
     new Request("http://localhost/", {
       headers: { cookie: (await cookies()).toString() },
     })

@@ -9,13 +9,13 @@ export const runtime = "nodejs";
 // their own distributor's shops, and a shop they create lands in
 // their own distributor — never another's.
 export async function GET(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
-  return NextResponse.json(listShops(session.distributorId));
+  return NextResponse.json(await listShops(session.distributorId));
 }
 
 export async function POST(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const name = String(body?.name ?? "").trim();
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   const weeklyCap = Number(body?.weeklyCap ?? 50000);
   if (!Number.isFinite(weeklyCap) || weeklyCap < 0)
     return NextResponse.json({ error: "weeklyCap must be a non-negative number" }, { status: 400 });
-  const id = createShop(name, String(body?.phone ?? ""), weeklyCap, session.distributorId);
+  const id = await createShop(name, String(body?.phone ?? ""), weeklyCap, session.distributorId);
   // Warn at creation for an unusable phone (v0.14.0, Batch 3, audit
   // J-P1-14): the failure used to surface only at call time,
   // mid-queue. Never block creation — a shop with no phone is
@@ -37,7 +37,7 @@ export async function POST(req: Request) {
   // promise later. Still never a block: the shop IS saved.
   const stored = canonicaliseBDPhone(String(body?.phone ?? ""));
   const warnings: string[] = [];
-  if (hasShopWithPhone(stored, id)) warnings.push(DUPLICATE_PHONE_WARNING);
+  if (await hasShopWithPhone(stored, id)) warnings.push(DUPLICATE_PHONE_WARNING);
   if (!isUsableBDPhone(stored)) warnings.push(PHONE_WARNING);
   return NextResponse.json(
     { id, warning: warnings.length ? warnings.join(" — ") : null },

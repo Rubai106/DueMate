@@ -13,6 +13,8 @@ import {
   promiseOptions,
 } from "../lib/rules.ts";
 import { receiptHash, verifyReceiptHash } from "../lib/receipts.ts";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+const { schema, db } = await setupTestSchema("rules");
 
 test("Promise Lock allows a promise inside the remaining room", () => {
   const r = checkPromiseLock(50000, 40000, 5000);

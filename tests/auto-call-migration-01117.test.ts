@@ -1,62 +1,49 @@
+// Auto-call settings migration (v0.11.17, rewritten v0.18.0 for Postgres).
+//
+// The old PRAGMA table-rebuild mechanism this file used to test no longer
+// exists: the schema lives in migrations/ (node-pg-migrate), and the
+// per-distributor auto_call_settings rows are created by migration 0002
+// (distributor 1) + startup maintenance (every other distributor, copying
+// distributor 1's values). What this file now asserts is the migrated
+// schema itself: one row per distributor, distributor 2 starting from
+// distributor 1's values, a missing row re-created on demand, and
+// per-distributor saves staying scoped.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { removeTestDir } from "./test-helpers.ts";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+const { schema, db } = await setupTestSchema("auto-call-migration-01117");
 
-register("./auth-hooks.mjs", import.meta.url);
+after(() => teardownTestSchema(schema, db));
 
-// The DB path is read when lib/db.ts is first imported, so the old-shape
-// database must be built and DATABASE_FILE set BEFORE the import below.
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-autocall-migration-"));
-const dbPath = path.join(dir, "old.db");
-
-// An old-shape database: the pre-v0.11.17 auto_call_settings table
-// (one global row, CHECK (id = 1), no distributor_id) holding a
-// distinctive global row, so the migration has values to copy.
-const setup = new DatabaseSync(dbPath);
-setup.exec(
-  "CREATE TABLE auto_call_settings (" +
-    "id INTEGER PRIMARY KEY CHECK (id = 1), " +
-    "enabled INTEGER NOT NULL DEFAULT 0, " +
-    "window_start TEXT NOT NULL DEFAULT '10:00', " +
-    "window_end TEXT NOT NULL DEFAULT '18:00', " +
-    "days_overdue INTEGER NOT NULL DEFAULT 1, " +
-    "max_per_day INTEGER NOT NULL DEFAULT 1, " +
-    "updated_at TEXT NOT NULL DEFAULT (datetime('now')))"
-);
-setup.exec(
-  "INSERT INTO auto_call_settings (id, enabled, window_start, window_end, days_overdue, max_per_day) " +
-    "VALUES (1, 1, '09:00', '17:00', 2, 3)"
-);
-setup.close();
-
-process.env.DATABASE_FILE = dbPath;
-
-const db = await import("../lib/db.ts");
-
-after(() => removeTestDir(dir, db));
-
-test("Migration: an old global auto-call row is copied to distributor 2 (v0.11.17)", () => {
-  const d1 = db.getAutoCallSettings(1);
-  const d2 = db.getAutoCallSettings(2);
-  assert.deepEqual(d1, { enabled: true, windowStart: "09:00", windowEnd: "17:00", daysOverdue: 2, maxPerDay: 3 });
-  assert.deepEqual(d2, { enabled: true, windowStart: "09:00", windowEnd: "17:00", daysOverdue: 2, maxPerDay: 3 });
-  // The rebuilt table is keyed by distributor_id, one row per distributor.
-  const cols = db.getDb().prepare("PRAGMA table_info(auto_call_settings)").all() as unknown as { name: string }[];
-  assert.ok(cols.some((c) => c.name === "distributor_id"));
-  const rows = db.getDb().prepare("SELECT distributor_id FROM auto_call_settings ORDER BY distributor_id").all() as unknown as {
-    distributor_id: number;
-  }[];
+test("Migrated schema: auto_call_settings has one row per distributor", async () => {
+  // setupTestSchema runs startup maintenance, so both rows already exist.
+  const rows = (
+    await db.getPool().query("SELECT distributor_id FROM auto_call_settings ORDER BY distributor_id")
+  ).rows as { distributor_id: number }[];
   assert.deepEqual(
     rows.map((r) => r.distributor_id),
     [1, 2]
   );
+  // Distributor 2 starts from distributor 1's values.
+  assert.deepEqual(await db.getAutoCallSettings(2), await db.getAutoCallSettings(1));
   // Saving one distributor leaves the other alone.
-  db.saveAutoCallSettings({ windowStart: "10:00" }, 1);
-  assert.equal(db.getAutoCallSettings(1).windowStart, "10:00");
-  assert.equal(db.getAutoCallSettings(2).windowStart, "09:00");
+  const before2 = await db.getAutoCallSettings(2);
+  await db.saveAutoCallSettings({ windowStart: "10:00" }, 1);
+  assert.equal((await db.getAutoCallSettings(1)).windowStart, "10:00");
+  assert.equal((await db.getAutoCallSettings(2)).windowStart, before2.windowStart);
+});
+
+test("ensurePerDistributorAutoCallSettings creates a missing distributor-2 row", async () => {
+  await db.getPool().query("DELETE FROM auto_call_settings WHERE distributor_id = 2");
+  const gone = (await db.getPool().query("SELECT COUNT(*) AS n FROM auto_call_settings WHERE distributor_id = 2"))
+    .rows[0] as { n: number };
+  assert.equal(gone.n, 0, "the distributor-2 row is gone before the repair");
+  await db.ensurePerDistributorAutoCallSettings();
+  const rows = (
+    await db.getPool().query("SELECT distributor_id FROM auto_call_settings ORDER BY distributor_id")
+  ).rows as { distributor_id: number }[];
+  assert.deepEqual(
+    rows.map((r) => r.distributor_id),
+    [1, 2]
+  );
 });

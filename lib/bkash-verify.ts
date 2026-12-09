@@ -88,11 +88,11 @@ export async function verifyBkashAttempt(
     // pending_verification only): a duplicate callback that arrives
     // after a sibling verified the attempt must not reset it back.
     await executePayment(idToken, paymentID);
-    markPaymentAttemptExecuted(attempt.id);
+    await markPaymentAttemptExecuted(attempt.id);
     const queried = await queryPayment(idToken, paymentID);
     // A sibling callback may have verified the attempt while this one
     // was talking to bKash — re-check before doing anything else.
-    if (getPaymentAttemptByBkashId(paymentID)?.status === "verified") {
+    if ((await getPaymentAttemptByBkashId(paymentID))?.status === "verified") {
       return { kind: "already-verified", attemptId: attempt.id };
     }
     // Strict query-only proof: every field comes from the query
@@ -108,7 +108,7 @@ export async function verifyBkashAttempt(
 
     if (PENDING_STATUSES.has(status)) {
       // Still in flight at bKash: retryable, not a failure.
-      markPaymentAttemptPendingVerification(attempt.id);
+      await markPaymentAttemptPendingVerification(attempt.id);
       return {
         kind: "retryable",
         attemptId: attempt.id,
@@ -122,7 +122,7 @@ export async function verifyBkashAttempt(
       trxID !== "" &&
       currency === "BDT"
     ) {
-      const result = settleBkashPaymentAtomic(attempt.id, attempt.invoice_id, attempt.amount, trxID);
+      const result = await settleBkashPaymentAtomic(attempt.id, attempt.invoice_id, attempt.amount, trxID);
       if (result.alreadyVerified) {
         return { kind: "already-verified", attemptId: attempt.id };
       }
@@ -161,10 +161,10 @@ export async function verifyBkashAttempt(
       // no payment was recorded, so this is a genuine failure.
       // If a sibling verified it in the meantime, say so — never mark
       // a verified attempt failed.
-      if (getPaymentAttemptByBkashId(paymentID)?.status === "verified") {
+      if ((await getPaymentAttemptByBkashId(paymentID))?.status === "verified") {
         return { kind: "already-verified", attemptId: attempt.id };
       }
-      markPaymentAttemptFailed(attempt.id, trxID);
+      await markPaymentAttemptFailed(attempt.id, trxID);
       return {
         kind: "failed",
         attemptId: attempt.id,
@@ -184,8 +184,8 @@ export async function verifyBkashAttempt(
     // Terminal outcome — verified mismatch, or a definitive
     // Failed/Cancelled/Expired. Conditional as well: a sibling may
     // have verified meanwhile.
-    if (!markPaymentAttemptFailed(attempt.id, trxID || undefined)) {
-      if (getPaymentAttemptByBkashId(paymentID)?.status === "verified") {
+    if (!(await markPaymentAttemptFailed(attempt.id, trxID || undefined))) {
+      if ((await getPaymentAttemptByBkashId(paymentID))?.status === "verified") {
         return { kind: "already-verified", attemptId: attempt.id };
       }
     }
@@ -195,10 +195,10 @@ export async function verifyBkashAttempt(
     // execute, or query): the payment's state is UNKNOWN, so the
     // attempt stays retryable — never failed on an error. The caller
     // answers 502 so the provider retries.
-    if (getPaymentAttemptByBkashId(paymentID)?.status === "verified") {
+    if ((await getPaymentAttemptByBkashId(paymentID))?.status === "verified") {
       return { kind: "already-verified", attemptId: attempt.id };
     }
-    markPaymentAttemptPendingVerification(attempt.id);
+    await markPaymentAttemptPendingVerification(attempt.id);
     const message = e instanceof Error ? e.message : "bKash verification failed.";
     return { kind: "retryable", attemptId: attempt.id, reason: message };
   }

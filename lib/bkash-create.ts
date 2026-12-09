@@ -39,7 +39,7 @@ export async function startBkashCheckout(
   if (!invoiceId || !Number.isFinite(amount)) {
     return { ok: false, status: 400, error: "invoiceId and amount are required" };
   }
-  const invoice = listInvoices().find((i) => i.id === invoiceId);
+  const invoice = (await listInvoices()).find((i) => i.id === invoiceId);
   if (!invoice) {
     return { ok: false, status: 404, error: "invoice not found" };
   }
@@ -57,7 +57,7 @@ export async function startBkashCheckout(
   // checkouts have reserved. The error names only this available
   // balance — no internal reservation numbers leak to the caller.
   const available =
-    invoice.amount - paidTotalForInvoice(invoiceId) - reservedTotalForInvoice(invoiceId);
+    invoice.amount - (await paidTotalForInvoice(invoiceId)) - (await reservedTotalForInvoice(invoiceId));
   if (amount > available) {
     return {
       ok: false,
@@ -80,7 +80,7 @@ export async function startBkashCheckout(
   // settle — the helper throws; that is a 409, not a crash.)
   let reserved: Awaited<ReturnType<typeof createReservedPaymentAttempt>>;
   try {
-    reserved = createReservedPaymentAttempt(invoiceId, amount);
+    reserved = await createReservedPaymentAttempt(invoiceId, amount);
   } catch (e) {
     return {
       ok: false,
@@ -109,10 +109,10 @@ export async function startBkashCheckout(
       callbackURL,
       payerReference: invoice.number,
     });
-    updatePaymentAttempt(attempt.id, { bkash_payment_id: paymentID, status: "created" });
+    await updatePaymentAttempt(attempt.id, { bkash_payment_id: paymentID, status: "created" });
     return { ok: true, attemptId: attempt.id, bkashURL, sandbox: bkashSandbox() };
   } catch (e) {
-    updatePaymentAttempt(attempt.id, { status: "failed" });
+    await updatePaymentAttempt(attempt.id, { status: "failed" });
     const message = e instanceof Error ? e.message : "bKash payment could not be started.";
     return { ok: false, status: 502, error: message, attemptId: attempt.id };
   }

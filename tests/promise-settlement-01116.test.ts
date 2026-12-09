@@ -14,23 +14,22 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("promise_settlement_01116");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-promise-settle-01116-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
 process.env.RECEIPT_HMAC_SECRET = "test-secret-for-01116-promise-settlement";
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const receipts = await import("../lib/receipts.ts");
 const verifyRoute = await import("../app/api/receipts/verify/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 const closeRoute = await import("../app/api/promises/close/route.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -52,8 +51,8 @@ async function loginAs(username: string, password: string): Promise<string> {
   return cookie;
 }
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 const bossCookie = await loginAs("boss", "bosspass1");
 
 function reqWithCookie(url: string, cookie: string, init: RequestInit = {}): Request {
@@ -147,10 +146,10 @@ test("item 2: Promise Lock explainer reveals no other distributor's data", () =>
   assert.doesNotMatch(paragraph, /[0-9৳]/, "the explainer shows no numbers — no cap totals, room numbers, or amounts");
 });
 
-test("item 2: each locked promise shows the exact promise amount, the outstanding balance, and the promised date", () => {
+test("item 2: each locked promise shows the exact promise amount, the outstanding balance, and the promised date", async () => {
   const page = src("app/dashboard/promises/page.tsx");
   assert.match(page, /paidTotalForInvoice/, "the outstanding balance is wired from matched payments");
-  assert.match(page, /outstanding = invoice \? Math\.max\(0, invoice\.amount - paidTotalForInvoice\(invoice\.id\)\)/, "outstanding is invoice amount minus matched payments");
+  assert.match(page, /outstanding = invoice \? Math\.max\(0, invoice\.amount - await paidTotalForInvoice\(invoice\.id\)\)/, "outstanding is invoice amount minus matched payments");
   // (v0.16.0, P2 batch, audit J-P2-07: the local fmt() is now the shared
   // formatTaka() from lib/format.ts — same rendering, one formatter.)
   assert.match(page, /Promised <b>\{formatTaka\(p\.amount\)\}<\/b>/, "the exact promise amount is shown");
@@ -158,17 +157,17 @@ test("item 2: each locked promise shows the exact promise amount, the outstandin
   assert.match(page, /Promised for <b>\{formatDateBD\(p\.promisedDate\)\}<\/b>/, "the promised date is shown, formatted");
 });
 
-test("item 2: outstanding balance is the invoice amount minus matched payments (behaviour)", () => {
-  const shopId = db.createShop("Outstanding Shop", "01710000002", 50000);
-  const invId = db.createInvoice(shopId, "INV-OUT-1", 20000, "2026-12-20");
-  const promiseId = db.createPromise(invId, 8000, "2026-12-19");
+test("item 2: outstanding balance is the invoice amount minus matched payments (behaviour)", async () => {
+  const shopId = await db.createShop("Outstanding Shop", "01710000002", 50000);
+  const invId = await db.createInvoice(shopId, "INV-OUT-1", 20000, "2026-12-20");
+  const promiseId = await db.createPromise(invId, 8000, "2026-12-19");
   // A matched payment of 5000 leaves 15000 outstanding — the promise
   // (8000) is well inside it, and the page's figure must be 15000,
   // not the 20000 invoice total.
-  db.recordPayment(invId, 5000, "CASH", "cash-1", true);
-  const outstanding = 20000 - db.paidTotalForInvoice(invId);
+  await db.recordPayment(invId, 5000, "CASH", "cash-1", true);
+  const outstanding = 20000 - await db.paidTotalForInvoice(invId);
   assert.equal(outstanding, 15000);
-  const promise = db.listPromises().find((p) => p.id === promiseId);
+  const promise = (await db.listPromises()).find((p) => p.id === promiseId);
   assert.ok(promise);
   assert.equal(promise.amount, 8000, "the exact promise amount is stored");
   assert.equal(promise.promised_date, "2026-12-19");
@@ -198,7 +197,7 @@ test("item 3: no 'simulated card' in the settlement story — simulated payments
   assert.doesNotMatch(page, /Matched \(simulated/, "no simulated headline remains");
 });
 
-test("item 3: each payment reads as exactly one of recorded / confirmed / matched / settled", () => {
+test("item 3: each payment reads as exactly one of recorded / confirmed / matched / settled", async () => {
   const page = src("app/dashboard/settlement/page.tsx");
   // v0.16.0, P2 batch, audit J-P2-04: paymentState returns the bare
   // state string now — the per-row meaning field (and its render)
@@ -230,31 +229,31 @@ test("item 3: settlement shows the sandbox status and the demo-data indicator", 
   assert.match(blocks, /bKash: Sandbox — test payments only/, "the bKash block states the sandbox");
 });
 
-test("item 3: the four payment states follow from the stored rows (behaviour)", () => {
-  const shopId = db.createShop("Settlement Shop", "01710000003", 50000);
-  const invId = db.createInvoice(shopId, "INV-SET-1", 10000, "2026-12-20");
+test("item 3: the four payment states follow from the stored rows (behaviour)", async () => {
+  const shopId = await db.createShop("Settlement Shop", "01710000003", 50000);
+  const invId = await db.createInvoice(shopId, "INV-SET-1", 10000, "2026-12-20");
   // Recorded: cash recorded, unmatched, waiting for the owner.
-  const recorded = db.recordCashPaymentAtomic(invId, 4000, "CASH", "cash-set-1", "idem-set-1");
+  const recorded = await db.recordCashPaymentAtomic(invId, 4000, "CASH", "cash-set-1", "idem-set-1");
   assert.equal(recorded.ok, true);
   if (!recorded.ok) throw new Error("fixture cash record must succeed");
-  let row = db.listPayments().find((p) => p.id === recorded.paymentId);
+  let row = (await db.listPayments()).find((p) => p.id === recorded.paymentId);
   assert.ok(row);
   assert.equal(row.matched, 0, "a recorded cash payment is unmatched — it counts for nothing yet");
   // Confirmed: the owner confirms it — matched from here on.
-  const confirmed = db.confirmCashPaymentAtomic(recorded.paymentId);
+  const confirmed = await db.confirmCashPaymentAtomic(recorded.paymentId);
   assert.equal(confirmed.ok, true);
-  row = db.listPayments().find((p) => p.id === recorded.paymentId);
+  row = (await db.listPayments()).find((p) => p.id === recorded.paymentId);
   assert.equal(row.matched, 1, "a confirmed cash payment is matched");
   // Matched: a bKash payment verified against bKash, linked to the invoice.
-  const bkashId = db.recordPayment(invId, 6000, "BKASH", "bkash-trx-1", true);
-  row = db.listPayments().find((p) => p.id === bkashId);
+  const bkashId = await db.recordPayment(invId, 6000, "BKASH", "bkash-trx-1", true);
+  row = (await db.listPayments()).find((p) => p.id === bkashId);
   assert.equal(row.matched, 1);
   assert.equal(row.source, "BKASH");
   // Settled: the invoice is fully paid (4000 + 6000 = 10000) and settled.
-  db.settleInvoice(invId);
-  const inv = db.listInvoices().find((i) => i.id === invId);
+  await db.settleInvoice(invId);
+  const inv = (await db.listInvoices()).find((i) => i.id === invId);
   assert.equal(inv.status, "SETTLED", "the fully-paid invoice is settled — its payments read Settled");
-  assert.equal(10000 - db.paidTotalForInvoice(invId), 0, "nothing is still owed");
+  assert.equal(10000 - await db.paidTotalForInvoice(invId), 0, "nothing is still owed");
 });
 
 // --- Item 4: Proof + accessibility (review item 10) ------------------------
@@ -306,9 +305,9 @@ test("item 4c: the receipt verifier input has a programmatic label and a visible
 
 test("item 4d: closing a promise as KEPT generates a FRESH HMAC receipt that verifies through the verify route", async () => {
   receipts.resetReceiptVerifyRateLimiter();
-  const shopId = db.createShop("Receipt Shop", "01710000004", 50000);
-  const invId = db.createInvoice(shopId, "INV-RCPT-1", 15000, "2026-11-25");
-  const promiseId = db.createPromise(invId, 15000, "2026-11-25");
+  const shopId = await db.createShop("Receipt Shop", "01710000004", 50000);
+  const invId = await db.createInvoice(shopId, "INV-RCPT-1", 15000, "2026-11-25");
+  const promiseId = await db.createPromise(invId, 15000, "2026-11-25");
   // The demo path: the PromisePanel's close-out posts to /api/promises/close.
   const closeRes = await closeRoute.POST(
     reqWithCookie("http://localhost/api/promises/close", bossCookie, {
@@ -323,7 +322,7 @@ test("item 4d: closing a promise as KEPT generates a FRESH HMAC receipt that ver
   assert.match(closed.receiptCode, /^DM-[A-Z2-9]{16}$/, "the fresh receipt uses the new 16-character format");
   assert.notEqual(closed.receiptCode, "DM-1042", "the demo path never relies on the seeded legacy code");
   // The verifier must verify it — via the database and via the route.
-  const dbVerified = db.verifyReceipt(closed.receiptCode);
+  const dbVerified = await db.verifyReceipt(closed.receiptCode);
   assert.ok(dbVerified);
   assert.equal(dbVerified.valid, true);
   assert.equal(dbVerified.hashKind, "hmac", "the fresh receipt is HMAC, not legacy");
@@ -337,14 +336,12 @@ test("item 4d: closing a promise as KEPT generates a FRESH HMAC receipt that ver
 
 test("item 4d: the seeded DM-1042 stays a labelled legacy example only — it still verifies, as legacy", async () => {
   receipts.resetReceiptVerifyRateLimiter();
-  const shopId = db.createShop("Legacy Shop", "01710000005", 50000);
-  const invId = db.createInvoice(shopId, "INV-LEG-1", 15000, "2026-11-25");
-  const promiseId = db.createPromise(invId, 15000, "2026-11-25");
-  db.getDb().prepare("UPDATE promises SET status = 'KEPT' WHERE id = ?").run(promiseId);
+  const shopId = await db.createShop("Legacy Shop", "01710000005", 50000);
+  const invId = await db.createInvoice(shopId, "INV-LEG-1", 15000, "2026-11-25");
+  const promiseId = await db.createPromise(invId, 15000, "2026-11-25");
+  await db.getPool().query("UPDATE promises SET status = 'KEPT' WHERE id = $1", [promiseId]);
   const legacyHash = receipts.legacyReceiptHash("DM-1042", promiseId, 15000, "2026-11-25");
-  db.getDb()
-    .prepare("INSERT INTO receipts (promise_id, code, hash) VALUES (?, ?, ?)")
-    .run(promiseId, "DM-1042", legacyHash);
+  await db.getPool().query("INSERT INTO receipts (promise_id, code, hash) VALUES ($1, $2, $3)", [promiseId, "DM-1042", legacyHash]);
   const res = await verifyRoute.GET(verifyReq("DM-1042", "203.0.113.13"));
   assert.equal(res.status, 200);
   const body = (await res.json()) as { valid: boolean; hashKind: string };

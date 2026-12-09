@@ -1,0 +1,37 @@
+# Local Postgres for DueMate development (v0.18.0).
+#
+# Dev only — never used in production (Render runs the managed
+# Postgres declared in render.yaml; the migration was verified
+# against Neon). Starts a Postgres 16 server on localhost:5432
+# with the same database/user/password the .env.example DATABASE_URL
+# points at, so `npm run migrate && npm run seed && npm run dev`
+# works out of the box:
+#
+#   docker compose up -d
+#   DATABASE_URL=postgres://duemate:duemate@localhost:5432/duemate npm run migrate
+#   DATABASE_URL=postgres://duemate:duemate@localhost:5432/duemate npm run seed
+#
+# The password here is a dev-only placeholder for a database that
+# only listens on localhost — never reuse it anywhere real.
+# Data survives restarts in the `duemate-pgdata` volume; stop and
+# remove it to start from an empty database:
+#   docker compose down -v
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: duemate
+      POSTGRES_USER: duemate
+      POSTGRES_PASSWORD: duemate
+    ports:
+      - "5432:5432"
+    volumes:
+      - duemate-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U duemate -d duemate"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  duemate-pgdata:

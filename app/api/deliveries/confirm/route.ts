@@ -36,7 +36,7 @@ export const runtime = "nodejs";
 // behind it — must belong to the caller's distributor. Another
 // distributor's promise answers 404, the same as a missing one.
 export async function POST(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const promiseId = Number(body?.promiseId);
@@ -63,7 +63,7 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  const promise = listPromises(session.distributorId).find((p) => p.id === promiseId);
+  const promise = (await listPromises(session.distributorId)).find((p) => p.id === promiseId);
   if (!promise) return NextResponse.json({ error: "promise not found" }, { status: 404 });
   // A delivery belongs to a live promise on a live invoice (v0.11.2,
   // review item 2d): recording one after the promise closed — or after
@@ -72,7 +72,7 @@ export async function POST(req: Request) {
   if (promise.status !== "LOCKED") {
     return NextResponse.json({ error: `promise is already ${promise.status.toLowerCase()}` }, { status: 409 });
   }
-  const invoice = listInvoices(session.distributorId).find((i) => i.id === promise.invoice_id);
+  const invoice = (await listInvoices(session.distributorId)).find((i) => i.id === promise.invoice_id);
   if (invoice && invoice.status !== "OPEN") {
     return NextResponse.json({ error: `invoice is ${invoice.status.toLowerCase()}` }, { status: 409 });
   }
@@ -95,10 +95,10 @@ export async function POST(req: Request) {
     }
     evidence = formatEvidenceNote(checked.note);
   }
-  const id = recordDelivery(promiseId, deliveryDate, products, price, evidence, expectedDeliveryDate || undefined, evidenceType);
+  const id = await recordDelivery(promiseId, deliveryDate, products, price, evidence, expectedDeliveryDate || undefined, evidenceType);
   // Gap 1 (v0.11.8): the shift happens here, on confirm — when the
   // delivery has an agreed date, the due date moves in this same call.
-  const shift = expectedDeliveryDate ? applyDeliveryShift(promiseId, id) : null;
+  const shift = expectedDeliveryDate ? await applyDeliveryShift(promiseId, id) : null;
   return NextResponse.json(
     {
       id,

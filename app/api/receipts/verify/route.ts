@@ -29,7 +29,7 @@ export async function GET(req: Request) {
       { status: 429, headers: { "Retry-After": String(retryAfter) } }
     );
   }
-  const result = verifyReceipt(code);
+  const result = await verifyReceipt(code);
   if (!result) {
     return NextResponse.json({ code, valid: false, error: "no receipt with that code" }, { status: 404 });
   }

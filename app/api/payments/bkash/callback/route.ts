@@ -64,7 +64,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "paymentID is required" }, { status: 400 });
   }
 
-  const attempt = getPaymentAttemptByBkashId(paymentID);
+  const attempt = await getPaymentAttemptByBkashId(paymentID);
   if (!attempt) {
     // Unknown paymentID: settle nothing. 404 so a forged callback is
     // visible in the logs, but nothing in the ledger changes.

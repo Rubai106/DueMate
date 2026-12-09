@@ -20,15 +20,15 @@ export const runtime = "nodejs";
 // a name taken anywhere still answers 409; that reveals only that
 // the name is taken, never whose account it is.
 export async function GET(req: Request) {
-  const session = requireAdminUser(req);
+  const session = await requireAdminUser(req);
   if (session instanceof Response) return session;
-  return NextResponse.json({ users: listUsers(session.distributorId).map(toPublicUser) });
+  return NextResponse.json({ users: (await listUsers(session.distributorId)).map(toPublicUser) });
 }
 
 const USERNAME_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 
 export async function POST(req: Request) {
-  const session = requireAdminUser(req);
+  const session = await requireAdminUser(req);
   if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const username = String(body?.username ?? "").trim();
@@ -52,14 +52,14 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  if (getUserByUsername(username)) {
+  if (await getUserByUsername(username)) {
     return NextResponse.json(
       { error: "username already exists" },
       { status: 409 }
     );
   }
-  const id = createUser(username, hashPassword(password), role, session.distributorId);
-  const created = listUsers(session.distributorId).find((u) => u.id === id);
+  const id = await createUser(username, hashPassword(password), role, session.distributorId);
+  const created = (await listUsers(session.distributorId)).find((u) => u.id === id);
   return NextResponse.json(
     { user: created ? toPublicUser(created) : { id, username, role, active: true, passwordChanged: false } },
     { status: 201 }

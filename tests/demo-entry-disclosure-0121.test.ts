@@ -11,62 +11,61 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { removeTestDir } from "./test-helpers.ts";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("demo_entry_disclosure_0121");
 
 // The DB path is read when lib/db.ts is first imported, so the temp DB
 // must be chosen BEFORE any app module is loaded. All dynamic imports
 // are at the TOP of this file (see v0.11.12, test 216).
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-0121-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 delete process.env.DUEMATE_SEED_DEMO_STAFF;
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const call = await import("../lib/call.ts");
 const demoRoute = await import("../app/api/auth/demo/route.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 function readSrc(rel: string): string {
   return readFileSync(path.join(repoRoot, rel), "utf8").replace(/\r\n/g, "\n");
 }
 
-function seedDemoData(): { shopId: number; invoiceId: number; demoId: number } {
-  db.getDb().prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (1, 'D1')").run();
-  const shopId = db.createShop("Karim Traders", "01710000002", 50000, 1);
-  const invoiceId = db.createInvoice(shopId, "INV-221", 30000, "2026-12-12");
-  const demoId = db.createUser("demo-staff-d1", auth.hashPassword("demo-d1-staff"), "staff", 1);
-  db.setUserPassword(demoId, auth.hashPassword("demo-d1-staff"), new Date().toISOString());
+async function seedDemoData(): Promise<{ shopId: number; invoiceId: number; demoId: number }> {
+  await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (1, 'D1') ON CONFLICT DO NOTHING");
+  const shopId = await db.createShop("Karim Traders", "01710000002", 50000, 1);
+  const invoiceId = await db.createInvoice(shopId, "INV-221", 30000, "2026-12-12");
+  const demoId = await db.createUser("demo-staff-d1", auth.hashPassword("demo-d1-staff"), "staff", 1);
+  await db.setUserPassword(demoId, auth.hashPassword("demo-d1-staff"), new Date().toISOString());
   return { shopId, invoiceId, demoId };
 }
 
-function cleanup(fx: { shopId: number; invoiceId: number; demoId: number }, extraShopId?: number): void {
-  db.getDb().prepare("DELETE FROM sessions WHERE user_id = ?").run(fx.demoId);
-  db.getDb().prepare("DELETE FROM receipts WHERE promise_id IN (SELECT id FROM promises WHERE invoice_id = ?)").run(fx.invoiceId);
-  db.getDb().prepare("DELETE FROM promises WHERE invoice_id = ?").run(fx.invoiceId);
-  db.getDb().prepare("DELETE FROM invoices WHERE id = ?").run(fx.invoiceId);
-  db.getDb().prepare("DELETE FROM shops WHERE id = ?").run(fx.shopId);
+async function cleanup(fx: { shopId: number; invoiceId: number; demoId: number }, extraShopId?: number): Promise<void> {
+  await db.getPool().query("DELETE FROM sessions WHERE user_id = $1", [fx.demoId]);
+  await db.getPool().query("DELETE FROM receipts WHERE promise_id IN (SELECT id FROM promises WHERE invoice_id = $1)", [fx.invoiceId]);
+  await db.getPool().query("DELETE FROM promises WHERE invoice_id = $1", [fx.invoiceId]);
+  await db.getPool().query("DELETE FROM invoices WHERE id = $1", [fx.invoiceId]);
+  await db.getPool().query("DELETE FROM shops WHERE id = $1", [fx.shopId]);
   if (extraShopId !== undefined) {
-    db.getDb().prepare("DELETE FROM shops WHERE id = ?").run(extraShopId);
+    await db.getPool().query("DELETE FROM shops WHERE id = $1", [extraShopId]);
   }
-  db.getDb().prepare("DELETE FROM users WHERE id = ?").run(fx.demoId);
+  await db.getPool().query("DELETE FROM users WHERE id = $1", [fx.demoId]);
 }
 
-function sessionsFor(userId: number): number {
-  const row = db.getDb().prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?").get(userId) as unknown as { n: number };
+async function sessionsFor(userId: number): Promise<number> {
+  const row = (await db.getPool().query("SELECT COUNT(*) AS n FROM sessions WHERE user_id = $1", [userId])).rows[0] as unknown as { n: number };
   return row.n;
 }
 
 // --- Item 3: AI disclosure ----------------------------------------------
 
-test("greetingFallback states the caller is an automated assistant, in Bangla", () => {
-  const fx = seedDemoData();
+test("greetingFallback states the caller is an automated assistant, in Bangla", async () => {
+  const fx = await seedDemoData();
   try {
-    const invoice = db.listInvoices().find((i) => i.id === fx.invoiceId)!;
-    const shop = db.listShops().find((s) => s.id === fx.shopId)!;
-    const greeting = call.greetingFallback(invoice, shop);
+    const invoice = (await db.listInvoices()).find((i) => i.id === fx.invoiceId)!;
+    const shop = (await db.listShops()).find((s) => s.id === fx.shopId)!;
+    const greeting = await call.greetingFallback(invoice, shop);
     assert.match(greeting, /স্বয়ংক্রিয় সহকারী/, "the greeting says automated assistant");
     assert.match(greeting, /আসসালামু আলাইকুম/);
     assert.match(greeting, /INV-221/);
@@ -74,28 +73,28 @@ test("greetingFallback states the caller is an automated assistant, in Bangla", 
     assert.match(greeting, /বাকি আছে/);
     assert.doesNotMatch(greeting, /আমি DueMate থেকে বলছি/, "the old greeting never said it was automated");
   } finally {
-    cleanup(fx);
+    await cleanup(fx);
   }
 });
 
-test("buildCallSystem instructs the model to disclose it is an automated assistant", () => {
-  const fx = seedDemoData();
+test("buildCallSystem instructs the model to disclose it is an automated assistant", async () => {
+  const fx = await seedDemoData();
   try {
-    const invoice = db.listInvoices().find((i) => i.id === fx.invoiceId)!;
-    const shop = db.listShops().find((s) => s.id === fx.shopId)!;
-    const prompt = call.buildCallSystem(invoice, shop, new Date("2026-12-01T10:00:00+06:00"));
+    const invoice = (await db.listInvoices()).find((i) => i.id === fx.invoiceId)!;
+    const shop = (await db.listShops()).find((s) => s.id === fx.shopId)!;
+    const prompt = await call.buildCallSystem(invoice, shop, new Date("2026-12-01T10:00:00+06:00"));
     assert.match(prompt, /automated assistant/, "the model is told to say it is automated");
     assert.match(prompt, /স্বয়ংক্রিয় সহকারী/, "the exact Bangla phrase is in the instruction");
     assert.doesNotMatch(prompt, /say you are DueMate calling with permission/, "the old undisclosed greeting instruction is gone");
   } finally {
-    cleanup(fx);
+    await cleanup(fx);
   }
 });
 
 // --- Item 1: demo entry ---------------------------------------------------
 
 test("demo entry is hidden when the seed flag is off, and POST refuses without a session", async () => {
-  const fx = seedDemoData();
+  const fx = await seedDemoData();
   try {
     delete process.env.DUEMATE_SEED_DEMO_STAFF;
     const get = await demoRoute.GET();
@@ -103,14 +102,14 @@ test("demo entry is hidden when the seed flag is off, and POST refuses without a
     assert.equal(getBody.available, false, "flag off: no demo entry");
     const post = await demoRoute.POST();
     assert.equal(post.status, 404);
-    assert.equal(sessionsFor(fx.demoId), 0, "refused POST creates no session");
+    assert.equal(await sessionsFor(fx.demoId), 0, "refused POST creates no session");
   } finally {
-    cleanup(fx);
+    await cleanup(fx);
   }
 });
 
 test("demo entry is offered on seed data with the flag on, and POST signs in demo-staff-d1", async () => {
-  const fx = seedDemoData();
+  const fx = await seedDemoData();
   process.env.DUEMATE_SEED_DEMO_STAFF = "true";
   try {
     const get = await demoRoute.GET();
@@ -124,16 +123,16 @@ test("demo entry is offered on seed data with the flag on, and POST signs in dem
     assert.equal(postBody.role, "staff");
     assert.equal(postBody.mustChangePassword, false, "demo staff sign straight in — no forced-change loop on stage");
     assert.ok(post.headers.get("Set-Cookie"), "a session cookie is set");
-    assert.equal(sessionsFor(fx.demoId), 1, "exactly one session is created");
+    assert.equal(await sessionsFor(fx.demoId), 1, "exactly one session is created");
   } finally {
     delete process.env.DUEMATE_SEED_DEMO_STAFF;
-    cleanup(fx);
+    await cleanup(fx);
   }
 });
 
 test("demo entry is refused when a real shop exists in the database", async () => {
-  const fx = seedDemoData();
-  const realShopId = db.createShop("Real Shop", "01719999999", 10000, 1);
+  const fx = await seedDemoData();
+  const realShopId = await db.createShop("Real Shop", "01719999999", 10000, 1);
   process.env.DUEMATE_SEED_DEMO_STAFF = "true";
   try {
     const get = await demoRoute.GET();
@@ -141,16 +140,16 @@ test("demo entry is refused when a real shop exists in the database", async () =
     assert.equal(getBody.available, false, "a real shop means the data is no longer only demo data");
     const post = await demoRoute.POST();
     assert.equal(post.status, 404);
-    assert.equal(sessionsFor(fx.demoId), 0, "refused POST creates no session");
+    assert.equal(await sessionsFor(fx.demoId), 0, "refused POST creates no session");
   } finally {
     delete process.env.DUEMATE_SEED_DEMO_STAFF;
-    cleanup(fx, realShopId);
+    await cleanup(fx, realShopId);
   }
 });
 
 test("demo entry is refused when the demo account is disabled", async () => {
-  const fx = seedDemoData();
-  db.getDb().prepare("UPDATE users SET active = 0 WHERE username = 'demo-staff-d1'").run();
+  const fx = await seedDemoData();
+  await db.getPool().query("UPDATE users SET active = false WHERE username = 'demo-staff-d1'");
   process.env.DUEMATE_SEED_DEMO_STAFF = "true";
   try {
     const get = await demoRoute.GET();
@@ -158,23 +157,23 @@ test("demo entry is refused when the demo account is disabled", async () => {
     assert.equal(getBody.available, false);
     const post = await demoRoute.POST();
     assert.equal(post.status, 404);
-    assert.equal(sessionsFor(fx.demoId), 0);
+    assert.equal(await sessionsFor(fx.demoId), 0);
   } finally {
     delete process.env.DUEMATE_SEED_DEMO_STAFF;
-    cleanup(fx);
+    await cleanup(fx);
   }
 });
 
 // --- Item 2: landing proposition + real hero artefact ---------------------
 
-test("hero receipt is the real seed receipt on demo data, and null on real data", () => {
-  const fx = seedDemoData();
+test("hero receipt is the real seed receipt on demo data, and null on real data", async () => {
+  const fx = await seedDemoData();
   try {
     const promiseId = Number(
-      db.getDb().prepare("INSERT INTO promises (invoice_id, amount, promised_date, status) VALUES (?, ?, ?, 'KEPT')").run(fx.invoiceId, 15000, "2026-11-25").lastInsertRowid
+      (await db.getPool().query("INSERT INTO promises (invoice_id, amount, promised_date, status) VALUES ($1, $2, $3, 'KEPT') RETURNING id", [fx.invoiceId, 15000, "2026-11-25"])).rows[0].id
     );
-    db.getDb().prepare("INSERT INTO receipts (promise_id, code, hash) VALUES (?, ?, ?)").run(promiseId, "DM-1042", "test-hash-not-verified");
-    const hero = db.getDemoHeroReceipt();
+    await db.getPool().query("INSERT INTO receipts (promise_id, code, hash) VALUES ($1, $2, $3)", [promiseId, "DM-1042", "test-hash-not-verified"]);
+    const hero = await db.getDemoHeroReceipt();
     assert.ok(hero, "demo seed data shows the artefact");
     assert.equal(hero.code, "DM-1042", "the receipt code is the real seed receipt, not a made-up number");
     assert.equal(hero.shop_name, "Karim Traders");
@@ -182,14 +181,14 @@ test("hero receipt is the real seed receipt on demo data, and null on real data"
     assert.equal(hero.amount, 15000);
     // A real shop anywhere in distributor 1 hides the artefact — no
     // real retailer's record ever appears on the public landing.
-    const realShopId = db.createShop("Real Shop", "01719999999", 10000, 1);
+    const realShopId = await db.createShop("Real Shop", "01719999999", 10000, 1);
     try {
-      assert.equal(db.getDemoHeroReceipt(), null);
+      assert.equal(await db.getDemoHeroReceipt(), null);
     } finally {
-      db.getDb().prepare("DELETE FROM shops WHERE id = ?").run(realShopId);
+      await db.getPool().query("DELETE FROM shops WHERE id = $1", [realShopId]);
     }
   } finally {
-    cleanup(fx);
+    await cleanup(fx);
   }
 });
 

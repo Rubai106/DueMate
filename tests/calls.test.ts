@@ -6,17 +6,17 @@ import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHmac } from "node:crypto";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 // Route handlers run under plain node via the next/server stub + @/
 // alias (same pattern as tests/phase2.test.ts) — needed for the
 // resolve-route tests below; the lib-level tests do not need it.
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("calls");
 
 // The DB path is read when lib/db.ts is first imported, so the temp DB
 // must be chosen BEFORE any app module is loaded — hence dynamic imports
 // throughout this file. Nothing here touches the shipped database.
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-calls-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 // Call-hours window wide open for the route tests (real time in Dhaka
 // may be outside 09:00–20:00 when the suite runs).
 process.env.CALL_HOURS_START = "00:00";
@@ -29,25 +29,29 @@ delete process.env.TWILIO_PHONE_NUMBER;
 
 const twilio = await import("../lib/twilio.ts");
 const call = await import("../lib/call.ts");
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const ttsAudio = await import("../lib/tts-audio.ts");
 const phone = await import("../lib/phone.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 const resolveRoute = await import("../app/api/disputes/resolve/route.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
+
+// Fixture boss user for the dispute-resolve route tests below. Created here
+// (top of file): a mid-file top-level await once made the runner fire after() early.
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 
 // Seed two shops on the throwaway DB: one callable, one do-not-call.
-const shopOk = db.createShop("Test Shop", "01710000001", 50000);
-const invOk = db.createInvoice(shopOk, "INV-T1", 10000, "2026-12-20");
-db.setPermission(shopOk, true); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly
-const shopBlocked = db.createShop("Blocked Shop", "01710000002", 50000);
-const invBlocked = db.createInvoice(shopBlocked, "INV-T2", 5000, "2026-12-20");
-db.setPermission(shopBlocked, false);
-const shopSettled = db.createShop("Settled Shop", "01710000003", 50000);
-const invSettled = db.createInvoice(shopSettled, "INV-T3", 5000, "2026-12-20");
-db.settleInvoice(invSettled);
+const shopOk = await db.createShop("Test Shop", "01710000001", 50000);
+const invOk = await db.createInvoice(shopOk, "INV-T1", 10000, "2026-12-20");
+await db.setPermission(shopOk, true); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly
+const shopBlocked = await db.createShop("Blocked Shop", "01710000002", 50000);
+const invBlocked = await db.createInvoice(shopBlocked, "INV-T2", 5000, "2026-12-20");
+await db.setPermission(shopBlocked, false);
+const shopSettled = await db.createShop("Settled Shop", "01710000003", 50000);
+const invSettled = await db.createInvoice(shopSettled, "INV-T3", 5000, "2026-12-20");
+await db.settleInvoice(invSettled);
 
 test("TwiML greeting plays audio and gathers speech", () => {
   const xml = twilio.buildGreetingTwiml(
@@ -124,29 +128,29 @@ test("Audio ids are stable content hashes and paths cannot be walked", () => {
   assert.equal(ttsAudio.speechFilePath(""), null);
 });
 
-test("Call log records, updates and replays history", () => {
+test("Call log records, updates and replays history", async () => {
   // Batch 2, v0.13.0 (audit J-P1-08): this test records a call
   // directly in the log, and a recorded manual row counts toward the
   // shop's one-call day — so it uses its own throwaway shop instead
   // of invOk, or the outbound test below would be refused the cap
   // for a call this test placed. It only tests the call-log
   // functions, so the fixture change weakens nothing.
-  const logShop = db.createShop("Call Log Shop", "01710000009", 50000);
-  const logInv = db.createInvoice(logShop, "INV-LOG", 5000, "2026-12-20");
-  const id = db.recordCall(logInv, logShop, "CA-test-1", "queued");
-  assert.equal(db.getCallBySid("CA-test-1")?.invoice_id, logInv);
-  db.updateCallStatus("CA-test-1", "in-progress");
-  assert.equal(db.getCallBySid("CA-test-1")?.status, "in-progress");
-  db.appendCallTurn(id, "assistant", "আসসালামু আলাইকুম");
-  db.appendCallTurn(id, "user", "হ্যাঁ, ঠিক আছে");
-  assert.deepEqual(db.getCallHistory(id), [
+  const logShop = await db.createShop("Call Log Shop", "01710000009", 50000);
+  const logInv = await db.createInvoice(logShop, "INV-LOG", 5000, "2026-12-20");
+  const id = await db.recordCall(logInv, logShop, "CA-test-1", "queued");
+  assert.equal((await db.getCallBySid("CA-test-1"))?.invoice_id, logInv);
+  await db.updateCallStatus("CA-test-1", "in-progress");
+  assert.equal((await db.getCallBySid("CA-test-1"))?.status, "in-progress");
+  await db.appendCallTurn(id, "assistant", "আসসালামু আলাইকুম");
+  await db.appendCallTurn(id, "user", "হ্যাঁ, ঠিক আছে");
+  assert.deepEqual(await db.getCallHistory(id), [
     { role: "assistant", content: "আসসালামু আলাইকুম" },
     { role: "user", content: "হ্যাঁ, ঠিক আছে" },
   ]);
-  db.setCallOutcome(id, "promise_locked");
-  const rows = db.listCallsForInvoice(logInv);
+  await db.setCallOutcome(id, "promise_locked");
+  const rows = await db.listCallsForInvoice(logInv);
   assert.equal(rows[0].outcome, "promise_locked");
-  assert.equal(db.getCallBySid("CA-nope"), null);
+  assert.equal(await db.getCallBySid("CA-nope"), null);
 });
 
 test("Twilio webhook signatures validate (HMAC-SHA1)", () => {
@@ -237,7 +241,7 @@ test("Outbound places a call through Twilio and logs it", async () => {
     assert.equal(calls.length, 1);
     assert.match(calls[0].url, /api\.twilio\.com\/2010-04-01\/Accounts\/AC-test\/Calls\.json/);
     assert.match(calls[0].body, /To=%2B8801710000001/);
-    const row = db.getCallBySid("CA-placed-1");
+    const row = await db.getCallBySid("CA-placed-1");
     assert.equal(row?.invoice_id, invOk);
     assert.equal(row?.status, "queued");
   } finally {
@@ -249,32 +253,32 @@ test("Outbound places a call through Twilio and logs it", async () => {
 });
 
 test("Status callback only writes the call log — never an invoice", async () => {
-  const applied = phone.applyCallStatusUpdate({
+  const applied = await phone.applyCallStatusUpdate({
     CallSid: "CA-placed-1",
     CallStatus: "completed",
     CallDuration: "95",
   });
   assert.equal(applied, true);
-  const row = db.getCallBySid("CA-placed-1");
+  const row = await db.getCallBySid("CA-placed-1");
   assert.equal(row?.status, "completed");
   assert.equal(row?.duration, 95);
   // The invoice is untouched: still OPEN, no promise locked by the callback.
-  const inv = db.listInvoices().find((i) => i.id === invOk);
+  const inv = (await db.listInvoices()).find((i) => i.id === invOk);
   assert.equal(inv?.status, "OPEN");
-  assert.equal(db.listPromises().filter((p) => p.invoice_id === invOk).length, 0);
+  assert.equal((await db.listPromises()).filter((p) => p.invoice_id === invOk).length, 0);
   // Unknown SID: no crash, no row, returns false.
-  assert.equal(phone.applyCallStatusUpdate({ CallSid: "CA-nope", CallStatus: "completed" }), false);
+  assert.equal(await phone.applyCallStatusUpdate({ CallSid: "CA-nope", CallStatus: "completed" }), false);
 });
 
-test("Greeting fallback composes into valid TwiML without Groq or gTTS", () => {
+test("Greeting fallback composes into valid TwiML without Groq or gTTS", async () => {
   // When the model cannot be reached, the TwiML handler falls back to a
   // canned Bangla greeting (spoken via <Say> when gTTS is also
   // unavailable). The HTTP layer of /api/call/twiml is covered by the
   // live smoke test; this covers the content it serves.
-  const gate = call.canPhoneCall(invOk);
+  const gate = await call.canPhoneCall(invOk);
   assert.equal(gate.ok, true);
   if (!gate.ok) return;
-  const greeting = call.greetingFallback(gate.invoice, gate.shop);
+  const greeting = await call.greetingFallback(gate.invoice, gate.shop);
   assert.match(greeting, /আসসালামু আলাইকুম/);
   assert.match(greeting, /INV-T1/);
   assert.match(greeting, /10,000/);
@@ -289,8 +293,6 @@ test("Greeting fallback composes into valid TwiML without Groq or gTTS", () => {
 // reopens the invoice; the Dispute-First Gate is untouched — payment-ask
 // calls stay blocked while a dispute is open.)
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -318,48 +320,48 @@ function reqWithCookie(url: string, cookie: string, init: RequestInit = {}): Req
   return new Request(url, { ...init, headers });
 }
 
-function disputedFixture(number: string): { shop: number; inv: number } {
-  const shop = db.createShop(`Dispute Shop ${number}`, "01710000021", 50000);
-  const inv = db.createInvoice(shop, number, 8000, "2026-12-20");
-  db.setPermission(shop, true); // permission granted, so the dispute is the only blocker
-  db.openDispute(inv, "goods were damaged", "OTHER");
+async function disputedFixture(number: string): Promise<{ shop: number; inv: number }> {
+  const shop = await db.createShop(`Dispute Shop ${number}`, "01710000021", 50000);
+  const inv = await db.createInvoice(shop, number, 8000, "2026-12-20");
+  await db.setPermission(shop, true); // permission granted, so the dispute is the only blocker
+  await db.openDispute(inv, "goods were damaged", "OTHER");
   return { shop, inv };
 }
 
-test("Dispute resolve with a note persists it and reopens the invoice", () => {
-  const { inv } = disputedFixture("INV-D1");
-  assert.equal(db.listInvoices().find((i) => i.id === inv)?.status, "DISPUTED");
-  db.resolveDispute(inv, "2 cartons damaged — deduct ৳400");
-  assert.equal(db.getResolutionNote(inv), "2 cartons damaged — deduct ৳400");
-  assert.equal(db.listInvoices().find((i) => i.id === inv)?.status, "OPEN");
+test("Dispute resolve with a note persists it and reopens the invoice", async () => {
+  const { inv } = await disputedFixture("INV-D1");
+  assert.equal((await db.listInvoices()).find((i) => i.id === inv)?.status, "DISPUTED");
+  await db.resolveDispute(inv, "2 cartons damaged — deduct ৳400");
+  assert.equal(await db.getResolutionNote(inv), "2 cartons damaged — deduct ৳400");
+  assert.equal((await db.listInvoices()).find((i) => i.id === inv)?.status, "OPEN");
   // The gate lifts with the invoice: payment-ask calls are allowed again.
-  assert.equal(call.canPhoneCall(inv).ok, true);
+  assert.equal((await call.canPhoneCall(inv)).ok, true);
 });
 
-test("Dispute resolve trims the note and caps it at 500 chars", () => {
-  const { inv } = disputedFixture("INV-D2");
-  db.resolveDispute(inv, "  padded note  ");
-  assert.equal(db.getResolutionNote(inv), "padded note");
-  const { inv: invLong } = disputedFixture("INV-D3");
-  db.resolveDispute(invLong, "x".repeat(600));
-  assert.equal(db.getResolutionNote(invLong)?.length, 500);
+test("Dispute resolve trims the note and caps it at 500 chars", async () => {
+  const { inv } = await disputedFixture("INV-D2");
+  await db.resolveDispute(inv, "  padded note  ");
+  assert.equal(await db.getResolutionNote(inv), "padded note");
+  const { inv: invLong } = await disputedFixture("INV-D3");
+  await db.resolveDispute(invLong, "x".repeat(600));
+  assert.equal((await db.getResolutionNote(invLong))?.length, 500);
 });
 
-test("Dispute resolve without a note still works and stores nothing", () => {
-  const { inv } = disputedFixture("INV-D4");
-  db.resolveDispute(inv);
-  assert.equal(db.getResolutionNote(inv), null);
-  assert.equal(db.listInvoices().find((i) => i.id === inv)?.status, "OPEN");
+test("Dispute resolve without a note still works and stores nothing", async () => {
+  const { inv } = await disputedFixture("INV-D4");
+  await db.resolveDispute(inv);
+  assert.equal(await db.getResolutionNote(inv), null);
+  assert.equal((await db.listInvoices()).find((i) => i.id === inv)?.status, "OPEN");
   // Whitespace-only is the same as no note.
-  const { inv: invBlank } = disputedFixture("INV-D5");
-  db.resolveDispute(invBlank, "   ");
-  assert.equal(db.getResolutionNote(invBlank), null);
-  assert.equal(db.listInvoices().find((i) => i.id === invBlank)?.status, "OPEN");
+  const { inv: invBlank } = await disputedFixture("INV-D5");
+  await db.resolveDispute(invBlank, "   ");
+  assert.equal(await db.getResolutionNote(invBlank), null);
+  assert.equal((await db.listInvoices()).find((i) => i.id === invBlank)?.status, "OPEN");
 });
 
 test("Resolve route stores the note; non-string notes are ignored", async () => {
   const cookie = await bossSession();
-  const { inv } = disputedFixture("INV-D6");
+  const { inv } = await disputedFixture("INV-D6");
   const res = await resolveRoute.POST(
     reqWithCookie("http://localhost/api/disputes/resolve", cookie, {
       method: "POST",
@@ -368,11 +370,11 @@ test("Resolve route stores the note; non-string notes are ignored", async () => 
     })
   );
   assert.equal(res.status, 200);
-  assert.equal(db.getResolutionNote(inv), "2 cartons damaged — deduct ৳400");
-  assert.equal(db.listInvoices().find((i) => i.id === inv)?.status, "OPEN");
+  assert.equal(await db.getResolutionNote(inv), "2 cartons damaged — deduct ৳400");
+  assert.equal((await db.listInvoices()).find((i) => i.id === inv)?.status, "OPEN");
 
   // A non-string note is ignored, not stored — resolve still succeeds.
-  const { inv: invNum } = disputedFixture("INV-D7");
+  const { inv: invNum } = await disputedFixture("INV-D7");
   const resNum = await resolveRoute.POST(
     reqWithCookie("http://localhost/api/disputes/resolve", cookie, {
       method: "POST",
@@ -381,7 +383,7 @@ test("Resolve route stores the note; non-string notes are ignored", async () => 
     })
   );
   assert.equal(resNum.status, 200);
-  assert.equal(db.getResolutionNote(invNum), null);
+  assert.equal(await db.getResolutionNote(invNum), null);
 });
 
 test("Resolve route still 409s on a non-disputed invoice and 404s on an unknown one", async () => {
@@ -397,7 +399,7 @@ test("Resolve route still 409s on a non-disputed invoice and 404s on an unknown 
   assert.equal(resOpen.status, 409);
   assert.match((await resOpen.json()).error, /no open dispute/);
   // Already resolved once: a second resolve is a 409, not a silent no-op.
-  const { inv } = disputedFixture("INV-D8");
+  const { inv } = await disputedFixture("INV-D8");
   const first = await resolveRoute.POST(
     reqWithCookie("http://localhost/api/disputes/resolve", cookie, {
       method: "POST",
@@ -426,9 +428,9 @@ test("Resolve route still 409s on a non-disputed invoice and 404s on an unknown 
 });
 
 test("Dispute-First Gate still blocks payment-ask calls while disputed", async () => {
-  const { inv } = disputedFixture("INV-D9");
+  const { inv } = await disputedFixture("INV-D9");
   // The shared gate itself: not-ok, 409, "Dispute open".
-  const gate = call.canPhoneCall(inv);
+  const gate = await call.canPhoneCall(inv);
   assert.equal(gate.ok, false);
   if (gate.ok) return;
   assert.equal(gate.status, 409);
@@ -450,6 +452,6 @@ test("Dispute-First Gate still blocks payment-ask calls while disputed", async (
     globalThis.fetch = realFetch;
   }
   // After a human resolves it, the gate lifts — the call path is open again.
-  db.resolveDispute(inv, "agreed to deduct ৳400");
-  assert.equal(call.canPhoneCall(inv).ok, true);
+  await db.resolveDispute(inv, "agreed to deduct ৳400");
+  assert.equal((await call.canPhoneCall(inv)).ok, true);
 });

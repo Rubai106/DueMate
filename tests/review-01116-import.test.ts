@@ -14,28 +14,27 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("review_01116_import");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-review01116-import-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const importRows = await import("../lib/importRows.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 const importConfirmRoute = await import("../app/api/import/confirm/route.ts");
 
-after(() => {
+after(async () => {
   delete process.env.CALL_HOURS_START;
   delete process.env.CALL_HOURS_END;
-  removeTestDir(dir, db);
+  await teardownTestSchema(schema, db);
 });
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -120,6 +119,6 @@ test("item 1: confirm rejects 2026-02-31 with a per-row error and saves nothing;
   assert.equal(errors[0].row, "INV-R12");
   assert.match(errors[0].error, /2026-02-31/, "the error names the bad date");
   assert.match(errors[0].error, /not a real calendar date/);
-  assert.ok(!db.listInvoices().some((i) => i.number === "INV-R12"), "the bad row was not saved");
-  assert.ok(db.listInvoices().some((i) => i.number === "INV-R13"), "the good row was saved");
+  assert.ok(!(await db.listInvoices()).some((i) => i.number === "INV-R12"), "the bad row was not saved");
+  assert.ok((await db.listInvoices()).some((i) => i.number === "INV-R13"), "the good row was saved");
 });

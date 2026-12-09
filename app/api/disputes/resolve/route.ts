@@ -12,12 +12,12 @@ export const runtime = "nodejs";
 // the caller's distributor — another distributor's invoice answers
 // 404, the same as a missing one.
 export async function POST(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
   if (!invoiceId) return NextResponse.json({ error: "invoiceId is required" }, { status: 400 });
-  const invoice = listInvoices(session.distributorId).find((i) => i.id === invoiceId);
+  const invoice = (await listInvoices(session.distributorId)).find((i) => i.id === invoiceId);
   if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   if (invoice.status !== "DISPUTED") {
     return NextResponse.json({ error: "invoice has no open dispute" }, { status: 409 });
@@ -25,6 +25,6 @@ export async function POST(req: Request) {
   // Optional "what we agreed" note — string only; anything else is
   // ignored rather than stored.
   const note = typeof body?.note === "string" ? body.note : undefined;
-  resolveDispute(invoiceId, note);
+  await resolveDispute(invoiceId, note);
   return NextResponse.json({ invoiceId, message: "Dispute resolved by a person. The invoice is open again." });
 }

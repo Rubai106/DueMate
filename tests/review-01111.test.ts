@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { prioritise } from "../lib/rules.ts";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+const { schema, db } = await setupTestSchema("review_01111");
 
 // v0.11.13: normalise CRLF — a Windows checkout has \r\n line endings,
 // so a literal \n in a pin regex never matches (same class as the v0.11.9

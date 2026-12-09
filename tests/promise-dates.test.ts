@@ -11,22 +11,29 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("promise_dates");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-dates-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const rules = await import("../lib/rules.ts");
 const dates = await import("../lib/dates.ts");
 const promisesRoute = await import("../app/api/promises/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
-after(() => {
-  removeTestDir(dir, db);
+after(async () => {
+  await teardownTestSchema(schema, db);
 });
+
+// Fixture boss user + shop/invoice for the promise-route tests below. Created
+// here (top of file): a mid-file top-level await once made the runner fire after() early.
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+
+const shop = await db.createShop("Date Shop", "01710000022", 50000);
+const invoice = await db.createInvoice(shop, "INV-D1", 10000, "2026-12-20");
 
 // Fixed "today" so the 90-day boundary is exact, not clock-dependent:
 // 2026-11-30 + 90 days = 2027-02-28.
@@ -55,11 +62,6 @@ test("2b: validatePromiseDate rejects dates more than 90 days out", () => {
   assert.equal(rules.MAX_PROMISE_DAYS_AHEAD, 90, "the bound is 90 days");
 });
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
-
-const shop = db.createShop("Date Shop", "01710000022", 50000);
-const invoice = db.createInvoice(shop, "INV-D1", 10000, "2026-12-20");
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -116,7 +118,7 @@ test("2b: promise creation rejects invalid and far-future dates with 400, accept
   assert.equal(ok.res.status, 201, `a date 10 days out must lock: ${JSON.stringify(ok.body)}`);
   assert.equal(ok.body.allowed, true);
   // Nothing was locked by the rejected attempts.
-  assert.equal(db.listPromises().filter((p) => p.invoice_id === invoice).length, 1);
+  assert.equal((await db.listPromises()).filter((p) => p.invoice_id === invoice).length, 1);
 });
 
 // --- Default promise date, Dhaka-local (v0.11.18, review small item) ---

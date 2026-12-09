@@ -21,21 +21,20 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("promise_expiry_0170");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-promise-expiry-0170-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 process.env.RECEIPT_HMAC_SECRET = "test-only-receipt-hmac-secret-for-expiry-tests-0170";
 process.env.RETAILER_LINK_SECRET = "test-only-retailer-link-secret-for-expiry-tests-0170";
 
-const db = await import("../lib/db.ts");
 const { computeMoneyStrip } = await import("../lib/money-strip.ts");
 const { isPromiseExpired, dhakaTodayISO } = await import("../lib/dates.ts");
 const { prioritise } = await import("../lib/rules.ts");
 const { isoWeekKey } = await import("../lib/rules.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
 // v0.11.13: normalise CRLF — a Windows checkout has \r\n line
 // endings, so a literal \n in a pin regex never matches.
@@ -97,92 +96,88 @@ test("F-01: strip still counts a live promise and suppresses attention", () => {
 });
 
 // --- DB fixture helpers ---
-function mkShop(phone: string, cap = 50000): number {
-  return db.createShop("Expiry Test Store", phone, cap, 1);
+async function mkShop(phone: string, cap = 50000): Promise<number> {
+  return await db.createShop("Expiry Test Store", phone, cap, 1);
 }
-function mkInvoice(shopId: number, number: string, amount: number, due: string, status = "OPEN"): number {
-  return db.createInvoice(shopId, number, amount, due);
+async function mkInvoice(shopId: number, number: string, amount: number, due: string, status = "OPEN"): Promise<number> {
+  return await db.createInvoice(shopId, number, amount, due);
 }
-function insertPromise(invoiceId: number, amount: number, date: string, status = "LOCKED"): number {
+async function insertPromise(invoiceId: number, amount: number, date: string, status = "LOCKED"): Promise<number> {
   return Number(
-    db.getDb()
-      .prepare("INSERT INTO promises (invoice_id, amount, promised_date, status) VALUES (?, ?, ?, ?)")
-      .run(invoiceId, amount, date, status).lastInsertRowid
+    (await db.getPool().query("INSERT INTO promises (invoice_id, amount, promised_date, status) VALUES ($1, $2, $3, $4) RETURNING id", [invoiceId, amount, date, status])).rows[0].id
   );
 }
-function promiseRow(id: number): { status: string; expired_at: string } {
-  return db.getDb().prepare("SELECT status, expired_at FROM promises WHERE id = ?").get(id) as unknown as {
+async function promiseRow(id: number): Promise<{ status: string; expired_at: string }> {
+  return (await db.getPool().query("SELECT status, expired_at FROM promises WHERE id = $1", [id])).rows[0] as unknown as {
     status: string;
     expired_at: string;
   };
 }
 
-test("F-01: expireOverduePromises — OPEN past-due expires, DISPUTED and future do not", () => {
-  const shop = mkShop("01710000091");
-  const invOpen = mkInvoice(shop, "INV-EXP1", 10000, PAST);
-  const invDisputed = mkInvoice(shop, "INV-EXP2", 5000, PAST);
-  db.getDb().prepare("UPDATE invoices SET status = 'DISPUTED' WHERE id = ?").run(invDisputed);
-  const invFuture = mkInvoice(shop, "INV-EXP3", 8000, FUTURE);
-  const pOpen = insertPromise(invOpen, 10000, PAST);
-  const pDisputed = insertPromise(invDisputed, 5000, PAST);
-  const pFuture = insertPromise(invFuture, 8000, FUTURE);
+test("F-01: expireOverduePromises — OPEN past-due expires, DISPUTED and future do not", async () => {
+  const shop = await mkShop("01710000091");
+  const invOpen = await mkInvoice(shop, "INV-EXP1", 10000, PAST);
+  const invDisputed = await mkInvoice(shop, "INV-EXP2", 5000, PAST);
+  await db.getPool().query("UPDATE invoices SET status = 'DISPUTED' WHERE id = $1", [invDisputed]);
+  const invFuture = await mkInvoice(shop, "INV-EXP3", 8000, FUTURE);
+  const pOpen = await insertPromise(invOpen, 10000, PAST);
+  const pDisputed = await insertPromise(invDisputed, 5000, PAST);
+  const pFuture = await insertPromise(invFuture, 8000, FUTURE);
   // Instalment plan row carrying the open promise (v0.14.0 shape).
-  db.getDb()
-    .prepare("INSERT INTO instalment_plans (invoice_id, plan_index, amount, due_date, status, promise_id) VALUES (?, 1, ?, ?, 'LOCKED', ?)")
-    .run(invOpen, 10000, PAST, pOpen);
+  await db.getPool().query("INSERT INTO instalment_plans (invoice_id, plan_index, amount, due_date, status, promise_id) VALUES ($1, 1, $2, $3, 'LOCKED', $4)", [invOpen, 10000, PAST, pOpen]);
 
-  const n = db.expireOverduePromises(TODAY);
+  const n = await db.expireOverduePromises(TODAY);
   assert.equal(n, 1, "exactly the one past-due OPEN promise expires");
-  const open = promiseRow(pOpen);
+  const open = await promiseRow(pOpen);
   assert.equal(open.status, "BROKEN", "expired counts as BROKEN");
   assert.notEqual(open.expired_at, "", "the expiry is recorded for the history");
-  assert.equal(promiseRow(pDisputed).status, "LOCKED", "a disputed invoice's promise is frozen by the dispute, not broken by it");
-  assert.equal(promiseRow(pFuture).status, "LOCKED", "a future promise is untouched");
-  const plan = db.getDb().prepare("SELECT status FROM instalment_plans WHERE promise_id = ?").get(pOpen) as unknown as { status: string };
+  assert.equal((await promiseRow(pDisputed)).status, "LOCKED", "a disputed invoice's promise is frozen by the dispute, not broken by it");
+  assert.equal((await promiseRow(pFuture)).status, "LOCKED", "a future promise is untouched");
+  const plan = (await db.getPool().query("SELECT status FROM instalment_plans WHERE promise_id = $1", [pOpen])).rows[0] as unknown as { status: string };
   assert.equal(plan.status, "BROKEN", "the plan row follows its promise to BROKEN");
 });
 
-test("F-01: re-lock after expiry works (no duplicate block)", () => {
-  const shop = mkShop("01710000092");
-  const inv = mkInvoice(shop, "INV-EXP4", 10000, PAST);
-  const pid = insertPromise(inv, 10000, PAST);
-  db.expireOverduePromises(TODAY);
-  assert.equal(promiseRow(pid).status, "BROKEN");
-  const res = db.lockPromiseAtomic(inv, 5000, FUTURE);
+test("F-01: re-lock after expiry works (no duplicate block)", async () => {
+  const shop = await mkShop("01710000092");
+  const inv = await mkInvoice(shop, "INV-EXP4", 10000, PAST);
+  const pid = await insertPromise(inv, 10000, PAST);
+  await db.expireOverduePromises(TODAY);
+  assert.equal((await promiseRow(pid)).status, "BROKEN");
+  const res = await db.lockPromiseAtomic(inv, 5000, FUTURE);
   assert.equal(res.ok, true, "re-locking after expiry must succeed — the expired promise is not active");
 });
 
-test("F-01: settlement after expiry closes KEPT (paid, even if late) and keeps the expiry marker", () => {
-  const shop = mkShop("01710000093");
-  const inv = mkInvoice(shop, "INV-EXP5", 10000, PAST);
-  const pid = insertPromise(inv, 10000, PAST);
-  db.expireOverduePromises(TODAY);
-  assert.equal(promiseRow(pid).status, "BROKEN");
-  db.settleInvoice(inv);
-  const after = promiseRow(pid);
+test("F-01: settlement after expiry closes KEPT (paid, even if late) and keeps the expiry marker", async () => {
+  const shop = await mkShop("01710000093");
+  const inv = await mkInvoice(shop, "INV-EXP5", 10000, PAST);
+  const pid = await insertPromise(inv, 10000, PAST);
+  await db.expireOverduePromises(TODAY);
+  assert.equal((await promiseRow(pid)).status, "BROKEN");
+  await db.settleInvoice(inv);
+  const after = await promiseRow(pid);
   assert.equal(after.status, "KEPT", "paid after the date is kept, even if late");
   assert.notEqual(after.expired_at, "", "the expiry stays recorded after settlement");
-  const receipt = db.getDb().prepare("SELECT code FROM receipts WHERE promise_id = ?").get(pid) as unknown as { code: string } | undefined;
+  const receipt = (await db.getPool().query("SELECT code FROM receipts WHERE promise_id = $1", [pid])).rows[0] as unknown as { code: string } | undefined;
   assert.ok(receipt?.code, "settlement mints the PromiseProof receipt for the late-kept promise");
 });
 
-test("F-01: settlement does NOT resurrect a manually BROKEN promise", () => {
-  const shop = mkShop("01710000094");
-  const inv = mkInvoice(shop, "INV-EXP6", 10000, PAST);
-  const pid = insertPromise(inv, 10000, PAST, "BROKEN");
-  db.settleInvoice(inv);
-  assert.equal(promiseRow(pid).status, "BROKEN", "a manually broken promise (no expiry marker) stays BROKEN on settle");
-  const receipt = db.getDb().prepare("SELECT code FROM receipts WHERE promise_id = ?").get(pid) as unknown as { code: string } | undefined;
+test("F-01: settlement does NOT resurrect a manually BROKEN promise", async () => {
+  const shop = await mkShop("01710000094");
+  const inv = await mkInvoice(shop, "INV-EXP6", 10000, PAST);
+  const pid = await insertPromise(inv, 10000, PAST, "BROKEN");
+  await db.settleInvoice(inv);
+  assert.equal((await promiseRow(pid)).status, "BROKEN", "a manually broken promise (no expiry marker) stays BROKEN on settle");
+  const receipt = (await db.getPool().query("SELECT code FROM receipts WHERE promise_id = $1", [pid])).rows[0] as unknown as { code: string } | undefined;
   assert.equal(receipt, undefined, "no receipt for a manually broken promise");
 });
 
-test("F-01: cap sum excludes an expired promise even before the job runs (read-time filter)", () => {
-  const shop = mkShop("01710000095");
-  const inv = mkInvoice(shop, "INV-EXP7", 10000, PAST_WEEK);
-  insertPromise(inv, 10000, PAST_WEEK);
+test("F-01: cap sum excludes an expired promise even before the job runs (read-time filter)", async () => {
+  const shop = await mkShop("01710000095");
+  const inv = await mkInvoice(shop, "INV-EXP7", 10000, PAST_WEEK);
+  await insertPromise(inv, 10000, PAST_WEEK);
   // No expireOverduePromises call here: the cap read itself must
   // already exclude the expired promise.
-  assert.equal(db.lockedTotalForShop(shop, PAST_WEEK), 0, "an expired promise consumes no weekly capacity");
+  assert.equal(await db.lockedTotalForShop(shop, PAST_WEEK), 0, "an expired promise consumes no weekly capacity");
 });
 
 test("F-01: expired promise counts as broken for queue trust (no +5 bonus)", () => {
@@ -197,7 +192,7 @@ test("F-01: expired promise counts as broken for queue trust (no +5 bonus)", () 
   assert.doesNotMatch(withExpired[0].reason, /kept 0 of 1 promises/, "no trust claim for the expired promise");
 });
 
-test("F-01: cap freed end-to-end in the same week (skipped on Mondays — no past day exists in the current week then)", (t) => {
+test("F-01: cap freed end-to-end in the same week (skipped on Mondays — no past day exists in the current week then)", async (t) => {
   // Monday of the current ISO week: the expired promise is dated
   // Monday (past, same week) and the new lock Thursday (future,
   // same week — or today itself on a Sunday, the only future-or-
@@ -213,13 +208,13 @@ test("F-01: cap freed end-to-end in the same week (skipped on Mondays — no pas
   const thursday = addDays(monday, 3);
   const newDate = thursday >= TODAY ? thursday : TODAY;
   assert.equal(isoWeekKey(monday), isoWeekKey(newDate), "test dates must share one ISO week");
-  const shop = mkShop("01710000096");
-  const invOld = mkInvoice(shop, "INV-EXP8", 10000, monday);
-  insertPromise(invOld, 10000, monday);
-  const invNew = mkInvoice(shop, "INV-EXP9", 50000, newDate);
+  const shop = await mkShop("01710000096");
+  const invOld = await mkInvoice(shop, "INV-EXP8", 10000, monday);
+  await insertPromise(invOld, 10000, monday);
+  const invNew = await mkInvoice(shop, "INV-EXP9", 50000, newDate);
   // The expired ৳10,000 would leave only ৳40,000 of the ৳50,000 cap:
   // a ৳50,000 lock must be refused unless expiry freed it.
-  const res = db.lockPromiseAtomic(invNew, 50000, newDate);
+  const res = await db.lockPromiseAtomic(invNew, 50000, newDate);
   assert.equal(res.ok, true, "the expired promise freed the cap — the full-cap lock fits");
   assert.equal(res.lockedBefore, 0, "lockedBefore excludes the expired promise");
 });
@@ -228,6 +223,6 @@ test("F-01: promise history shows the expiry distinctly (source pins)", () => {
   const page = repo("app/dashboard/promises/page.tsx");
   assert.match(page, /Expired — date passed, unpaid/, "the Promises page shows the expired label");
   assert.match(repo("lib/money-strip.ts"), /isPromiseExpired/, "the strip derives expiry");
-  assert.match(repo("lib/db.ts"), /expireOverduePromisesOnConn/, "the persisted transition exists");
+  assert.match(repo("lib/db.ts"), /expireOverduePromisesTx/, "the persisted transition exists");
   assert.match(repo("instrumentation.ts"), /expireOverduePromises/, "expiry runs at server startup");
 });

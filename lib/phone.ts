@@ -67,11 +67,11 @@ export async function requestPhoneCall(
   // state with a 403. The auto-call tick passes nothing: it runs on
   // the server secret with no staff session and dials for all
   // distributors, by design.
-  if (distributorId !== undefined && !listInvoices(distributorId).some((i) => i.id === invoiceId)) {
+  if (distributorId !== undefined && !(await listInvoices(distributorId)).some((i) => i.id === invoiceId)) {
     return { status: 404, body: { error: "invoice not found" } };
   }
 
-  const gate = canPhoneCall(invoiceId);
+  const gate = await canPhoneCall(invoiceId);
   if (!gate.ok) return { status: gate.status, body: { error: gate.error } };
   const { invoice, shop } = gate;
 
@@ -119,7 +119,7 @@ export async function requestPhoneCall(
   // no-answer rows), so a failed dial never blocks a retry. Checked
   // BEFORE the lease, so a capped attempt holds no lease.
   if (source !== "auto") {
-    const called = manualCallsToday(invoice.shop_id, dhakaTodayISO());
+    const called = await manualCallsToday(invoice.shop_id, dhakaTodayISO());
     if (called >= 1) {
       return {
         status: 409,
@@ -141,7 +141,7 @@ export async function requestPhoneCall(
   // status callback reports a terminal outcome (see
   // applyCallStatusUpdate), when the dial itself fails below, or by
   // stale cleanup inside reserveManualCallLease.
-  if (!reserveManualCallLease(invoiceId)) {
+  if (!(await reserveManualCallLease(invoiceId))) {
     return {
       status: 409,
       body: { error: "This invoice is already being called — the call is still in progress." },
@@ -151,7 +151,7 @@ export async function requestPhoneCall(
   try {
     const { sid, status } = await placeCall(cfg, to, twimlUrl, statusUrl);
     dialled = true;
-    const callId = recordCall(invoiceId, invoice.shop_id, sid, status, { source: source ?? "manual" });
+    const callId = await recordCall(invoiceId, invoice.shop_id, sid, status, { source: source ?? "manual" });
     return {
       status: 200,
       body: { callId, sid, status, to, invoice: invoice.number, ...(mediaMode ? { mode: "media-stream" } : {}) },
@@ -162,7 +162,7 @@ export async function requestPhoneCall(
     // stays until the status callback (or stale cleanup) releases
     // it, so a second tap cannot double-dial a call already in
     // progress.
-    if (!dialled) releaseManualCallLease(invoiceId);
+    if (!dialled) await releaseManualCallLease(invoiceId);
     return {
       status: 502,
       body: { error: err instanceof Error ? err.message : "The phone call could not be placed." },
@@ -176,25 +176,25 @@ export async function requestPhoneCall(
  *  overwritten; only an empty outcome is filled in from the telephony
  *  state. Returns false when the SID matches no call (still a 200 —
  *  Twilio retries failed callbacks). */
-export function applyCallStatusUpdate(params: {
+export async function applyCallStatusUpdate(params: {
   CallSid?: string;
   CallStatus?: string;
   CallDuration?: string;
-}): boolean {
+}): Promise<boolean> {
   const sid = params.CallSid ?? "";
   const status = params.CallStatus ?? "";
   const duration = Number(params.CallDuration ?? "");
   if (!sid || !status) return false;
-  const call = getCallBySid(sid);
+  const call = await getCallBySid(sid);
   if (!call) return false;
-  updateCallStatus(sid, status, Number.isFinite(duration) ? duration : undefined);
+  await updateCallStatus(sid, status, Number.isFinite(duration) ? duration : undefined);
   // v0.13.0, Batch 2 (audit J-P1-03): a terminal telephony outcome
   // releases the in-progress lease, so a later legitimate call can
   // proceed. Non-terminal statuses (queued / ringing / in-progress)
   // keep the lease — the call is still live. The outcome below is
   // filled from the same telephony state, as before.
   const terminal = ["completed", "failed", "no-answer", "busy", "canceled"].includes(status);
-  if (terminal) releaseManualCallLease(call.invoice_id);
+  if (terminal) await releaseManualCallLease(call.invoice_id);
   if (!call.outcome) {
     const outcome =
       status === "completed"
@@ -208,7 +208,7 @@ export function applyCallStatusUpdate(params: {
               : status === "canceled"
                 ? "canceled"
                 : "";
-    if (outcome) setCallOutcome(call.id, outcome);
+    if (outcome) await setCallOutcome(call.id, outcome);
   }
   return true;
 }

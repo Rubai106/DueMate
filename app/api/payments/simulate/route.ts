@@ -25,7 +25,7 @@ export async function POST(req: Request) {
       { status: 403 }
     );
   }
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
@@ -33,7 +33,7 @@ export async function POST(req: Request) {
   if (!invoiceId) {
     return NextResponse.json({ error: "invoiceId is required" }, { status: 400 });
   }
-  const invoices = listInvoices(session.distributorId);
+  const invoices = await listInvoices(session.distributorId);
   const target = invoices.find((i) => i.id === invoiceId);
   if (!target) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
@@ -56,8 +56,8 @@ export async function POST(req: Request) {
   );
 
   if (matchedId !== null) {
-    const paymentId = recordPayment(matchedId, target.amount, "STRIPE_SIM", reference, true);
-    settleInvoice(matchedId);
+    const paymentId = await recordPayment(matchedId, target.amount, "STRIPE_SIM", reference, true);
+    await settleInvoice(matchedId);
     return NextResponse.json({
       // Simulated settlement, not a verified payment: no real PSP, no real
       // money. The matching (exact amount + invoice reference) is real;
@@ -70,7 +70,7 @@ export async function POST(req: Request) {
     });
   }
 
-  const paymentId = recordPayment(null, target.amount, "STRIPE_SIM", reference, false);
+  const paymentId = await recordPayment(null, target.amount, "STRIPE_SIM", reference, false);
   return NextResponse.json({
     outcome: "unmatched",
     paymentId,

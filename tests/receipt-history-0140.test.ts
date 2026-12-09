@@ -13,35 +13,34 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("receipt_history_0140");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-receipts-0140-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 
-after(() => {
-  removeTestDir(dir, db);
+after(async () => {
+  await teardownTestSchema(schema, db);
 });
 
-test("listReceipts returns every receipt for the distributor, latest first", () => {
-  const shop = db.createShop("Receipt Shop", "01710000086", 50000);
-  const inv1 = db.createInvoice(shop, "INV-R1", 10000, "2026-12-20");
-  const inv2 = db.createInvoice(shop, "INV-R2", 8000, "2026-12-20");
-  db.setPermission(shop, true);
-  const lock1 = db.lockPromiseAtomic(inv1, 5000, "2026-12-11");
+test("listReceipts returns every receipt for the distributor, latest first", async () => {
+  const shop = await db.createShop("Receipt Shop", "01710000086", 50000);
+  const inv1 = await db.createInvoice(shop, "INV-R1", 10000, "2026-12-20");
+  const inv2 = await db.createInvoice(shop, "INV-R2", 8000, "2026-12-20");
+  await db.setPermission(shop, true);
+  const lock1 = await db.lockPromiseAtomic(inv1, 5000, "2026-12-11");
   assert.equal(lock1.ok, true);
-  const close1 = db.closePromise(lock1.ok ? lock1.promiseId : 0, "KEPT");
+  const close1 = await db.closePromise(lock1.ok ? lock1.promiseId : 0, "KEPT");
   assert.equal(close1.ok, true);
   assert.ok(close1.receiptCode);
-  const lock2 = db.lockPromiseAtomic(inv2, 4000, "2026-12-12");
+  const lock2 = await db.lockPromiseAtomic(inv2, 4000, "2026-12-12");
   assert.equal(lock2.ok, true);
-  const close2 = db.closePromise(lock2.ok ? lock2.promiseId : 0, "KEPT");
+  const close2 = await db.closePromise(lock2.ok ? lock2.promiseId : 0, "KEPT");
   assert.equal(close2.ok, true);
   assert.ok(close2.receiptCode);
 
-  const receipts = db.listReceipts(1);
+  const receipts = await db.listReceipts(1);
   assert.equal(receipts.length, 2);
   // Latest first: the second receipt heads the list (and the
   // featured card); the first is still there, verifiable.
@@ -60,7 +59,7 @@ test("listReceipts returns every receipt for the distributor, latest first", () 
   assert.equal(receipts[1].amount, 5000);
   // Each receipt verifies.
   for (const r of receipts) {
-    const v = db.verifyReceipt(r.code);
+    const v = await db.verifyReceipt(r.code);
     assert.ok(v?.valid, `${r.code} must verify`);
   }
 });

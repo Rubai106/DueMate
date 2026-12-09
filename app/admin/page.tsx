@@ -16,8 +16,8 @@ export default async function AdminPage() {
   const req = new Request("http://localhost/admin", {
     headers: { cookie: cookieHeader },
   });
-  const session = getSessionUser(req);
-  const me = getMePayload(req);
+  const session = await getSessionUser(req);
+  const me = await getMePayload(req);
 
   return (
     <main className="relative z-10 mx-auto max-w-2xl px-5 pb-24 pt-16 text-center">
@@ -55,7 +55,7 @@ export default async function AdminPage() {
           // v0.11.16, tenant isolation (review P0): an admin manages
           // only their own distributor's accounts.
           <AdminPanel
-            initialUsers={listUsers(session.distributorId).map(toPublicUser)}
+            initialUsers={(await listUsers(session.distributorId)).map(toPublicUser)}
           />
         )}
       </div>

@@ -16,26 +16,25 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("groq_timeout_0170");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-groq-timeout-0170-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
 process.env.GROQ_API_KEY = "test-only-groq-key-for-timeout-tests-0170";
 process.env.RECEIPT_HMAC_SECRET = "test-only-receipt-hmac-secret-for-timeout-tests-0170";
 process.env.RETAILER_LINK_SECRET = "test-only-retailer-link-secret-for-timeout-tests-0170";
 
-const db = await import("../lib/db.ts");
 const groq = await import("../lib/groq.ts");
 const call = await import("../lib/call.ts");
 
 const realFetch = globalThis.fetch;
-after(() => {
+after(async () => {
   globalThis.fetch = realFetch;
   delete process.env.GROQ_API_KEY;
-  removeTestDir(dir, db);
+  await teardownTestSchema(schema, db);
 });
 
 // v0.11.13: normalise CRLF.
@@ -43,9 +42,9 @@ const readSrc = (p: string) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 const repo = (p: string) => readSrc(path.join(process.cwd(), p));
 
 // --- fixtures (same shape as tests/phase3.test.ts) -------------------------
-const shop = db.createShop("Timeout Test Shop", "01710000081", 50000);
-db.setPermission(shop, true, { capturedBy: "test" });
-const invOpen = db.createInvoice(shop, "INV-TO1", 10000, "2026-12-20");
+const shop = await db.createShop("Timeout Test Shop", "01710000081", 50000);
+await db.setPermission(shop, true, { capturedBy: "test" });
+const invOpen = await db.createInvoice(shop, "INV-TO1", 10000, "2026-12-20");
 
 // --- hanging fetch: never answers, honours the abort signal --------------
 let seenSignal: AbortSignal | null = null;

@@ -10,34 +10,33 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("offline_cash");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-offline-cash-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 const offlineRoute = await import("../app/api/payments/cash/unreferenced/route.ts");
 const cashConfirmRoute = await import("../app/api/payments/cash/confirm/route.ts");
 
-after(() => {
-  removeTestDir(dir, db);
+after(async () => {
+  await teardownTestSchema(schema, db);
 });
 
 // --- fixtures -------------------------------------------------------------
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
-const staffId = db.createUser("staff1", auth.hashPassword("staffpass1"), "staff");
-db.setUserPassword(staffId, auth.hashPassword("staffpass1"), new Date().toISOString());
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const staffId = await db.createUser("staff1", auth.hashPassword("staffpass1"), "staff");
+await db.setUserPassword(staffId, auth.hashPassword("staffpass1"), new Date().toISOString());
 void bossId;
 void staffId;
 
-const shopA = db.createShop("Offline Shop A", "01710000091", 50000);
-const shopB = db.createShop("Offline Shop B", "01710000092", 50000);
-const invA = db.createInvoice(shopA, "INV-OFF-A", 20000, "2026-12-20");
+const shopA = await db.createShop("Offline Shop A", "01710000091", 50000);
+const shopB = await db.createShop("Offline Shop B", "01710000092", 50000);
+const invA = await db.createInvoice(shopA, "INV-OFF-A", 20000, "2026-12-20");
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -83,16 +82,15 @@ async function postJson(
 
 // Collected total, same definition as the Overview dashboard:
 // matched payments only, whatever they attach to.
-function collectedTotal(): number {
-  return db
-    .listPayments()
+async function collectedTotal(): Promise<number> {
+  return (await db.listPayments())
     .filter((p) => p.matched === 1)
     .reduce((s, p) => s + p.amount, 0);
 }
 
 test("offline cash: staff record is pending — unmatched, no invoice, not counted yet", async () => {
   const staff = await loginAs("staff1", "staffpass1");
-  const before = collectedTotal();
+  const before = await collectedTotal();
   const { res, body } = await postJson(
     offlineRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/payments/cash/unreferenced",
@@ -105,7 +103,7 @@ test("offline cash: staff record is pending — unmatched, no invoice, not count
   assert.equal(body.shopName, "Offline Shop A");
   assert.match(String(body.message), /waiting for the owner to confirm/);
   // The stored row carries the shop and no invoice, still unmatched.
-  const row = db.listPayments().find((p) => p.id === (body.paymentId as number));
+  const row = (await db.listPayments()).find((p) => p.id === (body.paymentId as number));
   assert.ok(row);
   assert.equal(row.invoice_id, null);
   assert.equal(row.shop_id, shopA);
@@ -113,10 +111,10 @@ test("offline cash: staff record is pending — unmatched, no invoice, not count
   assert.equal(row.matched, 0);
   assert.match(row.reference, /unreferenced/);
   // It counts for nothing until the owner confirms it.
-  assert.equal(collectedTotal(), before);
-  assert.equal(db.paidTotalForInvoice(invA), 0);
+  assert.equal(await collectedTotal(), before);
+  assert.equal(await db.paidTotalForInvoice(invA), 0);
   // It shows in the waiting list as unreferenced cash for its shop.
-  const pending = db.listPendingCashPayments().find((p) => p.id === (body.paymentId as number));
+  const pending = (await db.listPendingCashPayments()).find((p) => p.id === (body.paymentId as number));
   assert.ok(pending);
   assert.equal(pending.invoiceId, null);
   assert.equal(pending.invoiceNumber, null);
@@ -135,7 +133,7 @@ test("offline cash: owner confirm counts it in the totals, invoice untouched", a
     { shopId: shopB, amount: 7000, idempotencyKey: "key-off-2" }
   );
   const paymentId = body.paymentId as number;
-  const before = collectedTotal();
+  const before = await collectedTotal();
   const confirmed = await postJson(
     cashConfirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/payments/cash/confirm",
@@ -146,12 +144,12 @@ test("offline cash: owner confirm counts it in the totals, invoice untouched", a
   assert.equal(confirmed.body.outcome, "confirmed");
   assert.match(String(confirmed.body.message), /unreferenced cash/);
   // Now it counts — and no invoice was touched by it.
-  assert.equal(collectedTotal(), before + 7000);
-  assert.equal(db.paidTotalForInvoice(invA), 0);
-  const row = db.listPayments().find((p) => p.id === paymentId);
+  assert.equal(await collectedTotal(), before + 7000);
+  assert.equal(await db.paidTotalForInvoice(invA), 0);
+  const row = (await db.listPayments()).find((p) => p.id === paymentId);
   assert.ok(row && row.matched === 1);
   // It leaves the waiting list once confirmed.
-  assert.equal(db.listPendingCashPayments().some((p) => p.id === paymentId), false);
+  assert.equal((await db.listPendingCashPayments()).some((p) => p.id === paymentId), false);
   // A second confirm is a 409, not a double count.
   const again = await postJson(
     cashConfirmRoute.POST as (req: Request) => Promise<Response>,
@@ -160,7 +158,7 @@ test("offline cash: owner confirm counts it in the totals, invoice untouched", a
     { paymentId }
   );
   assert.equal(again.res.status, 409);
-  assert.equal(collectedTotal(), before + 7000);
+  assert.equal(await collectedTotal(), before + 7000);
 });
 
 test("offline cash: staff confirm is 403, anon record is 401, bad shop/amount rejected", async () => {
@@ -232,7 +230,7 @@ test("offline cash: idempotency — same key returns the original, reused key is
   assert.equal(retry.body.duplicate, true);
   assert.equal(retry.body.paymentId, first.body.paymentId);
   assert.equal(
-    db.listPayments().filter((p) => p.idempotency_key === "key-off-4").length,
+    (await db.listPayments()).filter((p) => p.idempotency_key === "key-off-4").length,
     1,
     "a retried submission records once"
   );

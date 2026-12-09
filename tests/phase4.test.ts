@@ -88,12 +88,11 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("phase4");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-phase4-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
 process.env.BKASH_USERNAME = "test-user";
@@ -106,7 +105,6 @@ delete process.env.TWILIO_PHONE_NUMBER;
 delete process.env.NEXT_PUBLIC_APP_URL;
 delete process.env.GROQ_API_KEY;
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const retailerLinks = await import("../lib/retailer-links.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
@@ -117,7 +115,7 @@ const outboundRoute = await import("../app/api/call/outbound/route.ts");
 const twimlRoute = await import("../app/api/call/twiml/route.ts");
 
 const realFetch = globalThis.fetch;
-after(() => {
+after(async () => {
   globalThis.fetch = realFetch;
   delete process.env.BKASH_USERNAME;
   delete process.env.BKASH_PASSWORD;
@@ -125,35 +123,35 @@ after(() => {
   delete process.env.BKASH_APP_SECRET;
   delete process.env.CALL_HOURS_START;
   delete process.env.CALL_HOURS_END;
-  removeTestDir(dir, db);
+  await teardownTestSchema(schema, db);
 });
 
 // --- fixtures -------------------------------------------------------------
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 // Must-change admin: real password is "adminpass1" — "changeme" must
 // never work (item 14). Created directly, as in tests/security.test.ts.
-const adminId = db.createUser("admin", auth.hashPassword("adminpass1"), "admin");
+const adminId = await db.createUser("admin", auth.hashPassword("adminpass1"), "admin");
 void adminId;
 
-const shopBk = db.createShop("Phase4 bKash Shop", "01710000091", 50000);
-const invBkMissing = db.createInvoice(shopBk, "INV-P4M", 20000, "2026-12-20");
-const invBkWrong = db.createInvoice(shopBk, "INV-P4W", 20000, "2026-12-20");
-const invBkNoCurrency = db.createInvoice(shopBk, "INV-P4CUR", 20000, "2026-12-20");
+const shopBk = await db.createShop("Phase4 bKash Shop", "01710000091", 50000);
+const invBkMissing = await db.createInvoice(shopBk, "INV-P4M", 20000, "2026-12-20");
+const invBkWrong = await db.createInvoice(shopBk, "INV-P4W", 20000, "2026-12-20");
+const invBkNoCurrency = await db.createInvoice(shopBk, "INV-P4CUR", 20000, "2026-12-20");
 
-const shopNoRecord = db.createShop("Phase4 No-Record Shop", "01710000092", 50000);
-const invNoRecord = db.createInvoice(shopNoRecord, "INV-P4N", 5000, "2026-12-20");
+const shopNoRecord = await db.createShop("Phase4 No-Record Shop", "01710000092", 50000);
+const invNoRecord = await db.createInvoice(shopNoRecord, "INV-P4N", 5000, "2026-12-20");
 // NOTE: deliberately NO db.setPermission(shopNoRecord, …) — the shop
 // has no permission record at all (item 6).
 
-const shopTw = db.createShop("Phase4 TwiML Shop", "01710000093", 50000);
-db.setPermission(shopTw, true);
-const invTw = db.createInvoice(shopTw, "INV-P4T", 10000, "2026-12-20");
-db.recordCall(invTw, shopTw, "CA-p4-1", "in-progress");
+const shopTw = await db.createShop("Phase4 TwiML Shop", "01710000093", 50000);
+await db.setPermission(shopTw, true);
+const invTw = await db.createInvoice(shopTw, "INV-P4T", 10000, "2026-12-20");
+await db.recordCall(invTw, shopTw, "CA-p4-1", "in-progress");
 
-const shopClose = db.createShop("Phase4 Close Shop", "01710000094", 500000);
-const invClose = db.createInvoice(shopClose, "INV-P4C", 100000, "2026-12-20");
+const shopClose = await db.createShop("Phase4 Close Shop", "01710000094", 500000);
+const invClose = await db.createInvoice(shopClose, "INV-P4C", 100000, "2026-12-20");
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -188,10 +186,10 @@ async function bossSession(): Promise<string> {
 /** A retailer session cookie for a shop, via the real link flow
  *  (v0.11.7: bKash checkouts start from the retailer session, not a
  *  staff session). */
-function retailerCookieForShop(shopId: number): string {
-  const { token } = retailerLinks.mintRetailerLink(shopId);
-  assert.equal(retailerLinks.consumeRetailerLinkToken(token), shopId);
-  const sessionToken = retailerLinks.createRetailerSessionToken(shopId);
+async function retailerCookieForShop(shopId: number): Promise<string> {
+  const { token } = await retailerLinks.mintRetailerLink(shopId);
+  assert.equal(await retailerLinks.consumeRetailerLinkToken(token), shopId);
+  const sessionToken = await retailerLinks.createRetailerSessionToken(shopId);
   return `${retailerLinks.RETAILER_COOKIE}=${sessionToken}`;
 }
 
@@ -270,12 +268,12 @@ async function createBkashAttempt(invoiceId: number, amount: number) {
   const created = await postJson(
     retailerBkashCreateRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/payments/bkash/create",
-    retailerCookieForShop(shopBk),
+    await retailerCookieForShop(shopBk),
     { invoiceId, amount }
   );
   assert.equal(created.res.status, 200, `create attempt must succeed: ${JSON.stringify(created.body)}`);
   const attemptId = created.body.attemptId as number;
-  const paymentID = db.getPaymentAttempt(attemptId)?.bkash_payment_id ?? "";
+  const paymentID = (await db.getPaymentAttempt(attemptId))?.bkash_payment_id ?? "";
   assert.ok(paymentID, "attempt must carry a bKash paymentID");
   return { attemptId, paymentID };
 }
@@ -296,19 +294,19 @@ test("4-3a: bKash query with NO amount settles nothing even though execute said 
   // Execute will answer Completed / 20000 / TRX-EXECUTE-ONLY. The query
   // answers Completed too — but with NO amount field at all.
   bkashQuery = { status: "Completed", amount: "" };
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     const { attemptId, paymentID } = await createBkashAttempt(invBkMissing, 20000);
     const { res, body } = await fireCallback(paymentID);
     assert.equal(res.status, 200);
     assert.equal(body.ok, false, "a query without an amount must not settle");
     assert.match(String(body.error), /unknown amount|expected ৳20,000/);
-    assert.equal(db.getPaymentAttempt(attemptId)?.status, "failed");
-    assert.equal(db.listInvoices().find((i) => i.id === invBkMissing)?.status, "OPEN");
-    assert.equal(db.paidTotalForInvoice(invBkMissing), 0);
-    assert.equal(db.listPayments().filter((p) => p.invoice_id === invBkMissing).length, 0);
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "failed");
+    assert.equal((await db.listInvoices()).find((i) => i.id === invBkMissing)?.status, "OPEN");
+    assert.equal(await db.paidTotalForInvoice(invBkMissing), 0);
+    assert.equal((await db.listPayments()).filter((p) => p.invoice_id === invBkMissing).length, 0);
     assert.ok(
-      !db.listPayments().some((p) => p.reference === "TRX-EXECUTE-ONLY"),
+      !(await db.listPayments()).some((p) => p.reference === "TRX-EXECUTE-ONLY"),
       "execute's trxID must never appear in a payment row"
     );
   } finally {
@@ -322,19 +320,19 @@ test("4-3b: bKash query with the WRONG amount settles nothing even though execut
   // query answers Completed / 19999. A callback that trusted execute
   // would settle 20000 here; the query-only rule must refuse.
   bkashQuery = { status: "Completed", amount: "19999" };
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     const { attemptId, paymentID } = await createBkashAttempt(invBkWrong, 20000);
     const { res, body } = await fireCallback(paymentID);
     assert.equal(res.status, 200);
     assert.equal(body.ok, false, "a query with a mismatched amount must not settle");
     assert.match(String(body.error), /expected ৳20,000/);
-    assert.equal(db.getPaymentAttempt(attemptId)?.status, "failed");
-    assert.equal(db.listInvoices().find((i) => i.id === invBkWrong)?.status, "OPEN");
-    assert.equal(db.paidTotalForInvoice(invBkWrong), 0);
-    assert.equal(db.listPayments().filter((p) => p.invoice_id === invBkWrong).length, 0);
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "failed");
+    assert.equal((await db.listInvoices()).find((i) => i.id === invBkWrong)?.status, "OPEN");
+    assert.equal(await db.paidTotalForInvoice(invBkWrong), 0);
+    assert.equal((await db.listPayments()).filter((p) => p.invoice_id === invBkWrong).length, 0);
     assert.ok(
-      !db.listPayments().some((p) => p.reference === "TRX-EXECUTE-ONLY"),
+      !(await db.listPayments()).some((p) => p.reference === "TRX-EXECUTE-ONLY"),
       "execute's trxID must never appear in a payment row"
     );
   } finally {
@@ -349,19 +347,19 @@ test("4-3c: bKash query with NO currency settles nothing even though execute sai
   // v0.11.2: a missing currency must reject verification — there is
   // no silent default to BDT.
   bkashQuery = { status: "Completed", amount: "20000", currency: null };
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     const { attemptId, paymentID } = await createBkashAttempt(invBkNoCurrency, 20000);
     const { res, body } = await fireCallback(paymentID);
     assert.equal(res.status, 200);
     assert.equal(body.ok, false, "a query without a currency must not settle");
     assert.match(String(body.error), /currency/i);
-    assert.equal(db.getPaymentAttempt(attemptId)?.status, "failed");
-    assert.equal(db.listInvoices().find((i) => i.id === invBkNoCurrency)?.status, "OPEN");
-    assert.equal(db.paidTotalForInvoice(invBkNoCurrency), 0);
-    assert.equal(db.listPayments().filter((p) => p.invoice_id === invBkNoCurrency).length, 0);
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "failed");
+    assert.equal((await db.listInvoices()).find((i) => i.id === invBkNoCurrency)?.status, "OPEN");
+    assert.equal(await db.paidTotalForInvoice(invBkNoCurrency), 0);
+    assert.equal((await db.listPayments()).filter((p) => p.invoice_id === invBkNoCurrency).length, 0);
     assert.ok(
-      !db.listPayments().some((p) => p.reference === "TRX-EXECUTE-ONLY"),
+      !(await db.listPayments()).some((p) => p.reference === "TRX-EXECUTE-ONLY"),
       "execute's trxID must never appear in a payment row"
     );
   } finally {
@@ -373,7 +371,7 @@ test("4-3c: bKash query with NO currency settles nothing even though execute sai
 
 test("4-6: outbound to a shop with NO permission record is 403 and Twilio is never reached", async () => {
   const cookie = await bossSession();
-  assert.equal(db.getPermissionRecords().has(shopNoRecord), false, "fixture: shop must have no permission record");
+  assert.equal((await db.getPermissionRecords()).has(shopNoRecord), false, "fixture: shop must have no permission record");
   process.env.TWILIO_ACCOUNT_SID = "AC-test";
   process.env.TWILIO_AUTH_TOKEN = "test-token";
   process.env.TWILIO_PHONE_NUMBER = "+15551234567";
@@ -393,9 +391,9 @@ test("4-6: outbound to a shop with NO permission record is 403 and Twilio is nev
     assert.equal(res.status, 403, "default-deny: no record means no call");
     assert.match(String(body.error), /permission/i);
     assert.equal(fetchCount, 0, "Twilio is never reached for a shop with no permission record");
-    assert.equal(db.getCallBySid("CA-p4-none"), null);
+    assert.equal(await db.getCallBySid("CA-p4-none"), null);
     assert.equal(
-      db.listInvoices().find((i) => i.id === invNoRecord)?.status,
+      (await db.listInvoices()).find((i) => i.id === invNoRecord)?.status,
       "OPEN",
       "the blocked attempt changed nothing"
     );
@@ -439,7 +437,7 @@ test("4-7: TwiML route rejects unsigned/forged webhooks when Twilio is configure
     const missing = await postTwiml(url, params, null);
     assert.equal(missing.res.status, 403, "configured + missing signature is a forgery");
     assert.equal(missing.text, "Forbidden");
-    assert.deepEqual(db.getCallHistory(db.getCallBySid("CA-p4-1")!.id), [], "a rejected webhook writes no turn");
+    assert.deepEqual(await db.getCallHistory((await db.getCallBySid("CA-p4-1"))!.id), [], "a rejected webhook writes no turn");
 
     const wrong = await postTwiml(url, params, "bogus-signature");
     assert.equal(wrong.res.status, 403, "configured + wrong signature is a forgery");
@@ -470,8 +468,8 @@ test("4-7: TwiML route rejects unsigned/forged webhooks when Twilio is configure
 
 test("4-10: closing several promises concurrently through the route mints distinct HMAC receipts", async () => {
   const cookie = await bossSession();
-  const promiseIds = Array.from({ length: 6 }, (_, i) =>
-    db.createPromise(invClose, 10000, "2026-12-20")
+  const promiseIds = await Promise.all(
+    Array.from({ length: 6 }, () => db.createPromise(invClose, 10000, "2026-12-20"))
   );
   assert.equal(new Set(promiseIds).size, 6, "fixture: six distinct promises");
   const results = await Promise.all(
@@ -492,9 +490,9 @@ test("4-10: closing several promises concurrently through the route mints distin
     codes.push(String(body.receiptCode));
   }
   assert.equal(new Set(codes).size, 6, "six concurrent closes must mint six distinct receipt codes");
-  assert.equal(db.listReceipts().filter((r) => promiseIds.includes(r.promise_id)).length, 6);
+  assert.equal((await db.listReceipts()).filter((r) => promiseIds.includes(r.promise_id)).length, 6);
   for (const code of codes) {
-    const verified = db.verifyReceipt(code);
+    const verified = await db.verifyReceipt(code);
     assert.ok(verified, `receipt ${code} must verify`);
     assert.equal(verified.valid, true);
     assert.equal(verified.hashKind, "hmac", "concurrently minted receipts are HMAC receipts");
@@ -507,23 +505,25 @@ test("4-10: closing several promises concurrently through the route mints distin
 // --- Item 14: no known-password admin, at the login route -----------------
 
 test("4-14: login as admin with 'changeme' fails; the real seeded password works but forces a change; no env var means no admin at all", async () => {
-  // Fresh throwaway DB, bootstrap logic only: no env var → zero users,
-  // so there is no admin to log in as at all.
+  // Fresh throwaway schema, bootstrap logic only: no env var → zero users,
+  // so there is no admin to log in as at all. (v0.18.0: the old version
+  // used an in-memory SQLite DB; the isolated pg schema below is the
+  // same idea — a database the file's own fixture never touches.)
   const { bootstrapAdmin } = await import("../lib/admin-bootstrap.mjs");
-  const fresh = new DatabaseSync(":memory:");
-  fresh.exec(readFileSync(path.join(process.cwd(), "lib", "schema.sql"), "utf8"));
+  const { makeIsolatedSchema, dropIsolatedSchema } = await import("./pg-isolated-schema.mjs");
+  const iso = await makeIsolatedSchema("phase4_seed_bootstrap");
   try {
-    assert.equal(bootstrapAdmin(fresh, {}).created, false);
-    assert.equal((fresh.prepare("SELECT COUNT(*) AS n FROM users").get() as { n: number }).n, 0);
-    assert.equal(bootstrapAdmin(fresh, { DUEMATE_ADMIN_PASSWORD: "first-admin-pass" }).created, true);
-    const users = fresh.prepare("SELECT * FROM users").all() as Record<string, unknown>[];
+    assert.equal((await bootstrapAdmin(iso.pool, {})).created, false);
+    assert.equal(Number((await iso.pool.query("SELECT COUNT(*) AS n FROM users")).rows[0].n), 0);
+    assert.equal((await bootstrapAdmin(iso.pool, { DUEMATE_ADMIN_PASSWORD: "first-admin-pass" })).created, true);
+    const users = (await iso.pool.query("SELECT * FROM users")).rows as Record<string, unknown>[];
     assert.equal(users.length, 1, "exactly one admin");
     assert.equal(users[0].username, "admin");
     assert.equal(users[0].password_changed_at, null, "forced password change still applies");
     assert.equal(auth.verifyPassword("changeme", String(users[0].password_hash)), false, "no known default password");
     assert.equal(auth.verifyPassword("first-admin-pass", String(users[0].password_hash)), true);
   } finally {
-    fresh.close();
+    await dropIsolatedSchema(iso.schema, iso.pool);
   }
 
   // The same claim at the login route, against the phase-4 DB's
@@ -537,7 +537,7 @@ test("4-14: login as admin with 'changeme' fails; the real seeded password works
   assert.ok(right.cookie, "a session is issued");
   // And the seeded password is not "changeme" by any other route: the
   // hash stored for the fixture admin does not verify "changeme".
-  const stored = db.getUserByUsername("admin");
+  const stored = await db.getUserByUsername("admin");
   assert.ok(stored);
   assert.equal(auth.verifyPassword("changeme", stored.password_hash), false);
 });
@@ -547,16 +547,16 @@ test("4-14: login as admin with 'changeme' fails; the real seeded password works
 
 test("4-15: dashboard gate — no session and must-change sessions both redirect to /login before any data is read, and / is public", async () => {
   // Behavioural half: the exact inputs app/dashboard/page.tsx checks.
-  const anon = auth.getMePayload(new Request("http://localhost/", { headers: {} }));
+  const anon = await auth.getMePayload(new Request("http://localhost/", { headers: {} }));
   assert.equal(anon.loggedIn, false, "no cookie means not logged in");
   const { cookie: mustChangeCookie } = await loginAs("admin", "adminpass1");
   assert.ok(mustChangeCookie);
-  const forced = auth.getMePayload(
+  const forced = await auth.getMePayload(
     new Request("http://localhost/", { headers: { cookie: mustChangeCookie } })
   );
   assert.equal(forced.loggedIn, true);
   assert.equal(forced.mustChangePassword, true, "a must-change session is still sent to /login");
-  const boss = auth.getMePayload(
+  const boss = await auth.getMePayload(
     new Request("http://localhost/", { headers: { cookie: await bossSession() } })
   );
   assert.equal(boss.loggedIn, true);
@@ -575,7 +575,7 @@ test("4-15: dashboard gate — no session and must-change sessions both redirect
   const guard = 'if (!me.loggedIn || me.mustChangePassword) redirect("/login");';
   assert.ok(src.includes(guard), "dashboard must redirect unauthenticated and must-change visitors to /login");
   assert.ok(
-    src.indexOf(guard) < src.indexOf("listShops("),
+    src.indexOf(guard) < src.indexOf("await listShops("),
     "the redirect runs before any ledger data is read"
   );
   assert.ok(!src.includes('redirect("/login")') || src.indexOf(guard) >= 0, "single redirect target");

@@ -5,12 +5,13 @@ import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+const { schema, db } = await setupTestSchema("media_stream");
 
 // The DB path is read when lib/db.ts is first imported, so the temp DB
 // must be chosen BEFORE any app module is loaded — hence dynamic imports
 // throughout this file. Nothing here touches the shipped database.
 const dir = mkdtempSync(path.join(tmpdir(), "duemate-media-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
 delete process.env.TWILIO_ACCOUNT_SID;
@@ -20,21 +21,20 @@ delete process.env.MEDIA_STREAM_URL;
 
 const audio = await import("../server/media-audio.mjs");
 const twilio = await import("../lib/twilio.ts");
-const db = await import("../lib/db.ts");
 const phone = await import("../lib/phone.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
 // Seed: one callable shop, one do-not-call shop, one settled invoice.
-const shopOk = db.createShop("Media Test Shop", "01710000011", 50000);
-const invOk = db.createInvoice(shopOk, "INV-M1", 10000, "2026-12-20");
-db.setPermission(shopOk, true); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly
-const shopBlocked = db.createShop("Media Blocked Shop", "01710000012", 50000);
-const invBlocked = db.createInvoice(shopBlocked, "INV-M2", 5000, "2026-12-20");
-db.setPermission(shopBlocked, false);
-const shopSettled = db.createShop("Media Settled Shop", "01710000013", 50000);
-const invSettled = db.createInvoice(shopSettled, "INV-M3", 5000, "2026-12-20");
-db.settleInvoice(invSettled);
+const shopOk = await db.createShop("Media Test Shop", "01710000011", 50000);
+const invOk = await db.createInvoice(shopOk, "INV-M1", 10000, "2026-12-20");
+await db.setPermission(shopOk, true); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly
+const shopBlocked = await db.createShop("Media Blocked Shop", "01710000012", 50000);
+const invBlocked = await db.createInvoice(shopBlocked, "INV-M2", 5000, "2026-12-20");
+await db.setPermission(shopBlocked, false);
+const shopSettled = await db.createShop("Media Settled Shop", "01710000013", 50000);
+const invSettled = await db.createInvoice(shopSettled, "INV-M3", 5000, "2026-12-20");
+await db.settleInvoice(invSettled);
 
 // --- mu-law ---------------------------------------------------------------
 
@@ -286,7 +286,7 @@ test("media-stream mode places the call with the media-twiml URL", async () => {
     const urlParam = decodeURIComponent(calls[0].body);
     assert.match(urlParam, /\/api\/call\/media-twiml\?invoiceId=/);
     assert.doesNotMatch(urlParam, /\/api\/call\/twiml\?/);
-    assert.equal(db.getCallBySid("CA-media-2")?.invoice_id, invOk);
+    assert.equal((await db.getCallBySid("CA-media-2"))?.invoice_id, invOk);
   } finally {
     restore();
     delete process.env.TWILIO_ACCOUNT_SID;
@@ -306,12 +306,12 @@ test("Gather mode is unchanged when the bridge is configured", async () => {
   // calls, and a manual call holds a per-invoice lease and consumes
   // the shop's one-call day — so it needs two fresh shops instead of
   // reusing invOk (already called by the media-stream test above).
-  const gatherShop = db.createShop("Gather Test Shop", "01710000021", 50000);
-  const gatherInv = db.createInvoice(gatherShop, "INV-G1", 10000, "2026-12-20");
-  db.setPermission(gatherShop, true);
-  const bogusShop = db.createShop("Bogus Mode Shop", "01710000022", 50000);
-  const bogusInv = db.createInvoice(bogusShop, "INV-G2", 10000, "2026-12-20");
-  db.setPermission(bogusShop, true);
+  const gatherShop = await db.createShop("Gather Test Shop", "01710000021", 50000);
+  const gatherInv = await db.createInvoice(gatherShop, "INV-G1", 10000, "2026-12-20");
+  await db.setPermission(gatherShop, true);
+  const bogusShop = await db.createShop("Bogus Mode Shop", "01710000022", 50000);
+  const bogusInv = await db.createInvoice(bogusShop, "INV-G2", 10000, "2026-12-20");
+  await db.setPermission(bogusShop, true);
   try {
     const result = await phone.requestPhoneCall(gatherInv, req());
     assert.equal(result.status, 200);

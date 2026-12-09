@@ -12,13 +12,12 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("tenant_isolation_01116_routes");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-tenant-routes-01116-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 const shopsRoute = await import("../app/api/shops/route.ts");
@@ -49,41 +48,40 @@ const respondRoute = await import("../app/api/call/respond/route.ts");
 const tickRoute = await import("../app/api/calls/auto/tick/route.ts");
 const autoCall = await import("../lib/auto-call.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
-const conn = db.getDb();
-conn.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (1, ?)").run("DueMate demo distributor");
-conn.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (2, ?)").run("Demo Distributor 2");
+await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (1, $1) ON CONFLICT DO NOTHING", ["DueMate demo distributor"]);
+await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (2, $1) ON CONFLICT DO NOTHING", ["Demo Distributor 2"]);
 const shopA = Number(
-  conn.prepare("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES (?, ?, ?, ?)").run("Karim Traders", "01710000002", 50000, 1).lastInsertRowid
+  (await db.getPool().query("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES ($1, $2, $3, $4) RETURNING id", ["Karim Traders", "01710000002", 50000, 1])).rows[0].id
 );
 const shopB = Number(
-  conn.prepare("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES (?, ?, ?, ?)").run("Karim Traders (Distributor 2)", "01710000002", 50000, 2).lastInsertRowid
+  (await db.getPool().query("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES ($1, $2, $3, $4) RETURNING id", ["Karim Traders (Distributor 2)", "01710000002", 50000, 2])).rows[0].id
 );
-const shopS = db.createShop("Sara Store", "01710000003", 50000, 1);
-const invA = db.createInvoice(shopA, "INV-221", 30000, "2026-12-12");
-const invB = db.createInvoice(shopB, "INV-225", 20000, "2026-12-14");
-const invB2 = db.createInvoice(shopB, "INV-226", 10000, "2026-12-14");
-const invS = db.createInvoice(shopS, "INV-227", 8000, "2026-12-20");
-const invA2 = db.createInvoice(shopA, "INV-228", 5000, "2026-12-12");
-const invA3 = db.createInvoice(shopA, "INV-229", 4000, "2026-12-12");
-const promiseA = db.createPromise(invA, 30000, "2026-12-12");
-const promiseB = db.createPromise(invB, 5000, "2026-12-14");
-const promiseDelA = db.createPromise(invA, 1000, "2026-12-12");
-const promiseDelB = db.createPromise(invB, 1000, "2026-12-14");
-const promiseDelayA = db.createPromise(invA2, 1000, "2026-12-12");
-const escB = db.createEscalation(invB, "distributor 2 case");
-db.recordCall(invA, shopA, "CA-d1-1", "completed", { source: "manual" });
-db.recordCall(invB, shopB, "CA-d2-1", "completed", { source: "manual" });
+const shopS = await db.createShop("Sara Store", "01710000003", 50000, 1);
+const invA = await db.createInvoice(shopA, "INV-221", 30000, "2026-12-12");
+const invB = await db.createInvoice(shopB, "INV-225", 20000, "2026-12-14");
+const invB2 = await db.createInvoice(shopB, "INV-226", 10000, "2026-12-14");
+const invS = await db.createInvoice(shopS, "INV-227", 8000, "2026-12-20");
+const invA2 = await db.createInvoice(shopA, "INV-228", 5000, "2026-12-12");
+const invA3 = await db.createInvoice(shopA, "INV-229", 4000, "2026-12-12");
+const promiseA = await db.createPromise(invA, 30000, "2026-12-12");
+const promiseB = await db.createPromise(invB, 5000, "2026-12-14");
+const promiseDelA = await db.createPromise(invA, 1000, "2026-12-12");
+const promiseDelB = await db.createPromise(invB, 1000, "2026-12-14");
+const promiseDelayA = await db.createPromise(invA2, 1000, "2026-12-12");
+const escB = await db.createEscalation(invB, "distributor 2 case");
+await db.recordCall(invA, shopA, "CA-d1-1", "completed", { source: "manual" });
+await db.recordCall(invB, shopB, "CA-d2-1", "completed", { source: "manual" });
 
-const bossD1 = db.createUser("boss-d1", auth.hashPassword("bosspass1"), "admin", 1);
-db.setUserPassword(bossD1, auth.hashPassword("bosspass1"), new Date().toISOString());
-const staffD1 = db.createUser("staff-d1", auth.hashPassword("staffpass1"), "staff", 1);
-db.setUserPassword(staffD1, auth.hashPassword("staffpass1"), new Date().toISOString());
-const bossD2 = db.createUser("boss-d2", auth.hashPassword("boss2pass1"), "admin", 2);
-db.setUserPassword(bossD2, auth.hashPassword("boss2pass1"), new Date().toISOString());
-const staffD2 = db.createUser("staff-d2", auth.hashPassword("staffpass2"), "staff", 2);
-db.setUserPassword(staffD2, auth.hashPassword("staffpass2"), new Date().toISOString());
+const bossD1 = await db.createUser("boss-d1", auth.hashPassword("bosspass1"), "admin", 1);
+await db.setUserPassword(bossD1, auth.hashPassword("bosspass1"), new Date().toISOString());
+const staffD1 = await db.createUser("staff-d1", auth.hashPassword("staffpass1"), "staff", 1);
+await db.setUserPassword(staffD1, auth.hashPassword("staffpass1"), new Date().toISOString());
+const bossD2 = await db.createUser("boss-d2", auth.hashPassword("boss2pass1"), "admin", 2);
+await db.setUserPassword(bossD2, auth.hashPassword("boss2pass1"), new Date().toISOString());
+const staffD2 = await db.createUser("staff-d2", auth.hashPassword("staffpass2"), "staff", 2);
+await db.setUserPassword(staffD2, auth.hashPassword("staffpass2"), new Date().toISOString());
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -159,9 +157,9 @@ test("shops POST: a new shop lands in the caller's distributor", async () => {
     weeklyCap: 10000,
   });
   assert.equal(res.status, 201);
-  const created = db.listShops().find((s) => s.id === (body.id as number));
+  const created = (await db.listShops()).find((s) => s.id === (body.id as number));
   assert.equal(created?.distributor_id, 1);
-  assert.deepEqual(db.listShops(2).map((s) => s.id), [shopB], "distributor 2 gained no shop");
+  assert.deepEqual((await db.listShops(2)).map((s) => s.id), [shopB], "distributor 2 gained no shop");
 });
 
 test("invoices GET: each distributor lists only their own invoices", async () => {
@@ -185,7 +183,7 @@ test("invoices POST: another distributor's shop is 404, own shop works", async (
     shopId: shopB, number: "INV-900", amount: 1000, dueDate: "2026-12-20",
   });
   assert.equal(cross.res.status, 404);
-  assert.equal(db.listInvoices().some((i) => i.number === "INV-900"), false);
+  assert.equal((await db.listInvoices()).some((i) => i.number === "INV-900"), false);
   const ok = await postJson(invoicesRoute.POST, "http://localhost/api/invoices", d1, {
     shopId: shopA, number: "INV-901", amount: 1000, dueDate: "2026-12-20",
   });
@@ -210,7 +208,7 @@ test("disputes POST + resolve: cross-tenant invoice is 404, own works", async ()
     invoiceId: invB, reason: "wrong charge", category: "WRONG_CHARGE",
   });
   assert.equal(cross.res.status, 404);
-  assert.equal(db.listInvoices().find((i) => i.id === invB)?.status, "OPEN");
+  assert.equal((await db.listInvoices()).find((i) => i.id === invB)?.status, "OPEN");
 
   const own = await postJson(disputesRoute.POST, "http://localhost/api/disputes", d1, {
     invoiceId: invA3, reason: "damaged cartons", category: "OTHER",
@@ -225,7 +223,7 @@ test("disputes POST + resolve: cross-tenant invoice is 404, own works", async ()
     invoiceId: invA3, note: "agreed to replace",
   });
   assert.equal(ownResolve.res.status, 200);
-  assert.equal(db.listInvoices().find((i) => i.id === invA3)?.status, "OPEN");
+  assert.equal((await db.listInvoices()).find((i) => i.id === invA3)?.status, "OPEN");
 });
 
 test("escalations POST: cross-tenant invoice 404, cross-tenant assignee 400, own works", async () => {
@@ -268,7 +266,7 @@ test("promises close + delay + deliveries confirm: cross-tenant promise is 404",
     promiseId: promiseB, outcome: "KEPT",
   });
   assert.equal(closeCross.res.status, 404);
-  assert.equal(db.listPromises().find((p) => p.id === promiseB)?.status, "LOCKED");
+  assert.equal((await db.listPromises()).find((p) => p.id === promiseB)?.status, "LOCKED");
 
   const delayCross = await postJson(promisesDelayRoute.POST, "http://localhost/api/promises/delay", d1, {
     promiseId: promiseDelB, deliveryId: 1,
@@ -286,7 +284,7 @@ test("promises close + delay + deliveries confirm: cross-tenant promise is 404",
   });
   assert.equal(delOwn.res.status, 201);
 
-  const deliveryId = db.recordDelivery(promiseDelayA, "2026-12-13", "rice", 1000, "", "2026-12-12");
+  const deliveryId = await db.recordDelivery(promiseDelayA, "2026-12-13", "rice", 1000, "", "2026-12-12");
   const delayOwn = await postJson(promisesDelayRoute.POST, "http://localhost/api/promises/delay", d1, {
     promiseId: promiseDelayA, deliveryId,
   });
@@ -301,12 +299,12 @@ test("promises close + delay + deliveries confirm: cross-tenant promise is 404",
 
 test("payments cash + unreferenced + trx-note: cross-tenant is 404, own works", async () => {
   const d1 = await loginAs("staff-d1", "staffpass1");
-  const before = db.listPayments(2).length;
+  const before = (await db.listPayments(2)).length;
   const cashCross = await postJson(cashRoute.POST, "http://localhost/api/payments/cash", d1, {
     invoiceId: invB, amount: 1000, idempotencyKey: "tenant-x-1",
   });
   assert.equal(cashCross.res.status, 404);
-  assert.equal(db.listPayments(2).length, before);
+  assert.equal((await db.listPayments(2)).length, before);
   const cashOwn = await postJson(cashRoute.POST, "http://localhost/api/payments/cash", d1, {
     invoiceId: invA, amount: 1000, idempotencyKey: "tenant-o-1",
   });
@@ -338,7 +336,7 @@ test("payments simulate: cross-tenant invoice is 404 and stays OPEN", async () =
     invoiceId: invB, mode: "correct",
   });
   assert.equal(cross.res.status, 404);
-  assert.equal(db.listInvoices().find((i) => i.id === invB)?.status, "OPEN");
+  assert.equal((await db.listInvoices()).find((i) => i.id === invB)?.status, "OPEN");
   const own = await postJson(simulateRoute.POST, "http://localhost/api/payments/simulate", d1, {
     invoiceId: invA2, mode: "correct",
   });
@@ -347,9 +345,9 @@ test("payments simulate: cross-tenant invoice is 404 and stays OPEN", async () =
 });
 
 test("cash confirm + bkash status + reconcile: cross-tenant rows are 404", async () => {
-  const payB = db.recordCashPaymentAtomic(invB, 2000, "CASH", "CASH · recorded by staff-d2", "tenant-c-1");
+  const payB = await db.recordCashPaymentAtomic(invB, 2000, "CASH", "CASH · recorded by staff-d2", "tenant-c-1");
   assert.equal(payB.ok, true);
-  const attemptB = db.createPaymentAttempt(invB, 3000);
+  const attemptB = await db.createPaymentAttempt(invB, 3000);
   const d1 = await loginAs("staff-d1", "staffpass1");
   const admin1 = await loginAs("boss-d1", "bosspass1");
   const confirmCross = await postJson(cashConfirmRoute.POST, "http://localhost/api/payments/cash/confirm", admin1, {
@@ -427,7 +425,7 @@ test("users: an admin lists, creates and disables only their own distributor's a
     username: "new-d1", password: "newpass11", role: "staff",
   });
   assert.equal(created.res.status, 201);
-  assert.equal(db.getUserByUsername("new-d1")?.distributor_id, 1);
+  assert.equal((await db.getUserByUsername("new-d1"))?.distributor_id, 1);
   const crossPatch = await userIdRoute.PATCH(
     reqWithCookie(`http://localhost/api/users/${staffD2}`, admin1, {
       method: "PATCH",
@@ -437,7 +435,7 @@ test("users: an admin lists, creates and disables only their own distributor's a
     { params: Promise.resolve({ id: String(staffD2) }) }
   );
   assert.equal(crossPatch.status, 404);
-  assert.equal(db.getUserById(staffD2)?.active, 1);
+  assert.equal((await db.getUserById(staffD2))?.active, 1);
   const ownPatch = await userIdRoute.PATCH(
     reqWithCookie(`http://localhost/api/users/${staffD1}`, admin1, {
       method: "PATCH",
@@ -496,15 +494,15 @@ test("import confirm: rows land in the caller's distributor; a foreign invoice n
   assert.equal(res.status, 200);
   assert.equal(body.created, 2);
   assert.deepEqual(body.skipped, ["INV-225"]);
-  const newShop = db.listShops(1).find((s) => s.name === "Brand New Shop");
+  const newShop = (await db.listShops(1)).find((s) => s.name === "Brand New Shop");
   assert.ok(newShop, "the new shop was created in distributor 1");
-  assert.equal(db.listShops(2).some((s) => s.name === "Brand New Shop"), false);
+  assert.equal((await db.listShops(2)).some((s) => s.name === "Brand New Shop"), false);
   assert.equal(
-    db.listInvoices(1).find((i) => i.number === "INV-911")?.shop_id,
+    (await db.listInvoices(1)).find((i) => i.number === "INV-911")?.shop_id,
     shopA,
     "the shared shop name matched the caller's own shop, not the other distributor's"
   );
-  assert.equal(db.listInvoices().find((i) => i.number === "INV-225")?.amount, 20000, "the foreign invoice was not overwritten");
+  assert.equal((await db.listInvoices()).find((i) => i.number === "INV-225")?.amount, 20000, "the foreign invoice was not overwritten");
 });
 
 test("import OCR + TwiML: shop matching is tenant-scoped and the lock gets the transcript (source pins)", () => {
@@ -544,13 +542,13 @@ test("auto-call tick: a staff trigger dials and reports only their own distribut
   const todayISO = autoCall.dhakaDate(new Date());
   const [y, m, d] = todayISO.split("-").map(Number);
   const twoDaysAgo = new Date(Date.UTC(y, m - 1, d - 2)).toISOString().slice(0, 10);
-  db.saveAutoCallSettings({ enabled: true, windowStart: "00:00", windowEnd: "23:59", daysOverdue: 1, maxPerDay: 5 });
+  await db.saveAutoCallSettings({ enabled: true, windowStart: "00:00", windowEnd: "23:59", daysOverdue: 1, maxPerDay: 5 });
   // v0.11.17: settings are per-distributor, so both distributors must be enabled for the D2 and global ticks below.
-  db.saveAutoCallSettings({ enabled: true, windowStart: "00:00", windowEnd: "23:59", daysOverdue: 1, maxPerDay: 5 }, 2);
-  const dueA = db.createInvoice(shopA, "INV-920", 6000, twoDaysAgo);
-  const dueB = db.createInvoice(shopB, "INV-921", 6000, twoDaysAgo);
-  db.setPermission(shopA, true);
-  db.setPermission(shopB, true);
+  await db.saveAutoCallSettings({ enabled: true, windowStart: "00:00", windowEnd: "23:59", daysOverdue: 1, maxPerDay: 5 }, 2);
+  const dueA = await db.createInvoice(shopA, "INV-920", 6000, twoDaysAgo);
+  const dueB = await db.createInvoice(shopB, "INV-921", 6000, twoDaysAgo);
+  await db.setPermission(shopA, true);
+  await db.setPermission(shopB, true);
 
   const d1 = await loginAs("staff-d1", "staffpass1");
   const staffTick = await tickRoute.POST(reqWithCookie("http://localhost/api/calls/auto/tick", d1, { method: "POST" }));
@@ -562,8 +560,8 @@ test("auto-call tick: a staff trigger dials and reports only their own distribut
   assert.deepEqual(d2Run.attempts.map((a) => a.invoiceNumber), ["INV-921"]);
   const globalRun = await autoCall.runAutoCallTick(new Date());
   assert.deepEqual(globalRun.attempts.map((a) => a.invoiceNumber).sort(), ["INV-920", "INV-921"]);
-  db.saveAutoCallSettings({ enabled: false });
-    db.saveAutoCallSettings({ enabled: false }, 2);
+  await db.saveAutoCallSettings({ enabled: false });
+    await db.saveAutoCallSettings({ enabled: false }, 2);
   } finally {
     globalThis.fetch = realFetch;
     delete process.env.TWILIO_ACCOUNT_SID;
@@ -572,10 +570,11 @@ test("auto-call tick: a staff trigger dials and reports only their own distribut
   }
 });
 
-test("db: pending cash + trx notes + users scope to one distributor", () => {
-  assert.deepEqual(db.listUsers(1).map((u) => u.username).sort(), ["boss-d1", "new-d1", "staff-d1"].sort());
-  assert.deepEqual(db.listUsers(2).map((u) => u.username).sort(), ["boss-d2", "staff-d2"].sort());
-  assert.ok(db.listPendingCashPayments(1).every((p) => p.shopName !== "Karim Traders (Distributor 2)"));
-  assert.ok(db.listPendingCashPayments(2).every((p) => p.invoiceId === null || db.listInvoices(2).some((i) => i.id === p.invoiceId)));
-  assert.ok(db.listBkashTrxNotes(1).every((n) => n.invoiceNumber !== "INV-225"));
+test("db: pending cash + trx notes + users scope to one distributor", async () => {
+  assert.deepEqual((await db.listUsers(1)).map((u) => u.username).sort(), ["boss-d1", "new-d1", "staff-d1"].sort());
+  assert.deepEqual((await db.listUsers(2)).map((u) => u.username).sort(), ["boss-d2", "staff-d2"].sort());
+  assert.ok((await db.listPendingCashPayments(1)).every((p) => p.shopName !== "Karim Traders (Distributor 2)"));
+  const d2Invoices = await db.listInvoices(2);
+  assert.ok((await db.listPendingCashPayments(2)).every((p) => p.invoiceId === null || d2Invoices.some((i) => i.id === p.invoiceId)));
+  assert.ok((await db.listBkashTrxNotes(1)).every((n) => n.invoiceNumber !== "INV-225"));
 });

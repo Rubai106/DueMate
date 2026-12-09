@@ -35,18 +35,18 @@ export const runtime = "nodejs";
 // own. Nothing here is a live phone call.
 export default async function QueuePage() {
   // v0.11.16, tenant isolation (review P0): this distributor's rows
-  // only. getPermissions() stays global — it is looked up by these
+  // only. await getPermissions() stays global — it is looked up by these
   // scoped shop ids only, so no other distributor's shop is ever
   // named here.
   const distributorId = await dashboardDistributorId();
-  const shops = listShops(distributorId);
-  const invoices = listInvoices(distributorId);
-  const promises = listPromises(distributorId);
-  const plans = listInstalmentPlans(distributorId);
+  const shops = await listShops(distributorId);
+  const invoices = await listInvoices(distributorId);
+  const promises = await listPromises(distributorId);
+  const plans = await listInstalmentPlans(distributorId);
 
   // Default-deny (v0.11.0, Phase 2 item 2d): a shop with no permission
   // record is NOT callable, so the fallback here is false, not true.
-  const permissions = getPermissions();
+  const permissions = await getPermissions();
   // v0.15.1, Batch 4, audit J-P1-07 (honest labelling): the full
   // permission records, so every row and every call control can say
   // HOW the permission was granted — staff-attested or retailer
@@ -54,28 +54,28 @@ export default async function QueuePage() {
   // staff-attested consent still allows a call; the product now says
   // so plainly wherever a call can be placed instead of letting a
   // staff toggle read as the retailer's own yes.
-  const permissionRecords = getPermissionRecords();
+  const permissionRecords = await getPermissionRecords();
   // v0.12.0, §16 item 5: "today" is the Dhaka date.
   const todayISO = dhakaTodayISO();
   const shopPromiseStats = (shopId: number) => {
     const ps = promises.filter((p) => p.shop_id === shopId);
     return { kept: ps.filter((p) => p.status === "KEPT").length, total: ps.length };
   };
-  const queueInput = invoices
+  const queueInput = await Promise.all(invoices
     .filter((i) => i.status !== "SETTLED")
-    .map((i) => {
+    .map(async (i) => {
       const st = shopPromiseStats(i.shop_id);
-      const hist = paymentHistoryForShop(i.shop_id);
+      const hist = await paymentHistoryForShop(i.shop_id);
       return {
         amount: i.amount, dueDateISO: i.due_date,
         keptPromises: st.kept, totalPromises: st.total, disputeOpen: i.status === "DISPUTED",
         paidOnTime: hist.paidOnTime, totalPaid: hist.totalPaid,
         inv: i,
       };
-    });
-  const queueRows = prioritise(queueInput, todayISO).map((r) => {
+    }));
+  const queueRows = await Promise.all(prioritise(queueInput, todayISO).map(async (r) => {
     const q = queueInput[r.index];
-    const latest = listCallsForInvoice(q.inv.id)[0];
+    const latest = (await listCallsForInvoice(q.inv.id))[0];
     // Instalment plan (v0.14.0, Batch 3, audit J-P1-02): the next
     // instalment still to arrange for this invoice, if the retailer
     // picked a plan — shown as a plan, never as a locked promise.
@@ -108,7 +108,7 @@ export default async function QueuePage() {
       // call time, mid-queue.
       noUsablePhone: !isUsableBDPhone(shops.find((s) => s.id === q.inv.shop_id)?.phone ?? ""),
     };
-  });
+  }));
 
   const byShop = new Map<number, typeof invoices>();
   for (const inv of invoices) {
@@ -116,8 +116,8 @@ export default async function QueuePage() {
     arr.push(inv);
     byShop.set(inv.shop_id, arr);
   }
-  const callShops = shops
-    .map((shop) => {
+  const callShops = (await Promise.all(shops
+    .map(async (shop) => {
       const invs = byShop.get(shop.id) ?? [];
       const primary = invs.find((i) => i.status === "DISPUTED") ?? invs.find((i) => i.status === "OPEN");
       if (!primary) return null;
@@ -126,9 +126,9 @@ export default async function QueuePage() {
         number: primary.number, amount: primary.amount,
         // v0.12.0, §16 item 6: what is still owed — the call UIs
         // negotiate from this, never the original invoice amount.
-        remaining: Math.max(0, primary.amount - paidTotalForInvoice(primary.id)),
+        remaining: Math.max(0, primary.amount - await paidTotalForInvoice(primary.id)),
         disputed: primary.status === "DISPUTED",
-        disputeReason: primary.status === "DISPUTED" ? openDisputeReason(primary.id) : null,
+        disputeReason: primary.status === "DISPUTED" ? await openDisputeReason(primary.id) : null,
         permission: permissions.get(shop.id) ?? false,
         // v0.15.1, Batch 4, audit J-P1-07: how the permission was
         // granted — shown where the call is placed (LiveCall, the
@@ -136,7 +136,7 @@ export default async function QueuePage() {
         consentLabel: consentVerdict(permissionRecords.get(shop.id)),
         phone: shop.phone,
       };
-    })
+    })))
     .filter((x) => x !== null)
     // Default the demo to a shop that can actually be called
     // (v0.11.11, review item 12): the list was in shop order, so

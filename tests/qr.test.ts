@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import QRCode from "qrcode";
 import { resolveAppBaseUrl, receiptVerifyUrl } from "../lib/urls.ts";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+const { schema, db } = await setupTestSchema("qr");
 
 const verifyUrl = (code: string) => `https://example.com/receipts/verify?code=${code}`;
 

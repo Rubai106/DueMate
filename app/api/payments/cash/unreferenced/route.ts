@@ -24,7 +24,7 @@ export const runtime = "nodejs";
 // caller's distributor — another distributor's shop answers 404, the
 // same as a missing one.
 export async function POST(req: Request) {
-  const sessionUser = requireStaffUser(req);
+  const sessionUser = await requireStaffUser(req);
   if (sessionUser instanceof Response) return sessionUser;
   const body = await req.json().catch(() => null);
   const shopId = Number(body?.shopId);
@@ -32,12 +32,12 @@ export async function POST(req: Request) {
   if (!shopId || !Number.isFinite(amount) || amount <= 0) {
     return NextResponse.json({ error: "shopId and a positive amount are required" }, { status: 400 });
   }
-  const shop = listShops(sessionUser.distributorId).find((s) => s.id === shopId);
+  const shop = (await listShops(sessionUser.distributorId)).find((s) => s.id === shopId);
   if (!shop) return NextResponse.json({ error: "shop not found" }, { status: 404 });
   const headerKey = (req.headers.get("idempotency-key") ?? "").trim();
   const bodyKey = String(body?.idempotencyKey ?? "").trim();
   const idempotencyKey = headerKey || bodyKey || randomUUID();
-  const result = recordUnreferencedCashAtomic(
+  const result = await recordUnreferencedCashAtomic(
     shopId,
     amount,
     `CASH · recorded by ${sessionUser.username} · unreferenced (${shop.name})`,

@@ -13,28 +13,28 @@ export const runtime = "nodejs";
 // same as a missing one. (POST previously answered 400 for a missing
 // shop; it now matches GET's 404.)
 export async function GET(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const shopId = Number(new URL(req.url).searchParams.get("shopId"));
   if (!shopId) return NextResponse.json({ error: "shopId is required" }, { status: 400 });
-  if (!listShops(session.distributorId).some((s) => s.id === shopId)) {
+  if (!(await listShops(session.distributorId)).some((s) => s.id === shopId)) {
     return NextResponse.json({ error: "shop not found" }, { status: 404 });
   }
-  return NextResponse.json({ shopId, rule: getShopRule(shopId) });
+  return NextResponse.json({ shopId, rule: await getShopRule(shopId) });
 }
 
 export async function POST(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const shopId = Number(body?.shopId);
   if (!shopId) return NextResponse.json({ error: "shopId is required" }, { status: 400 });
-  if (!listShops(session.distributorId).some((s) => s.id === shopId)) {
+  if (!(await listShops(session.distributorId)).some((s) => s.id === shopId)) {
     return NextResponse.json({ error: "shop not found" }, { status: 404 });
   }
   const rule = parseDeliveryRule(
     JSON.stringify({ shiftPerLateDay: body?.shiftPerLateDay, maxShiftDays: body?.maxShiftDays })
   );
-  setShopRule(shopId, rule);
+  await setShopRule(shopId, rule);
   return NextResponse.json({ shopId, rule });
 }

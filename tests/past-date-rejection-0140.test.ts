@@ -16,20 +16,19 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("past_date_rejection_0140");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-pastdate-0140-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const call = await import("../lib/call.ts");
 const { validatePromiseDate, addDaysISO } = await import("../lib/rules.ts");
 const { isRealCalendarDate } = await import("../lib/importRows.ts");
 const { dhakaTodayISO } = await import("../lib/dates.ts");
 
-after(() => {
-  removeTestDir(dir, db);
+after(async () => {
+  await teardownTestSchema(schema, db);
 });
 
 // Fixed "today" so the boundaries are exact, not clock-dependent.
@@ -54,27 +53,27 @@ test("validatePromiseDate: the existing bounds still hold", () => {
   assert.match(validatePromiseDate("tomorrow", TODAY) ?? "", /yyyy-mm-dd/);
 });
 
-test("lockPromiseAtomic refuses a past date and locks today", () => {
-  const shop = db.createShop("Past Date Shop", "01710000083", 50000);
-  const inv = db.createInvoice(shop, "INV-PD1", 10000, "2026-12-20");
-  db.setPermission(shop, true);
+test("lockPromiseAtomic refuses a past date and locks today", async () => {
+  const shop = await db.createShop("Past Date Shop", "01710000083", 50000);
+  const inv = await db.createInvoice(shop, "INV-PD1", 10000, "2026-12-20");
+  await db.setPermission(shop, true);
   const yesterday = addDaysISO(dhakaTodayISO(), -1);
-  const refused = db.lockPromiseAtomic(inv, 5000, yesterday);
+  const refused = await db.lockPromiseAtomic(inv, 5000, yesterday);
   assert.equal(refused.ok, false, "the atomic lock must refuse a past date");
   assert.match(refused.error, /today or later/i);
   // Nothing was locked: today still locks afterwards.
   const today = dhakaTodayISO();
-  const ok = db.lockPromiseAtomic(inv, 5000, today);
+  const ok = await db.lockPromiseAtomic(inv, 5000, today);
   assert.equal(ok.ok, true, "a promise dated today must still lock");
-  assert.equal(db.listPromises(1).filter((p) => p.invoice_id === inv).length, 1);
+  assert.equal((await db.listPromises(1)).filter((p) => p.invoice_id === inv).length, 1);
 });
 
-test("lockAgreedPromise refuses a past date", () => {
-  const shop = db.createShop("Past Date Shop 2", "01710000084", 50000);
-  const inv = db.createInvoice(shop, "INV-PD2", 10000, "2026-12-20");
-  db.setPermission(shop, true);
+test("lockAgreedPromise refuses a past date", async () => {
+  const shop = await db.createShop("Past Date Shop 2", "01710000084", 50000);
+  const inv = await db.createInvoice(shop, "INV-PD2", 10000, "2026-12-20");
+  await db.setPermission(shop, true);
   const yesterday = addDaysISO(dhakaTodayISO(), -1);
-  const result = call.lockAgreedPromise(inv, yesterday, 5000);
+  const result = await call.lockAgreedPromise(inv, yesterday, 5000);
   assert.equal(result.ok, false, "the phone path must refuse a past date too");
   assert.match(result.error, /today or later/i);
 });

@@ -9,11 +9,11 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("bkash_reservations");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-bkash-res-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
 process.env.BKASH_USERNAME = "test-user";
@@ -26,7 +26,6 @@ delete process.env.TWILIO_PHONE_NUMBER;
 delete process.env.MEDIA_STREAM_URL;
 delete process.env.NEXT_PUBLIC_APP_URL;
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const retailerLinks = await import("../lib/retailer-links.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
@@ -35,7 +34,7 @@ const bkashCallbackRoute = await import("../app/api/payments/bkash/callback/rout
 const bkashReconcileRoute = await import("../app/api/payments/bkash/reconcile/route.ts");
 
 const realFetch = globalThis.fetch;
-after(() => {
+after(async () => {
   globalThis.fetch = realFetch;
   delete process.env.BKASH_USERNAME;
   delete process.env.BKASH_PASSWORD;
@@ -43,25 +42,25 @@ after(() => {
   delete process.env.BKASH_APP_SECRET;
   delete process.env.CALL_HOURS_START;
   delete process.env.CALL_HOURS_END;
-  removeTestDir(dir, db);
+  await teardownTestSchema(schema, db);
 });
 
 // --- fixtures -------------------------------------------------------------
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 void bossId;
 
-const shopBk = db.createShop("BkashRes Shop", "01710000077", 50000);
-const invRace = db.createInvoice(shopBk, "INV-BR-RACE", 20000, "2026-12-20");
-const invExpiry = db.createInvoice(shopBk, "INV-BR-EXP", 20000, "2026-12-20");
-const invTransient = db.createInvoice(shopBk, "INV-BR-TR", 20000, "2026-12-20");
-const invPending = db.createInvoice(shopBk, "INV-BR-PEND", 20000, "2026-12-20");
-const invTerminal = db.createInvoice(shopBk, "INV-BR-TERM", 20000, "2026-12-20");
-const invReverify = db.createInvoice(shopBk, "INV-BR-REVER", 20000, "2026-12-20");
-const invCurrency = db.createInvoice(shopBk, "INV-BR-CUR", 20000, "2026-12-20");
-const invUnmatched = db.createInvoice(shopBk, "INV-BR-UNM", 30000, "2026-12-20");
-const invNote = db.createInvoice(shopBk, "INV-BR-NOTE", 10000, "2026-12-20");
+const shopBk = await db.createShop("BkashRes Shop", "01710000077", 50000);
+const invRace = await db.createInvoice(shopBk, "INV-BR-RACE", 20000, "2026-12-20");
+const invExpiry = await db.createInvoice(shopBk, "INV-BR-EXP", 20000, "2026-12-20");
+const invTransient = await db.createInvoice(shopBk, "INV-BR-TR", 20000, "2026-12-20");
+const invPending = await db.createInvoice(shopBk, "INV-BR-PEND", 20000, "2026-12-20");
+const invTerminal = await db.createInvoice(shopBk, "INV-BR-TERM", 20000, "2026-12-20");
+const invReverify = await db.createInvoice(shopBk, "INV-BR-REVER", 20000, "2026-12-20");
+const invCurrency = await db.createInvoice(shopBk, "INV-BR-CUR", 20000, "2026-12-20");
+const invUnmatched = await db.createInvoice(shopBk, "INV-BR-UNM", 30000, "2026-12-20");
+const invNote = await db.createInvoice(shopBk, "INV-BR-NOTE", 10000, "2026-12-20");
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -91,10 +90,10 @@ async function bossSession(): Promise<string> {
 /** A retailer session cookie for a shop, via the real link flow
  *  (v0.11.7: bKash checkouts start from the retailer session, not a
  *  staff session). */
-function retailerCookieForShop(shopId: number): string {
-  const { token } = retailerLinks.mintRetailerLink(shopId);
-  assert.equal(retailerLinks.consumeRetailerLinkToken(token), shopId);
-  const sessionToken = retailerLinks.createRetailerSessionToken(shopId);
+async function retailerCookieForShop(shopId: number): Promise<string> {
+  const { token } = await retailerLinks.mintRetailerLink(shopId);
+  assert.equal(await retailerLinks.consumeRetailerLinkToken(token), shopId);
+  const sessionToken = await retailerLinks.createRetailerSessionToken(shopId);
   return `${retailerLinks.RETAILER_COOKIE}=${sessionToken}`;
 }
 
@@ -129,13 +128,13 @@ type StubMode = {
 };
 let mode: StubMode = { query: { status: "Completed", amount: "attempt", currency: "BDT" } };
 let createCount = 0;
-function stubBkashFetch() {
+async function stubBkashFetch() {
   const prev = globalThis.fetch;
   globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
     const u = String(url);
     const body = typeof init?.body === "string" ? init.body : "";
     const parsed = JSON.parse(body || "{}") as { paymentID?: string; amount?: string };
-    const attempt = parsed.paymentID ? db.getPaymentAttemptByBkashId(parsed.paymentID) : null;
+    const attempt = parsed.paymentID ? await db.getPaymentAttemptByBkashId(parsed.paymentID) : null;
     let json: Record<string, unknown>;
     if (u.includes("/token/grant")) {
       if (mode.throwOn === "grant") throw new Error("Could not reach bKash — check the network and try again.");
@@ -183,7 +182,7 @@ async function createBkashAttempt(invoiceId: number, amount: number) {
   const created = await postJson(
     retailerBkashCreateRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/payments/bkash/create",
-    retailerCookieForShop(shopBk),
+    await retailerCookieForShop(shopBk),
     { invoiceId, amount }
   );
   return created;
@@ -212,7 +211,7 @@ async function reconcile(cookie: string | null, body: Record<string, unknown>) {
 test("1a two concurrent checkouts exceeding the balance: exactly one is created, the other is refused with the available balance", async () => {
   const boss = await bossSession();
   mode = { query: { status: "Completed", amount: "attempt", currency: "BDT" } };
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     // 15000 + 10000 = 25000 against a 20000 invoice. Both pass the
     // read-only check; the atomic reserve lets exactly one through.
@@ -230,14 +229,14 @@ test("1a two concurrent checkouts exceeding the balance: exactly one is created,
       "the refusal names the available balance — the balance left after the winner's reservation"
     );
     const winnerAmount = (winner.body.attemptId as number) !== undefined
-      ? db.getPaymentAttempt(winner.body.attemptId as number)?.amount
+      ? (await db.getPaymentAttempt(winner.body.attemptId as number))?.amount
       : 0;
     assert.equal(
-      db.reservedTotalForInvoice(invRace),
+      await db.reservedTotalForInvoice(invRace),
       winnerAmount,
       "only the winner's amount is reserved"
     );
-    assert.equal(db.paidTotalForInvoice(invRace), 0, "no money moved yet");
+    assert.equal(await db.paidTotalForInvoice(invRace), 0, "no money moved yet");
   } finally {
     restore();
   }
@@ -246,21 +245,19 @@ test("1a two concurrent checkouts exceeding the balance: exactly one is created,
 test("1a an expired reservation frees the balance", async () => {
   const boss = await bossSession();
   mode = { query: { status: "Completed", amount: "attempt", currency: "BDT" } };
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     const created = await createBkashAttempt(invExpiry, 15000);
     assert.equal(created.res.status, 200);
     const attemptId = created.body.attemptId as number;
-    assert.equal(db.reservedTotalForInvoice(invExpiry), 15000, "15000 reserved while the checkout is open");
+    assert.equal(await db.reservedTotalForInvoice(invExpiry), 15000, "15000 reserved while the checkout is open");
     // Age the reservation past its 30 minutes: the time comparison
     // alone must free the balance — no cleanup job runs here.
-    db.getDb()
-      .prepare("UPDATE payment_attempts SET reserved_until = datetime('now', '-1 hour') WHERE id = ?")
-      .run(attemptId);
-    assert.equal(db.reservedTotalForInvoice(invExpiry), 0, "expired reservation no longer counts");
+    await db.getPool().query("UPDATE payment_attempts SET reserved_until = now() - interval '1 hour' WHERE id = $1", [attemptId]);
+    assert.equal(await db.reservedTotalForInvoice(invExpiry), 0, "expired reservation no longer counts");
     const second = await createBkashAttempt(invExpiry, 10000);
     assert.equal(second.res.status, 200, "10000 fits once the expired reservation is ignored");
-    assert.equal(db.reservedTotalForInvoice(invExpiry), 10000, "only the live reservation counts");
+    assert.equal(await db.reservedTotalForInvoice(invExpiry), 10000, "only the live reservation counts");
   } finally {
     restore();
   }
@@ -271,12 +268,12 @@ test("1a an expired reservation frees the balance", async () => {
 test("1b transient bKash exception: callback is 502 + retryable, a retry settles", async () => {
   const boss = await bossSession();
   mode = { query: { status: "Completed", amount: "attempt", currency: "BDT" } };
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     const created = await createBkashAttempt(invTransient, 12000);
     assert.equal(created.res.status, 200);
     const attemptId = created.body.attemptId as number;
-    const paymentID = db.getPaymentAttempt(attemptId)?.bkash_payment_id ?? "";
+    const paymentID = (await db.getPaymentAttempt(attemptId))?.bkash_payment_id ?? "";
     assert.ok(paymentID);
     // bKash unreachable at execute: NOT a failure — retryable + 502.
     mode = { throwOn: "execute", query: { status: "Completed", amount: "attempt", currency: "BDT" } };
@@ -284,8 +281,8 @@ test("1b transient bKash exception: callback is 502 + retryable, a retry settles
     assert.equal(failed.res.status, 502, "transient failure answers 502 so bKash retries");
     assert.equal(failed.body.ok, false);
     assert.equal(failed.body.retryable, true);
-    assert.equal(db.getPaymentAttempt(attemptId)?.status, "pending_verification");
-    assert.equal(db.paidTotalForInvoice(invTransient), 0, "nothing settled on a transient failure");
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "pending_verification");
+    assert.equal(await db.paidTotalForInvoice(invTransient), 0, "nothing settled on a transient failure");
     // bKash back: the same callback now settles.
     mode = { query: { status: "Completed", amount: "attempt", currency: "BDT" } };
     const retried = await fireCallback(paymentID);
@@ -293,8 +290,8 @@ test("1b transient bKash exception: callback is 502 + retryable, a retry settles
     assert.equal(retried.body.ok, true);
     assert.equal(retried.body.settled, false, "12000 of 20000 is a partial success");
     assert.equal(retried.body.remaining, 8000);
-    assert.equal(db.getPaymentAttempt(attemptId)?.status, "verified");
-    assert.equal(db.paidTotalForInvoice(invTransient), 12000);
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "verified");
+    assert.equal(await db.paidTotalForInvoice(invTransient), 12000);
   } finally {
     restore();
   }
@@ -302,26 +299,26 @@ test("1b transient bKash exception: callback is 502 + retryable, a retry settles
 
 test("1b pending query: Initiated is retryable + 502, a later Completed settles", async () => {
   const boss = await bossSession();
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     mode = { query: { status: "Completed", amount: "attempt", currency: "BDT" } };
     const created = await createBkashAttempt(invPending, 8000);
     assert.equal(created.res.status, 200);
     const attemptId = created.body.attemptId as number;
-    const paymentID = db.getPaymentAttempt(attemptId)?.bkash_payment_id ?? "";
+    const paymentID = (await db.getPaymentAttempt(attemptId))?.bkash_payment_id ?? "";
     mode = { query: { status: "Initiated", amount: "attempt", currency: "BDT" } };
     const pending = await fireCallback(paymentID);
     assert.equal(pending.res.status, 502, "a still-pending transaction answers 502 so bKash retries");
     assert.equal(pending.body.retryable, true);
     assert.match(String(pending.body.error), /Initiated/);
-    assert.equal(db.getPaymentAttempt(attemptId)?.status, "pending_verification");
-    assert.equal(db.paidTotalForInvoice(invPending), 0);
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "pending_verification");
+    assert.equal(await db.paidTotalForInvoice(invPending), 0);
     mode = { query: { status: "Completed", amount: "attempt", currency: "BDT" } };
     const done = await fireCallback(paymentID);
     assert.equal(done.res.status, 200);
     assert.equal(done.body.ok, true);
-    assert.equal(db.getPaymentAttempt(attemptId)?.status, "verified");
-    assert.equal(db.paidTotalForInvoice(invPending), 8000);
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "verified");
+    assert.equal(await db.paidTotalForInvoice(invPending), 8000);
   } finally {
     restore();
   }
@@ -329,22 +326,22 @@ test("1b pending query: Initiated is retryable + 502, a later Completed settles"
 
 test("1b terminal failure: query Failed is failed + 200, never retryable", async () => {
   const boss = await bossSession();
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     mode = { query: { status: "Completed", amount: "attempt", currency: "BDT" } };
     const created = await createBkashAttempt(invTerminal, 8000);
     assert.equal(created.res.status, 200);
     const attemptId = created.body.attemptId as number;
-    const paymentID = db.getPaymentAttempt(attemptId)?.bkash_payment_id ?? "";
+    const paymentID = (await db.getPaymentAttempt(attemptId))?.bkash_payment_id ?? "";
     mode = { query: { status: "Failed", amount: "attempt", currency: "BDT" } };
     const failed = await fireCallback(paymentID);
     assert.equal(failed.res.status, 200, "a terminal outcome returns 200 — bKash must not retry it");
     assert.equal(failed.body.ok, false);
     assert.equal(failed.body.retryable, undefined);
     assert.match(String(failed.body.error), /Failed/);
-    assert.equal(db.getPaymentAttempt(attemptId)?.status, "failed");
-    assert.equal(db.paidTotalForInvoice(invTerminal), 0);
-    assert.equal(db.listPayments().filter((p) => p.invoice_id === invTerminal).length, 0);
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "failed");
+    assert.equal(await db.paidTotalForInvoice(invTerminal), 0);
+    assert.equal((await db.listPayments()).filter((p) => p.invoice_id === invTerminal).length, 0);
   } finally {
     restore();
   }
@@ -352,18 +349,18 @@ test("1b terminal failure: query Failed is failed + 200, never retryable", async
 
 test("1b admin reconcile re-verifies a retryable attempt; guards hold (v0.11.7: reconcile is admin-only)", async () => {
   const boss = await bossSession();
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     mode = { query: { status: "Completed", amount: "attempt", currency: "BDT" } };
     const created = await createBkashAttempt(invReverify, 8000);
     assert.equal(created.res.status, 200);
     const attemptId = created.body.attemptId as number;
-    const paymentID = db.getPaymentAttempt(attemptId)?.bkash_payment_id ?? "";
+    const paymentID = (await db.getPaymentAttempt(attemptId))?.bkash_payment_id ?? "";
     // Park it retryable with a transient query failure.
     mode = { throwOn: "query", query: { status: "Completed", amount: "attempt", currency: "BDT" } };
     const parked = await fireCallback(paymentID);
     assert.equal(parked.res.status, 502);
-    assert.equal(db.getPaymentAttempt(attemptId)?.status, "pending_verification");
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "pending_verification");
     // Anonymous staff call: 401.
     mode = { query: { status: "Completed", amount: "attempt", currency: "BDT" } };
     const anon = await reconcile(null, { action: "reverify", attemptId });
@@ -375,8 +372,8 @@ test("1b admin reconcile re-verifies a retryable attempt; guards hold (v0.11.7: 
     assert.equal(reverified.body.settled, false, "8000 of 20000 is a partial success");
     assert.equal(reverified.body.remaining, 12000);
     assert.equal(reverified.body.invoiceStatus, "OPEN");
-    assert.equal(db.getPaymentAttempt(attemptId)?.status, "verified");
-    assert.equal(db.paidTotalForInvoice(invReverify), 8000);
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "verified");
+    assert.equal(await db.paidTotalForInvoice(invReverify), 8000);
   } finally {
     restore();
   }
@@ -386,13 +383,13 @@ test("1b admin reconcile re-verifies a retryable attempt; guards hold (v0.11.7: 
 
 test("2f callback with a missing currency settles nothing", async () => {
   const boss = await bossSession();
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     mode = { query: { status: "Completed", amount: "attempt", currency: "BDT" } };
     const created = await createBkashAttempt(invCurrency, 20000);
     assert.equal(created.res.status, 200);
     const attemptId = created.body.attemptId as number;
-    const paymentID = db.getPaymentAttempt(attemptId)?.bkash_payment_id ?? "";
+    const paymentID = (await db.getPaymentAttempt(attemptId))?.bkash_payment_id ?? "";
     // The query answers Completed for the exact amount — but sends NO
     // currency field at all. There is no silent default to BDT.
     mode = { query: { status: "Completed", amount: "attempt", currency: null } };
@@ -400,10 +397,10 @@ test("2f callback with a missing currency settles nothing", async () => {
     assert.equal(res.status, 200);
     assert.equal(body.ok, false, "a query without a currency must not settle");
     assert.match(String(body.error), /currency/i);
-    assert.equal(db.getPaymentAttempt(attemptId)?.status, "failed");
-    assert.equal(db.listInvoices().find((i) => i.id === invCurrency)?.status, "OPEN");
-    assert.equal(db.paidTotalForInvoice(invCurrency), 0);
-    assert.equal(db.listPayments().filter((p) => p.invoice_id === invCurrency).length, 0);
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "failed");
+    assert.equal((await db.listInvoices()).find((i) => i.id === invCurrency)?.status, "OPEN");
+    assert.equal(await db.paidTotalForInvoice(invCurrency), 0);
+    assert.equal((await db.listPayments()).filter((p) => p.invoice_id === invCurrency).length, 0);
   } finally {
     restore();
   }
@@ -413,16 +410,16 @@ test("2f callback with a missing currency settles nothing", async () => {
 
 test("1a verified money above the remaining balance is recorded unmatched with an OPEN reconciliation; apply works when room opens", async () => {
   const boss = await bossSession();
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     mode = { query: { status: "Completed", amount: "attempt", currency: "BDT" } };
     // Two checkouts race past the route guard (built directly, as a
     // race would): A for 20000 settles, B for 15000 is verified after
     // only 10000 remains.
-    const attemptA = db.createPaymentAttempt(invUnmatched, 20000);
-    db.updatePaymentAttempt(attemptA.id, { bkash_payment_id: "TR-BR-A", status: "created" });
-    const attemptB = db.createPaymentAttempt(invUnmatched, 15000);
-    db.updatePaymentAttempt(attemptB.id, { bkash_payment_id: "TR-BR-B", status: "created" });
+    const attemptA = await db.createPaymentAttempt(invUnmatched, 20000);
+    await db.updatePaymentAttempt(attemptA.id, { bkash_payment_id: "TR-BR-A", status: "created" });
+    const attemptB = await db.createPaymentAttempt(invUnmatched, 15000);
+    await db.updatePaymentAttempt(attemptB.id, { bkash_payment_id: "TR-BR-B", status: "created" });
     const cbA = await fireCallback("TR-BR-A");
     assert.equal(cbA.res.status, 200);
     assert.equal(cbA.body.ok, true);
@@ -433,13 +430,13 @@ test("1a verified money above the remaining balance is recorded unmatched with a
     assert.match(String(cbB.body.error), /balance/);
     assert.equal(cbB.body.unmatched, true);
     assert.equal(typeof cbB.body.reconciliationId, "number");
-    assert.equal(db.getPaymentAttempt(attemptB.id)?.status, "verified", "bKash confirmed the money");
-    assert.equal(db.paidTotalForInvoice(invUnmatched), 20000, "the unmatched payment never counts toward the balance");
-    const unmatched = db.listPayments().find((p) => p.invoice_id === invUnmatched && p.matched === 0);
+    assert.equal((await db.getPaymentAttempt(attemptB.id))?.status, "verified", "bKash confirmed the money");
+    assert.equal(await db.paidTotalForInvoice(invUnmatched), 20000, "the unmatched payment never counts toward the balance");
+    const unmatched = (await db.listPayments()).find((p) => p.invoice_id === invUnmatched && p.matched === 0);
     assert.ok(unmatched, "unmatched payment row recorded");
     assert.equal(unmatched.amount, 15000);
     assert.equal(unmatched.attempt_id, attemptB.id);
-    const recs = db.listOpenPaymentReconciliations().filter((r) => r.invoice_id === invUnmatched);
+    const recs = (await db.listOpenPaymentReconciliations()).filter((r) => r.invoice_id === invUnmatched);
     assert.equal(recs.length, 1, "one OPEN reconciliation item");
     assert.equal(recs[0].amount, 15000);
     assert.equal(recs[0].trx_id, "TRX-QUERY-1");
@@ -448,21 +445,21 @@ test("1a verified money above the remaining balance is recorded unmatched with a
     const noRoom = await reconcile(boss, { action: "resolve", reconciliationId: recId, resolution: "apply" });
     assert.equal(noRoom.res.status, 409);
     assert.match(String(noRoom.body.error), /no room|balance/);
-    assert.equal(db.getPaymentReconciliation(recId)?.status, "OPEN");
+    assert.equal((await db.getPaymentReconciliation(recId))?.status, "OPEN");
     // Room opens: the invoice is corrected upward (no invoice-edit
     // route exists yet, so the correction is written directly — the
     // point is the apply path re-checks room, it does not trust an
     // earlier read).
-    db.getDb().prepare("UPDATE invoices SET amount = 40000 WHERE id = ?").run(invUnmatched);
+    await db.getPool().query("UPDATE invoices SET amount = 40000 WHERE id = $1", [invUnmatched]);
     const applied = await reconcile(boss, { action: "resolve", reconciliationId: recId, resolution: "apply" });
     assert.equal(applied.res.status, 200);
     assert.equal(applied.body.ok, true);
     assert.equal(applied.body.applied, true);
     assert.equal(applied.body.settled, false, "20000 + 15000 of 40000 leaves the invoice OPEN");
     assert.equal(applied.body.remaining, 5000);
-    assert.equal(db.paidTotalForInvoice(invUnmatched), 35000);
-    assert.equal(db.listPayments().find((p) => p.id === unmatched.id)?.matched, 1);
-    const closed = db.getPaymentReconciliation(recId);
+    assert.equal(await db.paidTotalForInvoice(invUnmatched), 35000);
+    assert.equal((await db.listPayments()).find((p) => p.id === unmatched.id)?.matched, 1);
+    const closed = await db.getPaymentReconciliation(recId);
     assert.equal(closed?.status, "RESOLVED");
     assert.match(closed?.resolution_note ?? "", /INV-BR-UNM/);
     // A resolved item cannot be resolved again.
@@ -475,21 +472,21 @@ test("1a verified money above the remaining balance is recorded unmatched with a
 
 test("1a resolve-with-note needs a note, closes the item, and changes no payment", async () => {
   const boss = await bossSession();
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     mode = { query: { status: "Completed", amount: "attempt", currency: "BDT" } };
     // Invoice 10000, verified bKash payment of 15000: unmatched.
-    const attempt = db.createPaymentAttempt(invNote, 15000);
-    db.updatePaymentAttempt(attempt.id, { bkash_payment_id: "TR-BR-NOTE", status: "created" });
+    const attempt = await db.createPaymentAttempt(invNote, 15000);
+    await db.updatePaymentAttempt(attempt.id, { bkash_payment_id: "TR-BR-NOTE", status: "created" });
     const cb = await fireCallback("TR-BR-NOTE");
     assert.equal(cb.body.unmatched, true);
     const recId = cb.body.reconciliationId as number;
-    assert.equal(db.paidTotalForInvoice(invNote), 0);
+    assert.equal(await db.paidTotalForInvoice(invNote), 0);
     // No note: 400. The item stays OPEN.
     const noNote = await reconcile(boss, { action: "resolve", reconciliationId: recId, resolution: "note", note: "  " });
     assert.equal(noNote.res.status, 400);
     assert.match(String(noNote.body.error), /note is required/);
-    assert.equal(db.getPaymentReconciliation(recId)?.status, "OPEN");
+    assert.equal((await db.getPaymentReconciliation(recId))?.status, "OPEN");
     // With a note: resolved, payment untouched (still unmatched).
     const noted = await reconcile(boss, {
       action: "resolve",
@@ -500,13 +497,13 @@ test("1a resolve-with-note needs a note, closes the item, and changes no payment
     assert.equal(noted.res.status, 200);
     assert.equal(noted.body.ok, true);
     assert.equal(noted.body.resolved, true);
-    const closed = db.getPaymentReconciliation(recId);
+    const closed = await db.getPaymentReconciliation(recId);
     assert.equal(closed?.status, "RESOLVED");
     assert.equal(closed?.resolution_note, "refunded to the retailer offline on 2026-11-30");
     assert.ok(closed?.resolved_at);
-    assert.equal(db.paidTotalForInvoice(invNote), 0, "resolve-with-note moves no money");
+    assert.equal(await db.paidTotalForInvoice(invNote), 0, "resolve-with-note moves no money");
     assert.equal(
-      db.listPayments().find((p) => p.invoice_id === invNote)?.matched,
+      (await db.listPayments()).find((p) => p.invoice_id === invNote)?.matched,
       0,
       "the payment stays unmatched"
     );
@@ -524,12 +521,12 @@ test("1a resolve-with-note needs a note, closes the item, and changes no payment
 
 test("1b reconcile reverify refuses a verified attempt with 409", async () => {
   const boss = await bossSession();
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     mode = { query: { status: "Completed", amount: "attempt", currency: "BDT" } };
     // invTransient already holds a verified 12000 payment from the
     // transient test; verify reverify on a verified attempt is 409.
-    const verified = db.listPayments().find((p) => p.invoice_id === invTransient && p.matched === 1);
+    const verified = (await db.listPayments()).find((p) => p.invoice_id === invTransient && p.matched === 1);
     assert.ok(verified?.attempt_id, "fixture: a verified attempt exists");
     const res = await reconcile(boss, { action: "reverify", attemptId: verified.attempt_id });
     assert.equal(res.res.status, 409);

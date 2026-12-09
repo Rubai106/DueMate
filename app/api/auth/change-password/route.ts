@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 // never been changed must be able to reach it, and staff routes answer
 // 403 until they do.
 export async function POST(req: Request) {
-  const session = getSessionUser(req);
+  const session = await getSessionUser(req);
   if (!session) {
     return NextResponse.json(
       { error: "sign in required — staff sign in at /login" },
@@ -32,7 +32,7 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  const user = getUserById(session.id);
+  const user = await getUserById(session.id);
   if (!user || user.active !== 1) {
     return NextResponse.json(
       { error: "sign in required — staff sign in at /login" },
@@ -45,6 +45,6 @@ export async function POST(req: Request) {
       { status: 401 }
     );
   }
-  setUserPassword(user.id, hashPassword(newPassword), new Date().toISOString());
+  await setUserPassword(user.id, hashPassword(newPassword), new Date().toISOString());
   return NextResponse.json({ ok: true });
 }

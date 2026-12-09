@@ -15,7 +15,7 @@ export const runtime = "nodejs";
 // the caller's distributor — another distributor's invoice answers
 // 404, the same as a missing one.
 export async function POST(req: Request) {
-  const session = requireStaffUser(req);
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
@@ -30,11 +30,11 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  const invoice = listInvoices(session.distributorId).find((i) => i.id === invoiceId);
+  const invoice = (await listInvoices(session.distributorId)).find((i) => i.id === invoiceId);
   if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   if (invoice.status !== "OPEN") {
     return NextResponse.json({ error: `invoice is ${invoice.status.toLowerCase()}` }, { status: 409 });
   }
-  const id = openDispute(invoiceId, reason, category as DisputeCategory);
+  const id = await openDispute(invoiceId, reason, category as DisputeCategory);
   return NextResponse.json({ id, invoiceId, category, message: "Dispute open. Payment asks are paused for this invoice." }, { status: 201 });
 }

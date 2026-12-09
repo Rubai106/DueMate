@@ -14,11 +14,11 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("routes");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-routes-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 // Call-hours window wide open (real time in Dhaka may be outside
 // 09:00–20:00 when the suite runs); the outside-hours test narrows it.
 process.env.CALL_HOURS_START = "00:00";
@@ -35,7 +35,6 @@ delete process.env.TWILIO_PHONE_NUMBER;
 delete process.env.MEDIA_STREAM_URL;
 delete process.env.NEXT_PUBLIC_APP_URL;
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const retailerLinks = await import("../lib/retailer-links.ts");
 const promisesRoute = await import("../app/api/promises/route.ts");
@@ -46,7 +45,7 @@ const outboundRoute = await import("../app/api/call/outbound/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
 const realFetch = globalThis.fetch;
-after(() => {
+after(async () => {
   globalThis.fetch = realFetch;
   delete process.env.BKASH_USERNAME;
   delete process.env.BKASH_PASSWORD;
@@ -58,7 +57,7 @@ after(() => {
   delete process.env.TWILIO_AUTH_TOKEN;
   delete process.env.TWILIO_PHONE_NUMBER;
   delete process.env.MEDIA_STREAM_URL;
-  removeTestDir(dir, db);
+  await teardownTestSchema(schema, db);
 });
 
 // --- fixtures -------------------------------------------------------------
@@ -70,49 +69,48 @@ after(() => {
 // cross-distributor fixtures below log in as the distributor that owns
 // the invoice — a distributor-1 session must NOT see distributor 2's
 // invoices at all.
-const adminId = db.createUser("admin", auth.hashPassword("changeme"), "admin");
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
-const boss2Id = db.createUser("boss2", auth.hashPassword("boss2pass1"), "admin", 2);
-db.setUserPassword(boss2Id, auth.hashPassword("boss2pass1"), new Date().toISOString());
+const adminId = await db.createUser("admin", auth.hashPassword("changeme"), "admin");
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const boss2Id = await db.createUser("boss2", auth.hashPassword("boss2pass1"), "admin", 2);
+await db.setUserPassword(boss2Id, auth.hashPassword("boss2pass1"), new Date().toISOString());
 void adminId;
 
 // Two distributors, one retailer (same phone 01710000002), cap ৳50,000.
 // Distributor 1 already locked ৳30,000, so the shared room is ৳20,000.
-const conn = db.getDb();
 // v0.11.0, Phase 3 item 3e: getDb() already ensures distributors 1
 // and 2 exist (same ids and names), so these inserts tolerate them.
-conn.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (1, ?)").run("DueMate demo distributor");
-conn.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (2, ?)").run("Demo Distributor 2");
+await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (1, $1) ON CONFLICT DO NOTHING", ["DueMate demo distributor"]);
+await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (2, $1) ON CONFLICT DO NOTHING", ["Demo Distributor 2"]);
 const shopA = Number(
-  conn.prepare("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES (?, ?, ?, ?)").run("Karim Traders", "01710000002", 50000, 1).lastInsertRowid
+  (await db.getPool().query("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES ($1, $2, $3, $4) RETURNING id", ["Karim Traders", "01710000002", 50000, 1])).rows[0].id
 );
 const shopB = Number(
-  conn.prepare("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES (?, ?, ?, ?)").run("Karim Traders (Distributor 2)", "01710000002", 50000, 2).lastInsertRowid
+  (await db.getPool().query("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES ($1, $2, $3, $4) RETURNING id", ["Karim Traders (Distributor 2)", "01710000002", 50000, 2])).rows[0].id
 );
-const invA = db.createInvoice(shopA, "INV-221", 30000, "2026-12-12");
-const invB = db.createInvoice(shopB, "INV-225", 30000, "2026-12-12");
-db.createPromise(invA, 30000, "2026-12-12"); // shared locked = 30000
+const invA = await db.createInvoice(shopA, "INV-221", 30000, "2026-12-12");
+const invB = await db.createInvoice(shopB, "INV-225", 30000, "2026-12-12");
+await db.createPromise(invA, 30000, "2026-12-12"); // shared locked = 30000
 // A second retailer with a fresh cap and an invoice smaller than the
 // room — the suggestedAmount-cap case (room 50000, invoice 8000).
-const shopS = db.createShop("Sara Store", "01710000003", 50000);
-const invS = db.createInvoice(shopS, "INV-226", 8000, "2026-12-20");
+const shopS = await db.createShop("Sara Store", "01710000003", 50000);
+const invS = await db.createInvoice(shopS, "INV-226", 8000, "2026-12-20");
 // bKash invoices (a separate retailer, so callbacks never touch the
 // Promise Lock fixtures above).
-const shopBk = db.createShop("bKash Shop", "01710000009", 50000);
-const invBk1 = db.createInvoice(shopBk, "INV-B1", 20000, "2026-12-20");
-const invBk2 = db.createInvoice(shopBk, "INV-B2", 20000, "2026-12-20");
-const invBk3 = db.createInvoice(shopBk, "INV-B3", 20000, "2026-12-20");
+const shopBk = await db.createShop("bKash Shop", "01710000009", 50000);
+const invBk1 = await db.createInvoice(shopBk, "INV-B1", 20000, "2026-12-20");
+const invBk2 = await db.createInvoice(shopBk, "INV-B2", 20000, "2026-12-20");
+const invBk3 = await db.createInvoice(shopBk, "INV-B3", 20000, "2026-12-20");
 // Call shops: one callable, one do-not-call.
-const shopOk = db.createShop("Call Shop", "01710000001", 50000);
-const invOk = db.createInvoice(shopOk, "INV-T1", 10000, "2026-12-20");
-db.setPermission(shopOk, true); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly
-const shopBlocked = db.createShop("Blocked Shop", "01710000004", 50000);
-const invBlocked = db.createInvoice(shopBlocked, "INV-T2", 5000, "2026-12-20");
-db.setPermission(shopBlocked, false);
+const shopOk = await db.createShop("Call Shop", "01710000001", 50000);
+const invOk = await db.createInvoice(shopOk, "INV-T1", 10000, "2026-12-20");
+await db.setPermission(shopOk, true); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly
+const shopBlocked = await db.createShop("Blocked Shop", "01710000004", 50000);
+const invBlocked = await db.createInvoice(shopBlocked, "INV-T2", 5000, "2026-12-20");
+await db.setPermission(shopBlocked, false);
 // A kept promise mints the receipt the verify tests check.
-const receiptPromise = db.createPromise(invOk, 10000, "2026-12-10");
-const { receiptCode } = db.closePromise(receiptPromise, "KEPT");
+const receiptPromise = await db.createPromise(invOk, 10000, "2026-12-10");
+const { receiptCode } = await db.closePromise(receiptPromise, "KEPT");
 assert.ok(receiptCode, "fixture receipt must exist");
 
 function cookieOf(res: Response): string | null {
@@ -157,10 +155,10 @@ async function boss2Session(): Promise<string> {
 /** A retailer session cookie for a shop, via the real link flow
  *  (v0.11.7: bKash checkouts start from the retailer session, not a
  *  staff session). */
-function retailerCookieForShop(shopId: number): string {
-  const { token } = retailerLinks.mintRetailerLink(shopId);
-  assert.equal(retailerLinks.consumeRetailerLinkToken(token), shopId);
-  const sessionToken = retailerLinks.createRetailerSessionToken(shopId);
+async function retailerCookieForShop(shopId: number): Promise<string> {
+  const { token } = await retailerLinks.mintRetailerLink(shopId);
+  assert.equal(await retailerLinks.consumeRetailerLinkToken(token), shopId);
+  const sessionToken = await retailerLinks.createRetailerSessionToken(shopId);
   return `${retailerLinks.RETAILER_COOKIE}=${sessionToken}`;
 }
 
@@ -337,9 +335,9 @@ test("promises POST 201: locks, returns options, no suggestedAmount", async () =
   assert.equal(typeof body.id, "number");
   assert.equal("suggestedAmount" in body, false, "no suggestedAmount in the response");
   assert.ok(Array.isArray(body.options) && (body.options as unknown[]).length > 0);
-  assert.equal(db.lockedTotalForShop(shopS, "2026-12-20"), 5000, "the promise is locked");
+  assert.equal(await db.lockedTotalForShop(shopS, "2026-12-20"), 5000, "the promise is locked");
   assert.ok(
-    db.listPromises().some((p) => p.id === body.id && p.invoice_id === invS && p.amount === 5000)
+    (await db.listPromises()).some((p) => p.id === body.id && p.invoice_id === invS && p.amount === 5000)
   );
 });
 
@@ -365,7 +363,7 @@ test("promises POST 409: over the shared cap, generic next step, no numbers", as
   assert.doesNotMatch(blob, /50000/, "cap number must not appear");
   assert.doesNotMatch(blob, /30000/, "locked total must not appear");
   assert.doesNotMatch(blob, /20000/, "remaining room must not appear");
-  assert.equal(db.lockedTotalForShop(shopB, "2026-12-12"), 30000, "the blocked promise locked nothing");
+  assert.equal(await db.lockedTotalForShop(shopB, "2026-12-12"), 30000, "the blocked promise locked nothing");
 });
 
 test("promises POST 400: a promise above the outstanding balance is refused", async () => {
@@ -378,7 +376,7 @@ test("promises POST 400: a promise above the outstanding balance is refused", as
   );
   assert.equal(res.status, 400);
   assert.match(String(body.error), /exceeds the outstanding balance/);
-  assert.equal(db.lockedTotalForShop(shopS, "2026-12-20"), 5000, "the refused promise locked nothing");
+  assert.equal(await db.lockedTotalForShop(shopS, "2026-12-20"), 5000, "the refused promise locked nothing");
 });
 
 test("promises GET: unknown invoice is 404", async () => {
@@ -404,7 +402,7 @@ test("bKash create without a retailer session is 401 (v0.11.7: the retailer star
 });
 
 test("bKash create without credentials is a clean 503, not a crash", async () => {
-  const cookie = retailerCookieForShop(shopBk);
+  const cookie = await retailerCookieForShop(shopBk);
   delete process.env.BKASH_USERNAME;
   delete process.env.BKASH_PASSWORD;
   delete process.env.BKASH_APP_KEY;
@@ -430,9 +428,9 @@ let bkashPaymentId1 = "";
 let bkashAttemptId1 = 0;
 
 test("bKash create returns bkashURL and stores the attempt", async () => {
-  const cookie = retailerCookieForShop(shopBk);
+  const cookie = await retailerCookieForShop(shopBk);
   bkashQuery = { status: "Completed", amount: "15000" };
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     const { res, body } = await postJson(
       retailerBkashCreateRoute.POST as (req: Request) => Promise<Response>,
@@ -445,7 +443,7 @@ test("bKash create returns bkashURL and stores the attempt", async () => {
     assert.equal(body.sandbox, true);
     assert.equal(typeof body.attemptId, "number");
     bkashAttemptId1 = body.attemptId as number;
-    const attempt = db.getPaymentAttempt(bkashAttemptId1);
+    const attempt = await db.getPaymentAttempt(bkashAttemptId1);
     assert.ok(attempt, "attempt row stored");
     assert.equal(attempt.status, "created");
     assert.ok(attempt.bkash_payment_id?.startsWith("TR-TEST-"), "bKash paymentID stored");
@@ -458,7 +456,7 @@ test("bKash create returns bkashURL and stores the attempt", async () => {
 
 test("bKash callback with a Completed query records a partial payment and leaves the invoice OPEN (v0.11.1)", async () => {
   bkashQuery = { status: "Completed", amount: "15000" };
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     const { res, body } = await postJson(
       bkashCallbackRoute.POST as (req: Request) => Promise<Response>,
@@ -471,15 +469,15 @@ test("bKash callback with a Completed query records a partial payment and leaves
     assert.equal(body.settled, false, "a ৳15,000 payment on a ৳20,000 invoice is a success, not a settle");
     assert.equal(body.remaining, 5000);
     assert.equal(body.invoiceStatus, "OPEN");
-    assert.equal(db.getPaymentAttempt(bkashAttemptId1)?.status, "verified");
+    assert.equal((await db.getPaymentAttempt(bkashAttemptId1))?.status, "verified");
     assert.equal(
-      db.listInvoices().find((i) => i.id === invBk1)?.status,
+      (await db.listInvoices()).find((i) => i.id === invBk1)?.status,
       "OPEN",
       "a partial payment must not settle the invoice"
     );
-    assert.equal(db.paidTotalForInvoice(invBk1), 15000);
+    assert.equal(await db.paidTotalForInvoice(invBk1), 15000);
     assert.equal(
-      db.listPayments().filter((p) => p.invoice_id === invBk1).length,
+      (await db.listPayments()).filter((p) => p.invoice_id === invBk1).length,
       1,
       "exactly one payment recorded"
     );
@@ -489,7 +487,7 @@ test("bKash callback with a Completed query records a partial payment and leaves
 });
 
 test("bKash duplicate callback does not double-settle", async () => {
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     const { res, body } = await postJson(
       bkashCallbackRoute.POST as (req: Request) => Promise<Response>,
@@ -501,9 +499,9 @@ test("bKash duplicate callback does not double-settle", async () => {
     assert.equal(body.ok, true);
     assert.equal(body.alreadyVerified, true);
     assert.equal(bkashFetchCalls.length, 0, "already-verified short-circuits before any bKash call");
-    assert.equal(db.paidTotalForInvoice(invBk1), 15000, "no second payment recorded");
+    assert.equal(await db.paidTotalForInvoice(invBk1), 15000, "no second payment recorded");
     assert.equal(
-      db.listPayments().filter((p) => p.invoice_id === invBk1).length,
+      (await db.listPayments()).filter((p) => p.invoice_id === invBk1).length,
       1
     );
   } finally {
@@ -512,10 +510,10 @@ test("bKash duplicate callback does not double-settle", async () => {
 });
 
 test("bKash partial then rest settles: 15000 of 20000 leaves OPEN, the last 5000 settles", async () => {
-  const cookie = retailerCookieForShop(shopBk);
-  const invP = db.createInvoice(shopBk, "INV-BP", 20000, "2026-12-20");
+  const cookie = await retailerCookieForShop(shopBk);
+  const invP = await db.createInvoice(shopBk, "INV-BP", 20000, "2026-12-20");
   bkashQuery = { status: "Completed", amount: "15000" };
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     // First installment: 15000 of 20000.
     const first = await postJson(
@@ -525,7 +523,7 @@ test("bKash partial then rest settles: 15000 of 20000 leaves OPEN, the last 5000
       { invoiceId: invP, amount: 15000 }
     );
     assert.equal(first.res.status, 200);
-    const paymentID1 = db.getPaymentAttempt(first.body.attemptId as number)?.bkash_payment_id ?? "";
+    const paymentID1 = (await db.getPaymentAttempt(first.body.attemptId as number))?.bkash_payment_id ?? "";
     assert.ok(paymentID1);
     const cb1 = await postJson(
       bkashCallbackRoute.POST as (req: Request) => Promise<Response>,
@@ -538,8 +536,8 @@ test("bKash partial then rest settles: 15000 of 20000 leaves OPEN, the last 5000
     assert.equal(cb1.body.settled, false, "first installment records but does not settle");
     assert.equal(cb1.body.remaining, 5000);
     assert.equal(cb1.body.invoiceStatus, "OPEN");
-    assert.equal(db.listInvoices().find((i) => i.id === invP)?.status, "OPEN");
-    assert.equal(db.paidTotalForInvoice(invP), 15000);
+    assert.equal((await db.listInvoices()).find((i) => i.id === invP)?.status, "OPEN");
+    assert.equal(await db.paidTotalForInvoice(invP), 15000);
     // Second installment: the remaining 5000.
     bkashQuery = { status: "Completed", amount: "5000" };
     const second = await postJson(
@@ -549,7 +547,7 @@ test("bKash partial then rest settles: 15000 of 20000 leaves OPEN, the last 5000
       { invoiceId: invP, amount: 5000 }
     );
     assert.equal(second.res.status, 200);
-    const paymentID2 = db.getPaymentAttempt(second.body.attemptId as number)?.bkash_payment_id ?? "";
+    const paymentID2 = (await db.getPaymentAttempt(second.body.attemptId as number))?.bkash_payment_id ?? "";
     assert.ok(paymentID2);
     const cb2 = await postJson(
       bkashCallbackRoute.POST as (req: Request) => Promise<Response>,
@@ -562,19 +560,19 @@ test("bKash partial then rest settles: 15000 of 20000 leaves OPEN, the last 5000
     assert.equal(cb2.body.settled, true, "covering the rest settles");
     assert.equal(cb2.body.remaining, 0);
     assert.equal(cb2.body.invoiceStatus, "SETTLED");
-    assert.equal(db.listInvoices().find((i) => i.id === invP)?.status, "SETTLED");
-    assert.equal(db.paidTotalForInvoice(invP), 20000);
-    assert.equal(db.listPayments().filter((p) => p.invoice_id === invP).length, 2, "two installments, two rows");
+    assert.equal((await db.listInvoices()).find((i) => i.id === invP)?.status, "SETTLED");
+    assert.equal(await db.paidTotalForInvoice(invP), 20000);
+    assert.equal((await db.listPayments()).filter((p) => p.invoice_id === invP).length, 2, "two installments, two rows");
   } finally {
     restore();
   }
 });
 
 test("bKash amount above the remaining balance is refused at create and in the atomic settle", async () => {
-  const cookie = retailerCookieForShop(shopBk);
-  const invO = db.createInvoice(shopBk, "INV-BO", 10000, "2026-12-20");
+  const cookie = await retailerCookieForShop(shopBk);
+  const invO = await db.createInvoice(shopBk, "INV-BO", 10000, "2026-12-20");
   bkashQuery = { status: "Completed", amount: "6000" };
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     // Partial first: 6000 of 10000 leaves 4000 outstanding.
     const first = await postJson(
@@ -584,7 +582,7 @@ test("bKash amount above the remaining balance is refused at create and in the a
       { invoiceId: invO, amount: 6000 }
     );
     assert.equal(first.res.status, 200);
-    const paymentID1 = db.getPaymentAttempt(first.body.attemptId as number)?.bkash_payment_id ?? "";
+    const paymentID1 = (await db.getPaymentAttempt(first.body.attemptId as number))?.bkash_payment_id ?? "";
     const cb1 = await postJson(
       bkashCallbackRoute.POST as (req: Request) => Promise<Response>,
       "http://localhost/api/payments/bkash/callback",
@@ -603,23 +601,23 @@ test("bKash amount above the remaining balance is refused at create and in the a
     assert.equal(refused.res.status, 400);
     assert.match(String(refused.body.error), /exceeds the invoice balance/);
     // The atomic settle refuses it too, even if an attempt is built directly.
-    const overAttempt = db.createPaymentAttempt(invO, 6000);
-    db.updatePaymentAttempt(overAttempt.id, { bkash_payment_id: "TR-BP-OVER", status: "created" });
-    const r = db.settleBkashPaymentAtomic(overAttempt.id, invO, 6000, "TRX-OVER");
+    const overAttempt = await db.createPaymentAttempt(invO, 6000);
+    await db.updatePaymentAttempt(overAttempt.id, { bkash_payment_id: "TR-BP-OVER", status: "created" });
+    const r = await db.settleBkashPaymentAtomic(overAttempt.id, invO, 6000, "TRX-OVER");
     assert.equal(r.settled, false);
     assert.match(String(r.reason), /exceeds the invoice balance/);
-    assert.equal(db.paidTotalForInvoice(invO), 6000, "no second payment recorded");
-    assert.equal(db.listInvoices().find((i) => i.id === invO)?.status, "OPEN");
+    assert.equal(await db.paidTotalForInvoice(invO), 6000, "no second payment recorded");
+    assert.equal((await db.listInvoices()).find((i) => i.id === invO)?.status, "OPEN");
   } finally {
     restore();
   }
 });
 
 test("bKash duplicate callback on a partial payment records exactly one payment", async () => {
-  const cookie = retailerCookieForShop(shopBk);
-  const invD = db.createInvoice(shopBk, "INV-BD", 20000, "2026-12-20");
+  const cookie = await retailerCookieForShop(shopBk);
+  const invD = await db.createInvoice(shopBk, "INV-BD", 20000, "2026-12-20");
   bkashQuery = { status: "Completed", amount: "8000" };
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     const created = await postJson(
       retailerBkashCreateRoute.POST as (req: Request) => Promise<Response>,
@@ -628,7 +626,7 @@ test("bKash duplicate callback on a partial payment records exactly one payment"
       { invoiceId: invD, amount: 8000 }
     );
     assert.equal(created.res.status, 200);
-    const paymentID = db.getPaymentAttempt(created.body.attemptId as number)?.bkash_payment_id ?? "";
+    const paymentID = (await db.getPaymentAttempt(created.body.attemptId as number))?.bkash_payment_id ?? "";
     assert.ok(paymentID);
     const first = await postJson(
       bkashCallbackRoute.POST as (req: Request) => Promise<Response>,
@@ -649,18 +647,18 @@ test("bKash duplicate callback on a partial payment records exactly one payment"
     assert.equal(second.res.status, 200);
     assert.equal(second.body.ok, true);
     assert.equal(second.body.alreadyVerified, true);
-    assert.equal(db.listPayments().filter((p) => p.invoice_id === invD).length, 1, "one payment row, not two");
-    assert.equal(db.paidTotalForInvoice(invD), 8000);
-    assert.equal(db.listInvoices().find((i) => i.id === invD)?.status, "OPEN");
+    assert.equal((await db.listPayments()).filter((p) => p.invoice_id === invD).length, 1, "one payment row, not two");
+    assert.equal(await db.paidTotalForInvoice(invD), 8000);
+    assert.equal((await db.listInvoices()).find((i) => i.id === invD)?.status, "OPEN");
   } finally {
     restore();
   }
 });
 
 test("bKash callback with a failed query marks the attempt failed and settles nothing", async () => {
-  const cookie = retailerCookieForShop(shopBk);
+  const cookie = await retailerCookieForShop(shopBk);
   bkashQuery = { status: "Completed", amount: "12000" };
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     const created = await postJson(
       retailerBkashCreateRoute.POST as (req: Request) => Promise<Response>,
@@ -670,7 +668,7 @@ test("bKash callback with a failed query marks the attempt failed and settles no
     );
     assert.equal(created.res.status, 200);
     const attemptId = created.body.attemptId as number;
-    const paymentID = db.getPaymentAttempt(attemptId)?.bkash_payment_id ?? "";
+    const paymentID = (await db.getPaymentAttempt(attemptId))?.bkash_payment_id ?? "";
     assert.ok(paymentID);
     bkashQuery = { status: "Failed", amount: "12000" };
     const { res, body } = await postJson(
@@ -682,22 +680,22 @@ test("bKash callback with a failed query marks the attempt failed and settles no
     assert.equal(res.status, 200);
     assert.equal(body.ok, false);
     assert.match(String(body.error), /reports the payment as Failed/);
-    assert.equal(db.getPaymentAttempt(attemptId)?.status, "failed");
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "failed");
     assert.equal(
-      db.listInvoices().find((i) => i.id === invBk2)?.status,
+      (await db.listInvoices()).find((i) => i.id === invBk2)?.status,
       "OPEN",
       "a failed payment settles nothing"
     );
-    assert.equal(db.paidTotalForInvoice(invBk2), 0);
+    assert.equal(await db.paidTotalForInvoice(invBk2), 0);
   } finally {
     restore();
   }
 });
 
 test("bKash callback with a Completed query for the wrong amount marks failed and settles nothing", async () => {
-  const cookie = retailerCookieForShop(shopBk);
+  const cookie = await retailerCookieForShop(shopBk);
   bkashQuery = { status: "Completed", amount: "12000" };
-  const restore = stubBkashFetch();
+  const restore = await stubBkashFetch();
   try {
     const created = await postJson(
       retailerBkashCreateRoute.POST as (req: Request) => Promise<Response>,
@@ -707,7 +705,7 @@ test("bKash callback with a Completed query for the wrong amount marks failed an
     );
     assert.equal(created.res.status, 200);
     const attemptId = created.body.attemptId as number;
-    const paymentID = db.getPaymentAttempt(attemptId)?.bkash_payment_id ?? "";
+    const paymentID = (await db.getPaymentAttempt(attemptId))?.bkash_payment_id ?? "";
     assert.ok(paymentID);
     bkashQuery = { status: "Completed", amount: "9999" };
     const { res, body } = await postJson(
@@ -719,12 +717,12 @@ test("bKash callback with a Completed query for the wrong amount marks failed an
     assert.equal(res.status, 200);
     assert.equal(body.ok, false);
     assert.match(String(body.error), /expected ৳12,000/);
-    assert.equal(db.getPaymentAttempt(attemptId)?.status, "failed");
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "failed");
     assert.equal(
-      db.listInvoices().find((i) => i.id === invBk3)?.status,
+      (await db.listInvoices()).find((i) => i.id === invBk3)?.status,
       "OPEN"
     );
-    assert.equal(db.paidTotalForInvoice(invBk3), 0);
+    assert.equal(await db.paidTotalForInvoice(invBk3), 0);
   } finally {
     restore();
   }
@@ -740,15 +738,15 @@ test("bKash callback with a forged paymentID settles nothing; missing paymentID 
   assert.equal(forged.res.status, 404);
   assert.equal(forged.body.ok, false);
   assert.equal(
-    db.listInvoices().find((i) => i.id === invBk2)?.status,
+    (await db.listInvoices()).find((i) => i.id === invBk2)?.status,
     "OPEN"
   );
   assert.equal(
-    db.listInvoices().find((i) => i.id === invBk3)?.status,
+    (await db.listInvoices()).find((i) => i.id === invBk3)?.status,
     "OPEN"
   );
-  assert.equal(db.paidTotalForInvoice(invBk2), 0);
-  assert.equal(db.paidTotalForInvoice(invBk3), 0);
+  assert.equal(await db.paidTotalForInvoice(invBk2), 0);
+  assert.equal(await db.paidTotalForInvoice(invBk3), 0);
   const missing = await postJson(
     bkashCallbackRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/payments/bkash/callback",
@@ -903,7 +901,7 @@ test("outbound media-stream mode places the call through the route with the medi
     const params = decodeURIComponent(calls[0].body);
     assert.match(params, /\/api\/call\/media-twiml\?invoiceId=/);
     assert.doesNotMatch(params, /\/api\/call\/twiml\?/);
-    assert.equal(db.getCallBySid("CA-route-1")?.invoice_id, invOk);
+    assert.equal((await db.getCallBySid("CA-route-1"))?.invoice_id, invOk);
   } finally {
     restore();
     clearTwilioCreds();
@@ -919,9 +917,9 @@ test("outbound Gather mode through the route is unchanged", async () => {
   // test above already placed a manual call on invOk's shop, which
   // holds the lease and consumed the shop's one-call day — so this
   // test needs a fresh shop instead of reusing invOk.
-  const gatherShop = db.createShop("Route Gather Shop", "01710000031", 50000);
-  const gatherInv = db.createInvoice(gatherShop, "INV-RG", 10000, "2026-12-20");
-  db.setPermission(gatherShop, true);
+  const gatherShop = await db.createShop("Route Gather Shop", "01710000031", 50000);
+  const gatherInv = await db.createInvoice(gatherShop, "INV-RG", 10000, "2026-12-20");
+  await db.setPermission(gatherShop, true);
   try {
     const { res, body } = await postJson(
       outboundRoute.POST as (req: Request) => Promise<Response>,

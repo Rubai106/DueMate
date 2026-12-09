@@ -12,7 +12,7 @@ export async function POST(req: Request) {
     .map((s) => s.trim())
     .find((s) => s.startsWith(SESSION_COOKIE + "="))
     ?.slice(SESSION_COOKIE.length + 1);
-  if (token) deleteSession(hashToken(token));
+  if (token) await deleteSession(hashToken(token));
   const res = NextResponse.json({ ok: true });
   res.headers.set("Set-Cookie", clearSessionCookie());
   return res;

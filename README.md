@@ -1,4 +1,4 @@
-# DueMate — real build (v0.17.0)
+# DueMate — real build (v0.18.0)
 
 AI-powered trade-credit resolution for Bangladesh. Team SCREWERS · FinSphere · AI Builders Congress 2026.
 
@@ -14,7 +14,10 @@ The rules are the product: **Promise Lock** (one weekly cap per retailer, shared
 
 ```bash
 npm install
-npm run seed     # creates data/duemate.db with the labelled demo dataset
+# DATABASE_URL must point at a Postgres database first (see .env.example;
+# `docker compose up -d` starts a local Postgres 16 for dev).
+npm run migrate  # create the schema (also runs at server start)
+npm run seed     # insert the labelled demo dataset
 npm run build
 npm run start    # http://localhost:3000
 ```
@@ -39,11 +42,11 @@ npm test         # Promise Lock, two-way shift, dispute gate, matching, prioriti
 
 ## Deploy
 
-See [DEPLOY.md](DEPLOY.md) — click-by-click Render deployment (one web service, one persistent disk, two processes), plus a `render.yaml` Blueprint. **Live payments wait for the Postgres move** (hosted Postgres, e.g. Neon) plus bKash merchant onboarding — bKash is sandbox-only and Stripe is a labelled simulation. The live Render demo is currently suspended (503); see DEPLOY.md "Current status" before presenting any URL as live.
+See [DEPLOY.md](DEPLOY.md) — click-by-click Render deployment (one web service, one managed Postgres database, two processes), plus a `render.yaml` Blueprint. **Live payments wait for bKash merchant onboarding** — bKash is sandbox-only and Stripe is a labelled simulation. The Postgres move is done (v0.18.0). The live Render demo is currently suspended (503); see DEPLOY.md "Current status" before presenting any URL as live.
 
 ## Stack
 
-Next.js 15 + TypeScript + Tailwind. SQLite via Node's built-in `node:sqlite` (`lib/db.ts` + `lib/schema.sql` — a Postgres move rewrites the data layer only). Rules engine in `lib/rules.ts`. Groq Whisper (Bangla STT) + openai/gpt-oss-120b (conversation) + gTTS (Bangla voice, vendored under `vendor/`, run through the Python interpreter). Tesseract OCR for khata import. Twilio for real phone calls. three.js **r149, vendored at `public/three.min.js`** — never a CDN — for the one 3D job, the landing coin (WebGL with an inline-SVG fallback; it renders only on the landing page, never inside the dashboard).
+Next.js 15 + TypeScript + Tailwind. Postgres via `pg` (`lib/db.ts` + `migrations/` — the schema lives in versioned migrations, applied by `npm run migrate`, the seed, and once at server start). Rules engine in `lib/rules.ts`. Groq Whisper (Bangla STT) + openai/gpt-oss-120b (conversation) + gTTS (Bangla voice, vendored under `vendor/`, run through the Python interpreter). Tesseract OCR for khata import. Twilio for real phone calls. three.js **r149, vendored at `public/three.min.js`** — never a CDN — for the one 3D job, the landing coin (WebGL with an inline-SVG fallback; it renders only on the landing page, never inside the dashboard).
 
 ## Honest gaps — read before demoing
 

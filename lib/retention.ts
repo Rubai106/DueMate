@@ -30,7 +30,7 @@
 import { readdir, stat, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { getDb } from "./db.ts";
+import { getPool } from "./db.ts";
 
 /** Call transcripts and TTS audio older than this are deleted. */
 export const CALL_RETENTION_DAYS = 90;
@@ -52,23 +52,28 @@ export function retentionCutoffISO(now: Date = new Date()): string {
  *  their `history` becomes '[]' and the row otherwise stays untouched
  *  (status, outcome, duration, created date are the audit log).
  *  Returns how many transcripts were scrubbed. Calls already empty
- *  are not counted. */
-export function scrubOldCallTranscripts(now: Date = new Date()): number {
+ *  are not counted. The cutoff string ('YYYY-MM-DD HH:MM:SS', UTC)
+ *  is parsed by Postgres in the session timezone (GMT on Neon), the
+ *  same timezone the test seed writes created_at in — so the
+ *  strictly-older-than-cutoff boundary holds exactly. */
+export async function scrubOldCallTranscripts(now: Date = new Date()): Promise<number> {
   const cutoff = retentionCutoffISO(now);
-  const info = getDb()
-    .prepare("UPDATE calls SET history = '[]' WHERE created_at < ? AND history != '[]'")
-    .run(cutoff);
-  return Number(info.changes);
+  const res = await getPool().query(
+    "UPDATE calls SET history = '[]' WHERE created_at < $1::timestamptz AND history != '[]'",
+    [cutoff]
+  );
+  return res.rowCount ?? 0;
 }
 
 /** Scrub every transcript for one shop — the retailer's own erasure
  *  path (POST /api/retailer/delete-calls). Returns how many
  *  transcripts were scrubbed. The call rows stay, as above. */
-export function scrubCallHistoryForShop(shopId: number): number {
-  const info = getDb()
-    .prepare("UPDATE calls SET history = '[]' WHERE shop_id = ? AND history != '[]'")
-    .run(shopId);
-  return Number(info.changes);
+export async function scrubCallHistoryForShop(shopId: number): Promise<number> {
+  const res = await getPool().query(
+    "UPDATE calls SET history = '[]' WHERE shop_id = $1 AND history != '[]'",
+    [shopId]
+  );
+  return res.rowCount ?? 0;
 }
 
 /** Delete TTS audio files older than the retention period, by file
@@ -111,7 +116,7 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<{
   transcriptsScrubbed: number;
   audioDeleted: number;
 }> {
-  const transcriptsScrubbed = scrubOldCallTranscripts(now);
+  const transcriptsScrubbed = await scrubOldCallTranscripts(now);
   const audioDeleted = await deleteOldTtsAudio(now);
   return { transcriptsScrubbed, audioDeleted };
 }

@@ -15,7 +15,7 @@ export const runtime = "nodejs";
 // (no invented upper bound). The promise lock reads shops.weekly_cap
 // live, so the new cap applies to the very next promise.
 export async function POST(req: Request) {
-  const retailer = requireRetailer(req);
+  const retailer = await requireRetailer(req);
   if (retailer instanceof Response) return retailer;
   const body = await req.json().catch(() => null);
   const weeklyCap = Number(body?.weeklyCap);
@@ -25,10 +25,10 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  const shop = listShops().find((s) => s.id === retailer.shopId);
+  const shop = (await listShops()).find((s) => s.id === retailer.shopId);
   if (!shop) return NextResponse.json({ error: "shop not found" }, { status: 404 });
   const cap = Math.floor(weeklyCap);
-  setShopWeeklyCap(shop.id, cap);
+  await setShopWeeklyCap(shop.id, cap);
   return NextResponse.json({
     shopId: shop.id,
     weeklyCap: cap,

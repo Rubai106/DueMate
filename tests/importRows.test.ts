@@ -6,6 +6,8 @@ import {
   parseAmountCell,
   excelSerialToISO,
 } from "../lib/importRows.ts";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+const { schema, db } = await setupTestSchema("importrows");
 
 test("Sheet rows map to draft rows, header skipped", () => {
   const rows = sheetRowsToDraftRows([

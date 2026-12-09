@@ -1,13 +1,16 @@
-// DueMate two-process start (v0.11.0, Phase 2 item 2g).
+// DueMate two-process start (v0.11.0, Phase 2 item 2g; v0.18.0:
+// Postgres — the database is a managed Render Postgres, not a file,
+// so the two processes share it over the network, not over a disk).
 //
-// ONE Render web service runs BOTH processes, because two Render
-// services cannot share one SQLite file and the app + the media bridge
-// must read the same database:
+// ONE Render web service runs BOTH processes, because the app + the
+// media bridge must read the same database:
 //
-//   1. Seed the disk database (`node prisma/seed.mjs`) — idempotent:
-//      it exits at once when shops already exist, and the admin
-//      bootstrap only runs when no users exist yet. The seed respects
-//      DATABASE_FILE, which render.yaml points at the persistent disk.
+//   1. Migrate + seed the database (`node prisma/seed.mjs`) —
+//      idempotent: migrations skip what is already applied, the seed
+//      exits at once when shops already exist, and the admin
+//      bootstrap only runs when no users exist yet. The seed reads
+//      DATABASE_URL, which render.yaml injects from the database
+//      service. If the seed fails, the app does not start.
 //   2. Start the media bridge (`node server/media-bridge.mjs`) in the
 //      background — ONLY when MEDIA_STREAM_URL is set. Without it there
 //      is no bridge to call, so none is started. The bridge's own port

@@ -19,16 +19,15 @@ import path from "node:path";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { removeTestDir } from "./test-helpers.ts";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("consent_labelling_0151");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-0151-consent-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const consent = await import("../lib/consent.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const readSrc = (p: string) => readFileSync(path.join(repoRoot, p), "utf8").replace(/\r\n/g, "\n");
@@ -72,28 +71,28 @@ test("J-P1-07: no record, a revoked grant, or an unknown channel never reads as 
   );
 });
 
-test("J-P1-07: the verdict follows the real permission records the app writes", () => {
-  const staffShop = db.createShop("Staff Grant Store", "01710000011", 50000, 1);
-  db.setPermission(staffShop, true, { capturedBy: "demo-staff-d1", channel: "staff-toggle" });
+test("J-P1-07: the verdict follows the real permission records the app writes", async () => {
+  const staffShop = await db.createShop("Staff Grant Store", "01710000011", 50000, 1);
+  await db.setPermission(staffShop, true, { capturedBy: "demo-staff-d1", channel: "staff-toggle" });
   assert.equal(
-    consent.consentVerdict(db.getPermissionRecords().get(staffShop)),
+    consent.consentVerdict((await db.getPermissionRecords()).get(staffShop)),
     "Staff-recorded grant — not verified retailer consent",
   );
-  const seedShop = db.createShop("Seed Fixture Store", "01710000012", 50000, 1);
-  db.setPermission(seedShop, true, { capturedBy: "seed", channel: "seed-demo" });
+  const seedShop = await db.createShop("Seed Fixture Store", "01710000012", 50000, 1);
+  await db.setPermission(seedShop, true, { capturedBy: "seed", channel: "seed-demo" });
   assert.equal(
-    consent.consentVerdict(db.getPermissionRecords().get(seedShop)),
+    consent.consentVerdict((await db.getPermissionRecords()).get(seedShop)),
     "Demo seed — a fixture, not consent",
   );
-  const retailerShop = db.createShop("Retailer Said Yes Store", "01710000013", 50000, 1);
-  db.setPermission(retailerShop, true, { capturedBy: "retailer", channel: "retailer-phone" });
+  const retailerShop = await db.createShop("Retailer Said Yes Store", "01710000013", 50000, 1);
+  await db.setPermission(retailerShop, true, { capturedBy: "retailer", channel: "retailer-phone" });
   assert.equal(
-    consent.consentVerdict(db.getPermissionRecords().get(retailerShop)),
+    consent.consentVerdict((await db.getPermissionRecords()).get(retailerShop)),
     "Verified retailer consent",
   );
-  assert.ok(db.isRetailerVerifiedConsent(db.getPermissionRecords().get(retailerShop)), "the canonical helper agrees for the retailer channel");
+  assert.ok(db.isRetailerVerifiedConsent((await db.getPermissionRecords()).get(retailerShop)), "the canonical helper agrees for the retailer channel");
   assert.equal(
-    db.isRetailerVerifiedConsent(db.getPermissionRecords().get(staffShop)),
+    db.isRetailerVerifiedConsent((await db.getPermissionRecords()).get(staffShop)),
     false,
     "the canonical helper disagrees for the staff toggle — only the channel proves it",
   );

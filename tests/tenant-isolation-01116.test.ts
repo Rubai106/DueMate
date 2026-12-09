@@ -12,48 +12,46 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("tenant_isolation_01116");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-tenant-01116-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const promisesRoute = await import("../app/api/promises/route.ts");
 const permissionsRoute = await import("../app/api/permissions/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
 // Two distributors, one retailer (same phone 01710000002), cap ৳50,000.
-const conn = db.getDb();
-conn.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (1, ?)").run("DueMate demo distributor");
-conn.prepare("INSERT OR IGNORE INTO distributors (id, name) VALUES (2, ?)").run("Demo Distributor 2");
+await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (1, $1) ON CONFLICT DO NOTHING", ["DueMate demo distributor"]);
+await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (2, $1) ON CONFLICT DO NOTHING", ["Demo Distributor 2"]);
 const shopA = Number(
-  conn.prepare("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES (?, ?, ?, ?)").run("Karim Traders", "01710000002", 50000, 1).lastInsertRowid
+  (await db.getPool().query("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES ($1, $2, $3, $4) RETURNING id", ["Karim Traders", "01710000002", 50000, 1])).rows[0].id
 );
 const shopB = Number(
-  conn.prepare("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES (?, ?, ?, ?)").run("Karim Traders (Distributor 2)", "01710000002", 50000, 2).lastInsertRowid
+  (await db.getPool().query("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES ($1, $2, $3, $4) RETURNING id", ["Karim Traders (Distributor 2)", "01710000002", 50000, 2])).rows[0].id
 );
-const shopS = db.createShop("Sara Store", "01710000003", 50000, 1);
-const invA = db.createInvoice(shopA, "INV-221", 30000, "2026-12-12");
-const invB = db.createInvoice(shopB, "INV-225", 20000, "2026-12-14");
-const invB2 = db.createInvoice(shopB, "INV-226", 10000, "2026-12-14");
-const invS = db.createInvoice(shopS, "INV-227", 8000, "2026-12-20");
-const promiseA = db.createPromise(invA, 30000, "2026-12-12"); // distributor 1's lock
-const promiseB = db.createPromise(invB, 5000, "2026-12-14"); // distributor 2's lock
+const shopS = await db.createShop("Sara Store", "01710000003", 50000, 1);
+const invA = await db.createInvoice(shopA, "INV-221", 30000, "2026-12-12");
+const invB = await db.createInvoice(shopB, "INV-225", 20000, "2026-12-14");
+const invB2 = await db.createInvoice(shopB, "INV-226", 10000, "2026-12-14");
+const invS = await db.createInvoice(shopS, "INV-227", 8000, "2026-12-20");
+const promiseA = await db.createPromise(invA, 30000, "2026-12-12"); // distributor 1's lock
+const promiseB = await db.createPromise(invB, 5000, "2026-12-14"); // distributor 2's lock
 
 // One admin + one staff per distributor. Passwords already changed, so
 // the staff guard passes.
-const bossD1 = db.createUser("boss-d1", auth.hashPassword("bosspass1"), "admin", 1);
-db.setUserPassword(bossD1, auth.hashPassword("bosspass1"), new Date().toISOString());
-const staffD1 = db.createUser("staff-d1", auth.hashPassword("staffpass1"), "staff", 1);
-db.setUserPassword(staffD1, auth.hashPassword("staffpass1"), new Date().toISOString());
-const bossD2 = db.createUser("boss-d2", auth.hashPassword("boss2pass1"), "admin", 2);
-db.setUserPassword(bossD2, auth.hashPassword("boss2pass1"), new Date().toISOString());
-const staffD2 = db.createUser("staff-d2", auth.hashPassword("staffpass2"), "staff", 2);
-db.setUserPassword(staffD2, auth.hashPassword("staffpass2"), new Date().toISOString());
+const bossD1 = await db.createUser("boss-d1", auth.hashPassword("bosspass1"), "admin", 1);
+await db.setUserPassword(bossD1, auth.hashPassword("bosspass1"), new Date().toISOString());
+const staffD1 = await db.createUser("staff-d1", auth.hashPassword("staffpass1"), "staff", 1);
+await db.setUserPassword(staffD1, auth.hashPassword("staffpass1"), new Date().toISOString());
+const bossD2 = await db.createUser("boss-d2", auth.hashPassword("boss2pass1"), "admin", 2);
+await db.setUserPassword(bossD2, auth.hashPassword("boss2pass1"), new Date().toISOString());
+const staffD2 = await db.createUser("staff-d2", auth.hashPassword("staffpass2"), "staff", 2);
+await db.setUserPassword(staffD2, auth.hashPassword("staffpass2"), new Date().toISOString());
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -97,40 +95,40 @@ async function postJson(
   return { res, body: (await res.json()) as Record<string, unknown> };
 }
 
-test("db: listShops / listInvoices / listPromises scope to one distributor", () => {
-  assert.deepEqual(db.listShops(1).map((s) => s.id).sort(), [shopA, shopS].sort());
-  assert.deepEqual(db.listShops(2).map((s) => s.id), [shopB]);
-  assert.deepEqual(db.listInvoices(1).map((i) => i.id).sort(), [invA, invS].sort());
-  assert.deepEqual(db.listInvoices(2).map((i) => i.id).sort(), [invB, invB2].sort());
-  assert.deepEqual(db.listPromises(1).map((p) => p.id), [promiseA]);
-  assert.deepEqual(db.listPromises(2).map((p) => p.id), [promiseB]);
+test("db: listShops / listInvoices / listPromises scope to one distributor", async () => {
+  assert.deepEqual((await db.listShops(1)).map((s) => s.id).sort(), [shopA, shopS].sort());
+  assert.deepEqual((await db.listShops(2)).map((s) => s.id), [shopB]);
+  assert.deepEqual((await db.listInvoices(1)).map((i) => i.id).sort(), [invA, invS].sort());
+  assert.deepEqual((await db.listInvoices(2)).map((i) => i.id).sort(), [invB, invB2].sort());
+  assert.deepEqual((await db.listPromises(1)).map((p) => p.id), [promiseA]);
+  assert.deepEqual((await db.listPromises(2)).map((p) => p.id), [promiseB]);
   // Unscoped reads keep the old global behaviour (server internals
   // only — staff routes must always pass the distributor id).
-  assert.equal(db.listShops().length, 3);
+  assert.equal((await db.listShops()).length, 3);
 });
 
-test("db: the shared Lock sum still counts across distributors (server-side only)", () => {
+test("db: the shared Lock sum still counts across distributors (server-side only)", async () => {
   // The ৳30,000 lock under distributor 1 counts against distributor 2's
   // shop too — that is the shared cap working. It is a server-side
   // number: the routes below prove it never reaches a staff response.
-  assert.equal(db.lockedTotalForShop(shopA, "2026-12-12"), 30000);
-  assert.equal(db.lockedTotalForShop(shopB, "2026-12-12"), 30000);
+  assert.equal(await db.lockedTotalForShop(shopA, "2026-12-12"), 30000);
+  assert.equal(await db.lockedTotalForShop(shopB, "2026-12-12"), 30000);
 });
 
-test("auth: the session user carries the distributor, defaulting to 1", () => {
-  const legacy = db.createUser("legacy-user", auth.hashPassword("legacypass1"), "staff");
-  assert.equal(db.getUserById(legacy)?.distributor_id, 1, "accounts created without a distributor read as 1");
-  assert.equal(db.toPublicUser(db.getUserById(bossD2)!).distributorId, 2);
-  assert.equal(db.toPublicUser(db.getUserById(staffD1)!).distributorId, 1);
+test("auth: the session user carries the distributor, defaulting to 1", async () => {
+  const legacy = await db.createUser("legacy-user", auth.hashPassword("legacypass1"), "staff");
+  assert.equal((await db.getUserById(legacy))?.distributor_id, 1, "accounts created without a distributor read as 1");
+  assert.equal(db.toPublicUser(await db.getUserById(bossD2)!).distributorId, 2);
+  assert.equal(db.toPublicUser(await db.getUserById(staffD1)!).distributorId, 1);
 });
 
 test("auth: moving an account moves what its next session sees", async () => {
-  const mover = db.createUser("mover", auth.hashPassword("moverpass1"), "staff", 1);
-  db.setUserPassword(mover, auth.hashPassword("moverpass1"), new Date().toISOString());
+  const mover = await db.createUser("mover", auth.hashPassword("moverpass1"), "staff", 1);
+  await db.setUserPassword(mover, auth.hashPassword("moverpass1"), new Date().toISOString());
   const before = await loginAs("mover", "moverpass1");
-  assert.equal(auth.getSessionUser(reqWithCookie("http://localhost/", before))?.distributorId, 1);
-  db.setUserDistributor(mover, 2);
-  assert.equal(auth.getSessionUser(reqWithCookie("http://localhost/", before))?.distributorId, 2);
+  assert.equal((await auth.getSessionUser(reqWithCookie("http://localhost/", before)))?.distributorId, 1);
+  await db.setUserDistributor(mover, 2);
+  assert.equal((await auth.getSessionUser(reqWithCookie("http://localhost/", before)))?.distributorId, 2);
 });
 
 test("promises GET list: each distributor sees only their own promises", async () => {
@@ -167,7 +165,7 @@ test("promises GET offers: another distributor's invoice is 404, own is 200", as
 
 test("promises POST: another distributor's invoice is 404 and locks nothing", async () => {
   const d1 = await loginAs("staff-d1", "staffpass1");
-  const before = db.listPromises(2).length;
+  const before = (await db.listPromises(2)).length;
   const { res, body } = await postJson(
     promisesRoute.POST,
     "http://localhost/api/promises",
@@ -176,7 +174,7 @@ test("promises POST: another distributor's invoice is 404 and locks nothing", as
   );
   assert.equal(res.status, 404);
   assert.equal(body.error, "invoice not found");
-  assert.equal(db.listPromises(2).length, before, "the cross-tenant lock locked nothing");
+  assert.equal((await db.listPromises(2)).length, before, "the cross-tenant lock locked nothing");
 
   const d2 = await loginAs("staff-d2", "staffpass2");
   const ok = await postJson(
@@ -206,7 +204,7 @@ test("admin is scoped like staff: a distributor-1 admin cannot touch distributor
 
 test("permissions POST: another distributor's shop is 404 and unchanged", async () => {
   const d1 = await loginAs("staff-d1", "staffpass1");
-  assert.equal(db.getPermissions().get(shopB), undefined);
+  assert.equal((await db.getPermissions()).get(shopB), undefined);
   const { res, body } = await postJson(
     permissionsRoute.POST,
     "http://localhost/api/permissions",
@@ -215,7 +213,7 @@ test("permissions POST: another distributor's shop is 404 and unchanged", async 
   );
   assert.equal(res.status, 404);
   assert.equal(body.error, "shop not found");
-  assert.equal(db.getPermissions().get(shopB), undefined, "the cross-tenant toggle changed nothing");
+  assert.equal((await db.getPermissions()).get(shopB), undefined, "the cross-tenant toggle changed nothing");
 
   const d2 = await loginAs("staff-d2", "staffpass2");
   const ok = await postJson(
@@ -225,8 +223,8 @@ test("permissions POST: another distributor's shop is 404 and unchanged", async 
     { shopId: shopB, allowed: true }
   );
   assert.equal(ok.res.status, 200);
-  assert.equal(db.getPermissions().get(shopB), true);
-  assert.equal(db.getPermissionRecords().get(shopB)?.captured_by, "staff-d2");
+  assert.equal((await db.getPermissions()).get(shopB), true);
+  assert.equal((await db.getPermissionRecords()).get(shopB)?.captured_by, "staff-d2");
 });
 
 test("dashboard layout loads only the tenant's data (source pin)", () => {

@@ -28,12 +28,12 @@ export const runtime = "nodejs";
 // after the delivery is recorded, never before.
 // GET /api/deliveries/:id/photo — the PNG back, staff-only, same
 // distributor. 404 when no photo is attached.
-function ownDelivery(req: Request, deliveryId: number) {
-  const session = requireStaffUser(req);
+async function ownDelivery(req: Request, deliveryId: number) {
+  const session = await requireStaffUser(req);
   if (session instanceof Response) return { error: session };
-  const delivery = getDeliveryById(deliveryId);
+  const delivery = await getDeliveryById(deliveryId);
   if (!delivery) return { error: NextResponse.json({ error: "delivery not found" }, { status: 404 }) };
-  const promise = listPromises(session.distributorId).find((p) => p.id === delivery.promise_id);
+  const promise = (await listPromises(session.distributorId)).find((p) => p.id === delivery.promise_id);
   if (!promise) return { error: NextResponse.json({ error: "delivery not found" }, { status: 404 }) };
   return { session, delivery };
 }
@@ -44,7 +44,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!deliveryId) {
     return NextResponse.json({ error: "delivery id is required" }, { status: 400 });
   }
-  const owned = ownDelivery(req, deliveryId);
+  const owned = await ownDelivery(req, deliveryId);
   if ("error" in owned) return owned.error;
   const form = await req.formData().catch(() => null);
   const file = form?.get("photo");
@@ -62,7 +62,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "The photo must be a PNG file." }, { status: 400 });
   }
   const ref = saveEvidencePhoto(deliveryId, bytes);
-  attachDeliveryPhoto(deliveryId, ref);
+  await attachDeliveryPhoto(deliveryId, ref);
   return NextResponse.json(
     { deliveryId, photo: ref, message: "Photo evidence attached." },
     { status: 201 }
@@ -75,7 +75,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!deliveryId) {
     return NextResponse.json({ error: "delivery id is required" }, { status: 400 });
   }
-  const owned = ownDelivery(req, deliveryId);
+  const owned = await ownDelivery(req, deliveryId);
   if ("error" in owned) return owned.error;
   if (!owned.delivery.evidence_photo_path || !evidencePhotoExists(deliveryId)) {
     return NextResponse.json({ error: "No photo attached to this delivery." }, { status: 404 });

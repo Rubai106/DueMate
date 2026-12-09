@@ -10,19 +10,38 @@
 # Dockerfile at the repo root, which provisions Tesseract (+ Bengali
 # trained data), ffmpeg and python3 — none of which the plain Node
 # runtime has. The Dockerfile runs `npm run build`; the start command
-# (server/start.mjs) seeds the disk database, starts the media bridge
-# when MEDIA_STREAM_URL is set, and runs Next.js in the foreground.
+# (server/start.mjs) migrates + seeds the database, starts the media
+# bridge when MEDIA_STREAM_URL is set, and runs Next.js in the foreground.
 #
-# ONE SERVICE, ONE DISK: the app AND the media bridge run as two
-# processes in this single service because two Render services cannot
-# share one SQLite file. The disk below is what makes the data survive
-# a redeploy or restart.
+# ONE SERVICE, ONE DATABASE (v0.18.0): the app AND the media bridge run
+# as two processes in this single service because they must read the
+# same database — and now that database is a managed Render Postgres
+# (below), not a file on a disk. The old persistent-disk setup is gone:
+# there is no `disk:` block any more, and DATABASE_FILE is retired —
+# do not leave it set. The seed still runs at start (idempotent: it
+# exits at once when shops already exist).
 #
-# PAID PLAN REQUIRED: Render disks are not available on the free tier.
-# This service is on the Starter plan (the cheapest plan that allows a
-# disk). Do NOT move it back to free — the disk (and the data on it)
-# goes with the paid plan. The free tier has NO durable disk: on free,
-# the SQLite file is ephemeral and lost on redeploy/restart.
+# DATABASE PLAN (v0.18.0): `basic-256mb`, the smallest paid Postgres
+# tier — NOT `free`. Render's free Postgres expires after 90 days and
+# is not a production database; staging may use `free` only if its
+# expiry is calendared and its data is treated as disposable.
+# (The migration plan's sketch said `plan: basic` — that is the legacy
+# plan name; current Blueprint syntax is `basic-256mb`.)
+# Postgres 16, same major as the local docker-compose dev database
+# and the Neon database the migration was verified against.
+# Region stays Singapore (closest to Bangladesh), same as the web
+# service — the app and the database must be in the same region or
+# every query pays cross-region latency.
+#
+# DATABASE_URL comes from `fromDatabase` (Render injects the
+# connection string; the value never appears in this file). It is the
+# direct connection string, not a pooled one — the app's own pg Pool
+# (lib/db.ts) is the only pooling, and one Render service holds one
+# pool, so no external pooler is needed.
+#
+# PAID PLAN REQUIRED for the web service too: this service is on the
+# Starter plan. Do NOT move it back to free — free web services spin
+# down after ~15 minutes of inactivity.
 #
 # Secret env vars are declared with `sync: false`: they are never in
 # this file and must be filled in on Render's dashboard.
@@ -34,15 +53,13 @@ services:
     plan: starter
     region: singapore
     startCommand: node server/start.mjs
-    disk:
-      name: duemate-data
-      mountPath: /app/data
-      sizeGB: 1
     envVars:
       - key: NODE_VERSION
         value: "22"
-      - key: DATABASE_FILE
-        value: /app/data/duemate.db
+      - key: DATABASE_URL
+        fromDatabase:
+          name: duemate-db
+          property: connectionString
       - key: GROQ_API_KEY
         sync: false
       - key: TWILIO_ACCOUNT_SID
@@ -81,3 +98,11 @@ services:
         value: "09:00"
       - key: CALL_HOURS_END
         value: "20:00"
+
+databases:
+  - name: duemate-db
+    plan: basic-256mb
+    region: singapore
+    databaseName: duemate
+    user: duemate
+    postgresMajorVersion: "16"

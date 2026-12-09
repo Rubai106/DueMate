@@ -12,7 +12,7 @@ export const runtime = "nodejs";
 // anywhere else: a phone number is not a credential. This records an
 // agreement, not a payment — money still moves through settlement.
 export async function POST(req: Request) {
-  const retailer = requireRetailer(req);
+  const retailer = await requireRetailer(req);
   if (retailer instanceof Response) return retailer;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
@@ -24,7 +24,7 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  const invoice = listInvoices().find((i) => i.id === invoiceId);
+  const invoice = (await listInvoices()).find((i) => i.id === invoiceId);
   if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   if (invoice.shop_id !== retailer.shopId) {
     return NextResponse.json(
@@ -52,7 +52,7 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  const id = confirmBalance(invoiceId, amount, note);
+  const id = await confirmBalance(invoiceId, amount, note);
   return NextResponse.json(
     {
       id,

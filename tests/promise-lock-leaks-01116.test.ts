@@ -10,29 +10,28 @@ import { mkdtempSync } from "node:fs";
 import { removeTestDir } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+const { schema, db } = await setupTestSchema("promise_lock_leaks_01116");
 
-const dir = mkdtempSync(path.join(tmpdir(), "duemate-lockleaks-01116-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
 
-const db = await import("../lib/db.ts");
 const auth = await import("../lib/auth.ts");
 const { promiseOptions } = await import("../lib/rules.ts");
 const call = await import("../lib/call.ts");
 const promisesRoute = await import("../app/api/promises/route.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 
-after(() => removeTestDir(dir, db));
+after(() => teardownTestSchema(schema, db));
 
-const bossId = db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
-db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
+const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 
 // Cap 50000, locked 30000 in the same week: room is 20000.
-const shop = db.createShop("Leak Shop", "01710000041", 50000);
-const inv = db.createInvoice(shop, "INV-L1", 30000, "2026-12-12");
-db.createPromise(inv, 30000, "2026-12-12");
-const inv2 = db.createInvoice(shop, "INV-L2", 25000, "2026-12-20");
+const shop = await db.createShop("Leak Shop", "01710000041", 50000);
+const inv = await db.createInvoice(shop, "INV-L1", 30000, "2026-12-12");
+await db.createPromise(inv, 30000, "2026-12-12");
+const inv2 = await db.createInvoice(shop, "INV-L2", 25000, "2026-12-20");
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -83,10 +82,10 @@ test("promiseOptions: instalments are labelled first-instalment, rest still to a
   assert.equal(inst.installments!.amounts.reduce((a, b) => a + b, 0), 9000, "the full schedule is still shown");
 });
 
-test("buildCallSystem never shows the cap, the locked total or the room", () => {
-  const invoice = db.listInvoices().find((i) => i.id === inv)!;
-  const shopRow = db.listShops().find((s) => s.id === shop)!;
-  const prompt = call.buildCallSystem(invoice, shopRow, new Date("2026-12-01T10:00:00+06:00"));
+test("buildCallSystem never shows the cap, the locked total or the room", async () => {
+  const invoice = (await db.listInvoices()).find((i) => i.id === inv)!;
+  const shopRow = (await db.listShops()).find((s) => s.id === shop)!;
+  const prompt = await call.buildCallSystem(invoice, shopRow, new Date("2026-12-01T10:00:00+06:00"));
   // Invoice 30000, cap 50000, locked 30000, room 20000. Only the
   // invoice's own 30000 may appear; the cap and the room must not.
   assert.match(prompt, /30,000/, "the invoice amount is the prompt's own number");
