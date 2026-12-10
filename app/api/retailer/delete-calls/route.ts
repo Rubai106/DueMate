@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireRetailer } from "@/lib/retailer-links";
 import { scrubCallHistoryForShop } from "@/lib/retention";
+import { requireCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 
@@ -14,6 +15,8 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   const retailer = await requireRetailer(req);
   if (retailer instanceof Response) return retailer;
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
   const scrubbed = await scrubCallHistoryForShop(retailer.shopId);
   return NextResponse.json({
     transcriptsDeleted: scrubbed,

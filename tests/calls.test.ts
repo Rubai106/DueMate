@@ -2,7 +2,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHmac } from "node:crypto";
@@ -45,7 +45,7 @@ await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toIS
 // Seed two shops on the throwaway DB: one callable, one do-not-call.
 const shopOk = await db.createShop("Test Shop", "01710000001", 50000);
 const invOk = await db.createInvoice(shopOk, "INV-T1", 10000, "2026-12-20");
-await db.setPermission(shopOk, true); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly
+await db.setPermission(shopOk, true, { capturedBy: "retailer", channel: "retailer-phone" }); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly — a retailer-channel grant, since v0.19.0 strict consent (a staff toggle alone no longer authorises a call)
 const shopBlocked = await db.createShop("Blocked Shop", "01710000002", 50000);
 const invBlocked = await db.createInvoice(shopBlocked, "INV-T2", 5000, "2026-12-20");
 await db.setPermission(shopBlocked, false);
@@ -191,7 +191,7 @@ test("Outbound refuses a do-not-call shop before any Twilio call", async () => {
     // order); route modules themselves cannot run under plain node
     // because they import next/server and the @/ alias, so the live
     // smoke test covers the HTTP layer and this covers the logic.
-    const req = new Request("http://localhost:3000/api/call/outbound", { method: "POST" });
+    const req = new Request("http://localhost:3000/api/call/outbound", withCsrf( { method: "POST" }));
     const result = await phone.requestPhoneCall(invBlocked, req);
     assert.equal(result.status, 403);
     assert.equal(fetchCalls, 0);
@@ -209,7 +209,7 @@ test("Outbound without Twilio credentials answers a clean 503", async () => {
     throw new Error("fetch must not be called without credentials");
   }) as typeof fetch;
   try {
-    const req = new Request("http://localhost:3000/api/call/outbound", { method: "POST" });
+    const req = new Request("http://localhost:3000/api/call/outbound", withCsrf( { method: "POST" }));
     const result = await phone.requestPhoneCall(invOk, req);
     assert.equal(result.status, 503);
     assert.equal(fetchCalls, 0);
@@ -233,7 +233,7 @@ test("Outbound places a call through Twilio and logs it", async () => {
     });
   }) as typeof fetch;
   try {
-    const req = new Request("http://localhost:3000/api/call/outbound", { method: "POST" });
+    const req = new Request("http://localhost:3000/api/call/outbound", withCsrf( { method: "POST" }));
     const result = await phone.requestPhoneCall(invOk, req);
     assert.equal(result.status, 200);
     assert.equal(result.body.sid, "CA-placed-1");
@@ -302,11 +302,11 @@ function cookieOf(res: Response): string | null {
 
 async function bossSession(): Promise<string> {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: "boss", password: "bosspass1" }),
-    })
+    }))
   );
   assert.equal(res.status, 200, "fixture login must succeed");
   const cookie = cookieOf(res);
@@ -317,13 +317,13 @@ async function bossSession(): Promise<string> {
 function reqWithCookie(url: string, cookie: string, init: RequestInit = {}): Request {
   const headers = new Headers(init.headers ?? {});
   headers.set("cookie", cookie);
-  return new Request(url, { ...init, headers });
+  return new Request(url, withCsrf( { ...init, headers }));
 }
 
 async function disputedFixture(number: string): Promise<{ shop: number; inv: number }> {
   const shop = await db.createShop(`Dispute Shop ${number}`, "01710000021", 50000);
   const inv = await db.createInvoice(shop, number, 8000, "2026-12-20");
-  await db.setPermission(shop, true); // permission granted, so the dispute is the only blocker
+  await db.setPermission(shop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // permission granted via a retailer channel, so the dispute is the only blocker (v0.19.0 strict consent: a staff toggle alone no longer authorises a call)
   await db.openDispute(inv, "goods were damaged", "OTHER");
   return { shop, inv };
 }
@@ -443,7 +443,7 @@ test("Dispute-First Gate still blocks payment-ask calls while disputed", async (
     throw new Error("fetch must not be called for a disputed invoice");
   }) as typeof fetch;
   try {
-    const req = new Request("http://localhost:3000/api/call/outbound", { method: "POST" });
+    const req = new Request("http://localhost:3000/api/call/outbound", withCsrf( { method: "POST" }));
     const result = await phone.requestPhoneCall(inv, req);
     assert.equal(result.status, 409);
     assert.match(String(result.body.error), /Dispute open/);

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { listShops } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { mintRetailerLink, retailerLinkSecretIsConfigured } from "@/lib/retailer-links";
+import { requireCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 
@@ -22,6 +23,8 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
   const body = await req.json().catch(() => null);
   const shopId = Number(body?.shopId);
   if (!shopId) {

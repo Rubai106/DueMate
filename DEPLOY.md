@@ -265,7 +265,9 @@ with its real outcome.
 
 **The trigger, honestly:** Render's free tier sleeps after ~15
 minutes idle, so no in-app timer can be trusted to wake it. The
-automatic trigger is a free external ping:
+automatic trigger is a free external ping. The plain-language
+setup guide is `docs/AUTO_CALL_TICK_SETUP.md` — the short version
+is below:
 
 1. Set `AUTO_CALL_TICK_SECRET` in Render's Environment Variables
    (a long random value, e.g. `openssl rand -hex 32`).
@@ -567,7 +569,9 @@ to the same invoice once room has opened (refused with 409 while
 there is no room), while `"resolution": "note"` with a `note` closes
 it with no ledger change (e.g. refunded offline). The query must also
 state its currency explicitly — a missing currency settles nothing;
-only an explicit `BDT` settles.
+only an explicit `BDT` settles. The exact browser steps for one real
+sandbox wallet payment (test wallet `01770618575`, PIN `12121`, OTP
+`123456`) are in `docs/BKASH_SANDBOX_WALLET_TEST.md`.
 
 **Going live is Rubai's paperwork, not code:** apply to bKash with a
 trade licence, TIN, NID, bank details and a live website, receive the

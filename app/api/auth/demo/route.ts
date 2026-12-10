@@ -10,6 +10,7 @@ import {
   sessionCookie,
   SESSION_TTL_MS,
 } from "@/lib/auth";
+import { requireCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 
@@ -30,7 +31,12 @@ export async function GET() {
   return NextResponse.json(await demoEntryAvailable());
 }
 
-export async function POST() {
+export async function POST(req: Request) {
+  // CSRF (v0.19.0, F-11): one-tap demo sign-in mints a session, so it
+  // is protected like login — the token cookie is set by the middleware
+  // on the login page load.
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
   const gate = await demoEntryAvailable();
   if (!gate.available) {
     return NextResponse.json({ error: "demo unavailable" }, { status: 404 });

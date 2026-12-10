@@ -11,7 +11,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -104,7 +104,7 @@ const invBk3 = await db.createInvoice(shopBk, "INV-B3", 20000, "2026-12-20");
 // Call shops: one callable, one do-not-call.
 const shopOk = await db.createShop("Call Shop", "01710000001", 50000);
 const invOk = await db.createInvoice(shopOk, "INV-T1", 10000, "2026-12-20");
-await db.setPermission(shopOk, true); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly
+await db.setPermission(shopOk, true, { capturedBy: "retailer", channel: "retailer-phone" }); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly — retailer channel, since v0.19.0 strict consent
 const shopBlocked = await db.createShop("Blocked Shop", "01710000004", 50000);
 const invBlocked = await db.createInvoice(shopBlocked, "INV-T2", 5000, "2026-12-20");
 await db.setPermission(shopBlocked, false);
@@ -122,16 +122,16 @@ function cookieOf(res: Response): string | null {
 function reqWithCookie(url: string, cookie: string | null, init: RequestInit = {}): Request {
   const headers = new Headers(init.headers ?? {});
   if (cookie) headers.set("cookie", cookie);
-  return new Request(url, { ...init, headers });
+  return new Request(url, withCsrf( { ...init, headers }));
 }
 
 async function loginAs(username: string, password: string) {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
-    })
+    }))
   );
   const body = (await res.json()) as Record<string, unknown>;
   return { res, body, cookie: cookieOf(res) };
@@ -919,7 +919,7 @@ test("outbound Gather mode through the route is unchanged", async () => {
   // test needs a fresh shop instead of reusing invOk.
   const gatherShop = await db.createShop("Route Gather Shop", "01710000031", 50000);
   const gatherInv = await db.createInvoice(gatherShop, "INV-RG", 10000, "2026-12-20");
-  await db.setPermission(gatherShop, true);
+  await db.setPermission(gatherShop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent
   try {
     const { res, body } = await postJson(
       outboundRoute.POST as (req: Request) => Promise<Response>,

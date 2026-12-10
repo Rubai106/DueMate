@@ -194,7 +194,7 @@ test("item 7: listOpenPaymentReconciliations scoped to a distributor never shows
 test("item 8: a stop request in the browser call revokes permission immediately and blocks every future call", async () => {
   const shopId = await db.createShop("Opt Out Store", "01710000031", 50000, 1);
   const invoiceId = await db.createInvoice(shopId, "INV-OPT1", 6000, "2026-12-20");
-  await db.setPermission(shopId, true, { capturedBy: "system" });
+  await db.setPermission(shopId, true, { capturedBy: "system", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent — the gate must pass for the stop-request path to run
   assert.equal((await db.getPermissions()).get(shopId), true);
   const result = await call.runCallTurn(invoiceId, [
     { role: "assistant", content: "আসসালামু আলাইকুম, হিসাবটা কি ঠিক আছে?" },

@@ -43,7 +43,7 @@ const repo = (p: string) => readSrc(path.join(process.cwd(), p));
 
 // --- fixtures (same shape as tests/phase3.test.ts) -------------------------
 const shop = await db.createShop("Timeout Test Shop", "01710000081", 50000);
-await db.setPermission(shop, true, { capturedBy: "test" });
+await db.setPermission(shop, true, { capturedBy: "test", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent — the gate must pass for Groq to be reached
 const invOpen = await db.createInvoice(shop, "INV-TO1", 10000, "2026-12-20");
 
 // --- hanging fetch: never answers, honours the abort signal --------------

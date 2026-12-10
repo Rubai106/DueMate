@@ -24,7 +24,10 @@ function apiKey(): string {
 
 export async function groqChat(
   messages: { role: string; content: string }[],
-  opts?: { timeoutMs?: number }
+  // v0.19.0, item B5 — temperature is overridable: the call
+  // negotiation passes 0.2 (steady, not creative), everything else
+  // keeps the 0.4 default.
+  opts?: { timeoutMs?: number; temperature?: number }
 ): Promise<string> {
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
@@ -33,7 +36,7 @@ export async function groqChat(
       "Content-Type": "application/json",
       "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
     },
-    body: JSON.stringify({ model: CHAT_MODEL, messages, temperature: 0.4 }),
+    body: JSON.stringify({ model: CHAT_MODEL, messages, temperature: opts?.temperature ?? 0.4 }),
     signal: AbortSignal.timeout(opts?.timeoutMs ?? GROQ_CHAT_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`groq chat ${res.status}`);

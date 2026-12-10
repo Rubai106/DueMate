@@ -2,7 +2,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -66,7 +66,7 @@ function atDhaka(hhmm: string): Date {
 async function mkCallable(number: string, dueISO: string, amount = 10000): Promise<{ shop: number; inv: number }> {
   const shop = await db.createShop(`Auto Shop ${number}`, "01710000031", 50000);
   const inv = await db.createInvoice(shop, number, amount, dueISO);
-  await db.setPermission(shop, true); // default-deny: the callable fixture grants explicitly
+  await db.setPermission(shop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // default-deny: the callable fixture grants explicitly — retailer channel, since v0.19.0 strict consent (a staff toggle alone no longer authorises a call)
   return { shop, inv };
 }
 
@@ -266,7 +266,7 @@ test("Tick with a distributor id reports attempted as the tenant-filtered count 
     const d1 = await mkCallable("INV-A16", isoDaysAgo(2));
     const d2Shop = await db.createShop("Auto Shop D2", "01710000032", 50000, 2);
     const d2Inv = await db.createInvoice(d2Shop, "INV-A17", 10000, isoDaysAgo(2));
-    await db.setPermission(d2Shop, true);
+    await db.setPermission(d2Shop, true, { capturedBy: "retailer", channel: "retailer-phone" });
     const sel = await autoCall.selectAutoCallCandidates(atDhaka("12:00"));
     assert.ok(sel.due.some((d) => d.invoice.id === d1.inv), "the distributor-1 invoice is due");
     assert.ok(sel.due.some((d) => d.invoice.id === d2Inv), "the distributor-2 invoice is due");
@@ -304,7 +304,7 @@ test("Manual outbound still logs as manual — the auto flag is not leaked", asy
   }) as typeof fetch;
   try {
     const target = await mkCallable("INV-A13", isoDaysAgo(1));
-    const req = new Request("http://localhost:3000/api/call/outbound", { method: "POST" });
+    const req = new Request("http://localhost:3000/api/call/outbound", withCsrf( { method: "POST" }));
     const result = await phone.requestPhoneCall(target.inv, req);
     assert.equal(result.status, 200);
     assert.equal((await db.getCallBySid("CA-manual-2"))?.source, "manual");
@@ -327,11 +327,11 @@ function cookieOf(res: Response): string | null {
 
 async function sessionFor(username: string, password: string): Promise<string> {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
-    })
+    }))
   );
   assert.equal(res.status, 200, `fixture login for ${username} must succeed`);
   const cookie = cookieOf(res);
@@ -342,7 +342,7 @@ async function sessionFor(username: string, password: string): Promise<string> {
 function reqWithCookie(url: string, cookie: string, init: RequestInit = {}): Request {
   const headers = new Headers(init.headers ?? {});
   headers.set("cookie", cookie);
-  return new Request(url, { ...init, headers });
+  return new Request(url, withCsrf( { ...init, headers }));
 }
 
 test("Tick route: no token and no session is 401, a bad token is 403, a good token runs", async () => {

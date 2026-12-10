@@ -9,7 +9,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -44,7 +44,7 @@ function atDhaka(hhmm: string): Date {
 async function mkCallable(number: string, dueISO: string): Promise<{ shop: number; inv: number }> {
   const shop = await db.createShop(`Win Shop ${number}`, "01710000051", 50000);
   const inv = await db.createInvoice(shop, number, 10000, dueISO);
-  await db.setPermission(shop, true);
+  await db.setPermission(shop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent
   return { shop, inv };
 }
 function stubFetch(sid: string): void {
@@ -103,7 +103,7 @@ test("Manual call outside the global window is still blocked", async () => {
   }) as typeof fetch;
   try {
     const target = await mkCallable("INV-W3", isoDaysAgo(1));
-    const req = new Request("http://localhost:3000/api/call/outbound", { method: "POST" });
+    const req = new Request("http://localhost:3000/api/call/outbound", withCsrf( { method: "POST" }));
     const result = await phone.requestPhoneCall(target.inv, req);
     assert.equal(result.status, 409);
     assert.match(String(result.body.error), /Outside call hours/);
@@ -123,7 +123,7 @@ test("Manual call inside the global window still dials", async () => {
   stubFetch("CA-win-2");
   try {
     const target = await mkCallable("INV-W4", isoDaysAgo(1));
-    const req = new Request("http://localhost:3000/api/call/outbound", { method: "POST" });
+    const req = new Request("http://localhost:3000/api/call/outbound", withCsrf( { method: "POST" }));
     const result = await phone.requestPhoneCall(target.inv, req);
     assert.equal(result.status, 200);
     assert.equal(result.body.sid, "CA-win-2");

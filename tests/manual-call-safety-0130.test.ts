@@ -1,7 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -52,12 +52,12 @@ function isoDaysAgo(n: number): string {
 async function mkCallable(number: string, dueISO: string, amount = 10000): Promise<{ shop: number; inv: number }> {
   const shop = await db.createShop(`Manual Shop ${number}`, "01710000041", 50000);
   const inv = await db.createInvoice(shop, number, amount, dueISO);
-  await db.setPermission(shop, true); // default-deny: the callable fixture grants explicitly
+  await db.setPermission(shop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // default-deny: the callable fixture grants explicitly — retailer channel, since v0.19.0 strict consent
   return { shop, inv };
 }
 
 function req(): Request {
-  return new Request("http://localhost/api/call/outbound", { method: "POST" });
+  return new Request("http://localhost/api/call/outbound", withCsrf( { method: "POST" }));
 }
 
 /** Stub Twilio's placeCall: every fetch returns a fresh queued SID.

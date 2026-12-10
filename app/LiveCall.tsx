@@ -7,6 +7,7 @@ import type { CallShop } from "./CallPanel";
 // own copies.
 import { inputCls, goldBtn } from "@/lib/ui";
 import { formatTaka } from "@/lib/format";
+import { csrfHeaders } from "@/lib/csrf-client";
 
 
 interface Turn { role: "assistant" | "user"; content: string }
@@ -51,7 +52,7 @@ type Action =
  try {
  const res = await fetch("/api/call/tts", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ text }),
  });
  if (!res.ok) {
@@ -76,7 +77,7 @@ type Action =
  try {
  res = await fetch("/api/call/respond", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ invoiceId: shop.invoiceId, history }),
  });
  } catch {
@@ -147,7 +148,7 @@ type Action =
  const fd = new FormData();
  fd.append("audio", new Blob(chunks.current, { type: "audio/webm" }), "audio.webm");
  fd.append("invoiceId", String(shop.invoiceId));
- const res = await fetch("/api/call/asr", { method: "POST", body: fd });
+ const res = await fetch("/api/call/asr", { headers: csrfHeaders(), method: "POST", body: fd });
  const data = await res.json();
  setBusy("");
  if (!res.ok || !data.text?.trim()) {
@@ -176,7 +177,7 @@ type Action =
  const amount = action.amount && action.amount > 0 ? Math.min(action.amount, remaining) : remaining;
  const res = await fetch("/api/promises", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ invoiceId: shop.invoiceId, amount, promisedDate: action.date }),
  });
  const data = await res.json();
@@ -192,7 +193,7 @@ type Action =
  const detail = action.type === "DISPUTE" ? (action.detail ?? "").trim() : "";
  const res = await fetch("/api/disputes", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({
  invoiceId: shop.invoiceId,
  category: "OTHER",

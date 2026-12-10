@@ -11,7 +11,7 @@ import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync, utimesSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
@@ -66,7 +66,7 @@ function cookieOf(res: Response): string | null {
 async function retailerSession(shopId: number): Promise<string> {
   const { token } = await retailerLinks.mintRetailerLink(shopId);
   const posted = await linkRoute.POST(
-    new Request(`http://localhost/retailer/link?token=${token}`, { method: "POST" })
+    new Request(`http://localhost/retailer/link?token=${token}`, withCsrf( { method: "POST" }))
   );
   assert.equal(posted.status, 302, "link POST must open a retailer session");
   const cookie = cookieOf(posted);
@@ -76,11 +76,11 @@ async function retailerSession(shopId: number): Promise<string> {
 
 async function loginSession(username: string, password: string): Promise<string> {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
-    })
+    }))
   );
   assert.equal(res.status, 200, `login as ${username} must succeed`);
   return cookieOf(res)!;
@@ -180,12 +180,12 @@ test("retention: retailer delete-calls route needs a session and scrubs only the
   const aId = await insertCall(shopF, invoiceF, '[{"role":"user","content":"route-a"}]', "2026-11-25 00:00:00");
   const bId = await insertCall(shopG, invoiceG, '[{"role":"user","content":"route-b"}]', "2026-11-25 00:00:00");
 
-  const noAuth = await deleteCallsRoute.POST(new Request("http://localhost/api/retailer/delete-calls", { method: "POST" }));
+  const noAuth = await deleteCallsRoute.POST(new Request("http://localhost/api/retailer/delete-calls", withCsrf( { method: "POST" })));
   assert.equal(noAuth.status, 401, "no retailer session is 401");
 
   const cookie = await retailerSession(shopF);
   const res = await deleteCallsRoute.POST(
-    new Request("http://localhost/api/retailer/delete-calls", { method: "POST", headers: { cookie } })
+    new Request("http://localhost/api/retailer/delete-calls", withCsrf( { method: "POST", headers: { cookie } }))
   );
   assert.equal(res.status, 200);
   const body = (await res.json()) as { transcriptsDeleted: number; message: string };
@@ -194,7 +194,7 @@ test("retention: retailer delete-calls route needs a session and scrubs only the
   assert.equal((await db.getCall(bId))!.history, '[{"role":"user","content":"route-b"}]', "the other shop is untouched");
 
   const again = await deleteCallsRoute.POST(
-    new Request("http://localhost/api/retailer/delete-calls", { method: "POST", headers: { cookie } })
+    new Request("http://localhost/api/retailer/delete-calls", withCsrf( { method: "POST", headers: { cookie } }))
   );
   assert.equal(((await again.json()) as { transcriptsDeleted: number }).transcriptsDeleted, 0, "second delete finds nothing");
 });
@@ -204,18 +204,18 @@ test("retention: admin run route is admin-only and reports counts", async () => 
   const invoiceH = await db.createInvoice(shopH, "INV-R8", 10000, "2026-12-20");
   const oldId = await insertCall(shopH, invoiceH, '[{"role":"assistant","content":"admin-run"}]', "2026-08-20 00:00:00");
 
-  const noAuth = await retentionRunRoute.POST(new Request("http://localhost/api/admin/retention/run", { method: "POST" }));
+  const noAuth = await retentionRunRoute.POST(new Request("http://localhost/api/admin/retention/run", withCsrf( { method: "POST" })));
   assert.equal(noAuth.status, 401, "no session is 401");
 
   const staffCookie = await loginSession("staff1", "staffpass1");
   const staffRes = await retentionRunRoute.POST(
-    new Request("http://localhost/api/admin/retention/run", { method: "POST", headers: { cookie: staffCookie } })
+    new Request("http://localhost/api/admin/retention/run", withCsrf( { method: "POST", headers: { cookie: staffCookie } }))
   );
   assert.equal(staffRes.status, 403, "staff is not admin");
 
   const bossCookie = await loginSession("boss", "bosspass1");
   const res = await retentionRunRoute.POST(
-    new Request("http://localhost/api/admin/retention/run", { method: "POST", headers: { cookie: bossCookie } })
+    new Request("http://localhost/api/admin/retention/run", withCsrf( { method: "POST", headers: { cookie: bossCookie } }))
   );
   assert.equal(res.status, 200);
   const body = (await res.json()) as { retentionDays: number; transcriptsScrubbed: number; audioDeleted: number };

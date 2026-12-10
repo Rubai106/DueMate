@@ -48,7 +48,7 @@ const invOver = await db.createInvoice(shop, "INV-LG3", 10000, "2026-12-20");
 const invPast = await db.createInvoice(shop, "INV-LG4", 10000, "2026-12-20");
 const invCtl = await db.createInvoice(shop, "INV-LG5", 10000, "2026-12-20");
 const invAtomic = await db.createInvoice(shop, "INV-LG7", 10000, "2026-12-20");
-await db.setPermission(shop, true);
+await db.setPermission(shop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent
 // INV-LG3: ৳3,000 matched, so the outstanding is ৳7,000.
 await db.recordPayment(invOver, 3000, "CASH", "lockgaps", true);
 

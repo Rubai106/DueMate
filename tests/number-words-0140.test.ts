@@ -100,7 +100,7 @@ test("gate: ambiguous word amounts fail closed", () => {
 test("gate: a word repeat-back locks ৳5,000 through lockAgreedPromise", async () => {
   const shop = await db.createShop("Word Shop", "01710000085", 50000);
   const inv = await db.createInvoice(shop, "INV-NW1", 10000, "2026-12-20");
-  await db.setPermission(shop, true);
+  await db.setPermission(shop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent
   const history = [
     { role: "assistant", content: "আপনি কি নিশ্চিত, শুক্রবার পাঁচ হাজার টাকা দেবেন?" },
     { role: "user", content: "হ্যাঁ, ঠিক আছে" },
@@ -118,6 +118,14 @@ test("parseCallAction: a word amount fills a marker with no digit amount", () =>
   assert.equal((withWords.action as { amount?: number }).amount, 5000);
   const ambiguous = call.parseCallAction("পাঁচ হাজার টাকা না দশ হাজার টাকা দেবেন [PROMISE:2026-12-11]", []);
   assert.equal((ambiguous.action as { amount?: number }).amount, undefined, "two word amounts leave the amount undefined");
-  const digitWins = call.parseCallAction("পাঁচ হাজার টাকা দেবেন [PROMISE:2026-12-11:7000]", []);
-  assert.equal((digitWins.action as { amount?: number }).amount, 7000, "a digit amount in the marker always wins");
+  // v0.19.0, item B7 — changed: a digit amount in the marker no longer
+  // wins over words that contradict it. The words say 5,000 and the
+  // marker says 7,000 — the marker is discarded, not trusted, because
+  // a mis-heard amount in the marker would lock a figure the retailer
+  // never agreed. The digit still stands when the words agree with it:
+  // the word parse never overrides a digit marker.
+  const contradicts = call.parseCallAction("পাঁচ হাজার টাকা দেবেন [PROMISE:2026-12-11:7000]", []);
+  assert.deepEqual(contradicts.action, { type: "NONE" }, "a digit amount that contradicts the reply's words is discarded");
+  const agrees = call.parseCallAction("সাত হাজার টাকা দেবেন [PROMISE:2026-12-11:7000]", []);
+  assert.equal((agrees.action as { amount?: number }).amount, 7000, "a digit amount the words agree with still stands");
 });

@@ -15,6 +15,31 @@
 // closes the DB first (closeDb is async now) and retries the delete.
 
 import { rmSync } from "node:fs";
+import { newCsrfToken, CSRF_COOKIE, CSRF_HEADER } from "../lib/csrf.ts";
+
+/** A fresh, self-consistent CSRF pair for handler-direct tests: the
+ *  cookie value and the header value for one random token. */
+export function csrfPair(): { token: string; cookie: string; header: string } {
+  const token = newCsrfToken();
+  return { token, cookie: `${CSRF_COOKIE}=${token}`, header: token };
+}
+
+/** Merge a fresh CSRF pair into a RequestInit: appends the token
+ *  cookie to any existing `cookie` header (session cookies keep
+ *  working) and sets the token header. Wrap the init of every
+ *  POST/PATCH request in handler-direct tests, e.g.
+ *  `new Request(url, withCsrf({ method: "POST", headers: { cookie } }))`.
+ *  Safe on GETs too — the server ignores the token on reads — so
+ *  files with a shared request helper can wrap the helper once and
+ *  cover every call through it. */
+export function withCsrf(init: RequestInit = {}): RequestInit {
+  const { cookie, header } = csrfPair();
+  const headers = new Headers(init.headers ?? {});
+  const existing = headers.get("cookie");
+  headers.set("cookie", existing ? `${existing}; ${cookie}` : cookie);
+  headers.set(CSRF_HEADER, header);
+  return { ...init, headers };
+}
 
 /** Close the lib/db.ts pool if it was opened. Safe to call twice. */
 export async function closeTestDb(dbModule: { closeDb?: () => Promise<void> | void }): Promise<void> {

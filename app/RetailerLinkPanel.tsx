@@ -6,6 +6,7 @@ import { copyText } from "../lib/clipboard.ts";
 // v0.16.0, P2 batch, audit J-P2-03: the shop picker uses the
 // shared atoms now (focus ring included).
 import { inputCls } from "@/lib/ui";
+import { csrfHeaders } from "@/lib/csrf-client";
 
 // Staff-only panel (v0.11.0, Phase 1 item 1b): generate a signed
 // one-time retailer link per shop. The link works once, lasts 24
@@ -70,7 +71,7 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  try {
  const res = await fetch("/api/retailer/links", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ shopId }),
  });
  const data = await res.json().catch(() => ({}));

@@ -6,7 +6,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -36,7 +36,7 @@ const inv3 = await db.createInvoice(shop, "INV-O3", 20000, "2026-12-20");
 await db.recordPayment(inv3, 12000, "STRIPE", "INV-O3", true);
 const inv4 = await db.createInvoice(shop, "INV-O4", 20000, "2026-12-20");
 await db.recordPayment(inv4, 12000, "STRIPE", "INV-O4", true);
-await db.setPermission(shop, true); // callable, for the phone-lock tests
+await db.setPermission(shop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // callable, for the phone-lock tests (retailer channel: v0.19.0 strict consent)
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -46,11 +46,11 @@ function cookieOf(res: Response): string | null {
 
 async function bossSession(): Promise<string> {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: "boss", password: "bosspass1" }),
-    })
+    }))
   );
   assert.equal(res.status, 200);
   return cookieOf(res)!;
@@ -75,17 +75,17 @@ test("lockPromiseAtomic refuses a promise above the outstanding balance, inside 
 test("promises POST refuses above the outstanding balance; GET offers fit it", async () => {
   const cookie = await bossSession();
   const over = await promisesRoute.POST(
-    new Request("http://localhost/api/promises", {
+    new Request("http://localhost/api/promises", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json", cookie },
       body: JSON.stringify({ invoiceId: inv2, amount: 15000, promisedDate: "2026-12-20" }),
-    })
+    }))
   );
   assert.equal(over.status, 400);
   assert.match(String((await over.json()).error), /exceeds the outstanding balance of ৳8,000/);
 
   const get = await promisesRoute.GET(
-    new Request(`http://localhost/api/promises?invoiceId=${inv2}`, { headers: { cookie } })
+    new Request(`http://localhost/api/promises?invoiceId=${inv2}`, withCsrf( { headers: { cookie } }))
   );
   assert.equal(get.status, 200);
   const body = (await get.json()) as { options: { amount: number; label: string }[] };

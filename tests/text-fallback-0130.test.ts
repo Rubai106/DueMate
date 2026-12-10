@@ -8,7 +8,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync, readFileSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -37,11 +37,11 @@ await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toIS
 
 async function bossSession(): Promise<string> {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: "boss", password: "bosspass1" }),
-    })
+    }))
   );
   assert.equal(res.status, 200);
   return cookieOf(res)!;
@@ -50,7 +50,7 @@ async function bossSession(): Promise<string> {
 async function mkTypedShop(number: string): Promise<{ shop: number; inv: number }> {
   const shop = await db.createShop(`Typed Shop ${number}`, "01710000071", 50000);
   const inv = await db.createInvoice(shop, number, 10000, "2026-12-20");
-  await db.setPermission(shop, true);
+  await db.setPermission(shop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent
   return { shop, inv };
 }
 
@@ -110,28 +110,28 @@ test("typed turn through POST /api/call/respond reaches the same brain (stop wor
   const cookie = await bossSession();
   const { inv } = await mkTypedShop("INV-T2");
   const stop = await respondRoute.POST(
-    new Request("http://localhost/api/call/respond", {
+    new Request("http://localhost/api/call/respond", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json", cookie },
       body: JSON.stringify({
         invoiceId: inv,
         history: [{ role: "user", content: "আর ফোন করবেন না" }],
       }),
-    })
+    }))
   );
   assert.equal(stop.status, 200);
   assert.equal(((await stop.json()) as { action: { type: string } }).action.type, "STOP");
 
   const { inv: inv2 } = await mkTypedShop("INV-T3");
   const ordinary = await respondRoute.POST(
-    new Request("http://localhost/api/call/respond", {
+    new Request("http://localhost/api/call/respond", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json", cookie },
       body: JSON.stringify({
         invoiceId: inv2,
         history: [{ role: "user", content: "হ্যাঁ, ঠিক আছে" }],
       }),
-    })
+    }))
   );
   // No Groq key in tests: the model call fails, and a typed turn gets
   // the same 502 a spoken turn would get — the same path, not a

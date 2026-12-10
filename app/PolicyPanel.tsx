@@ -6,6 +6,7 @@ import { formatDateBD } from "@/lib/dates";
 // live in the shared module now — this file used to carry its
 // own copies.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
+import { csrfHeaders } from "@/lib/csrf-client";
 
 
 // Consent provenance (v0.11.16, review item 8): who granted calling
@@ -79,7 +80,7 @@ export default function PolicyPanel({
  }, []);
 
  async function logout() {
- await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+ await fetch("/api/auth/logout", { headers: csrfHeaders(), method: "POST" }).catch(() => {});
  setMe({ loggedIn: false });
  }
 
@@ -95,7 +96,7 @@ export default function PolicyPanel({
  try {
  res = await fetch("/api/permissions", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ shopId, allowed: next }),
  });
  } catch {
@@ -123,7 +124,7 @@ export default function PolicyPanel({
  if (!selCaseId || !summary.trim()) return;
  const res = await fetch("/api/escalations", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ invoiceId: selCaseId, summary: summary.trim(), assignee: assignee || undefined }),
  });
  const data = await res.json();
@@ -138,7 +139,7 @@ export default function PolicyPanel({
  async function reassign(escalationId: number, nextAssignee: string) {
  const res = await fetch("/api/escalations/assign", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ escalationId, assignee: nextAssignee }),
  });
  const data = await res.json();
@@ -156,7 +157,7 @@ export default function PolicyPanel({
  if (!rule) return;
  const res = await fetch("/api/shops/rule", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ shopId, ...rule }),
  });
  const data = await res.json();

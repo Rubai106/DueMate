@@ -85,7 +85,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import { createHmac } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -146,7 +146,7 @@ const invNoRecord = await db.createInvoice(shopNoRecord, "INV-P4N", 5000, "2026-
 // has no permission record at all (item 6).
 
 const shopTw = await db.createShop("Phase4 TwiML Shop", "01710000093", 50000);
-await db.setPermission(shopTw, true);
+await db.setPermission(shopTw, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent — the gate must pass for the greeting to be reached
 const invTw = await db.createInvoice(shopTw, "INV-P4T", 10000, "2026-12-20");
 await db.recordCall(invTw, shopTw, "CA-p4-1", "in-progress");
 
@@ -162,16 +162,16 @@ function cookieOf(res: Response): string | null {
 function reqWithCookie(url: string, cookie: string | null, init: RequestInit = {}): Request {
   const headers = new Headers(init.headers ?? {});
   if (cookie) headers.set("cookie", cookie);
-  return new Request(url, { ...init, headers });
+  return new Request(url, withCsrf( { ...init, headers }));
 }
 
 async function loginAs(username: string, password: string) {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
-    })
+    }))
   );
   const body = (await res.json()) as Record<string, unknown>;
   return { res, body, cookie: cookieOf(res) };
@@ -423,7 +423,7 @@ async function postTwiml(
   for (const [k, v] of Object.entries(params)) form.append(k, v);
   const headers = new Headers();
   if (signature !== null) headers.set("X-Twilio-Signature", signature);
-  const res = await twimlRoute.POST(new Request(url, { method: "POST", headers, body: form }));
+  const res = await twimlRoute.POST(new Request(url, withCsrf( { method: "POST", headers, body: form })));
   return { res, text: await res.text() };
 }
 
@@ -547,17 +547,17 @@ test("4-14: login as admin with 'changeme' fails; the real seeded password works
 
 test("4-15: dashboard gate — no session and must-change sessions both redirect to /login before any data is read, and / is public", async () => {
   // Behavioural half: the exact inputs app/dashboard/page.tsx checks.
-  const anon = await auth.getMePayload(new Request("http://localhost/", { headers: {} }));
+  const anon = await auth.getMePayload(new Request("http://localhost/", withCsrf( { headers: {} })));
   assert.equal(anon.loggedIn, false, "no cookie means not logged in");
   const { cookie: mustChangeCookie } = await loginAs("admin", "adminpass1");
   assert.ok(mustChangeCookie);
   const forced = await auth.getMePayload(
-    new Request("http://localhost/", { headers: { cookie: mustChangeCookie } })
+    new Request("http://localhost/", withCsrf( { headers: { cookie: mustChangeCookie } }))
   );
   assert.equal(forced.loggedIn, true);
   assert.equal(forced.mustChangePassword, true, "a must-change session is still sent to /login");
   const boss = await auth.getMePayload(
-    new Request("http://localhost/", { headers: { cookie: await bossSession() } })
+    new Request("http://localhost/", withCsrf( { headers: { cookie: await bossSession() } }))
   );
   assert.equal(boss.loggedIn, true);
   assert.equal(boss.mustChangePassword, false, "a normal staff session passes the gate");

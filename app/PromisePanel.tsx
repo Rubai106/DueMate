@@ -9,6 +9,7 @@ import { formatDateBD, formatDateLongBD, defaultPromiseDateISO } from "@/lib/dat
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { formatTaka } from "@/lib/format";
 import DateInput from "./DateInput";
+import { csrfHeaders } from "@/lib/csrf-client";
 
 
 export interface LockOption {
@@ -101,7 +102,7 @@ export default function PromisePanel({
  try {
  const res = await fetch("/api/promises", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ invoiceId: selInvId, amount: lockAmount, promisedDate: lockDate }),
  });
  const data = await res.json().catch(() => ({}));
@@ -159,7 +160,7 @@ export default function PromisePanel({
  try {
  const res = await fetch("/api/promises/close", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ promiseId: selCloseId, outcome }),
  });
  const data = await res.json().catch(() => ({}));
@@ -205,7 +206,7 @@ export default function PromisePanel({
  try {
  const res = await fetch("/api/deliveries/confirm", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({
  promiseId: prom.id,
  deliveryDate,
@@ -225,7 +226,7 @@ export default function PromisePanel({
  if (evidenceType === "photo" && evidencePhoto) {
  const form = new FormData();
  form.append("photo", evidencePhoto);
- const photoRes = await fetch(`/api/deliveries/${data.id}/photo`, { method: "POST", body: form });
+ const photoRes = await fetch(`/api/deliveries/${data.id}/photo`, { headers: csrfHeaders(), method: "POST", body: form });
  const photoData = await photoRes.json().catch(() => ({}));
  photoNote = photoRes.ok ? " Photo evidence attached." : ` Photo NOT attached: ${photoData.error ?? "upload failed"} — the delivery is recorded without its photo.`;
  }

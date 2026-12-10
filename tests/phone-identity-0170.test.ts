@@ -9,7 +9,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -35,11 +35,11 @@ function cookieOf(res: Response): string | null {
 
 async function bossSession(): Promise<string> {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: "boss", password: "bosspass1" }),
-    })
+    }))
   );
   assert.equal(res.status, 200);
   return cookieOf(res)!;
@@ -47,11 +47,11 @@ async function bossSession(): Promise<string> {
 
 async function createShopApi(cookie: string, name: string, phone: string) {
   const res = await shopsRoute.POST(
-    new Request("http://localhost/api/shops", {
+    new Request("http://localhost/api/shops", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: cookie },
       body: JSON.stringify({ name, phone, weeklyCap: 50000 }),
-    })
+    }))
   );
   return { status: res.status, body: await res.json() };
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { listInvoices, recordBkashTrxNote } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
+import { requireCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 
@@ -19,6 +20,8 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   const sessionUser = await requireStaffUser(req);
   if (sessionUser instanceof Response) return sessionUser;
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
   const trxNumber = typeof body?.trxNumber === "string" ? body.trxNumber.trim() : "";

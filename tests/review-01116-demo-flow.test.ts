@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { getPilotEvidence } from "../lib/pilot-evidence.ts";
 import { formatDateBD, formatDateLongBD } from "../lib/dates.ts";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 // v0.11.13: normalise CRLF — a Windows checkout has \r\n line endings,
@@ -138,11 +138,11 @@ test("v0.11.16-3b: the card's resolve payload completes the resolution (behaviou
   const bossId = await resolveDb.createUser("boss-01116", resolveAuth.hashPassword("bosspass1"), "admin");
   await resolveDb.setUserPassword(bossId, resolveAuth.hashPassword("bosspass1"), new Date().toISOString());
   const loginRes = await resolveLogin.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: "boss-01116", password: "bosspass1" }),
-    })
+    }))
   );
   assert.equal(loginRes.status, 200, "fixture login must succeed");
   const getSetCookie = (loginRes.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -157,11 +157,11 @@ test("v0.11.16-3b: the card's resolve payload completes the resolution (behaviou
 
   // Exactly what DisputeResolveCard sends.
   const res = await resolveRoute.POST(
-    new Request("http://localhost/api/disputes/resolve", {
+    new Request("http://localhost/api/disputes/resolve", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json", cookie },
       body: JSON.stringify({ invoiceId: inv, note: "2 cartons damaged — deduct ৳400" }),
-    })
+    }))
   );
   assert.equal(res.status, 200, "the resolve call succeeds");
   assert.equal(await resolveDb.getResolutionNote(inv), "2 cartons damaged — deduct ৳400", "the what-we-agreed note is stored");

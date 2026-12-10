@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 // the shared module now — this page used to carry its own copies in
 // the old navy/gold tokens.
 import { inputCls, goldBtn, ghostBtn, cardCls } from "@/lib/ui";
+import { csrfHeaders } from "@/lib/csrf-client";
 
 interface Me {
   loggedIn: boolean;
@@ -47,7 +48,7 @@ export default function LoginPage() {
   async function enterDemo() {
     setMsg(null);
     setDemoBusy(true);
-    const res = await fetch("/api/auth/demo", { method: "POST" }).catch(() => null);
+    const res = await fetch("/api/auth/demo", { headers: csrfHeaders(), method: "POST" }).catch(() => null);
     if (!res || !res.ok) {
       setMsg("✕ The demo is not available on this deploy.");
       setDemoBusy(false);
@@ -61,7 +62,7 @@ export default function LoginPage() {
     setBusy(true);
     const res = await fetch("/api/auth/login", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...csrfHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
     });
     const data = await res.json().catch(() => ({}));
@@ -85,7 +86,7 @@ export default function LoginPage() {
     setBusy(true);
     const res = await fetch("/api/auth/change-password", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...csrfHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ currentPassword, newPassword }),
     });
     const data = await res.json().catch(() => ({}));
@@ -101,7 +102,7 @@ export default function LoginPage() {
   }
 
   async function logout() {
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    await fetch("/api/auth/logout", { headers: csrfHeaders(), method: "POST" }).catch(() => {});
     setMe({ loggedIn: false });
     setMsg(null);
   }

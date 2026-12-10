@@ -8,6 +8,7 @@ import { sheetRowsToDraftRows, parseCsvText, type DraftRow } from "@/lib/importR
 // own copies.
 import { inputCls, goldBtn } from "@/lib/ui";
 import DateInput from "./DateInput";
+import { csrfHeaders } from "@/lib/csrf-client";
 
 
 export default function ImportPanel() {
@@ -23,7 +24,7 @@ export default function ImportPanel() {
  fd.append("photo", file);
  let res: Response;
  try {
- res = await fetch("/api/import/ocr", { method: "POST", body: fd });
+ res = await fetch("/api/import/ocr", { headers: csrfHeaders(), method: "POST", body: fd });
  } catch {
  setBusy("");
  setMsg("Could not reach the server — check the connection and try again. Nothing was saved.");
@@ -111,7 +112,7 @@ export default function ImportPanel() {
  try {
  res = await fetch("/api/import/confirm", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ rows }),
  });
  } catch {

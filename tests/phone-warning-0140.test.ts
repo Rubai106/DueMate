@@ -8,7 +8,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync, readFileSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -54,11 +54,11 @@ test("fixture login", async () => {
   const staff = await db.createUser("staff-pw", auth.hashPassword("staffpass1"), "staff", 1);
   await db.setUserPassword(staff, auth.hashPassword("staffpass1"), new Date().toISOString());
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: "staff-pw", password: "staffpass1" }),
-    })
+    }))
   );
   assert.equal(res.status, 200);
   cookie = cookieOf(res);
@@ -68,7 +68,7 @@ test("fixture login", async () => {
 function reqWithCookie(url: string, body: unknown): Request {
   const headers = new Headers({ "Content-Type": "application/json" });
   headers.set("cookie", cookie);
-  return new Request(url, { method: "POST", headers, body: JSON.stringify(body) });
+  return new Request(url, withCsrf( { method: "POST", headers, body: JSON.stringify(body) }));
 }
 
 test("POST /api/shops warns on an unusable phone but still creates the shop", async () => {

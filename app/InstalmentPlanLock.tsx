@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { csrfHeaders } from "@/lib/csrf-client";
 
 // Lock the next instalment of a saved plan (v0.14.0, Batch 3, audit
 // J-P1-02): posts the plan row's own amount + date to /api/promises,
@@ -26,7 +27,7 @@ export default function InstalmentPlanLock({
     try {
       const res = await fetch("/api/promises", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...csrfHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({ invoiceId, amount, promisedDate: dueDate }),
       });
       const data = await res.json().catch(() => ({}));

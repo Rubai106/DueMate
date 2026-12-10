@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { synthesizeSpeechFile, speechFilePath } from "@/lib/tts-audio";
 import { requireStaff } from "@/lib/auth";
 import { requireAiRateLimit, readJsonBodyWithLimit } from "@/lib/ai-rate-limit";
+import { requireCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 
@@ -20,6 +21,8 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   const staff = await requireStaff(req);
   if (staff) return staff;
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
   const limited = await requireAiRateLimit(req, "tts");
   if (limited) return limited;
   const parsed = await readJsonBodyWithLimit(req);

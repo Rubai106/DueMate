@@ -9,6 +9,7 @@ import {
   AI_MAX_AUDIO_BYTES,
   AI_AUDIO_CONTENT_LENGTH_SLACK,
 } from "@/lib/ai-rate-limit";
+import { requireCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 
@@ -33,6 +34,8 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
   const limited = await requireAiRateLimit(req, "asr");
   if (limited) return limited;
   const declared = req.headers.get("content-length");

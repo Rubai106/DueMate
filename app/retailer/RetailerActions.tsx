@@ -7,6 +7,7 @@ import { fill, type RetailerStrings } from "@/lib/retailer-i18n";
 // the old navy/gold tokens.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { formatTaka } from "@/lib/format";
+import { csrfHeaders } from "@/lib/csrf-client";
 
 
 export function ConfirmForm({ invoiceId, amount, t }: { invoiceId: number; amount: number; t: RetailerStrings }) {
@@ -21,7 +22,7 @@ export function ConfirmForm({ invoiceId, amount, t }: { invoiceId: number; amoun
     setMsg(null);
     const res = await fetch("/api/retailer/confirm", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...csrfHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ invoiceId, amount: Number(value), note }),
     });
     const data = await res.json();
@@ -68,7 +69,7 @@ export function DeleteCallHistoryForm({ t }: { t: RetailerStrings }) {
   async function remove() {
     setBusy(true);
     setMsg(null);
-    const res = await fetch("/api/retailer/delete-calls", { method: "POST" });
+    const res = await fetch("/api/retailer/delete-calls", { headers: csrfHeaders(), method: "POST" });
     const data = await res.json().catch(() => ({}));
     // Success line localised here — the API answers in English (see
     // ConfirmForm above for why; errors still show server words).
@@ -97,6 +98,46 @@ export function DeleteCallHistoryForm({ t }: { t: RetailerStrings }) {
   );
 }
 
+// Call permission (v0.19.0, item A1 — strict consent): the retailer
+// grants, on their own link page, that DueMate may call them about
+// their bills. One tap records the grant (consent version +
+// timestamp, channel 'retailer-link') via /api/retailer/consent —
+// that recorded grant is what the call gate requires before any
+// call. Granting here never means agreeing to pay; the copy says
+// so. When a grant is already on file the form says so instead of
+// asking again; stopping calls is by saying so on a call (which
+// revokes the grant at once) or by asking the distributor.
+export function ConsentGrantForm({ t, alreadyGranted }: { t: RetailerStrings; alreadyGranted: boolean }) {
+  const [granted, setGranted] = useState(alreadyGranted);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function grant() {
+    setBusy(true);
+    setMsg(null);
+    const res = await fetch("/api/retailer/consent", { headers: csrfHeaders(), method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    setMsg(res.ok ? `✓ ${t.consentSuccess}` : `✕ ${data.error ?? t.consentError}`);
+    setBusy(false);
+    if (res.ok) setGranted(true);
+  }
+
+  return (
+    <div className="mt-3">
+      <p className="text-xs uppercase tracking-wider text-white/50">{t.consentHeading}</p>
+      <p className="mt-2 text-sm leading-relaxed text-white/70">
+        {granted ? t.consentGranted : t.consentBody}
+      </p>
+      {!granted && (
+        <button onClick={grant} disabled={busy} className={`${goldBtn} mt-2 w-full`}>
+          {busy ? t.consenting : t.consentButton}
+        </button>
+      )}
+      {msg && <p className="mt-2 text-sm leading-relaxed text-white/75">{msg}</p>}
+    </div>
+  );
+}
+
 export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { invoiceId: number; amount: number; remaining: number; sandbox: boolean; t: RetailerStrings }) {
   const router = useRouter();
   const [value, setValue] = useState(String(remaining));
@@ -110,7 +151,7 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
     setMsg(null);
     const res = await fetch("/api/retailer/payments/bkash/create", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...csrfHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ invoiceId, amount: payAmount }),
     });
     const data = await res.json();
@@ -183,7 +224,7 @@ export function DisputeForm({ invoiceId, t }: { invoiceId: number; t: RetailerSt
     setMsg(null);
     const res = await fetch("/api/retailer/dispute", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...csrfHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ invoiceId, category, reason: detail.trim() || t.disputeLabels[category] }),
     });
     const data = await res.json();
@@ -224,7 +265,7 @@ export function WeeklyCapForm({ currentCap, t }: { currentCap: number; t: Retail
     setMsg(null);
     const res = await fetch("/api/retailer/cap", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...csrfHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ weeklyCap: cap }),
     });
     const data = await res.json();

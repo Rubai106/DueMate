@@ -7,7 +7,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -37,11 +37,11 @@ function cookieOf(res: Response): string | null {
 
 async function bossSession(): Promise<string> {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: "boss", password: "bosspass1" }),
-    })
+    }))
   );
   assert.equal(res.status, 200);
   return cookieOf(res)!;
@@ -72,19 +72,19 @@ test("lockPromiseAtomic: closing the promise frees the invoice for a new lock", 
 test("promises POST: the second lock on one invoice is 409 with a plain message", async () => {
   const cookie = await bossSession();
   const first = await promisesRoute.POST(
-    new Request("http://localhost/api/promises", {
+    new Request("http://localhost/api/promises", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json", cookie },
       body: JSON.stringify({ invoiceId: inv2, amount: 10000, promisedDate: "2026-12-20" }),
-    })
+    }))
   );
   assert.equal(first.status, 201);
   const second = await promisesRoute.POST(
-    new Request("http://localhost/api/promises", {
+    new Request("http://localhost/api/promises", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json", cookie },
       body: JSON.stringify({ invoiceId: inv2, amount: 5000, promisedDate: "2026-12-20" }),
-    })
+    }))
   );
   assert.equal(second.status, 409);
   const body = (await second.json()) as Record<string, unknown>;

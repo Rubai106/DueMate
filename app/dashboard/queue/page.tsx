@@ -3,7 +3,7 @@ import {
   paymentHistoryForShop, listCallsForInvoice, openDisputeReason,
   paidTotalForInvoice, listInstalmentPlans,
 } from "@/lib/db";
-import { consentVerdict } from "@/lib/consent";
+import { consentVerdict, hasCallConsent } from "@/lib/consent";
 import { dhakaTodayISO } from "@/lib/dates";
 import PriorityQueue from "../../PriorityQueue";
 import CallPanel from "../../CallPanel";
@@ -50,10 +50,15 @@ export default async function QueuePage() {
   // v0.15.1, Batch 4, audit J-P1-07 (honest labelling): the full
   // permission records, so every row and every call control can say
   // HOW the permission was granted — staff-attested or retailer
-  // consent — in the same words everywhere. The gate is unchanged:
-  // staff-attested consent still allows a call; the product now says
-  // so plainly wherever a call can be placed instead of letting a
-  // staff toggle read as the retailer's own yes.
+  // consent — in the same words everywhere. v0.19.0, item A1 (strict
+  // consent): the gate no longer accepts a staff toggle — only a
+  // recorded retailer grant (or the recorded demo grant) authorises
+  // a call — so the queue row's call button follows the same rule
+  // (hasCallConsent), or a staff-toggle shop would show an enabled
+  // button while the call itself is refused with 403. The browser
+  // demo pickers below keep the old boolean on purpose: they are a
+  // demo, not a phone call, and the server still refuses them with
+  // 403 when no recorded grant exists.
   const permissionRecords = await getPermissionRecords();
   // v0.12.0, §16 item 5: "today" is the Dhaka date.
   const todayISO = dhakaTodayISO();
@@ -88,7 +93,11 @@ export default async function QueuePage() {
       number: q.inv.number, amount: q.inv.amount, dueDate: q.inv.due_date,
       score: r.score, reason: r.reason, disputed: q.disputeOpen,
       invoiceId: q.inv.id,
-      permission: permissions.get(q.inv.shop_id) ?? false,
+      // v0.19.0, item B5 extra: the "Call by phone" button greys out
+      // on the recorded-grant rule (hasCallConsent), not the old
+      // boolean permission — a staff-toggle shop shows the button
+      // disabled, matching the 403 the call itself would get.
+      permission: hasCallConsent(permissionRecords.get(q.inv.shop_id)),
       // v0.15.1, Batch 4, audit J-P1-07: how the permission was
       // granted, in plain words on the row.
       consentLabel: consentVerdict(permissionRecords.get(q.inv.shop_id)),

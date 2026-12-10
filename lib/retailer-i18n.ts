@@ -106,6 +106,16 @@ export interface RetailerStrings {
   deleting: string;
   deleteSuccess: string;
   deleteError: string;
+  // Call permission (v0.19.0, item A1 — strict consent): the
+  // retailer grants on their own link page. Bangla copy is a draft,
+  // unverified by a native speaker, like the rest of this file.
+  consentHeading: string;
+  consentBody: string;
+  consentButton: string;
+  consenting: string;
+  consentSuccess: string;
+  consentGranted: string;
+  consentError: string;
   // Paste-a-link
   pasteHeading: string;
   pasteLabel: string;
@@ -189,6 +199,15 @@ const en: RetailerStrings = {
   deleting: "Deleting…",
   deleteSuccess: "Call recordings deleted. Your invoices, promises, and payments are untouched.",
   deleteError: "The recordings could not be deleted.",
+  consentHeading: "Calls about your bills — your permission",
+  consentBody:
+    "DueMate calls you with an automated assistant about unpaid bills. Calls only happen if you agree here. You can stop them any time by saying so on a call, or by asking your distributor — and saying yes here never means you agree to pay.",
+  consentButton: "Yes, you may call me about my bills",
+  consenting: "Saving…",
+  consentSuccess: "Thank you — your permission is recorded. You can stop calls any time by saying so on a call.",
+  consentGranted:
+    "You have agreed to calls about your bills. You can stop them any time by saying so on a call.",
+  consentError: "Your permission could not be saved.",
   pasteHeading: "Already have a link?",
   pasteLabel: "Paste your retailer link here",
   pastePlaceholder: "https://…/retailer/link?token=… or just the token",
@@ -271,6 +290,14 @@ const bn: RetailerStrings = {
   deleting: "মোছা হচ্ছে…",
   deleteSuccess: "কলের রেকর্ডিং মুছে ফেলা হয়েছে। আপনার চালান, প্রতিশ্রুতি ও পরিশোধ যেমন ছিল তেমনই আছে।",
   deleteError: "রেকর্ডিংগুলো মোছা যায়নি।",
+  consentHeading: "আপনার বিল নিয়ে ফোন — আপনার অনুমতি",
+  consentBody:
+    "DueMate আপনার অপরিশোধিত বিল নিয়ে স্বয়ংক্রিয় সহকারীর মাধ্যমে আপনাকে ফোন করে। আপনি এখানে রাজি হলেই কেবল ফোন আসবে। ফোনে বললেই বা পরিবেশককে জানালেই যেকোনো সময় ফোন বন্ধ করতে পারবেন — আর এখানে রাজি হওয়া মানে টাকা দিতে রাজি হওয়া নয়।",
+  consentButton: "হ্যাঁ, আমার বিল নিয়ে আমাকে ফোন করতে পারেন",
+  consenting: "সংরক্ষণ করা হচ্ছে…",
+  consentSuccess: "ধন্যবাদ — আপনার অনুমতি লিপিবদ্ধ হয়েছে। ফোনে বললেই যেকোনো সময় ফোন বন্ধ করতে পারবেন।",
+  consentGranted: "আপনি আপনার বিল নিয়ে ফোনের অনুমতি দিয়েছেন। ফোনে বললেই যেকোনো সময় ফোন বন্ধ করতে পারবেন।",
+  consentError: "আপনার অনুমতি সংরক্ষণ করা যায়নি।",
   pasteHeading: "ইতিমধ্যে লিংক আছে?",
   pasteLabel: "আপনার খুচরা বিক্রেতার লিংক এখানে বসান",
   pastePlaceholder: "https://…/retailer/link?token=… অথবা শুধু টোকেনটি",

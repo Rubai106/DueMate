@@ -8,7 +8,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync, readFileSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 // Static import (not a mid-file top-level await): phones.ts is a pure
@@ -45,7 +45,7 @@ async function getLink(token: string): Promise<{ res: Response; text: string }> 
 }
 
 async function postLink(token: string): Promise<Response> {
-  return linkRoute.POST(new Request(linkUrl(token), { method: "POST" }));
+  return linkRoute.POST(new Request(linkUrl(token), withCsrf( { method: "POST" })));
 }
 
 function setCookieOf(res: Response): string {
@@ -77,7 +77,7 @@ test("2c: GET does not consume — GET twice, then POST works and opens a sessio
   const sessionCookie = setCookieOf(posted);
   assert.match(sessionCookie, /^duemate_retailer=/, "POST sets the retailer session cookie");
   // The session the POST opened is bound to this shop.
-  const sessionReq = new Request("http://localhost/retailer", { headers: { cookie: sessionCookie } });
+  const sessionReq = new Request("http://localhost/retailer", withCsrf( { headers: { cookie: sessionCookie } }));
   assert.equal(await retailerLinks.getRetailerShopId(sessionReq), shop);
   // And the link is now used up: GET and POST both refuse it.
   const afterGet = await getLink(fresh.token);

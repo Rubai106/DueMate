@@ -44,7 +44,7 @@ function atDhaka(hhmm: string): Date {
 async function mkCallable(number: string, dueISO: string): Promise<{ shop: number; inv: number }> {
   const shop = await db.createShop(`Conc Shop ${number}`, "01710000041", 50000);
   const inv = await db.createInvoice(shop, number, 10000, dueISO);
-  await db.setPermission(shop, true);
+  await db.setPermission(shop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent
   return { shop, inv };
 }
 async function enableAuto(maxPerDay = 1): Promise<void> {

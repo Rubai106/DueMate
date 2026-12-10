@@ -8,7 +8,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -42,7 +42,7 @@ async function enableAuto(maxPerDay = 1): Promise<void> {
 async function mkCallable(number: string, dueISO: string): Promise<{ shop: number; inv: number }> {
   const shop = await db.createShop(`Dry Shop ${number}`, "01710000051", 50000);
   const inv = await db.createInvoice(shop, number, 10000, dueISO);
-  await db.setPermission(shop, true);
+  await db.setPermission(shop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent
   return { shop, inv };
 }
 async function mkSettled(number: string, dueISO: string): Promise<{ shop: number; inv: number }> {
@@ -62,11 +62,11 @@ function cookieOf(res: Response): string | null {
 }
 async function staffSession(): Promise<string> {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: "staff1", password: "staffpass1" }),
-    })
+    }))
   );
   assert.equal(res.status, 200);
   return cookieOf(res)!;
@@ -166,7 +166,7 @@ test("GET /api/calls/auto/tick?dryRun=1 previews without recording; POST staff t
   await db.saveAutoCallSettings({ enabled: true, windowStart: "00:00", windowEnd: "23:59", daysOverdue: 1, maxPerDay: 1 });
   const target = await mkCallable("INV-D3", isoDaysAgo(2));
   const dry = await tickRoute.GET(
-    new Request("http://localhost/api/calls/auto/tick?dryRun=1", { headers: { cookie } })
+    new Request("http://localhost/api/calls/auto/tick?dryRun=1", withCsrf( { headers: { cookie } }))
   );
   assert.equal(dry.status, 200);
   const dryBody = (await dry.json()) as { dryRun?: boolean; ran?: boolean; due?: { invoice?: { number?: string } }[] };
@@ -177,7 +177,7 @@ test("GET /api/calls/auto/tick?dryRun=1 previews without recording; POST staff t
   assert.equal(await db.countAutoCallReservations(target.inv, todayISO), 0, "the dry-run reserved no slot");
 
   const real = await tickRoute.POST(
-    new Request("http://localhost/api/calls/auto/tick", { method: "POST", headers: { cookie } })
+    new Request("http://localhost/api/calls/auto/tick", withCsrf( { method: "POST", headers: { cookie } }))
   );
   assert.equal(real.status, 200);
   const realBody = (await real.json()) as { ran?: boolean; reason?: string };

@@ -16,7 +16,7 @@ import { mkdtempSync, rmSync, statSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
@@ -53,11 +53,11 @@ function cookieOf(res: Response): string | null {
 
 async function staffSession(): Promise<string> {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: "staff1", password: "staffpass1" }),
-    })
+    }))
   );
   assert.equal(res.status, 200, "staff login must succeed");
   return cookieOf(res)!;
@@ -78,11 +78,11 @@ test("TTS: the route returns real audio with the vendored CLI at mode 644", asyn
   try {
     assert.equal(statSync(vendoredCli).mode & 0o777, 0o644, "CLI must be non-executable for this test");
     const res = await ttsRoute.POST(
-      new Request("http://localhost/api/call/tts", {
+      new Request("http://localhost/api/call/tts", withCsrf( {
         method: "POST",
         headers: { "Content-Type": "application/json", cookie },
         body: JSON.stringify({ text }),
-      })
+      }))
     );
     assert.equal(res.status, 200, "TTS must not 502 with the CLI at mode 644");
     assert.match(res.headers.get("content-type") ?? "", /audio\/mpeg/);
@@ -131,16 +131,16 @@ test("Stop phrases: a mis-heard refusal ends the call and blocks further turns",
   const cookie = await staffSession();
   const shopId = await db.createShop("Stop Test Shop", "01710000041", 50000, 1);
   const invoiceId = await db.createInvoice(shopId, "INV-S1", 10000, "2026-12-20");
-  await db.setPermission(shopId, true);
+  await db.setPermission(shopId, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent — the gate must pass for the stop-request path to run
   const first = await respondRoute.POST(
-    new Request("http://localhost/api/call/respond", {
+    new Request("http://localhost/api/call/respond", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json", cookie },
       body: JSON.stringify({
         invoiceId,
         history: [{ role: "user", content: "আর ফন করেন না" }],
       }),
-    })
+    }))
   );
   assert.equal(first.status, 200, "the stop turn itself answers 200");
   const firstBody = (await first.json()) as { reply?: string; action?: { type?: string } };
@@ -148,14 +148,14 @@ test("Stop phrases: a mis-heard refusal ends the call and blocks further turns",
   assert.match(firstBody.reply ?? "", /দুঃখিত/);
   assert.equal((await db.getPermissions()).get(shopId), false, "permission must be revoked");
   const second = await respondRoute.POST(
-    new Request("http://localhost/api/call/respond", {
+    new Request("http://localhost/api/call/respond", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json", cookie },
       body: JSON.stringify({
         invoiceId,
         history: [{ role: "user", content: "হ্যালো" }],
       }),
-    })
+    }))
   );
   assert.equal(second.status, 403, "further turns must be refused after the stop");
 });

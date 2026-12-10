@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { csrfHeaders } from "@/lib/csrf-client";
 
 interface Me {
  loggedIn: boolean;
@@ -25,7 +26,7 @@ export default function StaffBar({ initialMe }: { initialMe?: Me | null }) {
  }, []);
 
  async function logout() {
- await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+ await fetch("/api/auth/logout", { headers: csrfHeaders(), method: "POST" }).catch(() => {});
  setMe({ loggedIn: false });
  }
 

@@ -8,7 +8,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -45,11 +45,11 @@ function cookieOf(res: Response): string | null {
 
 async function bossSession(): Promise<string> {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: "boss", password: "bosspass1" }),
-    })
+    }))
   );
   assert.equal(res.status, 200, "fixture login as boss must succeed");
   return cookieOf(res)!;
@@ -63,7 +63,7 @@ async function postJson(
 ): Promise<{ res: Response; body: Record<string, unknown> }> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (cookie) headers.cookie = cookie;
-  const res = await handler(new Request(url, { method: "POST", headers, body: JSON.stringify(body) }));
+  const res = await handler(new Request(url, withCsrf( { method: "POST", headers, body: JSON.stringify(body) })));
   return { res, body: (await res.json()) as Record<string, unknown> };
 }
 

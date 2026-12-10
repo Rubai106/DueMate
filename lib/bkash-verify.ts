@@ -105,6 +105,13 @@ export async function verifyBkashAttempt(
     // P2 2f: currency must be EXPLICITLY 'BDT'. A missing (or
     // non-string) currency is "" — never silently defaulted to BDT.
     const currency = typeof queried.currency === "string" ? queried.currency : "";
+    // v0.19.0 (C8): the query must answer for THIS payment. A
+    // response naming a different paymentID settles nothing, even if
+    // amount, currency and status all match — the money it describes
+    // is not this attempt's money. A missing paymentID is tolerated
+    // (not every response carries it); only a present-but-different
+    // one fails.
+    const queryPaymentID = typeof queried.paymentID === "string" ? queried.paymentID : "";
 
     if (PENDING_STATUSES.has(status)) {
       // Still in flight at bKash: retryable, not a failure.
@@ -120,7 +127,8 @@ export async function verifyBkashAttempt(
       Number.isFinite(queryAmount) &&
       queryAmount === attempt.amount &&
       trxID !== "" &&
-      currency === "BDT"
+      currency === "BDT" &&
+      (queryPaymentID === "" || queryPaymentID === paymentID)
     ) {
       const result = await settleBkashPaymentAtomic(attempt.id, attempt.invoice_id, attempt.amount, trxID);
       if (result.alreadyVerified) {
@@ -180,7 +188,9 @@ export async function verifyBkashAttempt(
             ? "bKash reported no transaction ID"
             : currency === ""
               ? "bKash reported no currency — expected BDT"
-              : `bKash reports currency ${currency} — expected BDT`;
+              : queryPaymentID !== "" && queryPaymentID !== paymentID
+                ? "bKash answered for a different payment"
+                : `bKash reports currency ${currency} — expected BDT`;
     // Terminal outcome — verified mismatch, or a definitive
     // Failed/Cancelled/Expired. Conditional as well: a sibling may
     // have verified meanwhile.

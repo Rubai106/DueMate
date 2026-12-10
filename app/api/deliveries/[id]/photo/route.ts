@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { readFileSync } from "node:fs";
 import { getDeliveryById, listPromises, attachDeliveryPhoto } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
+import { requireCsrf } from "@/lib/csrf";
 import {
   isPng,
   MAX_EVIDENCE_PHOTO_BYTES,
@@ -46,6 +47,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   const owned = await ownDelivery(req, deliveryId);
   if ("error" in owned) return owned.error;
+  // CSRF (v0.19.0, F-11): attaching a photo is state-changing. The
+  // guard lives in ownDelivery (shared with the read-only GET), so the
+  // token check sits here, in POST only, after the guard passes.
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
   const form = await req.formData().catch(() => null);
   const file = form?.get("photo");
   if (!file || typeof file === "string") {

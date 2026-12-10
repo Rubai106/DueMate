@@ -21,7 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { register } from "node:module";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 
 register("./auth-hooks.mjs", import.meta.url);
 const { schema, db } = await setupTestSchema("delivery_evidence_0150");
@@ -61,11 +61,11 @@ async function sessionFor(userId: number): Promise<string> {
 }
 
 function asStaff(body: Record<string, unknown>, cookie: string): Request {
-  return new Request("http://localhost/api/deliveries/confirm", {
+  return new Request("http://localhost/api/deliveries/confirm", withCsrf( {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: cookie },
     body: JSON.stringify(body),
-  });
+  }));
 }
 
 test.after(async () => {
@@ -205,7 +205,7 @@ test("photo: a real PNG attaches and serves back byte-identical", async () => {
   const form = new FormData();
   form.append("photo", new Blob([PNG_BYTES], { type: "image/png" }), "delivery.png");
   const res = await uploadPhoto(
-    new Request(`http://localhost/api/deliveries/${deliveryId}/photo`, { method: "POST", headers: { Cookie: staffCookie }, body: form }),
+    new Request(`http://localhost/api/deliveries/${deliveryId}/photo`, withCsrf( { method: "POST", headers: { Cookie: staffCookie }, body: form })),
     { params: Promise.resolve({ id: String(deliveryId) }) }
   );
   assert.equal(res.status, 201);
@@ -213,7 +213,7 @@ test("photo: a real PNG attaches and serves back byte-identical", async () => {
   assert.equal(row?.evidence_type, "photo");
   assert.equal(row?.evidence_photo_path, `evidence/${deliveryId}.png`);
   const served = await servePhoto(
-    new Request(`http://localhost/api/deliveries/${deliveryId}/photo`, { headers: { Cookie: staffCookie } }),
+    new Request(`http://localhost/api/deliveries/${deliveryId}/photo`, withCsrf( { headers: { Cookie: staffCookie } })),
     { params: Promise.resolve({ id: String(deliveryId) }) }
   );
   assert.equal(served.status, 200);
@@ -227,7 +227,7 @@ test("photo: a non-PNG is refused and nothing is stored", async () => {
   const form = new FormData();
   form.append("photo", new Blob([Buffer.from([0xff, 0xd8, 0xff, 0xe0])], { type: "image/jpeg" }), "delivery.jpg");
   const res = await uploadPhoto(
-    new Request(`http://localhost/api/deliveries/${deliveryId}/photo`, { method: "POST", headers: { Cookie: staffCookie }, body: form }),
+    new Request(`http://localhost/api/deliveries/${deliveryId}/photo`, withCsrf( { method: "POST", headers: { Cookie: staffCookie }, body: form })),
     { params: Promise.resolve({ id: String(deliveryId) }) }
   );
   assert.equal(res.status, 400);
@@ -241,7 +241,7 @@ test("photo: over 5 MB is refused", async () => {
   const form = new FormData();
   form.append("photo", new Blob([big], { type: "image/png" }), "big.png");
   const res = await uploadPhoto(
-    new Request(`http://localhost/api/deliveries/${deliveryId}/photo`, { method: "POST", headers: { Cookie: staffCookie }, body: form }),
+    new Request(`http://localhost/api/deliveries/${deliveryId}/photo`, withCsrf( { method: "POST", headers: { Cookie: staffCookie }, body: form })),
     { params: Promise.resolve({ id: String(deliveryId) }) }
   );
   assert.equal(res.status, 400);
@@ -253,7 +253,7 @@ test("photo: another distributor's delivery answers 404", async () => {
   const form = new FormData();
   form.append("photo", new Blob([PNG_BYTES], { type: "image/png" }), "delivery.png");
   const res = await uploadPhoto(
-    new Request(`http://localhost/api/deliveries/${deliveryId}/photo`, { method: "POST", headers: { Cookie: staffCookie }, body: form }),
+    new Request(`http://localhost/api/deliveries/${deliveryId}/photo`, withCsrf( { method: "POST", headers: { Cookie: staffCookie }, body: form })),
     { params: Promise.resolve({ id: String(deliveryId) }) }
   );
   assert.equal(res.status, 404);
@@ -262,7 +262,7 @@ test("photo: another distributor's delivery answers 404", async () => {
 test("photo: no photo attached serves 404", async () => {
   const deliveryId = await db.recordDelivery(promiseId, "2026-12-04", "rice", 1000, formatEvidenceNote({ what: "rice", qty: "50 kg", condition: "Good" }));
   const res = await servePhoto(
-    new Request(`http://localhost/api/deliveries/${deliveryId}/photo`, { headers: { Cookie: staffCookie } }),
+    new Request(`http://localhost/api/deliveries/${deliveryId}/photo`, withCsrf( { headers: { Cookie: staffCookie } })),
     { params: Promise.resolve({ id: String(deliveryId) }) }
   );
   assert.equal(res.status, 404);

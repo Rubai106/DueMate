@@ -5,7 +5,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync, readFileSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -43,7 +43,7 @@ const boss2Id = await db.createUser("boss2", auth.hashPassword("boss2pass1"), "a
 await db.setUserPassword(boss2Id, auth.hashPassword("boss2pass1"), new Date().toISOString());
 
 const shop = await db.createShop("Phase3 Shop", "01710000001", 50000);
-await db.setPermission(shop, true, { capturedBy: "test" });
+await db.setPermission(shop, true, { capturedBy: "test", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent — the gate must pass for Groq to be reached
 const invOpen = await db.createInvoice(shop, "INV-P3", 10000, "2026-12-20");
 const invKept = await db.createInvoice(shop, "INV-P3K", 15000, "2026-11-25");
 const invLegacy = await db.createInvoice(shop, "INV-P3L", 15000, "2026-11-25");
@@ -56,11 +56,11 @@ function cookieOf(res: Response): string | null {
 
 async function loginAs(username: string, password: string): Promise<string> {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
-    })
+    }))
   );
   assert.equal(res.status, 200, `fixture login as ${username} must succeed`);
   const cookie = cookieOf(res);
@@ -79,7 +79,7 @@ function sessionKey(cookie: string): string {
 function reqWithCookie(url: string, cookie: string, init: RequestInit = {}): Request {
   const headers = new Headers(init.headers ?? {});
   headers.set("cookie", cookie);
-  return new Request(url, { ...init, headers });
+  return new Request(url, withCsrf( { ...init, headers }));
 }
 
 // --- 3a: receipts: HMAC + random codes ------------------------------------

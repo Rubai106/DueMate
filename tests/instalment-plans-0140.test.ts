@@ -31,7 +31,7 @@ const shop = await db.createShop("Plan Shop", "01710000081", 50000);
 const inv = await db.createInvoice(shop, "INV-P1", 9000, "2026-12-20");
 const invPlain = await db.createInvoice(shop, "INV-P2", 9000, "2026-12-20");
 const invSettle = await db.createInvoice(shop, "INV-P3", 9000, "2026-12-20");
-await db.setPermission(shop, true);
+await db.setPermission(shop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent
 
 test("instalmentPlanDates: first date, then weekly", () => {
   assert.deepEqual(instalmentPlanDates("2026-12-20", 3), [

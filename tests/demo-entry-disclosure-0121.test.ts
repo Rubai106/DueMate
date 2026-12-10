@@ -10,7 +10,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
@@ -100,7 +100,7 @@ test("demo entry is hidden when the seed flag is off, and POST refuses without a
     const get = await demoRoute.GET();
     const getBody = (await get.json()) as { available: boolean };
     assert.equal(getBody.available, false, "flag off: no demo entry");
-    const post = await demoRoute.POST();
+    const post = await demoRoute.POST(new Request("http://localhost/api/auth/demo", withCsrf({ method: "POST" })));
     assert.equal(post.status, 404);
     assert.equal(await sessionsFor(fx.demoId), 0, "refused POST creates no session");
   } finally {
@@ -116,7 +116,7 @@ test("demo entry is offered on seed data with the flag on, and POST signs in dem
     const getBody = (await get.json()) as { available: boolean; username?: string };
     assert.equal(getBody.available, true);
     assert.equal(getBody.username, "demo-staff-d1", "the demo username is named, never a hidden account");
-    const post = await demoRoute.POST();
+    const post = await demoRoute.POST(new Request("http://localhost/api/auth/demo", withCsrf({ method: "POST" })));
     assert.equal(post.status, 200);
     const postBody = (await post.json()) as { username: string; role: string; mustChangePassword: boolean };
     assert.equal(postBody.username, "demo-staff-d1");
@@ -138,7 +138,7 @@ test("demo entry is refused when a real shop exists in the database", async () =
     const get = await demoRoute.GET();
     const getBody = (await get.json()) as { available: boolean };
     assert.equal(getBody.available, false, "a real shop means the data is no longer only demo data");
-    const post = await demoRoute.POST();
+    const post = await demoRoute.POST(new Request("http://localhost/api/auth/demo", withCsrf({ method: "POST" })));
     assert.equal(post.status, 404);
     assert.equal(await sessionsFor(fx.demoId), 0, "refused POST creates no session");
   } finally {
@@ -155,7 +155,7 @@ test("demo entry is refused when the demo account is disabled", async () => {
     const get = await demoRoute.GET();
     const getBody = (await get.json()) as { available: boolean };
     assert.equal(getBody.available, false);
-    const post = await demoRoute.POST();
+    const post = await demoRoute.POST(new Request("http://localhost/api/auth/demo", withCsrf({ method: "POST" })));
     assert.equal(post.status, 404);
     assert.equal(await sessionsFor(fx.demoId), 0);
   } finally {

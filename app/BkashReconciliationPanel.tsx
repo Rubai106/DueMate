@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 // own copies.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { formatTaka } from "@/lib/format";
+import { csrfHeaders } from "@/lib/csrf-client";
 
 
 export interface ReconciliationItem {
@@ -44,7 +45,7 @@ export default function BkashReconciliationPanel({ items }: { items: Reconciliat
     try {
       res = await fetch("/api/payments/bkash/reconcile", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...csrfHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "resolve",
           reconciliationId: item.id,

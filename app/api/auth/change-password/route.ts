@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getUserById, setUserPassword } from "@/lib/db";
 import { getSessionUser, hashPassword, verifyPassword } from "@/lib/auth";
+import { requireCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 
@@ -17,6 +18,9 @@ export async function POST(req: Request) {
       { status: 401 }
     );
   }
+  // CSRF (v0.19.0, F-11): changing the password is state-changing.
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
   const body = await req.json().catch(() => null);
   const currentPassword = String(body?.currentPassword ?? "");
   const newPassword = String(body?.newPassword ?? "");

@@ -27,7 +27,7 @@ after(async () => {
 
 const shop = await db.createShop("Repeat Shop", "01710000071", 50000);
 const inv = await db.createInvoice(shop, "INV-R1", 10000, "2026-12-20");
-await db.setPermission(shop, true);
+await db.setPermission(shop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer-channel grant: v0.19.0 strict consent — a staff toggle alone no longer authorises a call
 const inv2 = await db.createInvoice(shop, "INV-R2", 10000, "2026-12-20");
 
 // 2026-12-11 is a Friday (শুক্রবার) — the prompt's own example day.

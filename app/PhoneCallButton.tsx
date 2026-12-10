@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { csrfHeaders } from "@/lib/csrf-client";
 
 export interface LatestCall {
  status: string;
@@ -69,7 +70,7 @@ export default function PhoneCallButton({
  setNote(null);
  const res = await fetch("/api/call/outbound", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ invoiceId }),
  });
  const data = await res.json().catch(() => ({}));

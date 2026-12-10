@@ -1,7 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -28,7 +28,7 @@ after(() => teardownTestSchema(schema, db));
 // Seed: one callable shop, one do-not-call shop, one settled invoice.
 const shopOk = await db.createShop("Media Test Shop", "01710000011", 50000);
 const invOk = await db.createInvoice(shopOk, "INV-M1", 10000, "2026-12-20");
-await db.setPermission(shopOk, true); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly
+await db.setPermission(shopOk, true, { capturedBy: "retailer", channel: "retailer-phone" }); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly — retailer channel, since v0.19.0 strict consent
 const shopBlocked = await db.createShop("Media Blocked Shop", "01710000012", 50000);
 const invBlocked = await db.createInvoice(shopBlocked, "INV-M2", 5000, "2026-12-20");
 await db.setPermission(shopBlocked, false);
@@ -208,7 +208,7 @@ function blockFetch() {
   return { count: () => n, restore: () => { globalThis.fetch = realFetch; } };
 }
 
-const req = () => new Request("http://localhost:3000/api/call/outbound", { method: "POST" });
+const req = () => new Request("http://localhost:3000/api/call/outbound", withCsrf( { method: "POST" }));
 
 test("media-stream mode refuses a do-not-call shop (403) before any fetch", async () => {
   const f = blockFetch();
@@ -308,10 +308,10 @@ test("Gather mode is unchanged when the bridge is configured", async () => {
   // reusing invOk (already called by the media-stream test above).
   const gatherShop = await db.createShop("Gather Test Shop", "01710000021", 50000);
   const gatherInv = await db.createInvoice(gatherShop, "INV-G1", 10000, "2026-12-20");
-  await db.setPermission(gatherShop, true);
+  await db.setPermission(gatherShop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent
   const bogusShop = await db.createShop("Bogus Mode Shop", "01710000022", 50000);
   const bogusInv = await db.createInvoice(bogusShop, "INV-G2", 10000, "2026-12-20");
-  await db.setPermission(bogusShop, true);
+  await db.setPermission(bogusShop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent
   try {
     const result = await phone.requestPhoneCall(gatherInv, req());
     assert.equal(result.status, 200);

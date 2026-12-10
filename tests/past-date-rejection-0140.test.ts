@@ -56,7 +56,7 @@ test("validatePromiseDate: the existing bounds still hold", () => {
 test("lockPromiseAtomic refuses a past date and locks today", async () => {
   const shop = await db.createShop("Past Date Shop", "01710000083", 50000);
   const inv = await db.createInvoice(shop, "INV-PD1", 10000, "2026-12-20");
-  await db.setPermission(shop, true);
+  await db.setPermission(shop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent
   const yesterday = addDaysISO(dhakaTodayISO(), -1);
   const refused = await db.lockPromiseAtomic(inv, 5000, yesterday);
   assert.equal(refused.ok, false, "the atomic lock must refuse a past date");
@@ -71,7 +71,7 @@ test("lockPromiseAtomic refuses a past date and locks today", async () => {
 test("lockAgreedPromise refuses a past date", async () => {
   const shop = await db.createShop("Past Date Shop 2", "01710000084", 50000);
   const inv = await db.createInvoice(shop, "INV-PD2", 10000, "2026-12-20");
-  await db.setPermission(shop, true);
+  await db.setPermission(shop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent
   const yesterday = addDaysISO(dhakaTodayISO(), -1);
   const result = await call.lockAgreedPromise(inv, yesterday, 5000);
   assert.equal(result.ok, false, "the phone path must refuse a past date too");

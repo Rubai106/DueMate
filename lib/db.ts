@@ -2457,7 +2457,25 @@ export interface PermissionRow {
   // again, so the history says when consent was withdrawn too.
   channel: string;
   withdrawn_at: string | null;
+  // Strict consent (v0.19.0, item A1): the recorded grant itself.
+  // consent_version is which consent wording the retailer agreed to
+  // ('1' for a retailer-channel grant, 'demo-1' for the demo
+  // exemption — see lib/consent.ts hasCallConsent), and
+  // consent_granted_at is when. Both are NULL when no consent is
+  // recorded — a staff toggle grants no consent — and a revoked grant
+  // wipes them, so re-granting records a fresh version + timestamp.
+  consent_version: string | null;
+  consent_granted_at: string | null;
 }
+
+/** The consent wording version a retailer-channel grant records
+ *  (v0.19.0, item A1). Bump it when the wording the retailer agrees
+ *  to changes, so an old grant never silently stands for new words. */
+export const CONSENT_VERSION = "1";
+/** The recorded version of the demo exemption: the seeded demo shops
+ *  carry this instead of retailer consent, so the demo/pitch flow
+ *  works while the gate still requires a recorded grant. */
+export const DEMO_CONSENT_VERSION = "demo-1";
 
 /** Full permission records, with provenance. */
 export async function getPermissionRecords(): Promise<Map<number, PermissionRow>> {
@@ -2469,10 +2487,16 @@ export async function getPermissionRecords(): Promise<Map<number, PermissionRow>
  *  themself granted it through a retailer channel. A staff toggle
  *  ('staff-toggle') or a seed fixture ('seed-demo') is NOT retailer
  *  consent, however it is labelled in the UI: only the channel proves
- *  who granted it. */
+ *  who granted it. 'retailer-link' (v0.19.0, item A1) is the retailer
+ *  granting on their own link page (/retailer) — a retailer channel
+ *  like the phone and in-person ones. */
 export function isRetailerVerifiedConsent(record: PermissionRow | undefined): boolean {
   if (!record || record.calls_allowed !== 1) return false;
-  return record.channel === "retailer-phone" || record.channel === "retailer-in-person";
+  return (
+    record.channel === "retailer-phone" ||
+    record.channel === "retailer-in-person" ||
+    record.channel === "retailer-link"
+  );
 }
 
 /** Grant or revoke a shop's call permission, recording who did it, when,
@@ -2481,7 +2505,16 @@ export function isRetailerVerifiedConsent(record: PermissionRow | undefined): bo
  *  username, the phone-call opt-out passes "retailer". `channel`
  *  defaults to "staff-toggle" unless the caller says otherwise (the
  *  phone-call opt-out passes "retailer-phone"). Revoking sets
- *  withdrawn_at; granting again clears it. */
+ *  withdrawn_at; granting again clears it.
+ *
+ *  Strict consent (v0.19.0, item A1): a grant also records the
+ *  consent version + timestamp — but ONLY for a retailer channel
+ *  ('retailer-phone', 'retailer-in-person', 'retailer-link') or the
+ *  demo seed ('seed-demo', version 'demo-1'). A staff-toggle grant
+ *  records NO consent version: the toggle still flips the row, but
+ *  the call gate (lib/call.ts canPhoneCall) does not authorise a call
+ *  on it — the retailer themself must grant. Revoking wipes the
+ *  recorded grant. */
 export async function setPermission(
   shopId: number,
   allowed: boolean,
@@ -2489,9 +2522,15 @@ export async function setPermission(
 ): Promise<void> {
   const channel = opts?.channel ?? (opts?.capturedBy === "retailer" ? "retailer-phone" : "staff-toggle");
   const now = new Date().toISOString();
+  const consentVersion =
+    !allowed ? null
+    : channel === "seed-demo" ? DEMO_CONSENT_VERSION
+    : channel === "retailer-phone" || channel === "retailer-in-person" || channel === "retailer-link"
+      ? CONSENT_VERSION
+      : null;
   await exec(
-    `INSERT INTO shop_permissions (shop_id, calls_allowed, captured_by, captured_at, scope, channel, withdrawn_at) VALUES ($1, $2, $3, $4, $5, $6, $7)
-     ON CONFLICT(shop_id) DO UPDATE SET calls_allowed = excluded.calls_allowed, captured_by = excluded.captured_by, captured_at = excluded.captured_at, scope = excluded.scope, channel = excluded.channel, withdrawn_at = excluded.withdrawn_at`,
+    `INSERT INTO shop_permissions (shop_id, calls_allowed, captured_by, captured_at, scope, channel, withdrawn_at, consent_version, consent_granted_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     ON CONFLICT(shop_id) DO UPDATE SET calls_allowed = excluded.calls_allowed, captured_by = excluded.captured_by, captured_at = excluded.captured_at, scope = excluded.scope, channel = excluded.channel, withdrawn_at = excluded.withdrawn_at, consent_version = excluded.consent_version, consent_granted_at = excluded.consent_granted_at`,
     [
       shopId,
       allowed,
@@ -2500,6 +2539,8 @@ export async function setPermission(
       opts?.scope ?? "ai-calls",
       channel,
       allowed ? null : now,
+      consentVersion,
+      allowed && consentVersion ? now : null,
     ]
   );
 }

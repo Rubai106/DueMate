@@ -7,6 +7,7 @@ import { disputeWhatsAppText } from "./CallPanel";
 // live in the shared module now — this file used to carry its
 // own copies.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
+import { csrfHeaders } from "@/lib/csrf-client";
 
 
 // Dispute resolution, in one place (v0.11.16, review item 8): the
@@ -49,7 +50,7 @@ export default function DisputeResolveCard({
     try {
       res = await fetch("/api/disputes/resolve", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...csrfHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({ invoiceId, note: note.trim() }),
       });
     } catch {

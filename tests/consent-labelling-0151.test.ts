@@ -2,10 +2,14 @@
 // The honest-labelling option: the product states plainly, wherever
 // a call can be placed, how the permission to call was granted. A
 // staff toggle is labelled exactly that — never as verified retailer
-// consent. The strict option (retailer-channel grant before the
-// first call) is NOT implemented and stays the owner's decision; the
-// gate is unchanged on purpose, and the last test pins that so a
-// silent strict-gate change cannot block the demo's seeded shops.
+// consent.
+//
+// v0.19.0, item A1 — STRICT CONSENT IS NOW IMPLEMENTED (the last
+// test in this file changed with that decision): the call gate
+// requires a recorded retailer grant (consent version + timestamp),
+// a staff toggle alone no longer authorises a call, and the seeded
+// demo shops keep working only through their recorded demo grant
+// (channel 'seed-demo', consent_version 'demo-1').
 //
 // The DB path is read when lib/db.ts is first imported, so the temp DB
 // must be chosen BEFORE any app module is loaded. All dynamic imports
@@ -142,13 +146,18 @@ test("J-P1-07: the consent line renders in the manual-call area too", () => {
   assert.match(live, /Consent — \{shop\.consentLabel\}/, "the live demo call shows it under the shop picker");
 });
 
-test("J-P1-07: the strict option is not implemented — the gate stays boolean, by decision", () => {
-  // Honest labelling, not enforcement: a staff-attested grant still
-  // allows a call, and the label says so plainly. If the owner
-  // later picks the strict option (retailer-channel grant before the
-  // first call), this test must change WITH that decision — a silent
-  // gate change here would block the demo's seeded shops.
+test("J-P1-07 / v0.19.0 A1: strict consent IS implemented — the gate requires a recorded retailer grant", () => {
+  // Changed with the v0.19.0 strict-consent decision (was: "the
+  // strict option is not implemented — the gate stays boolean, by
+  // decision"). The gate now consults hasCallConsent — a staff
+  // toggle alone does NOT authorise a call — and the seeded demo
+  // shops keep working only through their recorded demo grant
+  // (channel 'seed-demo', consent_version 'demo-1'). A silent
+  // return to the boolean gate would let a staff toggle authorise
+  // calls again, so this test pins the strict gate.
   const call = readSrc("lib/call.ts");
-  assert.ok(!call.includes("isRetailerVerifiedConsent"), "the call gate must not consult verified consent — the label carries the honesty, not the gate");
-  assert.match(readSrc("lib/consent.ts"), /THE STRICT OPTION IS NOT IMPLEMENTED/, "the open decision is recorded in the code, not just in a doc");
+  assert.ok(call.includes("hasCallConsent"), "the call gate must consult the recorded-grant rule");
+  assert.ok(!call.includes("getPermissions()"), "the call gate must not use the boolean permission map — only the full records carry the grant");
+  assert.ok(!readSrc("lib/consent.ts").includes("THE STRICT OPTION IS NOT IMPLEMENTED"), "the open decision is closed: strict consent is implemented");
+  assert.match(readSrc("lib/consent.ts"), /STRICT CONSENT IS NOW IMPLEMENTED/, "the code records that strict consent is implemented");
 });

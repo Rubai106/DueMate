@@ -14,6 +14,7 @@ import {
   sessionCookie,
   SESSION_TTL_MS,
 } from "@/lib/auth";
+import { requireCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 
@@ -28,6 +29,11 @@ export const runtime = "nodejs";
 // disabled users are not counted, so the lock cannot be used to probe
 // which accounts exist.
 export async function POST(req: Request) {
+  // CSRF (v0.19.0, F-11): sign-in mints a session, so a forged login
+  // (login CSRF) would sign the victim in as the attacker's account.
+  // The token cookie is set by the middleware on the login page load.
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
   const body = await req.json().catch(() => null);
   const username = String(body?.username ?? "").trim();
   const password = String(body?.password ?? "");

@@ -11,6 +11,7 @@ import {
 import { canAskPayment, validatePromiseAmount, validatePromiseDate, promiseOptions } from "@/lib/rules";
 import { requireStaffUser } from "@/lib/auth";
 import { formatTaka } from "@/lib/format";
+import { requireCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 
@@ -67,6 +68,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
   const distributorId = session.distributorId;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { listShops, setShopWeeklyCap } from "@/lib/db";
 import { requireRetailer } from "@/lib/retailer-links";
 import { formatTaka } from "@/lib/format";
+import { requireCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 
@@ -17,6 +18,8 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   const retailer = await requireRetailer(req);
   if (retailer instanceof Response) return retailer;
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
   const body = await req.json().catch(() => null);
   const weeklyCap = Number(body?.weeklyCap);
   if (!Number.isFinite(weeklyCap) || weeklyCap < 0) {

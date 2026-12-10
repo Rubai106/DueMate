@@ -16,7 +16,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -69,7 +69,7 @@ await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toIS
 void adminId;
 
 const shopA = await db.createShop("Security Shop A", "01710000001", 50000);
-await db.setPermission(shopA, true); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly
+await db.setPermission(shopA, true, { capturedBy: "retailer", channel: "retailer-phone" }); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly — retailer channel, since v0.19.0 strict consent
 const shopB = await db.createShop("Security Shop B", "01710000002", 50000);
 const invP1 = await db.createInvoice(shopA, "INV-S1", 10000, "2026-12-20");
 const invP3 = await db.createInvoice(shopA, "INV-S3", 10000, "2026-12-20");
@@ -92,16 +92,16 @@ function cookieOf(res: Response): string | null {
 function reqWithCookie(url: string, cookie: string | null, init: RequestInit = {}): Request {
   const headers = new Headers(init.headers ?? {});
   if (cookie) headers.set("cookie", cookie);
-  return new Request(url, { ...init, headers });
+  return new Request(url, withCsrf( { ...init, headers }));
 }
 
 async function loginAs(username: string, password: string) {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
-    })
+    }))
   );
   const body = (await res.json()) as Record<string, unknown>;
   return { res, body, cookie: cookieOf(res) };

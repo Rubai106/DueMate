@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
@@ -80,11 +80,11 @@ function cookieOf(res: Response): string | null {
 
 async function loginSession(username: string, password: string): Promise<string> {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
-    }),
+    })),
   );
   assert.equal(res.status, 200, `login as ${username} must succeed`);
   return cookieOf(res)!;
@@ -194,13 +194,13 @@ test("preflight: admin route is admin-only and returns the same checks", async (
 
   const staffCookie = await loginSession("demo-staff-d1", "demo-d1-staff");
   const asStaff = await preflightRoute.GET(
-    new Request("http://localhost/api/admin/preflight", { headers: { cookie: staffCookie } }),
+    new Request("http://localhost/api/admin/preflight", withCsrf( { headers: { cookie: staffCookie } })),
   );
   assert.equal(asStaff.status, 403);
 
   const bossCookie = await loginSession("boss", "bosspass1");
   const asAdmin = await preflightRoute.GET(
-    new Request("http://localhost/api/admin/preflight", { headers: { cookie: bossCookie } }),
+    new Request("http://localhost/api/admin/preflight", withCsrf( { headers: { cookie: bossCookie } })),
   );
   assert.equal(asAdmin.status, 200);
   const body = (await asAdmin.json()) as preflight.PreflightResult;

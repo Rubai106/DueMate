@@ -6,7 +6,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -48,11 +48,11 @@ const TICK = "http://localhost/api/calls/auto/tick";
 const SECRET = "test-tick-secret-01116";
 
 test("item 4: tick auth prefers the header — good header runs, bad header is 403", async () => {
-  const good = await tickRoute.GET(new Request(TICK, { headers: { "x-auto-call-secret": SECRET } }));
+  const good = await tickRoute.GET(new Request(TICK, withCsrf( { headers: { "x-auto-call-secret": SECRET } })));
   assert.equal(good.status, 200);
   const body = (await good.json()) as { tickSecretConfigured: boolean };
   assert.equal(body.tickSecretConfigured, true);
-  const bad = await tickRoute.GET(new Request(TICK, { headers: { "x-auto-call-secret": "wrong" } }));
+  const bad = await tickRoute.GET(new Request(TICK, withCsrf( { headers: { "x-auto-call-secret": "wrong" } })));
   assert.equal(bad.status, 403);
   const noAuth = await tickRoute.GET(new Request(TICK));
   assert.equal(noAuth.status, 401);
@@ -60,11 +60,11 @@ test("item 4: tick auth prefers the header — good header runs, bad header is 4
 
 test("item 4: a good header wins over a bad query token; the query token still works alone", async () => {
   const headerWins = await tickRoute.GET(
-    new Request(`${TICK}?token=wrong`, { headers: { "x-auto-call-secret": SECRET } })
+    new Request(`${TICK}?token=wrong`, withCsrf( { headers: { "x-auto-call-secret": SECRET } }))
   );
   assert.equal(headerWins.status, 200, "good header is not defeated by a stale query token");
   const badHeaderWins = await tickRoute.GET(
-    new Request(`${TICK}?token=${SECRET}`, { headers: { "x-auto-call-secret": "wrong" } })
+    new Request(`${TICK}?token=${SECRET}`, withCsrf( { headers: { "x-auto-call-secret": "wrong" } }))
   );
   assert.equal(badHeaderWins.status, 403, "a wrong header is a 403 even with a good query token");
   // The ?token= fallback is deliberately kept (UptimeRobot free

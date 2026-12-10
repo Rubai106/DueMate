@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 // atoms module now.
 import { inputCls } from "@/lib/ui";
 import DateInput from "./DateInput";
+import { csrfHeaders } from "@/lib/csrf-client";
 const btnCls =
  "shrink-0 whitespace-nowrap rounded-lg bg-vault-gold px-4 py-2 text-sm font-bold text-[#231600] hover:bg-vault-goldsoft transition-colors";
 
@@ -30,7 +31,7 @@ export function AddShopForm() {
  try {
  res = await fetch("/api/shops", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({
  name: fd.get("name"),
  phone: fd.get("phone"),
@@ -83,7 +84,7 @@ export function AddInvoiceForm({ shops }: { shops: { id: number; name: string }[
  try {
  res = await fetch("/api/invoices", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({
  shopId: Number(fd.get("shopId")),
  number: fd.get("number"),

@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { listShops, listInvoices, listConfirmationsForInvoice, openDisputeReason, getResolutionNote, paidTotalForInvoice } from "@/lib/db";
+import { listShops, listInvoices, listConfirmationsForInvoice, openDisputeReason, getResolutionNote, paidTotalForInvoice, getPermissionRecords } from "@/lib/db";
+import { hasCallConsent } from "@/lib/consent";
 import { getRetailerShopId } from "@/lib/retailer-links";
 import { bkashSandbox } from "@/lib/bkash";
 import { formatDateBD } from "@/lib/dates";
 import { retailerLangFromCookie, retailerStrings, fill } from "@/lib/retailer-i18n";
-import { ConfirmForm, DisputeForm, PayWithBkash, WeeklyCapForm, DeleteCallHistoryForm } from "./RetailerActions";
+import { ConfirmForm, DisputeForm, PayWithBkash, WeeklyCapForm, DeleteCallHistoryForm, ConsentGrantForm } from "./RetailerActions";
 import PasteLinkForm from "./PasteLinkForm";
 import RetailerLanguageToggle from "./RetailerLanguageToggle";
 // v0.16.0, P2 batch, audit J-P2-02: shared Vault atoms — this page
@@ -181,6 +182,18 @@ export default async function RetailerPage({
 
       <div className={`mx-auto mt-8 max-w-md ${cardCls} text-left`}>
         <WeeklyCapForm currentCap={shop.weekly_cap} t={t} />
+      </div>
+
+      {/* v0.19.0, item A1 — strict consent: the retailer grants, on
+          their own link page, that DueMate may call them about their
+          bills. The grant (version + timestamp) is what the call
+          gate requires; a staff toggle alone no longer authorises
+          a call. */}
+      <div className={`mx-auto mt-8 max-w-md ${cardCls} text-left`}>
+        <ConsentGrantForm
+          t={t}
+          alreadyGranted={hasCallConsent((await getPermissionRecords()).get(shop.id))}
+        />
       </div>
 
       <div className={`mx-auto mt-8 max-w-md ${cardCls} text-left`}>

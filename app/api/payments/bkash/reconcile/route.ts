@@ -8,6 +8,7 @@ import {
 } from "@/lib/db";
 import { requireAdminUser } from "@/lib/auth";
 import { verifyBkashAttempt, bkashVerifyResponse } from "@/lib/bkash-verify";
+import { requireCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 
@@ -53,6 +54,8 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   const session = await requireAdminUser(req);
   if (session instanceof Response) return session;
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
   const body = await req.json().catch(() => null);
   const action = body?.action;
   // Tenant check, shared by both actions: the row's invoice must be

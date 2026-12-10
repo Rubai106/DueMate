@@ -155,9 +155,13 @@ try {
   // consent (v0.11.16, review P1 item 5); only a record whose channel
   // shows the retailer themself granted it counts as that. Real shops get
   // no record until staff grant it.
+  // v0.19.0, item A1 (strict consent): the demo grant is RECORDED —
+  // consent_version 'demo-1' + granted_at — so the demo/pitch flow
+  // still works under the strict gate, which requires a recorded
+  // grant. The label still says "Demo seed — a fixture, not consent".
   for (const id of [rahela, karim, alam, newm, karimD2]) {
     await q(
-      "INSERT INTO shop_permissions (shop_id, calls_allowed, captured_by, captured_at, scope, channel) VALUES ($1, true, 'seed', now(), 'ai-calls', 'seed-demo')",
+      "INSERT INTO shop_permissions (shop_id, calls_allowed, captured_by, captured_at, scope, channel, consent_version, consent_granted_at) VALUES ($1, true, 'seed', now(), 'ai-calls', 'seed-demo', 'demo-1', now())",
       [id]
     );
   }

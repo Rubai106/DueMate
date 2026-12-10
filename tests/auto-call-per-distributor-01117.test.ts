@@ -2,6 +2,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+import { withCsrf } from "./test-helpers.ts";
 
 register("./auth-hooks.mjs", import.meta.url);
 const { schema, db } = await setupTestSchema("auto_call_per_distributor_01117");
@@ -41,14 +42,14 @@ function atDhaka(hhmm: string): Date {
 async function mkCallable(number: string, dueISO: string, amount = 10000): Promise<{ shop: number; inv: number }> {
   const shop = await db.createShop(`Auto Shop ${number}`, "01710000031", 50000);
   const inv = await db.createInvoice(shop, number, amount, dueISO);
-  await db.setPermission(shop, true); // default-deny: the callable fixture grants explicitly
+  await db.setPermission(shop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // default-deny: the callable fixture grants explicitly — retailer channel, since v0.19.0 strict consent
   return { shop, inv };
 }
 
 async function mkCallableD2(number: string, dueISO: string, amount = 10000): Promise<{ shop: number; inv: number }> {
   const shop = await db.createShop(`Auto Shop ${number}`, "01710000032", 50000, 2);
   const inv = await db.createInvoice(shop, number, amount, dueISO);
-  await db.setPermission(shop, true);
+  await db.setPermission(shop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent
   return { shop, inv };
 }
 
@@ -60,11 +61,11 @@ function cookieOf(res: Response): string | null {
 
 async function sessionFor(username: string, password: string): Promise<string> {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
-    })
+    }))
   );
   assert.equal(res.status, 200, `fixture login for ${username} must succeed`);
   const cookie = cookieOf(res);
@@ -75,7 +76,7 @@ async function sessionFor(username: string, password: string): Promise<string> {
 function reqWithCookie(url: string, cookie: string, init: RequestInit = {}): Request {
   const headers = new Headers(init.headers ?? {});
   headers.set("Cookie", cookie);
-  return new Request(url, { ...init, headers });
+  return new Request(url, withCsrf( { ...init, headers }));
 }
 
 // One admin per distributor, so the settings routes can be exercised as each.

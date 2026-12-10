@@ -7,6 +7,7 @@ import { whatsappUrl } from "../lib/phones.ts";
 // own copies.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { formatTaka } from "@/lib/format";
+import { csrfHeaders } from "@/lib/csrf-client";
 
 
 export interface CallShop {
@@ -100,7 +101,7 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  if (!shop || !reason.trim()) return;
  const res = await fetch("/api/disputes", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ invoiceId: shop.invoiceId, reason: reason.trim() }),
  });
  const data = await res.json();
@@ -114,7 +115,7 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  const agreed = note.trim();
  const res = await fetch("/api/disputes/resolve", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ invoiceId: shop.invoiceId, note: agreed }),
  });
  const data = await res.json();

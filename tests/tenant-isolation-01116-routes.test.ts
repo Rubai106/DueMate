@@ -9,7 +9,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync, readFileSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -91,11 +91,11 @@ function cookieOf(res: Response): string | null {
 
 async function loginAs(username: string, password: string): Promise<string> {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
-    })
+    }))
   );
   assert.equal(res.status, 200, `fixture login as ${username} must succeed`);
   const cookie = cookieOf(res);
@@ -106,7 +106,7 @@ async function loginAs(username: string, password: string): Promise<string> {
 function reqWithCookie(url: string, cookie: string, init: RequestInit = {}): Request {
   const headers = new Headers(init.headers ?? {});
   headers.set("cookie", cookie);
-  return new Request(url, { ...init, headers });
+  return new Request(url, withCsrf( { ...init, headers }));
 }
 
 async function getJson(
@@ -547,8 +547,8 @@ test("auto-call tick: a staff trigger dials and reports only their own distribut
   await db.saveAutoCallSettings({ enabled: true, windowStart: "00:00", windowEnd: "23:59", daysOverdue: 1, maxPerDay: 5 }, 2);
   const dueA = await db.createInvoice(shopA, "INV-920", 6000, twoDaysAgo);
   const dueB = await db.createInvoice(shopB, "INV-921", 6000, twoDaysAgo);
-  await db.setPermission(shopA, true);
-  await db.setPermission(shopB, true);
+  await db.setPermission(shopA, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent
+  await db.setPermission(shopB, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent
 
   const d1 = await loginAs("staff-d1", "staffpass1");
   const staffTick = await tickRoute.POST(reqWithCookie("http://localhost/api/calls/auto/tick", d1, { method: "POST" }));

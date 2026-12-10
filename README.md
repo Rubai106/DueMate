@@ -1,4 +1,4 @@
-# DueMate — real build (v0.18.0)
+# DueMate — real build (v0.19.0)
 
 AI-powered trade-credit resolution for Bangladesh. Team SCREWERS · FinSphere · AI Builders Congress 2026.
 

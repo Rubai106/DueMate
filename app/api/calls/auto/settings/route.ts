@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireStaff, requireAdmin, getSessionUser } from "@/lib/auth";
 import { getAutoCallSettings, saveAutoCallSettings, type AutoCallSettings } from "@/lib/db";
+import { requireCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 
@@ -20,6 +21,8 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 export async function POST(req: Request) {
   const admin = await requireAdmin(req);
   if (admin) return admin;
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
   const user = await getSessionUser(req);
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") {

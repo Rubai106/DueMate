@@ -15,6 +15,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+import { withCsrf } from "./test-helpers.ts";
 
 register("./auth-hooks.mjs", import.meta.url);
 const { schema, db } = await setupTestSchema("demo_accounts_01118");
@@ -66,11 +67,11 @@ test("Upgrade migration disables the two published-password demo accounts and re
   // A disabled demo account cannot sign in (generic 401, like an
   // unknown user — the response never says the account is disabled).
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: "demo-staff-d1", password: "demo-d1-staff" }),
-    })
+    }))
   );
   assert.equal(res.status, 401);
   // Idempotent: a second run disables nothing.

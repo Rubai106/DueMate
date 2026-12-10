@@ -5,7 +5,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -38,7 +38,7 @@ after(() => teardownTestSchema(schema, db));
 // Fixture shop/invoices for the TwiML tests below. Created here (top of file):
 // a mid-file top-level await once made the runner fire the after() hook early.
 const shopT = await db.createShop("Twiml Shop", "01710000021", 50000);
-await db.setPermission(shopT, true);
+await db.setPermission(shopT, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent
 const invT1 = await db.createInvoice(shopT, "INV-TW1", 10000, "2026-12-20");
 const invT2 = await db.createInvoice(shopT, "INV-TW2", 10000, "2026-12-20");
 await db.recordCall(invT1, shopT, "CA-p2-1", "in-progress");
@@ -121,14 +121,14 @@ test("2a: shops with an empty phone never share a cap", async () => {
 
 test("2b: TwiML without a CallSid hangs up and touches nothing", async () => {
   const res = await twimlRoute.POST(
-    new Request(`http://localhost/api/call/twiml?invoiceId=${invT1}`, {
+    new Request(`http://localhost/api/call/twiml?invoiceId=${invT1}`, withCsrf( {
       method: "POST",
       body: (() => {
         const f = new FormData();
         f.append("CallStatus", "in-progress");
         return f;
       })(),
-    })
+    }))
   );
   const text = await res.text();
   assert.match(text, /<Hangup\/>/);
@@ -141,7 +141,7 @@ test("2b: TwiML with a CallSid from a different invoice hangs up and touches nei
   form.append("CallSid", "CA-p2-2");
   form.append("CallStatus", "in-progress");
   const res = await twimlRoute.POST(
-    new Request(`http://localhost/api/call/twiml?invoiceId=${invT1}`, { method: "POST", body: form })
+    new Request(`http://localhost/api/call/twiml?invoiceId=${invT1}`, withCsrf( { method: "POST", body: form }))
   );
   const text = await res.text();
   assert.match(text, /<Hangup\/>/);
@@ -155,7 +155,7 @@ test("2b: TwiML with the right CallSid greets (no Groq key: canned fallback, sti
   form.append("CallSid", "CA-p2-1");
   form.append("CallStatus", "in-progress");
   const res = await twimlRoute.POST(
-    new Request(`http://localhost/api/call/twiml?invoiceId=${invT1}`, { method: "POST", body: form })
+    new Request(`http://localhost/api/call/twiml?invoiceId=${invT1}`, withCsrf( { method: "POST", body: form }))
   );
   const text = await res.text();
   assert.match(text, /<Gather input="speech"/);
@@ -188,13 +188,20 @@ test("2d: an explicit grant is callable; an explicit false is not; provenance is
   const shop = await db.createShop("Grant Shop", "01710000032", 50000);
   const inv = await db.createInvoice(shop, "INV-G1", 5000, "2026-12-20");
   assert.equal((await call.canPhoneCall(inv)).ok, false, "no record yet: blocked");
+  // v0.19.0 strict consent: a staff-toggle grant alone does NOT
+  // authorise a call — the retailer themself must grant. Only the
+  // retailer-channel grant below makes the shop callable.
   await db.setPermission(shop, true, { capturedBy: "boss", scope: "ai-calls" });
+  assert.equal((await call.canPhoneCall(inv)).ok, false, "staff toggle alone: still blocked");
+  await db.setPermission(shop, true, { capturedBy: "boss", channel: "retailer-in-person", scope: "ai-calls" });
   assert.equal((await call.canPhoneCall(inv)).ok, true);
   const rec = (await db.getPermissionRecords()).get(shop)!;
   assert.equal(rec.calls_allowed, 1);
   assert.equal(rec.captured_by, "boss");
   assert.equal(rec.scope, "ai-calls");
   assert.ok(rec.captured_at, "grant time recorded");
+  assert.equal(rec.consent_version, "1", "the recorded grant carries a consent version");
+  assert.ok(rec.consent_granted_at, "the recorded grant carries a timestamp");
   await db.setPermission(shop, false, { capturedBy: "retailer" });
   assert.equal((await call.canPhoneCall(inv)).ok, false);
   assert.equal((await db.getPermissionRecords()).get(shop)?.captured_by, "retailer");
@@ -214,11 +221,11 @@ async function bossSession(): Promise<string> {
     await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
   }
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: "boss2", password: "bosspass1" }),
-    })
+    }))
   );
   assert.equal(res.status, 200, "phase2 fixture login must succeed");
   const cookie = cookieOf(res);
@@ -229,7 +236,7 @@ async function bossSession(): Promise<string> {
 function reqWithCookie(url: string, cookie: string, init: RequestInit = {}): Request {
   const headers = new Headers(init.headers ?? {});
   headers.set("cookie", cookie);
-  return new Request(url, { ...init, headers });
+  return new Request(url, withCsrf( { ...init, headers }));
 }
 
 async function postJson(

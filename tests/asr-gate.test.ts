@@ -10,7 +10,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -71,7 +71,7 @@ await db.openDispute(invDisputed, "goods were damaged", "OTHER");
 // Permission granted, invoice OPEN — the only case that may transcribe.
 const shopOk = await db.createShop("Ok Shop", "01710000015", 50000);
 const invOk = await db.createInvoice(shopOk, "INV-AG5", 10000, "2026-12-20");
-await db.setPermission(shopOk, true, { capturedBy: "test" });
+await db.setPermission(shopOk, true, { capturedBy: "test", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent — the gate must pass for Groq to be reached
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -80,11 +80,11 @@ function cookieOf(res: Response): string | null {
 }
 
 const loginRes = await loginRoute.POST(
-  new Request("http://localhost/api/auth/login", {
+  new Request("http://localhost/api/auth/login", withCsrf( {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ username: "boss", password: "bosspass1" }),
-  })
+  }))
 );
 assert.equal(loginRes.status, 200, "fixture login must succeed");
 const bossCookie = cookieOf(loginRes);
@@ -93,7 +93,7 @@ assert.ok(bossCookie);
 function reqWithCookie(url: string, cookie: string, init: RequestInit = {}): Request {
   const headers = new Headers(init.headers ?? {});
   headers.set("cookie", cookie);
-  return new Request(url, { ...init, headers });
+  return new Request(url, withCsrf( { ...init, headers }));
 }
 
 // --- Groq stub ------------------------------------------------------------

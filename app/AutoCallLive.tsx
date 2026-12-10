@@ -6,6 +6,7 @@ import { formatDateBD } from "@/lib/dates";
 // own copies.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { formatTaka } from "@/lib/format";
+import { csrfHeaders } from "@/lib/csrf-client";
 
 
 interface Settings {
@@ -170,7 +171,7 @@ export default function AutoCallLive() {
     setTickMsg(null);
     setPreview(null);
     setTickBusy(true);
-    const res = await fetch("/api/calls/auto/tick", { method: "POST" }).catch(() => null);
+    const res = await fetch("/api/calls/auto/tick", { headers: csrfHeaders(), method: "POST" }).catch(() => null);
     const json = await res?.json().catch(() => null);
     setTickBusy(false);
     if (!res?.ok) {
@@ -206,7 +207,7 @@ export default function AutoCallLive() {
     setSaveBusy(true);
     const res = await fetch("/api/calls/auto/settings", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...csrfHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify(form),
     }).catch(() => null);
     const json = await res?.json().catch(() => null);

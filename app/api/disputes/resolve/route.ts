@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { listInvoices, resolveDispute } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
+import { requireCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 
@@ -14,6 +15,8 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
   if (!invoiceId) return NextResponse.json({ error: "invoiceId is required" }, { status: 400 });

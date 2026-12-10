@@ -7,6 +7,7 @@ import { formatDateBD } from "@/lib/dates";
 // own copies.
 import { inputCls, goldBtn } from "@/lib/ui";
 import { formatTaka } from "@/lib/format";
+import { csrfHeaders } from "@/lib/csrf-client";
 
 
 export interface OpenInvoice {
@@ -103,7 +104,7 @@ export default function SettlementBlocks({
  try {
  const res = await fetch("/api/payments/cash", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ invoiceId: cashSelId, amount: Number(cashAmount) }),
  });
  const data = await res.json();
@@ -123,7 +124,7 @@ export default function SettlementBlocks({
  try {
  const res = await fetch("/api/payments/cash/confirm", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ paymentId }),
  });
  const data = await res.json();
@@ -146,7 +147,7 @@ export default function SettlementBlocks({
  try {
  const res = await fetch("/api/payments/cash/unreferenced", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ shopId: offlineSelId, amount: Number(offlineAmount) }),
  });
  const data = await res.json();
@@ -167,7 +168,7 @@ export default function SettlementBlocks({
  try {
  const res = await fetch("/api/payments/bkash/trx-note", {
  method: "POST",
- headers: { "Content-Type": "application/json" },
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ invoiceId: trxSelId, trxNumber: trxNumber.trim() }),
  });
  const data = await res.json();

@@ -6,7 +6,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -36,11 +36,11 @@ function cookieOf(res: Response): string | null {
 
 async function bossSession(): Promise<string> {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: "boss", password: "bosspass1" }),
-    })
+    }))
   );
   assert.equal(res.status, 200, "fixture login as boss must succeed");
   const cookie = cookieOf(res);
@@ -58,7 +58,7 @@ test("2e: unauthenticated GET /api/shops/rule is 401", async () => {
 test("2e: GET /api/shops/rule works with a staff session", async () => {
   const cookie = await bossSession();
   const res = await ruleRoute.GET(
-    new Request(`http://localhost/api/shops/rule?shopId=${shop}`, { headers: { cookie } })
+    new Request(`http://localhost/api/shops/rule?shopId=${shop}`, withCsrf( { headers: { cookie } }))
   );
   assert.equal(res.status, 200);
   const body = (await res.json()) as { shopId: number; rule: { shiftPerLateDay: number; maxShiftDays: number } };

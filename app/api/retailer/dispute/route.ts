@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { listInvoices, openDispute, DISPUTE_CATEGORIES, type DisputeCategory } from "@/lib/db";
 import { requireRetailer } from "@/lib/retailer-links";
+import { requireCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 
@@ -17,6 +18,8 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   const retailer = await requireRetailer(req);
   if (retailer instanceof Response) return retailer;
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
   const reason = String(body?.reason ?? "").trim();

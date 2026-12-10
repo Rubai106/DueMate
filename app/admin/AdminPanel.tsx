@@ -4,6 +4,7 @@ import { useState } from "react";
 // the shared module now — this file used to carry its own copies in
 // the old navy/gold tokens.
 import { inputCls, goldBtn, ghostBtn, cardCls } from "@/lib/ui";
+import { csrfHeaders } from "@/lib/csrf-client";
 
 export interface AdminUser {
   id: number;
@@ -37,7 +38,7 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
     setBusy(true);
     const res = await fetch("/api/users", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...csrfHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ username, password, role }),
     });
     const data = await res.json().catch(() => ({}));
@@ -66,7 +67,7 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
     setMsg(null);
     const res = await fetch(`/api/users/${user.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...csrfHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ active: !user.active }),
     });
     const data = await res.json().catch(() => ({}));

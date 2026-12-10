@@ -8,7 +8,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -44,7 +44,7 @@ function cookieOf(res: Response): string | null {
 async function retailerSession(shopId: number): Promise<string> {
   const { token } = await retailerLinks.mintRetailerLink(shopId);
   const posted = await linkRoute.POST(
-    new Request(`http://localhost/retailer/link?token=${token}`, { method: "POST" })
+    new Request(`http://localhost/retailer/link?token=${token}`, withCsrf( { method: "POST" }))
   );
   assert.equal(posted.status, 302, "link POST must open a retailer session");
   const cookie = cookieOf(posted);
@@ -54,11 +54,11 @@ async function retailerSession(shopId: number): Promise<string> {
 
 async function bossSession(): Promise<string> {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: "boss", password: "bosspass1" }),
-    })
+    }))
   );
   assert.equal(res.status, 200);
   return cookieOf(res)!;
@@ -68,11 +68,11 @@ async function postCap(cookie: string | null, body: Record<string, unknown>) {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (cookie) headers.cookie = cookie;
   const res = await capRoute.POST(
-    new Request("http://localhost/api/retailer/cap", {
+    new Request("http://localhost/api/retailer/cap", withCsrf( {
       method: "POST",
       headers,
       body: JSON.stringify(body),
-    })
+    }))
   );
   return { res, body: (await res.json()) as Record<string, unknown> };
 }
@@ -91,11 +91,11 @@ test("gap2: the new cap is live in the promise lock on the next promise", async 
   await postCap(cookie, { weeklyCap: 1000 });
   const staff = await bossSession();
   const res = await promisesRoute.POST(
-    new Request("http://localhost/api/promises", {
+    new Request("http://localhost/api/promises", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json", cookie: staff },
       body: JSON.stringify({ invoiceId: invoiceA, amount: 5000, promisedDate: "2026-12-10" }),
-    })
+    }))
   );
   const body = (await res.json()) as Record<string, unknown>;
   assert.equal(res.status, 409, `a ৳5,000 promise over a ৳1,000 cap must be refused: ${JSON.stringify(body)}`);
@@ -113,11 +113,11 @@ test("gap2: the new cap is live in the promise lock on the next promise", async 
   assert.ok(options.some((o) => o.needsAmount), "the partial option asks for a typed amount");
   // And a promise inside the new cap is accepted.
   const ok = await promisesRoute.POST(
-    new Request("http://localhost/api/promises", {
+    new Request("http://localhost/api/promises", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json", cookie: staff },
       body: JSON.stringify({ invoiceId: invoiceA, amount: 1000, promisedDate: "2026-12-10" }),
-    })
+    }))
   );
   assert.equal(ok.status, 201, `a promise inside the cap must be accepted: ${await ok.text()}`);
 });

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireStaffUser } from "@/lib/auth";
+import { requireCsrf } from "@/lib/csrf";
 import { runAutoCallTick, previewAutoCallTick, tickTokenValid, tickSecret } from "@/lib/auto-call";
 
 export const runtime = "nodejs";
@@ -39,23 +40,28 @@ export const runtime = "nodejs";
 // the tick dials for all distributors. A staff session caller gets
 // their distributor id back, and the tick below dials only that
 // distributor's due invoices (and reports only those attempts).
-async function tickAuth(req: Request): Promise<{ distributorId?: number } | Response> {
+//
+// v0.19.0, CSRF (F-11): `viaSecret` says whether the caller arrived
+// with the external ping secret/token. Only a session caller is a
+// browser, so only that path needs a CSRF token — the external ping
+// cannot carry one, and its secret IS its authentication.
+async function tickAuth(req: Request): Promise<{ distributorId?: number; viaSecret: boolean } | Response> {
   const header = req.headers.get("x-auto-call-secret") ?? "";
   if (header) {
     const secret = tickSecret();
-    if (secret && header === secret) return {};
+    if (secret && header === secret) return { viaSecret: true };
     return NextResponse.json({ error: "bad auto-call tick token" }, { status: 403 });
   }
   // No header: the ?token= fallback (kept for UptimeRobot free —
   // see above), then the staff session.
-  if (tickTokenValid(req)) return {};
+  if (tickTokenValid(req)) return { viaSecret: true };
   const supplied = new URL(req.url).searchParams.get("token");
   if (supplied) {
     return NextResponse.json({ error: "bad auto-call tick token" }, { status: 403 });
   }
   const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
-  return { distributorId: session.distributorId };
+  return { distributorId: session.distributorId, viaSecret: false };
 }
 
 async function tick(req: Request) {
@@ -69,6 +75,15 @@ async function tick(req: Request) {
   if (new URL(req.url).searchParams.get("dryRun") === "1") {
     const preview = await previewAutoCallTick(new Date(), auth.distributorId);
     return NextResponse.json({ dryRun: true, ...preview, tickSecretConfigured: Boolean(tickSecret()) });
+  }
+  // CSRF (v0.19.0, F-11): a real tick dials calls, so a
+  // session-authenticated tick needs a token — including the GET
+  // form, because a GET tick without ?dryRun=1 dials. The external
+  // ping (viaSecret) is exempt: it authenticates with its own secret
+  // and cannot carry a browser token.
+  if (!auth.viaSecret) {
+    const csrf = requireCsrf(req);
+    if (csrf) return csrf;
   }
   if (!tickSecret() && !tickTokenValid(req)) {
     // Staff session got us in, but there is no token configured for

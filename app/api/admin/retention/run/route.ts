@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { runRetentionCleanup, CALL_RETENTION_DAYS } from "@/lib/retention";
+import { requireCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 
@@ -12,6 +13,8 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   const admin = await requireAdmin(req);
   if (admin) return admin;
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
   try {
     const result = await runRetentionCleanup();
     return NextResponse.json({

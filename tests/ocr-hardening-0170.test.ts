@@ -4,16 +4,29 @@
 // collisions mixing two distributors' khatas), Tesseract runs under
 // a 60 s kill timeout, and the temp file is removed in a finally.
 //
-// There is no real Tesseract in the sandbox (or in CI), so the tests
-// run a fake `tesseract` from a temp bin dir on PATH: an echo script
-// that answers with TSV built from the input file's own bytes (so a
-// mixed-up upload is visible as the wrong marker in the response),
-// and a sleep script for the hang test.
+// The hardening tests run a fake `tesseract` from a temp bin dir on
+// PATH: an echo script that answers with TSV built from the input
+// file's own bytes (so a mixed-up upload is visible as the wrong
+// marker in the response), and a sleep script for the hang test.
+// The fake is used even where a real binary exists, so those tests
+// control the OCR output exactly; the D9 test below is the one that
+// uses the real binary, and only when one is present.
+//
+// v0.19.0, D9 — OCR completion: the Dockerfile already provisions
+// tesseract-ocr + tesseract-ocr-ben (checked, not added — see the
+// Dockerfile pins below), and the suite now also proves the REAL
+// path: when a real `tesseract` binary is on PATH, a generated
+// khata photo (tests/fixtures/khata-sample.png — "Rahim Store /
+// INV-9001 / 2026-12-20 / Tk 5000 / রহিম স্টোর", rendered with PIL
+// + DejaVu Sans / Noto Sans Bengali) goes through the route and
+// comes back as drafts. Where there is no real binary (CI, a fresh
+// sandbox) that test skips instead of faking a pass.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { register } from "node:module";
 import { mkdtempSync, readFileSync, writeFileSync, chmodSync, readdirSync, existsSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -42,11 +55,11 @@ function cookieOf(res: Response): string | null {
 
 async function bossSession(): Promise<string> {
   const res = await loginRoute.POST(
-    new Request("http://localhost/api/auth/login", {
+    new Request("http://localhost/api/auth/login", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: "boss", password: "bosspass1" }),
-    })
+    }))
   );
   assert.equal(res.status, 200, "fixture login as boss must succeed");
   const cookie = cookieOf(res);
@@ -90,7 +103,7 @@ const repo = (p: string) => readSrc(path.join(process.cwd(), p));
 function reqWithCookie(url: string, cookie: string | null, init: RequestInit = {}): Request {
   const headers = new Headers(init.headers ?? {});
   if (cookie) headers.set("cookie", cookie);
-  return new Request(url, { ...init, headers });
+  return new Request(url, withCsrf( { ...init, headers }));
 }
 
 function khataLeftovers(): string[] {
@@ -172,7 +185,9 @@ test("F-04: a hanging Tesseract is killed by the timeout (helper level)", async 
 });
 
 test("F-04: no Tesseract at all answers 502 and leaves no temp file", async () => {
-  removeFakeTesseract(); // the sandbox has no real tesseract on PATH
+  removeFakeTesseract(); // with no fake on PATH the route falls back to
+  // whatever real binary exists — and the marker below is not a valid
+  // image, so even a real Tesseract fails on it and the route answers 502
   const before = khataLeftovers();
   const res = await postPhoto("MARKER-CCC");
   assert.equal(res.status, 502);
@@ -205,4 +220,57 @@ test("F-04: source pins — crypto-random temp name, helper, finally", () => {
   assert.match(route, /OCR_MAX_IMAGE_BYTES/, "the size cap is enforced in the route");
   assert.match(repo("lib/ocr.ts"), /timeout: opts\?\.timeoutMs \?\? OCR_TIMEOUT_MS/, "the helper carries the timeout");
   assert.match(repo("lib/ocr.ts"), /killSignal: "SIGKILL"/, "a hung Tesseract is killed outright");
+  assert.match(repo("lib/ocr.ts"), /"ben\+eng"/, "the helper asks Tesseract for Bangla + English");
 });
+
+test("D9: source pins — the production image provisions Tesseract, and Render builds from it", () => {
+  const dockerfile = repo("Dockerfile");
+  assert.match(dockerfile, /tesseract-ocr\b/, "the Dockerfile installs Tesseract");
+  assert.match(dockerfile, /tesseract-ocr-ben/, "the Dockerfile installs the Bangla language data");
+  const render = repo("render.yaml");
+  assert.match(render, /env: docker/, "Render builds the service as a Docker image");
+  assert.match(render, /dockerfilePath: \.\/Dockerfile/, "Render builds from this Dockerfile, so production has Tesseract");
+});
+
+// --- real Tesseract (D9) ----------------------------------------------------
+// Runs only when a real `tesseract` binary is on PATH; otherwise the
+// test skips instead of faking a pass. In this sandbox Tesseract was
+// installed with: apt-get install -y tesseract-ocr tesseract-ocr-ben
+// (tesseract 5.3.4). On Rubai's Windows machine the equivalent step
+// is installing Tesseract (e.g. via the UB Mannheim installer) with
+// the Bengali data, then running this file.
+const hasRealTesseract = (() => {
+  try {
+    execFileSync("which", ["tesseract"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+(hasRealTesseract ? test : test.skip)(
+  "D9: real Tesseract reads a khata photo through the route",
+  async () => {
+    removeFakeTesseract(); // make sure the real binary answers, not the fake
+    const png = readFileSync(path.join(process.cwd(), "tests/fixtures/khata-sample.png"));
+    const form = new FormData();
+    form.append("photo", new File([png], "khata.png", { type: "image/png" }));
+    const before = khataLeftovers();
+    const res = await ocrRoute.POST(
+      reqWithCookie("http://localhost/api/import/ocr", boss, { method: "POST", body: form })
+    );
+    assert.equal(res.status, 200, "a readable khata photo must return drafts, not a 502");
+    const rows = (
+      (await res.json()) as { rows: { raw: string; number: string; amount: number; confidence: number }[] }
+    ).rows;
+    assert.ok(
+      rows.some((r) => r.number === "INV-9001"),
+      `a draft must carry the invoice number — got ${JSON.stringify(rows)}`
+    );
+    assert.ok(
+      rows.some((r) => r.amount === 5000),
+      `a draft must carry the ৳5000 amount — got ${JSON.stringify(rows)}`
+    );
+    assert.deepEqual(khataLeftovers(), before, "a successful real OCR must still clean up its temp file");
+  }
+);

@@ -6,7 +6,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync } from "node:fs";
-import { removeTestDir } from "./test-helpers.ts";
+import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
@@ -51,7 +51,7 @@ async function postJson(
 ): Promise<{ res: Response; body: Record<string, unknown> }> {
   const headers = new Headers({ "Content-Type": "application/json" });
   if (cookie) headers.set("cookie", cookie);
-  const res = await handler(new Request(url, { method: "POST", headers, body: JSON.stringify(body) }));
+  const res = await handler(new Request(url, withCsrf( { method: "POST", headers, body: JSON.stringify(body) })));
   return { res, body: (await res.json()) as Record<string, unknown> };
 }
 
@@ -105,7 +105,7 @@ test("item 3: retailer link page carries Referrer-Policy: no-referrer on every r
   const bad = await linkRoute.GET(new Request("http://localhost/retailer/link?token=not-a-token"));
   assert.equal(bad.status, 200);
   assert.equal(bad.headers.get("Referrer-Policy"), "no-referrer", "invalid-link page");
-  const posted = await linkRoute.POST(new Request(`http://localhost/retailer/link?token=${token}`, { method: "POST" }));
+  const posted = await linkRoute.POST(new Request(`http://localhost/retailer/link?token=${token}`, withCsrf( { method: "POST" })));
   assert.equal(posted.status, 302, "POST consumes and redirects");
   assert.equal(posted.headers.get("Referrer-Policy"), "no-referrer", "POST redirect");
 });

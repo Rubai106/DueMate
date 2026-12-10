@@ -6,6 +6,7 @@ import {
   toPublicUser,
 } from "@/lib/db";
 import { hashPassword, requireAdminUser } from "@/lib/auth";
+import { requireCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 
@@ -30,6 +31,8 @@ const USERNAME_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 export async function POST(req: Request) {
   const session = await requireAdminUser(req);
   if (session instanceof Response) return session;
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
   const body = await req.json().catch(() => null);
   const username = String(body?.username ?? "").trim();
   const password = String(body?.password ?? "");
