@@ -27,8 +27,8 @@
   "scripts": {
     "build": "next build",
     "dev": "next dev",
-    "migrate": "node scripts/migrate.mjs",
-    "seed": "node prisma/seed.mjs",
+    "migrate": "node --env-file=.env scripts/migrate.mjs",
+    "seed": "node --env-file=.env prisma/seed.mjs",
     "start": "next start",
     "test": "node --test tests/*.test.ts",
     "ws": "node server/media-bridge.mjs"
