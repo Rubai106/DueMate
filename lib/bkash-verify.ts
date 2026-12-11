@@ -102,6 +102,7 @@ export async function verifyBkashAttempt(
     // mismatched amount, a missing transaction ID, or a missing or
     // non-BDT currency settles nothing.
     const status = typeof queried.transactionStatus === "string" ? queried.transactionStatus : "";
+    if(attempt.environment==="operational" && queried.paymentID!==paymentID) return {kind:"retryable",attemptId:attempt.id,reason:"Payment identity requires provider verification"};
     const queryAmount = Number(queried.amount);
     const trxID = typeof queried.trxID === "string" ? queried.trxID : "";
     // P2 2f: currency must be EXPLICITLY 'BDT'. A missing (or

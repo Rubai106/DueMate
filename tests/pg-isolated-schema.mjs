@@ -11,7 +11,7 @@ export function testDatabaseUrl() {
     throw Error("Tests require the dedicated local duemate_test database");
   return value;
 }
-export async function createTestSchema(slug) {
+export async function createTestSchema(slug, count) {
   const db = testDatabaseUrl();
   const label = String(slug).replace(/[^a-z0-9_]/gi, "_").toLowerCase().slice(0, 27);
   const schema = "test_" + label + "_" + randomUUID().replaceAll("-", "").slice(0, 24);
@@ -25,7 +25,7 @@ export async function createTestSchema(slug) {
     await client.query("COMMIT");
     owned.set(schema, db);
   } finally { await client.end(); }
-  try { await runMigrations({ databaseUrl: db, schema }); }
+  try { await runMigrations({ databaseUrl: db, schema, count }); }
   catch (error) { await dropTestSchema(schema); throw error; }
   return schema;
 }

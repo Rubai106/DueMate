@@ -1,3 +1,6 @@
+import AllocationReview from "../../AllocationReview";
+import HistoryReview from "../../HistoryReview";
+import {historicalCases} from "@/lib/historical-review";
 import { cookies } from "next/headers";
 import { getMePayload } from "@/lib/auth";
 import {
@@ -37,7 +40,7 @@ function paymentState(p: {
   matched: number;
   invoice_id: number | null;
 }, invoiceSettled: boolean): PaymentState {
-  if (invoiceSettled) return "Settled";
+  if (invoiceSettled && p.matched===1) return "Settled";
   if (p.matched === 1 && p.source === "CASH") return "Confirmed";
   if (p.matched === 1) return "Matched";
   return "Recorded";
@@ -62,6 +65,7 @@ export default async function SettlementPage() {
   // v0.11.16, tenant isolation (review P0): every row on this page
   // is the signed-in admin/staff user's distributor's only.
   const distributorId = me.loggedIn ? (me.distributorId ?? 1) : -1;
+  const reviews=await historicalCases(distributorId);
   const shops = await listShops(distributorId);
   const invoices = await listInvoices(distributorId);
   const payments = await listPayments(distributorId);
@@ -110,6 +114,13 @@ export default async function SettlementPage() {
   return (
     <>
       <TopBar section="settlement" />
+      {reviews.length>0 && <section className={cardCls} aria-label="Historical payment review"><h2>Historical payment review</h2>
+        {reviews.map(r=><details key={r.id} className="my-3"><summary>{r.number??"Unreferenced"} · {formatTaka(r.snapshot.amount)} · {r.decision}</summary>
+          <p>{r.snapshot.source} · originally {r.snapshot.matched?"matched":"unmatched"} · {r.reason}</p>
+          <p>Accounting remainder {formatTaka(Number(r.accounting_remainder||0))} · eligible to collect {formatTaka(Number(r.collectible||0))}</p>
+          {r.reviewer&&<p>Reviewed by {r.reviewer} · {r.support}</p>}
+          {me.loggedIn&&me.role==="admin"&&<HistoryReview id={r.id} decided={r.decision!=="pending"}/>}</details>)}</section>}
+
 
       <div className="px-5 pb-24 pt-6 min-[901px]:px-7 min-[901px]:pt-[26px]">
         {/* (v0.16.0, P2 batch, audit J-P2-10: the demo-data badge used
@@ -220,7 +231,7 @@ export default async function SettlementPage() {
                 Matched — verified and linked to an invoice, it counts. Settled — the payment closed the invoice, nothing more is owed.
               </p>
               {payments.filter((p) => !isSimulatedPayment(p.source)).map((p) => {
-                const st = paymentState(p, p.invoice_id !== null && (invoiceSettled.get(p.invoice_id) ?? false));
+                const st = p.reversed?"Reversed":paymentState(p, p.invoice_id !== null && (invoiceSettled.get(p.invoice_id) ?? false));
                 return (
                 <div key={p.id} className="mt-2 flex flex-wrap items-center gap-x-3 border-t border-dashed border-white/10 pt-2 text-sm">
                   <span className="font-mono text-xs text-vault-muted">{p.reference || "—"}</span>
@@ -228,6 +239,7 @@ export default async function SettlementPage() {
                   <span className={`shrink-0 rounded-full border border-[rgba(169,178,204,0.28)] px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] ${st === "Settled" ? "bg-emerald-400/15 text-emerald-300" : st === "Matched" ? "bg-emerald-400/15 text-emerald-300" : st === "Confirmed" ? "bg-sky-400/15 text-sky-300" : "bg-amber-400/15 text-amber-200"}`}>
                     {st}
                   </span>
+                  {me.loggedIn&&me.role==="admin"&&p.matched===1&&p.invoice_id&&!p.reversed&&p.source!=="HISTORICAL_ALLOCATION"&&<AllocationReview paymentId={p.id}/>}
                   {p.paid_at && <span className="text-xs text-vault-muted">{formatDateBD(p.paid_at.slice(0, 10))}</span>}
                 </div>
                 );
@@ -251,6 +263,7 @@ export default async function SettlementPage() {
                   <span className="shrink-0 rounded-full border border-amber-300/50 bg-amber-400/10 px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] text-amber-200">
                     Simulated — no real money
                   </span>
+                  {me.loggedIn&&me.role==="admin"&&p.matched===1&&p.invoice_id&&!p.reversed&&p.source!=="HISTORICAL_ALLOCATION"&&<AllocationReview paymentId={p.id}/>}
                   {p.paid_at && <span className="text-xs text-vault-muted">{formatDateBD(p.paid_at.slice(0, 10))}</span>}
                 </div>
               ))}

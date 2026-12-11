@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { createShop, hasShopWithPhone, listShops } from "@/lib/db";
-import { requireStaffUser } from "@/lib/auth";
+import { createShop, hasShopWithPhone, listShops, withTx } from "@/lib/db";
+import { requireStaffUser, requireAdminUser } from "@/lib/auth";
 import { canonicaliseBDPhone, isUsableBDPhone, DUPLICATE_PHONE_WARNING, PHONE_WARNING } from "@/lib/phones";
 import { requireCsrf } from "@/lib/csrf";
 
@@ -41,4 +41,26 @@ export async function POST(req: Request) {
     { id, warning: warnings.length ? warnings.join(" — ") : null },
     { status: 201 }
   );
+}
+
+export async function PATCH(req:Request) {
+  const owner=await requireAdminUser(req);
+  if(owner instanceof Response) return owner;
+  const csrf=requireCsrf(req);
+  if(csrf) return csrf;
+  const body=await req.json().catch(()=>null);
+  const shopId=Number(body?.shopId), phone=canonicaliseBDPhone(String(body?.phone??""));
+  const reason=String(body?.reason??"").trim();
+  if(!Number.isSafeInteger(shopId)||!isUsableBDPhone(phone)||typeof body?.previousPhone!=="string"||reason.length<4||reason.length>500)
+    return NextResponse.json({error:"Choose a relationship, enter a valid phone and explain the correction"},{status:400});
+  const result=await withTx(async c=>{
+    const shop=(await c.query("SELECT phone FROM shops WHERE id=$1 AND distributor_id=$2 FOR UPDATE",[shopId,owner.distributorId])).rows[0];
+    if(!shop)return {status:404,error:"Relationship unavailable"};
+    if(shop.phone===phone)return {status:200};
+    if(shop.phone!==body.previousPhone)return {status:409,error:"Contact changed. Reload the relationship before correcting it."};
+    await c.query("UPDATE shops SET phone=$1 WHERE id=$2",[phone,shopId]);
+    await c.query("INSERT INTO contact_corrections(shop_id,owner_id,reason) VALUES($1,$2,$3)",[shopId,owner.id,reason]);
+    return {status:200};
+  });
+  return NextResponse.json(result,{status:result.status});
 }

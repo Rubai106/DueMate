@@ -319,8 +319,8 @@ test("item 15: dead tower deleted, live coin loads vendored three.js once, pause
   assert.match(landing, /document\.hidden/, "rendering pauses when the tab is hidden");
   assert.match(landing, /IntersectionObserver/, "rendering pauses when the coin is offscreen");
   const page = src("app/page.tsx");
-  assert.match(page, /coin-fallback/, "a static fallback coin exists on the landing page");
-  assert.match(page, /<svg/, "the fallback is inline SVG (the repo stays 100% text)");
+  assert.doesNotMatch(page, /<LandingClient|coin-fallback/, "the public invoice workflow loads without a coin renderer");
+  assert.match(page, /Synthetic demo · commitment receipt/);
 });
 
 // --- Item 16: bKash reconciliation UI ------------------------------------

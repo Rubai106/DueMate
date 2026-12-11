@@ -36,5 +36,5 @@
     "rehearse": "node scripts/rehearse.mjs",
     "audit:ledger": "node --env-file-if-exists=.env scripts/ledger-review.mjs"
   },
-  "version": "0.20.0-rc.1"
+  "version": "0.20.0-rc.2"
 }

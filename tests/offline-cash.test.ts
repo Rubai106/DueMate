@@ -229,8 +229,10 @@ test("offline cash: idempotency — same key returns the original, reused key is
   assert.equal(retry.res.status, 200);
   assert.equal(retry.body.duplicate, true);
   assert.equal(retry.body.paymentId, first.body.paymentId);
+  const stored = (await db.listPayments()).find(p => p.id === first.body.paymentId);
+  assert.ok(stored?.idempotency_key);
   assert.equal(
-    (await db.listPayments()).filter((p) => p.idempotency_key === "key-off-4").length,
+    (await db.listPayments()).filter(p => p.idempotency_key === stored.idempotency_key).length,
     1,
     "a retried submission records once"
   );

@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { getSessionUser, getMePayload } from "@/lib/auth";
-import { listUsers, toPublicUser } from "@/lib/db";
+import ContactCorrection from "./ContactCorrection";
+import { listShops,listUsers, toPublicUser } from "@/lib/db";
 import AdminPanel from "./AdminPanel";
 // v0.16.0, P2 batch, audit J-P2-02: shared Vault atoms — the cards
 // and buttons used to be the old navy/gold versions inline here.
@@ -54,9 +55,9 @@ export default async function AdminPage() {
         ) : (
           // v0.11.16, tenant isolation (review P0): an admin manages
           // only their own distributor's accounts.
-          <AdminPanel
+          <><AdminPanel
             initialUsers={(await listUsers(session.distributorId)).map(toPublicUser)}
-          />
+          /><ContactCorrection shops={(await listShops(session.distributorId)).map(({id,name,phone})=>({id,name,phone}))}/></>
         )}
       </div>
 

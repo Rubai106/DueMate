@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { randomUUID } from "node:crypto";
+import { legacyCashKey } from "@/lib/db";
+import { createHash, randomUUID } from "node:crypto";
 import { listShops, recordUnreferencedCashAtomic } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
@@ -40,11 +41,14 @@ export async function POST(req: Request) {
   const headerKey = (req.headers.get("idempotency-key") ?? "").trim();
   const bodyKey = String(body?.idempotencyKey ?? "").trim();
   const idempotencyKey = headerKey || bodyKey || randomUUID();
+  if(idempotencyKey.length>200) return NextResponse.json({error:"Command key exceeds 200 characters"},{status:400});
+  const legacy = await legacyCashKey(sessionUser.distributorId,sessionUser.username,"unreferenced",idempotencyKey);
+  const scopedKey=legacy ? idempotencyKey : "rc2:" + createHash("sha256").update(JSON.stringify([sessionUser.distributorId,sessionUser.id,"unreferenced",idempotencyKey])).digest("hex");
   const result = await recordUnreferencedCashAtomic(
     shopId,
     amount,
     `CASH · recorded by ${sessionUser.username} · unreferenced (${shop.name})`,
-    idempotencyKey
+    scopedKey
   );
   if (!result.ok) {
     const status = result.reason === "shop not found" ? 404 : 409;

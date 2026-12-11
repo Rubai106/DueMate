@@ -596,7 +596,7 @@ test("4-15: dashboard gate — no session and must-change sessions both redirect
   // the one-sentence proposition. The old pin is updated, not deleted.
   assert.match(
     landing,
-    /Unpaid wholesale invoices become dated promises your retailers set themselves — confirmed by a Bangla call, verified by receipt\./,
+    /Check the bill, agree a date, and track each payment\./,
     "the landing hero states the proposition in one sentence"
   );
   assert.match(landing, /href="\/login"[^>]*>\s*Sign in/, "Sign in goes to /login");

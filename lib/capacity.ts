@@ -16,7 +16,7 @@ export async function capacityMembership(shopId:number,action:string,token:strin
   if ((action==="accept" || action==="inspect") && !/^[a-f0-9]{40}$/.test(token)) return {status:404,error:"Invitation unavailable"};
   return withTx(async c=>{
     const invitation=(action==="accept"||action==="inspect")?(await c.query(`SELECT * FROM capacity_invitations WHERE token_hash=$1
-      AND expires_at>now() AND consumed_at IS NULL FOR UPDATE`,[digest(token)])).rows[0]:null;
+      AND expires_at>now() AND consumed_at IS NULL`,[digest(token)])).rows[0]:null;
     if ((action==="accept"||action==="inspect") && (!invitation || invitation.shop_id===shopId)) return {status:404,error:"Invitation unavailable"};
     const relationships=(await c.query("SELECT id,business_id FROM shops WHERE id=ANY($1::int[]) ORDER BY id FOR UPDATE",[[shopId,...(invitation?[invitation.shop_id]:[])]] )).rows;
     const own=relationships.find(row=>row.id===shopId);
@@ -26,6 +26,8 @@ export async function capacityMembership(shopId:number,action:string,token:strin
     const log=async(id:number,kind:string,details:object)=>c.query(`INSERT INTO capacity_events(shop_id,business_id,kind,actor,reason,details)
       VALUES($1,$2,$3,'retailer-link',$4,$5)`,[shopId,id,kind,reason,JSON.stringify(details)]);
     if(action==="invite"){
+      if((await c.query("SELECT count(*)::int AS n FROM shops WHERE business_id=$1",[policy.id])).rows[0].n!==1)
+        return {status:409,error:"Only two previously private relationships may share a limit"};
       const raw=randomBytes(20).toString("hex");
       await c.query("INSERT INTO capacity_invitations(token_hash,shop_id,business_id,policy_version,expires_at) VALUES($1,$2,$3,$4,now()+interval '15 minutes')",[digest(raw),shopId,policy.id,policy.version]);
       await log(policy.id,"invite",{version:policy.version});
@@ -41,7 +43,7 @@ export async function capacityMembership(shopId:number,action:string,token:strin
       return {status:200,scope:"private"};
     }
     const source=policies.find(p=>p.id===invitation.business_id);
-    if(!source || relationships.find(r=>r.id===invitation.shop_id)?.business_id!==source.id || source.version!==invitation.policy_version ||
+    if(!source || (await c.query("SELECT count(*)::int AS n FROM shops WHERE business_id=$1",[source.id])).rows[0].n!==1 || relationships.find(r=>r.id===invitation.shop_id)?.business_id!==source.id || source.version!==invitation.policy_version ||
       (await c.query("SELECT count(*)::int AS n FROM shops WHERE business_id=$1",[policy.id])).rows[0].n!==1)
       return {status:409,error:"Policy or membership changed. Request a new invitation."};
     if(action==="inspect") return {status:200,weeklyCap:source.weekly_cap,currency:"BDT"};

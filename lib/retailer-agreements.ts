@@ -11,6 +11,7 @@ export async function retailerAgreement(shopId:number,id:number,action:string,am
     const inv=(await c.query("SELECT * FROM invoices WHERE id=$1 AND shop_id=$2 FOR UPDATE",[id,shopId])).rows[0];
     if(!inv) return {status:404,error:"Invoice not found"};
     await c.query("SELECT set_config('duemate.actor',$1,true)",["retailer:"+shopId]);
+    if(["propose","confirm"].includes(action) && (await c.query("SELECT historical_hold FROM invoice_financial_state WHERE id=$1",[id])).rows[0]?.historical_hold) return {status:409,error:"Historical payment under review"};
     if(action==="confirm"){
       if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(ref)) return {status:400,error:"Review the latest proposal"};
       const prop=(await c.query("SELECT * FROM retailer_proposals WHERE reference=$1 AND shop_id=$2 AND invoice_id=$3 FOR UPDATE",[ref,shopId,id])).rows[0];

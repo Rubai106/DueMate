@@ -60,20 +60,21 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
   if(["stop","identity","decline","human","dispute"].includes(intent.intent)){
     stopped=true;
     if(intent.intent==="stop" || intent.intent==="identity") await setPermission(invoice.shop_id,false,{capturedBy:"browser-retailer",channel:"retailer-phone"});
-    else await withTx(async c=>{
+    else {const applied=await withTx(async c=>{
       const change=await c.query("UPDATE invoices SET status=$3 WHERE id=$1 AND balance_version=$2 AND status='OPEN'",[invoiceId,invoice.balance_version,intent.intent==="dispute"?"DISPUTED":"RETAILER_HOLD"]);
       if(change.rowCount) {
         if(intent.intent==="dispute") await c.query("INSERT INTO disputes(invoice_id,reason) VALUES($1,$2)",[invoiceId,text]);
         else await c.query("INSERT INTO escalations(invoice_id,summary) VALUES($1,$2)",[invoiceId,"Retailer requested a pause or human help"]);
       }
-    });
+      return Boolean(change.rowCount);
+    });if(!applied) return {status:409,error:"Invoice changed before protection could be applied. Review its current state."};}
     reply="কথোপকথন বন্ধ করা হয়েছে।";action={type:"STOP",detail:intent.intent};
   }else if(intent.intent==="proposal"){
     proposal={amount:intent.amount,date:intent.date};
-    reply=`${formatTaka(proposal.amount)} টাকা, ${proposal.date} তারিখে। আপনি কি এই পরিমাণ ও তারিখ নিশ্চিত করছেন?`;
+    reply=`${formatTaka(proposal.amount)} টাকা (BDT), ${proposal.date} তারিখে। আপনি কি এই পরিমাণ ও তারিখ নিশ্চিত করছেন?`;
   }else if(intent.intent==="yes" && claimed.proposal){
     proposal=claimed.proposal;confirmed=true;
-    reply=`আপনি ${formatTaka(proposal!.amount)} টাকা, ${proposal!.date} তারিখ নিশ্চিত করেছেন।`;action={type:"PROMISE",...proposal!};
+    reply=`আপনি ${formatTaka(proposal!.amount)} টাকা (BDT), ${proposal!.date} তারিখ নিশ্চিত করেছেন।`;action={type:"PROMISE",...proposal!};
   }else if(text){
     const result=await runCallTurn(invoiceId,turns,undefined,true);
     // The interpreter can help clarify. Only the explicit, current read-back above can authorize an action.

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import LandingClient from "./LandingClient";
 import { getDemoHeroReceipt } from "@/lib/db";
 import { formatDateBD } from "@/lib/dates";
 import { formatTaka } from "@/lib/format";
@@ -7,7 +6,7 @@ import { formatTaka } from "@/lib/format";
 export const metadata: Metadata = {
   title: "DueMate — Unpaid invoices become promises retailers set themselves",
   description:
-    "Unpaid wholesale invoices become dated promises your retailers set themselves — confirmed by a Bangla call, verified by receipt.",
+    "Check the bill, agree a date, and track each payment.",
 };
 
 // v0.12.1, post-§16 owner-approved batch (audit J-P2-01): the hero
@@ -36,7 +35,7 @@ export default async function LandingPage() {
   }
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-[#070d1d] font-body text-[#c3ccd9] antialiased">
-      <LandingClient />
+
 
       {/* ---------- nav ---------- */}
       <header className="sticky top-0 z-50 border-b border-[#262b36] bg-[#070d1d]">
@@ -63,32 +62,13 @@ export default async function LandingPage() {
 
       <main id="top" className="relative z-[1]">
         {/* ---------- hero ---------- */}
-        <div className="relative overflow-hidden pt-[84px] text-center max-[600px]:pt-14">
-          <div className="landing-hero-glow" aria-hidden="true" />
-          {/* Static fallback coin (v0.12.0, §16 item 15c): an inline SVG
-              gold ৳ coin, shown only when WebGL (or the three.js load)
-              fails — body gets .no-webgl. Inline SVG, not a file: the
-              repo stays 100% text. */}
-          <div className="landing-coin-fallback" aria-hidden="true">
-            <svg viewBox="0 0 300 300" role="img" aria-label="Gold taka coin">
-              <defs>
-                <radialGradient id="coinFace" cx="36%" cy="30%" r="75%">
-                  <stop offset="0%" stopColor="#f7dd8e" />
-                  <stop offset="55%" stopColor="#d9a92f" />
-                  <stop offset="100%" stopColor="#9a7414" />
-                </radialGradient>
-              </defs>
-              <circle cx="150" cy="150" r="146" fill="url(#coinFace)" stroke="#8a680f" strokeWidth="3" />
-              <circle cx="150" cy="150" r="118" fill="none" stroke="rgba(122,92,13,.65)" strokeWidth="4" />
-              <text x="150" y="192" textAnchor="middle" fontSize="130" fontWeight="700" fill="rgba(90,66,8,.8)" fontFamily="sans-serif">৳</text>
-            </svg>
-          </div>
+        <div className="relative overflow-hidden pt-10 text-center max-[600px]:pt-6">
           <div className="relative z-[2] mx-auto max-w-[880px] px-6">
             <span className="landing-mono inline-block rounded border border-[rgba(233,185,73,0.45)] bg-[rgba(233,185,73,0.04)] px-[18px] py-[9px] pl-[21px] text-[0.72rem] font-medium uppercase tracking-[0.28em] text-[#e9b949]">
-              Credit for distributors
+              Distributor and retailer accounts
             </span>
             <h1 className="mx-auto mt-[30px] max-w-[760px] text-[clamp(2.35rem,6.2vw,3.9rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-white">
-              Unpaid wholesale invoices become dated promises your retailers set themselves — confirmed by a Bangla call, verified by receipt.
+              Check the bill, agree a date, and track each payment.
             </h1>
             <div className="relative z-[2] mt-9 flex flex-wrap justify-center gap-[14px]">
               <a
@@ -105,7 +85,7 @@ export default async function LandingPage() {
               </a>
             </div>
             <p className="relative z-[2] mx-auto mt-5 max-w-[480px] text-[0.88rem] leading-[1.6] text-[#8493a8]">
-              Distributors pay the subscription. Retailers pay nothing.
+              The proposed subscription is for distributors. Retailers use their controls free.
             </p>
             <p className="relative z-[2] mx-auto mt-2 max-w-[480px] text-[0.88rem] leading-[1.6] text-[#8493a8]">
               Staff sign in with the account their distributor&apos;s admin created — new here? Ask your
@@ -130,7 +110,7 @@ export default async function LandingPage() {
             <div className="relative z-[2] mx-auto mt-10 max-w-[560px] px-6">
               <div className="rounded-xl border border-[rgba(233,185,73,0.45)] bg-[rgba(233,185,73,0.06)] px-5 py-4 text-left">
                 <p className="landing-mono text-[0.68rem] font-medium uppercase tracking-[0.28em] text-[#e9b949]">
-                  Promise kept — real record
+                  Synthetic demo · commitment receipt
                 </p>
                 <p className="mt-2 text-[0.95rem] leading-relaxed text-white">
                   {heroReceipt.shop_name} · {heroReceipt.invoice_number} · {formatTaka(heroReceipt.amount)} ·{" "}
@@ -151,7 +131,7 @@ export default async function LandingPage() {
           )}
 
           <div
-            className="landing-mono flex flex-wrap justify-center gap-[clamp(22px,6vw,72px)] px-6 pb-2 pt-[58px] text-[0.74rem] font-medium uppercase tracking-[0.34em] text-[#5d6d84] max-[600px]:gap-[18px] max-[600px]:tracking-[0.24em]"
+            className="landing-mono flex flex-wrap justify-center gap-[clamp(22px,6vw,72px)] px-6 pb-2 pt-[58px] text-[0.74rem] font-medium uppercase tracking-[0.34em] text-[#9aaac0] max-[600px]:gap-[18px] max-[600px]:tracking-[0.24em]"
             aria-label="Built for"
           >
             <span>Distributor</span>
@@ -271,7 +251,7 @@ export default async function LandingPage() {
               Sign in
             </a>
           </nav>
-          <p className="landing-mono mt-[14px] w-full text-[0.64rem] uppercase tracking-[0.14em] text-[#5d6d84]">
+          <p className="landing-mono mt-[14px] w-full text-[0.64rem] uppercase tracking-[0.14em] text-[#9aaac0]">
             © 2026 DueMate
           </p>
         </div>

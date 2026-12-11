@@ -1,6 +1,7 @@
 import { tenantInvoice } from "@/lib/db";
 import { NextResponse } from "next/server";
-import { randomUUID } from "node:crypto";
+import { legacyCashKey } from "@/lib/db";
+import { createHash, randomUUID } from "node:crypto";
 import { listInvoices, recordCashPaymentAtomic } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { formatTaka } from "@/lib/format";
@@ -60,12 +61,15 @@ export async function POST(req: Request) {
   const headerKey = (req.headers.get("idempotency-key") ?? "").trim();
   const bodyKey = String(body?.idempotencyKey ?? "").trim();
   const idempotencyKey = headerKey || bodyKey || randomUUID();
+  if(idempotencyKey.length>200) return NextResponse.json({error:"Command key exceeds 200 characters"},{status:400});
+  const legacy = await legacyCashKey(sessionUser.distributorId,sessionUser.username,"invoice",idempotencyKey);
+  const scopedKey=legacy ? idempotencyKey : "rc2:" + createHash("sha256").update(JSON.stringify([sessionUser.distributorId,sessionUser.id,"invoice",idempotencyKey])).digest("hex");
   const result = await recordCashPaymentAtomic(
     invoiceId,
     amount,
     "CASH",
     `CASH · recorded by ${sessionUser.username}`,
-    idempotencyKey
+    scopedKey
   );
   if (!result.ok) {
     const status = result.reason === "invoice not found" ? 404 : result.reason.startsWith("idempotency key") ? 409 : 409;

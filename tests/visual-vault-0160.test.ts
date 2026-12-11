@@ -135,7 +135,7 @@ test("J-P2-02: the landing is flat — the coin glow is the one glow", () => {
   assert.match(css, /body \{\n  background: #060d1f;\n\}/, "the body background is flat");
   // The coin's own glow stays: the class exists and the landing uses it.
   assert.match(css, /\.landing-hero-glow \{/, "the coin glow class still exists");
-  assert.match(app("page.tsx"), /landing-hero-glow/, "the landing still renders the coin glow");
+  assert.doesNotMatch(app("page.tsx"), /landing-hero-glow|<LandingClient/, "the landing keeps focus on invoice evidence");
   // No blur, no old gold, no glow-shadow on the landing itself.
   const landing = app("page.tsx");
   assert.doesNotMatch(landing, /backdrop-blur/, "the landing header is not blurred");
