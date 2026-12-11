@@ -131,11 +131,28 @@ test("Reset script refuses without the demo flag and leaves the database untouch
   await db.getPool().query("DELETE FROM shops WHERE id = $1", [markerShop]);
 });
 
-test.skip("Reset script works with the flag and re-seeds the demo fixture", () => {
-  // NOT RUN: scripts/reset-demo.mjs drops the entire public schema and
-  // re-seeds it. There is no per-test database to point it at — the
-  // shared Neon database's public schema is not disposable — so this
-  // case can only be verified by hand against a throwaway database
-  // (see scripts/reset-demo.mjs header). Skipped explicitly, not
-  // silently: the old SQLite version ran it against a throwaway file.
+test("reset repopulates a separately owned disposable demo database",async()=>{
+  const {testDatabaseUrl}=await import("./pg-isolated-schema.mjs");
+  const {randomUUID}=await import("node:crypto");
+  const {Client}=await import("pg");
+  const database="duemate_"+randomUUID().replaceAll("-","")+"_demo";
+  const url=new URL(testDatabaseUrl());
+  const admin=new Client({connectionString:url.href});await admin.connect();
+  let created=false;
+  try {
+    await admin.query("CREATE DATABASE "+database);created=true;url.pathname="/"+database;
+    const env:NodeJS.ProcessEnv={...process.env,DATABASE_URL:url.href,DUEMATE_DEMO_DATASET:"true",DUEMATE_SEED_DEMO_STAFF:"true"};
+    delete env.DUEMATE_TEST_SCHEMA;
+    execFileSync(process.execPath,["prisma/seed.mjs"],{env,stdio:"pipe"});
+    execFileSync(process.execPath,["scripts/reset-demo.mjs"],{env,stdio:"pipe"});
+    const check=new Client({connectionString:url.href});await check.connect();
+    try {
+      const row=(await check.query("SELECT (SELECT count(*) FROM shops) shops,(SELECT count(*) FROM invoices) invoices,(SELECT count(*) FROM receipts) receipts")).rows[0];
+      assert.deepEqual([Number(row.shops),Number(row.invoices),Number(row.receipts)],[5,6,1]);
+    }finally{await check.end();}
+  }finally{
+    if(created && /^duemate_[a-f0-9]{32}_demo$/.test(database) && (await admin.query("SELECT 1 FROM pg_database WHERE datname=$1 AND datdba=current_user::regrole",[database])).rowCount===1)
+      await admin.query("DROP DATABASE "+database);
+    await admin.end();
+  }
 });

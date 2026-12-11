@@ -166,7 +166,7 @@ test("v0.11.11-520: span-built headings keep their spaces", () => {
   assert.match(app("StaffBar.tsx"), /Signed in as\{" "\}<b/, "sidebar signed-in line keeps its space");
   assert.match(app("PolicyPanel.tsx"), /Signed in as\{" "\}<b>/, "policy signed-in line keeps its space");
   assert.match(app("PolicyPanel.tsx"), /Save rule for\{" "\}\{s\.shopName\}/, "Save rule keeps its space");
-  assert.match(app("dashboard/queue/page.tsx"), /The worker,\{" "\}as it dials\./, "calling-server heading keeps its space");
+  assert.match(app("dashboard/queue/page.tsx"), /Call attempts and schedule\./, "queue heading identifies the physical schedule");
   assert.match(app("dashboard/queue/page.tsx"), /Try the Bangla call\{" "\}in your browser\./, "queue heading keeps its space");
   assert.match(app("dashboard/add-records/page.tsx"), /The khata,\{" "\}read\./, "add-records heading keeps its space");
   assert.match(app("dashboard/disputes/page.tsx"), /A person can\{" "\}always step in\./, "disputes heading keeps its space");

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { readFileSync } from "node:fs";
-import { getDeliveryById, listPromises, attachDeliveryPhoto } from "@/lib/db";
+import { getPool, withTx, type DeliveryRow } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
 import {
@@ -32,10 +32,9 @@ export const runtime = "nodejs";
 async function ownDelivery(req: Request, deliveryId: number) {
   const session = await requireStaffUser(req);
   if (session instanceof Response) return { error: session };
-  const delivery = await getDeliveryById(deliveryId);
-  if (!delivery) return { error: NextResponse.json({ error: "delivery not found" }, { status: 404 }) };
-  const promise = (await listPromises(session.distributorId)).find((p) => p.id === delivery.promise_id);
-  if (!promise) return { error: NextResponse.json({ error: "delivery not found" }, { status: 404 }) };
+  const delivery=(await getPool().query<DeliveryRow>(`SELECT d.* FROM deliveries d JOIN promises p ON p.id=d.promise_id
+    JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=i.shop_id WHERE d.id=$1 AND s.distributor_id=$2`,[deliveryId,session.distributorId])).rows[0];
+  if(!delivery) return {error:NextResponse.json({error:"delivery not found"},{status:404})};
   return { session, delivery };
 }
 
@@ -52,7 +51,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   // token check sits here, in POST only, after the guard passes.
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
-  const form = await req.formData().catch(() => null);
+  const reader=req.body?.getReader();
+  if(!reader) return NextResponse.json({error:"Attach a PNG"},{status:400});
+  const chunks:Uint8Array[]=[];let total=0;
+  for(;;) {
+    const {done,value}=await reader.read(); if(done) break;
+    total+=value.byteLength;
+    if(total>MAX_EVIDENCE_PHOTO_BYTES+65536) {await reader.cancel();return NextResponse.json({error:"Photo is too large"},{status:413});}
+    chunks.push(value);
+  }
+  const form=await new Response(Buffer.concat(chunks),{headers:{"content-type":req.headers.get("content-type")??""}}).formData().catch(()=>null);
   const file = form?.get("photo");
   if (!file || typeof file === "string") {
     return NextResponse.json({ error: "Attach a PNG photo (field `photo`)." }, { status: 400 });
@@ -65,10 +73,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "The photo must be 5 MB or smaller." }, { status: 400 });
   }
   if (!isPng(bytes)) {
-    return NextResponse.json({ error: "The photo must be a PNG file." }, { status: 400 });
+    return NextResponse.json({ error: "The photo must be a valid non-interlaced PNG file within the image size limit." }, { status: 400 });
   }
-  const ref = saveEvidencePhoto(deliveryId, bytes);
-  await attachDeliveryPhoto(deliveryId, ref);
+  const ref="postgres/"+deliveryId;
+  await withTx(async c=>{
+    await c.query("INSERT INTO delivery_photos(delivery_id,png) VALUES($1,$2) ON CONFLICT(delivery_id) DO UPDATE SET png=excluded.png",[deliveryId,Buffer.from(bytes)]);
+    await c.query("UPDATE deliveries SET evidence_type='photo',evidence_photo_path=$1 WHERE id=$2",[ref,deliveryId]);
+  });
   return NextResponse.json(
     { deliveryId, photo: ref, message: "Photo evidence attached." },
     { status: 201 }
@@ -83,12 +94,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   }
   const owned = await ownDelivery(req, deliveryId);
   if ("error" in owned) return owned.error;
-  if (!owned.delivery.evidence_photo_path || !evidencePhotoExists(deliveryId)) {
+  const durable=(await getPool().query("SELECT png FROM delivery_photos WHERE delivery_id=$1",[deliveryId])).rows[0];
+  if (!durable && (!owned.delivery.evidence_photo_path || !evidencePhotoExists(deliveryId))) {
     return NextResponse.json({ error: "No photo attached to this delivery." }, { status: 404 });
   }
-  const bytes = readFileSync(evidencePhotoPath(deliveryId));
+  const bytes = durable?.png ?? readFileSync(evidencePhotoPath(deliveryId));
   return new NextResponse(bytes as unknown as BodyInit, {
     status: 200,
-    headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=3600" },
+    headers: { "Content-Type": "image/png", "Cache-Control": "private, no-store" },
   });
 }

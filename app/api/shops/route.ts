@@ -12,7 +12,8 @@ export const runtime = "nodejs";
 export async function GET(req: Request) {
   const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
-  return NextResponse.json(await listShops(session.distributorId));
+  const shops=await listShops(session.distributorId);
+  return NextResponse.json(shops.map(({id,name,phone})=>({id,name,phone})));
 }
 
 export async function POST(req: Request) {
@@ -22,22 +23,16 @@ export async function POST(req: Request) {
   if (csrf) return csrf;
   const body = await req.json().catch(() => null);
   const name = String(body?.name ?? "").trim();
-  if (!name) return NextResponse.json({ error: "name is required" }, { status: 400 });
+  if (!name || name.length>160) return NextResponse.json({ error: "name is required" }, { status: 400 });
   const weeklyCap = Number(body?.weeklyCap ?? 50000);
-  if (!Number.isFinite(weeklyCap) || weeklyCap < 0)
-    return NextResponse.json({ error: "weeklyCap must be a non-negative number" }, { status: 400 });
+  if (!Number.isInteger(weeklyCap) || weeklyCap < 0 || weeklyCap>2147483647)
+    return NextResponse.json({ error: "weeklyCap must be a non-negative whole taka amount" }, { status: 400 });
   const id = await createShop(name, String(body?.phone ?? ""), weeklyCap, session.distributorId);
   // Warn at creation for an unusable phone (v0.14.0, Batch 3, audit
   // J-P1-14): the failure used to surface only at call time,
   // mid-queue. Never block creation — a shop with no phone is
   // legitimate. The stored value is the canonical form, so the check
   // runs on what is actually saved.
-  // v0.17.0, F-08: warn when another shop already uses this number.
-  // Retailer identity IS the canonical phone — two shops sharing one
-  // number share one weekly promise cap, across distributors — so a
-  // shared family phone or a reassigned number is a real merge the
-  // staff member should see now, not discover through a refused
-  // promise later. Still never a block: the shop IS saved.
   const stored = canonicaliseBDPhone(String(body?.phone ?? ""));
   const warnings: string[] = [];
   if (await hasShopWithPhone(stored, id)) warnings.push(DUPLICATE_PHONE_WARNING);

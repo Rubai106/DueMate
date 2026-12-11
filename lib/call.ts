@@ -1,3 +1,4 @@
+import { isDisposableDemo,permissionForShop,retailerShop } from "./db.ts";
 // The call brain, shared by the browser demo (/api/call/respond) and the
 // real phone call (/api/call/twiml). One place builds the distributor-rules
 // system prompt and parses the model's [PROMISE:…] / [DISPUTE] / [NONE]
@@ -5,7 +6,7 @@
 // the browser demo. Nothing in here touches Twilio or the network except
 // the Groq call itself.
 import {
-  listInvoices,
+  listInvoices, invoiceById,
   listShops,
   getPermissionRecords,
   setPermission,
@@ -14,7 +15,7 @@ import {
   type InvoiceRow,
   type ShopRow,
 } from "./db.ts";
-import { hasCallConsent } from "./consent.ts";
+import { hasCallConsent, consentKind } from "./consent.ts";
 import { canAskPayment, validatePromiseAmount, validatePromiseDate, addDaysISO } from "./rules.ts";
 import { dhakaTodayISO } from "./dates.ts";
 import { groqChat } from "./groq.ts";
@@ -53,8 +54,8 @@ export type CallGate =
  *  call, or in person). The seeded demo shops are the one exemption,
  *  and it is recorded, not assumed: channel 'seed-demo' with
  *  consent_version 'demo-1' and a timestamp. */
-export async function canPhoneCall(invoiceId: number): Promise<CallGate> {
-  const invoice = (await listInvoices()).find((i) => i.id === invoiceId);
+export async function canPhoneCall(invoiceId: number, browserDemo = false): Promise<CallGate> {
+  const invoice = await invoiceById(invoiceId);
   if (!invoice) return { ok: false, status: 404, error: "invoice not found" };
   if (!canAskPayment(invoice.status === "DISPUTED")) {
     return { ok: false, status: 409, error: "Dispute open — the Gate blocks this call." };
@@ -62,9 +63,10 @@ export async function canPhoneCall(invoiceId: number): Promise<CallGate> {
   if (invoice.status !== "OPEN") {
     return { ok: false, status: 409, error: `invoice is ${invoice.status.toLowerCase()}` };
   }
-  const shop = (await listShops()).find((s) => s.id === invoice.shop_id);
-  const records = await getPermissionRecords();
-  if (!shop || !hasCallConsent(records.get(shop.id))) {
+  const shop = await retailerShop(invoice.shop_id);
+  const record=await permissionForShop(invoice.shop_id);
+  const demo = browserDemo && consentKind(record)==="demo" && await isDisposableDemo();
+  if (!shop || (!hasCallConsent(record) && !demo)) {
     return { ok: false, status: 403, error: "No permission — calls blocked for this shop." };
   }
   return { ok: true, invoice, shop };
@@ -338,9 +340,10 @@ export async function runCallTurn(
   // v0.17.0, F-02: Groq timeout override (ms) — production callers
   // pass nothing and get the groq.ts defaults (chat ~30 s); tests
   // pass a small value to prove the abort fires without waiting.
-  opts?: { groqTimeoutMs?: number }
+  opts?: { groqTimeoutMs?: number },
+  browserDemo = false
 ): Promise<{ ok: true; reply: string; action: CallAction } | { ok: false; status: number; error: string }> {
-  const gate = await canPhoneCall(invoiceId);
+  const gate = await canPhoneCall(invoiceId,browserDemo);
   if (!gate.ok) return gate;
   const { invoice, shop } = gate;
   // v0.12.0, §16 item 8 — opt-out in the BROWSER path too. The phone
@@ -736,8 +739,8 @@ const MONTH_PATTERN = [...BN_MONTHS, ...EN_MONTHS].join("|");
  *  the 7 days from today. All three are computed in code; the model
  *  never supplies a weekday. Null when the turn states no usable
  *  date, or the date is not a real calendar day. */
-function agreedDateFromText(text: string, todayISO: string): string | null {
-  const iso = text.match(/\d{4}-\d{2}-\d{2}/);
+export function agreedDateFromText(text: string, todayISO: string): string | null {
+  const iso = text.replace(/[০-৯]/g, ch => String(BN_DIGITS.indexOf(ch))).match(/\d{4}-\d{2}-\d{2}/);
   if (iso) {
     const [y, m, d] = iso[0].split("-").map(Number);
     const dt = new Date(Date.UTC(y, m - 1, d));
@@ -782,7 +785,7 @@ function agreedDateFromText(text: string, todayISO: string): string | null {
  *  stripped first — the day number in "১১ ডিসেম্বর" is a digit too,
  *  and must never read as an amount. Null when the turn states no
  *  amount or two different ones. */
-function agreedAmountFromText(text: string): number | null {
+export function agreedAmountFromText(text: string): number | null {
   // Fold Bangla digits first: the day-month strip below uses \d
   // (ASCII only), so "১১ ডিসেম্বর" must read as "11 ডিসেম্বর"
   // before stripping, or its 11 would read as an amount.

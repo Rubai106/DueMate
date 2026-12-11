@@ -45,9 +45,9 @@ test("the media-stream caveat sits next to the mode parameter in CALLING_API.md"
   assert.match(window, /DEPLOY\.md/, "the caveat points at DEPLOY.md");
 });
 
-test("DEPLOY.md current status is v0.16.0 and the receipt code length is right", () => {
+test("DEPLOY.md identifies the release candidate and the receipt code length is right", () => {
   const deploy = readDoc("../DEPLOY.md");
-  assert.match(deploy, /Current status \(v0\.16\.0/, "DEPLOY.md status is v0.16.0");
+  assert.match(deploy, /v0\.20\.0-rc\.1/, "release version");
   assert.match(deploy, /DM-` \+ 16 random characters/, "receipt codes are DM- + 16 characters");
   assert.doesNotMatch(deploy, /DM-` \+ 6 random/, "the old 6-character receipt length is gone");
   assert.match(deploy, /scripts\/preflight\.mjs/, "DEPLOY.md names the preflight check");

@@ -1,3 +1,4 @@
+import { tenantInvoice } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { listInvoices, resolveDispute } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
@@ -20,7 +21,7 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
   if (!invoiceId) return NextResponse.json({ error: "invoiceId is required" }, { status: 400 });
-  const invoice = (await listInvoices(session.distributorId)).find((i) => i.id === invoiceId);
+  const invoice = await tenantInvoice(invoiceId,session.distributorId);
   if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   if (invoice.status !== "DISPUTED") {
     return NextResponse.json({ error: "invoice has no open dispute" }, { status: 409 });

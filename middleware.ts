@@ -14,6 +14,9 @@ import { CSRF_COOKIE } from "./lib/csrf-constants";
 import { newCsrfToken } from "./lib/csrf-token";
 
 export function middleware(req: Request): Response {
+  const pathname=new URL(req.url).pathname;
+  if (["/api/call/outbound","/api/calls/auto/tick"].includes(pathname) && (process.env.DUEMATE_ALLOW_REAL_DISPATCH!=="true" || process.env.DUEMATE_DEMO_DATASET==="true"))
+    return NextResponse.json({error:"Physical dispatch is disabled on this release"},{status:403});
   const res = NextResponse.next();
   const cookie = req.headers.get("cookie") ?? "";
   const existing = cookie

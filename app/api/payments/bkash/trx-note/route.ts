@@ -1,3 +1,4 @@
+import { tenantInvoice } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { listInvoices, recordBkashTrxNote } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
@@ -31,7 +32,7 @@ export async function POST(req: Request) {
   if (trxNumber.length > 100) {
     return NextResponse.json({ error: "transaction number is too long" }, { status: 400 });
   }
-  const invoice = (await listInvoices(sessionUser.distributorId)).find((i) => i.id === invoiceId);
+  const invoice = await tenantInvoice(invoiceId,sessionUser.distributorId);
   if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   const noteId = await recordBkashTrxNote(invoiceId, trxNumber, sessionUser.username);
   return NextResponse.json({

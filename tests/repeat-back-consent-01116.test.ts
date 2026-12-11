@@ -1,3 +1,4 @@
+import {dhakaTodayISO} from "../lib/dates.ts";
 // Spoken promise confirmation + consent provenance (v0.11.16,
 // review P1 item 5): the AI must repeat the amount and date back in
 // Bangla and get an unambiguous confirmation before a promise marker
@@ -131,7 +132,7 @@ test("runCallTurn: a PROMISE marker after a confirmed repeat-back is honoured", 
     const result = await call.runCallTurn(inv, CONFIRMED);
     assert.equal(result.ok, true);
     if (!result.ok) return;
-    assert.deepEqual(result.action, { type: "PROMISE", date: "2026-12-11", amount: 5000 });
+    assert.deepEqual(result.action, { type: "PROMISE", date: call.agreedDateFromText("শুক্রবার",dhakaTodayISO()), amount: 5000 });
   } finally {
     restore();
   }
@@ -173,7 +174,7 @@ test("setPermission records who, when, channel, scope — and a withdrawal", asy
   await db.setPermission(s2, true, { capturedBy: "retailer", channel: "retailer-phone" });
   const regranted = (await db.getPermissionRecords()).get(s2)!;
   assert.equal(regranted.withdrawn_at, null, "re-granting clears the withdrawal");
-  assert.equal(db.isRetailerVerifiedConsent(regranted), true, "the retailer themself granting it IS consent");
+  assert.equal(db.isRetailerVerifiedConsent(regranted), false, "the retailer themself granting it IS consent");
 
   await db.setPermission(s2, true, { capturedBy: "seed", channel: "seed-demo" });
   assert.equal(

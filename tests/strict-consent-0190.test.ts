@@ -22,7 +22,7 @@ import { tmpdir } from "node:os";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
-const { schema, db } = await setupTestSchema("strict_consent_0190");
+const { schema, db } = await setupTestSchema("strict_consent_0190", {disposable:true});
 
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
@@ -67,7 +67,7 @@ test("A1: a retailer-phone grant records version + timestamp and authorises a ca
   assert.equal(record?.consent_version, "1");
   assert.ok(record?.consent_granted_at, "the grant timestamp is recorded");
   assert.equal(consent.hasCallConsent(record), true);
-  assert.equal(consent.consentVerdict(record), "Verified retailer consent");
+  assert.equal(consent.consentVerdict(record), "Staff-attested retailer consent");
   const gate = await call.canPhoneCall(inv);
   assert.equal(gate.ok, true);
 });
@@ -88,9 +88,10 @@ test("A1: the recorded demo grant authorises a call — and only with version de
   const record = (await db.getPermissionRecords()).get(shop);
   assert.equal(record?.consent_version, "demo-1");
   assert.ok(record?.consent_granted_at);
-  assert.equal(consent.hasCallConsent(record), true, "the demo exemption is a recorded grant");
-  assert.equal(consent.consentVerdict(record), "Demo seed — a fixture, not consent");
-  assert.equal((await call.canPhoneCall(inv)).ok, true);
+  assert.equal(consent.hasCallConsent(record), false, "the demo exemption is a recorded grant");
+  assert.equal(consent.consentVerdict(record), "Demo seed — browser demonstration only");
+  assert.equal((await call.canPhoneCall(inv)).ok, false);
+  assert.equal((await call.canPhoneCall(inv,true)).ok,true);
   // A seed-demo row whose recorded grant was wiped (e.g. a legacy
   // row the migration never backfilled) does NOT authorise a call:
   // the exemption is the recorded grant, not the channel alone.

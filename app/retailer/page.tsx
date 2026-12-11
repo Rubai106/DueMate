@@ -1,9 +1,13 @@
+import CapacityLink from "./CapacityLink";
+import { getDistributorNameForShop,recentEvidence } from "@/lib/db";
+import { AgreementActions } from "./AgreementActions";
+import { capacityScope } from "@/lib/capacity";
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { listShops, listInvoices, listConfirmationsForInvoice, openDisputeReason, getResolutionNote, paidTotalForInvoice, getPermissionRecords } from "@/lib/db";
+import { retailerShop, retailerInvoices, listConfirmationsForInvoice, openDisputeReason, getResolutionNote, paidTotalForInvoice, permissionForShop } from "@/lib/db";
 import { hasCallConsent } from "@/lib/consent";
 import { getRetailerShopId } from "@/lib/retailer-links";
-import { bkashSandbox } from "@/lib/bkash";
+import { bkashSandbox,bkashConfigured } from "@/lib/bkash";
 import { formatDateBD } from "@/lib/dates";
 import { retailerLangFromCookie, retailerStrings, fill } from "@/lib/retailer-i18n";
 import { ConfirmForm, DisputeForm, PayWithBkash, WeeklyCapForm, DeleteCallHistoryForm, ConsentGrantForm } from "./RetailerActions";
@@ -46,9 +50,9 @@ export default async function RetailerPage({
   const shopId = await getRetailerShopId(
     new Request("http://localhost/retailer", { headers: { cookie: cookieHeader } })
   );
-  const shop = shopId !== null ? (await listShops()).find((s) => s.id === shopId) : undefined;
+  const shop = shopId !== null ? await retailerShop(shopId) : undefined;
   const invoices = shop
-    ? (await listInvoices()).filter((i) => i.shop_id === shop.id && (!number || i.number === number))
+    ? await retailerInvoices(shop.id,number)
     : [];
 
   if (!shop) {
@@ -94,9 +98,12 @@ export default async function RetailerPage({
   // Invoice cards need per-invoice reads (confirmations, dispute
   // reason, resolution note, paid total), so they are built here —
   // before the return — instead of inside the JSX map below.
+  const distributor=await getDistributorNameForShop(shop.id);
+  const proofs=await recentEvidence(shop.distributor_id,shop.id);
+  const scope = await capacityScope(shop.id);
   const invoiceCards = await Promise.all(
     invoices.map(async (inv) => {
-      const confirmations = await listConfirmationsForInvoice(inv.id);
+      const confirmations = (await listConfirmationsForInvoice(inv.id)).filter(c=>c.balance_version===inv.balance_version);
       const dispute = inv.status === "DISPUTED" ? await openDisputeReason(inv.id) : null;
       // What was agreed when a dispute was resolved (smooth dispute
       // flow): shown on the invoice card once it is open again.
@@ -110,7 +117,7 @@ export default async function RetailerPage({
               <p className="mt-0.5 text-sm text-white/60">{fill(t.due, { date: formatDateBD(inv.due_date) })}</p>
             </div>
             <div className="text-right">
-              <b className="block font-display text-2xl font-black">{formatTaka(inv.amount)}</b>
+              <b className="block font-display text-2xl font-black">{formatTaka(remaining)}</b><small>{lang === "bn" ? "মূল চালান" : "Original invoice"} {formatTaka(inv.amount)}</small><small className="block">{lang==="bn"?"বরাদ্দকৃত পরিশোধ":"Allocated payments"} {formatTaka(inv.amount-remaining)}</small>
               <span
                 className={`text-[10px] font-semibold uppercase tracking-wider ${
                   inv.status === "SETTLED"
@@ -120,11 +127,14 @@ export default async function RetailerPage({
                       : "text-vault-goldsoft"
                 }`}
               >
-                {inv.status === "SETTLED" ? t.statusSettled : inv.status === "DISPUTED" ? t.statusDisputed : t.statusOpen}
+                {inv.status === "SETTLED" ? t.statusSettled : inv.status === "DISPUTED" ? t.statusDisputed : inv.status === "OPEN" ? t.statusOpen : lang==="bn"?"আদায় স্থগিত":"Collection paused"}
               </span>
             </div>
           </div>
 
+          {["OPEN","RETAILER_HOLD","DELIVERY_REVIEW"].includes(inv.status) &&
+            <AgreementActions invoiceId={inv.id} version={inv.balance_version!} bn={lang==="bn"} held={inv.status!=="OPEN"}/>}
+          {proofs.filter(p=>p.invoice_number===inv.number).map(p=><p className="mt-2 text-sm" key={p.code}>{p.kind==="payment"?(lang==="bn"?"বরাদ্দকৃত পরিশোধ":"Payment allocation"):(lang==="bn"?"প্রতিশ্রুতির প্রমাণ":"Agreement")} · {formatTaka(p.amount)} <a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-black" href={`/receipts/verify?code=${p.code}`}>{p.code}</a></p>)}
           {confirmations.length > 0 && (
             <p className="mt-3 text-sm text-emerald-300">
               ✓ {t.confirmed} {formatTaka(confirmations[0].amount)}
@@ -144,14 +154,14 @@ export default async function RetailerPage({
 
           {inv.status === "OPEN" && (
             <>
-              <PayWithBkash
+              {bkashConfigured() && <PayWithBkash
                 invoiceId={inv.id}
                 amount={inv.amount}
                 remaining={remaining}
                 sandbox={bkashSandbox()}
                 t={t}
-              />
-              <ConfirmForm invoiceId={inv.id} amount={inv.amount} t={t} />
+              />}
+              <ConfirmForm key={inv.balance_version} balanceVersion={inv.balance_version!} invoiceId={inv.id} amount={remaining} t={t} />
               <DisputeForm invoiceId={inv.id} t={t} />
             </>
           )}
@@ -170,7 +180,7 @@ export default async function RetailerPage({
         <RetailerLanguageToggle lang={lang} label={t.toggleLabel} />
       </div>
       <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-white/60">
-        {fill(t.shopIntro, { shop: shop.name })}
+        {fill(t.shopIntro, { shop: shop.name })} · {distributor}
       </p>
       {/* v0.12.1, post-§16 owner-approved batch (audit J-P1-06,
           disclosure copy only): where the retailer's voice and words
@@ -180,8 +190,16 @@ export default async function RetailerPage({
         {t.disclosureShop}
       </p>
 
+      {invoices.length > 0 && (
+        <div className="mx-auto mt-8 max-w-md space-y-4 text-left">
+          {invoiceCards}
+        </div>
+      )}
+
       <div className={`mx-auto mt-8 max-w-md ${cardCls} text-left`}>
+        <p className="mb-2 text-sm">{(scope?.members??1)>1 ? (lang==="bn"?"অনুমোদিত যৌথ সীমা":"Verified shared limit") : (lang==="bn"?"শুধু এই দোকানের সীমা। যৌথ সীমা যাচাই হয়নি।":"This shop only. Shared capacity unverified.")}</p>
         <WeeklyCapForm currentCap={shop.weekly_cap} t={t} />
+        <CapacityLink bn={lang==="bn"} members={scope?.members??1}/>
       </div>
 
       {/* v0.19.0, item A1 — strict consent: the retailer grants, on
@@ -192,7 +210,7 @@ export default async function RetailerPage({
       <div className={`mx-auto mt-8 max-w-md ${cardCls} text-left`}>
         <ConsentGrantForm
           t={t}
-          alreadyGranted={hasCallConsent((await getPermissionRecords()).get(shop.id))}
+          alreadyGranted={hasCallConsent(await permissionForShop(shop.id))}
         />
       </div>
 
@@ -222,12 +240,6 @@ export default async function RetailerPage({
             ? fill(t.noInvoiceNumber, { number, shop: shop.name })
             : fill(t.noInvoices, { shop: shop.name })}
         </p>
-      )}
-
-      {invoices.length > 0 && (
-        <div className="mx-auto mt-8 max-w-md space-y-4 text-left">
-          {invoiceCards}
-        </div>
       )}
 
       <div className="mt-10">

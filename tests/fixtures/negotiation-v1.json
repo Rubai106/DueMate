@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "source": "Synthetic text written for this release. No recordings, customer data or independent language labels.",
+  "businessDate": "2026-12-11",
+  "cases": [
+    {
+      "text": "আমি ২০০০০ টাকা ২০২৬-১২-১৪ তারিখে দেব",
+      "intent": "proposal",
+      "amount": 20000,
+      "date": "2026-12-14"
+    },
+    {
+      "text": "I can pay Tk 500 on 2026-12-14",
+      "intent": "proposal",
+      "amount": 500,
+      "date": "2026-12-14"
+    },
+    {
+      "text": "ami 3000 taka 2026-12-14",
+      "intent": "proposal",
+      "amount": 3000,
+      "date": "2026-12-14"
+    },
+    {
+      "text": "২৫,০০০ টাকা 2026-12-14",
+      "intent": "proposal",
+      "amount": 25000,
+      "date": "2026-12-14"
+    },
+    {
+      "text": "এক লাখ টাকা 2026-12-14",
+      "intent": "proposal",
+      "amount": 100000,
+      "date": "2026-12-14"
+    },
+    {
+      "text": "এক কোটি টাকা 2026-12-14",
+      "intent": "proposal",
+      "amount": 10000000,
+      "date": "2026-12-14"
+    },
+    {
+      "text": "yes",
+      "intent": "yes"
+    },
+    {
+      "text": "জি",
+      "intent": "yes"
+    },
+    {
+      "text": "হ্যাঁ না",
+      "intent": "clarify"
+    },
+    {
+      "text": "yes, maybe",
+      "intent": "clarify"
+    },
+    {
+      "text": "৫০০০",
+      "intent": "clarify"
+    },
+    {
+      "text": "2026-12-14",
+      "intent": "clarify"
+    },
+    {
+      "text": "১২৩.৫০ টাকা 2026-12-14",
+      "intent": "clarify"
+    },
+    {
+      "text": "৫০০ না, ৩০০ টাকা 2026-12-14",
+      "intent": "clarify"
+    },
+    {
+      "text": "500 taka 2026-12-14 or 2026-12-15",
+      "intent": "clarify"
+    },
+    {
+      "text": "maybe Tk 600 2026-12-14",
+      "intent": "clarify"
+    },
+    {
+      "text": "৫০০ টাকা 2026-02-30",
+      "intent": "clarify"
+    },
+    {
+      "text": "stop calling me",
+      "intent": "stop"
+    },
+    {
+      "text": "আর ফোন করবেন না",
+      "intent": "stop"
+    },
+    {
+      "text": "ar phone korben na",
+      "intent": "stop"
+    },
+    {
+      "text": "cannot pay",
+      "intent": "decline"
+    },
+    {
+      "text": "এখন দিতে পারব না",
+      "intent": "decline"
+    },
+    {
+      "text": "dite parbo na",
+      "intent": "decline"
+    },
+    {
+      "text": "wrong number",
+      "intent": "identity"
+    },
+    {
+      "text": "ভুল নম্বর",
+      "intent": "identity"
+    },
+    {
+      "text": "amar dokan na",
+      "intent": "identity"
+    },
+    {
+      "text": "বিল ভুল",
+      "intent": "dispute"
+    },
+    {
+      "text": "bill bhul",
+      "intent": "dispute"
+    },
+    {
+      "text": "I dispute this",
+      "intent": "dispute"
+    },
+    {
+      "text": "human please",
+      "intent": "human"
+    },
+    {
+      "text": "একজনের সাহায্য চাই",
+      "intent": "human"
+    },
+    {
+      "text": "manush chai",
+      "intent": "human"
+    }
+  ]
+}

@@ -22,7 +22,7 @@ export async function POST(req: Request) {
     transcriptsDeleted: scrubbed,
     message:
       scrubbed === 0
-        ? "No call recordings to delete — your call history is already empty."
+        ? "No call transcripts to delete — your call history is already empty."
         : `Deleted ${scrubbed} call recording(s). Your invoices, promises, and payments are untouched.`,
   });
 }

@@ -60,8 +60,7 @@ export const PHONE_WARNING = "No usable phone — calls + WhatsApp off";
  *  number share one weekly promise cap, across distributors. The
  *  warning says so at creation — a shared family phone or a
  *  reassigned number is a real merge, not a typo to ignore. */
-export const DUPLICATE_PHONE_WARNING =
-  "Another shop already uses this number — both shops share one weekly promise cap";
+export const DUPLICATE_PHONE_WARNING = "This contact appears on another relationship. Shared capacity requires a separate retailer grant.";
 
 /** Full wa.me send link for a message, or null when the shop has no
  *  usable phone. The message goes through encodeURIComponent verbatim

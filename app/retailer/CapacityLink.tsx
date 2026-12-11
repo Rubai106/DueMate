@@ -1,0 +1,30 @@
+"use client";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { csrfHeaders } from "@/lib/csrf-client";
+import { inputCls,ghostBtn } from "@/lib/ui";
+import { formatTaka } from "@/lib/format";
+
+export default function CapacityLink({bn,members}:{bn:boolean;members:number}){
+  const router=useRouter();
+  const [token,setToken]=useState(""),[issued,setIssued]=useState(""),[cap,setCap]=useState<number|null>(null),[busy,setBusy]=useState(false),[msg,setMsg]=useState("");
+  async function act(action:string){
+    setBusy(true);
+    try{
+      const res=await fetch("/api/retailer/capacity-link",{method:"POST",headers:{...csrfHeaders(),"Content-Type":"application/json"},
+        body:JSON.stringify({action,token,expectedCap:cap,reason:action==="unlink"?"Retailer requested separate capacity":"Retailer requested a shared weekly planning limit"})});
+      const data=await res.json();
+      if(!res.ok){setMsg(bn?"অনুরোধটি সম্পন্ন হয়নি। কোড ও সীমা আবার দেখুন।":data.error);setCap(null);return;}
+      if(action==="invite"){setIssued(data.token);setMsg(bn?"কোডটি ১৫ মিনিট কার্যকর।":"Invitation expires in 15 minutes.");}
+      else if(action==="inspect"){setCap(data.weeklyCap);setMsg(bn?"যোগ করলে এই সীমা দুই পক্ষের প্রতিশ্রুতিতে প্রযোজ্য হবে।":"Joining shares this limit across both relationships.");}
+      else{setIssued("");setToken("");setCap(null);setMsg(bn?"সীমার পরিধি সংশোধিত হয়েছে।":"Capacity scope updated.");router.refresh();}
+    }catch{setMsg(bn?"সংযোগ বিচ্ছিন্ন। আবার চেষ্টা করুন।":"Connection interrupted. Try again.");}finally{setBusy(false);}
+  }
+  return <details className="mt-4"><summary>{bn?"কার সঙ্গে সীমা ভাগ করবেন":"Manage capacity sharing"} ({members})</summary>
+    <p className="my-2">{bn?"শুধু আপনার একই ব্যবসার অন্য পরিবেশকের লিংকে এই কোড দিন। এটি কলের অনুমতি দেয় না।":"Use this code only in your own business’s other distributor link. Call permission is separate."}</p>
+    <fieldset disabled={busy} className="space-y-2"><button className={ghostBtn} onClick={()=>act("invite")}>{bn?"১৫ মিনিটের কোড তৈরি":"Create 15-minute invitation"}</button>
+    {issued && <output className="block break-all select-all">{issued}</output>}
+    <label className="block">{bn?"আমন্ত্রণ কোড":"Invitation code"}<input className={inputCls} value={token} onChange={e=>{setToken(e.target.value);setCap(null);}}/></label>
+    <button className={ghostBtn} onClick={()=>act(cap===null?"inspect":"accept")}>{cap===null?(bn?"সীমা দেখুন":"Review limit"):(bn?"এই যৌথ সীমা গ্রহণ করুন ":"Accept shared limit ")+formatTaka(cap)}</button>
+    {members>1 && <button className={ghostBtn} onClick={()=>act("unlink")}>{bn?"ভুল সংযোগ সরান":"Remove this relationship from shared capacity"}</button>}</fieldset><p role="status">{msg}</p></details>;
+}

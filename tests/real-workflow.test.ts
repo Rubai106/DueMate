@@ -15,6 +15,8 @@ import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 register("./auth-hooks.mjs", import.meta.url);
 const { schema, db } = await setupTestSchema("real_workflow");
 
+await db.getPool().query("UPDATE dataset_settings SET disposable=true");
+process.env.DUEMATE_DEMO_DATASET="true";
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
 process.env.BKASH_USERNAME = "test-user";

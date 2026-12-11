@@ -3,7 +3,8 @@ import {
   paymentHistoryForShop, listCallsForInvoice, openDisputeReason,
   paidTotalForInvoice, listInstalmentPlans,
 } from "@/lib/db";
-import { consentVerdict, hasCallConsent } from "@/lib/consent";
+import { isDisposableDemo } from "@/lib/db";
+import { consentVerdict, hasCallConsent,consentKind } from "@/lib/consent";
 import { dhakaTodayISO } from "@/lib/dates";
 import PriorityQueue from "../../PriorityQueue";
 import CallPanel from "../../CallPanel";
@@ -59,7 +60,8 @@ export default async function QueuePage() {
   // demo pickers below keep the old boolean on purpose: they are a
   // demo, not a phone call, and the server still refuses them with
   // 403 when no recorded grant exists.
-  const permissionRecords = await getPermissionRecords();
+  const demo=await isDisposableDemo();
+  const permissionRecords = await getPermissionRecords(distributorId);
   // v0.12.0, §16 item 5: "today" is the Dhaka date.
   const todayISO = dhakaTodayISO();
   const shopPromiseStats = (shopId: number) => {
@@ -138,7 +140,7 @@ export default async function QueuePage() {
         remaining: Math.max(0, primary.amount - await paidTotalForInvoice(primary.id)),
         disputed: primary.status === "DISPUTED",
         disputeReason: primary.status === "DISPUTED" ? await openDisputeReason(primary.id) : null,
-        permission: permissions.get(shop.id) ?? false,
+        permission: hasCallConsent(permissionRecords.get(shop.id)) || (demo && consentKind(permissionRecords.get(shop.id))==="demo"),
         // v0.15.1, Batch 4, audit J-P1-07: how the permission was
         // granted — shown where the call is placed (LiveCall, the
         // sample script) as well as on the queue row.
@@ -187,17 +189,15 @@ export default async function QueuePage() {
 
           {/* 2a · AUTO-CALL WORKER + SETTINGS (v0.11.14) */}
           <section id="calling-server" aria-label="Auto-call worker" className="mt-8 scroll-mt-4">
-            <Kicker>Calling server — live</Kicker>
+            <Kicker>Physical calling</Kicker>
             <SectionHeading>
-              The worker,{" "}as it dials.
+              Call attempts and schedule.
             </SectionHeading>
             <div className="mt-6">
               <AutoCallLive />
             </div>
             <p className="mx-auto mt-6 max-w-md text-xs leading-relaxed text-vault-muted/70">
-              The calling server dials overdue invoices on its own, inside the hours the admin
-              sets, and only where calls are allowed. Every attempt is logged with its real
-              outcome — a call that never reached a phone is shown as failed, with the reason.
+              Physical dispatch requires owner activation and retailer permission. The local rehearsal uses the browser. Completed attempts appear here with their recorded outcome.
             </p>
           </section>
 

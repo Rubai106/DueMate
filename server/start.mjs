@@ -5,12 +5,7 @@
 // ONE Render web service runs BOTH processes, because the app + the
 // media bridge must read the same database:
 //
-//   1. Migrate + seed the database (`node prisma/seed.mjs`) —
-//      idempotent: migrations skip what is already applied, the seed
-//      exits at once when shops already exist, and the admin
-//      bootstrap only runs when no users exist yet. The seed reads
-//      DATABASE_URL, which render.yaml injects from the database
-//      service. If the seed fails, the app does not start.
+//   1. Migrate and bootstrap the operator account. Demo data requires an explicit seed.
 //   2. Start the media bridge (`node server/media-bridge.mjs`) in the
 //      background — ONLY when MEDIA_STREAM_URL is set. Without it there
 //      is no bridge to call, so none is started. The bridge's own port
@@ -78,9 +73,9 @@ process.on("SIGTERM", () => shutdown(0));
 process.on("SIGINT", () => shutdown(0));
 
 // 1. Seed (idempotent — see prisma/seed.mjs).
-const seedCode = await runOnce("node", ["prisma/seed.mjs"]);
+const seedCode = await runOnce("node", ["scripts/bootstrap.mjs"]);
 if (seedCode !== 0) {
-  log(`seed failed with exit code ${seedCode} — not starting the app`);
+  log(`database bootstrap failed with exit code ${seedCode} — not starting the app`);
   process.exit(seedCode);
 }
 

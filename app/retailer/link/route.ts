@@ -58,7 +58,7 @@ export async function POST(req: Request) {
   const shopId = token ? await consumeRetailerLinkToken(token) : null;
   if (shopId === null) return invalidLinkPage();
   const sessionToken = await createRetailerSessionToken(shopId);
-  const res = NextResponse.redirect(new URL("/retailer", req.url));
+  const res = NextResponse.redirect(new URL("/retailer", req.url), 303);
   res.headers.set("Referrer-Policy", "no-referrer");
   res.cookies.set(RETAILER_COOKIE, sessionToken, {
     httpOnly: true,

@@ -1,3 +1,4 @@
+import { tenantInvoice, tenantPromise } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { listPromises, listInvoices, getDeliveryById, applyDeliveryShift } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
   if (!promiseId || !deliveryId) {
     return NextResponse.json({ error: "promiseId and deliveryId are required" }, { status: 400 });
   }
-  const promise = (await listPromises(session.distributorId)).find((p) => p.id === promiseId);
+  const promise = await tenantPromise(promiseId,session.distributorId);
   if (!promise) return NextResponse.json({ error: "promise not found" }, { status: 404 });
   // A delay shift belongs to a live promise on a live invoice (v0.11.2,
   // review item 2d): shifting a closed promise — or one whose invoice
@@ -51,7 +52,7 @@ export async function POST(req: Request) {
   if (promise.status !== "LOCKED") {
     return NextResponse.json({ error: `promise is already ${promise.status.toLowerCase()}` }, { status: 409 });
   }
-  const invoice = (await listInvoices(session.distributorId)).find((i) => i.id === promise.invoice_id);
+  const invoice = await tenantInvoice(promise.invoice_id,session.distributorId);
   if (invoice && invoice.status !== "OPEN") {
     return NextResponse.json({ error: `invoice is ${invoice.status.toLowerCase()}` }, { status: 409 });
   }

@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const shopId = Number(body?.shopId);
   const amount = Number(body?.amount);
-  if (!shopId || !Number.isFinite(amount) || amount <= 0) {
+  if (!shopId || !Number.isInteger(amount) || amount <= 0 || amount>2147483647) {
     return NextResponse.json({ error: "shopId and a positive amount are required" }, { status: 400 });
   }
   const shop = (await listShops(sessionUser.distributorId)).find((s) => s.id === shopId);

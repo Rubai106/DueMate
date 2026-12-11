@@ -86,7 +86,7 @@ export default async function SettlementPage() {
   // fixture) never headline this page. When no real payment has
   // matched yet, the headline says so instead of showing a simulation.
   const latestMatched = payments
-    .filter((p) => p.matched === 1 && !isSimulatedPayment(p.source))
+    .filter((p) => p.matched === 1 && p.invoice_id!==null && !isSimulatedPayment(p.source))
     .sort((a, b) => b.id - a.id)[0];
   // v0.12.0, §16 item 16: open bKash reconciliations for the owner to
   // work through (scoped to this distributor — see item 7).

@@ -15,9 +15,10 @@ export const OCR_TIMEOUT_MS = 60_000;
  *  the request open. The caller owns the input file and its cleanup. */
 export function runTesseract(pngPath: string, opts?: { timeoutMs?: number }): Promise<string | null> {
   return new Promise((resolve) => {
+    const adapter=process.env.NODE_TEST_CONTEXT?process.env.DUEMATE_OCR_TEST_ADAPTER:undefined;
     execFile(
-      "tesseract",
-      [pngPath, "stdout", "-l", "ben+eng", "--psm", "6", "tsv"],
+      adapter?process.execPath:"tesseract",
+      [...(adapter?[adapter]:[]),pngPath, "stdout", "-l", "ben+eng", "--psm", "6", "tsv"],
       {
         maxBuffer: 8 * 1024 * 1024,
         timeout: opts?.timeoutMs ?? OCR_TIMEOUT_MS,

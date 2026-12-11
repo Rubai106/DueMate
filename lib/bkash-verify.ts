@@ -7,7 +7,7 @@ import {
   settleBkashPaymentAtomic,
   type PaymentAttemptRow,
 } from "./db.ts";
-import { grantToken, executePayment, queryPayment } from "./bkash.ts";
+import { bkashSandbox, grantToken, executePayment, queryPayment } from "./bkash.ts";
 import { formatTaka } from "./format.ts";
 
 // Shared bKash verification (v0.11.2, review P1 1b + P2 2f) — the one
@@ -79,6 +79,8 @@ export async function verifyBkashAttempt(
   if (!attempt.bkash_payment_id) {
     return { kind: "failed", attemptId: attempt.id, reason: "payment attempt has no bKash paymentID" };
   }
+  if(attempt.environment !== (bkashSandbox()?"sandbox":"operational"))
+    return {kind:"retryable",attemptId:attempt.id,reason:"Provider environment changed. Owner review required."};
   const paymentID = attempt.bkash_payment_id;
   try {
     const idToken = await grantToken();

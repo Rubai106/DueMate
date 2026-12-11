@@ -98,7 +98,7 @@ export interface RetailerStrings {
   capHint: string;
   capLabel: string;
   capSuccess: string;
-  // Delete call recordings
+  // Delete call transcripts
   deleteHeading: string;
   deleteBody: string;
   deleteButton: string;
@@ -133,9 +133,9 @@ const en: RetailerStrings = {
   noShopPhone:
     "Your phone number alone does not open your bills, and it is never typed in here: only the link proves the bills are yours.",
   disclosureNoShop:
-    "If we call you, you will hear an automated assistant, not a person. Your voice and words go to Groq (US) so DueMate can hear and answer you, and the reply text goes to Google to make the spoken voice. Service logs may be kept for up to 30 days. Call recordings are kept for 90 days and then deleted; once your bills are open you can delete them sooner from this page.",
+    "If we call you, you will hear an automated assistant, not a person. Your voice and words go to Groq (US) so DueMate can hear and answer you, and the reply text goes to Google to make the spoken voice. Service logs may be kept for up to 30 days. Call transcripts are kept for 90 days and then deleted; once your bills are open you can delete them sooner from this page.",
   disclosureShop:
-    "If we call you, you will hear an automated assistant, not a person. Your voice and words go to Groq (US) so DueMate can hear and answer you, and the reply text goes to Google to make the spoken voice. Service logs may be kept for up to 30 days. Call recordings are kept for 90 days and then deleted; you can delete them sooner below.",
+    "If we call you, you will hear an automated assistant, not a person. Your voice and words go to Groq (US) so DueMate can hear and answer you, and the reply text goes to Google to make the spoken voice. Service logs may be kept for up to 30 days. Call transcripts are kept for 90 days and then deleted; you can delete them sooner below.",
   afterOpen:
     "Once your bills are open you can confirm what you owe, report a missing payment, a return, or a wrong charge, pay with bKash, and set your own weekly promise cap.",
   backLink: "← Back to the distributor view",
@@ -191,14 +191,14 @@ const en: RetailerStrings = {
   capHint: "Enter a cap of ৳0 or more first.",
   capLabel: "Weekly promise cap in taka",
   capSuccess: "Your weekly promise cap is now {cap}. Promises in any one week cannot total more than this.",
-  deleteHeading: "Your call recordings — you can delete them",
+  deleteHeading: "Your call transcripts — you can delete them",
   deleteBody:
-    "Recordings of calls to you are kept for 90 days and then deleted automatically. You can delete them sooner here. Only the words go — your invoices, promises, and payments stay exactly as they are.",
-  deleteButton: "Delete my call recordings",
+    "Transcripts of calls to you are kept for 90 days and then deleted automatically. You can delete them sooner here. Call dates, outcomes and duration are retained. Only the words go — your financial records are retained.",
+  deleteButton: "Delete my call transcripts",
   deleteConfirmButton: "Tap again to delete — this cannot be undone",
   deleting: "Deleting…",
-  deleteSuccess: "Call recordings deleted. Your invoices, promises, and payments are untouched.",
-  deleteError: "The recordings could not be deleted.",
+  deleteSuccess: "Call transcripts deleted. Your invoices, promises, and payments are untouched.",
+  deleteError: "The transcripts could not be deleted.",
   consentHeading: "Calls about your bills — your permission",
   consentBody:
     "DueMate calls you with an automated assistant about unpaid bills. Calls only happen if you agree here. You can stop them any time by saying so on a call, or by asking your distributor — and saying yes here never means you agree to pay.",
@@ -224,9 +224,9 @@ const bn: RetailerStrings = {
   noShopPhone:
     "শুধু আপনার ফোন নম্বর দিয়ে আপনার বিল খোলে না, আর এখানে নম্বর লেখাও হয় না: শুধু লিংকই প্রমাণ করে বিলগুলো আপনার।",
   disclosureNoShop:
-    "আমরা ফোন করলে আপনি কোনো মানুষের নয়, একটি স্বয়ংক্রিয় সহকারীর কণ্ঠ শুনবেন। আপনার কণ্ঠ ও কথা Groq-এ (যুক্তরাষ্ট্রে) যায়, যাতে DueMate আপনাকে শুনে উত্তর দিতে পারে, আর উত্তরের লেখা Google-এ যায় কণ্ঠ তৈরি করতে। সেবার লগ ৩০ দিন পর্যন্ত রাখা হতে পারে। কলের রেকর্ডিং ৯০ দিন রাখা হয়, তারপর মুছে ফেলা হয়; বিল খুললে এই পাতা থেকেই আপনি আরও আগেও মুছে ফেলতে পারেন।",
+    "আমরা ফোন করলে আপনি কোনো মানুষের নয়, একটি স্বয়ংক্রিয় সহকারীর কণ্ঠ শুনবেন। আপনার কণ্ঠ ও কথা Groq-এ (যুক্তরাষ্ট্রে) যায়, যাতে DueMate আপনাকে শুনে উত্তর দিতে পারে, আর উত্তরের লেখা Google-এ যায় কণ্ঠ তৈরি করতে। সেবার লগ ৩০ দিন পর্যন্ত রাখা হতে পারে। কলের লিখিত কথোপকথন ৯০ দিন রাখা হয়, তারপর মুছে ফেলা হয়; বিল খুললে এই পাতা থেকেই আপনি আরও আগেও মুছে ফেলতে পারেন।",
   disclosureShop:
-    "আমরা ফোন করলে আপনি কোনো মানুষের নয়, একটি স্বয়ংক্রিয় সহকারীর কণ্ঠ শুনবেন। আপনার কণ্ঠ ও কথা Groq-এ (যুক্তরাষ্ট্রে) যায়, যাতে DueMate আপনাকে শুনে উত্তর দিতে পারে, আর উত্তরের লেখা Google-এ যায় কণ্ঠ তৈরি করতে। সেবার লগ ৩০ দিন পর্যন্ত রাখা হতে পারে। কলের রেকর্ডিং ৯০ দিন রাখা হয়, তারপর মুছে ফেলা হয়; নিচে থেকে আপনি আরও আগেও মুছে ফেলতে পারেন।",
+    "আমরা ফোন করলে আপনি কোনো মানুষের নয়, একটি স্বয়ংক্রিয় সহকারীর কণ্ঠ শুনবেন। আপনার কণ্ঠ ও কথা Groq-এ (যুক্তরাষ্ট্রে) যায়, যাতে DueMate আপনাকে শুনে উত্তর দিতে পারে, আর উত্তরের লেখা Google-এ যায় কণ্ঠ তৈরি করতে। সেবার লগ ৩০ দিন পর্যন্ত রাখা হতে পারে। কলের লিখিত কথোপকথন ৯০ দিন রাখা হয়, তারপর মুছে ফেলা হয়; নিচে থেকে আপনি আরও আগেও মুছে ফেলতে পারেন।",
   afterOpen:
     "বিল খুললে আপনি যা দিতে হবে তা নিশ্চিত করতে পারবেন, হারিয়ে যাওয়া পরিশোধ, ফেরত বা ভুল বিল জানাতে পারবেন, বিকাশে পরিশোধ করতে পারবেন এবং নিজের সাপ্তাহিক প্রতিশ্রুতির সীমা ঠিক করতে পারবেন।",
   backLink: "← পরিবেশকের পাতায় ফিরুন",
@@ -282,14 +282,14 @@ const bn: RetailerStrings = {
   capHint: "আগে ৳0 বা তার বেশি একটি সীমা লিখুন।",
   capLabel: "সাপ্তাহিক প্রতিশ্রুতির সীমা (টাকায়)",
   capSuccess: "আপনার সাপ্তাহিক প্রতিশ্রুতির সীমা এখন {cap}। কোনো এক সপ্তাহে প্রতিশ্রুতি মোট এর চেয়ে বেশি হতে পারবে না।",
-  deleteHeading: "আপনার কলের রেকর্ডিং — আপনি মুছে ফেলতে পারেন",
+  deleteHeading: "আপনার কলের লিখিত কথোপকথন — আপনি মুছে ফেলতে পারেন",
   deleteBody:
-    "আপনাকে করা কলের রেকর্ডিং ৯০ দিন রাখা হয়, তারপর নিজে থেকেই মুছে যায়। চাইলে এখান থেকে আরও আগেও মুছে ফেলতে পারেন। শুধু কথাগুলোই যাবে — আপনার চালান, প্রতিশ্রুতি ও পরিশোধ যেমন আছে তেমনই থাকবে।",
-  deleteButton: "আমার কলের রেকর্ডিং মুছুন",
+    "আপনাকে করা কলের লিখিত কথোপকথন ৯০ দিন রাখা হয়, তারপর নিজে থেকেই মুছে যায়। চাইলে এখান থেকে আরও আগেও মুছে ফেলতে পারেন। কলের তারিখ, ফলাফল ও সময়কাল সংরক্ষিত থাকে। শুধু কথাগুলোই যাবে — আপনার চালান, প্রতিশ্রুতি ও পরিশোধ যেমন আছে তেমনই থাকবে।",
+  deleteButton: "আমার কলের লিখিত কথোপকথন মুছুন",
   deleteConfirmButton: "আবার চাপ দিয়ে মুছুন — এটি ফেরানো যাবে না",
   deleting: "মোছা হচ্ছে…",
-  deleteSuccess: "কলের রেকর্ডিং মুছে ফেলা হয়েছে। আপনার চালান, প্রতিশ্রুতি ও পরিশোধ যেমন ছিল তেমনই আছে।",
-  deleteError: "রেকর্ডিংগুলো মোছা যায়নি।",
+  deleteSuccess: "কলের লিখিত কথোপকথন মুছে ফেলা হয়েছে। আপনার চালান, প্রতিশ্রুতি ও পরিশোধ যেমন ছিল তেমনই আছে।",
+  deleteError: "লিখিত কথোপকথন মোছা যায়নি।",
   consentHeading: "আপনার বিল নিয়ে ফোন — আপনার অনুমতি",
   consentBody:
     "DueMate আপনার অপরিশোধিত বিল নিয়ে স্বয়ংক্রিয় সহকারীর মাধ্যমে আপনাকে ফোন করে। আপনি এখানে রাজি হলেই কেবল ফোন আসবে। ফোনে বললেই বা পরিবেশককে জানালেই যেকোনো সময় ফোন বন্ধ করতে পারবেন — আর এখানে রাজি হওয়া মানে টাকা দিতে রাজি হওয়া নয়।",

@@ -26,7 +26,7 @@ import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 import { withCsrf } from "./test-helpers.ts";
 
 register("./auth-hooks.mjs", import.meta.url);
-const { schema, db } = await setupTestSchema("audit_c_bkash_callback");
+const { schema, db } = await setupTestSchema("audit_c_bkash_callback", {disposable:true});
 
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
@@ -157,7 +157,7 @@ async function stubBkashFetch() {
       json = { paymentID: parsed.paymentID ?? "" };
       if (q.status !== undefined) json.transactionStatus = q.status;
       if (amount !== undefined) json.amount = amount;
-      json.trxID = q.trxID ?? "TRX-QUERY-1";
+      json.trxID = q.trxID ?? `TRX-${parsed.paymentID}`;
       if (q.currency !== null) json.currency = q.currency ?? "BDT";
       if (q.paymentID === undefined || q.paymentID === "attempt") {
         json.paymentID = parsed.paymentID ?? "";
@@ -399,7 +399,7 @@ test("C8 GET redirect ?paymentID&status=success verifies and settles like POST",
   }
 });
 
-test("C8 GET redirect ?status=cancel fails the attempt and makes NO bKash call", async () => {
+test("C8 GET redirect ?status=cancel leaves verification pending and makes NO bKash call", async () => {
   const restore = await stubBkashFetch();
   try {
     mode = { query: { status: "Completed", amount: "attempt", currency: "BDT" } };
@@ -407,10 +407,10 @@ test("C8 GET redirect ?status=cancel fails the attempt and makes NO bKash call",
     calls = [];
     const { res, text } = await fireGetCallback(paymentID, "cancel");
     assert.equal(res.status, 200);
-    assert.match(text, /Payment cancelled/);
-    assert.match(text, /No money was taken/);
-    assert.equal(calls.length, 0, "a cancel needs no grant, execute or query — no money moved");
-    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "failed");
+    assert.match(text, /Payment awaiting verification/);
+    assert.doesNotMatch(text, /No money was taken/);
+    assert.equal(calls.length, 0, "a cancel needs no grant, execute or query — no allocation posted");
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "pending_verification");
     assert.equal(await db.paidTotalForInvoice(invGetCancel), 0);
     assert.equal((await db.listPayments()).filter((p) => p.invoice_id === invGetCancel).length, 0);
   } finally {
@@ -418,7 +418,7 @@ test("C8 GET redirect ?status=cancel fails the attempt and makes NO bKash call",
   }
 });
 
-test("C8 GET redirect ?status=failure fails the attempt and makes NO bKash call", async () => {
+test("C8 GET redirect ?status=failure leaves verification pending and makes NO bKash call", async () => {
   const restore = await stubBkashFetch();
   try {
     mode = { query: { status: "Completed", amount: "attempt", currency: "BDT" } };
@@ -426,10 +426,10 @@ test("C8 GET redirect ?status=failure fails the attempt and makes NO bKash call"
     calls = [];
     const { res, text } = await fireGetCallback(paymentID, "failure");
     assert.equal(res.status, 200);
-    assert.match(text, /did not go through/);
-    assert.match(text, /No money was taken/);
+    assert.match(text, /awaiting verification/);
+    assert.doesNotMatch(text, /No money was taken/);
     assert.equal(calls.length, 0, "a failure at bKash's page needs no grant, execute or query");
-    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "failed");
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "pending_verification");
     assert.equal(await db.paidTotalForInvoice(invGetFail), 0);
   } finally {
     restore();

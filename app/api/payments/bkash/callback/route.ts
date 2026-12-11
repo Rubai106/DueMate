@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import {
   getPaymentAttemptByBkashId,
   listInvoices,
-  markPaymentAttemptFailed,
+  markPaymentAttemptPendingVerification,
   type PaymentAttemptRow,
 } from "@/lib/db";
 import { verifyBkashAttempt, bkashVerifyResponse, type BkashVerifyOutcome } from "@/lib/bkash-verify";
@@ -211,25 +211,9 @@ export async function GET(req: Request) {
     // the page) must not settle twice.
     return outcomePage({ kind: "already-verified", attemptId: attempt.id }, attempt);
   }
-  if (status === "cancel") {
-    // The retailer cancelled on bKash's page: no money moved, nothing
-    // to execute. Fail the attempt directly (see header comment).
-    await markPaymentAttemptFailed(attempt.id);
-    return callbackPage(200, "Payment cancelled", [
-      `You cancelled the payment towards ${esc(await invoiceLabel(attempt.invoice_id))}. No money was taken.`,
-      "You can start the payment again from your bills page whenever you are ready.",
-    ]);
+  if (status === "cancel" || status === "failure" || status === "cancelled") {
+    await markPaymentAttemptPendingVerification(attempt.id);
+    return callbackPage(200,"Payment awaiting verification",["The checkout closed. Staff can check the provider record before you try paying again."]);
   }
-  if (status === "failure") {
-    // The payment failed on bKash's page (e.g. wrong PIN/OTP): no
-    // money moved, nothing to execute. Fail the attempt directly.
-    await markPaymentAttemptFailed(attempt.id);
-    return callbackPage(200, "Payment did not go through", [
-      `The payment towards ${esc(await invoiceLabel(attempt.invoice_id))} did not go through at bKash. No money was taken.`,
-      "Check the wallet number, OTP and PIN, then try again from your bills page.",
-    ]);
-  }
-  // status === "success" (or absent — be liberal): the query decides,
-  // exactly as POST does.
   return outcomePage(await verifyBkashAttempt(attempt), attempt);
 }

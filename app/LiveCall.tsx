@@ -27,6 +27,7 @@ type Action =
  () => shops.find((s) => !s.disputed && s.permission)?.shopId ?? shops[0]?.shopId ?? 0
  );
  const [turns, setTurns] = useState<Turn[]>([]);
+ const conversation=useRef({conversation:"",revision:0});
  const [live, setLive] = useState(false);
  const [busy, setBusy] = useState("");
  const [recording, setRecording] = useState(false);
@@ -78,7 +79,7 @@ type Action =
  res = await fetch("/api/call/respond", {
  method: "POST",
  headers: { ...csrfHeaders(), "Content-Type": "application/json" },
- body: JSON.stringify({ invoiceId: shop.invoiceId, history }),
+ body: JSON.stringify({ invoiceId: shop.invoiceId,text:history.at(-1)?.content??"",...conversation.current }),
  });
  } catch {
  setBusy("");
@@ -91,6 +92,7 @@ type Action =
  setNote(data.error ?? "The AI line is unavailable.");
  return;
  }
+ conversation.current={conversation:data.conversation,revision:data.revision};
  // v0.12.0, §16 item 8: the retailer asked to stop — permission is
  // already revoked server-side and persists. End the demo here and
  // say so plainly; the shop stays blocked until staff re-grant it.
@@ -122,6 +124,7 @@ type Action =
  }
 
  async function start() {
+ conversation.current={conversation:"",revision:0};
  setTurns([]);
  setAction({ type: "NONE" });
  setNote(null);
@@ -169,17 +172,9 @@ type Action =
 
  async function lockPromise() {
  if (!shop || action.type !== "PROMISE") return;
- // v0.12.0, §16 item 6 — REMAINING balance, never the original
- // invoice amount. A partially-paid invoice locks only what is
- // still owed; the server re-checks against the outstanding balance,
- // but the demo must never offer the full original amount.
- const remaining = shop.remaining ?? shop.amount;
- const amount = action.amount && action.amount > 0 ? Math.min(action.amount, remaining) : remaining;
- const res = await fetch("/api/promises", {
- method: "POST",
- headers: { ...csrfHeaders(), "Content-Type": "application/json" },
- body: JSON.stringify({ invoiceId: shop.invoiceId, amount, promisedDate: action.date }),
- });
+ const res = await fetch("/api/call/respond",{
+ method:"POST",headers:{...csrfHeaders(),"Content-Type":"application/json"},
+ body:JSON.stringify({invoiceId:shop.invoiceId,...conversation.current,commit:true})});
  const data = await res.json();
  setNote(res.ok ? `✓ ${data.message}` : `✕ ${data.error}`);
  if (res.ok) setAction({ type: "NONE" });

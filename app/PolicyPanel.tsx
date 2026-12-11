@@ -17,6 +17,7 @@ import { csrfHeaders } from "@/lib/csrf-client";
 // retailer consent: only a retailer channel counts, decided by
 // isRetailerVerifiedConsent() on the server side.
 export interface ConsentProvenance {
+  verdict: string;
   grantedBy: string;
   grantedAt: string | null;
   channel: string;
@@ -172,13 +173,7 @@ export default function PolicyPanel({
  channel === "seed-demo" ? "demo seed" : channel;
 
  const provenanceLine = (p: ConsentProvenance): string => {
- const verdict = p.verifiedRetailerConsent
- ? "Verified retailer consent"
- : p.channel === "seed-demo"
- ? "Demo seed — a fixture, not consent"
- : p.channel === "staff-toggle"
- ? "Staff-recorded grant — not verified retailer consent"
- : "Recorded grant — not verified retailer consent";
+ const verdict = p.verdict;
  const when = p.grantedAt ? formatDateBD(p.grantedAt.slice(0, 10)) : "date not recorded";
  const withdrawn = p.withdrawnAt ? ` · Withdrawn ${formatDateBD(p.withdrawnAt.slice(0, 10))}` : "";
  return `${verdict} · granted by ${p.grantedBy} · ${when} · via ${channelLabel(p.channel)} · scope ${p.scope}${withdrawn}`;

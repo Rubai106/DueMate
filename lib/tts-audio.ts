@@ -5,9 +5,9 @@
 // repeated greeting is synthesised once. Files live in os.tmpdir() and
 // may vanish on a host restart — callers treat a missing file as a 404
 // and fall back to <Say>, never as a crash.
-import { createHash } from "node:crypto";
+import { createHash,randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
-import { access, mkdir } from "node:fs/promises";
+import { access, mkdir, rename, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -55,7 +55,7 @@ function runGtts(text: string, out: string): Promise<void> {
     // app runs. Do NOT "fix" this with chmod +x: the bit would pass
     // locally and break again on the next push.
     execFile(
-      "python3",
+      process.platform==="win32"?"python":"python3",
       [vendored, "-l", "bn", "-o", out, text],
       {
         timeout: 30000,
@@ -91,8 +91,13 @@ export async function synthesizeSpeechFile(text: string, opts?: SynthesizeOption
   let lastError: unknown;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      await runGtts(text, out);
-      return id;
+      const pending=out+"."+randomUUID()+".tmp";
+      try {
+        await runGtts(text,pending);
+        if ((await stat(pending)).size===0) throw Error("TTS produced no audio");
+        await rename(pending,out);
+        return id;
+      } finally { await rm(pending,{force:true}); }
     } catch (err) {
       lastError = err;
       const retryable = RETRYABLE_TTS_RE.test(err instanceof Error ? err.message : String(err));

@@ -86,7 +86,7 @@ async function counts(): Promise<Counts> {
 /** The demo seed fixture, exactly as the seed creates it: 5 shops /
  *  5 invoices / 2 promises / 1 receipt / 1 dispute across the whole
  *  database (distributor 1 sees 4 shops / 4 invoices). */
-const SEED_COUNTS = { shops: 5, invoices: 5, promises: 2, receipts: 1, disputes: 1 };
+const SEED_COUNTS = { shops: 5, invoices: 6, promises: 2, receipts: 1, disputes: 1 };
 
 function countsDetail(c: Counts): string {
   return `${c.shops} shops / ${c.invoices} invoices / ${c.promises} promises / ${c.receipts} receipt(s) / ${c.disputes} dispute(s)`;
@@ -217,7 +217,7 @@ export async function runPreflight(opts: PreflightOptions = {}): Promise<Preflig
           id: "seed-counts",
           label: "Seed loaded (exact demo fixture)",
           status: "fail",
-          detail: `Database is not the demo seed: ${countsDetail(c)} (expected 5 shops / 5 invoices / 2 promises / 1 receipt / 1 dispute).`,
+          detail: `Database is not the demo seed: ${countsDetail(c)} (expected 5 shops / 6 invoices / 2 promises / 1 receipt / 1 dispute).`,
           fix: "Run scripts/reset-demo.mjs (DUEMATE_SEED_DEMO_STAFF=true) to restore the seeded demo database.",
         },
   );

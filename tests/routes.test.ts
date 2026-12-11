@@ -1,3 +1,4 @@
+import {grantSharedCapacity} from "./test-helpers.ts";
 // Route-level tests (v0.10.0, item E): promises 409/201 + options,
 // bKash create/callback with stubbed fetch, receipt verify, call
 // outbound guards, and the auth gaps auth.test.ts does not cover
@@ -17,7 +18,7 @@ import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
-const { schema, db } = await setupTestSchema("routes");
+const { schema, db } = await setupTestSchema("routes", {disposable:true});
 
 // Call-hours window wide open (real time in Dhaka may be outside
 // 09:00–20:00 when the suite runs); the outside-hours test narrows it.
@@ -88,6 +89,7 @@ const shopA = Number(
 const shopB = Number(
   (await db.getPool().query("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES ($1, $2, $3, $4) RETURNING id", ["Karim Traders (Distributor 2)", "01710000002", 50000, 2])).rows[0].id
 );
+await grantSharedCapacity(shopA,shopB);
 const invA = await db.createInvoice(shopA, "INV-221", 30000, "2026-12-12");
 const invB = await db.createInvoice(shopB, "INV-225", 30000, "2026-12-12");
 await db.createPromise(invA, 30000, "2026-12-12"); // shared locked = 30000
@@ -218,7 +220,7 @@ function stubBkashFetch() {
         paymentID: parsed.paymentID ?? "",
         transactionStatus: bkashQuery.status,
         amount: bkashQuery.amount,
-        trxID: bkashQuery.trxID ?? "TRX-TEST-1",
+        trxID: bkashQuery.trxID ?? `TRX-${parsed.paymentID}`,
         currency: bkashQuery.currency ?? "BDT",
       };
       // A query that omits transactionStatus is simulated by deleting
@@ -290,15 +292,7 @@ test("promises GET: second distributor sees the shared room, names in labels, no
   // response. The offers are the only numbers, and they are amounts to
   // pay, never the room.
   assert.equal("suggestedAmount" in body, false, "no suggestedAmount in the response");
-  assert.ok(body.options.length > 0);
-  assert.ok(!body.options.some((o) => o.amount === 30000 && !("installments" in o)), "no full option above the shared room");
-  assert.ok(!body.options.some((o) => o.amount === 20000), "no option amount equals the shared room");
-  const partial = body.options.find((o) => o.needsAmount);
-  assert.ok(partial, "partial option offered without an amount");
-  assert.equal("amount" in partial, false, "partial option carries no amount field");
-  for (const o of body.options) {
-    assert.match(o.label, /\(Demo Distributor 2\)$/);
-  }
+  assert.deepEqual(body.options, [], "staff cannot probe capacity through offers");
   const blob = JSON.stringify(body);
   assert.doesNotMatch(blob, /50000/, "cap number must not appear");
   assert.doesNotMatch(blob, /30000/, "locked total must not appear");
@@ -317,9 +311,7 @@ test("promises GET: no suggestedAmount when the room is larger than the invoice"
   // Room is 50000, invoice is 8000 — and no suggestion number is
   // returned at all (v0.11.16, review P1 item 2).
   assert.equal("suggestedAmount" in body, false, "no suggestedAmount in the response");
-  const full = body.options.find((o) => o.amount === 8000);
-  assert.ok(full, "full option offered");
-  assert.doesNotMatch(JSON.stringify(body), /50000/, "cap number must not appear");
+  assert.deepEqual(body.options, []);
 });
 
 test("promises POST 201: locks, returns options, no suggestedAmount", async () => {
@@ -334,7 +326,7 @@ test("promises POST 201: locks, returns options, no suggestedAmount", async () =
   assert.equal(body.allowed, true);
   assert.equal(typeof body.id, "number");
   assert.equal("suggestedAmount" in body, false, "no suggestedAmount in the response");
-  assert.ok(Array.isArray(body.options) && (body.options as unknown[]).length > 0);
+  assert.deepEqual(body.options, []);
   assert.equal(await db.lockedTotalForShop(shopS, "2026-12-20"), 5000, "the promise is locked");
   assert.ok(
     (await db.listPromises()).some((p) => p.id === body.id && p.invoice_id === invS && p.amount === 5000)
@@ -355,7 +347,7 @@ test("promises POST 409: over the shared cap, generic next step, no numbers", as
   assert.equal("suggestedAmount" in body, false, "no suggestedAmount in the response");
   assert.equal(typeof body.nextStep, "string", "a generic next step is offered");
   assert.doesNotMatch(String(body.nextStep), /\d/, "the next step carries no number");
-  assert.ok(Array.isArray(body.options) && (body.options as unknown[]).length > 0);
+  assert.deepEqual(body.options, []);
   for (const o of body.options as { label: string }[]) {
     assert.match(o.label, /\(Demo Distributor 2\)$/);
   }
@@ -767,8 +759,8 @@ test("receipts verify: a real receipt code is valid with its facts", async () =>
   assert.equal(body.valid, true);
   assert.equal(body.code, receiptCode);
   assert.equal(body.amount, 10000);
-  assert.equal(body.shop_name, "Call Shop");
-  assert.equal(body.invoice_number, "INV-T1");
+  assert.equal(body.shop_name, undefined);
+  assert.equal(body.invoice_number, undefined);
 });
 
 test("receipts verify: an unknown code is 404 valid:false; a missing code is 400", async () => {

@@ -40,6 +40,8 @@
  *  work — the fields are optional and a missing grant reads as no
  *  consent, never as consent. */
 export interface ConsentRecord {
+  withdrawn_at?:string|null;
+  scope?:string;
   calls_allowed: number;
   channel: string;
   consent_version?: string | null;
@@ -59,34 +61,24 @@ export interface ConsentRecord {
  *  and a timestamp — so the demo/pitch flow works on a recorded
  *  grant, not on an unchecked channel. Anything else (no record,
  *  revoked, unknown channel, missing version/timestamp) is blocked. */
-export function hasCallConsent(record: ConsentRecord | undefined | null): boolean {
-  if (!record || record.calls_allowed !== 1) return false;
-  if (!record.consent_version || !record.consent_granted_at) return false;
-  if (
-    record.channel === "retailer-phone" ||
-    record.channel === "retailer-in-person" ||
-    record.channel === "retailer-link"
-  ) {
-    return true;
-  }
-  if (record.channel === "seed-demo") return record.consent_version === "demo-1";
-  return false;
+export function consentKind(record:ConsentRecord|null|undefined) {
+  if(!record || record.calls_allowed!==1 || record.withdrawn_at) return "blocked";
+  if(!record.consent_granted_at || !Number.isFinite(Date.parse(record.consent_granted_at)) || (record.scope && record.scope!=="ai-calls")) return "unverified";
+  if(record.channel==="seed-demo" && record.consent_version==="demo-1") return "demo";
+  if(record.consent_version!=="1") return "unverified";
+  if(record.channel==="retailer-link") return "retailer";
+  if(["retailer-phone","retailer-in-person"].includes(record.channel)) return "attested";
+  return "unverified";
 }
-
-/** One plain line: how this shop's permission to call was granted.
- *  No record, or a revoked one, is "No permission — calls blocked"
- *  — the same words the call button already shows when it is greyed
- *  out, so the label and the button never disagree. */
-export function consentVerdict(record: ConsentRecord | undefined | null): string {
-  if (!record || record.calls_allowed !== 1) return "No permission — calls blocked";
-  if (
-    record.channel === "retailer-phone" ||
-    record.channel === "retailer-in-person" ||
-    record.channel === "retailer-link"
-  ) {
-    return "Verified retailer consent";
+export function hasCallConsent(record:ConsentRecord|null|undefined):boolean {
+  return ["retailer","attested"].includes(consentKind(record));
+}
+export function consentVerdict(record:ConsentRecord|null|undefined):string {
+  switch(consentKind(record)) {
+    case "retailer": return "Verified retailer consent";
+    case "attested": return "Staff-attested retailer consent";
+    case "demo": return "Demo seed — browser demonstration only";
+    case "unverified": return "Incomplete or staff-only grant — calls blocked";
+    default: return "No permission — calls blocked";
   }
-  if (record.channel === "seed-demo") return "Demo seed — a fixture, not consent";
-  if (record.channel === "staff-toggle") return "Staff-recorded grant — not verified retailer consent";
-  return "Recorded grant — not verified retailer consent";
 }

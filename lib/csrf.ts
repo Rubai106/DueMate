@@ -130,7 +130,7 @@ function originMatches(req: Request): boolean {
   let requestHost: string;
   try {
     originHost = new URL(origin).host;
-    requestHost = new URL(req.url).host;
+    requestHost = req.headers.get("host") || new URL(req.url).host;
   } catch {
     return false;
   }

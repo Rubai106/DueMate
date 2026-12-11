@@ -136,6 +136,8 @@ test("typed turn through POST /api/call/respond reaches the same brain (stop wor
   // No Groq key in tests: the model call fails, and a typed turn gets
   // the same 502 a spoken turn would get — the same path, not a
   // separate typed-only brain.
-  assert.equal(ordinary.status, 502);
-  assert.match(((await ordinary.json()) as { error: string }).error, /AI line is unavailable/);
+  assert.equal(ordinary.status, 200);
+  const answer=await ordinary.json();
+  assert.equal(answer.action.type,"NONE");
+  assert.match(answer.reply,/সাহায্য/);
 });

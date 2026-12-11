@@ -1,3 +1,4 @@
+import {dhakaTodayISO} from "../lib/dates.ts";
 // v0.11.8, gap 2: the retailer sets their own weekly Promise Lock cap.
 // The cap used to be set by staff at shop creation and never changed by
 // the person it binds. Now the retailer sets it from their own
@@ -46,7 +47,7 @@ async function retailerSession(shopId: number): Promise<string> {
   const posted = await linkRoute.POST(
     new Request(`http://localhost/retailer/link?token=${token}`, withCsrf( { method: "POST" }))
   );
-  assert.equal(posted.status, 302, "link POST must open a retailer session");
+  assert.equal(posted.status, 303, "link POST must open a retailer session");
   const cookie = cookieOf(posted);
   assert.ok(cookie, "link POST must set a retailer session cookie");
   return cookie;
@@ -94,7 +95,7 @@ test("gap2: the new cap is live in the promise lock on the next promise", async 
     new Request("http://localhost/api/promises", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json", cookie: staff },
-      body: JSON.stringify({ invoiceId: invoiceA, amount: 5000, promisedDate: "2026-12-10" }),
+      body: JSON.stringify({ invoiceId: invoiceA, amount: 5000, promisedDate: dhakaTodayISO() }),
     }))
   );
   const body = (await res.json()) as Record<string, unknown>;
@@ -108,15 +109,15 @@ test("gap2: the new cap is live in the promise lock on the next promise", async 
   assert.equal(typeof body.nextStep, "string", "a generic next step is offered");
   assert.doesNotMatch(String(body.nextStep), /\d/, "the next step carries no number");
   const options = body.options as { amount?: number; needsAmount?: boolean }[];
-  assert.ok(Array.isArray(options) && options.length > 0, "fitting alternatives are offered");
+  assert.deepEqual(options, [], "no threshold-dependent offers reach staff");
   assert.ok(options.every((o) => o.amount === undefined || o.amount <= 1000), "every offered amount fits the retailer's cap");
-  assert.ok(options.some((o) => o.needsAmount), "the partial option asks for a typed amount");
+  assert.ok(!JSON.stringify(options).includes("1000"), "the limit remains private");
   // And a promise inside the new cap is accepted.
   const ok = await promisesRoute.POST(
     new Request("http://localhost/api/promises", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json", cookie: staff },
-      body: JSON.stringify({ invoiceId: invoiceA, amount: 1000, promisedDate: "2026-12-10" }),
+      body: JSON.stringify({ invoiceId: invoiceA, amount: 1000, promisedDate: dhakaTodayISO() }),
     }))
   );
   assert.equal(ok.status, 201, `a promise inside the cap must be accepted: ${await ok.text()}`);

@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 // v0.15.0, Batch 4, audit J-P1-11: delivery evidence (minimum
 // viable) — a required structured note (what, how many, condition),
 // a photo option (PNG, 5 MB, stored with the delivery row), and an
@@ -26,7 +27,7 @@ import { removeTestDir, withCsrf } from "./test-helpers.ts";
 register("./auth-hooks.mjs", import.meta.url);
 const { schema, db } = await setupTestSchema("delivery_evidence_0150");
 
-const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "duemate-evidence-"));
 process.env.DUEMATE_EVIDENCE_DIR = path.join(tmp, "evidence-data");
 const { hashPassword, newSessionToken, hashToken, SESSION_COOKIE } = await import("../lib/auth.ts");
@@ -46,8 +47,7 @@ const { POST: uploadPhoto, GET: servePhoto } = await import("../app/api/deliveri
 
 // A real 1×1 transparent PNG (67 bytes), base64 — the photo route
 // must accept exactly this, and reject anything that is not a PNG.
-const PNG_B64 =
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGM4oSH3HwAE2AIONevgXwAAAABJRU5ErkJggg==";
 const PNG_BYTES = Buffer.from(PNG_B64, "base64");
 
 function readSrc(rel: string): string {
@@ -134,6 +134,7 @@ test("PNG check: magic bytes, not the extension", () => {
   assert.equal(isPng(new Uint8Array(PNG_BYTES)), true);
   assert.equal(isPng(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46])), false); // JPEG
   assert.equal(isPng(new Uint8Array(0)), false);
+  assert.equal(isPng(PNG_BYTES.subarray(0,20)),false);
   assert.equal(MAX_EVIDENCE_PHOTO_BYTES, 5 * 1024 * 1024);
 });
 
@@ -179,7 +180,7 @@ test("confirm: a note missing a field is refused with the reason", async () => {
 
 test("confirm: no evidence at all records — and is flagged, not refused", async () => {
   const res = await confirmDelivery(
-    asStaff({ promiseId, deliveryDate: "2026-12-04", products: "rice", price: 1000 }, staffCookie)
+    asStaff({ promiseId, previousDeliveryId:(await db.getDeliveryForPromise(promiseId))?.id, deliveryDate: "2026-12-04", products: "rice", price: 1000 }, staffCookie)
   );
   assert.equal(res.status, 201);
   const body = await res.json();
@@ -190,7 +191,7 @@ test("confirm: no evidence at all records — and is flagged, not refused", asyn
 
 test("confirm: legacy free-text evidence still records (backward compat)", async () => {
   const res = await confirmDelivery(
-    asStaff({ promiseId, deliveryDate: "2026-12-04", products: "rice", price: 1000, evidence: "left at the gate" }, staffCookie)
+    asStaff({ promiseId, previousDeliveryId:(await db.getDeliveryForPromise(promiseId))?.id, deliveryDate: "2026-12-04", products: "rice", price: 1000, evidence: "left at the gate" }, staffCookie)
   );
   assert.equal(res.status, 201);
   const body = await res.json();
@@ -211,7 +212,7 @@ test("photo: a real PNG attaches and serves back byte-identical", async () => {
   assert.equal(res.status, 201);
   const row = await db.getDeliveryById(deliveryId);
   assert.equal(row?.evidence_type, "photo");
-  assert.equal(row?.evidence_photo_path, `evidence/${deliveryId}.png`);
+  assert.equal(row?.evidence_photo_path, `postgres/${deliveryId}`);
   const served = await servePhoto(
     new Request(`http://localhost/api/deliveries/${deliveryId}/photo`, withCsrf( { headers: { Cookie: staffCookie } })),
     { params: Promise.resolve({ id: String(deliveryId) }) }

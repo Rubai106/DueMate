@@ -56,13 +56,13 @@ async function createShopApi(cookie: string, name: string, phone: string) {
   return { status: res.status, body: await res.json() };
 }
 
-test("two shops sharing one number share one cap sum", async () => {
+test("two shops sharing one number remain separate without both grants", async () => {
   const a = await db.createShop("Shop A", "01710000101", 50000);
   const b = await db.createShop("Shop B", "+8801710000101", 50000);
   const invA = await db.createInvoice(a, "INV-PA", 30000, "2026-12-12");
   await db.createPromise(invA, 30000, "2026-12-12");
   assert.equal(await db.lockedTotalForShop(a), 30000);
-  assert.equal(await db.lockedTotalForShop(b), 30000, "same canonical phone, same cap sum");
+  assert.equal(await db.lockedTotalForShop(b), 0, "a family contact does not share a limit");
 });
 
 test("shops with no phone never share a cap", async () => {
@@ -91,8 +91,8 @@ test("POST /api/shops warns on a duplicate phone, and leaks nothing", async () =
   const second = await createShopApi(cookie, "Dup Two", "+8801710000103");
   assert.equal(second.status, 201, "duplicate is a warning, never a block");
   assert.ok(
-    String(second.body.warning).includes("share one weekly promise cap"),
-    "warning names the shared cap"
+    String(second.body.warning).includes("separate retailer grant"),
+    "warning distinguishes a contact from a verified business"
   );
   assert.ok(
     !String(second.body.warning).includes("Dup One"),

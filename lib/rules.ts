@@ -51,7 +51,7 @@ export function applyDeliveryRule(lateDays: number, rule: DeliveryRule): number 
  *  review P1 item 4). Returns an error string, or null when the amount
  *  is acceptable. */
 export function validatePromiseAmount(amount: number, outstandingBalance: number): string | null {
-  if (!Number.isFinite(amount) || amount <= 0) return "amount must be a positive number";
+  if (!Number.isSafeInteger(amount) || amount <= 0) return "amount must be a positive number in whole taka";
   if (amount > outstandingBalance) {
     return `promise of ${formatTaka(amount)} exceeds the outstanding balance of ${formatTaka(outstandingBalance)}`;
   }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { runCallTurn } from "@/lib/call";
+import { browserTurn } from "@/lib/browser-turns";
 import { requireStaffUser } from "@/lib/auth";
 import { requireAiRateLimit, readJsonBodyWithLimit } from "@/lib/ai-rate-limit";
 import { listInvoices } from "@/lib/db";
@@ -40,15 +40,13 @@ export async function POST(req: Request) {
   if (limited) return limited;
   const parsed = await readJsonBodyWithLimit(req);
   if ("response" in parsed) return parsed.response;
-  const body = parsed.body as { invoiceId?: unknown; history?: unknown } | null;
-  const invoiceId = Number(body?.invoiceId);
-  if (invoiceId && !(await listInvoices(session.distributorId)).some((i) => i.id === invoiceId)) {
-    return NextResponse.json({ error: "invoice not found" }, { status: 404 });
-  }
-  const history = Array.isArray(body?.history) ? body.history : [];
-  const result = await runCallTurn(invoiceId, history);
-  if (!result.ok) {
-    return NextResponse.json({ error: result.error }, { status: result.status });
-  }
-  return NextResponse.json({ reply: result.reply, action: result.action });
+  const body=parsed.body as Record<string,unknown>|null;
+  const invoiceId=Number(body?.invoiceId);
+  if(!Number.isSafeInteger(invoiceId)||invoiceId<=0) return NextResponse.json({error:"Invoice required"},{status:400});
+  // Older clients can send their last utterance. All assistant turns are loaded from PostgreSQL.
+  const last=Array.isArray(body?.history)?body.history.at(-1):null;
+  const text=String(body?.text??(last?.role==="user"?last.content:"")??"").trim();
+  if(text.length>1500) return NextResponse.json({error:"Please use a shorter reply"},{status:400});
+  const result=await browserTurn(session,invoiceId,String(body?.conversation??""),Number(body?.revision??0),text,body?.commit===true);
+  return NextResponse.json(result,{status:result.status});
 }

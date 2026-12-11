@@ -62,7 +62,7 @@ test("item 2: balance-confirm on a disputed invoice is rejected, nothing recorde
     retailerConfirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/confirm",
     cookie,
-    { invoiceId: invDisputed, amount: 8000, note: "agreed" }
+    { invoiceId: invDisputed,balanceVersion:2, amount: 8000, note: "agreed" }
   );
   assert.equal(disputed.res.status, 409);
   assert.match(String(disputed.body.error), /disput/i, "the error says the invoice is disputed");
@@ -84,14 +84,14 @@ test("item 2: open invoices still confirm; settled still rejected", async () => 
     retailerConfirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/confirm",
     cookie,
-    { invoiceId: invOpen, amount: 5000, note: "ok" }
+    { invoiceId: invOpen,balanceVersion:1, amount: 10000, note: "ok" }
   );
   assert.equal(open.res.status, 201);
   const settled = await postJson(
     retailerConfirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/confirm",
     cookie,
-    { invoiceId: invSettled, amount: 6000, note: "ok" }
+    { invoiceId: invSettled,balanceVersion:2, amount: 6000, note: "ok" }
   );
   assert.equal(settled.res.status, 409);
   assert.match(String(settled.body.error), /settled/);
@@ -106,7 +106,7 @@ test("item 3: retailer link page carries Referrer-Policy: no-referrer on every r
   assert.equal(bad.status, 200);
   assert.equal(bad.headers.get("Referrer-Policy"), "no-referrer", "invalid-link page");
   const posted = await linkRoute.POST(new Request(`http://localhost/retailer/link?token=${token}`, withCsrf( { method: "POST" })));
-  assert.equal(posted.status, 302, "POST consumes and redirects");
+  assert.equal(posted.status, 303, "POST consumes and redirects");
   assert.equal(posted.headers.get("Referrer-Policy"), "no-referrer", "POST redirect");
 });
 

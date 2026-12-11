@@ -1,3 +1,4 @@
+import { consentVerdict } from "@/lib/consent";
 import {
   listShops, listInvoices, getPermissions, getPermissionRecords,
   isRetailerVerifiedConsent, getShopRule,
@@ -26,7 +27,7 @@ export default async function DisputesPage() {
   // Default-deny (v0.11.0, Phase 2 item 2d): a shop with no permission
   // record is NOT callable, so the fallback here is false, not true.
   const permissions = await getPermissions();
-  const permissionRecords = await getPermissionRecords();
+  const permissionRecords = await getPermissionRecords(distributorId);
   const policyShops = await Promise.all(shops.map(async (s2) => {
     const rec = permissionRecords.get(s2.id);
     return {
@@ -40,6 +41,7 @@ export default async function DisputesPage() {
       // these scoped shop ids only, like the boolean map above.
       provenance: rec
         ? {
+            verdict: consentVerdict(rec),
             grantedBy: rec.captured_by,
             grantedAt: rec.captured_at,
             channel: rec.channel,

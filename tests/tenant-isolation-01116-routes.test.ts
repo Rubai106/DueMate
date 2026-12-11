@@ -15,7 +15,7 @@ import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
-const { schema, db } = await setupTestSchema("tenant_isolation_01116_routes");
+const { schema, db } = await setupTestSchema("tenant_isolation_01116_routes",{disposable:true});
 
 
 const auth = await import("../lib/auth.ts");
@@ -341,7 +341,8 @@ test("payments simulate: cross-tenant invoice is 404 and stays OPEN", async () =
     invoiceId: invA2, mode: "correct",
   });
   assert.equal(own.res.status, 200);
-  assert.equal(own.body.outcome, "simulated_settled");
+  assert.equal(own.body.outcome, "simulated_match");
+  assert.equal(await db.paidTotalForInvoice(invA2),0);
 });
 
 test("cash confirm + bkash status + reconcile: cross-tenant rows are 404", async () => {

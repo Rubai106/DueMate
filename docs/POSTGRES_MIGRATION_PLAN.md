@@ -1,3 +1,7 @@
+# Historical PostgreSQL design record
+
+Written for v0.11.0. PostgreSQL shipped in v0.18.0. The current schema and runbook are in migrations/ and DEPLOY.md. The original proposal follows.
+
 # DueMate — Postgres Migration Plan (v0.11.0, Phase 5)
 
 **Status: PLAN ONLY. Nothing in this document has been implemented.**

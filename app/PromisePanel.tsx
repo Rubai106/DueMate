@@ -96,6 +96,7 @@ export default function PromisePanel({
  : 0;
  const shifted = prom ? shiftDueDate(prom.promisedDate, shiftDays) : "";
 
+ const [requestSession]=useState(()=>globalThis.crypto.randomUUID());
  async function lockWith(lockAmount: number, lockDate: string) {
  setBusy(true);
  setVerdict(null);
@@ -103,7 +104,7 @@ export default function PromisePanel({
  const res = await fetch("/api/promises", {
  method: "POST",
  headers: { ...csrfHeaders(), "Content-Type": "application/json" },
- body: JSON.stringify({ invoiceId: selInvId, amount: lockAmount, promisedDate: lockDate }),
+ body: JSON.stringify({ invoiceId: selInvId, amount: lockAmount, promisedDate: lockDate,idempotencyKey: `staff-${selInvId}-${lockAmount}-${lockDate}-${requestSession}` }),
  });
  const data = await res.json().catch(() => ({}));
  if (Array.isArray(data.options)) setOptions(data.options);
@@ -172,6 +173,8 @@ export default function PromisePanel({
  }
 
  const [deliveryDate, setDeliveryDate] = useState("");
+ const [previousDeliveryId,setPreviousDeliveryId]=useState<number|undefined>();
+ const [partial,setPartial]=useState(false);
  const [expectedDeliveryDate, setExpectedDeliveryDate] = useState("");
  const [products, setProducts] = useState("");
  const [price, setPrice] = useState("");
@@ -210,7 +213,7 @@ export default function PromisePanel({
  body: JSON.stringify({
  promiseId: prom.id,
  deliveryDate,
- expectedDeliveryDate: expectedDeliveryDate || undefined,
+ expectedDeliveryDate: expectedDeliveryDate || undefined,previousDeliveryId,partial,
  products,
  price: Number(price),
  evidenceNote: { what: evidenceWhat.trim(), qty: evidenceQty.trim(), condition: evidenceCondition.trim() },
@@ -219,6 +222,7 @@ export default function PromisePanel({
  });
  const data = await res.json().catch(() => ({}));
  if (!res.ok) {
+ if(data.previousDeliveryId)setPreviousDeliveryId(data.previousDeliveryId);
  setDeliveryMsg(`✕ ${data.error ?? "Couldn't record this delivery."}`);
  return;
  }
@@ -230,11 +234,14 @@ export default function PromisePanel({
  const photoData = await photoRes.json().catch(() => ({}));
  photoNote = photoRes.ok ? " Photo evidence attached." : ` Photo NOT attached: ${photoData.error ?? "upload failed"} — the delivery is recorded without its photo.`;
  }
+ setPreviousDeliveryId(data.id);
  setDeliveryMsg(`✓ ${data.message}${photoNote}`);
  if (res.ok) {
  // The confirm call already moved the due date when the delivery
  // had an agreed date — say so plainly, with the new date.
- if (data.shift) {
+ if (data.collectionHold || data.shift?.collectionHold) {
+ setDeliveryMsg("Collection paused. The retailer can choose a new date after delivery review.");
+ } else if (data.shift) {
  const s = data.shift as { daysLate: number; shiftDays: number; effectiveDate: string };
  setDelayMsg(
  s.shiftDays > 0
@@ -400,6 +407,7 @@ export default function PromisePanel({
  <div className="mt-3">
  <label className="text-xs text-vault-muted">
  Agreed delivery date
+ <label className="block mt-2"><input type="checkbox" checked={partial} onChange={e=>setPartial(e.target.checked)}/> Partial delivery · pause collection for review</label>
  <DateInput className={inputCls + " mt-1"} value={expectedDeliveryDate} onChange={setExpectedDeliveryDate} ariaLabel="Agreed delivery date" />
  </label>
  </div>

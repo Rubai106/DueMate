@@ -1,3 +1,4 @@
+import { tenantInvoice } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { listInvoices, openDispute, DISPUTE_CATEGORIES, type DisputeCategory } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
@@ -33,7 +34,7 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  const invoice = (await listInvoices(session.distributorId)).find((i) => i.id === invoiceId);
+  const invoice = await tenantInvoice(invoiceId,session.distributorId);
   if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   if (invoice.status !== "OPEN") {
     return NextResponse.json({ error: `invoice is ${invoice.status.toLowerCase()}` }, { status: 409 });

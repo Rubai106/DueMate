@@ -1,8 +1,8 @@
 import {
-  listInvoices,
+  invoiceById,
   paidTotalForInvoice,
   reservedTotalForInvoice,
-  createReservedPaymentAttempt,
+  createReservedPaymentAttempt, isDisposableDemo,
   updatePaymentAttempt,
 } from "./db.ts";
 import { bkashConfigured, bkashSandbox, grantToken, createPayment } from "./bkash.ts";
@@ -36,10 +36,10 @@ export async function startBkashCheckout(
   invoiceId: number,
   amount: number
 ): Promise<StartBkashCheckoutResult> {
-  if (!invoiceId || !Number.isFinite(amount)) {
+  if (!invoiceId || !Number.isSafeInteger(amount)) {
     return { ok: false, status: 400, error: "invoiceId and amount are required" };
   }
-  const invoice = (await listInvoices()).find((i) => i.id === invoiceId);
+  const invoice = await invoiceById(invoiceId);
   if (!invoice) {
     return { ok: false, status: 404, error: "invoice not found" };
   }
@@ -72,6 +72,8 @@ export async function startBkashCheckout(
       error: "bKash is not configured — set the BKASH_* variables in .env (see DEPLOY.md).",
     };
   }
+
+  if (bkashSandbox() !== await isDisposableDemo()) return {ok:false,status:403,error:"Checkout environment does not match this dataset"};
 
   // Atomic re-check + reserve: a concurrent create that landed between
   // the read above and this insert sees the reservation, not the stale

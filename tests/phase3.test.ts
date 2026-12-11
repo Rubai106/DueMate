@@ -163,7 +163,7 @@ test("3b: limiter allows 30, denies the 31st, and resets in a new window", async
   assert.equal(fresh.remaining, 29);
 });
 
-test("3b: respond under the limit passes the limiter (502: no Groq key in tests)", async () => {
+test("3b: respond under the limit passes the limiter (offline greeting or clarification)", async () => {
   const res = await respondRoute.POST(
     reqWithCookie("http://localhost/api/call/respond", boss2Cookie, {
       method: "POST",
@@ -172,7 +172,7 @@ test("3b: respond under the limit passes the limiter (502: no Groq key in tests)
     })
   );
   assert.notEqual(res.status, 429, "a first turn must not be rate-limited");
-  assert.equal(res.status, 502);
+  assert.equal(res.status, 200);
 });
 
 test("3b: respond over the limit answers 429 with Retry-After; another session is unaffected", async () => {
@@ -344,7 +344,7 @@ test("3e: foreign keys are ON, shops.distributor_id references distributors, and
 
 test("3f: CI workflow exists, targets Node 22, and runs the four repo commands", () => {
   const yml = readFileSync(path.join(process.cwd(), ".github", "workflows", "ci.yml"), "utf8");
-  for (const cmd of ["npm install", "npm test", "npx tsc --noEmit", "npm run build"]) {
+  for (const cmd of ["npm ci", "npm test", "npx tsc --noEmit", "npm run build"]) {
     assert.ok(yml.includes(cmd), `ci.yml must run ${cmd}`);
   }
   assert.ok(yml.includes('node-version: "22"'), "CI must use Node 22 (repo engines)");

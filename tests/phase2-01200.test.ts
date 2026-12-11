@@ -1,3 +1,5 @@
+import {addDaysISO} from "../lib/rules.ts";
+import {grantSharedCapacity} from "./test-helpers.ts";
 // v0.12.0 Phase 2 (§16) — P0 financial correctness + security
 // regression tests. Each test proves the invariant the item states;
 // the defect each one catches was reproduced first (see
@@ -16,7 +18,7 @@ import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
-const { schema, db } = await setupTestSchema("phase2_01200");
+const { schema, db } = await setupTestSchema("phase2_01200", {disposable:true});
 
 process.env.RECEIPT_HMAC_SECRET = "phase2-test-hmac-secret";
 process.env.RETAILER_LINK_SECRET = "phase2-test-link-secret";
@@ -34,7 +36,8 @@ function src(rel: string): string {
 // phone is unique per fixture: lockedTotalForShop sums across shops
 // sharing a phone, so a reused phone would count other fixtures'
 // promises too.
-async function fixture(amount = 10000, promisedDate = "2026-12-10", weeklyCap = 50000) {
+function datePlus(days:number) {return addDaysISO(dates.dhakaTodayISO(),days);}
+async function fixture(amount = 10000, promisedDate = dates.dhakaTodayISO(), weeklyCap = 50000) {
   const phone = `0171${String(Math.floor(Math.random() * 9000000 + 1000000))}`;
   const shopId = await db.createShop("Test Store", phone, weeklyCap, 1);
   const invoiceId = await db.createInvoice(shopId, `INV-${Math.floor(Math.random() * 90000 + 10000)}`, amount, "2026-12-05");
@@ -57,7 +60,7 @@ test("item 1: confirming full cash payment settles the invoice AND closes its pr
   const promise = (await db.listPromises()).find((p) => p.id === promiseId)!;
   assert.equal(promise.status, "KEPT", "settlement must close the promise, not leave it LOCKED");
   assert.equal((await db.listReceipts()).filter((r) => r.promise_id === promiseId).length, 1, "a KEPT promise mints exactly one receipt");
-  assert.equal(await db.lockedTotalForShop(shopId, "2026-12-10"), 0, "settled promise consumes no weekly capacity");
+  assert.equal(await db.lockedTotalForShop(shopId, dates.dhakaTodayISO()), 0, "settled promise consumes no weekly capacity");
 });
 
 test("item 1: direct settleInvoice (no outer transaction) also releases the promise", async () => {
@@ -65,7 +68,7 @@ test("item 1: direct settleInvoice (no outer transaction) also releases the prom
   await db.settleInvoice(invoiceId);
   assert.equal((await db.listInvoices()).find((i) => i.id === invoiceId)!.status, "SETTLED");
   assert.equal((await db.listPromises()).find((p) => p.id === promiseId)!.status, "KEPT");
-  assert.equal(await db.lockedTotalForShop(shopId, "2026-12-10"), 0);
+  assert.equal(await db.lockedTotalForShop(shopId, dates.dhakaTodayISO()), 0);
 });
 
 test("item 1: a partial payment does NOT close the promise", async () => {
@@ -82,10 +85,10 @@ test("item 1: a partial payment does NOT close the promise", async () => {
 
 test("item 2: opening a dispute drops the promise out of the locked total; resolving it brings it back exactly once", async () => {
   const { shopId, invoiceId } = await fixture(10000);
-  assert.equal(await db.lockedTotalForShop(shopId, "2026-12-10"), 10000);
+  assert.equal(await db.lockedTotalForShop(shopId, dates.dhakaTodayISO()), 10000);
   await db.openDispute(invoiceId, "goods arrived damaged", "OTHER");
   assert.equal((await db.listInvoices()).find((i) => i.id === invoiceId)!.status, "DISPUTED");
-  assert.equal(await db.lockedTotalForShop(shopId, "2026-12-10"), 0, "disputed promise must stop counting against capacity");
+  assert.equal(await db.lockedTotalForShop(shopId, dates.dhakaTodayISO()), 0, "disputed promise must stop counting against capacity");
   // A new promise on the same retailer still fits under the freed cap.
   const shop2 = await db.createShop("Second Store", "01710000002", 50000, 1);
   const inv2 = await db.createInvoice(shop2, `INV-${Math.floor(Math.random() * 90000 + 10000)}`, 8000, "2026-12-06");
@@ -93,7 +96,7 @@ test("item 2: opening a dispute drops the promise out of the locked total; resol
   void inv2;
   await db.resolveDispute(invoiceId, "replacement agreed");
   assert.equal((await db.listInvoices()).find((i) => i.id === invoiceId)!.status, "OPEN");
-  assert.equal(await db.lockedTotalForShop(shopId, "2026-12-10"), 10000, "resolved dispute restores the hold exactly once");
+  assert.equal(await db.lockedTotalForShop(shopId, dates.dhakaTodayISO()), 10000, "resolved dispute restores the hold exactly once");
 });
 
 // --- Item 3: weekly cap syncs across distributors ----------------------
@@ -101,6 +104,7 @@ test("item 2: opening a dispute drops the promise out of the locked total; resol
 test("item 3: setShopWeeklyCap updates every shop sharing the retailer's phone, across distributors", async () => {
   const s1 = await db.createShop("Same Retailer D1", "01710000009", 50000, 1);
   const s2 = await db.createShop("Same Retailer D2", "01710000009", 50000, 2);
+await grantSharedCapacity(s1,s2);
   const other = await db.createShop("Other Retailer", "01710000010", 50000, 1);
   await db.setShopWeeklyCap(s1, 20000);
   const shops = await db.listShops();
@@ -112,20 +116,20 @@ test("item 3: setShopWeeklyCap updates every shop sharing the retailer's phone, 
 // --- Item 4: Two-Way Promise date consistency --------------------------
 
 test("item 4: delivery shift moves the invoice due date AND the promise date together, and re-applying is idempotent", async () => {
-  const { invoiceId, promiseId } = await fixture(10000, "2026-12-10");
+  const { invoiceId, promiseId } = await fixture(10000, dates.dhakaTodayISO());
   const deliveryId = await db.recordDelivery(promiseId, "2026-12-03", "rice 10 bags", 10000, "photo", "2026-12-01");
   const first = await db.applyDeliveryShift(promiseId, deliveryId);
   assert.equal(first.daysLate, 2);
   assert.equal(first.shiftDays, 2);
-  assert.equal(first.effectiveDate, "2026-12-12");
-  assert.equal((await db.listInvoices()).find((i) => i.id === invoiceId)!.due_date, "2026-12-12");
+  assert.equal(first.effectiveDate, datePlus(2));
+  assert.equal((await db.listInvoices()).find((i) => i.id === invoiceId)!.due_date, datePlus(2));
   const promise = (await db.listPromises()).find((p) => p.id === promiseId)!;
-  assert.equal(promise.promised_date, "2026-12-12", "promise date must move with the due date");
-  assert.equal(promise.original_promised_date, "2026-12-10");
+  assert.equal(promise.promised_date, datePlus(2), "promise date must move with the due date");
+  assert.equal(promise.original_promised_date, dates.dhakaTodayISO());
   const second = await db.applyDeliveryShift(promiseId, deliveryId);
-  assert.equal(second.effectiveDate, "2026-12-12", "re-applying must not shift twice");
-  assert.equal((await db.listInvoices()).find((i) => i.id === invoiceId)!.due_date, "2026-12-12");
-  assert.equal((await db.listPromises()).find((p) => p.id === promiseId)!.promised_date, "2026-12-12");
+  assert.equal(second.effectiveDate, datePlus(2), "re-applying must not shift twice");
+  assert.equal((await db.listInvoices()).find((i) => i.id === invoiceId)!.due_date, datePlus(2));
+  assert.equal((await db.listPromises()).find((p) => p.id === promiseId)!.promised_date, datePlus(2));
 });
 
 // --- Item 5: Dhaka dates everywhere ------------------------------------

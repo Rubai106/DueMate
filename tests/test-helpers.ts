@@ -84,3 +84,11 @@ export async function removeTestSchema(
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
+
+export async function grantSharedCapacity(first:number,second:number) {
+  const {capacityMembership}=await import("../lib/capacity.ts");
+  const invite=await capacityMembership(first,"invite","",0,"Synthetic retailer requested a link");
+  if(!invite.token) throw Error("Fixture invitation missing");
+  const joined=await capacityMembership(second,"accept",invite.token,invite.weeklyCap,"Synthetic retailer confirmed scope");
+  if(joined.status!==200) throw Error("Fixture grant failed");
+}

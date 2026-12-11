@@ -23,7 +23,7 @@ import * as phones from "../lib/phones.ts";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
-const { schema, db } = await setupTestSchema("retailer_link");
+const { schema, db } = await setupTestSchema("retailer_link",{disposable:true});
 
 
 const retailerLinks = await import("../lib/retailer-links.ts");
@@ -72,7 +72,7 @@ test("2c: GET does not consume — GET twice, then POST works and opens a sessio
   const fresh = await retailerLinks.mintRetailerLink(shop);
   await getLink(fresh.token);
   const posted = await postLink(fresh.token);
-  assert.equal(posted.status, 302, "POST consumes and redirects to /retailer");
+  assert.equal(posted.status, 303, "POST consumes and redirects to /retailer");
   assert.equal(posted.headers.get("Location"), "http://localhost/retailer");
   const sessionCookie = setCookieOf(posted);
   assert.match(sessionCookie, /^duemate_retailer=/, "POST sets the retailer session cookie");
@@ -104,7 +104,7 @@ test("2c: GET of an invalid, tampered or expired link explains itself and consum
 test("2c: POST of an already-used link does not open a session", async () => {
   const { token } = await retailerLinks.mintRetailerLink(shop);
   const first = await postLink(token);
-  assert.equal(first.status, 302);
+  assert.equal(first.status, 303);
   const second = await postLink(token);
   assert.equal(second.status, 200, "second POST is not a redirect");
   assert.match(await second.text(), /doesn&apos;t work/);

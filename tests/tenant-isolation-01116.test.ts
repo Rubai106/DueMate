@@ -1,3 +1,4 @@
+import {grantSharedCapacity} from "./test-helpers.ts";
 // Tenant isolation (v0.11.16, review P0): a distributor's staff —
 // admin included — see only their own distributor's shops, invoices
 // and promises, and can neither read nor lock another distributor's
@@ -35,6 +36,7 @@ const shopB = Number(
   (await db.getPool().query("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES ($1, $2, $3, $4) RETURNING id", ["Karim Traders (Distributor 2)", "01710000002", 50000, 2])).rows[0].id
 );
 const shopS = await db.createShop("Sara Store", "01710000003", 50000, 1);
+await grantSharedCapacity(shopA,shopB);
 const invA = await db.createInvoice(shopA, "INV-221", 30000, "2026-12-12");
 const invB = await db.createInvoice(shopB, "INV-225", 20000, "2026-12-14");
 const invB2 = await db.createInvoice(shopB, "INV-226", 10000, "2026-12-14");
