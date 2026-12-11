@@ -6,6 +6,11 @@ import {dhakaTodayISO} from "../lib/dates.ts";
 // through what channel, for what scope, and whether it was withdrawn.
 // A staff-set toggle is NEVER verified retailer consent.
 import { test, after } from "node:test";
+import {mock} from "node:test";
+// The transcript fixtures refer to Friday, 11 December. Keep their business clock reproducible.
+mock.timers.enable({apis:["Date"],now:new Date("2026-12-11T12:00:00+06:00").getTime()});
+after(()=>mock.timers.reset());
+
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync } from "node:fs";
