@@ -65,7 +65,7 @@ try{
     const subs=captions.map((cap,i)=>[i+1,stamp(cap.time-shots[0].time)+" --> "+stamp((captions[i+1]?.time??Date.now())-shots[0].time),"Synthetic local demo | "+cap.label,""].join("\n")).join("\n");
     await writeFile(path.join(out,"interaction.srt"),subs);
     // Normalize variable viewport sizes before encoding the actual captured frames.
-    execFileSync("ffmpeg",["-y","-loglevel","error","-f","concat","-safe","0","-i","frames.txt","-vf","scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1","-pix_fmt","yuv420p","-r","24","-c:v","libx264","-preset","veryfast","-movflags","+faststart",path.resolve(out,"interaction.mp4")],{cwd:frames});
+    execFileSync("ffmpeg",["-y","-loglevel","error","-f","concat","-safe","0","-i","frames.txt","-i",path.resolve(out,"interaction.srt"),"-map","0:v","-map","1:s","-c:s","mov_text","-metadata:s:s:0","language=eng","-disposition:s:0","default","-vf","scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1","-pix_fmt","yuv420p","-r","24","-c:v","libx264","-preset","veryfast","-movflags","+faststart",path.resolve(out,"interaction.mp4")],{cwd:frames});
     await rm(frames,{recursive:true,force:true});
   }
   await goto(staff,"/login");await staff.locator("input").first().fill("demo-staff-d2");await staff.locator('input[type="password"]').last().fill("demo-d2-staff");
