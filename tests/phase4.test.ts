@@ -629,14 +629,14 @@ test("4-15b: routing split — each dashboard route exists, gates once in the la
   assert.doesNotMatch(overview, /Collections over time/, "no collections-over-time chart — it repeated the strip");
   assert.doesNotMatch(overview, /Outstanding vs collected/, "no outstanding-vs-collected chart — it repeated two strip figures");
   assert.match(overview, /Open invoices by due date/, "the Overview has an aging chart");
-  assert.doesNotMatch(overview, /Who owes what/, "the Overview does not stack the ledger");
+  assert.doesNotMatch(overview, /Collectible by shop/, "the Overview does not stack the ledger");
   assert.doesNotMatch(overview, /In this order/, "the Overview does not stack the call queue");
   assert.doesNotMatch(overview, /Payments matched to invoices/, "the Overview does not stack settlement");
   assert.doesNotMatch(overview, /A promise you can prove/, "the Overview does not stack promises");
   assert.doesNotMatch(overview, /always step in/, "the Overview does not stack disputes");
 
   const ledger = readFileSync(path.join(process.cwd(), "app", "dashboard", "ledger", "page.tsx"), "utf8");
-  assert.match(ledger, /Who owes what/, "the ledger route shows the ledger");
+  assert.match(ledger, /Collectible by shop/, "the ledger route shows the ledger");
   const queue = readFileSync(path.join(process.cwd(), "app", "dashboard", "queue", "page.tsx"), "utf8");
   assert.match(queue, /In this order/, "the queue route shows the call queue");
   const settlement = readFileSync(path.join(process.cwd(), "app", "dashboard", "settlement", "page.tsx"), "utf8");

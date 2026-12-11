@@ -48,3 +48,24 @@ test("linked parties cannot invite a third and reassignment expires private invi
   await pool.query("UPDATE shops SET phone='01710000010' WHERE id=$1",[shops[0]]);
   assert.equal((await capacityMembership(shops[2],"accept",second.token!,50000,"Stale invitation")).status,404);
 });
+
+test("owner can partially reallocate once and a subsequent hold survives a repeated review",async()=>{
+  const shop=await db.createShop("Reviewed cash","",50000);
+  const id=await db.createInvoice(shop,"REVIEW-1",10000,"2026-12-11");
+  const owner=await db.createUser("review-owner","fixture","admin");
+  const initial=await db.recordCashPaymentAtomic(id,10000,"CASH","fixture","review-cash");
+  assert.ok(initial.ok);if(!initial.ok)return;
+  assert.equal((await db.confirmCashPaymentAtomic(initial.paymentId,1)).ok,true);
+  const originalProof=(await db.recentEvidence(1,shop))[0];
+  await db.reverseAllocation(1,owner,initial.paymentId,"Wrong amount");
+  const review=()=>db.reviewReversal(1,owner,initial.paymentId,4000,"Owner checked statement");
+  assert.equal((await db.reviewReversal(2,owner,initial.paymentId,4000,"Wrong tenant")).status,404);
+  const results=await Promise.all([review(),review()]);
+  assert.ok(results.every(r=>r.status===200));
+  assert.equal((await db.tenantInvoice(id,1))?.status,"OPEN");
+  assert.equal(await db.paidTotalForInvoice(id),4000);
+  assert.equal((await db.verifyReceipt(originalProof.code))?.amended,true);
+  await pool.query("UPDATE invoices SET status='RETAILER_HOLD' WHERE id=$1",[id]);
+  await review();await db.reverseAllocation(1,owner,initial.paymentId,"Wrong amount");
+  assert.equal((await db.tenantInvoice(id,1))?.status,"RETAILER_HOLD");
+});

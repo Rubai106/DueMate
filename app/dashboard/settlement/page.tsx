@@ -4,7 +4,7 @@ import {historicalCases} from "@/lib/historical-review";
 import { cookies } from "next/headers";
 import { getMePayload } from "@/lib/auth";
 import {
-  listShops, listInvoices, listPayments, paidTotalForInvoice,
+  listShops, listInvoices, listPayments,
   listPendingCashPayments, listBkashTrxNotes, listOpenPaymentReconciliations,
 } from "@/lib/db";
 import { bkashSandbox } from "@/lib/bkash";
@@ -80,7 +80,7 @@ export default async function SettlementPage() {
       // Outstanding balance (v0.11.1): a partially-paid invoice stays
       // OPEN, so the bKash amount field defaults to what is left, not
       // the full invoice amount.
-      remaining: Math.max(0, i.amount - await paidTotalForInvoice(i.id)),
+      remaining: Math.max(0, i.amount - Number(i.allocated_total??0)),
       shopName: shopName.get(i.shop_id) ?? "",
     })));
 
@@ -107,7 +107,7 @@ export default async function SettlementPage() {
   const invoiceSettled = new Map(
     await Promise.all(invoices.map(async (i): Promise<[number, boolean]> => [
       i.id,
-      i.status === "SETTLED" || Math.max(0, i.amount - await paidTotalForInvoice(i.id)) === 0,
+      i.status === "SETTLED" || Math.max(0, i.amount - Number(i.allocated_total??0)) === 0,
     ]))
   );
 
@@ -240,6 +240,8 @@ export default async function SettlementPage() {
                     {st}
                   </span>
                   {me.loggedIn&&me.role==="admin"&&p.matched===1&&p.invoice_id&&!p.reversed&&p.source!=="HISTORICAL_ALLOCATION"&&<AllocationReview paymentId={p.id}/>}
+                  {p.reversed && p.reviewed_amount!=null && <span>Owner reviewed · {formatTaka(p.reviewed_amount)} reapplied</span>}
+                  {me.loggedIn && me.role==="admin" && p.reversed && p.reviewed_amount==null && p.source!=="HISTORICAL_ALLOCATION" && <AllocationReview paymentId={p.id} reversed/>}
                   {p.paid_at && <span className="text-xs text-vault-muted">{formatDateBD(p.paid_at.slice(0, 10))}</span>}
                 </div>
                 );

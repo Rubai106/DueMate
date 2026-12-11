@@ -1,7 +1,8 @@
 import {
   listShops, listInvoices, listPayments, listPromises,
-  invoicePaidTotals,
+
 } from "@/lib/db";
+import {addDaysISO} from "@/lib/rules";
 import { dhakaTodayISO } from "@/lib/dates";
 import { computeMoneyStrip } from "@/lib/money-strip";
 import { dashboardDistributorId } from "./tenant";
@@ -26,7 +27,7 @@ export default async function Dashboard() {
   const payments = await listPayments(distributorId);
   const promises = await listPromises(distributorId);
   // v0.12.0, §16 item 5: "today" is the Dhaka date.
-  const paidByInvoice=await invoicePaidTotals(distributorId);
+
   const todayISO = dhakaTodayISO();
 
   // v0.15.0, Batch 4, audit J-P1-01 — THE MONEY STRIP. One centred
@@ -54,33 +55,29 @@ export default async function Dashboard() {
       : `Earliest ${new Date(`${strip.promisedEarliest}T00:00:00+06:00`).toLocaleDateString("en-GB", {
           day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dhaka",
         })}`;
-  const stats: { value: string; label: string; sub?: string }[] = [
-    { value: formatTaka(strip.outstanding), label: "Outstanding" },
-    { value: formatTaka(strip.overdue), label: "Overdue" },
-    { value: formatTaka(strip.disputed), label: "Disputed — no ask" },
-    { value: formatTaka(strip.promised), label: "Promised", sub: earliestPromised },
-    { value: formatTaka(strip.collected), label: "Collected" },
-    { value: String(strip.attention), label: "Needing attention" },
+  const stats: { value: string; label: string; href:string; sub?: string }[] = [
+    { value: formatTaka(strip.outstanding), label: "Outstanding", href:"/dashboard/ledger" },
+    { value: formatTaka(strip.overdue), label: "Overdue", href:"/dashboard/queue" },
+    { value: formatTaka(strip.disputed), label: "Disputed — no ask", href:"/dashboard/disputes" },
+    { value: formatTaka(strip.promised), label: "Promised", href:"/dashboard/promises", sub: earliestPromised },
+    { value: formatTaka(strip.collected), label: "Collected", href:"/dashboard/settlement" },
+    { value: String(strip.attention), label: "Needing attention", href:"/dashboard/queue" },
+    {value:formatTaka(invoices.filter(i=>i.historical_hold).reduce((n,i)=>n+Number(i.accounting_remainder??0),0)),label:"Historical review",href:"/dashboard/settlement",sub:"Accounting remainder paused for review"},
   ];
 
   // --- The one chart: open invoices by due date -----------------------
   // What is still left to collect, in buckets relative to today. Zero
   // buckets stay visible — they are real zeros.
-  const addDays = (iso: string, days: number) => {
-    const d = new Date(`${iso}T00:00:00+06:00`);
-    d.setDate(d.getDate() + days);
-    return d.toISOString().slice(0, 10);
-  };
   const buckets = [
-    { label: "Overdue", sub: "past due", test: (due: string) => due < todayISO },
-    { label: "Due this week", sub: "within 7 days", test: (due: string) => due >= todayISO && due <= addDays(todayISO, 7) },
-    { label: "Due next week", sub: "8–14 days", test: (due: string) => due > addDays(todayISO, 7) && due <= addDays(todayISO, 14) },
-    { label: "Due later", sub: "after 14 days", test: (due: string) => due > addDays(todayISO, 14) },
+    { label: "Overdue", href:"/dashboard/queue", sub: "past due", test: (due: string) => due < todayISO },
+    { label: "Due this week", sub: "within 7 days", test: (due: string) => due >= todayISO && due <= addDaysISO(todayISO, 7) },
+    { label: "Due next week", sub: "8–14 days", test: (due: string) => due > addDaysISO(todayISO, 7) && due <= addDaysISO(todayISO, 14) },
+    { label: "Due later", sub: "after 14 days", test: (due: string) => due > addDaysISO(todayISO, 14) },
   ];
   const aging = await Promise.all(buckets.map(async (b) => {
-    const invs = invoices.filter((i) => i.status !== "SETTLED" && b.test(i.due_date));
+    const invs = invoices.filter((i) => i.status === "OPEN" && b.test(i.due_date));
     const value = (
-      invs.map(i=>Math.max(0,i.amount-(paidByInvoice.get(i.id)??0)))
+      invs.map(i=>Number(i.collectible??0))
     ).reduce((s, v) => s + v, 0);
     return { label: b.label, sub: `${invs.length} invoice${invs.length === 1 ? "" : "s"}`, value, display: formatTaka(value) };
   }));
@@ -144,7 +141,7 @@ export default async function Dashboard() {
             lib/money-strip.ts. Promised carries its earliest date. */}
         <div className="mt-[22px] grid grid-cols-1 gap-3 min-[481px]:grid-cols-2 min-[901px]:grid-cols-3">
           {stats.map((s) => (
-            <div
+            <a href={s.href}
               key={s.label}
               className="rounded-[14px] border border-[rgba(169,178,204,0.18)] bg-vault-panel p-4"
             >
@@ -153,7 +150,7 @@ export default async function Dashboard() {
               {s.sub && (
                 <span className="mt-1 block text-[0.8rem] text-vault-muted">{s.sub}</span>
               )}
-            </div>
+            </a>
           ))}
         </div>
 

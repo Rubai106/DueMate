@@ -318,7 +318,13 @@ export async function retailerShop(id:number) {
   return qOne<ShopRow>("SELECT s.*,b.weekly_cap FROM shops s JOIN businesses b ON b.id=s.business_id WHERE s.id=$1",[id]);
 }
 export async function retailerInvoices(shopId:number, number?:string) {
-  return q<InvoiceRow>("SELECT * FROM invoice_financial_state WHERE shop_id=$1 AND ($2::text IS NULL OR number=$2) ORDER BY due_date,id",[shopId,number||null]);
+  return q<InvoiceRow & {confirmation:{amount:number;note:string;created_at:string}|null;dispute_reason:string|null;resolution_note:string|null}>(`
+    SELECT f.*,to_jsonb(cf) AS confirmation,
+      (SELECT reason FROM disputes WHERE invoice_id=f.id AND status='OPEN' ORDER BY id DESC LIMIT 1) AS dispute_reason,
+      (SELECT resolution_note FROM disputes WHERE invoice_id=f.id AND status='RESOLVED' ORDER BY id DESC LIMIT 1) AS resolution_note
+    FROM invoice_financial_state f LEFT JOIN LATERAL (
+      SELECT amount,note,created_at FROM confirmations WHERE invoice_id=f.id AND balance_version=f.balance_version ORDER BY id DESC LIMIT 1
+    ) cf ON true WHERE shop_id=$1 AND ($2::text IS NULL OR number=$2) ORDER BY due_date,id`,[shopId,number||null]);
 }
 export async function invoiceById(id:number,shopId?:number) {
   return qOne<InvoiceRow>("SELECT * FROM invoice_financial_state WHERE id=$1 AND ($2::int IS NULL OR shop_id=$2)",[id,shopId??null]);
@@ -550,6 +556,7 @@ export async function demoEntryAvailable(): Promise<{ available: boolean; userna
 }
 
 export interface PaymentRow {
+  reviewed_amount?:number|null;
   reversed?:boolean;
   id: number;
   invoice_id: number | null;
@@ -1280,7 +1287,7 @@ export async function listPayments(distributorId?: number): Promise<PaymentRow[]
     return q<PaymentRow>("SELECT * FROM payments ORDER BY id DESC");
   }
   return q<PaymentRow>(
-    `SELECT p.*,EXISTS(SELECT FROM allocation_reversals r WHERE r.payment_id=p.id) AS reversed, CASE WHEN p.environment IN ('simulation','legacy-review') OR
+    `SELECT p.*,(SELECT applied FROM allocation_reviews a WHERE a.original_payment=p.id) AS reviewed_amount,EXISTS(SELECT FROM allocation_reversals r WHERE r.payment_id=p.id) AS reversed, CASE WHEN p.environment IN ('simulation','legacy-review') OR
        (p.environment IN ('demo','sandbox') AND NOT (SELECT disposable FROM dataset_settings)) THEN false ELSE p.matched END AS matched FROM payments p
      LEFT JOIN invoices i ON i.id = p.invoice_id
      LEFT JOIN shops s ON s.id = COALESCE(i.shop_id, p.shop_id)
@@ -3278,6 +3285,36 @@ export async function reverseAllocation(tenant:number,owner:number,paymentId:num
     await c.query("UPDATE invoices SET status='ALLOCATION_REVIEW' WHERE id=$1 AND status IN ('OPEN','SETTLED')",[payment.invoice_id]);
     await c.query("INSERT INTO invoice_events(invoice_id,actor,kind,details) VALUES($1,$2,'allocation reversed',$3)",[payment.invoice_id,String(owner),JSON.stringify({paymentId,amount:payment.amount,reason})]);
     return {status:200,reversed:true};
+  });
+}
+export async function reviewReversal(tenant:number,owner:number,paymentId:number,amount:number,reason:string) {
+  if(!Number.isSafeInteger(amount)||amount<0||reason.trim().length<4||reason.length>500)return {status:400,error:"Enter a whole taka amount and a supporting reason"};
+  return withTx(async c=>{
+    const row=(await c.query(`SELECT p.id,p.invoice_id,p.source,p.environment,r.original_amount
+      FROM allocation_reversals r JOIN payments p ON p.id=r.payment_id JOIN invoices i ON i.id=p.invoice_id
+      JOIN shops s ON s.id=i.shop_id WHERE p.id=$1 AND s.distributor_id=$2 FOR UPDATE OF r`,[paymentId,tenant])).rows[0];
+    if(!row)return {status:404,error:"Reversal unavailable"};
+    if(row.source==="HISTORICAL_ALLOCATION")return {status:409,error:"Use the historical review case"};
+    const prior=(await c.query("SELECT applied,reason FROM allocation_reviews WHERE original_payment=$1",[paymentId])).rows[0];
+    if(prior)return prior.applied===amount && prior.reason===reason?{status:200}:{status:409,error:"This reversal already has a final owner decision"};
+    await c.query("SELECT id FROM invoices WHERE id=$1 FOR UPDATE",[row.invoice_id]);
+    const state=(await c.query("SELECT * FROM invoice_financial_state WHERE id=$1",[row.invoice_id])).rows[0];
+    if(state.status!=="ALLOCATION_REVIEW")return {status:409,error:"Resolve the current invoice protection before completing this review"};
+    if(amount>row.original_amount||amount>Number(state.accounting_remainder))return {status:409,error:"Amount exceeds the reversed payment or remaining invoice balance"};
+    let posting=null;
+    if(amount){
+      posting=(await c.query("INSERT INTO payments(invoice_id,amount,matched,source,environment,reference) VALUES($1,$2,true,'REVIEW_ALLOCATION',$3,$4) RETURNING id",[row.invoice_id,amount,row.environment,"Owner review of allocation #"+paymentId])).rows[0].id;
+      await issueEvidence(c,"payment",row.invoice_id,posting,amount,dhakaTodayISO(),"owner-reviewed allocation");
+    }
+    await c.query("INSERT INTO allocation_reviews(original_payment,owner_id,reason,applied,new_payment) VALUES($1,$2,$3,$4,$5)",[paymentId,owner,reason,amount,posting]);
+    const pending=await c.query(`SELECT 1 FROM allocation_reversals r JOIN payments p ON p.id=r.payment_id
+      WHERE p.invoice_id=$1 AND p.source<>'HISTORICAL_ALLOCATION' AND NOT EXISTS(SELECT FROM allocation_reviews a WHERE a.original_payment=r.payment_id)`,[row.invoice_id]);
+    if(!pending.rowCount){
+      if(Number(state.accounting_remainder)===amount)await settleInvoiceTx(c,row.invoice_id);
+      else await c.query("UPDATE invoices SET status='OPEN',balance_version=balance_version+1 WHERE id=$1 AND status='ALLOCATION_REVIEW'",[row.invoice_id]);
+    }
+    await c.query("INSERT INTO invoice_events(invoice_id,actor,kind,details) VALUES($1,$2,'allocation reviewed',$3)",[row.invoice_id,String(owner),JSON.stringify({paymentId,amount,reason})]);
+    return {status:200};
   });
 }
 export async function recentEvidence(distributorId:number,shopId?:number) {

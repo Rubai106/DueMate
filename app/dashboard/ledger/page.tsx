@@ -67,7 +67,7 @@ export default async function LedgerPage() {
     if (!primary) {
       return { shopName: shop.name, amount: 0, pill: "No invoices", pillCls: pillCls.OPEN, meta: "", detail: "No invoices yet for this shop.", phoneWarning };
     }
-    const amount = outstanding;
+    const amount = invs.reduce((sum,i)=>sum+Number(i.collectible??0),0);
     const prom = promiseFor(primary.id);
     // A partially-paid invoice shows what is left, not just its total
     // (v0.11.1: bKash installments leave it OPEN until fully covered).
@@ -81,7 +81,7 @@ export default async function LedgerPage() {
     // shown under the invoice on the staff dashboard. A still-open
     // dispute shows no note — only a resolved one does.
     const resolutionNote = primary.status !== "DISPUTED" ? await getResolutionNote(primary.id) : null;
-    const metaWithNote = resolutionNote ? `${meta} · Agreed: “${resolutionNote}”` : meta;
+    const metaWithNote = [meta,`Accounting remainder ${formatTaka(outstanding)} across this shop`,resolutionNote && `Agreed: “${resolutionNote}”`].filter(Boolean).join(" · ");
     if (primary.status === "DISPUTED") {
       return {
         shopName: shop.name, amount, pill: "Dispute open · no ask", pillCls: pillCls.DISPUTED, meta: metaWithNote,
@@ -117,7 +117,7 @@ export default async function LedgerPage() {
       <div className="px-5 pb-24 pt-6 min-[901px]:px-7 min-[901px]:pt-[26px]">
         <section aria-label="Ledger" className={cardCls}>
           <Kicker>Ledger</Kicker>
-          <h2 className="mt-2 font-vault text-[1.18rem] font-semibold">Who owes what</h2>
+          <h2 className="mt-2 font-vault text-[1.18rem] font-semibold">Collectible by shop</h2>
           <div className="mt-4">
             <LedgerCards cards={cards} />
           </div>

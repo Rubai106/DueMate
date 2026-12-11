@@ -1,6 +1,6 @@
 import {randomUUID,randomBytes,scryptSync} from "node:crypto";
 import assert from "node:assert/strict";
-import {mkdir,writeFile,mkdtemp,rm} from "node:fs/promises";
+import {mkdir,writeFile,mkdtemp,rm,stat} from "node:fs/promises";
 import path from "node:path";
 import {tmpdir} from "node:os";
 import {execFileSync} from "node:child_process";
@@ -189,6 +189,23 @@ try{
       await page.setViewportSize({width:390,height:900});
       await page.screenshot({path:path.join(out,role+"-"+route.replace(/[^a-z0-9]+/gi,"-")+".png")});
     }
+  }
+  if(process.env.DUEMATE_PROFILE_FILE){
+    const workload=[];
+    for(const [actor,route] of [[staff,"/dashboard/ledger"],[staff,"/dashboard/settlement"],[retailer,"/retailer?number=STAGE-250"]]){
+      await actor.request.get(new URL(route,base).href);
+      const samples=[];
+      for(let n=0;n<12;n++){
+        const from=(await stat(process.env.DUEMATE_PROFILE_FILE)).size,start=performance.now();
+        const response=await actor.request.get(new URL(route,base).href);
+        assert.equal(response.status(),200);await response.body();
+        samples.push({ms:Math.round(performance.now()-start),queries:(await stat(process.env.DUEMATE_PROFILE_FILE)).size-from});
+      }
+      assert.ok(samples.every(s=>s.queries>0),"Start Next with --require ./scripts/profile-pg.cjs");
+      const times=samples.map(s=>s.ms).sort((a,b)=>a-b);
+      workload.push({route,samples,medianMs:(times[5]+times[6])/2,p95Ms:times[11]});
+    }
+    await writeFile(path.join(out,"page-profile.json"),JSON.stringify({dataset:"disposable stage fixture",measurement:"sequential authenticated full HTML response, one warmup per route, PostgreSQL client submissions in isolated server",workload},null,2)+"\n");
   }
   await writeFile(path.join(out,"route-matrix.json"),JSON.stringify(matrix,null,2)+"\n");
   const result={dataset:"disposable",day,browser:browser.version(),elapsedSeconds:workflowSeconds,cashRetry:{original:lost.paymentId,retry:retried.paymentId,second:second.paymentId},partialRemaining:posted.data.remaining,browserProposal:spoken.status,widths,invoiceControl:balance.status,capRefusal:refused.status,afterDecline:blocked.status,stage:onDb};

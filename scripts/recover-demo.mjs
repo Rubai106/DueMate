@@ -11,7 +11,7 @@ const source=new URL(process.env.DATABASE_URL);
 assert.ok(["127.0.0.1","localhost","[::1]"].includes(source.hostname) && source.pathname.endsWith("_demo"));
 const quote=s=>'"'+s.replaceAll('"','""')+'"';
 const hash=s=>createHash("sha256").update(s).digest("hex");
-const name="duemate_restore_"+randomBytes(10).toString("hex");
+const name="duemate_restore_"+randomBytes(10).toString("hex")+"_demo";
 const target=new URL(source); target.pathname="/"+name;
 const dir=await mkdtemp(path.join(tmpdir(),"duemate-fixture-recovery-"));
 const archive=path.join(dir,"fixture.json.gz");
@@ -34,7 +34,12 @@ try {
   assert.equal((await conn.query("SELECT disposable FROM dataset_settings")).rows[0].disposable,true);
   if(process.argv.includes("--with-recovery-fixture")){
     await conn.query("BEGIN");
-    await conn.query("SELECT import_historical_cases()");
+    const historical=await conn.query("SELECT 1 FROM historical_cases LIMIT 1");
+    if(!historical.rowCount){
+      const invoice=await conn.query("INSERT INTO invoices(shop_id,number,amount,due_date,status) SELECT min(id),'RECOVERY-HISTORY',1000,current_date,'SETTLED' FROM shops RETURNING id");
+      await conn.query("INSERT INTO payments(invoice_id,amount,source,reference,environment,matched) VALUES($1,1000,'BKASH','Synthetic recovery-only reference','legacy-review',true)",[invoice.rows[0].id]);
+      await conn.query("SELECT import_historical_cases()");
+    }
     const photos=await conn.query("SELECT 1 FROM delivery_photos LIMIT 1");
     if(!photos.rowCount){
       const delivery=(await conn.query("INSERT INTO deliveries(promise_id,delivery_date,evidence) SELECT min(id),current_date,'Synthetic recovery photo' FROM promises RETURNING id")).rows[0].id;

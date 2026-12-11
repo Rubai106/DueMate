@@ -4,7 +4,7 @@ import { AgreementActions } from "./AgreementActions";
 import { capacityScope } from "@/lib/capacity";
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { retailerShop, retailerInvoices, listConfirmationsForInvoice, openDisputeReason, getResolutionNote, paidTotalForInvoice, permissionForShop } from "@/lib/db";
+import { retailerShop, retailerInvoices, permissionForShop } from "@/lib/db";
 import { hasCallConsent } from "@/lib/consent";
 import { getRetailerShopId } from "@/lib/retailer-links";
 import { bkashSandbox,bkashConfigured } from "@/lib/bkash";
@@ -103,11 +103,11 @@ export default async function RetailerPage({
   const scope = await capacityScope(shop.id);
   const invoiceCards = await Promise.all(
     invoices.map(async (inv) => {
-      const confirmations = (await listConfirmationsForInvoice(inv.id)).filter(c=>c.balance_version===inv.balance_version);
-      const dispute = inv.status === "DISPUTED" ? await openDisputeReason(inv.id) : null;
+      const confirmations = inv.confirmation ? [inv.confirmation] : [];
+      const dispute = inv.status === "DISPUTED" ? inv.dispute_reason : null;
       // What was agreed when a dispute was resolved (smooth dispute
       // flow): shown on the invoice card once it is open again.
-      const resolutionNote = inv.status !== "DISPUTED" ? await getResolutionNote(inv.id) : null;
+      const resolutionNote = inv.status !== "DISPUTED" ? inv.resolution_note : null;
       const remaining = Number(inv.accounting_remainder ?? inv.amount);
       return (
         <div key={inv.id} className={cardCls}>
@@ -183,16 +183,8 @@ export default async function RetailerPage({
       <p className="mt-2 text-sm leading-relaxed text-white/80">
         {fill(t.shopIntro, { shop: shop.name })} · {distributor}
       </p>
-      {/* v0.12.1, post-§16 owner-approved batch (audit J-P1-06,
-          disclosure copy only): where the retailer's voice and words
-          go when DueMate calls. Disclosure only — no retention or
-          deletion behaviour changes here. */}
-      <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-white/50">
-        {t.disclosureShop}
-      </p>
-
       {invoices.length > 0 && (
-        <div className="mx-auto mt-8 max-w-md space-y-4 text-left">
+        <div className="mx-auto mt-4 max-w-md space-y-4 text-left">
           {invoiceCards}
         </div>
       )}
@@ -202,6 +194,14 @@ export default async function RetailerPage({
         <WeeklyCapForm currentCap={shop.weekly_cap} t={t} />
         <CapacityLink bn={lang==="bn"} members={scope?.members??1}/>
       </div>
+
+      {/* v0.12.1, post-§16 owner-approved batch (audit J-P1-06,
+          disclosure copy only): where the retailer's voice and words
+          go when DueMate calls. Disclosure only — no retention or
+          deletion behaviour changes here. */}
+      <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-white/50">
+        {t.disclosureShop}
+      </p>
 
       {/* v0.19.0, item A1 — strict consent: the retailer grants, on
           their own link page, that DueMate may call them about their
