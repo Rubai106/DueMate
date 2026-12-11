@@ -7,8 +7,6 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { formatTaka } from "../lib/format.ts";
-import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
-const { schema, db } = await setupTestSchema("format_taka_0160");
 
 const readSrc = (p: string) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 

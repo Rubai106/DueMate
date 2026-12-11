@@ -11,8 +11,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
-const { schema, db } = await setupTestSchema("tenant_isolation_01116_pages");
 
 function src(rel: string): string {
   return readFileSync(path.join(process.cwd(), rel), "utf8");

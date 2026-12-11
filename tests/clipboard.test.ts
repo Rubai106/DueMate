@@ -14,8 +14,6 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { copyText, type DocumentLike } from "../lib/clipboard.ts";
-import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
-const { schema, db } = await setupTestSchema("clipboard");
 
 function makeFakeDocument(opts: { execResult?: boolean; execThrows?: Error } = {}) {
   const calls: string[] = [];

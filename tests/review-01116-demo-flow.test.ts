@@ -1,3 +1,4 @@
+import { after as releaseSchema } from "node:test";
 // v0.11.16 demo-flow + Overview + disputes wave (review item 8 and
 // friends): source-level pins (the repo's established pattern for
 // .tsx, which node --test cannot import) plus behavioural pins where
@@ -353,3 +354,5 @@ test("v0.11.16-7b: this wave's pages render no raw ISO date", () => {
   const d = dash("disputes/page.tsx");
   assert.match(d, /grantedAt: rec\.captured_at/, "provenance travels as raw data to the panel, which formats it");
 });
+
+releaseSchema(() => teardownTestSchema(schema, db));

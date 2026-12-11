@@ -314,7 +314,11 @@ test("3e: foreign keys are ON, shops.distributor_id references distributors, and
   // constraint is checked in information_schema instead.
   const fkList = (
     await db.getPool().query(
-      "SELECT kcu.column_name AS \"from\", ccu.table_name AS \"table\", ccu.column_name AS \"to\" FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema JOIN information_schema.constraint_column_usage ccu ON tc.constraint_name = ccu.constraint_name AND tc.table_schema = ccu.table_schema WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_name = 'shops'"
+      `SELECT a.attname AS "from", t.relname AS "table", b.attname AS "to" FROM pg_constraint fk
+       JOIN pg_class t ON t.oid=fk.confrelid
+       JOIN pg_attribute a ON a.attrelid=fk.conrelid AND a.attnum=fk.conkey[1]
+       JOIN pg_attribute b ON b.attrelid=fk.confrelid AND b.attnum=fk.confkey[1]
+       WHERE fk.contype='f' AND fk.conrelid='shops'::regclass`
     )
   ).rows as unknown as {
     from: string;

@@ -4,8 +4,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
-const { schema, db } = await setupTestSchema("autocall_live_0160");
 
 const readSrc = (p: string) => readFileSync(path.join(process.cwd(), p), "utf8").replace(/\r\n/g, "\n");
 

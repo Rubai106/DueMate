@@ -1,3 +1,4 @@
+import { after as releaseSchema } from "node:test";
 import {grantSharedCapacity} from "./test-helpers.ts";
 // Cross-distributor Promise Lock (v0.10.0): one retailer, one weekly cap,
 // shared across distributors. Retailer identity across distributors is
@@ -108,3 +109,5 @@ test("cross-distributor option labels never leak cap numbers", () => {
     assert.doesNotMatch(o.label, /cap|room/i);
   }
 });
+
+releaseSchema(() => teardownTestSchema(schema, db));

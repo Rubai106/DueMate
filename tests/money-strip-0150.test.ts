@@ -18,8 +18,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { computeMoneyStrip } from "../lib/money-strip.ts";
-import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
-const { schema, db } = await setupTestSchema("money_strip_0150");
 
 const TODAY = "2026-12-04";
 

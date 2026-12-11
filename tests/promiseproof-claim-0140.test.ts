@@ -17,8 +17,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
-const { schema, db } = await setupTestSchema("promiseproof_claim_0140");
 
 test("no product surface claims 'no ranking anywhere' for the whole product", () => {
   const surfaces = [

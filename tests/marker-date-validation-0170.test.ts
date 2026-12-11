@@ -7,8 +7,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as call from "../lib/call.ts";
-import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
-const { schema, db } = await setupTestSchema("marker_date_validation_0170");
 
 test("an impossible month/day in the marker parses as NONE, not a promise", () => {
   const r = call.parseCallAction("হ্যাঁ, দেবো। [PROMISE:2026-13-40]", []);
