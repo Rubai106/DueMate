@@ -62,6 +62,10 @@ export async function register() {
             e instanceof Error ? e.message : e
           )
       );
+      const retentionTimer = setInterval(() => {
+        void runRetentionCleanup().catch(() => console.error("[DueMate] Scheduled retention failed. Check maintenance_runs."));
+      }, 6 * 60 * 60 * 1000);
+      retentionTimer.unref();
       // Promise expiry (v0.17.0, F-01): a LOCKED promise whose date
       // passed unpaid counts as BROKEN — expire them once at server
       // start. The lock and settle paths expire inside their own

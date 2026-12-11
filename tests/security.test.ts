@@ -22,7 +22,7 @@ import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
-const { schema, db } = await setupTestSchema("security");
+const { schema, db } = await setupTestSchema("security",{disposable:true});
 
 process.env.MEDIA_STREAM_URL = "wss://example.com:8080/media";
 delete process.env.TWILIO_ACCOUNT_SID;
@@ -407,8 +407,8 @@ test("payments cash/simulate: 401 anon, 403 must-change, work with a staff sessi
     { invoiceId: invS1 }
   );
   assert.equal(sim.res.status, 200);
-  assert.equal(sim.body.outcome, "simulated_settled");
-  assert.equal((await db.listInvoices()).find((i) => i.id === invS1)?.status, "SETTLED");
+  assert.equal(sim.body.outcome, "simulated_match");
+  assert.equal((await db.listInvoices()).find((i) => i.id === invS1)?.status, "OPEN");
 });
 
 // --- Fix 1: disputes (staff) + retailer dispute (public, phone-checked) ---
@@ -451,7 +451,7 @@ test("disputes POST is staff-only; retailer dispute needs a retailer session for
     await retailerSessionCookie(shopA),
     { invoiceId: invD2, category: "RETURN", reason: "not my shop" }
   );
-  assert.equal(wrongShop.res.status, 403, "another shop's invoice is 403");
+  assert.equal(wrongShop.res.status, 404, "another shop's invoice is indistinguishable from missing");
   const retailerDispute = await postJson(
     retailerDisputeRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/dispute",
@@ -584,17 +584,17 @@ test("receipt verify stays public; retailer confirm needs a retailer session for
     retailerConfirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/confirm",
     await retailerSessionCookie(shopA),
-    { invoiceId: invR1, amount: 1000, note: "ok" }
+    { invoiceId: invR1,balanceVersion:1, amount: 10000, note: "ok" }
   );
-  assert.equal(wrongShop.res.status, 403, "another shop's invoice is 403");
+  assert.equal(wrongShop.res.status, 404, "another shop's invoice is indistinguishable from missing");
   const confirmed = await postJson(
     retailerConfirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/confirm",
     await retailerSessionCookie(shopB),
-    { invoiceId: invR1, amount: 1000, note: "ok" }
+    { invoiceId: invR1,balanceVersion:1, amount: 10000, note: "ok" }
   );
   assert.equal(confirmed.res.status, 201);
-  assert.match(String(confirmed.body.message), /Balance confirmed/);
+  assert.match(String(confirmed.body.message), /balance confirmed/i);
 });
 
 // --- Fix 4: Secure cookie in production --------------------------------------

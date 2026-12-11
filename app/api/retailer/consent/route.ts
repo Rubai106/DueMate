@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { setPermission, getPermissionRecords, CONSENT_VERSION } from "@/lib/db";
+import { setPermission, permissionForShop, CONSENT_VERSION } from "@/lib/db";
 import { requireRetailer } from "@/lib/retailer-links";
 import { requireCsrf } from "@/lib/csrf";
 
@@ -23,13 +23,15 @@ export async function POST(req: Request) {
   if (retailer instanceof Response) return retailer;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
-  await setPermission(retailer.shopId, true, {
+  const body=await req.json().catch(()=>({}));
+  const allowed=body?.allowed !== false;
+  await setPermission(retailer.shopId, allowed, {
     capturedBy: "retailer",
     channel: "retailer-link",
   });
-  const record = (await getPermissionRecords()).get(retailer.shopId);
+  const record = await permissionForShop(retailer.shopId);
   return NextResponse.json({
-    ok: true,
+    ok: true, allowed,
     consentVersion: record?.consent_version ?? CONSENT_VERSION,
     consentGrantedAt: record?.consent_granted_at ?? null,
   });

@@ -56,7 +56,7 @@ export async function runMigrations(opts = {}) {
         dir,
         direction: "up",
         migrationsTable: "pgmigrations",
-        ...(opts.schema ? { schema: opts.schema } : {}),
+        ...(opts.schema ? { schema: opts.schema, noLock: /^test_[a-z0-9_]+_[a-f0-9]{24}$/.test(opts.schema) && new URL(databaseUrl).pathname === "/duemate_test" } : {}),
         logger: {
           info: (msg) => console.log(`[migrate] ${msg}`),
           warn: (msg) => console.warn(`[migrate] ${msg}`),

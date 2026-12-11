@@ -12,7 +12,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { mkdtempSync, rmSync, statSync, chmodSync } from "node:fs";
+import { writeFileSync,copyFileSync,mkdtempSync, rmSync, statSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -73,10 +73,19 @@ test("TTS: the route returns real audio with the vendored CLI at mode 644", asyn
   // Prove the fix in the broken state: the vendored file is mode 644
   // on GitHub (no +x bit survives a snapshot push). Run the route
   // with the file at 644 and restore its mode afterwards.
-  const originalMode = statSync(vendoredCli).mode & 0o777;
-  chmodSync(vendoredCli, 0o644);
+  const dir=mkdtempSync(path.join(tmpdir(),"duemate-tts-"));
+  const cli=path.join(dir,"gtts-cli");
+  // The real non-executable entry point imports this controlled provider implementation through its script directory.
+  copyFileSync(vendoredCli,cli);
+  const pkg=path.join(dir,"gtts");
+  await (await import("node:fs/promises")).mkdir(pkg,{recursive:true});
+  writeFileSync(path.join(pkg,"__init__.py"),"");
+  writeFileSync(path.join(pkg,"cli.py"),"import sys,shutil,os\ndef tts_cli():\n shutil.copyfile(os.environ['DUEMATE_TEST_MP3'],sys.argv[sys.argv.index('-o')+1])\n");
+  process.env.DUEMATE_TEST_MP3=path.join(repoRoot,"tests","fixtures","tone.mp3");
+  process.env.DUEMATE_GTTS_CLI=cli;
+  chmodSync(cli,0o644);
   try {
-    assert.equal(statSync(vendoredCli).mode & 0o777, 0o644, "CLI must be non-executable for this test");
+    if(process.platform!=="win32") assert.equal(statSync(cli).mode & 0o777,0o644);
     const res = await ttsRoute.POST(
       new Request("http://localhost/api/call/tts", withCsrf( {
         method: "POST",
@@ -91,7 +100,7 @@ test("TTS: the route returns real audio with the vendored CLI at mode 644", asyn
     const isMp3 = (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0);
     assert.ok(isMp3, "response must start with an MP3 header (ID3 or frame sync)");
   } finally {
-    chmodSync(vendoredCli, originalMode);
+    delete process.env.DUEMATE_GTTS_CLI;delete process.env.DUEMATE_TEST_MP3;rmSync(dir,{recursive:true,force:true});
   }
 });
 
@@ -145,7 +154,7 @@ test("Stop phrases: a mis-heard refusal ends the call and blocks further turns",
   assert.equal(first.status, 200, "the stop turn itself answers 200");
   const firstBody = (await first.json()) as { reply?: string; action?: { type?: string } };
   assert.equal(firstBody.action?.type, "STOP", "the mis-heard refusal must parse as STOP");
-  assert.match(firstBody.reply ?? "", /দুঃখিত/);
+  assert.match(firstBody.reply ?? "", /বন্ধ/);
   assert.equal((await db.getPermissions()).get(shopId), false, "permission must be revoked");
   const second = await respondRoute.POST(
     new Request("http://localhost/api/call/respond", withCsrf( {

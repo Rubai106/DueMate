@@ -10,7 +10,7 @@ import { formatTaka } from "@/lib/format";
 import { csrfHeaders } from "@/lib/csrf-client";
 
 
-export function ConfirmForm({ invoiceId, amount, t }: { invoiceId: number; amount: number; t: RetailerStrings }) {
+export function ConfirmForm({ invoiceId, amount, balanceVersion, t }: { invoiceId: number; amount: number; balanceVersion:number; t: RetailerStrings }) {
   const router = useRouter();
   const [value, setValue] = useState(String(amount));
   const [note, setNote] = useState("");
@@ -20,10 +20,11 @@ export function ConfirmForm({ invoiceId, amount, t }: { invoiceId: number; amoun
   async function confirm() {
     setBusy(true);
     setMsg(null);
+    try {
     const res = await fetch("/api/retailer/confirm", {
       method: "POST",
       headers: { ...csrfHeaders(), "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceId, amount: Number(value), note }),
+      body: JSON.stringify({ invoiceId, amount: Number(value), balanceVersion, note }),
     });
     const data = await res.json();
     // The success line is localised here, not taken from the server:
@@ -32,8 +33,9 @@ export function ConfirmForm({ invoiceId, amount, t }: { invoiceId: number; amoun
     // (English) — localising error strings is a follow-up, recorded
     // in FIX_REPORT.md (Batch 4, item 4).
     setMsg(res.ok ? `✓ ${t.confirmSuccess}` : `✕ ${data.error}`);
-    setBusy(false);
     if (res.ok) router.refresh();
+    } catch { setMsg("সংযোগ বিচ্ছিন্ন। আবার চেষ্টা করুন। / Connection interrupted. Please retry."); }
+    finally { setBusy(false); }
   }
 
   return (
@@ -55,7 +57,7 @@ export function ConfirmForm({ invoiceId, amount, t }: { invoiceId: number; amoun
   );
 }
 
-// Delete my call recordings (v0.12.2, ~73 plan Batch 1, audit E §14
+// Delete my call transcripts (v0.12.2, ~73 plan Batch 1, audit E §14
 // F8 — the retailer's own erasure path). Two taps: the first arms
 // it, the second deletes, because deletion cannot be undone. Only
 // the words of the calls go — invoices, promises, and payments are
@@ -115,11 +117,11 @@ export function ConsentGrantForm({ t, alreadyGranted }: { t: RetailerStrings; al
   async function grant() {
     setBusy(true);
     setMsg(null);
-    const res = await fetch("/api/retailer/consent", { headers: csrfHeaders(), method: "POST" });
+    const res = await fetch("/api/retailer/consent", { headers: {...csrfHeaders(),"Content-Type":"application/json"}, method: "POST",body:JSON.stringify({allowed:!granted}) });
     const data = await res.json().catch(() => ({}));
-    setMsg(res.ok ? `✓ ${t.consentSuccess}` : `✕ ${data.error ?? t.consentError}`);
+    setMsg(res.ok ? (granted ? "কল বন্ধ / Calls stopped" : `✓ ${t.consentSuccess}`) : `✕ ${data.error ?? t.consentError}`);
     setBusy(false);
-    if (res.ok) setGranted(true);
+    if (res.ok) setGranted(!granted);
   }
 
   return (
@@ -128,9 +130,9 @@ export function ConsentGrantForm({ t, alreadyGranted }: { t: RetailerStrings; al
       <p className="mt-2 text-sm leading-relaxed text-white/70">
         {granted ? t.consentGranted : t.consentBody}
       </p>
-      {!granted && (
+      {(
         <button onClick={grant} disabled={busy} className={`${goldBtn} mt-2 w-full`}>
-          {busy ? t.consenting : t.consentButton}
+          {busy ? t.consenting : granted ? "কলের অনুমতি প্রত্যাহার / Withdraw call permission" : t.consentButton}
         </button>
       )}
       {msg && <p className="mt-2 text-sm leading-relaxed text-white/75">{msg}</p>}
@@ -260,7 +262,7 @@ export function WeeklyCapForm({ currentCap, t }: { currentCap: number; t: Retail
 
   async function save() {
     const cap = Number(value);
-    if (!Number.isFinite(cap) || cap < 0) return;
+    if (!Number.isSafeInteger(cap) || cap < 0) return;
     setBusy(true);
     setMsg(null);
     const res = await fetch("/api/retailer/cap", {

@@ -18,7 +18,7 @@ import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
-const { schema, db } = await setupTestSchema("preflight_0150");
+const { schema, db } = await setupTestSchema("preflight_0150", {disposable:true});
 
 const dir = mkdtempSync(path.join(tmpdir(), "duemate-0150-preflight-"));
 // The demo-deploy env the preflight expects.
@@ -59,6 +59,7 @@ const inv218 = await db.createInvoice(shop1, "INV-218", 12500, "2026-12-05");
 const inv219 = await db.createInvoice(shop2, "INV-219", 30000, "2026-12-12");
 const inv221 = await db.createInvoice(shop3, "INV-221", 8200, "2026-12-13");
 const inv223 = await db.createInvoice(shop4, "INV-223", 15000, "2026-11-25");
+await db.createInvoice(shop5,"STAGE-250",40000,"2026-12-14");
 const inv225 = await db.createInvoice(shop5, "INV-225", 20000, "2026-12-14");
 await db.getPool().query("INSERT INTO promises (invoice_id, amount, promised_date, status) VALUES ($1, $2, $3, 'LOCKED')", [inv219, 30000, "2026-12-12"]);
 const promiseId = Number(
@@ -97,7 +98,7 @@ test("preflight: clean demo fixture is all-green except the honest skip/warn", a
   assert.equal(check(result, "twilio").status, "warn", "no Twilio configured is a warn, not a fail");
   assert.equal(check(result, "demo-accounts").status, "pass");
   assert.equal(check(result, "seed-counts").status, "pass");
-  assert.match(check(result, "seed-counts").detail, /5 shops \/ 5 invoices \/ 2 promises \/ 1 receipt/);
+  assert.match(check(result, "seed-counts").detail, /5 shops \/ 6 invoices \/ 2 promises \/ 1 receipt/);
   assert.equal(check(result, "tick-secret").status, "pass");
   assert.equal(check(result, "auto-call").status, "pass", "auto-call OFF is the safe demo state");
   assert.equal(check(result, "sample-khata").status, "pass", "the removed button is the expected state");

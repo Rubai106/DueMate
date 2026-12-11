@@ -31,10 +31,7 @@ export async function POST(req: Request) {
   if (!paymentId) {
     return NextResponse.json({ error: "paymentId is required" }, { status: 400 });
   }
-  if (!(await listPayments(session.distributorId)).some((p) => p.id === paymentId)) {
-    return NextResponse.json({ error: "payment not found" }, { status: 409 });
-  }
-  const result = await confirmCashPaymentAtomic(paymentId);
+  const result = await confirmCashPaymentAtomic(paymentId,session.distributorId);
   if (!result.ok) {
     return NextResponse.json({ error: result.reason }, { status: 409 });
   }

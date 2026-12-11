@@ -112,14 +112,14 @@ test("a Lock refusal leaves the later row TO_ARRANGE", async () => {
   const first = (await db.listPromises(1)).find((p) => p.invoice_id === invCap && p.status === "LOCKED");
   assert.ok(first);
   assert.equal((await db.closePromise(first.id, "KEPT")).ok, true);
-  await db.getPool().query("UPDATE shops SET weekly_cap = $1 WHERE id = $2", [100, shop]);
+  await db.setShopWeeklyCap(shop,100);
   const lock2 = await db.lockPromiseAtomic(invCap, 3000, "2026-12-27");
   assert.equal(lock2.ok, false);
   const plans = (await db.listInstalmentPlans(1)).filter((p) => p.invoice_id === invCap);
   assert.equal(plans[1].status, "TO_ARRANGE");
   assert.equal(plans[1].promise_id, null);
   // Restore the cap for the remaining tests.
-  await db.getPool().query("UPDATE shops SET weekly_cap = $1 WHERE id = $2", [50000, shop]);
+  await db.setShopWeeklyCap(shop,50000);
 });
 
 test("settling the invoice closes the plan", async () => {

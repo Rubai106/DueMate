@@ -1,0 +1,12 @@
+{
+  "method": "PostgreSQL local template snapshot and independent database read-back",
+  "restored": {
+    "invoices": "5",
+    "face": "85700",
+    "receipts": "1",
+    "historical_hash_set": "59e809842ed186cb167ca9a56637e67b",
+    "allocated": null,
+    "photoLength": 32197,
+    "photoSha256": "2a0d942ee8bd7b857a741d7a882613915329f56c059ae019c6434400e15f9169"
+  }
+}

@@ -7,7 +7,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
-const { schema, db } = await setupTestSchema("postgres_concurrency_0180");
+const { schema, db } = await setupTestSchema("postgres_concurrency_0180", {disposable:true});
 
 after(() => teardownTestSchema(schema, db));
 

@@ -68,7 +68,7 @@ async function retailerSession(shopId: number): Promise<string> {
   const posted = await linkRoute.POST(
     new Request(`http://localhost/retailer/link?token=${token}`, withCsrf( { method: "POST" }))
   );
-  assert.equal(posted.status, 302, "link POST must open a retailer session");
+  assert.equal(posted.status, 303, "link POST must open a retailer session");
   const cookie = cookieOf(posted);
   assert.ok(cookie, "link POST must set a retailer session cookie");
   return cookie;
@@ -236,6 +236,6 @@ test("retention: the retailer page states the 90 days and offers deletion", () =
   assert.match(dict, /kept for 90 days and then deleted/, "the privacy note states the retention period");
   assert.match(page, /DeleteCallHistoryForm/, "the erasure form is on the retailer page");
   const actions = readSrc("app/retailer/RetailerActions.tsx");
-  assert.match(dict, /Delete my call recordings/, "the form names what it deletes");
+  assert.match(dict, /Delete my call transcripts/, "the form names what it deletes");
   assert.match(actions, /\/api\/retailer\/delete-calls/, "the form calls the erasure route");
 });

@@ -1,3 +1,4 @@
+import { isRealCalendarDate } from "@/lib/importRows";
 import { NextResponse } from "next/server";
 import { createInvoice, listInvoices, listShops } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
@@ -25,7 +26,7 @@ export async function POST(req: Request) {
   const number = String(body?.number ?? "").trim();
   const amount = Number(body?.amount);
   const dueDate = String(body?.dueDate ?? "");
-  if (!shopId || !number || !Number.isFinite(amount) || amount <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+  if (!shopId || !number || !Number.isInteger(amount) || amount <= 0 || amount>2147483647 || !isRealCalendarDate(dueDate) || number.length>100) {
     return NextResponse.json({ error: "shopId, number, positive amount and dueDate (yyyy-mm-dd) are required" }, { status: 400 });
   }
   if (!(await listShops(session.distributorId)).some((s) => s.id === shopId)) {

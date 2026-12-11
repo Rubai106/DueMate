@@ -38,9 +38,9 @@ export interface DraftRow {
 
 /** Amount from a cell: strips ৳, commas and Tk/BDT markers. */
 export function parseAmountCell(value: unknown): number {
-  if (typeof value === "number") return value;
-  const n = Number(String(value ?? "").replace(/[৳,]/g, "").replace(/Tk|BDT/i, ""));
-  return Number.isFinite(n) ? n : 0;
+  if (typeof value === "number") return Number.isInteger(value) && value>0 && value<=2147483647?value:0;
+  const n = Number(String(value ?? "").replace(/[০-৯]/g,ch=>String(ch.charCodeAt(0)-2534)).replace(/[৳,]/g, "").replace(/Tk|BDT/i, ""));
+  return Number.isInteger(n) && n>0 && n<=2147483647 ? n : 0;
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;

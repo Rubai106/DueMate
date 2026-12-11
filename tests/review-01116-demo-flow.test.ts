@@ -1,3 +1,4 @@
+import { after as releaseSchema } from "node:test";
 // v0.11.16 demo-flow + Overview + disputes wave (review item 8 and
 // friends): source-level pins (the repo's established pattern for
 // .tsx, which node --test cannot import) plus behavioural pins where
@@ -126,7 +127,7 @@ test("v0.11.16-3: disputes page resolves in place — card per open dispute, no 
 // invoice is OPEN again — with no navigation involved. Uses a
 // throwaway SQLite file so the real data/duemate.db is untouched.
 register("./auth-hooks.mjs", import.meta.url);
-const { schema, db } = await setupTestSchema("review_01116_demo_flow");
+const { schema, db } = await setupTestSchema("review_01116_demo_flow", {disposable:true});
 const resolveDir = mkdtempSync(path.join(tmpdir(), "duemate-01116-dispute-"));
 const resolveDb = await import("../lib/db.ts");
 const resolveAuth = await import("../lib/auth.ts");
@@ -254,9 +255,9 @@ test("v0.11.16-6a: a failed toggle reverts to its previous state and says so", (
 
 test("v0.11.16-6b: each shop shows its consent provenance — never a staff grant as retailer consent", () => {
   const p = app("PolicyPanel.tsx");
-  assert.match(p, /Staff-recorded grant — not verified retailer consent/, "a staff toggle is labelled a staff-recorded grant");
-  assert.match(p, /Verified retailer consent/, "a retailer-channel grant is labelled verified consent");
-  assert.match(p, /Demo seed — a fixture, not consent/, "the demo seed is labelled a fixture, not consent");
+  assert.match(p,/p\.verdict/,"the panel displays the recorded decision");
+  assert.match(readFileSync(path.join(process.cwd(),"lib","consent.ts"),"utf8"), /Verified retailer consent/, "a retailer-channel grant is labelled verified consent");
+  assert.match(readFileSync(path.join(process.cwd(),"lib","consent.ts"),"utf8"), /Demo seed — browser demonstration only/, "the demo seed is labelled a fixture, not consent");
   assert.match(p, /Withdrawn /, "a withdrawn grant shows when it was withdrawn");
   assert.match(p, /scope \$\{p\.scope\}/, "the scope is shown");
   assert.match(p, /granted by \$\{p\.grantedBy\}/, "who granted it is shown");
@@ -280,7 +281,7 @@ test("v0.11.16-6c: provenance rules — only a retailer channel is verified cons
   assert.ok(byPhone);
   assert.equal(byPhone.channel, "retailer-phone");
   assert.equal(byPhone.captured_by, "retailer");
-  assert.equal(resolveDb.isRetailerVerifiedConsent(byPhone), true, "retailer-phone is verified consent");
+  assert.equal(resolveDb.isRetailerVerifiedConsent(byPhone), false, "a staff-attested phone conversation is distinguished from an authenticated retailer");
 
   const shopStaff = await resolveDb.createShop("Staff Shop", "01710000042", 50000);
   await resolveDb.setPermission(shopStaff, true, { capturedBy: "boss", channel: "staff-toggle" });
@@ -353,3 +354,5 @@ test("v0.11.16-7b: this wave's pages render no raw ISO date", () => {
   const d = dash("disputes/page.tsx");
   assert.match(d, /grantedAt: rec\.captured_at/, "provenance travels as raw data to the panel, which formats it");
 });
+
+releaseSchema(() => teardownTestSchema(schema, db));

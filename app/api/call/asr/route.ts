@@ -54,7 +54,7 @@ export async function POST(req: Request) {
   if (!(await listInvoices(session.distributorId)).some((i) => i.id === invoiceId)) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   }
-  const gate = await canPhoneCall(invoiceId);
+  const gate = await canPhoneCall(invoiceId,true);
   if (!gate.ok) {
     return NextResponse.json({ error: gate.error }, { status: gate.status });
   }

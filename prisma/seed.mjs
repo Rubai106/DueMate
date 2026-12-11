@@ -34,10 +34,14 @@ if (!DATABASE_URL) {
   );
 }
 
+if (process.env.DUEMATE_DEMO_DATASET !== "true" || !/(^|_)demo$/.test(new URL(DATABASE_URL).pathname.slice(1))) {
+  throw Error("Demo seed requires DUEMATE_DEMO_DATASET=true and a dedicated database ending in _demo.");
+}
 await runMigrations({ databaseUrl: DATABASE_URL });
 
 const pool = new pg.Pool({ connectionString: DATABASE_URL });
-const q = (sql, params = []) => pool.query(sql, params);
+const client = await pool.connect();
+const q = (sql, params = []) => client.query(sql, params);
 
 try {
   // Admin bootstrap (v0.11.0, Phase 1 item 1c): NO default password.
@@ -51,13 +55,21 @@ try {
   // lib/admin-bootstrap.mjs.) Runs before the already-seeded early exit
   // below, so older databases get the bootstrap too.
   const { bootstrapAdmin } = await import("../lib/admin-bootstrap.mjs");
-  await bootstrapAdmin(pool, process.env);
+  await q("BEGIN");
+  await q("LOCK TABLE dataset_settings IN EXCLUSIVE MODE");
 
+  if (process.env.DUEMATE_RESET_FIXTURE === "true") {
+    if (!(await q("SELECT disposable FROM dataset_settings")).rows[0].disposable || !["127.0.0.1","localhost","[::1]"].includes(new URL(DATABASE_URL).hostname)) throw Error("Reset requires an existing local disposable fixture");
+    await q("TRUNCATE shops,businesses,users,login_attempts,ai_rate_limits,auto_call_settings RESTART IDENTITY CASCADE");
+  }
+  await bootstrapAdmin(client, process.env);
   const existing = await q("SELECT COUNT(*) AS n FROM shops");
   if (Number(existing.rows[0].n) > 0) {
-    console.log("Already seeded — drop the database to reseed.");
-    process.exit(0);
-  }
+    if (!(await q("SELECT disposable FROM dataset_settings")).rows[0].disposable) throw Error("Existing operational shops prevent demo population");
+    await q("COMMIT");
+    console.log("Demo already populated.");
+  } else {
+  await q("UPDATE dataset_settings SET disposable=true");
 
   // v0.11.17, per-distributor auto-call settings: one row per
   // distributor. Migration 0002 already creates the distributor 1
@@ -166,17 +178,22 @@ try {
     );
   }
 
+  const day = (await q("SELECT (now() AT TIME ZONE 'Asia/Dhaka')::date::text AS day")).rows[0].day;
+  const group = (await q("SELECT business_id FROM shops WHERE id=$1",[karim])).rows[0].business_id;
+  await q("UPDATE shops SET business_id=$1 WHERE id=$2",[group,karimD2]);
+  await q("INSERT INTO capacity_events(shop_id,business_id,kind,actor,reason,details) VALUES ($1,$2,'linked','demo-fixture','Synthetic two-party grant','{}')",[karimD2,group]);
   const invRahela = await insertInvoice(rahela, "INV-219", 12500, "2026-12-05", "DISPUTED");
-  const invKarim = await insertInvoice(karim, "INV-221", 30000, "2026-12-12", "OPEN");
+  const invKarim = await insertInvoice(karim, "INV-221", 30000, day, "OPEN");
   await insertInvoice(alam, "INV-223", 8200, "2026-12-13", "OPEN");
   const invNewm = await insertInvoice(newm, "INV-218", 15000, "2026-11-25", "SETTLED");
+  await insertInvoice(karimD2, "STAGE-250", 40000, (await q("SELECT ($1::date - 5)::text AS day",[day])).rows[0].day, "OPEN");
   await insertInvoice(karimD2, "INV-225", 20000, "2026-12-14", "OPEN");
 
   await q("INSERT INTO disputes (invoice_id, reason) VALUES ($1, $2)", [
     invRahela,
     "2 cartons arrived damaged",
   ]);
-  await insertPromise(invKarim, 30000, "2026-12-12", "LOCKED");
+  await insertPromise(invKarim, 30000, day, "LOCKED");
   const keptPromise = await insertPromise(invNewm, 15000, "2026-11-25", "KEPT");
   // The seeded receipt carries a real hash, like one minted by closePromise:
   // SHA-256 of code|promise_id|amount|promised_date, so it verifies.
@@ -193,16 +210,22 @@ try {
   // The seeded payment was paid on time (due 2026-11-25, paid 2026-11-24),
   // so it counts as on-time payment history in prioritisation.
   await q(
-    "INSERT INTO payments (invoice_id, amount, source, reference, matched, paid_at) VALUES ($1, $2, 'STRIPE', $3, true, $4)",
-    [invNewm, 15000, "INV-218", "2026-11-24"]
+    "INSERT INTO payments (invoice_id, amount, source, reference, matched, paid_at, environment) VALUES ($1, $2, 'CASH', $3, true, $4, 'demo')",
+    [invNewm, 15000, "Seeded owner cash attestation · INV-218", "2026-11-24"]
   );
 
   console.log(
-    "Seeded: 2 distributors, 5 shops, 5 invoices, 1 dispute, 2 promises, 1 receipt (DM-1042)" +
+    "Seeded: 2 distributors, 5 shops, 6 invoices, 1 dispute, 2 promises, 1 receipt (DM-1042)" +
       (SEED_DEMO_STAFF
         ? ", demo staff demo-staff-d1 (distributor 1) + demo-staff-d2 (distributor 2)."
         : ", no demo staff (DUEMATE_SEED_DEMO_STAFF is not true).")
   );
+  await q("COMMIT");
+  }
+} catch (error) {
+  await q("ROLLBACK");
+  throw error;
 } finally {
+  client.release();
   await pool.end();
 }

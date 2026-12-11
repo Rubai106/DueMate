@@ -17,8 +17,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
-const { schema, db } = await setupTestSchema("promiseproof_claim_0140");
 
 test("no product surface claims 'no ranking anywhere' for the whole product", () => {
   const surfaces = [
@@ -38,15 +36,11 @@ test("no product surface claims 'no ranking anywhere' for the whole product", ()
   }
 });
 
-test("the narrowed claim names the artifact and the queue separately", () => {
-  const rehearsal = readFileSync(new URL("../CONGRESS/pitch-rehearsal.md", import.meta.url), "utf8");
-  assert.match(rehearsal, /PromiseProof itself is positive-only/, "the safeguards beat narrows the claim to the artifact");
-  assert.match(rehearsal, /staff call queue is separately ordered by/, "the safeguards beat names the queue ordering");
-  assert.match(rehearsal, /PromiseProof receipts carry no score/, "the Q&A narrows the claim the same way");
-  const video = readFileSync(new URL("../CONGRESS/demo-video-plan.md", import.meta.url), "utf8");
-  assert.match(video, /staff call queue is separately ordered by/, "the video plan narrows the on-screen claim");
-  const summary = readFileSync(new URL("../CONGRESS/one-page-summary.md", import.meta.url), "utf8");
-  assert.match(summary, /staff call queue orders invoices by urgency/, "the summary keeps its earlier narrowing");
+test("public materials distinguish queue reasons, agreements and payment evidence",()=>{
+  const read=(p:string)=>readFileSync(new URL("../CONGRESS/"+p,import.meta.url),"utf8");
+  assert.match(read("pitch-rehearsal.md"),/reported fulfillment or payment allocation/);
+  assert.match(read("one-page-summary.md"),/payment evidence/);
+  assert.match(read("demo-video-plan.md"),/overdue reason/);
 });
 
 test("the receipt card itself keeps the artifact claim", () => {

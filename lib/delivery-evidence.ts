@@ -1,3 +1,4 @@
+import { crc32, inflateSync } from "node:zlib";
 // Delivery evidence (v0.15.0, Batch 4, audit J-P1-11): the Two-Way
 // Promise's fairness claim rests on evidence that can be evidenced.
 // Before this, evidence was one free-text input ("note or photo
@@ -101,17 +102,37 @@ export function evidenceSummary(delivery: {
 
 /** PNG magic bytes — the file must BE a PNG, not just end in .png. */
 export function isPng(bytes: Uint8Array): boolean {
-  return (
-    bytes.length >= 8 &&
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47 &&
-    bytes[4] === 0x0d &&
-    bytes[5] === 0x0a &&
-    bytes[6] === 0x1a &&
-    bytes[7] === 0x0a
-  );
+  const file=Buffer.from(bytes);
+  if(file.length<45 || file.length>MAX_EVIDENCE_PHOTO_BYTES || file.subarray(0,8).toString("hex")!=="89504e470d0a1a0a") return false;
+  const data:Buffer[]=[];
+  let scanBytes=0,height=0;
+  for(let offset=8;offset+12<=file.length;){
+    const size=file.readUInt32BE(offset), end=offset+8+size;
+    if(end+4>file.length || crc32(file.subarray(offset+4,end))!==file.readUInt32BE(end)) return false;
+    const kind=file.toString("ascii",offset+4,offset+8), payload=file.subarray(offset+8,end);
+    if(offset===8 && kind!=="IHDR") return false;
+    if(kind==="IHDR"){
+      if(offset!==8 || size!==13) return false;
+      const width=payload.readUInt32BE(0);height=payload.readUInt32BE(4);
+      const channels:Record<number,number>={0:1,2:3,3:1,4:2,6:4};
+      const validDepth:Record<number,number[]>={0:[1,2,4,8,16],2:[8,16],3:[1,2,4,8],4:[8,16],6:[8,16]};
+      if(!width || !height || !validDepth[payload[9]]?.includes(payload[8]) || payload[10] || payload[11] || payload[12]) return false;
+      scanBytes=1+Math.ceil(width*channels[payload[9]]*payload[8]/8);
+      if(scanBytes*height>32*1024*1024) return false;
+    }
+    if(kind==="IDAT") data.push(payload);
+    if(kind==="IEND"){
+      if(size || end+4!==file.length || !data.length) return false;
+      try {
+        const pixels=inflateSync(Buffer.concat(data),{maxOutputLength:scanBytes*height});
+        if(pixels.length!==scanBytes*height) return false;
+        for(let row=0;row<height;row++) if(pixels[row*scanBytes]>4) return false;
+        return true;
+      } catch {return false;}
+    }
+    offset=end+4;
+  }
+  return false;
 }
 
 /** Where photos live. `DUEMATE_EVIDENCE_DIR` overrides the default

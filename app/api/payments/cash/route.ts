@@ -1,3 +1,4 @@
+import { tenantInvoice } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { listInvoices, recordCashPaymentAtomic } from "@/lib/db";
@@ -46,10 +47,10 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
   const amount = Number(body?.amount);
-  if (!invoiceId || !Number.isFinite(amount) || amount <= 0) {
+  if (!invoiceId || !Number.isInteger(amount) || amount <= 0 || amount>2147483647) {
     return NextResponse.json({ error: "invoiceId and a positive amount are required" }, { status: 400 });
   }
-  const invoice = (await listInvoices(sessionUser.distributorId)).find((i) => i.id === invoiceId);
+  const invoice = await tenantInvoice(invoiceId,sessionUser.distributorId);
   if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   // No OPEN pre-check here on purpose: a retry with the same key must
   // return the ORIGINAL result even after the first payment was

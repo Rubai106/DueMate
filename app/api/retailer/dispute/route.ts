@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { listInvoices, openDispute, DISPUTE_CATEGORIES, type DisputeCategory } from "@/lib/db";
+import { retailerInvoices, openDispute, DISPUTE_CATEGORIES, type DisputeCategory } from "@/lib/db";
 import { requireRetailer } from "@/lib/retailer-links";
 import { requireCsrf } from "@/lib/csrf";
 
@@ -36,7 +36,7 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  const invoice = (await listInvoices()).find((i) => i.id === invoiceId);
+  const invoice = (await retailerInvoices(retailer.shopId)).find((i) => i.id === invoiceId);
   if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   if (invoice.shop_id !== retailer.shopId) {
     return NextResponse.json(

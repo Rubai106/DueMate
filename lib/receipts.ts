@@ -78,6 +78,14 @@ export function receiptHash(
     .digest("hex");
 }
 
+export function evidenceFingerprint(fields: (string | number)[], key = getReceiptHmacSecret()): string {
+  return createHmac("sha256",key).update(JSON.stringify(["duemate-evidence-v1",...fields])).digest("hex");
+}
+export function evidenceMatches(fields:(string|number)[], hash:string):boolean {
+  const keys=[getReceiptHmacSecret(), ...(process.env.RECEIPT_PREVIOUS_KEYS||"").split(",").filter(Boolean)];
+  return keys.some(key=>timingSafeHexEqual(evidenceFingerprint(fields,key),hash));
+}
+
 function timingSafeHexEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   return timingSafeEqual(Buffer.from(a), Buffer.from(b));

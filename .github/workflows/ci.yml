@@ -34,7 +34,8 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-      - run: npm install
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr-ben tesseract-ocr-eng ffmpeg
+      - run: npm ci
       - run: npm test
       - run: npx tsc --noEmit
       - run: npm run build

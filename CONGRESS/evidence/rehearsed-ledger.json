@@ -1,0 +1,24 @@
+{
+  "summary": [
+    {
+      "shops": "5",
+      "invoices": "6",
+      "face": "125700",
+      "allocated": "20000",
+      "historical_receipts": "1",
+      "typed_receipts": "2",
+      "disposable": true
+    }
+  ],
+  "legacy": [],
+  "review": [],
+  "ambiguity": [
+    {
+      "relationships": [
+        2,
+        5
+      ],
+      "private_groups": "1"
+    }
+  ]
+}

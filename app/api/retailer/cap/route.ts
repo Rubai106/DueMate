@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { listShops, setShopWeeklyCap } from "@/lib/db";
+import { retailerShop, setShopWeeklyCap } from "@/lib/db";
 import { requireRetailer } from "@/lib/retailer-links";
 import { formatTaka } from "@/lib/format";
 import { requireCsrf } from "@/lib/csrf";
@@ -22,19 +22,19 @@ export async function POST(req: Request) {
   if (csrf) return csrf;
   const body = await req.json().catch(() => null);
   const weeklyCap = Number(body?.weeklyCap);
-  if (!Number.isFinite(weeklyCap) || weeklyCap < 0) {
+  if (typeof body?.weeklyCap !== "number" || !Number.isInteger(weeklyCap) || weeklyCap < 0 || weeklyCap > 2147483647) {
     return NextResponse.json(
-      { error: "weeklyCap must be a non-negative number" },
+      { error: "weeklyCap must be a non-negative whole taka amount" },
       { status: 400 }
     );
   }
-  const shop = (await listShops()).find((s) => s.id === retailer.shopId);
+  const shop = await retailerShop(retailer.shopId);
   if (!shop) return NextResponse.json({ error: "shop not found" }, { status: 404 });
-  const cap = Math.floor(weeklyCap);
+  const cap = weeklyCap;
   await setShopWeeklyCap(shop.id, cap);
   return NextResponse.json({
     shopId: shop.id,
     weeklyCap: cap,
-    message: `Your weekly promise cap is now ${formatTaka(cap)}. Promises in any one week cannot total more than this.`,
+    message: `Your weekly promise cap is now ${formatTaka(cap)}. Existing commitments are preserved.`,
   });
 }

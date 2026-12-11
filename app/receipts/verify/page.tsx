@@ -91,15 +91,16 @@ export default async function VerifyReceiptPage({
           </b>
           <p className="mt-2 text-sm leading-relaxed text-white/75">
             {result.valid
-              ? "This receipt's facts match its fingerprint — it was issued by DueMate and has not been altered since."
+              ? "The stored event matches the displayed fingerprint."
               : "This receipt's facts do not match its fingerprint — it may have been altered. Ask a person to review it."}
           </p>
           <div className="mt-4 space-y-1.5 border-t border-dashed border-white/20 pt-4 font-mono text-[13px]">
             <p className="flex justify-between"><span className="text-white/50">Receipt</span><b>#{result.code}</b></p>
-            <p className="flex justify-between"><span className="text-white/50">Shop</span><b>{result.shop_name}</b></p>
-            <p className="flex justify-between"><span className="text-white/50">Invoice</span><b>{result.invoice_number}</b></p>
+            <p>Evidence: {result.kind} · {result.provenance} · {result.environment}</p>
+            {result.kind !== "payment" && <p>Payment requires a separate verified allocation.</p>}
+            {result.amended && <p>This agreement has a later amendment. Its original terms appear below.</p>}
             <p className="flex justify-between"><span className="text-white/50">Amount</span><b>{formatTaka(result.amount)}</b></p>
-            <p className="flex justify-between"><span className="text-white/50">Promised</span><b>{formatDateBD(result.promised_date)}</b></p>
+            <p className="flex justify-between"><span className="text-white/50">Event date</span><b>{formatDateBD(result.promised_date)}</b></p>
             <p className="flex justify-between"><span className="text-white/50">Hash</span><b>{result.hashKind === "hmac" ? "HMAC-SHA256" : result.hashKind === "legacy" ? "SHA-256 (legacy)" : "unknown"} {result.hashPrefix}…</b></p>
           </div>
         </div>

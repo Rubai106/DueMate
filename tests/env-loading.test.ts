@@ -9,8 +9,6 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseEnvLine, loadEnvFile } from "../lib/load-env.mjs";
-import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
-const { schema, db } = await setupTestSchema("env_loading");
 
 test("parseEnvLine: plain, quoted, export, and empty values", () => {
   assert.deepEqual(parseEnvLine("GROQ_API_KEY=gsk_abc"), ["GROQ_API_KEY", "gsk_abc"]);

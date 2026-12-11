@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { listInvoices } from "@/lib/db";
+import { invoiceById } from "@/lib/db";
 import { requireRetailer } from "@/lib/retailer-links";
 import { startBkashCheckout } from "@/lib/bkash-create";
 import { requireCsrf } from "@/lib/csrf";
@@ -31,7 +31,7 @@ export async function POST(req: Request) {
   if (!invoiceId || !Number.isFinite(amount)) {
     return NextResponse.json({ error: "invoiceId and amount are required" }, { status: 400 });
   }
-  const invoice = (await listInvoices()).find((i) => i.id === invoiceId);
+  const invoice = await invoiceById(invoiceId,retailer.shopId);
   if (!invoice || invoice.shop_id !== retailer.shopId) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   }

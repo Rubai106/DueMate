@@ -15,6 +15,8 @@ import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 register("./auth-hooks.mjs", import.meta.url);
 const { schema, db } = await setupTestSchema("real_workflow");
 
+await db.getPool().query("UPDATE dataset_settings SET disposable=true");
+process.env.DUEMATE_DEMO_DATASET="true";
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
 process.env.BKASH_USERNAME = "test-user";
@@ -570,7 +572,7 @@ test("3: transaction-note guards — anon 401, empty number 400, unknown invoice
 test("demo label: the browser voice call says it is a demo, not a phone call", () => {
   const liveSrc = readFileSync(path.join(process.cwd(), "app", "LiveCall.tsx"), "utf8");
   assert.match(liveSrc, /Demo voice call/, "panel heading is a demo call, not a live one");
-  assert.match(liveSrc, /Real AI · speaks Bangla/, "the real-AI fact stays — the Groq AI is real");
+  assert.match(liveSrc, /Bangla browser conversation/, "the transport label also applies during an offline typed turn");
   assert.match(liveSrc, /Start the demo call/, "the start button says demo");
   assert.doesNotMatch(liveSrc, /Live voice call/, "no 'live voice call' badge left");
   const pageSrc = readFileSync(path.join(process.cwd(), "app", "dashboard", "queue", "page.tsx"), "utf8");

@@ -1,0 +1,41 @@
+{
+  "summary": [
+    {
+      "shops": "5",
+      "invoices": "5",
+      "face": "85700",
+      "allocated": "0",
+      "historical_receipts": "1",
+      "typed_receipts": "0",
+      "disposable": false
+    }
+  ],
+  "legacy": [
+    {
+      "invoice_id": 4,
+      "environment": "simulation",
+      "payments": "1",
+      "affected_amount": "15000",
+      "status": "SETTLED",
+      "related_promises": "1",
+      "related_receipts": "1"
+    }
+  ],
+  "review": [
+    {
+      "id": 4,
+      "amount": 15000,
+      "status": "SETTLED",
+      "verified_allocation": "0"
+    }
+  ],
+  "ambiguity": [
+    {
+      "relationships": [
+        2,
+        5
+      ],
+      "private_groups": "2"
+    }
+  ]
+}

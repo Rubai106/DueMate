@@ -1,3 +1,4 @@
+import {dhakaTodayISO} from "../lib/dates.ts";
 // Transactional disputes and shifts (v0.17.0, F-12): openDispute,
 // resolveDispute and applyDeliveryShift each used to run two or three
 // statements without a transaction — a crash between them left the
@@ -25,7 +26,7 @@ const { schema, db } = await setupTestSchema("transactional_disputes_0170");
 
 after(() => teardownTestSchema(schema, db));
 
-async function fixture(amount = 10000, dueDate = "2026-12-10") {
+async function fixture(amount = 10000, dueDate = dhakaTodayISO()) {
   const shopId = await db.createShop("Txn Shop", "01710000111", 50000);
   const invoiceId = await db.createInvoice(shopId, `INV-T${invoiceIdCounter++}`, amount, dueDate);
   const promiseId = await db.createPromise(invoiceId, amount, dueDate);
@@ -107,10 +108,10 @@ test("source pins: openDispute, resolveDispute and applyDeliveryShift each run i
     const next = src.indexOf("\nexport async function", start + fn.length);
     const body = src.slice(start, next === -1 ? undefined : next);
     assert.ok(body.includes("withTx"), `${fn} runs inside withTx`);
-    assert.ok(body.includes("client?: pg.PoolClient"), `${fn} takes an optional outer-transaction client`);
+    assert.ok(/client\?\s*:\s*(pg\.PoolClient|DbClient)/.test(body), `${fn} takes an optional outer-transaction client`);
     // The join takes two shapes in this file — `if (client) return run(client);`
     // (openDispute) and `if (client) await run(client);` (resolveDispute,
     // applyDeliveryShift) — either way the caller's client is used, never nested.
-    assert.ok(body.includes("if (client)"), `${fn} joins the caller's transaction instead of nesting`);
+    assert.ok(/if \(client\)|client\s*\?\s*apply\(client\)/.test(body), `${fn} joins the caller's transaction instead of nesting`);
   }
 });

@@ -13,29 +13,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { promiseOptions } from "../lib/rules.ts";
-import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
-const { schema, db } = await setupTestSchema("cap_oracle_disclosure_0170");
 
 function readDoc(p: string): string {
   return readFileSync(new URL(p, import.meta.url), "utf8");
 }
 
-test("README states the oracle honestly: options reveal the room by presence or absence", () => {
-  const readme = readDoc("../README.md");
-  assert.match(readme, /presence or absence/, "README names the presence/absence leak");
-  assert.match(readme, /another distributor/, "README names the cross-distributor room");
-  assert.match(readme, /never shown as a number|as a number/, "README states no figure ever appears");
+test("staff-facing documentation explains residual inference and private retailer entry",()=>{
+  for(const name of ["../README.md","../DEPLOY.md"]){
+    const doc=readDoc(name);
+    assert.match(doc,/no capacity-dependent offer list/);
+    assert.match(doc,/yes\/no/i);
+  }
 });
-
-test("DEPLOY.md carries the Cap privacy section with the three option conditions", () => {
-  const deploy = readDoc("../DEPLOY.md");
-  assert.match(deploy, /Cap privacy/, "DEPLOY.md has the Cap privacy section");
-  assert.match(deploy, /pay-in-full only when/, "DEPLOY.md states the pay-in-full condition");
-  assert.match(deploy, /partial only when/, "DEPLOY.md states the partial condition");
-  assert.match(deploy, /instalments only when/, "DEPLOY.md states the instalment condition");
-  assert.match(deploy, /accepted, not fixed/, "DEPLOY.md states the decision");
-});
-
 test("the mechanism the docs describe: option presence follows the room, no figures anywhere", () => {
   const shop = { weeklyCap: 50000, distributorName: "DueMate demo distributor" };
   // Room 20000 (locked 30000), invoice 25000: full does not fit,

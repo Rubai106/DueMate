@@ -1,6 +1,6 @@
 import {
   listShops, listInvoices, listPromises,
-  paidTotalForInvoice, getResolutionNote,
+  invoicePaidTotals, getResolutionNote,
 } from "@/lib/db";
 import LedgerCards, { type LedgerCard } from "../../LedgerCards";
 import { shiftDueDate } from "@/lib/rules";
@@ -25,6 +25,7 @@ export default async function LedgerPage() {
   // v0.11.16, tenant isolation (review P0): this distributor's rows only.
   const distributorId = await dashboardDistributorId();
   const shops = await listShops(distributorId);
+  const allocations=await invoicePaidTotals(distributorId);
   const invoices = await listInvoices(distributorId);
   const promises = await listPromises(distributorId);
   // v0.17.0, F-01: the Dhaka date, so an expired promise does not
@@ -59,24 +60,18 @@ export default async function LedgerPage() {
       invs.find((i) => i.status === "DISPUTED") ??
       invs.find((i) => i.status === "OPEN") ??
       invs[0];
-    const outstanding = (
-      await Promise.all(
-        invs
-          .filter((i) => i.status !== "SETTLED")
-          .map(async (i) => Math.max(0, i.amount - (await paidTotalForInvoice(i.id))))
-      )
-    ).reduce((s, v) => s + v, 0);
+    const outstanding=invs.filter(i=>i.status!=="SETTLED").reduce((sum,i)=>sum+Math.max(0,i.amount-(allocations.get(i.id)??0)),0);
     // v0.14.0, Batch 3, audit J-P1-14: flag the row when the shop has
     // no usable phone — the failure used to surface only at call time.
     const phoneWarning = !isUsableBDPhone(shop.phone);
     if (!primary) {
       return { shopName: shop.name, amount: 0, pill: "No invoices", pillCls: pillCls.OPEN, meta: "", detail: "No invoices yet for this shop.", phoneWarning };
     }
-    const amount = outstanding > 0 ? outstanding : primary.amount;
+    const amount = outstanding;
     const prom = promiseFor(primary.id);
     // A partially-paid invoice shows what is left, not just its total
     // (v0.11.1: bKash installments leave it OPEN until fully covered).
-    const primaryPaid = await paidTotalForInvoice(primary.id);
+    const primaryPaid = allocations.get(primary.id)??0;
     const primaryRemaining = Math.max(0, primary.amount - primaryPaid);
     const meta =
       primary.status === "OPEN" && primaryPaid > 0

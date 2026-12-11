@@ -1,6 +1,6 @@
 import {
   listShops, listInvoices, listPayments, listPromises,
-  paidTotalForInvoice,
+  invoicePaidTotals,
 } from "@/lib/db";
 import { dhakaTodayISO } from "@/lib/dates";
 import { computeMoneyStrip } from "@/lib/money-strip";
@@ -26,6 +26,7 @@ export default async function Dashboard() {
   const payments = await listPayments(distributorId);
   const promises = await listPromises(distributorId);
   // v0.12.0, §16 item 5: "today" is the Dhaka date.
+  const paidByInvoice=await invoicePaidTotals(distributorId);
   const todayISO = dhakaTodayISO();
 
   // v0.15.0, Batch 4, audit J-P1-01 — THE MONEY STRIP. One centred
@@ -79,7 +80,7 @@ export default async function Dashboard() {
   const aging = await Promise.all(buckets.map(async (b) => {
     const invs = invoices.filter((i) => i.status !== "SETTLED" && b.test(i.due_date));
     const value = (
-      await Promise.all(invs.map(async (i) => Math.max(0, i.amount - (await paidTotalForInvoice(i.id)))))
+      invs.map(i=>Math.max(0,i.amount-(paidByInvoice.get(i.id)??0)))
     ).reduce((s, v) => s + v, 0);
     return { label: b.label, sub: `${invs.length} invoice${invs.length === 1 ? "" : "s"}`, value, display: formatTaka(value) };
   }));

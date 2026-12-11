@@ -73,6 +73,7 @@ export async function scrubCallHistoryForShop(shopId: number): Promise<number> {
     "UPDATE calls SET history = '[]' WHERE shop_id = $1 AND history != '[]'",
     [shopId]
   );
+  await getPool().query("DELETE FROM browser_negotiations WHERE invoice_id IN (SELECT id FROM invoices WHERE shop_id=$1)",[shopId]);
   return res.rowCount ?? 0;
 }
 
@@ -118,5 +119,8 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<{
 }> {
   const transcriptsScrubbed = await scrubOldCallTranscripts(now);
   const audioDeleted = await deleteOldTtsAudio(now);
+  await getPool().query("DELETE FROM browser_negotiations WHERE expires_at<now()");
+  await getPool().query(`INSERT INTO maintenance_runs(job,last_success,result) VALUES('retention',now(),$1) ON CONFLICT(job)
+    DO UPDATE SET last_success=excluded.last_success,result=excluded.result`,[JSON.stringify({transcriptsScrubbed,audioDeleted})]);
   return { transcriptsScrubbed, audioDeleted };
 }

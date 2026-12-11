@@ -1,3 +1,4 @@
+import { recentEvidence } from "@/lib/db";
 import { headers } from "next/headers";
 import { listShops, listInvoices, listPromises, getShopRule, listReceipts, paidTotalForInvoice, listInstalmentPlans, getDeliveryForPromise } from "@/lib/db";
 import { evidenceSummary } from "@/lib/delivery-evidence";
@@ -21,6 +22,7 @@ export default async function PromisesPage() {
   // only — including the receipt, so another distributor's latest
   // PromiseProof never renders here.
   const distributorId = await dashboardDistributorId();
+  const evidence = await recentEvidence(distributorId);
   const shops = await listShops(distributorId);
   const invoices = await listInvoices(distributorId);
   const promises = await listPromises(distributorId);
@@ -280,6 +282,10 @@ export default async function PromisesPage() {
           )}
         </section>
 
+        <section className="mt-8" aria-label="Agreement and payment evidence">
+          <h2 className="font-vault text-lg">Agreement and payment evidence</h2>
+          {evidence.map(e=><p key={e.code} className="mt-2">{e.invoice_number} · {e.kind} · {formatTaka(e.amount)} · {e.provenance} · {e.environment} <a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-black" href={`/receipts/verify?code=${e.code}`}>{e.code}</a></p>)}
+        </section>
         {/* Receipt history (v0.14.0, Batch 3, audit J-P1-09): every
             kept promise's receipt, not just the latest — the latest
             stays the featured card above. One receipt is an anecdote;

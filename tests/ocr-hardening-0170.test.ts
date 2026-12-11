@@ -83,11 +83,16 @@ const sleepScript = `#!/bin/sh
 sleep 30
 `;
 function installFakeTesseract(script: string): void {
-  writeFileSync(path.join(binDir, "tesseract"), script);
-  chmodSync(path.join(binDir, "tesseract"), 0o755);
-  process.env.PATH = `${binDir}:${realPath}`;
+  const adapter=path.join(binDir,"fake-ocr.cjs");
+  writeFileSync(adapter,script===sleepScript?"setTimeout(()=>{},30000)":`
+    const fs=require('fs');const file=process.argv[2];fs.appendFileSync(${JSON.stringify(logPath)},file+'\\n');
+    console.log('level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num\\tleft\\ttop\\twidth\\theight\\tconf\\ttext');
+    console.log('5\\t1\\t1\\t1\\t1\\t1\\t0\\t0\\t100\\t20\\t95\\tINV-9001 2026-12-20 ৳5000 '+fs.readFileSync(file,'utf8'));
+  `);
+  process.env.DUEMATE_OCR_TEST_ADAPTER=adapter;
 }
 function removeFakeTesseract(): void {
+  delete process.env.DUEMATE_OCR_TEST_ADAPTER;
   process.env.PATH = realPath;
 }
 
@@ -241,7 +246,7 @@ test("D9: source pins — the production image provisions Tesseract, and Render 
 // the Bengali data, then running this file.
 const hasRealTesseract = (() => {
   try {
-    execFileSync("which", ["tesseract"], { stdio: "ignore" });
+    execFileSync("tesseract", ["--version"], { stdio: "ignore" });
     return true;
   } catch {
     return false;

@@ -1,3 +1,4 @@
+import { tenantPromise } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { listPromises, closePromise } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
@@ -21,7 +22,7 @@ export async function POST(req: Request) {
   if (!promiseId || (outcome !== "KEPT" && outcome !== "BROKEN")) {
     return NextResponse.json({ error: "promiseId and outcome KEPT|BROKEN are required" }, { status: 400 });
   }
-  const promise = (await listPromises(session.distributorId)).find((p) => p.id === promiseId);
+  const promise = await tenantPromise(promiseId,session.distributorId);
   if (!promise) return NextResponse.json({ error: "promise not found" }, { status: 404 });
   // The LOCKED check lives INSIDE closePromise (v0.11.2, review item
   // 2a): a check here, outside the transaction, races — two concurrent

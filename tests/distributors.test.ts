@@ -1,3 +1,5 @@
+import { after as releaseSchema } from "node:test";
+import {grantSharedCapacity} from "./test-helpers.ts";
 // Cross-distributor Promise Lock (v0.10.0): one retailer, one weekly cap,
 // shared across distributors. Retailer identity across distributors is
 // the shop phone number — same phone = same retailer.
@@ -24,6 +26,7 @@ const shopA = Number(
 const shopB = Number(
   (await db.getPool().query("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES ($1, $2, $3, $4) RETURNING id", ["Karim Traders (Distributor 2)", "01710000002", 50000, 2])).rows[0].id
 );
+await grantSharedCapacity(shopA,shopB);
 const invA = Number(
   (await db.getPool().query("INSERT INTO invoices (shop_id, number, amount, due_date, status) VALUES ($1, $2, $3, $4, $5) RETURNING id", [shopA, "INV-221", 30000, "2026-12-12", "OPEN"])).rows[0].id
 );
@@ -106,3 +109,5 @@ test("cross-distributor option labels never leak cap numbers", () => {
     assert.doesNotMatch(o.label, /cap|room/i);
   }
 });
+
+releaseSchema(() => teardownTestSchema(schema, db));

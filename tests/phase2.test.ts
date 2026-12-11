@@ -1,3 +1,4 @@
+import {grantSharedCapacity} from "./test-helpers.ts";
 // Phase 2 (v0.11.0, P1) regression tests. Same tmpdir-DB pattern as
 // tests/routes.test.ts: route handlers called directly with Request
 // objects, no network, no server.
@@ -87,6 +88,7 @@ test("2a: +880 and 017 shops share one cap; a next-week promise consumes none of
   // Same retailer under two spellings, two distributors.
   const shopA = await db.createShop("Weekly A", "+8801710000101", 50000);
   const shopB = await db.createShop("Weekly B", "01710000101", 50000);
+await grantSharedCapacity(shopA,shopB);
   assert.equal((await db.listShops()).find((s) => s.id === shopA)?.phone, "01710000101");
   const invA = await db.createInvoice(shopA, "INV-W1", 30000, "2026-12-12");
   await db.createPromise(invA, 30000, "2026-12-12"); // week 2026-W50

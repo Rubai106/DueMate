@@ -1,0 +1,8 @@
+{
+  "synthetic": true,
+  "microphone": "injected permission denial, typed input available",
+  "network": "respond request interrupted, error visible, typed retry accepted",
+  "humanHelp": "browser conversation ended",
+  "invalidLink": "recovery screen without invoice details",
+  "health": "ok"
+}

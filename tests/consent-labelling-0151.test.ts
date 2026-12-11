@@ -36,91 +36,24 @@ after(() => teardownTestSchema(schema, db));
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const readSrc = (p: string) => readFileSync(path.join(repoRoot, p), "utf8").replace(/\r\n/g, "\n");
 
-test("J-P1-07: a retailer-channel grant is verified retailer consent", () => {
-  assert.equal(
-    consent.consentVerdict({ calls_allowed: 1, channel: "retailer-phone" }),
-    "Verified retailer consent",
-  );
-  assert.equal(
-    consent.consentVerdict({ calls_allowed: 1, channel: "retailer-in-person" }),
-    "Verified retailer consent",
-  );
-});
-
-test("J-P1-07: a staff toggle is labelled a staff-recorded grant, never retailer consent", () => {
-  const line = consent.consentVerdict({ calls_allowed: 1, channel: "staff-toggle" });
-  assert.equal(line, "Staff-recorded grant — not verified retailer consent");
-  assert.ok(!/verified retailer consent/i.test(line.replace("not verified retailer consent", "")), "the line must not claim verified consent anywhere else");
-});
-
-test("J-P1-07: the demo seed is labelled a fixture, not consent", () => {
-  assert.equal(
-    consent.consentVerdict({ calls_allowed: 1, channel: "seed-demo" }),
-    "Demo seed — a fixture, not consent",
-  );
-});
-
-test("J-P1-07: no record, a revoked grant, or an unknown channel never reads as consent", () => {
-  assert.equal(consent.consentVerdict(undefined), "No permission — calls blocked");
-  assert.equal(consent.consentVerdict(null), "No permission — calls blocked");
-  assert.equal(
-    consent.consentVerdict({ calls_allowed: 0, channel: "retailer-phone" }),
-    "No permission — calls blocked",
-    "a revoked retailer grant is blocked, not consent",
-  );
-  assert.equal(
-    consent.consentVerdict({ calls_allowed: 1, channel: "something-new" }),
-    "Recorded grant — not verified retailer consent",
-    "an unknown channel defaults to not-verified, never to verified",
-  );
-});
-
-test("J-P1-07: the verdict follows the real permission records the app writes", async () => {
-  const staffShop = await db.createShop("Staff Grant Store", "01710000011", 50000, 1);
-  await db.setPermission(staffShop, true, { capturedBy: "demo-staff-d1", channel: "staff-toggle" });
-  assert.equal(
-    consent.consentVerdict((await db.getPermissionRecords()).get(staffShop)),
-    "Staff-recorded grant — not verified retailer consent",
-  );
-  const seedShop = await db.createShop("Seed Fixture Store", "01710000012", 50000, 1);
-  await db.setPermission(seedShop, true, { capturedBy: "seed", channel: "seed-demo" });
-  assert.equal(
-    consent.consentVerdict((await db.getPermissionRecords()).get(seedShop)),
-    "Demo seed — a fixture, not consent",
-  );
-  const retailerShop = await db.createShop("Retailer Said Yes Store", "01710000013", 50000, 1);
-  await db.setPermission(retailerShop, true, { capturedBy: "retailer", channel: "retailer-phone" });
-  assert.equal(
-    consent.consentVerdict((await db.getPermissionRecords()).get(retailerShop)),
-    "Verified retailer consent",
-  );
-  assert.ok(db.isRetailerVerifiedConsent((await db.getPermissionRecords()).get(retailerShop)), "the canonical helper agrees for the retailer channel");
-  assert.equal(
-    db.isRetailerVerifiedConsent((await db.getPermissionRecords()).get(staffShop)),
-    false,
-    "the canonical helper disagrees for the staff toggle — only the channel proves it",
-  );
-});
-
-test("J-P1-07: the verdict wording matches PolicyPanel's provenance line", () => {
-  // The same four verdicts live in two places by design: PolicyPanel
-  // renders the full provenance line on the Disputes page (pinned by
-  // tests/review-01116-demo-flow.test.ts), and lib/consent.ts renders
-  // the one-line verdict wherever a call is placed. If the wording
-  // changes, change both files.
-  const helper = readSrc("lib/consent.ts");
-  const panel = readSrc("app/PolicyPanel.tsx");
-  for (const verdict of [
-    "Verified retailer consent",
-    "Demo seed — a fixture, not consent",
-    "Staff-recorded grant — not verified retailer consent",
-    "Recorded grant — not verified retailer consent",
-  ]) {
-    assert.ok(helper.includes(verdict), `lib/consent.ts must carry "${verdict}"`);
-    assert.ok(panel.includes(verdict), `PolicyPanel.tsx must carry "${verdict}"`);
+test("consent provenance requires version, scope and time",()=>{
+  const at="2026-12-10T10:00:00Z";
+  for(const channel of ["retailer-link","retailer-in-person","retailer-phone","seed-demo"]){
+    assert.equal(consent.hasCallConsent({calls_allowed:1,channel}),false);
+    assert.match(consent.consentVerdict({calls_allowed:1,channel}),/blocked/);
   }
+  const grant={calls_allowed:1,channel:"retailer-link",scope:"ai-calls",consent_version:"1",consent_granted_at:at};
+  assert.equal(consent.consentVerdict(grant),"Verified retailer consent");
+  assert.equal(consent.consentVerdict({...grant,channel:"retailer-phone"}),"Staff-attested retailer consent");
+  assert.equal(consent.hasCallConsent({...grant,withdrawn_at:at}),false);
+  assert.equal(consent.hasCallConsent({...grant,channel:"staff-toggle"}),false);
+  assert.equal(consent.hasCallConsent(undefined),false);
+  assert.equal(consent.hasCallConsent({...grant,scope:"capacity"}),false);
 });
-
+test("policy and queue use the same consent verdict",()=>{
+  assert.match(readSrc("app/dashboard/disputes/page.tsx"),/consentVerdict\(rec\)/);
+  assert.match(readSrc("app/PolicyPanel.tsx"),/p\.verdict/);
+});
 test("J-P1-07: the queue page passes the consent line into rows and call controls", () => {
   const page = readSrc("app/dashboard/queue/page.tsx");
   assert.match(page, /getPermissionRecords/, "the queue page reads the full permission records");

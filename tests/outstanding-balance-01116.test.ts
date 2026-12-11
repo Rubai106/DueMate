@@ -29,13 +29,13 @@ await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toIS
 // Invoice 20000 with 12000 already paid (matched): outstanding is 8000.
 const shop = await db.createShop("Outstanding Shop", "01710000061", 50000);
 const inv = await db.createInvoice(shop, "INV-O1", 20000, "2026-12-20");
-await db.recordPayment(inv, 12000, "STRIPE", "INV-O1", true);
+await db.recordPayment(inv, 12000, "CASH", "INV-O1", true);
 const inv2 = await db.createInvoice(shop, "INV-O2", 20000, "2026-12-20");
-await db.recordPayment(inv2, 12000, "STRIPE", "INV-O2", true);
+await db.recordPayment(inv2, 12000, "CASH", "INV-O2", true);
 const inv3 = await db.createInvoice(shop, "INV-O3", 20000, "2026-12-20");
-await db.recordPayment(inv3, 12000, "STRIPE", "INV-O3", true);
+await db.recordPayment(inv3, 12000, "CASH", "INV-O3", true);
 const inv4 = await db.createInvoice(shop, "INV-O4", 20000, "2026-12-20");
-await db.recordPayment(inv4, 12000, "STRIPE", "INV-O4", true);
+await db.recordPayment(inv4, 12000, "CASH", "INV-O4", true);
 await db.setPermission(shop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // callable, for the phone-lock tests (retailer channel: v0.19.0 strict consent)
 
 function cookieOf(res: Response): string | null {
@@ -89,9 +89,9 @@ test("promises POST refuses above the outstanding balance; GET offers fit it", a
   );
   assert.equal(get.status, 200);
   const body = (await get.json()) as { options: { amount: number; label: string }[] };
-  assert.ok(body.options.length > 0);
+  assert.deepEqual(body.options, []);
   assert.ok(body.options.every((o) => o.amount <= 8000), "no offer exceeds the outstanding balance");
-  assert.ok(body.options.some((o) => o.amount === 8000), "pay in full means the outstanding 8000");
+  assert.equal((body as { nextAction?: string }).nextAction, "retailer_review");
   assert.doesNotMatch(JSON.stringify(body), /20,000/, "the original total never appears as an offer");
 });
 

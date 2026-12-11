@@ -10,8 +10,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
-const { schema, db } = await setupTestSchema("cut_repeats_0160");
 
 // v0.11.13: normalise CRLF — a Windows checkout has \r\n line endings,
 // so a literal \n in a pin regex never matches. Every source read in
@@ -35,7 +33,7 @@ test("J-P2-04: the demo disclaimer appears once on the Queue page", () => {
   // note AND the phone-call status paragraph; it stays in the
   // auto-call note only. (Lowercase "a call" — mid-sentence in the
   // source.)
-  const failed = (page.match(/a call that never reached a phone is shown as failed, with the reason/g) ?? []).length;
+  const failed = (page.match(/Completed attempts appear here with their recorded outcome/g) ?? []).length;
   assert.equal(failed, 1, `the failed-call sentence appears ${failed} times, expected 1`);
 });
 

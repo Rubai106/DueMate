@@ -8,8 +8,6 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { prioritise } from "../lib/rules.ts";
-import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
-const { schema, db } = await setupTestSchema("review_01111");
 
 // v0.11.13: normalise CRLF — a Windows checkout has \r\n line endings,
 // so a literal \n in a pin regex never matches (same class as the v0.11.9
@@ -166,7 +164,7 @@ test("v0.11.11-520: span-built headings keep their spaces", () => {
   assert.match(app("StaffBar.tsx"), /Signed in as\{" "\}<b/, "sidebar signed-in line keeps its space");
   assert.match(app("PolicyPanel.tsx"), /Signed in as\{" "\}<b>/, "policy signed-in line keeps its space");
   assert.match(app("PolicyPanel.tsx"), /Save rule for\{" "\}\{s\.shopName\}/, "Save rule keeps its space");
-  assert.match(app("dashboard/queue/page.tsx"), /The worker,\{" "\}as it dials\./, "calling-server heading keeps its space");
+  assert.match(app("dashboard/queue/page.tsx"), /Call attempts and schedule\./, "queue heading identifies the physical schedule");
   assert.match(app("dashboard/queue/page.tsx"), /Try the Bangla call\{" "\}in your browser\./, "queue heading keeps its space");
   assert.match(app("dashboard/add-records/page.tsx"), /The khata,\{" "\}read\./, "add-records heading keeps its space");
   assert.match(app("dashboard/disputes/page.tsx"), /A person can\{" "\}always step in\./, "disputes heading keeps its space");

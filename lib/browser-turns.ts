@@ -1,0 +1,88 @@
+import { randomUUID } from "node:crypto";
+import { getPool,tenantInvoice,withTx,lockPromiseAtomic,setPermission } from "./db.ts";
+import { canPhoneCall,isStopRequest,isCantPay,agreedAmountFromText,agreedDateFromText,runCallTurn,type CallTurn } from "./call.ts";
+import { dhakaTodayISO } from "./dates.ts";
+import { validatePromiseDate } from "./rules.ts";
+import { formatTaka } from "./format.ts";
+
+type Proposal={amount:number;date:string};
+const none={type:"NONE"} as const;
+export function interpretTurn(text:string,today:string) {
+  const value=text.trim();
+  if(isStopRequest(value) || /^(?:ar (?:call|phone) (?:korben|diben) na|stop calling me)[.! ]*$/i.test(value)) return {intent:"stop"} as const;
+  if(isCantPay(value)||/^(?:এখন দিতে পারব না|পারব না|parbo na|dite parbo na|cannot pay|can't pay)$/i.test(value)) return {intent:"decline"} as const;
+  if(/wrong (?:person|number)|ভুল (?:নম্বর|মানুষ)|amar dokan na/i.test(value)) return {intent:"identity"} as const;
+  if(/dispute|ভুল (?:বিল|হিসাব)|বিল ভুল|টাকাটা ভুল|bill bhul/i.test(value)) return {intent:"dispute"} as const;
+  if(/human|মানুষের|একজনের সাহায্য|manush/i.test(value)) return {intent:"human"} as const;
+  if(/^(?:হ্যাঁ|জি|হ্যাঁ নিশ্চিত|নিশ্চিত করছি|yes|yes i confirm|ji|haan)[।.! ]*$/i.test(value)) return {intent:"yes"} as const;
+  const digits=value.replace(/[০-৯]/g,c=>String(c.charCodeAt(0)-2534));
+  if ((digits.match(/\d{4}-\d{2}-\d{2}/g)||[]).length>1 || /[.\d]\.\d|[-−]\s*\d|(?:^|\s)(?:no|না|নয়)(?:$|[\s।,!])|\b(?:or|instead|actually)\b|অথবা|নাকি/i.test(digits.replace(/\d{4}-\d{2}-\d{2}/g," "))) return {intent:"clarify"} as const;
+  const amount=agreedAmountFromText(value),date=agreedDateFromText(value,today);
+  if(amount && date && !validatePromiseDate(date,today) && !/না[, ]|not |আগের|previous|maybe|হয়তো|পারতে পারি/i.test(value))
+    return {intent:"proposal",amount,date} as const;
+  return {intent:"clarify"} as const;
+}
+export async function browserTurn(staff:{id:number;distributorId:number},invoiceId:number,id:string,revision:number,text:string,commit:boolean) {
+  const invoice=await tenantInvoice(invoiceId,staff.distributorId);
+  if(!invoice) return {status:404,error:"invoice not found"};
+  const gate=await canPhoneCall(invoiceId,true);
+  if(!gate.ok) return {status:gate.status,error:gate.error};
+  const pool=getPool();
+  if(!id){
+    if(commit || revision!==0) return {status:409,error:"Restart the conversation"};
+    id=randomUUID();
+    await pool.query("INSERT INTO browser_negotiations(id,staff_id,invoice_id,balance_version,expires_at) VALUES($1,$2,$3,$4,now()+interval '10 minutes')",[id,staff.id,invoiceId,invoice.balance_version]);
+  }
+  if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)) return {status:404,error:"Conversation unavailable"};
+  const args=[id,staff.id,invoiceId,revision,invoice.balance_version];
+  const check=`id=$1 AND staff_id=$2 AND invoice_id=$3 AND revision=$4 AND balance_version=$5 AND expires_at>now() AND NOT stopped`;
+  if(commit) return withTx(async c=>{
+    await c.query("SELECT id FROM shops WHERE id=$1 FOR UPDATE",[invoice.shop_id]);
+    const current=(await c.query("SELECT * FROM browser_negotiations WHERE "+check+" FOR UPDATE",args)).rows[0];
+    if(!current?.confirmed || !current.proposal) return {status:409,error:"Confirm the latest exact terms first"};
+    const prop=current.proposal as Proposal;
+    const lock=await lockPromiseAtomic(invoiceId,prop.amount,prop.date,{distributorId:staff.distributorId,expectedVersion:current.balance_version,key:id,source:"staff"},c);
+    if(!lock.ok) return {status:409,error:lock.error};
+    return {status:201,reference:lock.reference,message:`Staff recorded ${formatTaka(prop.amount)} on ${prop.date}. ${lock.reference}`};
+  });
+  const claimed=await withTx(async c=>{
+    const old=(await c.query("SELECT * FROM browser_negotiations WHERE "+check+" FOR UPDATE",args)).rows[0];
+    if(!old) return null;
+    await c.query("UPDATE browser_negotiations SET revision=revision+1,proposal=NULL,confirmed=false WHERE id=$1",[id]);
+    return old;
+  });
+  if(!claimed) return {status:409,error:"Conversation expired or changed. Reopen the current invoice."};
+  const intent=interpretTurn(text,dhakaTodayISO());
+  const turns:CallTurn[]=claimed.turns;
+  if(text) turns.push({role:"user",content:text});
+  let proposal:Proposal|null=null,confirmed=false,stopped=false;
+  let reply="আমি DueMate-এর স্বয়ংক্রিয় সহকারী। বিলটি নিয়ে কথা বলতে, আপত্তি জানাতে বা থামাতে পারেন।",action:{type:string;date?:string;amount?:number;detail?:string}=none;
+  if(["stop","identity","decline","human","dispute"].includes(intent.intent)){
+    stopped=true;
+    if(intent.intent==="stop" || intent.intent==="identity") await setPermission(invoice.shop_id,false,{capturedBy:"browser-retailer",channel:"retailer-phone"});
+    else await withTx(async c=>{
+      const change=await c.query("UPDATE invoices SET status=$3 WHERE id=$1 AND balance_version=$2 AND status='OPEN'",[invoiceId,invoice.balance_version,intent.intent==="dispute"?"DISPUTED":"RETAILER_HOLD"]);
+      if(change.rowCount) {
+        if(intent.intent==="dispute") await c.query("INSERT INTO disputes(invoice_id,reason) VALUES($1,$2)",[invoiceId,text]);
+        else await c.query("INSERT INTO escalations(invoice_id,summary) VALUES($1,$2)",[invoiceId,"Retailer requested a pause or human help"]);
+      }
+    });
+    reply="কথোপকথন বন্ধ করা হয়েছে।";action={type:"STOP",detail:intent.intent};
+  }else if(intent.intent==="proposal"){
+    proposal={amount:intent.amount,date:intent.date};
+    reply=`${formatTaka(proposal.amount)} টাকা, ${proposal.date} তারিখে। আপনি কি এই পরিমাণ ও তারিখ নিশ্চিত করছেন?`;
+  }else if(intent.intent==="yes" && claimed.proposal){
+    proposal=claimed.proposal;confirmed=true;
+    reply=`আপনি ${formatTaka(proposal!.amount)} টাকা, ${proposal!.date} তারিখ নিশ্চিত করেছেন।`;action={type:"PROMISE",...proposal!};
+  }else if(text){
+    const result=await runCallTurn(invoiceId,turns,undefined,true);
+    // The interpreter can help clarify. Only the explicit, current read-back above can authorize an action.
+    reply=result.ok && result.action.type==="NONE"?result.reply:"টাকার পরিমাণ এবং সম্পূর্ণ তারিখ আবার লিখুন, অথবা একজনের সাহায্য চান।";
+  }
+  turns.push({role:"assistant",content:reply});
+  const saved=await pool.query(`UPDATE browser_negotiations SET turns=$3,proposal=$4,confirmed=$5,stopped=$6 WHERE id=$1 AND revision=$2
+    AND balance_version=(SELECT balance_version FROM invoices WHERE id=$7)`,
+    [id,revision+1,JSON.stringify(turns.slice(-24)),proposal?JSON.stringify(proposal):null,confirmed,stopped,invoiceId]);
+  if(!saved.rowCount && !stopped) return {status:409,error:"The invoice changed. Review the latest balance."};
+  return {status:200,conversation:id,revision:revision+1,reply,action};
+}

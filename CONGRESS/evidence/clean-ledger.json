@@ -1,0 +1,16 @@
+{
+  "summary": [
+    {
+      "shops": "0",
+      "invoices": "0",
+      "face": "0",
+      "allocated": "0",
+      "historical_receipts": "0",
+      "typed_receipts": "0",
+      "disposable": false
+    }
+  ],
+  "legacy": [],
+  "review": [],
+  "ambiguity": []
+}

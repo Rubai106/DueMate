@@ -7,8 +7,6 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { formatTaka } from "../lib/format.ts";
-import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
-const { schema, db } = await setupTestSchema("format_taka_0160");
 
 const readSrc = (p: string) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 
@@ -30,7 +28,7 @@ test("no file under app/ or lib/ defines its own fmt or formats taka inline", ()
         if (e.isDirectory()) walk(p);
         else if (e.name.endsWith(".ts") || e.name.endsWith(".tsx")) {
           const src = readSrc(p);
-          if (p.endsWith("lib/format.ts")) continue;
+          if (p.endsWith(path.join("lib","format.ts"))) continue;
           if (/\bfmt\s*\(/.test(src)) bad.push(`${p}: still calls fmt(`);
           if (/const fmt =/.test(src)) bad.push(`${p}: still defines fmt`);
           if (/toLocaleString\("en-IN"\)/.test(src)) bad.push(`${p}: still formats taka inline`);

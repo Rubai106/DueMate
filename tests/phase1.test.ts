@@ -14,7 +14,7 @@ import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
-const { schema, db } = await setupTestSchema("phase1");
+const { schema, db } = await setupTestSchema("phase1", {disposable:true});
 
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
@@ -176,7 +176,7 @@ function stubBkashFetch() {
         paymentID: parsed.paymentID ?? "",
         transactionStatus: bkashQuery.status,
         amount: bkashQuery.amount,
-        trxID: bkashQuery.trxID ?? "TRX-QUERY-1",
+        trxID: bkashQuery.trxID ?? `TRX-${parsed.paymentID}`,
         currency: bkashQuery.currency ?? "BDT",
       };
       if (bkashQuery.status === "") delete json.transactionStatus;
@@ -279,7 +279,7 @@ test("1a-iii simulate: 403 in production even with a staff session, works in dev
       { invoiceId: invSim }
     );
     assert.equal(blocked.res.status, 403);
-    assert.match(String(blocked.body.error), /disabled in production/);
+    assert.match(String(blocked.body.error), /disposable/);
     const anonBlocked = await postJson(
       simulateRoute.POST as (req: Request) => Promise<Response>,
       "http://localhost/api/payments/simulate",
@@ -303,7 +303,7 @@ test("1a-iii simulate: 403 in production even with a staff session, works in dev
     { invoiceId: invSim }
   );
   assert.equal(dev.res.status, 200);
-  assert.equal(dev.body.outcome, "simulated_settled");
+  assert.equal(dev.body.outcome, "simulated_match");
 });
 
 // --- 1b: retailer links ----------------------------------------------------
@@ -391,16 +391,16 @@ test("1b retailer routes: phone-only access fails, wrong-shop invoice rejected, 
     retailerConfirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/confirm",
     await retailerSessionCookie(shopA),
-    { invoiceId: invRetB, amount: 5000, note: "ok" }
+    { invoiceId: invRetB, balanceVersion:1, amount: 10000, note: "ok" }
   );
-  assert.equal(wrongShopConfirm.res.status, 403, "shop A's session cannot confirm shop B's invoice");
+  assert.equal(wrongShopConfirm.res.status, 404, "shop A's session cannot confirm shop B's invoice");
   const wrongShopDispute = await postJson(
     retailerDisputeRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/dispute",
     await retailerSessionCookie(shopA),
     { invoiceId: invRetB, category: "RETURN", reason: "not mine" }
   );
-  assert.equal(wrongShopDispute.res.status, 403);
+  assert.equal(wrongShopDispute.res.status, 404);
   assert.equal(
     (await db.listInvoices()).find((i) => i.id === invRetB)?.status,
     "OPEN",
@@ -410,7 +410,7 @@ test("1b retailer routes: phone-only access fails, wrong-shop invoice rejected, 
     retailerConfirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/confirm",
     await retailerSessionCookie(shopB),
-    { invoiceId: invRetB, amount: 5000, note: "ok" }
+    { invoiceId: invRetB, balanceVersion:1, amount: 10000, note: "ok" }
   );
   assert.equal(ownConfirm.res.status, 201);
   const ownDispute = await postJson(
@@ -556,7 +556,7 @@ test("1c /api/auth/me reports usersExist so /login can explain a missing admin",
 
 test("1d callback settles ONLY from the query: execute's perfect answer is ignored, payment carries the attempt id", async () => {
   const boss = await bossSession();
-  bkashQuery = { status: "Completed", amount: "20000" };
+  bkashQuery = { status: "Completed", amount: "20000",trxID:"TRX-QUERY-1" };
   const restore = await stubBkashFetch();
   try {
     const { attemptId, paymentID } = await createBkashAttempt(invBk1, 20000);
@@ -739,7 +739,7 @@ test("1d late duplicate callback cannot clobber a verification (staggered execut
       json = { paymentID: parsed.paymentID ?? "", transactionStatus: "Completed", amount: "20000", trxID: "TRX-EXECUTE-ONLY", currency: "BDT" };
     } else if (u.includes("/payment/status")) {
       const parsed = JSON.parse(body || "{}") as { paymentID?: string };
-      json = { paymentID: parsed.paymentID ?? "", transactionStatus: bkashQuery.status, amount: bkashQuery.amount, trxID: "TRX-QUERY-1", currency: "BDT" };
+      json = { paymentID: parsed.paymentID ?? "", transactionStatus: bkashQuery.status, amount: bkashQuery.amount, trxID: `TRX-${parsed.paymentID}`, currency: "BDT" };
     } else {
       throw new Error(`unexpected bKash fetch to ${u}`);
     }
@@ -772,7 +772,7 @@ test("1d payment_attempts.bkash_payment_id is unique at the database level", asy
   const a1 = await db.createPaymentAttempt(invBk1, 100);
   const a2 = await db.createPaymentAttempt(invBk1, 100);
   await db.updatePaymentAttempt(a1.id, { bkash_payment_id: "TR-P1-DUP" });
-  assert.rejects(
+  await assert.rejects(
     db.updatePaymentAttempt(a2.id, { bkash_payment_id: "TR-P1-DUP" }),
     /duplicate key value violates unique constraint/,
     "a second attempt cannot claim the same bKash paymentID"

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { listInvoices, listPromises, recordDelivery, applyDeliveryShift } from "@/lib/db";
+import { confirmDeliveryCommand } from "@/lib/db";
+import { isRealCalendarDate } from "@/lib/importRows";
+import { createHash } from "node:crypto";
 import { requireStaffUser } from "@/lib/auth";
 import { validateEvidenceNote, formatEvidenceNote } from "@/lib/delivery-evidence";
 import { requireCsrf } from "@/lib/csrf";
@@ -66,29 +68,6 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  const promise = (await listPromises(session.distributorId)).find((p) => p.id === promiseId);
-  if (!promise) return NextResponse.json({ error: "promise not found" }, { status: 404 });
-  // A delivery belongs to a live promise on a live invoice (v0.11.2,
-  // review item 2d): recording one after the promise closed — or after
-  // the invoice settled — would move a dead promise's dates. Both are
-  // 409, not silent accepts.
-  if (promise.status !== "LOCKED") {
-    return NextResponse.json({ error: `promise is already ${promise.status.toLowerCase()}` }, { status: 409 });
-  }
-  const invoice = (await listInvoices(session.distributorId)).find((i) => i.id === promise.invoice_id);
-  if (invoice && invoice.status !== "OPEN") {
-    return NextResponse.json({ error: `invoice is ${invoice.status.toLowerCase()}` }, { status: 409 });
-  }
-  // Evidence (v0.15.0, Batch 4, audit J-P1-11): a structured note
-  // first (the product UI always sends it — the form will not record
-  // without what, how many and condition); legacy free text second
-  // (older callers + tests). Neither is a refusal at this layer: a
-  // delivery recorded with no evidence at all is stored with empty
-  // evidence and flagged "No evidence recorded" wherever deliveries
-  // render — that is the J requirement, not a 400. A note that IS
-  // sent but is missing a field is refused, so a half-filled note
-  // never lands as a complete one. This runs after the tenant check
-  // above, so another distributor's promise still answers 404 first.
   const legacyEvidence = String(body?.evidence ?? "").trim();
   let evidence = legacyEvidence;
   if (body?.evidenceNote !== undefined && body?.evidenceNote !== null) {
@@ -98,17 +77,12 @@ export async function POST(req: Request) {
     }
     evidence = formatEvidenceNote(checked.note);
   }
-  const id = await recordDelivery(promiseId, deliveryDate, products, price, evidence, expectedDeliveryDate || undefined, evidenceType);
-  // Gap 1 (v0.11.8): the shift happens here, on confirm — when the
-  // delivery has an agreed date, the due date moves in this same call.
-  const shift = expectedDeliveryDate ? await applyDeliveryShift(promiseId, id) : null;
-  return NextResponse.json(
-    {
-      id,
-      promiseId,
-      message: `Delivery recorded for ${promise.invoice_number}: ${products} on ${deliveryDate}.`,
-      ...(shift ? { shift } : {}),
-    },
-    { status: 201 }
-  );
+  if(!isRealCalendarDate(deliveryDate) || (expectedDeliveryDate && !isRealCalendarDate(expectedDeliveryDate)) ||
+    !Number.isSafeInteger(price) || price>2147483647 || products.length>500 || evidence.length>3000)
+    return NextResponse.json({error:"Check the dates, whole taka price and evidence length"},{status:400});
+  const key=String(body.idempotencyKey??createHash("sha256").update(JSON.stringify([deliveryDate,expectedDeliveryDate,products,price,evidence,body.partial===true,body.previousDeliveryId??null])).digest("hex"));
+  if(!key || key.length>100) return NextResponse.json({error:"Invalid request key"},{status:400});
+  const result=await confirmDeliveryCommand(session.distributorId,session.username,{promiseId,deliveryDate,expected:expectedDeliveryDate,products,price,evidence,
+    partial:body.partial===true,prior:body.previousDeliveryId,key});
+  return NextResponse.json(result,{status:result.status});
 }

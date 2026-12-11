@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { listInvoices, confirmBalance } from "@/lib/db";
+import { confirmCurrentBalance } from "@/lib/db";
 import { requireRetailer } from "@/lib/retailer-links";
 import { formatTaka } from "@/lib/format";
 import { requireCsrf } from "@/lib/csrf";
@@ -21,48 +21,9 @@ export async function POST(req: Request) {
   const invoiceId = Number(body?.invoiceId);
   const amount = Number(body?.amount);
   const note = String(body?.note ?? "").trim();
-  if (!invoiceId || !Number.isFinite(amount) || amount <= 0) {
-    return NextResponse.json(
-      { error: "invoiceId and a positive amount are required" },
-      { status: 400 }
-    );
-  }
-  const invoice = (await listInvoices()).find((i) => i.id === invoiceId);
-  if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
-  if (invoice.shop_id !== retailer.shopId) {
-    return NextResponse.json(
-      { error: "that invoice does not belong to your shop" },
-      { status: 403 }
-    );
-  }
-  if (invoice.status === "SETTLED") {
-    return NextResponse.json({ error: "invoice is already settled" }, { status: 409 });
-  }
-  // v0.11.16, review item 6 follow-up: a disputed invoice is not
-  // agreed either. Confirming a balance while the bill itself is
-  // contested would record an agreement the retailer is disputing —
-  // resolve the dispute first. Route-level only: confirmBalance in
-  // lib/db.ts is untouched.
-  if (invoice.status === "DISPUTED") {
-    return NextResponse.json(
-      { error: "invoice is disputed — resolve the dispute before confirming a balance" },
-      { status: 409 }
-    );
-  }
-  if (amount > invoice.amount) {
-    return NextResponse.json(
-      { error: `confirmed amount exceeds the invoice amount of ${formatTaka(invoice.amount)}` },
-      { status: 400 }
-    );
-  }
-  const id = await confirmBalance(invoiceId, amount, note);
-  return NextResponse.json(
-    {
-      id,
-      invoiceId,
-      amount,
-      message: `Balance confirmed: ${formatTaka(amount)} for ${invoice.number}. Recorded — not a payment.`,
-    },
-    { status: 201 }
-  );
+  const version = Number(body?.balanceVersion);
+  if (!Number.isSafeInteger(invoiceId) || !Number.isSafeInteger(amount) || amount<=0 || !Number.isSafeInteger(version) || version<1 || note.length>500)
+    return NextResponse.json({error:"Review the current balance and submit whole taka"},{status:400});
+  const result=await confirmCurrentBalance(retailer.shopId,invoiceId,amount,version,note);
+  return NextResponse.json(result,{status:result.status});
 }

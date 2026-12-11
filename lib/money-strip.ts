@@ -71,7 +71,7 @@ export function computeMoneyStrip(
 ): MoneyStrip {
   const paidByInvoice = new Map<number, number>();
   for (const p of payments) {
-    if (p.matched !== 1 || p.invoice_id === null) continue;
+    if (p.matched !== 1 || isSimulatedPaymentSource(p.source) || p.invoice_id === null) continue;
     paidByInvoice.set(p.invoice_id, (paidByInvoice.get(p.invoice_id) ?? 0) + p.amount);
   }
   const remaining = (inv: MoneyStripInvoice): number =>
@@ -114,7 +114,7 @@ export function computeMoneyStrip(
 
   let collected = 0;
   for (const p of payments) {
-    if (p.matched !== 1) continue;
+    if (p.matched !== 1 || p.invoice_id===null) continue;
     if (isSimulatedPaymentSource(p.source)) continue;
     collected += p.amount;
   }

@@ -12,7 +12,7 @@ import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
-const { schema, db } = await setupTestSchema("bkash_reservations");
+const { schema, db } = await setupTestSchema("bkash_reservations", {disposable:true});
 
 process.env.CALL_HOURS_START = "00:00";
 process.env.CALL_HOURS_END = "23:59";
@@ -164,7 +164,7 @@ async function stubBkashFetch() {
       json = { paymentID: parsed.paymentID ?? "" };
       if (q.status !== undefined) json.transactionStatus = q.status;
       if (amount !== undefined) json.amount = amount;
-      json.trxID = q.trxID ?? "TRX-QUERY-1";
+      json.trxID = q.trxID ?? `TRX-${parsed.paymentID}`;
       if (q.currency !== null) json.currency = q.currency ?? "BDT";
     } else {
       throw new Error(`unexpected bKash fetch to ${u}`);
@@ -439,7 +439,7 @@ test("1a verified money above the remaining balance is recorded unmatched with a
     const recs = (await db.listOpenPaymentReconciliations()).filter((r) => r.invoice_id === invUnmatched);
     assert.equal(recs.length, 1, "one OPEN reconciliation item");
     assert.equal(recs[0].amount, 15000);
-    assert.equal(recs[0].trx_id, "TRX-QUERY-1");
+    assert.equal(recs[0].trx_id, `TRX-${(await db.getPaymentAttempt(recs[0].attempt_id))?.bkash_payment_id}`);
     const recId = recs[0].id;
     // No room yet (10000 left, 15000 owed): apply refuses, item stays OPEN.
     const noRoom = await reconcile(boss, { action: "resolve", reconciliationId: recId, resolution: "apply" });
