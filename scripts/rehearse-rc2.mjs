@@ -193,15 +193,21 @@ try{
   if(process.env.DUEMATE_PROFILE_FILE){
     const workload=[];
     for(const [actor,route] of [[staff,"/dashboard/ledger"],[staff,"/dashboard/settlement"],[retailer,"/retailer?number=STAGE-250"]]){
-      await actor.request.get(new URL(route,base).href);
+      async function loadPage(){
+        return actor.evaluate(async route=>{
+          const response=await fetch(route,{credentials:"same-origin",cache:"no-store"});
+          await response.text();
+          return {status:response.status,redirected:response.redirected};
+        },route);
+      }
+      assert.deepEqual(await loadPage(),{status:200,redirected:false});
       const samples=[];
       for(let n=0;n<12;n++){
         const from=(await stat(process.env.DUEMATE_PROFILE_FILE)).size,start=performance.now();
-        const response=await actor.request.get(new URL(route,base).href);
-        assert.equal(response.status(),200);await response.body();
+        assert.deepEqual(await loadPage(),{status:200,redirected:false});
         samples.push({ms:Math.round(performance.now()-start),queries:(await stat(process.env.DUEMATE_PROFILE_FILE)).size-from});
       }
-      assert.ok(samples.every(s=>s.queries>0),"Start Next with --require ./scripts/profile-pg.cjs");
+      assert.ok(samples.every(s=>s.queries>0),route+" "+JSON.stringify(samples));
       const times=samples.map(s=>s.ms).sort((a,b)=>a-b);
       workload.push({route,samples,medianMs:(times[5]+times[6])/2,p95Ms:times[11]});
     }
