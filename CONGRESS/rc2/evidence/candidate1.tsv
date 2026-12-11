@@ -1,0 +1,803 @@
+outcome	index	test
+ok	1	1c: ASR without any permission record → 403 and Groq never called
+ok	2	1c: ASR with explicit do-not-call → 403 and Groq never called
+ok	3	1c: ASR on a settled invoice → 409 and Groq never called
+ok	4	1c: ASR on a disputed invoice → 409 and Groq never called
+ok	5	1c: ASR on an unknown invoice → 404 and Groq never called
+ok	6	1c: ASR on a permitted OPEN invoice → 200 and Groq called exactly once
+ok	7	countAssignedOpenEscalations counts only the assignee's open cases, in their distributor
+ok	8	the TopBar shows the count on every dashboard page and links to Disputes
+ok	9	scrypt passwords verify, reject wrong ones, and salt differently
+ok	10	login success: admin changeme reports mustChangePassword
+ok	11	login failure is a generic 401 for wrong password, unknown user and inactive user
+ok	12	the old PIN login body no longer works
+ok	13	forced password change: mustChangePassword user gets 403 on staff routes
+ok	14	change password: wrong current 401, short new 400, then the route works
+ok	15	role gate: staff cannot manage users (403), admin can
+ok	16	admin creates a staff user; duplicates, short passwords and bad roles are rejected
+ok	17	session expiry: an expired session is a 401 and is deleted
+ok	18	the old PIN cookie authorises nothing
+ok	19	login lockout: 5 consecutive failures lock the account (429), and the right password is 429 while locked
+ok	20	login lockout: a successful sign-in resets the counter
+ok	21	login lockout: an expired lock lets the user in again
+ok	22	login lockout: unknown usernames are never counted
+ok	23	logout deletes the session; the cookie stops working
+ok	24	disabling a user signs them out everywhere; an admin cannot disable themself
+ok	25	Two concurrent ticks place only ONE call for the same invoice
+ok	26	Sequential ticks with a stub dial: the second tick skips on the reservation, not a second dial
+ok	27	reserveAutoCallSlot honours maxPerDay: 2 slots, then no more
+ok	28	dry-run preview shows exactly what a tick would dial, recording nothing
+ok	29	dry-run when auto-call is disabled says so and dials nothing
+ok	30	staff tick with no provider consumes no slot and records no call
+ok	31	server-worker tick with no provider still counts (unchanged)
+ok	32	GET /api/calls/auto/tick?dryRun=1 previews without recording; POST staff tick with no provider records nothing
+ok	33	Migrated schema: auto_call_settings has one row per distributor
+ok	34	ensurePerDistributorAutoCallSettings creates a missing distributor-2 row
+ok	35	Settings API: a Distributor 1 admin reads and writes only distributor 1, never distributor 2 (v0.11.17)
+ok	36	Tick: each distributor runs on its own window (v0.11.17)
+ok	37	Tick: each distributor runs on its own days-overdue (v0.11.17)
+ok	38	Tick: each distributor runs on its own max-per-day (v0.11.17)
+ok	39	Seed: a fresh database gets a default auto-call settings row for each distributor (v0.11.17)
+ok	40	Auto tick at 21:30 succeeds on a 21:00–23:00 distributor window, past the 20:00 global end
+ok	41	Auto tick outside the distributor window still does not run
+ok	42	Manual call outside the global window is still blocked
+ok	43	Manual call inside the global window still dials
+ok	44	Auto-call settings default to 10:00–18:00, 1 day overdue, 1 per day, DISABLED (v0.11.16: safe default)
+ok	45	Auto-call settings save and persist; out-of-range values clamp
+ok	46	Auto-call window respects the settings, including overnight
+ok	47	Selection picks overdue invoices and skips the rest with reasons
+ok	48	An active promise blocks the auto-call; an expired one does not
+ok	49	Once-per-day counts auto attempts only, up to maxPerDay
+ok	50	Tick does nothing when disabled or outside the window
+ok	51	Tick without a provider logs failed attempts — never a pretend call
+ok	52	Tick with a provider places the call and logs the SID as auto
+ok	53	Tick with a distributor id reports attempted as the tenant-filtered count (v0.11.17)
+ok	54	Manual outbound still logs as manual — the auto flag is not leaked
+ok	55	Tick route: no token and no session is 401, a bad token is 403, a good token runs
+ok	56	Tick route: a staff session runs the tick without a token
+ok	57	Settings route: staff can read, only admin can write, bad values are 400
+ok	58	Recent endpoint returns the queue, the skips and the latest calls
+ok	59	the live poll pauses while the tab is hidden and resumes when visible
+ok	60	a staff Run now asks first — the slot is spent only on the second tap
+ok	61	F-05: colloquial and informal refusals stop the call
+ok	62	F-05: the denial false positive (F-16) must NOT revoke
+ok	63	F-05: word boundaries — questions and ordinary talk do not match
+ok	64	F-05: the old refusals still work (regression pins)
+ok	65	F-06: সাড়ে — 'সাড়ে পাঁচ হাজার' reads 5,500, not 5,000
+ok	66	F-06: আড়াই (2.5) and দেড় (1.5)
+ok	67	F-06: ordinary word amounts are unchanged (regression pins)
+ok	68	C8 POST callback with no paymentID is 400 and moves no money
+ok	69	C8 POST callback with an unknown (forged) paymentID is 404 and moves no money
+ok	70	C8 POST callback accepts a form-encoded body
+ok	71	C8 POST callback accepts paymentID as a query param
+ok	72	C8 duplicate POST callback is a no-op: one payment row, paid total unchanged
+ok	73	C8 query Completed for the wrong amount settles nothing
+ok	74	C8 query Completed for a different paymentID settles nothing
+ok	75	C8 execute Completed but query Failed settles nothing — the query decides
+ok	76	C8 GET redirect ?paymentID&status=success verifies and settles like POST
+ok	77	C8 GET redirect ?status=cancel leaves verification pending and makes NO bKash call
+ok	78	C8 GET redirect ?status=failure leaves verification pending and makes NO bKash call
+ok	79	C8 GET redirect with an unknown paymentID is 404 and moves no money
+ok	80	C8 GET redirect with no paymentID is a 400 page
+ok	81	C8 create through the retailer route, then the GET redirect, settles
+ok	82	C8 status: missing attemptId is 400, unknown attemptId is 404
+ok	83	C8 status: the owning staff sees the attempt, anonymous gets 401
+ok	84	1a two concurrent checkouts exceeding the balance: exactly one is created, the other is refused with the available balance
+ok	85	1a an expired reservation frees the balance
+ok	86	1b transient bKash exception: callback is 502 + retryable, a retry settles
+ok	87	1b pending query: Initiated is retryable + 502, a later Completed settles
+ok	88	1b terminal failure: query Failed is failed + 200, never retryable
+ok	89	1b admin reconcile re-verifies a retryable attempt; guards hold (v0.11.7: reconcile is admin-only)
+ok	90	2f callback with a missing currency settles nothing
+ok	91	1a verified money above the remaining balance is recorded unmatched with an OPEN reconciliation; apply works when room opens
+ok	92	1a resolve-with-note needs a note, closes the item, and changes no payment
+ok	93	1b reconcile reverify refuses a verified attempt with 409
+ok	94	bkashConfigured is false unless all four credentials are set
+ok	95	bkashSandbox defaults to true and flips only on exactly 'false'
+ok	96	grantToken throws a clean error and never leaks the response body
+ok	97	createPayment returns paymentID and bkashURL from a stubbed grant + create
+ok	98	execute + query round-trip returns the stubbed status payload
+ok	99	B5: the prompt never lets the model compute a date, repeats the amount in digits, and never asks again after a yes
+ok	100	B5: deterministicConfirmation closes on digits + weekday + one yes
+ok	101	B5: deterministicConfirmation reads day-month and word amounts too
+ok	102	B5: deterministicConfirmation still closes when the retailer repeats the yes while the model loops
+ok	103	B5: deterministicConfirmation fails closed — changed terms, can't-pay, no, dispute, over-cap, too-late
+ok	104	B5: runCallTurn closes the confirmed deal WITHOUT calling the model — a looping model cannot lose it
+ok	105	B5: the full dance with a stubbed model — repeat-back on turn 2, deterministic close on turn 3, at temperature 0.2
+ok	106	B7: a marker amount that disagrees with the reply's words is discarded
+ok	107	B7: a marker amount that agrees with the reply is kept — even beside the balance
+ok	108	B6: a 429 is retried with backoff, the cache still holds, and a dead voice returns null instead of fake audio
+ok	109	B6: a non-retryable failure fails fast — no pointless retries
+ok	110	B5 extra: the queue row's call button greys out on hasCallConsent, not the old boolean
+ok	111	TwiML greeting plays audio and gathers speech
+ok	112	TwiML turn and closing fall back to <Say> without audio
+ok	113	Bangladeshi numbers normalise to E.164
+ok	114	Stop phrases are detected in Bangla and English
+ok	115	Call hours default to 09:00–20:00 Dhaka
+ok	116	Marker parsing strips the marker and keeps the retailer's words
+ok	117	Audio ids are stable content hashes and paths cannot be walked
+ok	118	Call log records, updates and replays history
+ok	119	Twilio webhook signatures validate (HMAC-SHA1)
+ok	120	Outbound refuses a do-not-call shop before any Twilio call
+ok	121	Outbound without Twilio credentials answers a clean 503
+ok	122	Outbound places a call through Twilio and logs it
+ok	123	Status callback only writes the call log — never an invoice
+ok	124	Greeting fallback composes into valid TwiML without Groq or gTTS
+ok	125	Dispute resolve with a note persists it and reopens the invoice
+ok	126	Dispute resolve trims the note and caps it at 500 chars
+ok	127	Dispute resolve without a note still works and stores nothing
+ok	128	Resolve route stores the note; non-string notes are ignored
+ok	129	Resolve route still 409s on a non-disputed invoice and 404s on an unknown one
+ok	130	Dispute-First Gate still blocks payment-ask calls while disputed
+ok	131	staff-facing documentation explains residual inference and private retailer entry
+ok	132	the mechanism the docs describe: option presence follows the room, no figures anywhere
+ok	133	clipboard: Clipboard API working — resolves, writes the exact text, never touches the fallback
+ok	134	clipboard: clipboard undefined — fallback path copies via hidden textarea and removes it
+ok	135	clipboard: writeText throws — falls back and succeeds, real error not needed on success
+ok	136	clipboard: writeText throws AND fallback reports failure — rejects with the REAL clipboard error
+ok	137	clipboard: writeText throws AND execCommand throws — rejects with the real error, textarea still removed
+ok	138	clipboard: neither clipboard nor document available — rejects saying no clipboard is available
+ok	139	clipboard: no deps in plain node — typeof guards hold, rejects instead of crashing on missing globals
+ok	140	clipboard: buttons are wired to the helper — no bare clipboard call, no silent catch left
+ok	141	summary describes the opted-in identity and qualifies field evidence
+ok	142	leader checklist preserves the portal provenance and timing
+ok	143	video and stage plans distinguish their purpose and stop at three minutes
+ok	144	refusal script distinguishes amount, capacity and retailer hold
+ok	145	consent provenance requires version, scope and time
+ok	146	policy and queue use the same consent verdict
+ok	147	J-P1-07: the queue page passes the consent line into rows and call controls
+ok	148	J-P1-07: the consent line renders on the queue row, next to the call button
+ok	149	J-P1-07: the consent line renders in the manual-call area too
+ok	150	J-P1-07 / v0.19.0 A1: strict consent IS implemented — the gate requires a recorded retailer grant
+ok	151	login without a CSRF token is 403; with a valid token it signs in
+ok	152	staff POST /api/promises: no session 401, session without token 403, session with token proceeds, forged Origin 403
+ok	153	retailer POST /api/retailer/consent: session without token 403, with token 200
+ok	154	logout POST without a token is 403; with a token it signs out
+ok	155	CSRF layer path skip: requireCsrf passes exempt webhook paths with no token at all
+ok	156	requireCsrf with a missing request answers 403, never throws
+ok	157	Twilio TwiML webhook still works with NO csrf token (its own signature is the auth)
+ok	158	bKash callback still works with NO csrf token (execute + query verification is the auth)
+ok	159	auto-call tick: staff session without token 403, with token 200; external ping secret needs no token
+ok	160	F-11 implemented: a matching cookie+header pair validates, anything else does not
+ok	161	F-11 implemented: requireCsrf answers null on a valid pair and 403 otherwise
+ok	162	F-11 implemented: the token cookie is readable by JavaScript (not HttpOnly) but SameSite=Lax
+ok	163	F-11 basis (unchanged): staff and retailer session cookies are HttpOnly + SameSite=Lax
+ok	164	J-P2-04: the demo disclaimer appears once on the Queue page
+ok	165	J-P2-04: the payment-state legend appears once (per-row meanings gone)
+ok	166	J-P2-04: the Lock privacy explanation appears once
+ok	167	J-P2-04: landing section padding is cut to the dashboard rhythm
+ok	168	previewDate shows the long form for a real date
+ok	169	previewDate refuses impossible and malformed dates
+ok	170	the three date fields use the shared DateInput, not bare text inputs
+ok	171	DateInput previews through previewDate and flags a bad date
+ok	172	gap1: late delivery confirm moves the due date in the same call
+ok	173	gap1: on-time delivery confirm shifts 0 days and leaves the due date
+ok	174	gap1: confirm without an agreed date records but shifts nothing
+ok	175	gap1: the delay endpoint re-applies the same shift — idempotent
+ok	176	gap1: auto-shift honours the shop rule and its maximum
+ok	177	structured note: all three fields are required
+ok	178	structured note: round-trips through format/parse
+ok	179	legacy free text still parses as a legacy note, never crashes
+ok	180	a delivery with no evidence is flagged as such
+ok	181	PNG check: magic bytes, not the extension
+ok	182	photo storage: saves under the evidence dir and is findable
+ok	183	confirm: structured note records as JSON with type note
+ok	184	confirm: a note missing a field is refused with the reason
+ok	185	confirm: no evidence at all records — and is flagged, not refused
+ok	186	confirm: legacy free-text evidence still records (backward compat)
+ok	187	photo: a real PNG attaches and serves back byte-identical
+ok	188	photo: a non-PNG is refused and nothing is stored
+ok	189	photo: over 5 MB is refused
+ok	190	photo: another distributor's delivery answers 404
+ok	191	photo: no photo attached serves 404
+ok	192	promises page: shows the structured note, the photo link, and the no-evidence flag
+ok	193	promise panel: the form asks for what, how many and condition — not free text
+ok	194	2d: delivery confirmation on a closed promise is 409 and records nothing
+ok	195	2d: delivery confirmation on a settled invoice is 409 and records nothing
+ok	196	2d: delay processing on a closed promise is 409 and moves nothing
+ok	197	2d: delay processing on a settled invoice is 409 and moves nothing
+ok	198	2d: control — delivery + delay still work on a LOCKED promise with an OPEN invoice
+ok	199	Upgrade migration disables the two published-password demo accounts and revokes their sessions (flag off)
+ok	200	With DUEMATE_SEED_DEMO_STAFF=true the demo accounts stay enabled
+ok	201	Reset script refuses without the demo flag and leaves the database untouched
+ok	202	reset repopulates a separately owned disposable demo database
+ok	203	greetingFallback states the caller is an automated assistant, in Bangla
+ok	204	buildCallSystem instructs the model to disclose it is an automated assistant
+ok	205	demo entry is hidden when the seed flag is off, and POST refuses without a session
+ok	206	demo entry is offered on seed data with the flag on, and POST signs in demo-staff-d1
+ok	207	demo entry is refused when a real shop exists in the database
+ok	208	demo entry is refused when the demo account is disabled
+ok	209	hero receipt is the real seed receipt on demo data, and null on real data
+ok	210	landing carries the proposition, the who-pays line, and no payout wording
+ok	211	privacy note is on the retailer page, the demo screen, and the README; login offers the demo entry
+ok	212	lockedTotalForShop sums LOCKED promises across distributors sharing a phone
+ok	213	a lock that fits one distributor exceeds the shared cap once the other is counted
+ok	214	promise options for the second distributor are reduced by the first's lock
+ok	215	options shrink when the other distributor locks more
+ok	216	distributor names resolve from the shops table
+ok	217	cross-distributor option labels never leak cap numbers
+ok	218	README is one page and links to the changelog, with no version entries in it
+ok	219	README records the vendored three.js version
+ok	220	CHANGELOG holds the full version history, newest first
+ok	221	the media-stream caveat sits next to the mode parameter in CALLING_API.md
+ok	222	DEPLOY.md identifies the release candidate and the receipt code length is right
+ok	223	lockPromiseAtomic: a second lock on the same invoice is a duplicate conflict
+ok	224	lockPromiseAtomic: closing the promise frees the invoice for a new lock
+ok	225	promises POST: the second lock on one invoice is 409 with a plain message
+ok	226	parseEnvLine: plain, quoted, export, and empty values
+ok	227	parseEnvLine: comments, blanks, and junk are ignored
+ok	228	loadEnvFile: loads values, never overrides real environment
+ok	229	loadEnvFile: a missing file is a no-op, never a crash
+ok	230	loadEnvFile: CRLF line endings load cleanly
+ok	231	gap3: escalation with an assignee stores it and names the dashboard notify
+ok	232	gap3: unknown or disabled assignee is 400 and stores nothing
+ok	233	gap3: no assignee means unassigned and visible to all staff
+ok	234	gap3: reassign moves the case, clearing returns it to unassigned
+ok	235	gap3: assign refuses unknown people and missing cases, and needs a session
+ok	236	the demo badge lives once in the TopBar, gated on seeded data
+ok	237	the Overview and Settlement pages carry no badge copy of their own
+ok	238	the first-step card shows only with zero invoices, else one line
+ok	239	every dashboard page renders the TopBar, so the badge reaches them all
+ok	240	J-P2-03: the shared input shows a visible focus ring
+ok	241	J-P2-03: every text input/select uses the shared input (so every input rings)
+ok	242	J-P2-03: every DateInput call site passes the shared input (so its date fields ring too)
+ok	243	J-P2-03: the call button is a 44px target
+ok	244	J-P2-03: no tap target under 44px on the queue
+ok	245	J-P2-03: muted-text contrast is measured and passes AA
+ok	246	formatTaka renders amounts exactly as the old copies did
+ok	247	no file under app/ or lib/ defines its own fmt or formats taka inline
+ok	248	the shared formatter is the only taka formatter in lib/
+ok	249	F-02: groqChat aborts a hanging provider (TimeoutError, fast)
+ok	250	F-02: groqTranscribe aborts a hanging provider (TimeoutError, fast)
+ok	251	F-02: production defaults are chat ~30 s, ASR ~60 s
+ok	252	F-02: an answering provider still works — the signal breaks nothing
+ok	253	F-02: a hung provider surfaces as 502 through runCallTurn (the existing path)
+ok	254	Sheet rows map to draft rows, header skipped
+ok	255	Sheet rows flag bad rows uncertain instead of dropping them
+ok	256	Short and empty rows are skipped
+ok	257	Excel serial dates convert to ISO dates
+ok	258	Amounts strip currency marks and commas
+ok	259	instalmentPlanDates: first date, then weekly
+ok	260	locking the instalment option stores the full plan
+ok	261	plan rows are never locked promises
+ok	262	a plain full lock stores no plan
+ok	263	closing the first instalment, then locking the second, links the row
+ok	264	a Lock refusal leaves the later row TO_ARRANGE
+ok	265	settling the invoice closes the plan
+ok	266	plans are scoped to the distributor
+ok	267	J-P1-03: two simultaneous manual taps place exactly one call — the second gets 409 'already being called', no Twilio call, no call row
+ok	268	J-P1-03: the lease releases on every terminal outcome — completed, failed, no-answer, busy, canceled — so a later legitimate call can proceed
+ok	269	J-P1-03: a dial that fails at Twilio releases the lease — the retry is not blocked by a call that never happened
+ok	270	J-P1-03: a stale lease (older than 15 minutes, no status callback ever came) clears itself — a stuck lease never blocks all later calls
+ok	271	J-P1-08: a second manual call to the same shop on the same day is refused with the count — it is a visible decision, not an accident
+ok	272	J-P1-08: a failed or unanswered manual call does NOT consume the shop's day — a retry after no-answer is allowed
+ok	273	J-P1-08: the manual cap does not block auto calls — the auto path has its own once-per-day rule
+ok	274	J-P1-03: the auto tick treats a lease-held invoice as skipped, never as a failed call
+ok	275	J-P1-08: the call script accepts 'I can't pay' and closes with a person handoff — it does not re-ask
+ok	276	an impossible month/day in the marker parses as NONE, not a promise
+ok	277	an impossible day (30 February) parses as NONE
+ok	278	a real date still parses as a promise (control)
+ok	279	a leap-day date parses as a promise; a non-leap 29 February does not
+ok	280	mu-law silence encodes to 0xFF and decodes to 0
+ok	281	mu-law encode/decode round-trips within G.711 quantisation
+ok	282	mu-law encode clips at the G.711 maximum
+ok	283	8 kHz -> 16 kHz resampler doubles length and interpolates
+ok	284	WAV wrapper is a valid 44-byte PCM header for 16 kHz mono
+ok	285	frame energy separates silence from speech
+ok	286	mu-law bytes chunk into 160-byte (20 ms) frames, tail dropped
+ok	287	stub tone generates real (non-silent) mu-law audio
+ok	288	ffmpeg transcodes an MP3 to 8 kHz mono mu-law
+ok	289	media TwiML is a <Stream> to the bridge URL, XML-escaped
+ok	290	media TwiML with a stream token passes it as a <Parameter>
+ok	291	mediaStreamUrl reads MEDIA_STREAM_URL, null when unset
+ok	292	media-stream mode refuses a do-not-call shop (403) before any fetch
+ok	293	media-stream mode refuses a settled invoice (409) and outside call hours (409)
+ok	294	media-stream mode: Twilio gate still fires first when both are missing
+ok	295	media-stream mode: Twilio configured but no bridge URL is a clean 503
+ok	296	media-stream mode places the call with the media-twiml URL
+ok	297	Gather mode is unchanged when the bridge is configured
+ok	298	Disputed is an amount, and outstanding excludes it
+ok	299	Disputed-only ledger: nothing to chase
+ok	300	Overdue counts only OPEN invoices past their due date
+ok	301	Promised is the LOCKED total with the earliest LOCKED date
+ok	302	Promised with no locked promise: zero and no date
+ok	303	Attention: overdue, no promise on that invoice, no dispute
+ok	304	Collected: matched real payments only
+ok	305	Partial matched payment reduces the remaining balance
+ok	306	Outstanding + disputed = everything still owed on non-settled invoices
+ok	307	wordAmounts: Bangla scales and compounds
+ok	308	wordAmounts: English scales
+ok	309	wordAmounts: digit multiplier, date words, and the marker rule
+ok	310	gate: 'পাঁচ হাজার' repeat-back + 'হ্যাঁ' counts (2026-12-11 is a Friday)
+ok	311	gate: a date word in the same turn does not confuse the amount
+ok	312	gate: ambiguous word amounts fail closed
+ok	313	gate: a word repeat-back locks ৳5,000 through lockAgreedPromise
+ok	314	parseCallAction: a word amount fills a marker with no digit amount
+ok	315	F-04: an oversized upload answers 413 and Tesseract never runs
+ok	316	F-04: a lying Content-Length is refused before the body is read
+ok	317	F-04: two simultaneous uploads never mix — each gets its own OCR
+ok	318	F-04: a hanging Tesseract is killed by the timeout (helper level)
+ok	319	F-04: no Tesseract at all answers 502 and leaves no temp file
+ok	320	F-04: a successful OCR leaves no temp file (finally cleanup)
+ok	321	F-04: source pins — crypto-random temp name, helper, finally
+ok	322	D9: source pins — the production image provisions Tesseract, and Render builds from it
+ok	323	D9: real Tesseract reads a khata photo through the route
+ok	324	offline cash: staff record is pending — unmatched, no invoice, not counted yet
+ok	325	offline cash: owner confirm counts it in the totals, invoice untouched
+ok	326	offline cash: staff confirm is 403, anon record is 401, bad shop/amount rejected
+ok	327	offline cash: idempotency — same key returns the original, reused key is a 409
+ok	328	offline cash: UI pins — entry block, shop dropdown, no unknown heading; page wires shops
+ok	329	validatePromiseAmount measures against the outstanding balance
+ok	330	lockPromiseAtomic refuses a promise above the outstanding balance, inside the transaction
+ok	331	promises POST refuses above the outstanding balance; GET offers fit it
+ok	332	call prompts state the outstanding balance, never the original total
+ok	333	lockAgreedPromise never locks more than the outstanding balance
+ok	334	F-13: lockAgreedPromise no longer claims past dates are unrejected
+ok	335	F-15: render.yaml declares AUTO_CALL_TICK_SECRET (sync: false)
+ok	336	validatePromiseDate: yesterday is refused, today and tomorrow lock
+ok	337	validatePromiseDate: the existing bounds still hold
+ok	338	lockPromiseAtomic refuses a past date and locks today
+ok	339	lockAgreedPromise refuses a past date
+ok	340	khata imports still accept past due dates (overdue invoices are real)
+ok	341	1a-ii cash: no authorizer needed, the session user is the recorder, a forged authorizer is ignored — and the record is pending until the owner confirms (v0.11.7)
+ok	342	1a-iii simulate: 403 in production even with a staff session, works in dev
+ok	343	1b link generation: staff-only, unknown shop 404, link shape + expiry
+ok	344	1b link token: valid consumes once, reuse fails, tampered/expired/wrong-secret fail, raw token never stored
+ok	345	1b retailer routes: phone-only access fails, wrong-shop invoice rejected, own-shop works
+ok	346	1c seed bootstrap: no env var -> zero users (no demo staff without the flag); env var -> one admin, must-change; second run with a different value changes nothing
+ok	347	1d seed demo staff flag: DUEMATE_SEED_DEMO_STAFF=true creates both demo staff, each scoped to its own distributor
+ok	348	1c bootstrap helper: short env password creates no admin
+ok	349	1c /api/auth/me reports usersExist so /login can explain a missing admin
+ok	350	1d callback settles ONLY from the query: execute's perfect answer is ignored, payment carries the attempt id
+ok	351	1d callback with a query missing transactionStatus settles nothing (execute said Completed)
+ok	352	1d callback with a non-BDT query currency settles nothing
+ok	353	1d duplicate concurrent callbacks produce exactly one payment
+ok	354	1d atomicity: amount above the remaining balance settles nothing; exact remaining balance settles
+ok	355	1d late duplicate callback cannot clobber a verification (staggered execute)
+ok	356	1d payment_attempts.bkash_payment_id is unique at the database level
+ok	357	item 1: confirming full cash payment settles the invoice AND closes its promise as KEPT with a receipt
+ok	358	item 1: direct settleInvoice (no outer transaction) also releases the promise
+ok	359	item 1: a partial payment does NOT close the promise
+ok	360	item 2: opening a dispute drops the promise out of the locked total; resolving it brings it back exactly once
+ok	361	item 3: setShopWeeklyCap updates every shop sharing the retailer's phone, across distributors
+ok	362	item 4: delivery shift moves the invoice due date AND the promise date together, and re-applying is idempotent
+ok	363	item 5: dhakaTodayISO uses the Dhaka calendar, not UTC — 00:30 Dhaka is the new day even though UTC is still yesterday
+ok	364	item 5: buildCallSystem dates the call on the Dhaka day, not the UTC day
+ok	365	item 6: LiveCall locks the REMAINING balance, never the original invoice amount (source pin)
+ok	366	item 7: listOpenPaymentReconciliations scoped to a distributor never shows another distributor's records
+ok	367	item 8: a stop request in the browser call revokes permission immediately and blocks every future call
+ok	368	item 8: LiveCall ends the demo on a STOP action and offers a typed reply (source pin)
+ok	369	item 13: the canned CallPanel script is labelled training material only and fakes no outcome (source pin)
+ok	370	item 10: the fake 'Next payout: Scheduled' card is deleted from the landing page (source pin)
+ok	371	item 11: dashboard shows the money strip, a conditional first step + demo badge, and no pilot card (source pin)
+ok	372	item 12: the sidebar Promise Lock percentage is gone (source pin)
+ok	373	item 14: simulated payments never headline or join real totals (source pin)
+ok	374	item 15: dead tower deleted, live coin loads vendored three.js once, pauses when hidden/offscreen, static fallback (source pin)
+ok	375	item 16: the settlement page shows the bKash reconciliation UI for the owner (source pin)
+ok	376	item 18: a batch with a globally-duplicate number saves the valid rows and creates NO partial shop for the duplicate
+ok	377	item 18: a duplicate number inside one batch saves once and skips the second row
+ok	378	2a: +880, 880 and 017 spellings canonicalise to the same value
+ok	379	2a: invalid numbers pass through unchanged, never crash
+ok	380	2a: createShop stores the canonical phone
+ok	381	2a: ISO week keys — Mon-Sun, Thursday decides the year
+ok	382	2a: +880 and 017 shops share one cap; a next-week promise consumes none of this week's cap
+ok	383	2a: shops with an empty phone never share a cap
+ok	384	2b: TwiML without a CallSid hangs up and touches nothing
+ok	385	2b: TwiML with a CallSid from a different invoice hangs up and touches neither call
+ok	386	2b: TwiML with the right CallSid greets (no Groq key: canned fallback, still a conversation)
+ok	387	2d: a shop with no permission record is NOT callable (403)
+ok	388	2d: an explicit grant is callable; an explicit false is not; provenance is recorded
+ok	389	2e: delay is derived from the delivery record — 3 days late shifts 3 days
+ok	390	2e: early delivery is 0 late days, never negative; days param is 400; delivery of another promise is 400
+ok	391	2e: deliveries/confirm accepts the agreed date and returns the delivery id
+ok	392	2f: same idempotency key twice at the db layer → one payment, same id (v0.11.7: records are pending until the owner confirms)
+ok	393	2f: cash route — retry with the same key returns the original; missing key is generated and returned
+ok	394	2d: permissions route records who granted it
+ok	395	3a: new receipts are HMAC and legacy plain-SHA receipts still verify
+ok	396	3a: generated receipt codes are random DM- + 16 alphanumerics
+ok	397	3a: closePromise mints a random HMAC receipt, verifies as hmac, and is idempotent
+ok	398	3a: a legacy (plain-SHA) receipt verifies as legacy, via db and via the route
+ok	399	3a: BROKEN close mints no receipt
+ok	400	3b: limiter allows 30, denies the 31st, and resets in a new window
+ok	401	3b: respond under the limit passes the limiter (offline greeting or clarification)
+ok	402	3b: respond over the limit answers 429 with Retry-After; another session is unaffected
+ok	403	3b: asr rejects a 10 MB+ audio upload with 413 and accepts a small one
+ok	404	3b: tts over the limit answers 429
+ok	405	3b: an oversized JSON body answers 413 on respond
+ok	406	3c: exact tokens still match; INV-2210 must not match INV-221
+ok	407	3d: multiline quoted fields parse to the right columns
+ok	408	3d: confidence drops for missing amount / bad date / missing shop; clean rows score 100
+ok	409	3e: foreign keys are ON, shops.distributor_id references distributors, and a bad distributor fails
+ok	410	3f: CI workflow exists, targets Node 22, and runs the four repo commands
+ok	411	4-3a: bKash query with NO amount settles nothing even though execute said Completed + exact amount
+ok	412	4-3b: bKash query with the WRONG amount settles nothing even though execute said Completed + exact amount
+ok	413	4-3c: bKash query with NO currency settles nothing even though execute said Completed + BDT
+ok	414	4-6: outbound to a shop with NO permission record is 403 and Twilio is never reached
+ok	415	4-7: TwiML route rejects unsigned/forged webhooks when Twilio is configured, accepts signed ones, and stays open when unconfigured
+ok	416	4-10: closing several promises concurrently through the route mints distinct HMAC receipts
+ok	417	4-14: login as admin with 'changeme' fails; the real seeded password works but forces a change; no env var means no admin at all
+ok	418	4-15: dashboard gate — no session and must-change sessions both redirect to /login before any data is read, and / is public
+ok	419	4-15b: routing split — each dashboard route exists, gates once in the layout, and shows only its own section
+ok	420	two shops sharing one number remain separate without both grants
+ok	421	shops with no phone never share a cap
+ok	422	hasShopWithPhone folds spellings, excludes self, ignores empty
+ok	423	POST /api/shops warns on a duplicate phone, and leaks nothing
+ok	424	POST /api/shops: a fresh usable number gets no warning, a no-phone shop gets only the phone warning
+ok	425	E1: the media bridge passes the call transcript to lockAgreedPromise
+ok	426	E1: lockAgreedPromise with a transcript that has no repeat-back refuses
+ok	427	E2: a phone-path date beyond due + 14 days is refused server-side
+ok	428	E2: a phone-path date beyond today + 90 days is refused server-side
+ok	429	E2: lockPromiseAtomic itself refuses a date beyond today + 90 days
+ok	430	E3: a marker amount above the outstanding is rejected, never silently clamped
+ok	431	E3: an amount exactly equal to the outstanding still locks
+ok	432	past dates are refused (owner decision 2026-12-03: a promise for a date that has already passed cannot be kept)
+ok	433	isUsableBDPhone: only a canonical Bangladeshi mobile counts
+ok	434	fixture login
+ok	435	POST /api/shops warns on an unusable phone but still creates the shop
+ok	436	POST /api/shops passes clean on a good number, warns on no number
+ok	437	import confirm warns for each shop it creates without a phone
+ok	438	the Ledger and Queue rows flag an unusable phone
+ok	439	v0.11.17: sign-in area actions in PolicyPanel are buttons, destinations kept
+ok	440	v0.11.17: retailer back link is a ghost button in both states
+ok	441	v0.11.17: receipt verify back link is a ghost button
+ok	442	v0.11.17: dashboard settlement and receipt-check links are gold buttons
+ok	443	v0.11.17: ledger card section link is a gold button
+ok	444	v0.11.17: promise panel retry is a ghost button
+ok	445	v0.11.17: login page itself — every action is already a button
+ok	446	v0.11.17: project-wide sweep — no underlined text anywhere under app/
+ok	447	concurrent lockPromiseAtomic on the same invoice admits exactly one lock
+ok	448	parallel retailer-link consume: exactly one call consumes the link
+ok	449	concurrent same-key cash payment: exactly one payment row
+ok	450	duplicate bKash callback: the second settle is a no-op, the payment is recorded once
+ok	451	preflight: clean demo fixture is all-green except the honest skip/warn
+ok	452	preflight: flag off fails demo accounts; extra shop fails seed counts; tick secret missing fails
+ok	453	preflight: Groq unreachable fails; auto-call ON warns; live URL probes honestly
+ok	454	preflight: sample-khata check fails on a dead button reference
+ok	455	preflight: admin route is admin-only and returns the same checks
+ok	456	preflight: the CLI script prints the checklist and exits 1 when a check fails
+ok	457	2a: two simultaneous closes of one promise — one succeeds, one 409, exactly one receipt
+ok	458	2a: a BROKEN close after a KEPT close is 409 and never overwrites the outcome
+ok	459	2a: db-level closePromise reports the loser instead of overwriting
+ok	460	2b: validatePromiseDate accepts a real date within 90 days
+ok	461	2b: validatePromiseDate rejects impossible calendar dates and non-dates
+ok	462	2b: validatePromiseDate rejects dates more than 90 days out
+ok	463	2b: promise creation rejects invalid and far-future dates with 400, accepts a valid one
+ok	464	defaultPromiseDateISO is today + 3 Dhaka calendar days, even just before 06:00
+ok	465	F-01: isPromiseExpired — only LOCKED + past date
+ok	466	F-01: strip excludes an expired promise and attention reappears
+ok	467	F-01: strip still counts a live promise and suppresses attention
+ok	468	F-01: expireOverduePromises — OPEN past-due expires, DISPUTED and future do not
+ok	469	F-01: re-lock after expiry works (no duplicate block)
+ok	470	F-01: settlement after expiry closes KEPT (paid, even if late) and keeps the expiry marker
+ok	471	F-01: settlement does NOT resurrect a manually BROKEN promise
+ok	472	F-01: cap sum excludes an expired promise even before the job runs (read-time filter)
+ok	473	F-01: expired promise counts as broken for queue trust (no +5 bonus)
+ok	474	F-01: cap freed end-to-end in the same week (skipped on Mondays — no past day exists in the current week then)
+ok	475	F-01: promise history shows the expiry distinctly (source pins)
+ok	476	promiseOptions: the partial label carries no room number
+ok	477	promiseOptions: instalments are labelled first-instalment, rest still to arrange
+ok	478	buildCallSystem never shows the cap, the locked total or the room
+ok	479	promises GET/POST responses carry no suggestedAmount and no cap numbers
+ok	480	item 1: PromisePanel has no suggestedAmount branch — the API no longer returns it
+ok	481	item 1: PromisePanel swallows no fetch error — no .catch(() => {}) and a visible options error
+ok	482	item 1: every PromisePanel handler resets busy / reports network failure (try/catch/finally)
+ok	483	item 1: default promise date is dynamic (today + 3 days), never hard-coded, never in the past
+ok	484	item 1: instalment options show the first instalment AND the remaining balance as still to arrange
+ok	485	item 2: Promise Lock explainer reveals no other distributor's data
+ok	486	item 2: each locked promise shows the exact promise amount, the outstanding balance, and the promised date
+ok	487	item 2: outstanding balance is the invoice amount minus matched payments (behaviour)
+ok	488	item 3: no 'simulated card' in the settlement story — simulated payments are labelled simulated
+ok	489	item 3: each payment reads as exactly one of recorded / confirmed / matched / settled
+ok	490	item 3: settlement shows the sandbox status and the demo-data indicator
+ok	491	item 3: the four payment states follow from the stored rows (behaviour)
+ok	492	item 4a: receipt codes are DM- + 16 random characters
+ok	493	item 4b: verifier rate limiting — 30 checks allowed, the 31st gets a clear 429
+ok	494	item 4c: the receipt verifier input has a programmatic label and a visible keyboard focus
+ok	495	item 4d: closing a promise as KEPT generates a FRESH HMAC receipt that verifies through the verify route
+ok	496	item 4d: the seeded DM-1042 stays a labelled legacy example only — it still verifies, as legacy
+ok	497	item 5: every rendered date on the promises, settlement and verifier pages is formatted, never ISO
+ok	498	item 5: formatDateBD / formatDateLongBD render Bangladeshi human-readable dates (behaviour)
+ok	499	no product surface claims 'no ranking anywhere' for the whole product
+ok	500	public materials distinguish queue reasons, agreements and payment evidence
+ok	501	the receipt card itself keeps the artifact claim
+ok	502	the BROKEN close message states the real consequence
+ok	503	the kept-promises trust bonus stays in the queue ordering
+ok	504	safePromptValue: newlines collapse, brackets are removed, length capped
+ok	505	hostile shop name: no fake marker and no line breakout survives in the prompt
+ok	506	hostile invoice number: brackets stripped, quoted
+ok	507	prompt states the quoted values are data, never instructions
+ok	508	ordinary shop name and invoice number are unchanged
+ok	509	base URL: NEXT_PUBLIC_APP_URL wins when set, trailing slash stripped
+ok	510	base URL: host + x-forwarded-proto, no env var set
+ok	511	base URL: deployed host defaults to https when no protocol is given
+ok	512	base URL: localhost defaults to http when no protocol is given
+ok	513	base URL: the request URL's protocol is used when no forwarded proto is present
+ok	514	base URL: no host means no base — the caller falls back to a relative URL
+ok	515	receipt verify URL is absolute when the base is resolved
+ok	516	QR code for a receipt verify URL is a deterministic inline SVG
+ok	517	Different receipt codes render different QR codes
+ok	518	QR for a retailer link renders as a PNG data URL (the panel's <img> src)
+ok	519	QR for a retailer link is deterministic and changes with the link
+ok	520	QR for a retailer link also renders as inline SVG (in-repo receipt pattern)
+ok	521	the skip reasons are a visible section, not a <details>
+ok	522	the skip-reasons explanation lives in one place only
+ok	523	the Live table scrolls below ~560px
+ok	524	upgrade preserves excluded originals, recognizes a substantiated transaction once, and keeps reversals auditable
+ok	525	linked parties cannot invite a third and reassignment expires private invitations
+ok	526	owner can partially reallocate once and a subsequent hold survives a repeated review
+ok	527	1: the staff bKash create route is gone, and no dashboard code calls it
+ok	528	2: retailer create happy path — session shop, OPEN invoice, returns bkashURL + sandbox
+ok	529	2: retailer create refuses another shop's invoice with 404 — no leak
+ok	530	2: retailer create refuses disputed and settled invoices with 409
+ok	531	2: retailer create refuses an amount over the balance with 400
+ok	532	2: retailer create needs a retailer session — anon 401, staff session 401
+ok	533	2: retailer create without bKash credentials is a clean 503
+ok	534	2: the retailer page shows the Pay button only on OPEN invoices, with the sandbox label
+ok	535	3: reconcile is admin-only — anon 401, staff 403, admin OK
+ok	536	3: bKash status stays staff-readable — it mutates nothing
+ok	537	5: staff cash record is pending — matched 0, invoice OPEN, paid total unchanged
+ok	538	5: owner confirm settles when covered; double-confirm is 409
+ok	539	5: staff confirm is 403, anon confirm is 401, missing / non-cash confirm is 409
+ok	540	5: idempotent re-record returns the original payment, no duplicate
+ok	541	5: dashboard shows the pending list with an owner-only Confirm, and staff see only their own wait
+ok	542	3: staff note a bKash transaction number; it is stored and visible to the owner
+ok	543	3: transaction-note guards — anon 401, empty number 400, unknown invoice 404
+ok	544	demo label: the browser voice call says it is a demo, not a phone call
+ok	545	listReceipts returns every receipt for the distributor, latest first
+ok	546	the Promises page renders the full receipt list, not just the latest
+ok	547	separate family contacts, two grants, a coordinated race, and retailer unlink
+ok	548	operational simulation, partial cash, stale proposal, receipt and compensating reversal
+ok	549	dated relief into a full week pauses the obligation, duplicate delivery is inert
+ok	550	retailer read-back, one consumption, decline, wrong relationship and reconfirmation
+ok	551	browser stop persists before another turn and a staff attestation has its own provenance
+ok	552	a second-market reader changes formatting without changing the BDT agreement
+ok	553	hasRepeatBackConfirmation: the prompt's example dance passes
+ok	554	hasRepeatBackConfirmation: ISO date + Latin digits also pass
+ok	555	hasRepeatBackConfirmation: no repeat-back, wrong amount, wrong date, or a no all fail
+ok	556	runCallTurn: a PROMISE marker with no repeat-back is downgraded to NONE
+ok	557	runCallTurn: a PROMISE marker after a confirmed repeat-back is honoured
+ok	558	lockAgreedPromise: with a transcript, no confirmed repeat-back means no lock
+ok	559	setPermission records who, when, channel, scope — and a withdrawal
+ok	560	auto-call is OFF by default on a fresh database
+ok	561	hasRepeatBackConfirmation: the day-month form counts (live transcript, 2026-12-20)
+ok	562	hasRepeatBackConfirmation: the English day-month form counts
+ok	563	hasRepeatBackConfirmation: a longer day number does not match a shorter one
+ok	564	hasRepeatBackConfirmation: a wrong weekday alone still does not count
+ok	565	J-P1-13: en and bn carry exactly the same keys, all non-empty
+ok	566	J-P1-13: the Bangla side is Bangla script, the English side is not
+ok	567	J-P1-13: amounts and dates are slots, never translated text
+ok	568	J-P1-13: the language resolves from the cookie, defaulting to Bangla
+ok	569	J-P1-13: fill() slots values and leaves unknown slots visible
+ok	570	J-P1-13: the retailer page reads the cookie and renders the dictionary
+ok	571	J-P1-13: the toggle writes the cookie and refreshes the server render
+ok	572	J-P1-13: the Bangla copy says plainly it is unverified
+ok	573	J-P1-13: the action forms render from the dictionary, not hardcoded English
+ok	574	gap2: the retailer sets their own cap and it sticks
+ok	575	gap2: the new cap is live in the promise lock on the next promise
+ok	576	gap2: one retailer cannot change another shop's cap
+ok	577	gap2: no retailer session is 401, bad values are 400
+ok	578	2c: GET does not consume — GET twice, then POST works and opens a session
+ok	579	2c: GET of an invalid, tampered or expired link explains itself and consumes nothing
+ok	580	2c: POST of an already-used link does not open a session
+ok	581	wa.me: 01, +880 and 880 spellings all fold to the same 880 number
+ok	582	wa.me: no usable phone gives null — empty, landline, short, foreign, garbage
+ok	583	wa.me: whatsappUrl carries the number and the message, link verbatim inside
+ok	584	wa.me: whatsappUrl is null without a usable phone, whatever the message
+ok	585	dispute WhatsApp: message names the shop + invoice, says dispute, never asks for payment
+ok	586	dispute WhatsApp: same message shape for another shop + invoice
+ok	587	direct-send: one tap creates the link via POST, then builds the wa.me URL with the returned link
+ok	588	direct-send: no link text rendered anywhere in the panel
+ok	589	direct-send: the real chain — minted link + whatsappUrl gives a wa.me URL carrying the link verbatim
+ok	590	direct-send: disabled without a usable phone, with the existing note
+ok	591	direct-send: copy option makes a link first when there is none, then copies it without showing it
+ok	592	direct-send: busy state, old button gone, QR stays
+ok	593	retention: the cutoff is exactly 90 days before now
+ok	594	retention: old transcripts are scrubbed, recent ones kept, the row stays
+ok	595	retention: the retailer's own erasure scrubs only their shop
+ok	596	retention: old TTS audio is deleted, new audio and other files kept
+ok	597	retention: the combined job reports both counts
+ok	598	retention: retailer delete-calls route needs a session and scrubs only their shop
+ok	599	retention: admin run route is admin-only and reports counts
+ok	600	retention: the retailer page states the 90 days and offers deletion
+ok	601	v0.11.11-11: queue reason carries no amount — the row shows it once
+ok	602	v0.11.11-11b: queue sort is Recommended, explained, and persisted
+ok	603	v0.11.11-12: demo defaults to a callable shop, dropdowns labelled
+ok	604	v0.11.11-13: no faded-gold disabled buttons left; disabled buttons explain themselves
+ok	605	v0.11.11-14: settlement and promise dropdowns are labelled
+ok	606	v0.11.11-15: no negative-zero lateness anywhere
+ok	607	v0.11.11-16: no native date pickers left; every date field shows yyyy-mm-dd
+ok	608	v0.11.11-17: Latest matched is a single template string
+ok	609	v0.11.11-1: hero coin fades to nothing on scroll; smooth anchor jumps
+ok	610	v0.11.11-234: landing has no Pricing link, honest sign-in, real footer
+ok	611	v0.11.11-520: span-built headings keep their spaces
+ok	612	v0.11.11-6: admin Disable confirms, warns on the lone admin
+ok	613	v0.11.11-78: ledger rows expand in place; settled invoices are not listed as owed
+ok	614	v0.11.11-910: Promise Lock foot is gone (v0.12.0 §16 item 12)
+ok	615	v0.11.11-18: promises page lays the panel and receipt side by side
+ok	616	v0.11.11-19: disputes page leads with the open disputes
+ok	617	v0.11.11-21: receipt hash is SHA-256 in full, with a copy button
+ok	618	v0.11.11-22: contact permission explains the dispute gate
+ok	619	v0.11.11-23: retailer page accepts a pasted link
+ok	620	v0.11.11-24: Overview carries a visible retailer-view button
+ok	621	v0.11.16-1a: scripted call is a collapsed sample; the live AI demo is the primary interaction
+ok	622	v0.11.16-1b: queue separates prioritisation from calling controls
+ok	623	v0.11.16-2: nav order follows the seven acts
+ok	624	v0.11.16-3: disputes page resolves in place — card per open dispute, no trip to the queue
+ok	625	v0.11.16-3b: the card's resolve payload completes the resolution (behaviour)
+ok	626	v0.11.16-4a: Overview has one obvious Import-a-khata first action at the top
+ok	627	v0.11.16-4b: Overview footer block is gone; the gold Retailer view button stays
+ok	628	v0.11.16-4c: Overview carries the demo-data indicator, word for word
+ok	629	v0.11.16-4d: pilot panel is gone from the Overview — the honest empty state lives in the submission summary
+ok	630	v0.11.16-5: smart import sits above the manual forms
+ok	631	v0.11.16-6a: a failed toggle reverts to its previous state and says so
+ok	632	v0.11.16-6b: each shop shows its consent provenance — never a staff grant as retailer consent
+ok	633	v0.11.16-6c: provenance rules — only a retailer channel is verified consent (behaviour)
+ok	634	v0.11.16-7: the shared formatter renders Bangladeshi human dates
+ok	635	v0.11.16-7b: this wave's pages render no raw ISO date
+ok	636	item 1: parser rejects impossible dates, accepts real ones
+ok	637	item 1: sheet rows flag an impossible date uncertain, never a clean date
+ok	638	item 1: confirm rejects 2026-02-31 with a per-row error and saves nothing; a valid date still saves
+ok	639	item 2: balance-confirm on a disputed invoice is rejected, nothing recorded
+ok	640	item 2: open invoices still confirm; settled still rejected
+ok	641	item 3: retailer link page carries Referrer-Policy: no-referrer on every response
+ok	642	item 3: retailer link page loads no third-party resources
+ok	643	item 4: tick auth prefers the header — good header runs, bad header is 403
+ok	644	item 4: a good header wins over a bad query token; the query token still works alone
+ok	645	item 5a: health reports unconfigured providers, leaks nothing
+ok	646	item 5a: health reports configured providers without leaking their values
+ok	647	promises GET: second distributor sees the shared room, names in labels, no cap numbers
+ok	648	promises GET: no suggestedAmount when the room is larger than the invoice
+ok	649	promises POST 201: locks, returns options, no suggestedAmount
+ok	650	promises POST 409: over the shared cap, generic next step, no numbers
+ok	651	promises POST 400: a promise above the outstanding balance is refused
+ok	652	promises GET: unknown invoice is 404
+ok	653	bKash create without a retailer session is 401 (v0.11.7: the retailer starts it)
+ok	654	bKash create without credentials is a clean 503, not a crash
+ok	655	bKash create returns bkashURL and stores the attempt
+ok	656	bKash callback with a Completed query records a partial payment and leaves the invoice OPEN (v0.11.1)
+ok	657	bKash duplicate callback does not double-settle
+ok	658	bKash partial then rest settles: 15000 of 20000 leaves OPEN, the last 5000 settles
+ok	659	bKash amount above the remaining balance is refused at create and in the atomic settle
+ok	660	bKash duplicate callback on a partial payment records exactly one payment
+ok	661	bKash callback with a failed query marks the attempt failed and settles nothing
+ok	662	bKash callback with a Completed query for the wrong amount marks failed and settles nothing
+ok	663	bKash callback with a forged paymentID settles nothing; missing paymentID is 400
+ok	664	receipts verify: a real receipt code is valid with its facts
+ok	665	receipts verify: an unknown code is 404 valid:false; a missing code is 400
+ok	666	outbound without a staff session is 401
+ok	667	outbound refuses a do-not-call shop (403) before any Twilio call
+ok	668	outbound outside call hours is 409 before any Twilio call
+ok	669	outbound with Twilio unconfigured is a clean 503
+ok	670	outbound media-stream mode with MEDIA_STREAM_URL unset is a clean 503
+ok	671	outbound media-stream mode places the call through the route with the media-twiml URL
+ok	672	outbound Gather mode through the route is unchanged
+ok	673	Promise Lock allows a promise inside the remaining room
+ok	674	Promise Lock blocks a promise that crosses the cap
+ok	675	Promise Lock rejects non-positive amounts
+ok	676	Two-Way shift moves the due date day-for-day
+ok	677	Dispute-First Gate blocks the ask while a dispute is open
+ok	678	Matching needs exact amount AND the invoice number in the reference
+ok	679	Prioritisation puts disputes last and overdue first, with reasons
+ok	680	A promise may never exceed its invoice amount
+ok	681	Cash overpayment is reported with the excess, never swallowed
+ok	682	Receipt hash verifies a round-trip and rejects tampering
+ok	683	Delivery rule shifts per late day, capped at the maximum
+ok	684	Delivery rule parsing clamps bad values to the default
+ok	685	Prioritisation rewards on-time payment history
+ok	686	Over-cap error never mentions room or a cap number
+ok	687	Promise options: full + installments when the whole invoice fits
+ok	688	suggestedAmount never exceeds the invoice amount (v0.10.0, item E)
+ok	689	Promise options: partial + installments when only part fits
+ok	690	Promise options: nothing offered when the cap is fully locked
+ok	691	Promise options carry the distributor name in every label
+ok	692	Promise options without a distributor name have no trailing label
+ok	693	Promise options with a distributor name still never leak cap numbers
+ok	694	Promise options never leak the cap, locked total or remaining room
+ok	695	the sample-khata button is gone — no fetch of a missing asset
+ok	696	the real import paths are untouched
+ok	697	no sample khata asset exists in public/
+ok	698	matchesQuery: empty query matches everything
+ok	699	matchesQuery: case-insensitive substring on shop name
+ok	700	matchesQuery: invoice number matches
+ok	701	matchesQuery: no match, and stray whitespace is forgiven
+ok	702	LedgerCards filters by shop name and invoice line
+ok	703	PriorityQueue filters after the sort, ranks from the full queue
+ok	704	1d: production boot without either secret → throws naming both
+ok	705	1d: production boot with only one secret → throws naming just the missing one
+ok	706	1d: production boot with both secrets → no throw
+ok	707	1d: empty or whitespace-only secrets count as missing in production
+ok	708	1d: non-production never fails closed, even with no secrets set
+ok	709	1d: the check reads process.env by default (production, secrets unset)
+ok	710	1d: render.yaml declares both secrets (sync: false, same style)
+ok	711	1d: .env.example declares both secrets with empty values
+ok	712	shops GET/POST: 401 anon, 403 must-change, works with a staff session
+ok	713	invoices GET/POST: 401 anon, 403 must-change, works with a staff session
+ok	714	promises GET/POST: 401 anon, 403 must-change, works with a staff session
+ok	715	promises close/delay: 401 anon, 403 must-change, work with a staff session
+ok	716	payments cash/simulate: 401 anon, 403 must-change, work with a staff session
+ok	717	disputes POST is staff-only; retailer dispute needs a retailer session for the owning shop
+ok	718	import ocr/confirm: 401 anon, 403 must-change, work with a staff session
+ok	719	call respond/asr/tts: 401 anon, 403 must-change; audio stays public by design
+ok	720	receipt verify stays public; retailer confirm needs a retailer session for the owning shop
+ok	721	session cookie carries Secure in production, not in development
+ok	722	media-twiml emits the call's stream token to Twilio, and none without a call
+ok	723	settlement blocks: all four fetch handlers clear busy in a finally and show a network error
+ok	724	2e: unauthenticated GET /api/shops/rule is 401
+ok	725	2e: GET /api/shops/rule works with a staff session
+ok	726	A1: a staff toggle alone does NOT authorise a call
+ok	727	A1: a retailer-phone grant records version + timestamp and authorises a call
+ok	728	A1: a retailer-link grant (own link page) authorises a call
+ok	729	A1: the recorded demo grant authorises a call — and only with version demo-1
+ok	730	A1: a retailer-channel row with no recorded grant does NOT authorise a call
+ok	731	A1: revoking a grant wipes the recorded consent and blocks calls
+ok	732	A1: the retailer consent route records a retailer-link grant; no session is 401
+ok	733	A3: quoting a refusal to deny it is not a stop request — English
+ok	734	A3: a real English refusal still stops the call
+ok	735	A4: isCantPay reads the common can't-pay phrasings, Bangla + English
+ok	736	A4: a [PROMISE:...] marker on a can't-pay turn is discarded, whatever the model outputs
+ok	737	A4: runCallTurn hands off before the model call — Groq is never reached
+ok	738	page loads only the tenant's data: app/dashboard/page.tsx
+ok	739	page loads only the tenant's data: app/dashboard/ledger/page.tsx
+ok	740	page loads only the tenant's data: app/dashboard/queue/page.tsx
+ok	741	page loads only the tenant's data: app/dashboard/add-records/page.tsx
+ok	742	page loads only the tenant's data: app/dashboard/settlement/page.tsx
+ok	743	page loads only the tenant's data: app/dashboard/promises/page.tsx
+ok	744	page loads only the tenant's data: app/dashboard/disputes/page.tsx
+ok	745	page loads only the tenant's data: app/admin/page.tsx
+ok	746	dashboard tenant helper: no session loads no rows
+ok	747	queue + disputes pages: the global permissions map is only ever keyed by scoped shops
+ok	748	retailer page: invoices are filtered to the session shop only
+ok	749	retailer routes: every invoice action checks the session shop
+ok	750	auto-call tick: a staff trigger dials only that staff member's distributor; the secret trigger stays global
+ok	751	shops GET: each distributor lists only their own shops
+ok	752	shops POST: a new shop lands in the caller's distributor
+ok	753	invoices GET: each distributor lists only their own invoices
+ok	754	invoices POST: another distributor's shop is 404, own shop works
+ok	755	shops/rule: another distributor's shop is 404 on GET and POST
+ok	756	disputes POST + resolve: cross-tenant invoice is 404, own works
+ok	757	escalations POST: cross-tenant invoice 404, cross-tenant assignee 400, own works
+ok	758	escalations assign: cross-tenant escalation 404, cross-tenant assignee 400
+ok	759	promises close + delay + deliveries confirm: cross-tenant promise is 404
+ok	760	payments cash + unreferenced + trx-note: cross-tenant is 404, own works
+ok	761	payments simulate: cross-tenant invoice is 404 and stays OPEN
+ok	762	cash confirm + bkash status + reconcile: cross-tenant rows are 404
+ok	763	calls log + auto recent: no other distributor's calls, queue or skips
+ok	764	users: an admin lists, creates and disables only their own distributor's accounts
+ok	765	retailer links: minting a link for another distributor's shop is 404
+ok	766	call outbound + respond: cross-tenant invoice is 404 before any gate or model
+ok	767	import confirm: rows land in the caller's distributor; a foreign invoice number is skipped, never overwritten
+ok	768	import OCR + TwiML: shop matching is tenant-scoped and the lock gets the transcript (source pins)
+ok	769	auto-call tick: a staff trigger dials and reports only their own distributor
+ok	770	db: pending cash + trx notes + users scope to one distributor
+ok	771	db: listShops / listInvoices / listPromises scope to one distributor
+ok	772	db: the shared Lock sum still counts across distributors (server-side only)
+ok	773	auth: the session user carries the distributor, defaulting to 1
+ok	774	auth: moving an account moves what its next session sees
+ok	775	promises GET list: each distributor sees only their own promises
+ok	776	promises GET offers: another distributor's invoice is 404, own is 200
+ok	777	promises POST: another distributor's invoice is 404 and locks nothing
+ok	778	admin is scoped like staff: a distributor-1 admin cannot touch distributor 2
+ok	779	permissions POST: another distributor's shop is 404 and unchanged
+ok	780	dashboard layout loads only the tenant's data (source pin)
+ok	781	mic-denied: the denial note points at the typed input
+ok	782	mic-absent: a missing mic lands in the same catch as a denial
+ok	783	noisy room: an unheard turn points at the typed input
+ok	784	one text input, same respond path, same transcript shape
+ok	785	TTS failure surfaces as 'Voice unavailable — text continues' instead of silence
+ok	786	typed stop request travels the same brain: STOP + permission revoked, no model call
+ok	787	typed turn through POST /api/call/respond reaches the same brain (stop works, ordinary turn fails like a spoken one when the AI line is down)
+ok	788	openDispute lands the dispute row AND the DISPUTED invoice together; resolve restores both together
+ok	789	openDispute and resolveDispute work inside an outer transaction (no nested-BEGIN error)
+ok	790	a failure inside the outer transaction rolls the dispute back with it
+ok	791	applyDeliveryShift moves the promise date AND the invoice due date together, idempotently
+ok	792	applyDeliveryShift works inside an outer transaction (no nested-BEGIN error)
+ok	793	source pins: openDispute, resolveDispute and applyDeliveryShift each run in one transaction
+ok	794	J-P2-02: the shared atoms module carries the Vault values
+ok	795	J-P2-02: no old tokens survive on the unified pages
+ok	796	J-P2-02: the unified pages import the shared atoms
+ok	797	J-P2-02: no local atom definitions remain (except the StaffBar pill)
+ok	798	J-P2-02: the landing is flat — the coin glow is the one glow
+ok	799	TTS: the route returns real audio with the vendored CLI at mode 644
+ok	800	Stop phrases: the observed Whisper mis-transcription stops the call
+ok	801	Stop phrases: ordinary non-stop phrases must NOT trigger a stop
+ok	802	Stop phrases: a mis-heard refusal ends the call and blocks further turns

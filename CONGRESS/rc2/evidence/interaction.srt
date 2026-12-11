@@ -1,0 +1,35 @@
+1
+00:00:00,000 --> 00:00:02,521
+Synthetic local demo | Retailer checks the 40,000 taka invoice
+
+2
+00:00:02,521 --> 00:00:03,379
+Synthetic local demo | Staff sees the 25,000 taka capacity refusal
+
+3
+00:00:03,379 --> 00:00:06,087
+Synthetic local demo | Retailer proposes 20,000 taka and confirms the exact date
+
+4
+00:00:06,087 --> 00:00:07,280
+Synthetic local demo | Staff records 5,000 taka and retries after losing the response
+
+5
+00:00:07,280 --> 00:00:07,565
+Synthetic local demo | Owner confirms the pending cash declaration
+
+6
+00:00:07,565 --> 00:00:08,493
+Synthetic local demo | 35,000 taka remains after allocation
+
+7
+00:00:08,493 --> 00:00:09,238
+Synthetic local demo | Owner opens the separate payment receipt
+
+8
+00:00:09,238 --> 00:00:10,293
+Synthetic local demo | Retailer pauses further collection
+
+9
+00:00:10,293 --> 00:00:11,281
+Synthetic local demo | Staff sees the retailer hold in the queue

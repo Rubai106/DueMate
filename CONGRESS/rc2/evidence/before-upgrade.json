@@ -1,0 +1,59 @@
+﻿{
+  "readOnly": true,
+  "groups": [
+    {
+      "tenant": 1,
+      "source": "STRIPE",
+      "environment": "simulation",
+      "matched": true,
+      "linked": true,
+      "count": 1,
+      "amount": 15000
+    }
+  ],
+  "invoices": [
+    {
+      "tenant": 1,
+      "invoice": 4,
+      "number": "INV-218",
+      "storedStatus": "SETTLED",
+      "face": 15000,
+      "qualifyingAllocations": 0,
+      "accountingRemainder": 15000,
+      "priorReceipts": [
+        "DM-1042"
+      ],
+      "priorPromises": [
+        2
+      ]
+    }
+  ],
+  "payments": [
+    {
+      "tenant": 1,
+      "payment_id": 1,
+      "invoice_id": 4,
+      "shop_id": null,
+      "source": "STRIPE",
+      "environment": "simulation",
+      "amount": 15000,
+      "matched": true,
+      "linked": true,
+      "reference": "INV-218",
+      "number": "INV-218",
+      "original_invoice_status": "SETTLED",
+      "face": 15000,
+      "attempt_id": null,
+      "bkash_payment_id": null,
+      "bkash_trx_id": null,
+      "attempt_status": null,
+      "qualifying_allocations": "0",
+      "promises": [
+        2
+      ],
+      "historical_receipts": [
+        "DM-1042"
+      ]
+    }
+  ]
+}

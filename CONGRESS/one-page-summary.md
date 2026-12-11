@@ -13,3 +13,5 @@ A shopkeeper and distributor can finish the same phone call remembering differen
 **Contributions.** Team SCREWERS supplies the project. Codex assisted implementation, testing and writing. Local verification uses synthetic financial and language fixtures. The AI, data and external-contribution record accompanies the release. [Evidence register](evidence-register.md) · [AI provenance](AI-provenance.md)
 
 Local release candidate `41d235e78a50e4b0b7fdf1aa24881c731a21701a`.
+
+The separate RC2 packet records the 12 December local candidate, updated demonstration and outstanding gates. [RC2 implementation report](rc2/README.md)

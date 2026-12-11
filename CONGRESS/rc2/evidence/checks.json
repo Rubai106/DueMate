@@ -1,0 +1,40 @@
+{
+  "baseline": {
+    "tests": 799,
+    "pass": 799,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0,
+    "duration_ms": 55894.0492,
+    "logSha256": "b8477bf744d502587a90e2000ddc1e4a150518362477a8c5ae9e6c819f62d3bb"
+  },
+  "candidate1": {
+    "tests": 802,
+    "pass": 802,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0,
+    "duration_ms": 67671.8184,
+    "logSha256": "8916cdea7b93b4ef924b7668fe08ac70efc5b049892b7ee0db31ab753d68b339"
+  },
+  "candidate2": {
+    "tests": 802,
+    "pass": 802,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0,
+    "duration_ms": 56449.5736,
+    "logSha256": "93e2765d64bc73d9a0900338fb4d94dc71e3cf4627db4353ad506aea4d8374ab"
+  },
+  "platform": "Windows x64, Node 22.24.0, PostgreSQL 16.16",
+  "fixture": "Independent ownership-checked schemas in loopback duemate_test",
+  "command": "node --test tests/*.test.ts",
+  "typecheck": "tsc --noEmit passed",
+  "build": "next build passed, 61 pages generated",
+  "nativeOcr": "real Tesseract through OCR route passed",
+  "container": "Pending. Docker, Podman, nerdctl and WSL unavailable",
+  "remoteCI": "Pending. Local branch unpublished"
+}

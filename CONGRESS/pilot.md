@@ -14,3 +14,13 @@ Recruit one weekly-credit distributor only after owner authorization. Identify a
 The proposed payer is a distributor. Retailer confirmation, dispute, verification and withdrawal remain free. Review staff incentives for pressure. The immediate alternative is existing calls and ledgers. KarbarX describes a Bangla collections workflow and Khatabook offers digital ledgers and reminders. Compare actual workflows with prospective users. [KarbarX](https://www.karbarx.com/about) · [Khatabook](https://khatabook.com/)
 
 The worksheet uses a single reporting currency per row. Record exchange-rate source/date for provider quotes. Allocate failed attempts over completed resolutions. Contribution per account includes hosting/support. Use break-even only for positive contribution and enter fixed costs separately to prevent double counting.
+
+## RC2 field protocol
+
+The distributor lead records dated price offers in the proposed payer's own currency. Record the buyer's role, the quoted plan and their exact decision with permission. A free trial, a verbal price response and a paid invoice are separate outcomes.
+
+The research lead freezes the eligible invoice list before each window. Count an invoice as resolved only when a verified allocation closes its balance or an authorized documented correction closes the obligation. A promise, a pending cash declaration and a collection hold each remain open. Report both window lengths, missing records, case mix, unresolved invoices and each metric's numerator and denominator.
+
+The finance lead records onboarding staff hours and cost, review hours, failed attempts and dated supplier quotes. The native-language reviewer privately authors held-out tasks before seeing the parser cases, obtains permission for any recording, scores exact BDT amount and absolute Dhaka date and flags unsafe actions. The market lead records a named or permissioned anonymous diaspora review, the dated change it motivated and how the team checked the change.
+
+The presenter records a timed spoken take with app transitions. The team leader checks the authenticated portal dates, roster, format and final video visibility before any publication. No external participation or measured outcome is recorded in this packet.

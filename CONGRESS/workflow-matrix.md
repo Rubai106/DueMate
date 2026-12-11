@@ -81,3 +81,5 @@ The table traces the release source. Each row names its entry point, access chec
 | `/retailer` | Private Bangla bill, proposal, consent and dispute |
 
 Local release candidate `41d235e78a50e4b0b7fdf1aa24881c731a21701a`.
+
+The separate RC2 packet records the 12 December local candidate, updated demonstration and outstanding gates. [RC2 implementation report](rc2/README.md)

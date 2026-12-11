@@ -16,3 +16,5 @@ Before any owner-authorized upload, time a spoken take, caption the Bangla excha
 A local 1280×720 narrated [prototype preview](DueMate-local-preview.mp4) runs 1:47. It combines screenshots from the synthetic workflow with an English computer-generated voice. The team leader should review wording, captioning and visibility before the recorded portal deadline.
 
 Local release candidate `41d235e78a50e4b0b7fdf1aa24881c731a21701a`.
+
+The separate RC2 packet records the 12 December local candidate, updated demonstration and outstanding gates. [RC2 implementation report](rc2/README.md)
