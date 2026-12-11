@@ -62,6 +62,7 @@ try{
   const offer=await reply(()=>staff.getByRole("button",{name:"Send",exact:true}).click());assert.ok(offer.data.reply.includes(day));
   await input.fill("জি");const confirmed=await reply(()=>staff.getByRole("button",{name:"Send",exact:true}).click());assert.equal(confirmed.data.action.type,"PROMISE");
   const spoken=await reply(()=>staff.getByRole("button",{name:/Lock a partial promise/}).click());assert.equal(spoken.status,409);
+  await staff.getByText(/Exceeds the retailer/).scrollIntoViewIfNeeded();
   await staff.screenshot({path:path.join(out,"capacity-refusal.png")});
   const refused=await post(staff,"/api/promises",{invoiceId:stage.id,amount:25000,promisedDate:day});assert.equal(refused.status,409);assert.deepEqual(refused.data.options,[]);
   await retailer.getByLabel(/টাকার পরিমাণ|Whole taka/).fill("২০০০০");

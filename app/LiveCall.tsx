@@ -100,7 +100,7 @@ type Action =
  const next = [...history, { role: "assistant" as const, content: data.reply }];
  setTurns(next);
  setAction({ type: "STOP" });
- setNote("Calls stopped for this shop — আর ফোন করব না. No more calls will be made to this shop until permission is given again.");
+ setNote(["stop","identity"].includes(data.action.detail) ? "Calls stopped for this shop — আর ফোন করব না. No more calls will be made to this shop until permission is given again." : "Collection paused. A person can review this invoice.");
  setLive(false);
  speak(data.reply);
  return;
@@ -206,7 +206,7 @@ type Action =
  <div className="flex items-center justify-between">
  <span className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-gold">Demo voice call</span>
  <span className="rounded-full bg-red-400/15 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-red-300">
- Real AI · speaks Bangla
+ Bangla browser conversation
  </span>
  </div>
  {/* v0.16.0, P2 batch, audit J-P2-04: the demo disclaimer lives

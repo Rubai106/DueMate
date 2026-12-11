@@ -67,7 +67,7 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
         else await c.query("INSERT INTO escalations(invoice_id,summary) VALUES($1,$2)",[invoiceId,"Retailer requested a pause or human help"]);
       }
     });
-    reply="কথোপকথন বন্ধ করা হয়েছে।";action={type:"STOP"};
+    reply="কথোপকথন বন্ধ করা হয়েছে।";action={type:"STOP",detail:intent.intent};
   }else if(intent.intent==="proposal"){
     proposal={amount:intent.amount,date:intent.date};
     reply=`${formatTaka(proposal.amount)} টাকা, ${proposal.date} তারিখে। আপনি কি এই পরিমাণ ও তারিখ নিশ্চিত করছেন?`;
