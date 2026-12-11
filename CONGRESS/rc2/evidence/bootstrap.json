@@ -1,0 +1,11 @@
+{
+  "database": "duemate_clean_4489ab08dd608b703fe7",
+  "command": "node scripts/bootstrap.mjs",
+  "disposable": false,
+  "users": "1",
+  "shops": "0",
+  "invoices": "0",
+  "payments": "0",
+  "permissions": "0",
+  "migrations": "9"
+}

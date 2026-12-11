@@ -1,0 +1,33 @@
+{
+  "dataset": "disposable",
+  "day": "2026-12-12",
+  "browser": "158.0.8127.108",
+  "elapsedSeconds": 15.251,
+  "cashRetry": {
+    "original": 2,
+    "retry": 2,
+    "second": 3
+  },
+  "partialRemaining": 35000,
+  "browserProposal": 409,
+  "widths": [
+    320,
+    360,
+    390,
+    430,
+    768,
+    1024,
+    1280,
+    1440,
+    1920
+  ],
+  "invoiceControl": 400,
+  "capRefusal": 409,
+  "afterDecline": 409,
+  "stage": {
+    "status": "RETAILER_HOLD",
+    "agreed": 1,
+    "receipts": 1,
+    "paid": 5000
+  }
+}

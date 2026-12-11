@@ -1,5 +1,7 @@
 # DueMate local release and operations · v0.20.0-rc.1
 
+The local 0.20.0-rc.2 packet includes migration impact, independent recovery, browser evidence and release gates. [RC2 report](CONGRESS/rc2/README.md) · [RC2 deployment notes](CONGRESS/rc2/deployment.md)
+
 **Status on 11 December 2026.** This release was exercised on a private loopback service. The team’s earlier Render suspension report dates to 5 December. No authorized live URL has been verified. Use [the release evidence](CONGRESS/evidence-register.md) for test dates and gaps.
 
 ### Separate the three databases

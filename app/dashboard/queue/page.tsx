@@ -74,8 +74,8 @@ export default async function QueuePage() {
       const st = shopPromiseStats(i.shop_id);
       const hist = await paymentHistoryForShop(i.shop_id);
       return {
-        amount: i.amount, dueDateISO: i.due_date,
-        keptPromises: st.kept, totalPromises: st.total, disputeOpen: i.status === "DISPUTED",
+        amount: i.accounting_remainder ?? i.amount, dueDateISO: i.due_date,
+        keptPromises: st.kept, totalPromises: st.total, disputeOpen: i.status !== "OPEN",
         paidOnTime: hist.paidOnTime, totalPaid: hist.totalPaid,
         inv: i,
       };
@@ -92,8 +92,8 @@ export default async function QueuePage() {
       .sort((a, b) => a.due_date.localeCompare(b.due_date) || a.plan_index - b.plan_index)[0];
     return {
       shopName: shops.find((s) => s.id === q.inv.shop_id)?.name ?? "",
-      number: q.inv.number, amount: q.inv.amount, dueDate: q.inv.due_date,
-      score: r.score, reason: r.reason, disputed: q.disputeOpen,
+      number: q.inv.number, amount: q.amount, dueDate: q.inv.due_date,
+      score: r.score, reason: q.disputeOpen ? "Collection paused · " + q.inv.status.toLowerCase().replaceAll("_", " ") : r.reason, disputed: q.disputeOpen,
       invoiceId: q.inv.id,
       // v0.19.0, item B5 extra: the "Call by phone" button greys out
       // on the recorded-grant rule (hasCallConsent), not the old

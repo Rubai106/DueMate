@@ -1,0 +1,171 @@
+{
+  "dataset": "disposable stage fixture",
+  "measurement": "sequential authenticated full HTML response, one warmup per route, PostgreSQL client submissions in isolated server",
+  "workload": [
+    {
+      "route": "/dashboard/ledger",
+      "samples": [
+        {
+          "ms": 42,
+          "queries": 20
+        },
+        {
+          "ms": 37,
+          "queries": 20
+        },
+        {
+          "ms": 30,
+          "queries": 20
+        },
+        {
+          "ms": 29,
+          "queries": 20
+        },
+        {
+          "ms": 28,
+          "queries": 20
+        },
+        {
+          "ms": 33,
+          "queries": 20
+        },
+        {
+          "ms": 45,
+          "queries": 20
+        },
+        {
+          "ms": 37,
+          "queries": 20
+        },
+        {
+          "ms": 34,
+          "queries": 20
+        },
+        {
+          "ms": 34,
+          "queries": 20
+        },
+        {
+          "ms": 36,
+          "queries": 20
+        },
+        {
+          "ms": 27,
+          "queries": 20
+        }
+      ],
+      "medianMs": 34,
+      "p95Ms": 45
+    },
+    {
+      "route": "/dashboard/settlement",
+      "samples": [
+        {
+          "ms": 38,
+          "queries": 23
+        },
+        {
+          "ms": 33,
+          "queries": 23
+        },
+        {
+          "ms": 33,
+          "queries": 23
+        },
+        {
+          "ms": 43,
+          "queries": 23
+        },
+        {
+          "ms": 34,
+          "queries": 23
+        },
+        {
+          "ms": 35,
+          "queries": 23
+        },
+        {
+          "ms": 34,
+          "queries": 23
+        },
+        {
+          "ms": 32,
+          "queries": 23
+        },
+        {
+          "ms": 32,
+          "queries": 23
+        },
+        {
+          "ms": 35,
+          "queries": 23
+        },
+        {
+          "ms": 40,
+          "queries": 23
+        },
+        {
+          "ms": 37,
+          "queries": 23
+        }
+      ],
+      "medianMs": 34.5,
+      "p95Ms": 43
+    },
+    {
+      "route": "/retailer?number=STAGE-250",
+      "samples": [
+        {
+          "ms": 24,
+          "queries": 7
+        },
+        {
+          "ms": 27,
+          "queries": 7
+        },
+        {
+          "ms": 23,
+          "queries": 7
+        },
+        {
+          "ms": 23,
+          "queries": 7
+        },
+        {
+          "ms": 26,
+          "queries": 7
+        },
+        {
+          "ms": 39,
+          "queries": 7
+        },
+        {
+          "ms": 25,
+          "queries": 7
+        },
+        {
+          "ms": 25,
+          "queries": 7
+        },
+        {
+          "ms": 26,
+          "queries": 7
+        },
+        {
+          "ms": 23,
+          "queries": 7
+        },
+        {
+          "ms": 25,
+          "queries": 7
+        },
+        {
+          "ms": 22,
+          "queries": 7
+        }
+      ],
+      "medianMs": 25,
+      "p95Ms": 39
+    }
+  ]
+}

@@ -4,7 +4,7 @@ import { AgreementActions } from "./AgreementActions";
 import { capacityScope } from "@/lib/capacity";
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { retailerShop, retailerInvoices, listConfirmationsForInvoice, openDisputeReason, getResolutionNote, paidTotalForInvoice, permissionForShop } from "@/lib/db";
+import { retailerShop, retailerInvoices, permissionForShop } from "@/lib/db";
 import { hasCallConsent } from "@/lib/consent";
 import { getRetailerShopId } from "@/lib/retailer-links";
 import { bkashSandbox,bkashConfigured } from "@/lib/bkash";
@@ -57,9 +57,9 @@ export default async function RetailerPage({
 
   if (!shop) {
     return (
-      <main className="relative z-10 mx-auto max-w-2xl px-5 pb-24 pt-16 text-center">
+      <main className="relative z-10 mx-auto max-w-2xl px-4 pb-20 pt-5 text-left">
         <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-vault-gold">{t.eyebrow}</p>
-        <h1 className="mt-5 font-display text-5xl font-black leading-[1.02]">
+        <h1 className="mt-2 font-display text-2xl font-bold">
           {t.hero}
         </h1>
         <div className="mt-6">
@@ -103,14 +103,15 @@ export default async function RetailerPage({
   const scope = await capacityScope(shop.id);
   const invoiceCards = await Promise.all(
     invoices.map(async (inv) => {
-      const confirmations = (await listConfirmationsForInvoice(inv.id)).filter(c=>c.balance_version===inv.balance_version);
-      const dispute = inv.status === "DISPUTED" ? await openDisputeReason(inv.id) : null;
+      const confirmations = inv.confirmation ? [inv.confirmation] : [];
+      const dispute = inv.status === "DISPUTED" ? inv.dispute_reason : null;
       // What was agreed when a dispute was resolved (smooth dispute
       // flow): shown on the invoice card once it is open again.
-      const resolutionNote = inv.status !== "DISPUTED" ? await getResolutionNote(inv.id) : null;
-      const remaining = Math.max(0, inv.amount - (await paidTotalForInvoice(inv.id)));
+      const resolutionNote = inv.status !== "DISPUTED" ? inv.resolution_note : null;
+      const remaining = Number(inv.accounting_remainder ?? inv.amount);
       return (
         <div key={inv.id} className={cardCls}>
+          {inv.historical_hold && <p role="status">{lang==="bn"?"পুরোনো পরিশোধ যাচাই হচ্ছে। এখন টাকা চাওয়া হবে না।":"Historical payment under review. Collection paused."} · {formatTaka(Number(inv.historical_amount)||0)}</p>}
           <div className="flex items-start justify-between gap-3">
             <div>
               <b className="font-display text-xl font-black">{inv.number}</b>
@@ -134,7 +135,7 @@ export default async function RetailerPage({
 
           {["OPEN","RETAILER_HOLD","DELIVERY_REVIEW"].includes(inv.status) &&
             <AgreementActions invoiceId={inv.id} version={inv.balance_version!} bn={lang==="bn"} held={inv.status!=="OPEN"}/>}
-          {proofs.filter(p=>p.invoice_number===inv.number).map(p=><p className="mt-2 text-sm" key={p.code}>{p.kind==="payment"?(lang==="bn"?"বরাদ্দকৃত পরিশোধ":"Payment allocation"):(lang==="bn"?"প্রতিশ্রুতির প্রমাণ":"Agreement")} · {formatTaka(p.amount)} <a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-black" href={`/receipts/verify?code=${p.code}`}>{p.code}</a></p>)}
+          {proofs.filter(p=>p.invoice_number===inv.number).map(p=><p className="mt-2 text-sm" key={p.code}>{p.reversed?(lang==="bn"?"পরিশোধের বরাদ্দ প্রত্যাহার করা হয়েছে":"Payment allocation reversed"):p.kind==="payment"?(lang==="bn"?"বরাদ্দকৃত পরিশোধ":"Payment allocation"):(lang==="bn"?"প্রতিশ্রুতির প্রমাণ":"Agreement")} · {formatTaka(p.amount)} <a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-black" href={`/receipts/verify?code=${p.code}`}>{p.code}</a></p>)}
           {confirmations.length > 0 && (
             <p className="mt-3 text-sm text-emerald-300">
               ✓ {t.confirmed} {formatTaka(confirmations[0].amount)}
@@ -171,27 +172,19 @@ export default async function RetailerPage({
   );
 
   return (
-    <main className="relative z-10 mx-auto max-w-2xl px-5 pb-24 pt-16 text-center">
+    <main className="relative z-10 mx-auto max-w-2xl px-4 pb-20 pt-5 text-left">
       <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-vault-gold">{t.eyebrow}</p>
-      <h1 className="mt-5 font-display text-5xl font-black leading-[1.02]">
+      <h1 className="mt-2 font-display text-2xl font-bold">
         {t.hero}
       </h1>
       <div className="mt-6">
         <RetailerLanguageToggle lang={lang} label={t.toggleLabel} />
       </div>
-      <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-white/60">
+      <p className="mt-2 text-sm leading-relaxed text-white/80">
         {fill(t.shopIntro, { shop: shop.name })} · {distributor}
       </p>
-      {/* v0.12.1, post-§16 owner-approved batch (audit J-P1-06,
-          disclosure copy only): where the retailer's voice and words
-          go when DueMate calls. Disclosure only — no retention or
-          deletion behaviour changes here. */}
-      <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-white/50">
-        {t.disclosureShop}
-      </p>
-
       {invoices.length > 0 && (
-        <div className="mx-auto mt-8 max-w-md space-y-4 text-left">
+        <div className="mx-auto mt-4 max-w-md space-y-4 text-left">
           {invoiceCards}
         </div>
       )}
@@ -201,6 +194,14 @@ export default async function RetailerPage({
         <WeeklyCapForm currentCap={shop.weekly_cap} t={t} />
         <CapacityLink bn={lang==="bn"} members={scope?.members??1}/>
       </div>
+
+      {/* v0.12.1, post-§16 owner-approved batch (audit J-P1-06,
+          disclosure copy only): where the retailer's voice and words
+          go when DueMate calls. Disclosure only — no retention or
+          deletion behaviour changes here. */}
+      <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-white/50">
+        {t.disclosureShop}
+      </p>
 
       {/* v0.19.0, item A1 — strict consent: the retailer grants, on
           their own link page, that DueMate may call them about their

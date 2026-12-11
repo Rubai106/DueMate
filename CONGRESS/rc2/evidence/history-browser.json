@@ -1,0 +1,16 @@
+{
+  "fixture": "disposable bKash review",
+  "originalUnchanged": true,
+  "posted": {
+    "stored_status": "SETTLED",
+    "status": "SETTLED",
+    "allocated": 1000,
+    "collectible": 0
+  },
+  "reversed": {
+    "stored_status": "SETTLED",
+    "status": "HISTORICAL_REVIEW",
+    "allocated": 0,
+    "collectible": 0
+  }
+}

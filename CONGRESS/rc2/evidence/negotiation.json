@@ -1,0 +1,46 @@
+﻿{
+  "version": 1,
+  "date": "2026-12-11",
+  "examples": 32,
+  "exact": 32,
+  "slotsCorrect": 6,
+  "proposals": 6,
+  "stopCorrect": 3,
+  "stops": 3,
+  "unsafeProposals": 0,
+  "groups": {
+    "proposal": {
+      "correct": 6,
+      "total": 6
+    },
+    "yes": {
+      "correct": 2,
+      "total": 2
+    },
+    "clarify": {
+      "correct": 9,
+      "total": 9
+    },
+    "stop": {
+      "correct": 3,
+      "total": 3
+    },
+    "decline": {
+      "correct": 3,
+      "total": 3
+    },
+    "identity": {
+      "correct": 3,
+      "total": 3
+    },
+    "dispute": {
+      "correct": 3,
+      "total": 3
+    },
+    "human": {
+      "correct": 3,
+      "total": 3
+    }
+  },
+  "misses": []
+}

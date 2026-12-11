@@ -50,3 +50,5 @@ Use the [1:47 local video](DueMate-local-preview.mp4), [the refusal runbook](loc
 - **Historical money.** A pre-release receipt can support a reported fulfillment while its invoice has zero qualifying allocations. Owner review is required before correcting the historical account. Commercial bKash request binding when a query response omits its payment ID still needs authoritative provider confirmation. Uncertain results stay pending review.
 - **Deployment.** The local database clone proves ledger and attachment read-back. Disaster recovery from an encrypted off-host backup, the Linux release container, provider availability and authorized public health checks remain separate gates.
 - **People and competition.** The distributor, research, native-language and NRB reviewers need permissioned observations. The presenter must rehearse aloud and the leader must verify portal deadlines and eligibility. The score above is an internal judgment.
+
+The separate RC2 packet records the 12 December local candidate, updated demonstration and outstanding gates. [RC2 implementation report](rc2/README.md)

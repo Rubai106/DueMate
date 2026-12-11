@@ -9,3 +9,5 @@ As of 11 December 2026 the private portal facts below come from the team’s 8 D
 - Confirm permission for every name, quotation and external contribution. Record the final dashboard notice and verify any upload in the leader’s own account.
 
 The public submission policy covers preliminary materials. DIU’s announcement places Congress Day at Savar on 26 December. [Submission policy](https://cloudcampbd.com/events/ai-builders-congress/policies/submission) · [Participation terms](https://cloudcampbd.com/events/ai-builders-congress/policies/terms) · [Congress press conference](https://www.youtube.com/watch?v=2rWdISYTM6s)
+
+The separate RC2 packet records the 12 December local candidate, updated demonstration and outstanding gates. [RC2 implementation report](rc2/README.md)

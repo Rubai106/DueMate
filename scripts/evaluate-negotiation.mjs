@@ -13,4 +13,4 @@ for(const [i,row] of input.cases.entries()){
   if(actual.intent==="proposal" && !exact)unsafeProposals++;
 }
 console.log(JSON.stringify({version:input.version,date:input.businessDate,examples:input.cases.length,exact:input.cases.length-misses.length,slotsCorrect,proposals,stopCorrect,stops,unsafeProposals,groups,misses},null,2));
-if(unsafeProposals || stopCorrect!==stops)process.exitCode=1;
+if(misses.length || unsafeProposals || stopCorrect!==stops)process.exitCode=1;

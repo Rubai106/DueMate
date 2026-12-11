@@ -97,6 +97,15 @@ export default function SettlementBlocks({
  ? pendingCash
  : pendingCash.filter((p) => p.recordedBy === currentUsername);
 
+ // A saved key belongs to this tab, operator, command type and exact declaration.
+ function commandSlot(kind:string){return "duemate.cash."+currentUsername+"."+kind;}
+ function declarationKey(kind:string,id:number,amount:number){
+   const slot=commandSlot(kind);
+   const intent=JSON.stringify([id,amount]);
+   const saved=sessionStorage.getItem(slot);
+   if(saved){const previous=JSON.parse(saved);if(previous.intent===intent)return String(previous.key);}
+   const key=crypto.randomUUID();sessionStorage.setItem(slot,JSON.stringify({intent,key}));return key;
+ }
  async function cashRecord() {
  if (!cashSelId) return;
  setBusy("cash");
@@ -105,11 +114,11 @@ export default function SettlementBlocks({
  const res = await fetch("/api/payments/cash", {
  method: "POST",
  headers: { ...csrfHeaders(), "Content-Type": "application/json" },
- body: JSON.stringify({ invoiceId: cashSelId, amount: Number(cashAmount) }),
+ body: JSON.stringify({ invoiceId: cashSelId, amount: Number(cashAmount), idempotencyKey:declarationKey("invoice",cashSelId,Number(cashAmount)) }),
  });
  const data = await res.json();
  setCashMsg(res.ok ? { ok: true, text: data.message } : { ok: false, text: data.error ?? "Failed" });
- if (res.ok) setCashAmount("");
+ if (res.ok) {sessionStorage.removeItem(commandSlot("invoice"));setCashAmount("");}
  router.refresh();
  } catch {
  setCashMsg({ ok: false, text: "Couldn't reach the server — check the connection and try again" });
@@ -148,11 +157,11 @@ export default function SettlementBlocks({
  const res = await fetch("/api/payments/cash/unreferenced", {
  method: "POST",
  headers: { ...csrfHeaders(), "Content-Type": "application/json" },
- body: JSON.stringify({ shopId: offlineSelId, amount: Number(offlineAmount) }),
+ body: JSON.stringify({ shopId: offlineSelId, amount: Number(offlineAmount), idempotencyKey:declarationKey("offline",offlineSelId,Number(offlineAmount)) }),
  });
  const data = await res.json();
  setOfflineMsg(res.ok ? { ok: true, text: data.message } : { ok: false, text: data.error ?? "Failed" });
- if (res.ok) setOfflineAmount("");
+ if (res.ok) {sessionStorage.removeItem(commandSlot("offline"));setOfflineAmount("");}
  router.refresh();
  } catch {
  setOfflineMsg({ ok: false, text: "Couldn't reach the server — check the connection and try again" });
@@ -207,7 +216,7 @@ export default function SettlementBlocks({
  <select
  className={inputCls + " mt-2"}
  value={offlineSelId}
- onChange={(e) => { setOfflineShopId(Number(e.target.value)); setOfflineMsg(null); }}
+ onChange={(e) => { sessionStorage.removeItem(commandSlot("offline"));setOfflineShopId(Number(e.target.value)); setOfflineMsg(null); }}
  >
  {shops.map((s) => (
  <option key={s.id} value={s.id} className="text-black">
@@ -223,7 +232,7 @@ export default function SettlementBlocks({
  min="1"
  placeholder="Amount ৳"
  value={offlineAmount}
- onChange={(e) => setOfflineAmount(e.target.value)}
+ onChange={(e) => {if(offlineAmount!=="")sessionStorage.removeItem(commandSlot("offline"));setOfflineAmount(e.target.value)}}
  />
  </div>
  <button
@@ -260,7 +269,7 @@ export default function SettlementBlocks({
  <select
  className={inputCls + " mt-2"}
  value={cashSelId}
- onChange={(e) => { setCashInvId(Number(e.target.value)); setCashMsg(null); }}
+ onChange={(e) => { sessionStorage.removeItem(commandSlot("invoice"));setCashInvId(Number(e.target.value)); setCashMsg(null); }}
  >
  {openInvoices.map((i) => (
  <option key={i.id} value={i.id} className="text-black">
@@ -275,8 +284,9 @@ export default function SettlementBlocks({
  type="number"
  min="1"
  placeholder="Amount ৳"
+ aria-label="Cash amount in taka"
  value={cashAmount}
- onChange={(e) => setCashAmount(e.target.value)}
+ onChange={(e) => {if(cashAmount!=="")sessionStorage.removeItem(commandSlot("invoice"));setCashAmount(e.target.value)}}
  />
  </div>
  <button
@@ -293,7 +303,7 @@ export default function SettlementBlocks({
  )}
  <p className="mt-3 text-xs text-vault-muted">Recorded under your signed-in staff account — no name to type.</p>
  {cashMsg && (
- <p className={`mt-3 text-sm leading-relaxed ${cashMsg.ok ? "text-emerald-300" : "text-red-300"}`}>{cashMsg.text}</p>
+ <p role="status" className={`mt-3 text-sm leading-relaxed ${cashMsg.ok ? "text-emerald-300" : "text-red-300"}`}>{cashMsg.text}</p>
  )}
  </div>
  )}
