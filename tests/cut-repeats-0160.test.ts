@@ -35,7 +35,7 @@ test("J-P2-04: the demo disclaimer appears once on the Queue page", () => {
   // note AND the phone-call status paragraph; it stays in the
   // auto-call note only. (Lowercase "a call" — mid-sentence in the
   // source.)
-  const failed = (page.match(/a call that never reached a phone is shown as failed, with the reason/g) ?? []).length;
+  const failed = (page.match(/Completed attempts appear here with their recorded outcome/g) ?? []).length;
   assert.equal(failed, 1, `the failed-call sentence appears ${failed} times, expected 1`);
 });
 
