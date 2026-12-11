@@ -1,0 +1,45 @@
+{
+  "application": "41d235e78a50e4b0b7fdf1aa24881c731a21701a",
+  "platform": "Windows x64, loopback PostgreSQL 16.16",
+  "node": "22.24.0",
+  "install": "npm ci",
+  "testCommand": "npm test",
+  "freshFixtures": "generated, owned test schemas and a separately generated database for demo reset",
+  "runs": [
+    {
+      "tests": 799,
+      "pass": 799,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "durationMs": 72036.1782
+    },
+    {
+      "tests": 799,
+      "pass": 799,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "durationMs": 70484.119
+    }
+  ],
+  "nativeCases": [
+    "reset repopulates a separately owned disposable demo database",
+    "8 kHz -> 16 kHz resampler doubles length and interpolates",
+    "ffmpeg transcodes an MP3 to 8 kHz mono mu-law",
+    "D9: real Tesseract reads a khata photo through the route"
+  ],
+  "captureDateDhaka": "2026-12-11",
+  "typescript": "tsc --noEmit exited 0",
+  "productionBuild": "npm run build exited 0; 60 static pages generated during build",
+  "tesseract": "5.5.0.20241111 with ben and eng, through authenticated import route",
+  "ffmpeg": "host binary converted the fixture to 8 kHz mono mu-law",
+  "baselineSkips": [
+    "demo reset",
+    "native ffmpeg",
+    "native Bengali Tesseract"
+  ],
+  "imageEnvironment": "Windows host; release container not executed"
+}

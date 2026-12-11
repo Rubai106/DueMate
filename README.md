@@ -17,3 +17,5 @@ Use Node 22 and PostgreSQL 16. Install with `npm ci`. Configure an application d
 The locally served three.js r149 asset is at `public/three.min.js`, never a CDN. The maintained implementation is a Next.js modular monolith with PostgreSQL via pg. [CHANGELOG.md](CHANGELOG.md)
 
 [Congress summary](CONGRESS/one-page-summary.md) · [Release handoff and evidence](CONGRESS/evidence-register.md) · [Pilot protocol](CONGRESS/pilot.md)
+
+Local release candidate `41d235e78a50e4b0b7fdf1aa24881c731a21701a`.

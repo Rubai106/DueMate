@@ -11,3 +11,5 @@ A shopkeeper and distributor can finish the same phone call remembering differen
 **Business and impact.** The proposed payer is the distributor, through a subscription with optional metered usage. Retailer controls and verification stay free. A permissioned pilot would compare staff minutes, correct allocations, dispute handling and unwanted contact with the existing notebook or spreadsheet. There is no measured customer recovery, willingness to pay or native-speaker validation yet.
 
 **Contributions.** Team SCREWERS supplies the project. Codex assisted implementation, testing and writing. Local verification uses synthetic financial and language fixtures. The AI, data and external-contribution record accompanies the release. [Evidence register](evidence-register.md) · [AI provenance](AI-provenance.md)
+
+Local release candidate `41d235e78a50e4b0b7fdf1aa24881c731a21701a`.

@@ -1,0 +1,74 @@
+{
+  "shops": 2000,
+  "invoices": 20000,
+  "commitments": 5000,
+  "plans": {
+    "retailerInvoices": {
+      "milliseconds": 0.102,
+      "sharedHitBlocks": 12,
+      "nodes": [
+        [
+          "Sort",
+          "",
+          10
+        ],
+        [
+          "Bitmap Heap Scan",
+          "invoices",
+          10
+        ],
+        [
+          "Bitmap Index Scan",
+          "invoices_shop_idx",
+          10
+        ]
+      ]
+    },
+    "weeklyCapacity": {
+      "milliseconds": 0.247,
+      "sharedHitBlocks": 48,
+      "nodes": [
+        [
+          "Aggregate",
+          "",
+          1
+        ],
+        [
+          "Nested Loop",
+          "",
+          10
+        ],
+        [
+          "Nested Loop",
+          "",
+          10
+        ],
+        [
+          "Nested Loop",
+          "",
+          1
+        ],
+        [
+          "Index Scan",
+          "shops_pkey",
+          1
+        ],
+        [
+          "Index Only Scan",
+          "shops_business_idx",
+          1
+        ],
+        [
+          "Index Scan",
+          "due_work",
+          10
+        ],
+        [
+          "Index Scan",
+          "promises_active_dates",
+          1
+        ]
+      ]
+    }
+  }
+}

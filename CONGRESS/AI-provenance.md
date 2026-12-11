@@ -12,3 +12,7 @@
 | NRB, mentors and external reviewers | No permissioned attributable contribution or native-language sign-off was supplied. The leader should collect consent, date, feedback, resulting change and approved credit before attribution. |
 
 Evaluate with `node scripts/evaluate-negotiation.mjs`. Version 1 pins a Dhaka date and machine-checkable intent, amount and date. Ambiguity should clarify, and stop, decline, wrong-party and human-help turns should terminate collection. No acoustic word-error rate, production inference latency or per-resolution provider cost was measured.
+
+The offline video uses synthetic Microsoft desktop narration and local screenshots. It contains no retailer speech or provider audio.
+
+Local release candidate `41d235e78a50e4b0b7fdf1aa24881c731a21701a`.

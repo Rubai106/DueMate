@@ -24,3 +24,5 @@ Open the local queue, retailer session and owner session in advance. Keep today'
 | What travels abroad? | Show the localization fixture. Market-entry research and a permissioned NRB contribution remain outstanding. |
 
 If speech fails, use typed entry. If the server fails, use the offline deck and retained screenshots with the label “Recorded local demonstration”. Time a spoken take with the actual presenter before stage day.
+
+Local release candidate `41d235e78a50e4b0b7fdf1aa24881c731a21701a`.

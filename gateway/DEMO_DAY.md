@@ -12,3 +12,5 @@ The proposed device is an unrooted realme narzo 70 Turbo on Android 16. Only aft
 | Server design if authorized | Pinned Asterisk/PJSIP, ARI/Stasis control, authenticated private trunk, expiring line lease and separate AudioSocket framing/pacing. Reconcile uncertain outcomes before retry. |
 
 Keep personal SIM traffic outside testing. Upstream support and licensing require pinned-version review before any binary distribution. [Android voice SIP agent](https://github.com/sparkcyf/android-voice-sip-agent) · [gsm2sip](https://github.com/pulpoff/gsm2sip) · [Asterisk documentation](https://docs.asterisk.org/)
+
+Local release candidate `41d235e78a50e4b0b7fdf1aa24881c731a21701a`.

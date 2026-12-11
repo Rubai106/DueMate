@@ -1,0 +1,26 @@
+{
+  "dataset": "disposable",
+  "day": "2026-12-11",
+  "browser": "158.0.8127.108",
+  "elapsedSeconds": 13.549,
+  "partialRemaining": 35000,
+  "browserProposal": 409,
+  "widths": [
+    360,
+    390,
+    430,
+    768,
+    1024,
+    1280,
+    1440
+  ],
+  "invoiceControl": 400,
+  "capRefusal": 409,
+  "afterDecline": 409,
+  "stage": {
+    "status": "RETAILER_HOLD",
+    "agreed": 1,
+    "receipts": 1,
+    "paid": 5000
+  }
+}
