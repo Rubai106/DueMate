@@ -772,7 +772,7 @@ test("1d payment_attempts.bkash_payment_id is unique at the database level", asy
   const a1 = await db.createPaymentAttempt(invBk1, 100);
   const a2 = await db.createPaymentAttempt(invBk1, 100);
   await db.updatePaymentAttempt(a1.id, { bkash_payment_id: "TR-P1-DUP" });
-  assert.rejects(
+  await assert.rejects(
     db.updatePaymentAttempt(a2.id, { bkash_payment_id: "TR-P1-DUP" }),
     /duplicate key value violates unique constraint/,
     "a second attempt cannot claim the same bKash paymentID"
