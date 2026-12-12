@@ -1,4 +1,4 @@
-# DueMate · v0.21.1
+# DueMate · v0.21.2
 
 DueMate helps a Bangladesh distributor and retailer agree what is owed, what can be paid and when. Staff open an overdue invoice. The retailer can confirm the current balance, dispute it, decline collection, request a person or propose different terms in Bangla. A commitment receipt and a later payment allocation carry distinct evidence.
 
@@ -20,4 +20,12 @@ Self-service: a distributor can register a 30-day trial workspace (20 shops, 100
 
 [RC4 packet (v0.21.1): security, scorecard, competitors, costs, validation](CONGRESS/rc4/README.md) · [Congress summary](CONGRESS/one-page-summary.md) · [Release handoff and evidence](CONGRESS/evidence-register.md) · [Pilot protocol](CONGRESS/pilot.md)
 
-Local release candidate `41d235e78a50e4b0b7fdf1aa24881c731a21701a`.
+**Current state and evidence:** [CONGRESS/final-audit/](CONGRESS/final-audit/README.md) — what works today, what is disabled (automated phone calls), what the AI does and does not decide, the verification run and the remaining human-validation gaps. Historical release packets (RC1–RC4) are kept under `CONGRESS/` as dated records.
+
+### What is off on this release
+
+- **Automated phone calls are not offered.** The telephony code is present but frozen: the server refuses dispatch unless `DUEMATE_ALLOW_REAL_DISPATCH=true`, and no call button is shown while it is off. Follow-up is the retailer's one-time link and the staff-led browser negotiation.
+- **bKash** runs against the sandbox; live merchant settlement has not been demonstrated.
+- **No SMS/OTP.** A signup mobile number is unverified until the DueMate team confirms it before approval.
+
+[Privacy](app/privacy/page.tsx) and [terms](app/terms/page.tsx) are served at `/privacy` and `/terms`.

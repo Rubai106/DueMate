@@ -34,3 +34,11 @@ Local release candidate `41d235e78a50e4b0b7fdf1aa24881c731a21701a`.
 - Set `DUEMATE_TRUSTED_PROXY_HOPS` to the number of proxies in front of the app (1 for Render alone). With the wrong value the per-address signup limit keys on the proxy. `DUEMATE_SIGNUP_GLOBAL_HOURLY_CAP` (default 60) bounds total signups per hour.
 - Migration 0013 makes invoice numbers unique per workspace, so two distributors can both use `INV-001`. It back-fills `invoices.distributor_id` from shops and cannot fail on existing data, because the old numbers were globally unique.
 - Fonts are self-hosted from `app/fonts` (SIL OFL): `npm run build` no longer needs network access to Google Fonts.
+
+
+### v0.21.2 operational notes
+
+- Application connections run with `jit=off` and `statement_timeout=30000` (set in `lib/db.ts`). Do not re-enable JIT for the app: the ledger views' cost estimates cross the JIT threshold at a few thousand invoices and every read then pays ~0.5 s of compilation.
+- Security headers come from `next.config.mjs`. If DueMate is ever embedded in another site, `frame-ancestors` must be changed deliberately.
+- Phone-call controls appear only when `DUEMATE_ALLOW_REAL_DISPATCH=true` on a non-demo dataset — the same rule the middleware enforces.
+- Pilot measurement: `node --env-file-if-exists=.env scripts/pilot-kpis.mjs <workspaceId> <from> <to>` (read-only; refuses a disposable demo dataset).

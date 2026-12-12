@@ -131,3 +131,13 @@ test("concurrent cash declarations and confirmations can never allocate more tha
   const sum = (await pool.query("SELECT coalesce(sum(amount),0)::int AS n FROM allocated_payments WHERE invoice_id=$1", [RACE])).rows[0].n;
   assert.equal(sum, Number(s.allocated_total));
 });
+
+test("dashboard money strip 'Collected' equals the ledger's verified allocations (no promise, pending cash, simulation or legacy-review money)", async () => {
+  const { computeMoneyStrip } = await import("../lib/money-strip.ts");
+  const invoices = await db.listInvoices(1);
+  const payments = await db.listPayments(1);
+  const promises = await db.listPromises(1).catch(async () => (await pool.query("SELECT p.* FROM promises p")).rows);
+  const strip = computeMoneyStrip(invoices, payments, promises, "2026-12-11");
+  const ledger = (await pool.query("SELECT coalesce(sum(allocated_total),0)::int AS n FROM invoice_financial_state")).rows[0].n;
+  assert.equal(strip.collected, ledger);
+});

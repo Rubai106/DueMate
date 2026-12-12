@@ -318,12 +318,16 @@ test("login lockout: an expired lock lets the user in again", async () => {
   assert.equal(await db.getLoginAttempt("victim"), null, "success after expiry clears the record");
 });
 
-test("login lockout: unknown usernames are never counted", async () => {
-  for (let i = 0; i < 5; i++) {
-    const failed = await loginAs("ghost-user", "whatever123");
-    assert.equal(failed.res.status, 401, "unknown user stays 401, never 429");
-  }
-  assert.equal(await db.getLoginAttempt("ghost-user"), null, "no lock row is created for an unknown username");
+// v0.21.2 (final audit B9): this used to pin "unknown usernames are never
+// counted". That made the lock itself an oracle — a real account answered
+// 429 after five tries while an unknown one stayed 401 — so it revealed
+// which mobile numbers have accounts. Unknown names now take the same path.
+test("login lockout: unknown usernames are counted exactly like real ones (no account oracle)", async () => {
+  const statuses: number[] = [];
+  for (let i = 0; i < 6; i++) statuses.push((await loginAs("ghost-user", "whatever123")).res.status);
+  assert.deepEqual(statuses, [401, 401, 401, 401, 429, 429], "same 401-then-429 sequence as a real account");
+  assert.ok(await db.getLoginAttempt("ghost-user"), "the failure is recorded for an unknown username too");
+  await db.resetLoginFailures("ghost-user");
 });
 
 test("logout deletes the session; the cookie stops working", async () => {

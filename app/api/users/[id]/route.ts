@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getUserById, setUserActive, deleteSessionsForUser, toPublicUser } from "@/lib/db";
+import { getUserById, setUserActive, deleteSessionsForUser, toPublicUser, getWorkspace } from "@/lib/db";
 import { requireAdminUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
 
@@ -35,6 +35,18 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       { error: "active (boolean) is required" },
       { status: 400 }
     );
+  }
+  // v0.21.2 (final audit B12): the workspace owner (the account created
+  // at signup) cannot be disabled by another admin of the workspace — an
+  // invited admin could otherwise lock the owner out of their own business.
+  if (!active && session.id !== userId) {
+    const ws = await getWorkspace(session.distributorId);
+    if (ws?.owner_mobile && user.username === ws.owner_mobile) {
+      return NextResponse.json(
+        { error: "the workspace owner's account cannot be disabled by another admin" },
+        { status: 403 }
+      );
+    }
   }
   if (!active && session.id === userId) {
     return NextResponse.json(

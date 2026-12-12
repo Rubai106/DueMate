@@ -1,0 +1,79 @@
+{
+ "label": "LOCAL measurement, not production load testing",
+ "environment": "2 vCPU / 7.8 GB VM; next start (production build) and PostgreSQL 16 on the same host; disposable duemate_demo database",
+ "dataset": "demo seed + 2,000 extra shops x 5 invoices = 2,026 shops, 10,010 invoices, 2,001 resolved disputes, distributor 1",
+ "method": "5 sequential authenticated GETs per route as demo-staff-d1; median and max wall time; response size",
+ "baseline_f2bdd77_before_autoanalyze": {
+  "/dashboard/ledger": {
+   "medianMs": 364,
+   "kB": 90,
+   "note": "measured on the B14 paginated ledger build; the queue figure is the unmodified baseline queue code"
+  },
+  "/dashboard/queue": {
+   "medianMs": 4690,
+   "maxMs": 4891,
+   "kB": 13667
+  },
+  "/api/invoices": {
+   "medianMs": 133,
+   "kB": 3898
+  }
+ },
+ "after_B19_queue_batching_with_jit_on": {
+  "/dashboard/ledger": {
+   "medianMs": 1267,
+   "kB": 90
+  },
+  "/dashboard": {
+   "medianMs": 1301,
+   "kB": 264
+  },
+  "/dashboard/queue": {
+   "medianMs": 1472,
+   "kB": 1150
+  },
+  "/api/invoices": {
+   "medianMs": 560,
+   "kB": 3898
+  },
+  "note": "after autovacuum ANALYZE the view cost estimate crossed the JIT threshold; EXPLAIN ANALYZE showed JIT Total 493.7 ms on a 64 ms query"
+ },
+ "after_B19_and_B20_jit_off": {
+  "/dashboard/ledger": {
+   "medianMs": 357,
+   "maxMs": 486,
+   "kB": 90
+  },
+  "/dashboard/ledger?page=20": {
+   "medianMs": 330,
+   "kB": 92
+  },
+  "/dashboard/ledger?q=...": {
+   "medianMs": 301,
+   "kB": 20
+  },
+  "/dashboard": {
+   "medianMs": 348,
+   "kB": 264
+  },
+  "/dashboard/queue": {
+   "medianMs": 398,
+   "maxMs": 441,
+   "kB": 1150
+  },
+  "/api/invoices": {
+   "medianMs": 117,
+   "kB": 3898
+  }
+ },
+ "explain_analyze_invoice_view": {
+  "jit_on_execution_ms": 571.6,
+  "jit_total_ms": 493.7,
+  "jit_off_execution_ms": 64.1
+ },
+ "remaining": [
+  "/api/invoices returns every invoice (3.9 MB at 10k rows) without paging",
+  "the queue's client-side sort modes operate on the first 100 prioritised rows",
+  "no multi-user concurrency at this size; no hosted measurement"
+ ]
+}

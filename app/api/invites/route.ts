@@ -37,9 +37,14 @@ export async function POST(req: Request) {
   if (role !== "admin" && role !== "staff") {
     return NextResponse.json({ error: "role must be 'admin' or 'staff'" }, { status: 400 });
   }
-  if (await getUserByUsername(mobile)) {
+  // v0.21.2 (final audit B10): only say so when the number is already a
+  // member of THIS workspace. Whether it has an account in another
+  // workspace is not this owner's business (it was an open enumeration
+  // oracle for any free signup); the invitee learns it on acceptance.
+  const existing = await getUserByUsername(mobile);
+  if (existing && (existing.distributor_id ?? 1) === session.distributorId) {
     return NextResponse.json(
-      { error: "this mobile number already has a DueMate account" },
+      { error: "this mobile number is already a member of your workspace" },
       { status: 409 }
     );
   }

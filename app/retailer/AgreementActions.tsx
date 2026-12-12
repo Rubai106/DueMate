@@ -1,10 +1,10 @@
 "use client";
+import { commitmentReadBack, commitmentRecorded } from "@/lib/readback";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { inputCls, goldBtn } from "@/lib/ui";
 import DateInput from "../DateInput";
-import { formatTaka } from "@/lib/format";
 
 export function AgreementActions({invoiceId,version,bn,held}:{invoiceId:number;version:number;bn:boolean;held:boolean}) {
   const router=useRouter();
@@ -17,8 +17,10 @@ export function AgreementActions({invoiceId,version,bn,held}:{invoiceId:number;v
         body:JSON.stringify({invoiceId,balanceVersion:version,amount:Number(amount.replace(/[০-৯]/g,c=>String(c.charCodeAt(0)-2534))),date,reference,action})});
       const data=await r.json();
       if(!r.ok) {setReference("");setMessage(bn?"প্রস্তাবটি গ্রহণ করা যায়নি। বিল দেখুন বা একজনের সাহায্য নিন।":data.error);router.refresh();return;}
-      if(data.proposal){setReference(data.proposal);setMessage(bn?`${date} তারিখে ${formatTaka(data.amount)} দেবেন। আপনি কি নিশ্চিত?`:`Confirm ${formatTaka(data.amount)} on ${date}?`);}
-      else {setReference("");setReceipt(data.reference??"");setMessage(data.hold?(bn?"আদায়ের অনুরোধ বন্ধ করা হয়েছে।":"Collection paused."):(bn?"প্রতিশ্রুতি সংরক্ষিত হয়েছে।":"Agreement recorded."));router.refresh();}
+      // v0.21.2: one read-back for every commitment path (lib/readback.ts) —
+      // written-out date with weekday, and "a promise is not a payment".
+      if(data.proposal){setReference(data.proposal);setMessage(commitmentReadBack(data.amount,data.date??date,bn?"bn":"en"));}
+      else {setReference("");setReceipt(data.reference??"");setMessage(data.hold?(bn?"আদায়ের অনুরোধ বন্ধ করা হয়েছে। একজন মানুষ যোগাযোগ না করা পর্যন্ত টাকা চাওয়া হবে না।":"Collection paused. Nobody will ask for payment until a person follows up."):(data.amount&&data.date?commitmentRecorded(data.amount,data.date,bn?"bn":"en"):(bn?"প্রতিশ্রুতি সংরক্ষিত হয়েছে।":"Agreement recorded.")));router.refresh();}
     }catch{setMessage(bn?"সংযোগ বিচ্ছিন্ন। আবার চেষ্টা করুন।":"Connection interrupted. Please retry.");}
     finally{setBusy(false);}
   }

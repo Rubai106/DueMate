@@ -195,7 +195,10 @@ test("v0.11.11-78: ledger rows expand in place; settled invoices are not listed 
   const ledger = app("dashboard/ledger/page.tsx");
   assert.match(ledger, /Open the dispute →/, "disputed rows link to disputes");
   assert.match(ledger, /Open the promise →/, "locked rows link to promises");
-  assert.match(ledger, /Open the call queue →/, "open rows link to the queue");
+  // v0.21.2 (final audit B8): automated calls are off on this release, so
+  // the label says "follow-up queue" — it still links open rows to the queue.
+  assert.match(ledger, /Open the follow-up queue →/, "open rows link to the queue");
+  assert.match(ledger, /href: "\/dashboard\/queue"/, "the open-row link target is unchanged");
   assert.match(ledger, /primary\?\.status !== "SETTLED"/, "a settled primary invoice is filtered out");
   assert.doesNotMatch(ledger, /Settled · matched/, "no settled card is built");
 });

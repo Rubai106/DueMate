@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getUserById, setUserPassword } from "@/lib/db";
-import { getSessionUser, hashPassword, verifyPassword } from "@/lib/auth";
+import { deleteOtherSessionsForUser, getUserById, setUserPassword } from "@/lib/db";
+import { getSessionUser, hashPassword, sessionKeyForRequest, verifyPassword } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
@@ -50,5 +50,8 @@ export async function POST(req: Request) {
     );
   }
   await setUserPassword(user.id, hashPassword(newPassword), new Date().toISOString());
+  // v0.21.2 (final audit B11): every other session of this user ends now;
+  // the session that changed the password stays signed in.
+  await deleteOtherSessionsForUser(user.id, sessionKeyForRequest(req));
   return NextResponse.json({ ok: true });
 }

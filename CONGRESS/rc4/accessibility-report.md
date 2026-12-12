@@ -1,5 +1,7 @@
 # Accessibility report — v0.21.1 (12 December 2026)
 
+> **Historical document (RC4, written 12 Dec 2026 before merge).** Its "based on 0d5273d / not pushed / no CI run" statements describe the branch at that time. RC4 was later merged to `main` as `f2bdd77` (PR #6) and GitHub Actions run #90 was reported green by the team. The current state, score and verification are in [`../final-audit/`](../final-audit/README.md).
+
 What was **actually checked**, how, and what was not. Automated and scripted checks do not equal full accessibility. No user with assistive technology has tested DueMate.
 
 ## Checked

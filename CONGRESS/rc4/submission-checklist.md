@@ -1,5 +1,7 @@
 # Final submission checklist (team actions)
 
+> **Historical document (RC4, written 12 Dec 2026 before merge).** Its "based on 0d5273d / not pushed / no CI run" statements describe the branch at that time. RC4 was later merged to `main` as `f2bdd77` (PR #6) and GitHub Actions run #90 was reported green by the team. The current state, score and verification are in [`../final-audit/`](../final-audit/README.md).
+
 Deadlines in earlier records: portal update window 7–15 Dec (team leader only), final submission 24 Dec 24:00 BST, congress day 26 Dec at DIU Ashulia. **The leader must re-verify every date and format in the authenticated portal.** The public pages checked on 12 Dec publish no rubric or format details.
 
 ## Before 14 Dec: code

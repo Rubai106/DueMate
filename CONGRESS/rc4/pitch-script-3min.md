@@ -1,5 +1,7 @@
 # Three-minute demo video: time-coded script and recording checklist
 
+> **Historical document (RC4, written 12 Dec 2026 before merge).** Its "based on 0d5273d / not pushed / no CI run" statements describe the branch at that time. RC4 was later merged to `main` as `f2bdd77` (PR #6) and GitHub Actions run #90 was reported green by the team. The current state, score and verification are in [`../final-audit/`](../final-audit/README.md).
+
 Target length **2:50–3:00**. A human team member presents on camera or as a voice-over. Do not use synthetic narration presented as a person. All data shown is the disposable demo seed. Say so on screen at 0:00 and again in the description.
 
 | Time | On screen | Spoken (English; Bangla lines in italics are read by a Bangla-speaking team member) |

@@ -1,6 +1,12 @@
-# RC4 / v0.21.1 · 12 December 2026 (newest)
+# Final audit / v0.21.2 · 12 December 2026 (newest)
 
-Branch `improve/duemate-final-2026-12-14`, based on `main` 0d5273d (v0.21.0). Not pushed or deployed. Full packet: [rc4/README.md](rc4/README.md).
+Branch `claude/duemate-85plus-audit`, based on `main` `f2bdd77` (v0.21.1). Findings B1–B20, fixes, verification and the 90-point score: [final-audit/README.md](final-audit/README.md).
+
+---
+
+# RC4 / v0.21.1 · 12 December 2026 (historical)
+
+Written on branch `improve/duemate-final-2026-12-14`, based on `main` 0d5273d (v0.21.0), before it was merged as `f2bdd77` (PR #6; CI run #90 passed). Full packet: [rc4/README.md](rc4/README.md).
 
 | Claim | Evidence | Limitation |
 |---|---|---|

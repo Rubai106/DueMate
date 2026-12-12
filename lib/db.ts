@@ -79,7 +79,14 @@ export function getPool(): pg.Pool {
     max: Number(process.env.DUEMATE_PG_POOL_MAX || 10),
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
-    options: "-c timezone=UTC" + (testSchema ? ` -c search_path=${testSchema}` : ""),
+    // v0.21.2 (final audit B20): jit=off. The ledger views use correlated
+    // sub-queries whose cost estimates cross PostgreSQL's JIT threshold once
+    // a workspace has a few thousand invoices; JIT then spent ~490 ms
+    // compiling every read that runs in ~60 ms. For short OLTP queries JIT
+    // is pure overhead. statement_timeout bounds any runaway query.
+    options:
+      "-c timezone=UTC -c jit=off -c statement_timeout=30000" +
+      (testSchema ? ` -c search_path=${testSchema}` : ""),
   });
   pool.on("error", (err) => {
     console.error("[DueMate] idle pool client error:", err instanceof Error ? err.message : err);
@@ -1078,6 +1085,40 @@ export async function listBkashTrxNotes(distributorId?: number): Promise<BkashTr
 
 /** On-time payment history for one shop: matched payments on its invoices,
  *  split into paid on/before the invoice due date vs late. */
+/** v0.21.2 (final audit B19): payment history for EVERY shop of a workspace
+ *  in one query — the queue used to run paymentHistoryForShop once per
+ *  open invoice (10,000 queries for a 10,000-invoice ledger). */
+export async function paymentHistoryByShop(distributorId: number): Promise<Map<number, { paidOnTime: number; totalPaid: number }>> {
+  const rows = await q<{ shop_id: number; total: number; on_time: number }>(
+    `SELECT i.shop_id, COUNT(*) AS total,
+            COALESCE(SUM(CASE WHEN p.paid_at <= i.due_date THEN 1 ELSE 0 END), 0) AS on_time
+     FROM allocated_payments p JOIN invoices i ON i.id = p.invoice_id
+     WHERE i.distributor_id = $1 GROUP BY i.shop_id`,
+    [distributorId]
+  );
+  return new Map(rows.map((r) => [Number(r.shop_id), { paidOnTime: Number(r.on_time), totalPaid: Number(r.total) }]));
+}
+
+/** The latest call per invoice for a workspace, one query (final audit B19). */
+export async function latestCallByInvoice(distributorId: number): Promise<Map<number, CallRow>> {
+  const rows = await q<CallRow>(
+    `SELECT DISTINCT ON (c.invoice_id) c.* FROM calls c JOIN invoices i ON i.id = c.invoice_id
+     WHERE i.distributor_id = $1 ORDER BY c.invoice_id, c.id DESC`,
+    [distributorId]
+  );
+  return new Map(rows.map((r) => [Number(r.invoice_id), r]));
+}
+
+/** The open dispute reason per invoice for a workspace, one query (B19). */
+export async function openDisputeReasons(distributorId: number): Promise<Map<number, string>> {
+  const rows = await q<{ invoice_id: number; reason: string }>(
+    `SELECT DISTINCT ON (d.invoice_id) d.invoice_id, d.reason FROM disputes d JOIN invoices i ON i.id = d.invoice_id
+     WHERE i.distributor_id = $1 AND d.status = 'OPEN' ORDER BY d.invoice_id, d.id DESC`,
+    [distributorId]
+  );
+  return new Map(rows.map((r) => [Number(r.invoice_id), r.reason]));
+}
+
 export async function paymentHistoryForShop(shopId: number): Promise<{ paidOnTime: number; totalPaid: number }> {
   const row = await qOne<{ total: number; on_time: number }>(
     `SELECT COUNT(*) AS total,
@@ -2407,6 +2448,19 @@ export async function resolveDispute(invoiceId: number, note?: string, client?: 
 
 /** The "what we agreed" note from the most recently RESOLVED dispute
  *  for an invoice, or null when there is none or the note is empty. */
+/** v0.21.2 (final audit B14): the latest resolution note of every invoice in
+ *  a workspace, in ONE query — the ledger used to run one query per shop. */
+export async function resolutionNotesForDistributor(distributorId: number): Promise<Map<number, string>> {
+  const rows = await q<{ invoice_id: number; resolution_note: string }>(
+    `SELECT DISTINCT ON (d.invoice_id) d.invoice_id, d.resolution_note
+     FROM disputes d JOIN invoices i ON i.id = d.invoice_id
+     WHERE i.distributor_id = $1 AND d.status = 'RESOLVED' AND coalesce(d.resolution_note, '') <> ''
+     ORDER BY d.invoice_id, d.id DESC`,
+    [distributorId]
+  );
+  return new Map(rows.map((r) => [Number(r.invoice_id), r.resolution_note]));
+}
+
 export async function getResolutionNote(invoiceId: number): Promise<string | null> {
   const row = await qOne<{ resolution_note: string }>(
     "SELECT resolution_note FROM disputes WHERE invoice_id = $1 AND status = 'RESOLVED' ORDER BY id DESC LIMIT 1",
@@ -3166,6 +3220,12 @@ export async function getSessionByTokenHash(tokenHash: string): Promise<SessionR
 
 export async function deleteSession(tokenHash: string): Promise<void> {
   await exec("DELETE FROM sessions WHERE token_hash = $1", [tokenHash]);
+}
+
+/** v0.21.2 (final audit B11): end every OTHER session of a user — used when
+ *  the password changes, so a stolen session does not outlive it. */
+export async function deleteOtherSessionsForUser(userId: number, keepTokenHash: string | null): Promise<void> {
+  await exec("DELETE FROM sessions WHERE user_id = $1 AND ($2::text IS NULL OR token_hash <> $2)", [userId, keepTokenHash]);
 }
 
 export async function deleteSessionsForUser(userId: number): Promise<void> {

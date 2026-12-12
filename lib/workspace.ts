@@ -34,7 +34,10 @@ export const TRIAL_MAX_CALLS_PER_MONTH = 20;
 /** The terms/privacy consent version recorded at signup. Bump when
  *  the signup copy's terms change; old rows keep the version the
  *  owner actually agreed to. */
-export const SIGNUP_CONSENT_VERSION = "1";
+export const SIGNUP_CONSENT_VERSION = "2026-12-12";
+// History: version "1" (v0.21.0) was recorded before any terms or privacy
+// text was published (final audit B1). "2026-12-12" is the first version
+// with published /terms and /privacy pages.
 
 export type WorkspaceStatus = "trial" | "approved" | "suspended";
 

@@ -41,7 +41,7 @@ type Mode = "rule" | "amount" | "due";
 // .q-row shape — Manrope gold rank, name, mono reason pill, amount
 // right. Disputed rows stay dimmed at the bottom: resolve first, no
 // money ask. Sorting and the call button are unchanged.
-export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
+export default function PriorityQueue({ rows, dispatchEnabled = false }: { rows: QueueRow[]; dispatchEnabled?: boolean }) {
   // The sort choice is remembered on this device (v0.11.11, review
   // item 11): it used to reset to the default on every navigation
   // and reload. Read in an effect so the server render and the first
@@ -156,7 +156,11 @@ export default function PriorityQueue({ rows }: { rows: QueueRow[] }) {
               <span className="mt-1 block text-xs leading-relaxed text-vault-muted">
                 Consent — {r.consentLabel}
               </span>
-              {!r.disputed && (
+              {/* v0.21.2 (final audit B7): the phone button only renders when
+                  physical dispatch is enabled — otherwise the server refuses
+                  every press. Follow-up today is the retailer link and the
+                  browser negotiation below. */}
+              {!r.disputed && dispatchEnabled && (
                 <PhoneCallButton invoiceId={r.invoiceId} permission={r.permission} latestCall={r.latestCall} />
               )}
               {r.nextInstalment && (

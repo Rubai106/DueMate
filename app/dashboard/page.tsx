@@ -192,14 +192,16 @@ export default async function Dashboard() {
         {/* The money strip (v0.15.0, Batch 4, audit J-P1-01): six
             operational figures, each defined once in
             lib/money-strip.ts. Promised carries its earliest date. */}
-        <div className="mt-[22px] grid grid-cols-1 gap-3 min-[481px]:grid-cols-2 min-[901px]:grid-cols-3">
+        {/* v0.21.2 (final audit B15): two tiles a row even on phones — the
+            seven figures used to take ~900 px of scrolling one per row. */}
+        <div className="mt-[22px] grid grid-cols-2 gap-2.5 min-[481px]:gap-3 min-[901px]:grid-cols-3">
           {stats.map((s) => (
             <a href={s.href}
               key={s.label}
-              className="rounded-[14px] border border-[rgba(169,178,204,0.18)] bg-vault-panel p-4"
+              className="min-w-0 rounded-[14px] border border-[rgba(169,178,204,0.18)] bg-vault-panel p-3 min-[481px]:p-4"
             >
-              <b className="block font-vault text-[1.7rem] font-semibold leading-none text-vault-goldsoft">{s.value}</b>
-              <span className="mt-1 block font-mono text-[0.6rem] uppercase tracking-[0.16em] text-vault-muted">{s.label}</span>
+              <b className="block break-words font-vault text-[1.3rem] font-semibold leading-none text-vault-goldsoft min-[481px]:text-[1.7rem]">{s.value}</b>
+              <span className="mt-1 block font-mono text-[0.68rem] uppercase tracking-[0.12em] text-vault-muted">{s.label}</span>
               {s.sub && (
                 <span className="mt-1 block text-[0.8rem] text-vault-muted">{s.sub}</span>
               )}

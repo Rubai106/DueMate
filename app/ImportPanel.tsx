@@ -2,11 +2,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-import { sheetRowsToDraftRows, parseCsvText, type DraftRow } from "@/lib/importRows";
+import { sheetRowsToDraftRows, parseCsvText, rowProblems, type DraftRow } from "@/lib/importRows";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms
 // live in the shared module now — this file used to carry its
 // own copies.
-import { inputCls, goldBtn } from "@/lib/ui";
+import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import DateInput from "./DateInput";
 import { csrfHeaders } from "@/lib/csrf-client";
 
@@ -95,6 +95,18 @@ export default function ImportPanel() {
  else runOcr(file);
  }
 
+ // v0.21.2 (final audit B6): an uncertain row needs a human decision.
+ function markChecked(i: number) {
+ setRows((rs) => rs!.map((r, j) => (j === i ? { ...r, uncertain: false } : r)));
+ }
+ function removeRow(i: number) {
+ setRows((rs) => {
+ const next = rs!.filter((_, j) => j !== i);
+ return next.length ? next : null;
+ });
+ }
+ const uncertainCount = rows ? rows.filter((r) => r.uncertain).length : 0;
+
  function edit(i: number, field: keyof DraftRow, value: string) {
  setRows((rs) =>
  rs!.map((r, j) => (j === i ? { ...r, [field]: field === "amount" ? Number(value) : value, uncertain: false } : r))
@@ -166,14 +178,32 @@ export default function ImportPanel() {
  <input className={inputCls} value={r.number} onChange={(e) => edit(i, "number", e.target.value)} aria-label="Invoice number" />
  <input className={inputCls} type="number" value={r.amount || ""} onChange={(e) => edit(i, "amount", e.target.value)} aria-label="Amount" />
  <DateInput className={inputCls} value={r.dueDate} onChange={(v) => edit(i, "dueDate", v)} ariaLabel="Due date" />
+ <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-4">
  {r.uncertain && (
- <p className="col-span-2 text-xs text-amber-300 sm:col-span-4">Not sure — check this row ({r.confidence}% confident).</p>
+ <>
+ <p className="text-xs text-amber-300">
+ Check this row against the khata
+ {rowProblems(r).length ? `: ${rowProblems(r).join(", ")}.` : " — the reading may be wrong."}
+ </p>
+ <button type="button" onClick={() => markChecked(i)} className={`${ghostBtn} !min-h-[2.25rem] !py-1 text-xs`}>
+ I checked it — looks right
+ </button>
+ </>
  )}
+ <button type="button" onClick={() => removeRow(i)} className={`${ghostBtn} !min-h-[2.25rem] !py-1 text-xs`} aria-label={`Remove row ${i + 1}`}>
+ Remove row
+ </button>
+ </div>
  </div>
  ))}
  </div>
  <p className="mt-3 text-xs text-vault-muted">Only confirmed rows count. Nothing above is in the ledger yet.</p>
- <button onClick={confirm} disabled={busy !== ""} className={`${goldBtn} mt-4 w-full`}>
+ {uncertainCount > 0 && (
+ <p className="mt-2 text-sm text-amber-300" role="status">
+ {uncertainCount} row{uncertainCount === 1 ? " needs" : "s need"} checking before you can save. Edit the row, tap &ldquo;I checked it&rdquo;, or remove it.
+ </p>
+ )}
+ <button onClick={confirm} disabled={busy !== "" || uncertainCount > 0} className={`${goldBtn} mt-4 w-full`}>
  {busy === "save" ? "Saving…" : "Confirm — save to the ledger"}
  </button>
  </>

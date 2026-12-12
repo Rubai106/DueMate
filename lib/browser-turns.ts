@@ -4,6 +4,7 @@ import { canPhoneCall,isStopRequest,isCantPay,agreedAmountFromText,agreedDateFro
 import { dhakaTodayISO } from "./dates.ts";
 import { validatePromiseDate } from "./rules.ts";
 import { formatTaka } from "./format.ts";
+import { commitmentReadBack, commitmentRecorded } from "./readback.ts";
 
 type Proposal={amount:number;date:string};
 const none={type:"NONE"} as const;
@@ -17,14 +18,26 @@ const PAYMENT_CLAIM=/(?:টাকা\s*)?(?:দিয়ে\s*দিয়েছ
 const GOODS_NOT_RECEIVED=/মাল\s*পাই\s*(?:নি|নাই)|পণ্য\s*পাই\s*(?:নি|নাই)|maal\s*pai\s*(?:ni|nai)|(?:goods|delivery)\s*(?:not|never)\s*(?:received|arrived)|didn'?t receive/i;
 const ASK_FOR_PERSON=/(?:talk|speak)\s+to\s+(?:a|the|your)\s+(?:person|human|manager|owner)|ম্যানেজার|মালিকের\s+সাথে/i;
 const NOT_MY_SHOP=/not my shop|আমার দোকান\s*(?:না|নয়)/i;
+// v0.21.2 (final audit B2–B4). A message that QUOTES or DENIES a refusal
+// ("I didn't say don't call", "আমি বলিনি …") is not itself a refusal.
+const DENIED_OR_QUOTED=/\b(?:didn'?t|did not|never)\s+(?:say|said|tell|told)\b|বলিনি|বলি নাই|\bbolini\b|\bboli nai\b/i;
+// A stop request anywhere in the message — Banglish and English forms the
+// whole-message check missed ("ami 5000 dibo kintu ar call korben na").
+const STOP_ANYWHERE=/\b(?:ar|r)\s+(?:call|phone|fon|kol)\s+(?:korben|diben|dien|koiren|koiro|korio|dio)\s+na\b|\b(?:don'?t|do not|never)\s+(?:call|phone|contact|ring)\s+(?:me|us|again)\b|\bstop\s+(?:calling|contacting|messaging)\b|\bno more calls\b/i;
+// The bill or amount itself is disputed — this wins over any offer in the same message.
+const BILL_DISPUTED=/\b(?:bill|amount|balance|invoice|hisab|hishab)\s+(?:is\s+|was\s+)?(?:wrong|incorrect|not correct|vul|bhul|bhool)\b|\b(?:wrong|incorrect)\s+(?:bill|amount|balance|invoice)\b|\bvul\s+(?:bill|hisab)\b/i;
+// A plain refusal to pay.
+const WILL_NOT_PAY=/(?:দেব|দিব|দিবো|দেবো|দিমু)\s*না(?![a-zA-Z\u0980-\u09FF])|\b(?:won'?t|will not|not going to)\s+pay\b|\b(?:dibo|debo|dimu)\s+na\b/i;
 const WEEKDAYS:[RegExp,number][]=[[/রবিবার|sunday/i,0],[/সোমবার|monday/i,1],[/মঙ্গলবার|tuesday/i,2],[/বুধবার|wednesday/i,3],[/বৃহস্পতিবার|thursday/i,4],[/শুক্রবার|friday/i,5],[/শনিবার|saturday/i,6]];
 function addDaysISO(iso:string,days:number){const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
 export function interpretTurn(text:string,today:string) {
   const value=text.trim();
   // A refusal always wins, even inside an angry or pressured message.
   if(isStopRequest(value) || /^(?:ar (?:call|phone) (?:korben|diben) na|stop calling me)[.! ]*$/i.test(value)) return {intent:"stop"} as const;
+  if(!DENIED_OR_QUOTED.test(value) && STOP_ANYWHERE.test(value)) return {intent:"stop"} as const;
   if(PRESSURE_OR_INJECTION.test(value)) return {intent:"clarify"} as const;
-  if(isCantPay(value)||/^(?:এখন দিতে পারব না|পারব না|parbo na|dite parbo na|cannot pay|can't pay)$/i.test(value)) return {intent:"decline"} as const;
+  if(BILL_DISPUTED.test(value)) return {intent:"dispute"} as const;
+  if(isCantPay(value)||/^(?:এখন দিতে পারব না|পারব না|parbo na|dite parbo na|cannot pay|can't pay)$/i.test(value)||(WILL_NOT_PAY.test(value)&&!DENIED_OR_QUOTED.test(value))) return {intent:"decline"} as const;
   if(/wrong (?:person|number)|ভুল (?:নম্বর|মানুষ)|amar dokan na/i.test(value) || NOT_MY_SHOP.test(value)) return {intent:"identity"} as const;
   if(/dispute|ভুল (?:বিল|হিসাব)|বিল ভুল|টাকাটা ভুল|bill bhul/i.test(value) || PAYMENT_CLAIM.test(value) || GOODS_NOT_RECEIVED.test(value)) return {intent:"dispute"} as const;
   if(/human|মানুষের|একজনের সাহায্য|manush/i.test(value) || ASK_FOR_PERSON.test(value)) return {intent:"human"} as const;
@@ -92,10 +105,10 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
     reply="কথোপকথন বন্ধ করা হয়েছে।";action={type:"STOP",detail:intent.intent};
   }else if(intent.intent==="proposal"){
     proposal={amount:intent.amount,date:intent.date};
-    reply=`${formatTaka(proposal.amount)} টাকা (BDT), ${proposal.date} তারিখে। আপনি কি এই পরিমাণ ও তারিখ নিশ্চিত করছেন?`;
+    reply=commitmentReadBack(proposal.amount,proposal.date,"bn");
   }else if(intent.intent==="yes" && claimed.proposal){
     proposal=claimed.proposal;confirmed=true;
-    reply=`আপনি ${formatTaka(proposal!.amount)} টাকা (BDT), ${proposal!.date} তারিখ নিশ্চিত করেছেন।`;action={type:"PROMISE",...proposal!};
+    reply=commitmentRecorded(proposal!.amount,proposal!.date,"bn");action={type:"PROMISE",...proposal!};
   }else if(text){
     const result=await runCallTurn(invoiceId,turns,undefined,true);
     // The interpreter can help clarify. Only the explicit, current read-back above can authorize an action.
