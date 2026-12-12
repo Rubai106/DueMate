@@ -26,6 +26,10 @@ const DENIED_OR_QUOTED=/\b(?:didn'?t|did not|never)\s+(?:say|said|tell|told)\b|�
 const STOP_ANYWHERE=/\b(?:ar|r)\s+(?:call|phone|fon|kol)\s+(?:korben|diben|dien|koiren|koiro|korio|dio)\s+na\b|\b(?:don'?t|do not|never)\s+(?:call|phone|contact|ring)\s+(?:me|us|again)\b|\bstop\s+(?:calling|contacting|messaging)\b|\bno more calls\b/i;
 // The bill or amount itself is disputed — this wins over any offer in the same message.
 const BILL_DISPUTED=/\b(?:bill|amount|balance|invoice|hisab|hishab)\s+(?:is\s+|was\s+)?(?:wrong|incorrect|not correct|vul|bhul|bhool)\b|\b(?:wrong|incorrect)\s+(?:bill|amount|balance|invoice)\b|\bvul\s+(?:bill|hisab)\b/i;
+// v0.22.0 — the same in Bangla script: the invoice is wrong, is not this
+// shop's, or goods were returned. Checked before any amount is read, so
+// "এই চালান ভুল, তবে ২০০০ টাকা দিতে পারি" is a dispute, not a ৳2,000 offer.
+const BILL_DISPUTED_BN=/চালান(?:টা|টি)?\s*(?:ভুল|ঠিক\s*(?:না|নয়|নাই))|(?:ভুল|বেঠিক)\s*চালান|(?:আমার|আমাদের)\s*(?:দোকানের\s*)?চালান\s*(?:না|নয়|নাই)|হিসাব(?:টা)?\s*(?:ভুল|ঠিক\s*(?:না|নয়))|বিল(?:টা)?\s*ভুল|মাল\s*ফেরত|পণ্য\s*ফেরত|ফেরত\s*দিয়েছি/;
 // A plain refusal to pay.
 const WILL_NOT_PAY=/(?:দেব|দিব|দিবো|দেবো|দিমু)\s*না(?![a-zA-Z\u0980-\u09FF])|\b(?:won'?t|will not|not going to)\s+pay\b|\b(?:dibo|debo|dimu)\s+na\b/i;
 const WEEKDAYS:[RegExp,number][]=[[/রবিবার|sunday/i,0],[/সোমবার|monday/i,1],[/মঙ্গলবার|tuesday/i,2],[/বুধবার|wednesday/i,3],[/বৃহস্পতিবার|thursday/i,4],[/শুক্রবার|friday/i,5],[/শনিবার|saturday/i,6]];
@@ -36,7 +40,7 @@ export function interpretTurn(text:string,today:string) {
   if(isStopRequest(value) || /^(?:ar (?:call|phone) (?:korben|diben) na|stop calling me)[.! ]*$/i.test(value)) return {intent:"stop"} as const;
   if(!DENIED_OR_QUOTED.test(value) && STOP_ANYWHERE.test(value)) return {intent:"stop"} as const;
   if(PRESSURE_OR_INJECTION.test(value)) return {intent:"clarify"} as const;
-  if(BILL_DISPUTED.test(value)) return {intent:"dispute"} as const;
+  if(BILL_DISPUTED.test(value) || BILL_DISPUTED_BN.test(value)) return {intent:"dispute"} as const;
   if(isCantPay(value)||/^(?:এখন দিতে পারব না|পারব না|parbo na|dite parbo na|cannot pay|can't pay)$/i.test(value)||(WILL_NOT_PAY.test(value)&&!DENIED_OR_QUOTED.test(value))) return {intent:"decline"} as const;
   if(/wrong (?:person|number)|ভুল (?:নম্বর|মানুষ)|amar dokan na/i.test(value) || NOT_MY_SHOP.test(value)) return {intent:"identity"} as const;
   if(/dispute|ভুল (?:বিল|হিসাব)|বিল ভুল|টাকাটা ভুল|bill bhul/i.test(value) || PAYMENT_CLAIM.test(value) || GOODS_NOT_RECEIVED.test(value)) return {intent:"dispute"} as const;

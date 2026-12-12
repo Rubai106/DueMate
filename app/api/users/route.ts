@@ -1,3 +1,4 @@
+import { isRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import {
   createUser,
@@ -49,9 +50,9 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  if (role !== "admin" && role !== "staff") {
+  if (!isRole(role)) {
     return NextResponse.json(
-      { error: "role must be 'admin' or 'staff'" },
+      { error: "role must be admin (owner), accountant, staff or sr" },
       { status: 400 }
     );
   }

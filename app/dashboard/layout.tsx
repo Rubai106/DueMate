@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getMePayload } from "@/lib/auth";
-import { listShops, listInvoices } from "@/lib/db";
+import { sidebarCounts } from "@/lib/db";
 import DashboardSidebar from "../DashboardSidebar";
 
 export const dynamic = "force-dynamic";
@@ -29,16 +29,17 @@ export default async function DashboardLayout({ children }: { children: React.Re
     })
   );
   if (!me.loggedIn || me.mustChangePassword) redirect("/login");
+  // v0.22.0: an SR works only in the field workspace (their routes' shops).
+  if (me.role === "sr") redirect("/sr");
   const distributorId = me.distributorId ?? 1;
-  const shops = await listShops(distributorId);
-  const invoices = await listInvoices(distributorId);
-  const dueCount = invoices.filter((i) => i.status === "OPEN").length;
-  const disputeCount = invoices.filter((i) => i.status === "DISPUTED").length;
+  // v0.22.0: counted in SQL — loading every invoice for two numbers was
+  // the slowest part of every dashboard page at 50,000 invoices.
+  const counts = await sidebarCounts(distributorId);
 
   return (
     <div className="min-h-screen bg-vault-navy font-vaultbody text-vault-ink antialiased min-[901px]:grid min-[901px]:grid-cols-[216px_1fr]">
       <DashboardSidebar
-        counts={{ shops: shops.length, due: dueCount, disputes: disputeCount }}
+        counts={counts}
       />
       <main className="min-w-0">{children}</main>
     </div>

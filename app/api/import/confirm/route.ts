@@ -56,12 +56,31 @@ export async function POST(req: Request) {
       workspaceStatus(ws) === "trial"
         ? { maxShops: TRIAL_MAX_SHOPS, maxInvoices: TRIAL_MAX_INVOICES }
         : undefined;
-    const result = await confirmImportAtomic(rows, session.distributorId, limits);
+    // v0.22.0: every confirmed import is a recorded batch (who, when, file
+    // name, content hash, per-row outcomes, totals). Identical content sent
+    // again returns the earlier batch and writes nothing (409).
+    const kind = String(body?.sourceKind ?? "manual");
+    const sourceKind = (["csv", "xlsx", "photo", "manual"].includes(kind) ? kind : "manual") as "csv" | "xlsx" | "photo" | "manual";
+    const result = await confirmImportAtomic(rows, session.distributorId, limits, {
+      createdBy: session.id,
+      sourceKind,
+      sourceName: String(body?.sourceName ?? "").slice(0, 200),
+    });
+    if (result.duplicateOf) {
+      return NextResponse.json(
+        {
+          ...result,
+          error: `This exact data was already imported (batch #${result.duplicateOf.batchId}, ${result.duplicateOf.rowsCreated} invoice(s), by ${result.duplicateOf.createdBy}). Nothing was imported again.`,
+        },
+        { status: 409 }
+      );
+    }
     return NextResponse.json(result);
   } catch (e) {
     if (e instanceof TrialLimitError) {
       return NextResponse.json({ error: e.message }, { status: 403 });
     }
+    console.error("[DueMate] import failed", { distributorId: session.distributorId, code: (e as { code?: string })?.code });
     return NextResponse.json(
       { error: "Import failed — nothing was saved. Check the rows and try again." },
       { status: 500 }

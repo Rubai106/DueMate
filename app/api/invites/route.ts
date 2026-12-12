@@ -1,3 +1,4 @@
+import { isRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import { getUserByUsername, listStaffInvites, revokeStaffInvite } from "@/lib/db";
 import { requireAdminUser } from "@/lib/auth";
@@ -34,8 +35,8 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  if (role !== "admin" && role !== "staff") {
-    return NextResponse.json({ error: "role must be 'admin' or 'staff'" }, { status: 400 });
+  if (!isRole(role)) {
+    return NextResponse.json({ error: "role must be admin (owner), accountant, staff or sr" }, { status: 400 });
   }
   // v0.21.2 (final audit B10): only say so when the number is already a
   // member of THIS workspace. Whether it has an account in another

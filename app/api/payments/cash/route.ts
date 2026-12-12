@@ -1,4 +1,5 @@
 import { tenantInvoice } from "@/lib/db";
+import { netFace } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { legacyCashKey } from "@/lib/db";
 import { createHash, randomUUID } from "node:crypto";
@@ -84,7 +85,7 @@ export async function POST(req: Request) {
       idempotencyKey,
       recordedBy: sessionUser.username,
       paidTotal,
-      remaining: Math.max(0, invoice.amount - paidTotal),
+      remaining: Math.max(0, netFace(invoice) - paidTotal),
       excess,
       message:
         outcome === "pending"
@@ -93,7 +94,7 @@ export async function POST(req: Request) {
             ? `Overpaid by ${formatTaka(excess)} — invoice settled, but ${formatTaka(excess)} too much was taken. Return or credit the excess.`
             : outcome === "settled"
               ? "Fully paid — invoice settled."
-              : `Installment recorded. ${formatTaka((invoice.amount - paidTotal))} still outstanding.`,
+              : `Installment recorded. ${formatTaka((netFace(invoice) - paidTotal))} still outstanding.`,
     },
     { headers: { "Idempotency-Key": idempotencyKey } }
   );

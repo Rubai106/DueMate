@@ -1,0 +1,49 @@
+# Implementation — v0.22.0
+
+Branch `claude/duemate-final-production-readiness`, from `4bb5e5a`. Commits are listed in [RELEASE-NOTES.md](RELEASE-NOTES.md).
+
+## A. Credit notes and adjustments
+- Migration 0015, plus `createAdjustment` / `submitAdjustment` / `withdrawAdjustment` / `decideAdjustment` in `lib/db.ts`. API: `/api/adjustments`, `/api/adjustments/[id]`, `/api/workspace/adjustment-policy`. UI: `/dashboard/adjustments` (`app/AdjustmentsPanel.tsx`).
+- Seven categories. Draft → Submitted → Approved / Rejected (reason required) / Withdrawn.
+- Policy: `owner_only` (default) or `owner_or_accountant`. Nobody approves their own note, except the owner when `owner_self_approval` is on (labelled in the history).
+- Approval locks the invoice and re-checks the outstanding balance at decision time ("the balance changed since this note was submitted"). It raises `invoices.credited_total` and settles the invoice if nothing is left.
+- `netFace(invoice) = amount − credited_total` replaces the face value in every remaining-balance computation: cash outcome, bKash amount, retailer agreements, queue, promises, settlement, money strip and calls.
+- Database guards: no delete, no edit after submit, an append-only event log, and a deferred check that `credited_total` equals the approved notes. The check runs on both tables and judges the final state at commit.
+
+## B. Daily import
+- `confirmImportAtomic` validates and writes in one transaction under a per-workspace advisory lock. It records per-row outcomes (created / already_exists / invalid, with reasons), applies trial limits inside the transaction, and refuses an identical file by server-side content hash (409 with the earlier batch number).
+- `import_batches` (append-only), `invoices.import_batch_id`, `/api/import/batches[/id]` (JSON or row-report CSV), `/api/import/template`.
+- Heading-based column mapping in English and Bangla (`lib/importRows.ts`), editable in the panel. Short rows are flagged instead of dropped, and more date formats are read.
+
+## C. Overdue ageing
+- `ageingReport` / `ageingInvoices` (by **due date**; buckets not due, 1–7, 8–15, 16–30, >30), with filters for route, SR, shop or phone, and status. Sorting is server-side over the full set, with paging.
+- Columns: undisputed outstanding, disputed, in review, cash waiting for a check, credit notes waiting. `/dashboard/ageing`, `/api/ageing`.
+- A change against the previous period is **not** shown. There are no historical balance snapshots, so it cannot be reconstructed truthfully. The page says so.
+
+## D. Roles, routes and SRs
+- Roles `admin` (owner), `accountant`, `staff`, `sr` (`lib/roles.ts`), accepted by invites and user creation.
+- `routes`, `shops.route_id`, `routeSummaries`, `/dashboard/routes`, `/api/routes*`. Shop credit limits (migration 0017).
+- SR isolation: `requireStaff` refuses SR sessions everywhere except `/api/sr/*` and `/api/auth/*`. The SR endpoints (`lib/sr.ts`) reload the SR's shop scope from the database on every request. The SR UI is at `/sr` (`app/SrWorkspace.tsx`).
+
+## E. Staff-entered and retailer-assisted workflows
+- `field_visits` (nine outcomes; append-only; reviewed once by the owner or an accountant). A proposed date from an SR is never a retailer commitment, and SR cash is pending until the owner confirms it.
+- The retailer page shows verified payments, approved credits and a pending-credit note, plus a Bangla-first "How to read this page" explainer (`app/retailer/RetailerExplainer.tsx`).
+
+## F. Priority queue
+- The queue already sorted the full set server-side (v0.21.3 R3), with reasons, and kept disputes apart. Added: a "Waiting for your check" card (pending cash, credit notes, field visits), counted separately and never as collected.
+
+## AI safety
+- `BILL_DISPUTED_BN` in `lib/browser-turns.ts` covers চালান ভুল, (আমার) দোকানের চালান না, হিসাব ভুল, মাল/পণ্য ফেরত. It is checked before any amount is read. The 7 brief statements are pinned in `tests/ai-bangla-0220.test.ts`, including an end-to-end check that none creates a commitment or payment.
+
+## Deployment readiness
+- `lib/env-check.ts` (validation at boot; production refuses to boot on errors), `/api/health/ready`, `scripts/backup-restore-drill.ts`, `.env.example`, and the runbook.
+
+## Performance
+- Migration 0018 (pending-cash partial index, plus route and visit indexes). Single-pass `routeSummaries`. Sidebar counts in SQL. Bounded pickers on Settlement, Promises and Disputes (500 most overdue, plus a search).
+
+## Security fix found during the work
+- Dashboard pages streamed workspace data in the 307 body for SR sessions (layout and page render in parallel). Fixed in `app/dashboard/tenant.ts`. See [SECURITY-AUDIT.md](SECURITY-AUDIT.md).
+
+## Not built (deliberately)
+- No Twilio, telephony, SMS, OTP, paid API, live bKash or real phone calls were added or changed. The changes to `lib/call.ts` are the `netFace` balance correction only.
+- No previous-period ageing comparison (no snapshots; see above). No hard credit-limit block (the goods may already be delivered).

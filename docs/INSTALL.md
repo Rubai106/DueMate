@@ -1,0 +1,49 @@
+# Installing DueMate (v0.22.0)
+
+## Requirements
+
+- Node.js 22 (tested on 22.23.5) and npm.
+- PostgreSQL 16 (tested on 16.x). Any managed PostgreSQL 16 works; the app needs one database and a role that owns it.
+- Optional, for the khata photo import: Tesseract with the `ben` and `eng` language data.
+- No paid service is required. Groq (AI phrasing and voice), Twilio (frozen telephony) and bKash (sandbox) are optional and off unless their variables are set.
+
+## Steps
+
+```bash
+npm ci
+cp .env.example .env            # then fill in the values — see docs/ENVIRONMENT.md
+openssl rand -hex 32            # run twice: RETAILER_LINK_SECRET and RECEIPT_HMAC_SECRET
+node --env-file-if-exists=.env scripts/bootstrap.mjs   # applies migrations, creates the first admin
+npm run build
+npm start                       # or: npx next start -p <port>
+```
+
+Then:
+
+- `GET /api/health/ready` must answer `200 {"status":"ready"}` (database reachable, no migration pending).
+- Sign in at `/login` as `admin` with `DUEMATE_ADMIN_PASSWORD`. You are asked to change the password first.
+- A distributor can also self-register at `/register` (trial workspace). See [guides/DISTRIBUTOR-ONBOARDING.md](guides/DISTRIBUTOR-ONBOARDING.md).
+
+At boot the server checks the environment. In production (`next start`) it **refuses to start** on a configuration error and names the variable (never the value). Warnings are logged and do not stop the server.
+
+## Local demo database (optional)
+
+A rehearsal database must be named `*_demo`. Only for that database set `DUEMATE_DEMO_DATASET=true` and `DUEMATE_SEED_DEMO_STAFF=true`, then run `npm run seed`. Synthetic persona data for testing at scale:
+
+```bash
+DATABASE_URL=postgres://…/duemate_x_demo node --experimental-strip-types scripts/seed-personas.ts [--scale 2500 --invoices 50000]
+```
+
+Everything it creates is generated and labelled "Synthetic". It refuses any database whose name does not end in `_demo`.
+
+## Tests
+
+Tests need a dedicated local database named `duemate_test`, and a role that can create schemas in it:
+
+```bash
+DATABASE_URL=postgres://user:pass@localhost:5432/duemate_test npm test
+npx tsc --noEmit
+npm run build
+```
+
+Two preflight tests contact `api.groq.com` and `translate.google.com`. They fail in a network-restricted environment. That is an environmental failure, and it is reported, not hidden.

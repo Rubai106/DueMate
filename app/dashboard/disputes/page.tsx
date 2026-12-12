@@ -1,9 +1,10 @@
 import { consentVerdict } from "@/lib/consent";
 import {
   listShops, listInvoices, getPermissions, getPermissionRecords,
-  isRetailerVerifiedConsent, getShopRule,
+  isRetailerVerifiedConsent, 
   listEscalations, listUsers, openDisputeReason,
 } from "@/lib/db";
+import { parseDeliveryRule } from "@/lib/rules";
 import PolicyPanel from "../../PolicyPanel";
 import DisputeResolveCard from "../../DisputeResolveCard";
 import { cardCls, Kicker, SectionHeading, TopBar } from "../ui";
@@ -32,7 +33,8 @@ export default async function DisputesPage() {
     const rec = permissionRecords.get(s2.id);
     return {
       shopId: s2.id, shopName: s2.name, permission: permissions.get(s2.id) ?? false,
-      deliveryRule: await getShopRule(s2.id),
+      // v0.22.0: parsed from the row already loaded (was one query per shop).
+      deliveryRule: parseDeliveryRule(s2.delivery_rule),
       hasOpenDispute: invoices.some((i) => i.shop_id === s2.id && i.status === "DISPUTED"),
       // Consent provenance (v0.11.16, review item 8): who granted it,
       // when, through what channel, for what scope, whether withdrawn
@@ -65,8 +67,13 @@ export default async function DisputesPage() {
         phone: shop?.phone ?? null,
       };
     }));
+  // v0.22.0 (performance): the escalation picker carries every disputed
+  // invoice plus the 500 most overdue others — not every unsettled invoice
+  // (48,000 options at 50k invoices).
   const openCases = invoices
     .filter((i) => i.status !== "SETTLED")
+    .sort((a, b) => Number(b.status === "DISPUTED") - Number(a.status === "DISPUTED") || String(a.due_date).localeCompare(String(b.due_date)))
+    .slice(0, 500 + invoices.filter((i) => i.status === "DISPUTED").length)
     .map((i) => ({ invoiceId: i.id, label: `${shops.find((s) => s.id === i.shop_id)?.name ?? ""} · ${i.number} · ${formatTaka(i.amount)}` }));
   const escalationRows = (await listEscalations(distributorId)).map((e) => ({
     id: e.id, shopName: e.shop_name, invoiceNumber: e.invoice_number, summary: e.summary,

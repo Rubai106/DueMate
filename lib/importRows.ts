@@ -67,9 +67,10 @@ export function parseDueDateCell(value: unknown): string {
   }
   const s = String(value ?? "").trim();
   if (ISO_DATE.test(s)) return isRealCalendarDate(s) ? s : "";
-  const m = s.match(/(\d{2})[/.](\d{2})[/.](\d{4})/);
+  // dd/mm/yyyy (Bangladesh order), 1- or 2-digit day and month, with / . or -
+  const m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
   if (m) {
-    const iso = `${m[3]}-${m[2]}-${m[1]}`;
+    const iso = `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
     return isRealCalendarDate(iso) ? iso : "";
   }
   return "";
@@ -204,27 +205,100 @@ function cellToString(value: unknown): string {
  *  step. Confidence is the completeness heuristic in rowConfidence —
  *  a fully valid row scores 100, a row missing its amount or with a
  *  bad date scores lower — never a flat 100. */
-export function sheetRowsToDraftRows(rawRows: unknown[][]): DraftRow[] {
-  const rows: DraftRow[] = [];
-  for (const raw of rawRows) {
+// v0.22.0 — column mapping. Accounting exports put the columns in any
+// order and add others. A header row (English or Bangla names) is detected
+// in the first rows and mapped; without one the classic order applies
+// (shop, invoice number, amount, due date). The user can change the map in
+// the import screen. Rows are NEVER dropped for being short: a row missing
+// a column comes through flagged, so the person decides.
+export type ImportColumn = "shopName" | "number" | "amount" | "dueDate";
+export interface ColumnMap {
+  shopName: number;
+  number: number;
+  amount: number;
+  dueDate: number;
+  headerRow: number; // -1 when no header row was found
+}
+export const DEFAULT_COLUMN_MAP: ColumnMap = { shopName: 0, number: 1, amount: 2, dueDate: 3, headerRow: -1 };
+
+const HEADER_ALIASES: Record<ImportColumn, string[]> = {
+  shopName: ["shop", "shop name", "shopname", "retailer", "retailer name", "customer", "customer name", "party", "party name",
+    "outlet", "outlet name", "dokan", "দোকান", "দোকানের নাম", "খুচরা বিক্রেতা", "ক্রেতা"],
+  number: ["invoice", "invoice no", "invoice number", "invoice #", "inv", "inv no", "bill", "bill no", "bill number",
+    "memo", "memo no", "voucher", "voucher no", "reference", "ref", "চালান", "চালান নং", "বিল নং", "মেমো নং"],
+  amount: ["amount", "total", "total amount", "net amount", "invoice amount", "bill amount", "due amount", "balance",
+    "outstanding", "taka", "tk", "bdt", "amount bdt", "amount (bdt)", "টাকা", "পরিমাণ", "মোট", "বাকি"],
+  dueDate: ["due", "due date", "due on", "payment due", "payment date", "last date", "due_date", "পরিশোধের তারিখ",
+    "শেষ তারিখ", "তারিখ"],
+};
+
+function normHeader(cell: string): string {
+  return cell.toLowerCase().replace(/[_:]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** Find a header row in the first 5 rows and map at least three of the four
+ *  columns; otherwise the classic positional order. */
+export function detectColumnMap(rawRows: unknown[][]): ColumnMap {
+  for (let r = 0; r < Math.min(5, rawRows.length); r++) {
+    const raw = rawRows[r];
     if (!Array.isArray(raw)) continue;
+    const cells = raw.map((c) => normHeader(cellToString(c)));
+    const map: Partial<Record<ImportColumn, number>> = {};
+    for (const key of ["amount", "number", "shopName", "dueDate"] as ImportColumn[]) {
+      const idx = cells.findIndex((c, i) => c && HEADER_ALIASES[key].includes(c) && !Object.values(map).includes(i));
+      if (idx >= 0) map[key] = idx;
+    }
+    if (Object.keys(map).length >= 3) {
+      const used = new Set(Object.values(map));
+      const free = [0, 1, 2, 3, 4, 5].filter((i) => !used.has(i));
+      return {
+        shopName: map.shopName ?? free.shift()!,
+        number: map.number ?? free.shift()!,
+        amount: map.amount ?? free.shift()!,
+        dueDate: map.dueDate ?? free.shift()!,
+        headerRow: r,
+      };
+    }
+  }
+  return DEFAULT_COLUMN_MAP;
+}
+
+/** The column headings of the detected header row (or "Column 1…"), for
+ *  the mapping selects. */
+export function columnLabels(rawRows: unknown[][], map: ColumnMap): string[] {
+  const width = Math.max(4, ...rawRows.slice(0, 20).map((r) => (Array.isArray(r) ? r.length : 0)));
+  const header = map.headerRow >= 0 && Array.isArray(rawRows[map.headerRow]) ? rawRows[map.headerRow].map(cellToString) : [];
+  return Array.from({ length: width }, (_, i) => header[i] || `Column ${i + 1}`);
+}
+
+export function sheetRowsToDraftRows(rawRows: unknown[][], mapIn?: ColumnMap): DraftRow[] {
+  const map = mapIn ?? detectColumnMap(rawRows);
+  const rows: DraftRow[] = [];
+  rawRows.forEach((raw, r) => {
+    if (!Array.isArray(raw)) return;
+    if (r === map.headerRow) return;
     const cols = raw.map(cellToString);
-    if (cols.length < 4) continue;
-    if (isHeaderRow(cols)) continue;
-    if (cols.every((c) => c === "")) continue;
-    const amount = parseAmountCell(raw[2]);
-    const dueDate = parseDueDateCell(raw[3]);
-    const confidence = rowConfidence(cols[0], cols[1], amount, dueDate);
-    const incomplete = !cols[0] || !cols[1] || !amount || !dueDate;
+    if (cols.every((c) => c === "")) return;
+    if (map.headerRow === -1 && isHeaderRow(cols)) return;
+    const shopName = cols[map.shopName] ?? "";
+    const number = (cols[map.number] ?? "").toUpperCase();
+    const amount = parseAmountCell(raw[map.amount]);
+    const dueDate = parseDueDateCell(raw[map.dueDate]);
+    const confidence = rowConfidence(shopName, number, amount, dueDate);
+    const incomplete = !shopName || !number || !amount || !dueDate;
     rows.push({
-      shopName: cols[0],
-      number: cols[1].toUpperCase(),
+      shopName,
+      number,
       amount,
       dueDate,
       confidence,
       uncertain: incomplete || confidence < IMPORT_CONFIDENCE_UNCERTAIN_BELOW,
       raw: cols.join(", "),
     });
-  }
+  });
   return rows;
 }
+
+/** The standard template (header only — no sample rows that could be
+ *  imported by mistake). Opens in Excel; dates as yyyy-mm-dd or dd/mm/yyyy. */
+export const IMPORT_TEMPLATE_CSV = "shop_name,invoice_number,amount_bdt,due_date\r\n";

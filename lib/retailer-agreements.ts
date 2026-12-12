@@ -40,7 +40,7 @@ export async function retailerAgreement(shopId:number,id:number,action:string,am
       await c.query("INSERT INTO escalations(invoice_id,summary) VALUES($1,$2)",[id,action==="decline"?"Retailer declined. Collection paused.":"Retailer requested human help. Collection paused."]);
       return {status:200,hold:true};
     }
-    const remaining=inv.amount-Number((await c.query("SELECT coalesce(sum(amount),0) AS n FROM allocated_payments WHERE invoice_id=$1",[id])).rows[0].n);
+    const remaining=Number(inv.amount)-Number(inv.credited_total??0)-Number((await c.query("SELECT coalesce(sum(amount),0) AS n FROM allocated_payments WHERE invoice_id=$1",[id])).rows[0].n);
     if(action!=="propose" || validatePromiseDate(date) || !Number.isSafeInteger(amount) || amount<1 || amount>remaining)
       return {status:400,error:"Check the whole taka amount and date"};
     const reference=randomUUID();

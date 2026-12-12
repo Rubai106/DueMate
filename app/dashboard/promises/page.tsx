@@ -1,4 +1,5 @@
 import { recentEvidence } from "@/lib/db";
+import { netFace } from "@/lib/db";
 import { headers } from "next/headers";
 import { listShops, listInvoices, listPromises, getShopRule, listReceipts, paidTotalForInvoice, listInstalmentPlans, getDeliveryForPromise } from "@/lib/db";
 import { evidenceSummary } from "@/lib/delivery-evidence";
@@ -9,6 +10,7 @@ import { resolveAppBaseUrl } from "@/lib/urls";
 import QRCode from "qrcode";
 import { Kicker, SectionHeading, TopBar } from "../ui";
 import { dashboardDistributorId } from "../tenant";
+import { inputCls } from "@/lib/ui";
 import { formatDateBD, dhakaTodayISO, isPromiseExpired } from "@/lib/dates";
 import { formatTaka } from "@/lib/format";
 
@@ -17,7 +19,12 @@ export const runtime = "nodejs";
 
 // Promises (v0.11.11): this page shows only PromiseProof — the lock
 // panel and the receipt — nothing else.
-export default async function PromisesPage() {
+// v0.22.0 (performance): the lock picker carries at most 500 open
+// invoices — most overdue first, or the matches for ?q= — instead of
+// every open invoice (48,000 at 50k invoices).
+const LOCK_PICKER_LIMIT = 500;
+export default async function PromisesPage({ searchParams }: { searchParams?: Promise<{ q?: string }> }) {
+  const pickerQuery = ((await searchParams)?.q ?? "").trim().toLowerCase().slice(0, 80);
   // v0.11.16, tenant isolation (review P0): this distributor's rows
   // only — including the receipt, so another distributor's latest
   // PromiseProof never renders here.
@@ -33,16 +40,16 @@ export default async function PromisesPage() {
   // The Lock panel never receives the cap or the locked total — the server
   // checks those privately and answers only yes or no, plus other ways
   // to pay that fit.
-  const lockOptions = invoices
+  const shopNameById = new Map(shops.map((s) => [s.id, s.name]));
+  const lockMatching = invoices
     .filter((i) => i.status === "OPEN")
-    .map((i) => {
-      const shop = shops.find((s) => s.id === i.shop_id);
-      return {
-        invoiceId: i.id,
-        number: i.number,
-        shopName: shop?.name ?? "",
-      };
-    });
+    .filter((i) => !pickerQuery || i.number.toLowerCase().includes(pickerQuery) || (shopNameById.get(i.shop_id) ?? "").toLowerCase().includes(pickerQuery))
+    .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)) || a.id - b.id);
+  const lockOptions = lockMatching.slice(0, LOCK_PICKER_LIMIT).map((i) => ({
+    invoiceId: i.id,
+    number: i.number,
+    shopName: shopNameById.get(i.shop_id) ?? "",
+  }));
 
   const lockedPromises = await Promise.all(promises
     // v0.17.0, F-01: an expired promise is not locked — it reads in
@@ -55,7 +62,7 @@ export default async function PromisesPage() {
       // invoice — the invoice amount minus matched payments — so the
       // page can show the exact promise against what is actually left.
       const invoice = invoices.find((i) => i.id === p.invoice_id);
-      const outstanding = invoice ? Math.max(0, invoice.amount - await paidTotalForInvoice(invoice.id)) : p.amount;
+      const outstanding = invoice ? Math.max(0, netFace(invoice) - await paidTotalForInvoice(invoice.id)) : p.amount;
       // Delivery evidence (v0.15.0, Batch 4, audit J-P1-11): the
       // latest delivery for this promise, so the Two-Way Promise's
       // fairness claim can be shown on the promise itself — its
@@ -158,6 +165,17 @@ export default async function PromisesPage() {
             or no, plus other ways to pay that fit.
           </p>
           <div className="mt-6 grid gap-4 xl:grid-cols-[1.55fr_1fr] xl:items-start">
+            {(lockMatching.length > LOCK_PICKER_LIMIT || pickerQuery) && (
+              <form method="get" className="flex flex-wrap items-end gap-2 text-sm">
+                <label>Find an open invoice (number or shop)
+                  <input name="q" defaultValue={pickerQuery} className={inputCls + " mt-1"} />
+                </label>
+                <button className="rounded-lg border border-[rgba(169,178,204,0.28)] px-3 py-2" type="submit">Search</button>
+                <span className="text-xs text-vault-muted">
+                  {lockMatching.length > LOCK_PICKER_LIMIT ? `The picker holds the ${LOCK_PICKER_LIMIT} most overdue of ${lockMatching.length} matching open invoices.` : `${lockMatching.length} matching open invoices.`}
+                </span>
+              </form>
+            )}
             <PromisePanel lockOptions={lockOptions} lockedPromises={lockedPromises} />
           {receipt && (
             <div className="w-full -rotate-1 rounded-md bg-[#f6f1e5] p-7 text-left text-[#1c1a15] shadow-[0_30px_60px_-20px_rgba(0,0,0,0.7)]">

@@ -97,6 +97,8 @@ export default function InvitePanel({ initialInvites }: { initialInvites: AdminI
           onChange={(e) => setRole(e.target.value)}
         >
           <option value="staff" className="text-black">Staff — disputes, calls, deliveries, bKash</option>
+            <option value="accountant" className="text-black">Accountant — imports, payments, credit notes, exports</option>
+            <option value="sr" className="text-black">SR (field) — only the shops on their routes</option>
           <option value="admin" className="text-black">Admin — staff plus manage accounts</option>
         </select>
       </label>

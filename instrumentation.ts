@@ -11,6 +11,9 @@ export async function register() {
     const { assertProductionSecrets } = await import("./lib/startup-secrets.ts");
     try {
       assertProductionSecrets();
+      // v0.22.0 — full environment validation (names only, never values).
+      const { assertEnvironment } = await import("./lib/env-check.ts");
+      assertEnvironment();
     } catch (e) {
       // Throwing inside register() surfaces as an unhandled rejection
       // and Next keeps the process alive without listening — a deploy

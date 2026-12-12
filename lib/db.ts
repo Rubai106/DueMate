@@ -363,6 +363,14 @@ export async function setShopRule(shopId: number, rule: DeliveryRule): Promise<v
   await exec("UPDATE shops SET delivery_rule = $1 WHERE id = $2", [JSON.stringify(rule), shopId]);
 }
 
+/** v0.22.0 — the amount still owed before payments: face value minus
+ *  APPROVED credit notes (returns, damage, schemes…). Face value itself
+ *  never changes; every "remaining", over-payment and settlement check
+ *  uses this. A credit note is not a payment and is never added to paid. */
+export function netFace(inv: { amount: number; credited_total?: number | string | null }): number {
+  return Number(inv.amount) - Number(inv.credited_total ?? 0);
+}
+
 export interface InvoiceRow {
   id: number;
   shop_id: number;
@@ -371,6 +379,8 @@ export interface InvoiceRow {
   due_date: string;
   status: string;
   balance_version?: number;
+  credited_total?: number | string;
+  pending_adjustments?: number | string;
   allocated_total?: number;
   pending_declarations?: number;
   historical_amount?: number;
@@ -501,6 +511,10 @@ export interface ImportConfirmResult {
   // newly created shop always has none — calls + WhatsApp are off
   // until someone adds a number. A warning, never a block.
   warnings: string[];
+  // v0.22.0: per-row outcomes and the recorded batch (when batch info was given).
+  outcomes?: ImportRowOutcome[];
+  batchId?: number;
+  duplicateOf?: { batchId: number; createdAt: string; createdBy: string; rowsCreated: number };
 }
 
 /** Atomic import confirm (v0.12.0, §16 item 18). A batch is
@@ -521,84 +535,153 @@ export interface ImportConfirmResult {
  *  a 403 with this message; nothing is saved. */
 export class TrialLimitError extends Error {}
 
+export interface ImportRowOutcome {
+  row: number; // 1-based position in the submitted rows (the file's data rows)
+  shopName: string;
+  number: string;
+  amount: number | null;
+  dueDate: string;
+  outcome: "created" | "already_exists" | "invalid";
+  reason: string;
+  invoiceId?: number;
+}
+
+export interface ImportBatchInfo {
+  createdBy: number;
+  sourceKind: "csv" | "xlsx" | "photo" | "manual";
+  sourceName: string;
+}
+
+/** Canonical SHA-256 of the submitted rows: the identity of an import, so
+ *  sending the same data again (a double click, a retried upload, the
+ *  same daily file twice) is recognised instead of re-processed. Computed
+ *  on the server from what will be imported, never trusted from the client. */
+export function importContentHash(rows: ImportConfirmInput[]): string {
+  const canon = rows.map((r) => [
+    String(r.shopName ?? "").trim().replace(/\s+/g, " ").toLowerCase(),
+    String(r.number ?? "").trim().toUpperCase(),
+    Number(r.amount),
+    String(r.dueDate ?? ""),
+  ]);
+  return createHash("sha256").update(JSON.stringify(canon)).digest("hex");
+}
+
+/** v0.22.0 — import invoices as ONE recorded batch.
+ *  Every row gets an outcome: created, already_exists (never overwritten)
+ *  or invalid (with the exact reason). Validation, the trial limits and the
+ *  inserts run in one transaction under a per-workspace import lock, so two
+ *  uploads at once cannot both pass the duplicate or limit checks. The
+ *  batch row (who, when, file name, content hash, per-row outcomes, totals)
+ *  is written in the same transaction and every created invoice points to
+ *  it. Re-sending identical content returns the earlier batch and writes
+ *  nothing. A trial-limit breach refuses the whole batch. */
 export async function confirmImportAtomic(
   rows: ImportConfirmInput[],
   distributorId: number,
-  limits?: { maxShops: number; maxInvoices: number }
+  limits?: { maxShops: number; maxInvoices: number },
+  batch?: ImportBatchInfo
 ): Promise<ImportConfirmResult> {
-  const shops = await listShops(distributorId);
-  const shopByName = new Map(shops.map((s) => [s.name.toLowerCase(), s.id]));
-  // v0.21.1: compared against THIS workspace's invoices only (migration
-  // 0013). The old list of every tenant's invoices refused a number another
-  // distributor used and told the importer that it existed.
-  const existingNumbers = new Set((await listInvoices(distributorId)).map((i) => i.number.toUpperCase()));
-  const seenInBatch = new Set<string>();
-  const valid: ImportConfirmInput[] = [];
-  const skipped: string[] = [];
-  const errors: { row: string; error: string }[] = [];
-  for (const r of rows) {
-    const shopName = String(r.shopName ?? "").trim();
-    const number = String(r.number ?? "").trim().toUpperCase();
-    const amount = Number(r.amount);
-    const dueDate = String(r.dueDate ?? "");
-    const label = number || shopName || "row";
-    let error: string | null = null;
-    if (!shopName) error = "shop name is required";
-    else if (!number) error = "invoice number is required";
-    else if (!Number.isInteger(amount) || amount <= 0 || amount>2147483647) error = "amount must be a positive number";
-    else if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) error = "dueDate must be a real date in yyyy-mm-dd form";
-    else if (!isRealCalendarDate(dueDate)) error = `dueDate "${dueDate}" is not a real calendar date`;
-    else if (existingNumbers.has(number) || seenInBatch.has(number)) {
-      error = `invoice ${number} already exists — skipped, never overwritten`;
-    }
-    if (error) {
-      skipped.push(label);
-      errors.push({ row: label, error });
-      continue;
-    }
-    seenInBatch.add(number);
-    valid.push({ shopName, number, amount, dueDate });
-  }
-  // v0.21.0, trial caps: judged on what would ACTUALLY be created
-  // (valid rows only, new shop names only), before any insert — an
-  // over-cap import saves nothing and says why, never a partial save
-  // or a silent trim.
-  if (limits) {
-    const newShopNames = new Set(
-      valid.map((r) => r.shopName.toLowerCase()).filter((n) => !shopByName.has(n))
-    );
-    if (shops.length + newShopNames.size > limits.maxShops) {
-      throw new TrialLimitError(
-        `Trial limit reached: ${limits.maxShops} shops. This import would create ` +
-          `${newShopNames.size} new shop(s) on top of your ${shops.length}. ` +
-          "Approval lifts the limit — nothing was saved."
-      );
-    }
-    const invoiceCount = await countInvoicesForDistributor(distributorId);
-    if (invoiceCount + valid.length > limits.maxInvoices) {
-      throw new TrialLimitError(
-        `Trial limit reached: ${limits.maxInvoices} invoices. This import would add ` +
-          `${valid.length} on top of your ${invoiceCount}. ` +
-          "Approval lifts the limit — nothing was saved."
-      );
-    }
-  }
+  const contentHash = importContentHash(rows);
   return await withTx(async (client) => {
-    let created = 0;
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('duemate:import:' || $1::text))", [distributorId]);
+    if (batch) {
+      const prior = await qOne<{ id: number; created_at: string; created_by_name: string; rows_created: number }>(
+        `SELECT b.id, b.created_at, u.username AS created_by_name, b.rows_created
+         FROM import_batches b JOIN users u ON u.id = b.created_by
+         WHERE b.distributor_id = $1 AND b.source_sha256 = $2`,
+        [distributorId, contentHash],
+        client
+      );
+      if (prior) {
+        return {
+          created: 0, skipped: [], errors: [], warnings: [],
+          duplicateOf: { batchId: prior.id, createdAt: prior.created_at, createdBy: prior.created_by_name, rowsCreated: prior.rows_created },
+        };
+      }
+    }
+    const shopRows = (await client.query("SELECT id, name FROM shops WHERE distributor_id = $1", [distributorId])).rows as { id: number; name: string }[];
+    const norm = (n: string) => n.trim().replace(/\s+/g, " ").toLowerCase();
+    const shopByName = new Map(shopRows.map((s) => [norm(s.name), Number(s.id)]));
+    const existing = new Map(
+      ((await client.query("SELECT id, upper(number) AS number FROM invoices WHERE distributor_id = $1", [distributorId])).rows as { id: number; number: string }[])
+        .map((r) => [r.number, Number(r.id)])
+    );
+    const seenInBatch = new Map<string, number>();
+    const outcomes: ImportRowOutcome[] = [];
+    const valid: (ImportConfirmInput & { idx: number })[] = [];
+    let amountInFile = 0;
+    rows.forEach((r, i) => {
+      const shopName = String(r.shopName ?? "").trim().replace(/\s+/g, " ");
+      const number = String(r.number ?? "").trim().toUpperCase();
+      const amount = Number(r.amount);
+      const dueDate = String(r.dueDate ?? "");
+      if (Number.isInteger(amount) && amount > 0) amountInFile += amount;
+      let reason = "";
+      let outcome: ImportRowOutcome["outcome"] = "invalid";
+      if (!shopName) reason = "shop name is required";
+      else if (!number) reason = "invoice number is required";
+      else if (!Number.isInteger(amount) || amount <= 0 || amount > 2147483647) reason = "amount must be a whole number of taka above 0";
+      else if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) reason = "due date must be a real date in yyyy-mm-dd form";
+      else if (!isRealCalendarDate(dueDate)) reason = `due date "${dueDate}" is not a real calendar date`;
+      else if (seenInBatch.has(number)) reason = `invoice ${number} appears twice in this file (first on row ${seenInBatch.get(number)}) — only the first is imported`;
+      else if (existing.has(number)) { outcome = "already_exists"; reason = `invoice ${number} already exists — skipped, never overwritten`; }
+      else outcome = "created";
+      // Only a row that will be (or already is) in the ledger claims its number
+      // for the rest of the file; an invalid row does not block a later valid one.
+      if (number && outcome !== "invalid") seenInBatch.set(number, i + 1);
+      outcomes.push({ row: i + 1, shopName, number, amount: Number.isFinite(amount) ? amount : null, dueDate, outcome, reason });
+      if (outcome === "created") valid.push({ shopName, number, amount, dueDate, idx: i });
+    });
+    if (limits) {
+      const newShopNames = new Set(valid.map((r) => norm(r.shopName)).filter((n) => !shopByName.has(n)));
+      if (shopRows.length + newShopNames.size > limits.maxShops) {
+        throw new TrialLimitError(
+          `Trial limit reached: ${limits.maxShops} shops. This import would create ` +
+            `${newShopNames.size} new shop(s) on top of your ${shopRows.length}. ` +
+            "Approval lifts the limit — nothing was saved."
+        );
+      }
+      if (existing.size + valid.length > limits.maxInvoices) {
+        throw new TrialLimitError(
+          `Trial limit reached: ${limits.maxInvoices} invoices. This import would add ` +
+            `${valid.length} on top of your ${existing.size}. ` +
+            "Approval lifts the limit — nothing was saved."
+        );
+      }
+    }
+    let createdCount = 0;
     const warnings: string[] = [];
+    const createdIds: number[] = [];
     for (const r of valid) {
-      let shopId = shopByName.get(r.shopName.toLowerCase());
+      let shopId = shopByName.get(norm(r.shopName));
       if (!shopId) {
         shopId = await createShopTx(client, r.shopName, "", 50000, distributorId);
-        shopByName.set(r.shopName.toLowerCase(), shopId);
-        // v0.14.0, Batch 3, audit J-P1-14: an import-created shop has
-        // no phone at all — say so now, not at call time mid-queue.
+        shopByName.set(norm(r.shopName), shopId);
         warnings.push(`Shop “${r.shopName}” was created with no phone — calls + WhatsApp off.`);
       }
-      await createInvoiceTx(client, shopId, r.number, r.amount, r.dueDate);
-      created++;
+      const invoiceId = await createInvoiceTx(client, shopId, r.number, r.amount, r.dueDate);
+      outcomes[r.idx].invoiceId = invoiceId;
+      createdIds.push(invoiceId);
+      createdCount++;
     }
-    return { created, skipped, errors, warnings };
+    let batchId: number | undefined;
+    if (batch) {
+      // Written once, with every row's outcome; the table is append-only.
+      batchId = Number((await client.query(
+        `INSERT INTO import_batches (distributor_id, created_by, source_kind, source_name, source_sha256,
+           rows_in_file, rows_created, rows_skipped, amount_in_file, amount_created, outcomes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+        [distributorId, batch.createdBy, batch.sourceKind, batch.sourceName.slice(0, 200), contentHash,
+         rows.length, createdCount, rows.length - createdCount, amountInFile,
+         valid.reduce((sum, r) => sum + r.amount, 0), JSON.stringify(outcomes)]
+      )).rows[0].id);
+      if (createdIds.length) {
+        await client.query("UPDATE invoices SET import_batch_id = $1 WHERE id = ANY($2::int[])", [batchId, createdIds]);
+      }
+    }
+    const skipped = outcomes.filter((o) => o.outcome !== "created").map((o) => o.number || o.shopName || `row ${o.row}`);
+    const errors = outcomes.filter((o) => o.outcome !== "created").map((o) => ({ row: o.number || o.shopName || `row ${o.row}`, error: o.reason }));
+    return { created: createdCount, skipped, errors, warnings, outcomes, batchId };
   });
 }
 
@@ -783,7 +866,7 @@ export async function recordCashPaymentAtomic(
             client
           );
           const invoice = await qOne<InvoiceRow>("SELECT * FROM invoices WHERE id = $1", [invoiceId], client);
-          const invoiceAmount = invoice?.amount ?? paidRow?.total ?? 0;
+          const invoiceAmount = invoice ? netFace(invoice) : paidRow?.total ?? 0;
           // A still-pending record is "pending"; one the owner has since
           // confirmed reports its confirmed outcome.
           const { outcome, excess } =
@@ -819,7 +902,7 @@ export async function recordCashPaymentAtomic(
           outcome: "pending",
           paidTotal,
           excess: 0,
-          remaining: Math.max(0, invoice.amount - paidTotal),
+          remaining: Math.max(0, netFace(invoice) - paidTotal),
         } as CashAtomicResult;
       });
     } catch (e) {
@@ -955,7 +1038,7 @@ export async function confirmCashPaymentAtomic(paymentId: number, tenant?:number
     }
     if ((await client.query("SELECT historical_hold FROM invoice_financial_state WHERE id=$1",[invoice.id])).rows[0]?.historical_hold)
       return {ok:false,reason:"Resolve historical payments before confirming cash"} as ConfirmCashResult;
-    if (payment.amount > invoice.amount - await paidTotalForInvoiceTx(client,invoice.id)) return {ok:false,reason:"Cash exceeds the outstanding balance. Request allocation review."} as ConfirmCashResult;
+    if (payment.amount > netFace(invoice) - await paidTotalForInvoiceTx(client,invoice.id)) return {ok:false,reason:"Cash exceeds the outstanding balance. Request allocation review."} as ConfirmCashResult;
     const flipped = await client.query(
       "UPDATE payments SET matched = true WHERE id = $1 AND matched = false",
       [paymentId]
@@ -965,7 +1048,7 @@ export async function confirmCashPaymentAtomic(paymentId: number, tenant?:number
     }
     await issueEvidence(client,"payment",invoice.id,payment.id,payment.amount,dhakaTodayISO(),"owner-confirmed cash");
     const paidTotal = await paidTotalForInvoiceTx(client, payment.invoice_id!);
-    const { outcome, excess } = cashOutcome(paidTotal, invoice.amount);
+    const { outcome, excess } = cashOutcome(paidTotal, netFace(invoice));
     const settled = outcome !== "installment";
     if (settled) await settleInvoiceTx(client, payment.invoice_id!);
     return {
@@ -974,7 +1057,7 @@ export async function confirmCashPaymentAtomic(paymentId: number, tenant?:number
       outcome,
       paidTotal,
       excess,
-      remaining: Math.max(0, invoice.amount - paidTotal),
+      remaining: Math.max(0, netFace(invoice) - paidTotal),
       settled,
     } as ConfirmCashResult;
   });
@@ -1351,7 +1434,7 @@ export async function createReservedPaymentAttempt(
       [invoiceId],
       client
     );
-    const available = invoice.amount - (paidRow?.total ?? 0) - (reservedRow?.total ?? 0);
+    const available = netFace(invoice) - (paidRow?.total ?? 0) - (reservedRow?.total ?? 0);
     if (amount > available) {
       return { available };
     }
@@ -1523,7 +1606,7 @@ export async function settleBkashPaymentAtomic(
       [invoiceId],
       client
     );
-    const remaining = invoice.amount - (paidRow?.total ?? 0);
+    const remaining = netFace(invoice) - (paidRow?.total ?? 0);
     const env = process.env.BKASH_SANDBOX === "false" ? "operational" : "sandbox";
     const disposable = (await client.query("SELECT disposable FROM dataset_settings")).rows[0].disposable;
     if (attempt.invoice_id !== invoiceId || attempt.amount !== amount || !Number.isSafeInteger(amount) || amount<=0 || !trxID.trim() ||
@@ -1576,13 +1659,13 @@ export async function settleBkashPaymentAtomic(
     // now cover the invoice in full — the same cashOutcome rule the
     // cash path uses. A partial payment leaves the invoice OPEN.
     const paidTotal = await paidTotalForInvoiceTx(client, invoiceId);
-    const { outcome } = cashOutcome(paidTotal, invoice.amount);
+    const { outcome } = cashOutcome(paidTotal, netFace(invoice));
     const settled = outcome !== "installment";
     if (settled) await settleInvoiceTx(client, invoiceId);
     return {
       settled,
       paymentId,
-      remaining: Math.max(0, invoice.amount - paidTotal),
+      remaining: Math.max(0, netFace(invoice) - paidTotal),
       invoiceStatus: settled ? "SETTLED" : "OPEN",
     };
   });
@@ -1726,7 +1809,7 @@ export async function applyPaymentReconciliation(
       [rec.invoice_id],
       client
     );
-    const remaining = invoice.amount - (paidRow?.total ?? 0);
+    const remaining = netFace(invoice) - (paidRow?.total ?? 0);
     if (rec.amount > remaining) {
       return { applied: false, reason: `amount exceeds the invoice balance of ${formatTaka(remaining)} — no room to apply yet` };
     }
@@ -1739,8 +1822,8 @@ export async function applyPaymentReconciliation(
       return { applied: false, reason: "payment was already applied" };
     }
     await issueEvidence(client,"payment",invoice.id,payment.id,rec.amount,dhakaTodayISO(),"owner-reconciled provider payment");
-    const paidTotal = invoice.amount - remaining + rec.amount;
-    const { outcome } = cashOutcome(paidTotal, invoice.amount);
+    const paidTotal = netFace(invoice) - remaining + rec.amount;
+    const { outcome } = cashOutcome(paidTotal, netFace(invoice));
     const settled = outcome !== "installment";
     if (settled) await settleInvoiceTx(client, rec.invoice_id);
     const note = `Applied to invoice ${invoice.number} — room opened after reconciliation.`;
@@ -1752,7 +1835,7 @@ export async function applyPaymentReconciliation(
       applied: true,
       paymentId: payment.id,
       settled,
-      remaining: Math.max(0, invoice.amount - paidTotal),
+      remaining: Math.max(0, netFace(invoice) - paidTotal),
       invoiceStatus: settled ? "SETTLED" : "OPEN",
     };
   });
@@ -2045,7 +2128,7 @@ export async function lockPromiseAtomic(invoiceId:number, amount:number, promise
       [invoiceId],
       client
     );
-    const outstanding = invoice.amount - (paidRow?.total ?? 0);
+    const outstanding = netFace(invoice) - (paidRow?.total ?? 0);
     if (!Number.isSafeInteger(amount) || amount <= 0 || amount > outstanding) {
       return {
         ok: false,
@@ -2456,7 +2539,7 @@ export async function resolveDispute(invoiceId: number, note?: string, client?: 
     const promises=await q<PromiseRow>("SELECT * FROM promises WHERE invoice_id=$1 AND status='LOCKED' FOR UPDATE",[invoiceId],c);
     let review=false;
     for(const p of promises) {
-      if (p.amount>target.amount-await paidTotalForInvoiceTx(c,invoiceId) || p.promised_date<dhakaTodayISO() ||
+      if (p.amount>netFace(target)-await paidTotalForInvoiceTx(c,invoiceId) || p.promised_date<dhakaTodayISO() ||
         p.amount+await lockedTotalForShopTx(c,target.shop_id,p.promised_date,undefined,p.id)>policy.weekly_cap) {
         review=true;
         await c.query("UPDATE promises SET status='REVIEW' WHERE id=$1",[p.id]);
@@ -3432,7 +3515,7 @@ export async function previewSimulation(tenant:number,invoiceId:number,mode:stri
     const prior=await qOne<{id:number;mode:string;amount:number}>("SELECT * FROM simulation_previews WHERE invoice_id=$1 AND command_key=$2",[invoiceId,key],client);
     if(prior && prior.mode!==mode) return {status:409,error:"Request key already used"};
     if(!prior && invoice.status!=="OPEN") return {status:409,error:"Invoice is closed or under review"};
-    const amount=prior?.amount??invoice.amount-await paidTotalForInvoiceTx(client,invoiceId);
+    const amount=prior?.amount??netFace(invoice)-await paidTotalForInvoiceTx(client,invoiceId);
     const id=prior?.id??(await client.query("INSERT INTO simulation_previews(invoice_id,command_key,mode,amount) VALUES($1,$2,$3,$4) RETURNING id",[invoiceId,key,mode,amount])).rows[0].id;
     return {status:200,id,amount,outcome:mode==="wrong"?"unmatched":"simulated_match",message:"Demo preview recorded. Your invoice balance is unchanged."};
   });
@@ -3441,7 +3524,7 @@ export async function confirmCurrentBalance(shopId:number,invoiceId:number,amoun
   return withTx(async client=>{
     const invoice=await qOne<InvoiceRow>("SELECT * FROM invoices WHERE id=$1 AND shop_id=$2 FOR UPDATE",[invoiceId,shopId],client);
     if(!invoice) return {status:404,error:"Invoice not found"};
-    const remaining=invoice.amount-await paidTotalForInvoiceTx(client,invoiceId);
+    const remaining=netFace(invoice)-await paidTotalForInvoiceTx(client,invoiceId);
     if ((await client.query("SELECT historical_hold FROM invoice_financial_state WHERE id=$1",[invoiceId])).rows[0]?.historical_hold)
       return {status:409,error:"Historical payment review is pending",nextAction:"review"};
     if(invoice.status==="SETTLED") return {status:409,error:"Invoice is settled",nextAction:"review"};
@@ -3959,4 +4042,692 @@ export async function acceptStaffInvite(input: {
     );
     return Number(user.rows[0].id);
   });
+}
+
+// ---------------------------------------------------------------------
+// v0.22.0 — Credit notes (returns, damage, expiry, schemes, discounts).
+// See migrations/0015_invoice_adjustments.js for the model. A credit note
+// is never a payment: it lowers what is owed (credited_total) only when
+// approved, never touches face value, and every transition is an event.
+// ---------------------------------------------------------------------
+export type AdjustmentCategory = "return" | "damaged" | "expired" | "scheme" | "trade_discount" | "commercial" | "other";
+export const ADJUSTMENT_CATEGORIES: AdjustmentCategory[] = ["return", "damaged", "expired", "scheme", "trade_discount", "commercial", "other"];
+
+export interface AdjustmentRow {
+  id: number;
+  distributor_id: number;
+  invoice_id: number;
+  shop_id: number;
+  reference: string;
+  category: AdjustmentCategory;
+  description: string;
+  quantity: string | null;
+  amount: number;
+  reason: string;
+  supporting_ref: string;
+  status: "draft" | "submitted" | "approved" | "rejected" | "withdrawn";
+  created_by: number;
+  created_at: string;
+  submitted_at: string | null;
+  submitted_balance_version: number | null;
+  decided_by: number | null;
+  decided_at: string | null;
+  decision_note: string;
+  invoice_number?: string;
+  shop_name?: string;
+  created_by_name?: string;
+  decided_by_name?: string | null;
+}
+
+type AdjResult = { status: number; body: Record<string, unknown> };
+interface Actor { id: number; role: string }
+
+async function outstandingForAdjustmentTx(client: pg.PoolClient, invoice: InvoiceRow): Promise<number> {
+  const paid = await paidTotalForInvoiceTx(client, invoice.id);
+  const reserved = await qOne<{ total: number }>(
+    `SELECT COALESCE(SUM(amount),0) AS total FROM payment_attempts
+     WHERE invoice_id = $1 AND status IN ('created', 'executed', 'pending_verification')
+       AND reserved_until IS NOT NULL AND reserved_until > now()`,
+    [invoice.id],
+    client
+  );
+  return netFace(invoice) - paid - Number(reserved?.total ?? 0);
+}
+
+async function adjustmentEventTx(client: pg.PoolClient, adjId: number, actor: number, action: string, from: string | null, to: string, note = "", selfApproved = false) {
+  await client.query(
+    `INSERT INTO adjustment_events (adjustment_id, actor_user_id, action, from_status, to_status, note, self_approved)
+     VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+    [adjId, actor, action, from, to, note, selfApproved]
+  );
+}
+
+export async function createAdjustment(input: {
+  distributorId: number;
+  actor: Actor;
+  invoiceId: number;
+  category: AdjustmentCategory;
+  description: string;
+  quantity: number | null;
+  amount: number;
+  reason: string;
+  supportingRef: string;
+  idempotencyKey: string | null;
+  submit: boolean;
+}): Promise<AdjResult> {
+  return withTx(async (client) => {
+    if (input.idempotencyKey) {
+      const prior = await qOne<AdjustmentRow>(
+        "SELECT * FROM invoice_adjustments WHERE distributor_id = $1 AND idempotency_key = $2",
+        [input.distributorId, input.idempotencyKey],
+        client
+      );
+      if (prior) {
+        if (prior.invoice_id !== input.invoiceId || prior.amount !== input.amount) {
+          return { status: 409, body: { error: "this request key was already used for a different credit note" } };
+        }
+        return { status: 200, body: { adjustment: prior, duplicate: true } };
+      }
+    }
+    const invoice = await qOne<InvoiceRow>(
+      "SELECT * FROM invoices WHERE id = $1 AND distributor_id = $2 FOR UPDATE",
+      [input.invoiceId, input.distributorId],
+      client
+    );
+    if (!invoice) return { status: 404, body: { error: "invoice not found" } };
+    if (invoice.status === "SETTLED") return { status: 409, body: { error: "this invoice is already settled" } };
+    const outstanding = await outstandingForAdjustmentTx(client, invoice);
+    if (input.amount > outstanding) {
+      return { status: 409, body: { error: `the credit (৳${input.amount}) is more than the outstanding balance (৳${Math.max(0, outstanding)})`, outstanding: Math.max(0, outstanding) } };
+    }
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('duemate:credit-note:' || $1::text))", [input.distributorId]);
+    const seq = Number((await qOne<{ n: number }>(
+      "SELECT COUNT(*)::int + 1 AS n FROM invoice_adjustments WHERE distributor_id = $1", [input.distributorId], client))?.n ?? 1);
+    const reference = `CN-${String(seq).padStart(5, "0")}`;
+    const status = input.submit ? "submitted" : "draft";
+    const row = await qOne<AdjustmentRow>(
+      `INSERT INTO invoice_adjustments (distributor_id, invoice_id, shop_id, reference, category, description, quantity,
+         amount, reason, supporting_ref, status, created_by, submitted_at, submitted_balance_version, idempotency_key)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+      [input.distributorId, invoice.id, invoice.shop_id, reference, input.category, input.description, input.quantity,
+       input.amount, input.reason, input.supportingRef, status, input.actor.id,
+       input.submit ? new Date().toISOString() : null, input.submit ? invoice.balance_version ?? null : null,
+       input.idempotencyKey],
+      client
+    );
+    await adjustmentEventTx(client, row!.id, input.actor.id, "created", null, "draft");
+    if (input.submit) await adjustmentEventTx(client, row!.id, input.actor.id, "submitted", "draft", "submitted");
+    return { status: 201, body: { adjustment: row } };
+  });
+}
+
+export async function submitAdjustment(distributorId: number, actor: Actor, id: number): Promise<AdjResult> {
+  return withTx(async (client) => {
+    const adj = await qOne<AdjustmentRow>(
+      "SELECT * FROM invoice_adjustments WHERE id = $1 AND distributor_id = $2 FOR UPDATE", [id, distributorId], client);
+    if (!adj) return { status: 404, body: { error: "credit note not found" } };
+    if (adj.status !== "draft") return { status: 409, body: { error: `this credit note is already ${adj.status}` } };
+    if (adj.created_by !== actor.id && actor.role !== "admin") {
+      return { status: 403, body: { error: "only the person who drafted it, or the owner, can submit it" } };
+    }
+    const inv = await qOne<InvoiceRow>("SELECT * FROM invoices WHERE id = $1", [adj.invoice_id], client);
+    await client.query(
+      "UPDATE invoice_adjustments SET status = 'submitted', submitted_at = now(), submitted_balance_version = $2 WHERE id = $1",
+      [id, inv?.balance_version ?? null]
+    );
+    await adjustmentEventTx(client, id, actor.id, "submitted", "draft", "submitted");
+    return { status: 200, body: { id, status: "submitted" } };
+  });
+}
+
+export async function withdrawAdjustment(distributorId: number, actor: Actor, id: number, note: string): Promise<AdjResult> {
+  return withTx(async (client) => {
+    const adj = await qOne<AdjustmentRow>(
+      "SELECT * FROM invoice_adjustments WHERE id = $1 AND distributor_id = $2 FOR UPDATE", [id, distributorId], client);
+    if (!adj) return { status: 404, body: { error: "credit note not found" } };
+    if (adj.status !== "draft" && adj.status !== "submitted") {
+      return { status: 409, body: { error: `this credit note is already ${adj.status}` } };
+    }
+    if (adj.created_by !== actor.id && actor.role !== "admin") {
+      return { status: 403, body: { error: "only the person who drafted it, or the owner, can withdraw it" } };
+    }
+    await client.query("UPDATE invoice_adjustments SET status = 'withdrawn' WHERE id = $1", [id]);
+    await adjustmentEventTx(client, id, actor.id, "withdrawn", adj.status, "withdrawn", note);
+    return { status: 200, body: { id, status: "withdrawn" } };
+  });
+}
+
+/** Approve or reject a SUBMITTED credit note. Approval re-checks the
+ *  invoice under its row lock: a credit larger than what is still owed now
+ *  (because a payment or another credit arrived after submission) is
+ *  refused, nothing changes. Concurrent approvals serialise on the
+ *  credit-note row; the second sees it is no longer 'submitted'. */
+export async function decideAdjustment(input: {
+  distributorId: number;
+  actor: Actor;
+  id: number;
+  decision: "approve" | "reject";
+  note: string;
+}): Promise<AdjResult> {
+  return withTx(async (client) => {
+    const ws = await qOne<{ adjustment_approval: "owner_only" | "owner_or_accountant"; owner_self_approval: boolean }>(
+      "SELECT adjustment_approval, owner_self_approval FROM distributors WHERE id = $1", [input.distributorId], client);
+    const policy = ws?.adjustment_approval ?? "owner_only";
+    const mayApprove = input.actor.role === "admin" || (input.actor.role === "accountant" && policy === "owner_or_accountant");
+    if (!mayApprove) {
+      return { status: 403, body: { error: policy === "owner_only" ? "only the owner approves credit notes in this workspace" : "only the owner or an accountant approves credit notes" } };
+    }
+    const adj = await qOne<AdjustmentRow>(
+      "SELECT * FROM invoice_adjustments WHERE id = $1 AND distributor_id = $2 FOR UPDATE", [input.id, input.distributorId], client);
+    if (!adj) return { status: 404, body: { error: "credit note not found" } };
+    if (adj.status !== "submitted") return { status: 409, body: { error: `this credit note is already ${adj.status}` } };
+    const selfDecision = adj.created_by === input.actor.id;
+    if (selfDecision && !(input.actor.role === "admin" && ws?.owner_self_approval)) {
+      return { status: 403, body: { error: "you cannot decide a credit note you drafted — another approver must" } };
+    }
+    if (input.decision === "reject") {
+      if (input.note.trim().length < 3) return { status: 400, body: { error: "say why it is rejected" } };
+      await client.query(
+        "UPDATE invoice_adjustments SET status = 'rejected', decided_by = $2, decided_at = now(), decision_note = $3 WHERE id = $1",
+        [adj.id, input.actor.id, input.note.trim()]
+      );
+      await adjustmentEventTx(client, adj.id, input.actor.id, "rejected", "submitted", "rejected", input.note.trim(), selfDecision);
+      return { status: 200, body: { id: adj.id, status: "rejected" } };
+    }
+    const invoice = await qOne<InvoiceRow>("SELECT * FROM invoices WHERE id = $1 FOR UPDATE", [adj.invoice_id], client);
+    if (!invoice) return { status: 404, body: { error: "invoice not found" } };
+    if (invoice.status === "SETTLED") return { status: 409, body: { error: "the invoice was settled after this note was submitted — nothing to credit" } };
+    const state = await qOne<{ historical_hold: boolean }>(
+      "SELECT historical_hold FROM invoice_financial_state WHERE id = $1", [invoice.id], client);
+    if (state?.historical_hold) {
+      return { status: 409, body: { error: "this invoice is in historical review — finish the review before crediting it" } };
+    }
+    const outstanding = await outstandingForAdjustmentTx(client, invoice);
+    if (adj.amount > outstanding) {
+      return {
+        status: 409,
+        body: {
+          error: `the balance changed since this note was submitted: ৳${Math.max(0, outstanding)} is now outstanding, the note is ৳${adj.amount}. Reject it and submit a corrected note.`,
+          outstanding: Math.max(0, outstanding),
+        },
+      };
+    }
+    await client.query(
+      "UPDATE invoice_adjustments SET status = 'approved', decided_by = $2, decided_at = now(), decision_note = $3 WHERE id = $1",
+      [adj.id, input.actor.id, input.note.trim()]
+    );
+    await client.query("UPDATE invoices SET credited_total = credited_total + $2 WHERE id = $1", [invoice.id, adj.amount]);
+    await adjustmentEventTx(client, adj.id, input.actor.id, "approved", "submitted", "approved", input.note.trim(), selfDecision);
+    const remaining = outstanding - adj.amount;
+    let settled = false;
+    if (remaining === 0 && invoice.status === "OPEN") {
+      await settleInvoiceTx(client, invoice.id);
+      settled = true;
+    }
+    return { status: 200, body: { id: adj.id, status: "approved", remaining, settled, selfApproved: selfDecision } };
+  });
+}
+
+export async function listAdjustments(
+  distributorId: number,
+  filter: { status?: string; invoiceId?: number; limit?: number } = {}
+): Promise<AdjustmentRow[]> {
+  const params: unknown[] = [distributorId];
+  let where = "a.distributor_id = $1";
+  if (filter.status) { params.push(filter.status); where += ` AND a.status = $${params.length}`; }
+  if (filter.invoiceId) { params.push(filter.invoiceId); where += ` AND a.invoice_id = $${params.length}`; }
+  params.push(Math.min(500, Math.max(1, filter.limit ?? 200)));
+  return q<AdjustmentRow>(
+    `SELECT a.*, i.number AS invoice_number, s.name AS shop_name, cu.username AS created_by_name, du.username AS decided_by_name
+     FROM invoice_adjustments a JOIN invoices i ON i.id = a.invoice_id JOIN shops s ON s.id = a.shop_id
+     JOIN users cu ON cu.id = a.created_by LEFT JOIN users du ON du.id = a.decided_by
+     WHERE ${where} ORDER BY a.id DESC LIMIT $${params.length}`,
+    params
+  );
+}
+
+export async function adjustmentHistory(distributorId: number, id: number) {
+  return q<{ id: number; action: string; from_status: string | null; to_status: string; note: string; self_approved: boolean; created_at: string; actor: string }>(
+    `SELECT e.id, e.action, e.from_status, e.to_status, e.note, e.self_approved, e.created_at, u.username AS actor
+     FROM adjustment_events e JOIN invoice_adjustments a ON a.id = e.adjustment_id JOIN users u ON u.id = e.actor_user_id
+     WHERE a.id = $1 AND a.distributor_id = $2 ORDER BY e.id`,
+    [id, distributorId]
+  );
+}
+
+export async function getAdjustmentPolicy(distributorId: number): Promise<{ adjustment_approval: "owner_only" | "owner_or_accountant"; owner_self_approval: boolean }> {
+  return (await qOne<{ adjustment_approval: "owner_only" | "owner_or_accountant"; owner_self_approval: boolean }>(
+    "SELECT adjustment_approval, owner_self_approval FROM distributors WHERE id = $1", [distributorId]))
+    ?? { adjustment_approval: "owner_only", owner_self_approval: true };
+}
+
+export async function setAdjustmentPolicy(distributorId: number, policy: "owner_only" | "owner_or_accountant", ownerSelfApproval: boolean): Promise<void> {
+  await exec("UPDATE distributors SET adjustment_approval = $2, owner_self_approval = $3 WHERE id = $1", [distributorId, policy, ownerSelfApproval]);
+}
+
+// v0.22.0 — import batch history.
+export interface ImportBatchRow {
+  id: number;
+  created_at: string;
+  created_by_name: string;
+  source_kind: string;
+  source_name: string;
+  source_sha256: string;
+  rows_in_file: number;
+  rows_created: number;
+  rows_skipped: number;
+  amount_in_file: number;
+  amount_created: number;
+  outcomes: ImportRowOutcome[];
+}
+
+export async function listImportBatches(distributorId: number, limit = 50): Promise<Omit<ImportBatchRow, "outcomes">[]> {
+  return q(
+    `SELECT b.id, b.created_at, u.username AS created_by_name, b.source_kind, b.source_name, b.source_sha256,
+            b.rows_in_file, b.rows_created, b.rows_skipped, b.amount_in_file::bigint AS amount_in_file, b.amount_created::bigint AS amount_created
+     FROM import_batches b JOIN users u ON u.id = b.created_by
+     WHERE b.distributor_id = $1 ORDER BY b.id DESC LIMIT $2`,
+    [distributorId, limit]
+  );
+}
+
+export async function getImportBatch(distributorId: number, id: number): Promise<ImportBatchRow | undefined> {
+  return qOne<ImportBatchRow>(
+    `SELECT b.*, u.username AS created_by_name FROM import_batches b JOIN users u ON u.id = b.created_by
+     WHERE b.id = $1 AND b.distributor_id = $2`,
+    [id, distributorId]
+  );
+}
+
+// ---------------------------------------------------------------------
+// v0.22.0 — routes, SR scope, field visits, ageing, export, credit limits.
+// ---------------------------------------------------------------------
+export interface RouteRow {
+  id: number;
+  name: string;
+  sr_user_id: number | null;
+  sr_username: string | null;
+  shop_count: number;
+}
+
+export async function listRoutes(distributorId: number): Promise<RouteRow[]> {
+  return q<RouteRow>(
+    `SELECT r.id, r.name, r.sr_user_id, u.username AS sr_username,
+            (SELECT count(*)::int FROM shops s WHERE s.route_id = r.id) AS shop_count
+     FROM routes r LEFT JOIN users u ON u.id = r.sr_user_id
+     WHERE r.distributor_id = $1 ORDER BY r.name`,
+    [distributorId]
+  );
+}
+
+export class RouteError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function srInWorkspace(client: Queryable, distributorId: number, userId: number | null): Promise<void> {
+  if (userId === null) return;
+  const u = await qOne<{ role: string; active: number }>(
+    "SELECT role, active FROM users WHERE id = $1 AND distributor_id = $2", [userId, distributorId], client);
+  if (!u) throw new RouteError("that SR is not in your workspace", 404);
+  if (u.role !== "sr") throw new RouteError("a route can only be assigned to an SR account", 400);
+  if (u.active !== 1) throw new RouteError("that SR account is disabled", 400);
+}
+
+export async function createRoute(distributorId: number, name: string, srUserId: number | null): Promise<number> {
+  return withTx(async (client) => {
+    await srInWorkspace(client, distributorId, srUserId);
+    try {
+      const r = await client.query(
+        "INSERT INTO routes (distributor_id, name, sr_user_id) VALUES ($1,$2,$3) RETURNING id", [distributorId, name, srUserId]);
+      return Number(r.rows[0].id);
+    } catch (e) {
+      if ((e as { code?: string }).code === "23505") throw new RouteError("you already have a route with that name", 409);
+      throw e;
+    }
+  });
+}
+
+export async function updateRoute(distributorId: number, id: number, patch: { name?: string; srUserId?: number | null }): Promise<void> {
+  await withTx(async (client) => {
+    const r = await qOne<{ id: number }>("SELECT id FROM routes WHERE id = $1 AND distributor_id = $2 FOR UPDATE", [id, distributorId], client);
+    if (!r) throw new RouteError("route not found", 404);
+    if (patch.srUserId !== undefined) {
+      await srInWorkspace(client, distributorId, patch.srUserId);
+      await client.query("UPDATE routes SET sr_user_id = $2 WHERE id = $1", [id, patch.srUserId]);
+    }
+    if (patch.name !== undefined) {
+      try {
+        await client.query("UPDATE routes SET name = $2 WHERE id = $1", [id, patch.name]);
+      } catch (e) {
+        if ((e as { code?: string }).code === "23505") throw new RouteError("you already have a route with that name", 409);
+        throw e;
+      }
+    }
+  });
+}
+
+/** Put shops on a route (routeId null = take them off any route). Only this
+ *  workspace's shops are touched; the count of shops actually moved is
+ *  returned so the caller can report ids that were not found. */
+export async function assignShopsToRoute(distributorId: number, routeId: number | null, shopIds: number[]): Promise<number> {
+  return withTx(async (client) => {
+    if (routeId !== null) {
+      const r = await qOne<{ id: number }>("SELECT id FROM routes WHERE id = $1 AND distributor_id = $2", [routeId, distributorId], client);
+      if (!r) throw new RouteError("route not found", 404);
+    }
+    const res = await client.query(
+      "UPDATE shops SET route_id = $2 WHERE distributor_id = $1 AND id = ANY($3::int[])", [distributorId, routeId, shopIds]);
+    return res.rowCount ?? 0;
+  });
+}
+
+/** The shops an SR may work on: shops on routes assigned to them. */
+export async function srShopIds(distributorId: number, userId: number): Promise<number[]> {
+  const rows = await q<{ id: number }>(
+    `SELECT s.id FROM shops s JOIN routes r ON r.id = s.route_id
+     WHERE s.distributor_id = $1 AND r.distributor_id = $1 AND r.sr_user_id = $2`,
+    [distributorId, userId]
+  );
+  return rows.map((r) => Number(r.id));
+}
+
+export async function setShopCreditLimit(distributorId: number, shopId: number, limit: number | null): Promise<boolean> {
+  const r = await getPool().query("UPDATE shops SET credit_limit = $3 WHERE id = $1 AND distributor_id = $2", [shopId, distributorId, limit]);
+  return (r.rowCount ?? 0) === 1;
+}
+
+/** Outstanding (collectible + disputed remainder) and limit for one shop. */
+export async function shopExposure(distributorId: number, shopId: number): Promise<{ outstanding: number; overdue30: number; creditLimit: number | null } | undefined> {
+  return qOne(
+    `SELECT s.credit_limit::bigint AS "creditLimit",
+            coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)) FILTER (WHERE f.status IN ('OPEN','DISPUTED','HISTORICAL_REVIEW')), 0)::bigint AS outstanding,
+            coalesce(sum(f.collectible) FILTER (WHERE f.status = 'OPEN' AND f.due_date < (now() AT TIME ZONE 'Asia/Dhaka')::date - 30), 0)::bigint AS overdue30
+     FROM shops s LEFT JOIN invoice_financial_state f ON f.shop_id = s.id
+     WHERE s.id = $1 AND s.distributor_id = $2 GROUP BY s.id`,
+    [shopId, distributorId]
+  );
+}
+
+export type VisitOutcome = "proposed_date" | "payment_reported" | "refused" | "disputed" | "return_claimed" | "not_available" | "asked_for_owner" | "wrong_shop" | "other";
+export const VISIT_OUTCOMES: VisitOutcome[] = ["proposed_date", "payment_reported", "refused", "disputed", "return_claimed", "not_available", "asked_for_owner", "wrong_shop", "other"];
+
+export interface FieldVisitRow {
+  id: number;
+  shop_id: number;
+  shop_name: string;
+  invoice_id: number | null;
+  invoice_number: string | null;
+  recorded_by: number;
+  recorded_by_name: string;
+  outcome: VisitOutcome;
+  proposed_amount: number | null;
+  proposed_date: string | null;
+  note: string;
+  created_at: string;
+  reviewed_by_name: string | null;
+  reviewed_at: string | null;
+  review_note: string;
+}
+
+export async function recordFieldVisit(input: {
+  distributorId: number; userId: number; shopId: number; invoiceId: number | null;
+  outcome: VisitOutcome; proposedAmount: number | null; proposedDate: string | null; note: string;
+}): Promise<number> {
+  return withTx(async (client) => {
+    const shop = await qOne<{ id: number }>("SELECT id FROM shops WHERE id = $1 AND distributor_id = $2", [input.shopId, input.distributorId], client);
+    if (!shop) throw new RouteError("shop not found", 404);
+    if (input.invoiceId !== null) {
+      const inv = await qOne<{ id: number }>("SELECT id FROM invoices WHERE id = $1 AND shop_id = $2", [input.invoiceId, input.shopId], client);
+      if (!inv) throw new RouteError("that invoice is not this shop's", 404);
+    }
+    const r = await client.query(
+      `INSERT INTO field_visits (distributor_id, shop_id, invoice_id, recorded_by, outcome, proposed_amount, proposed_date, note)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+      [input.distributorId, input.shopId, input.invoiceId, input.userId, input.outcome, input.proposedAmount, input.proposedDate, input.note]
+    );
+    return Number(r.rows[0].id);
+  });
+}
+
+export async function listFieldVisits(
+  distributorId: number,
+  filter: { unreviewed?: boolean; shopIds?: number[]; recordedBy?: number; limit?: number } = {}
+): Promise<FieldVisitRow[]> {
+  const params: unknown[] = [distributorId];
+  let where = "v.distributor_id = $1";
+  if (filter.unreviewed) where += " AND v.reviewed_at IS NULL";
+  if (filter.shopIds) { params.push(filter.shopIds); where += ` AND v.shop_id = ANY($${params.length}::int[])`; }
+  if (filter.recordedBy) { params.push(filter.recordedBy); where += ` AND v.recorded_by = $${params.length}`; }
+  params.push(Math.min(500, filter.limit ?? 100));
+  return q<FieldVisitRow>(
+    `SELECT v.*, s.name AS shop_name, i.number AS invoice_number, u.username AS recorded_by_name, ru.username AS reviewed_by_name
+     FROM field_visits v JOIN shops s ON s.id = v.shop_id LEFT JOIN invoices i ON i.id = v.invoice_id
+     JOIN users u ON u.id = v.recorded_by LEFT JOIN users ru ON ru.id = v.reviewed_by
+     WHERE ${where} ORDER BY v.id DESC LIMIT $${params.length}`,
+    params
+  );
+}
+
+export async function reviewFieldVisit(distributorId: number, id: number, reviewerId: number, note: string): Promise<boolean> {
+  const r = await getPool().query(
+    `UPDATE field_visits SET reviewed_by = $3, reviewed_at = now(), review_note = $4
+     WHERE id = $1 AND distributor_id = $2 AND reviewed_at IS NULL`,
+    [id, distributorId, reviewerId, note]
+  );
+  return (r.rowCount ?? 0) === 1;
+}
+
+export type AgeingBucket = "not_due" | "d1_7" | "d8_15" | "d16_30" | "d30_plus";
+export const AGEING_BUCKETS: { key: AgeingBucket; label: string }[] = [
+  { key: "not_due", label: "Not yet due" },
+  { key: "d1_7", label: "1–7 days overdue" },
+  { key: "d8_15", label: "8–15 days overdue" },
+  { key: "d16_30", label: "16–30 days overdue" },
+  { key: "d30_plus", label: "More than 30 days overdue" },
+];
+
+export interface AgeingFilter { routeId?: number | "none"; srUserId?: number; shopQuery?: string; asOf: string; shopIds?: number[]; dueFrom?: string; dueTo?: string }
+
+const AGEING_BASE = `
+  FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id LEFT JOIN routes r ON r.id = s.route_id
+  WHERE s.distributor_id = $1 AND $2::date IS NOT NULL AND f.status IN ('OPEN','DISPUTED','HISTORICAL_REVIEW')`;
+
+function ageingWhere(filter: AgeingFilter, params: unknown[]): string {
+  let w = "";
+  if (filter.routeId === "none") w += " AND s.route_id IS NULL";
+  else if (filter.routeId) { params.push(filter.routeId); w += ` AND s.route_id = $${params.length}`; }
+  if (filter.srUserId) { params.push(filter.srUserId); w += ` AND r.sr_user_id = $${params.length}`; }
+  if (filter.shopQuery) { params.push(`%${filter.shopQuery.toLowerCase()}%`); w += ` AND (lower(s.name) LIKE $${params.length} OR s.phone LIKE $${params.length})`; }
+  if (filter.shopIds) { params.push(filter.shopIds); w += ` AND s.id = ANY($${params.length}::int[])`; }
+  if (filter.dueFrom) { params.push(filter.dueFrom); w += ` AND f.due_date >= $${params.length}::date`; }
+  if (filter.dueTo) { params.push(filter.dueTo); w += ` AND f.due_date <= $${params.length}::date`; }
+  return w;
+}
+
+const BUCKET_SQL = (asOfParam: string) => `CASE
+  WHEN f.due_date >= ${asOfParam}::date THEN 'not_due'
+  WHEN ${asOfParam}::date - f.due_date <= 7 THEN 'd1_7'
+  WHEN ${asOfParam}::date - f.due_date <= 15 THEN 'd8_15'
+  WHEN ${asOfParam}::date - f.due_date <= 30 THEN 'd16_30'
+  ELSE 'd30_plus' END`;
+
+export interface AgeingRow {
+  bucket: AgeingBucket;
+  shops: number;
+  invoices: number;
+  outstanding: number;       // collectible on OPEN invoices (undisputed)
+  disputed: number;          // remainder on DISPUTED invoices — not in outstanding
+  in_review: number;         // remainder on invoices in historical review
+  verified_paid: number;     // verified allocations already received on these invoices
+  approved_credits: number;  // approved credit notes on these invoices
+  pending_cash: number;      // cash reported, not yet confirmed
+  pending_credits: number;   // credit notes submitted, not yet approved
+}
+
+/** Ageing by INVOICE DUE DATE (never creation date). Disputed and
+ *  in-review balances are reported in their own columns and are not part
+ *  of the undisputed outstanding figure. */
+export async function ageingReport(distributorId: number, filter: AgeingFilter): Promise<AgeingRow[]> {
+  const params: unknown[] = [distributorId, filter.asOf];
+  const where = ageingWhere(filter, params);
+  const rows = await q<AgeingRow>(
+    `SELECT ${BUCKET_SQL("$2")} AS bucket,
+            count(DISTINCT f.shop_id)::int AS shops, count(*)::int AS invoices,
+            coalesce(sum(f.collectible) FILTER (WHERE f.status = 'OPEN'), 0)::bigint AS outstanding,
+            coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)) FILTER (WHERE f.status = 'DISPUTED'), 0)::bigint AS disputed,
+            coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)) FILTER (WHERE f.status = 'HISTORICAL_REVIEW'), 0)::bigint AS in_review,
+            coalesce(sum(f.allocated_total), 0)::bigint AS verified_paid,
+            coalesce(sum(f.credited_total), 0)::bigint AS approved_credits,
+            coalesce(sum(f.pending_declarations), 0)::bigint AS pending_cash,
+            coalesce(sum(f.pending_adjustments), 0)::bigint AS pending_credits
+     ${AGEING_BASE}${where} GROUP BY 1`,
+    params
+  );
+  const byKey = new Map(rows.map((r) => [r.bucket, r]));
+  return AGEING_BUCKETS.map(({ key }) => {
+    const r = byKey.get(key);
+    const n = (v: unknown) => Number(v ?? 0);
+    return {
+      bucket: key, shops: n(r?.shops), invoices: n(r?.invoices), outstanding: n(r?.outstanding), disputed: n(r?.disputed),
+      in_review: n(r?.in_review), verified_paid: n(r?.verified_paid), approved_credits: n(r?.approved_credits),
+      pending_cash: n(r?.pending_cash), pending_credits: n(r?.pending_credits),
+    };
+  });
+}
+
+export interface AgeingInvoiceRow {
+  id: number; number: string; shop_id: number; shop_name: string; route_name: string | null; sr_username: string | null;
+  due_date: string; days_overdue: number; amount: number; allocated_total: number; credited_total: number;
+  collectible: number; status: string; pending_declarations: number; pending_adjustments: number; credit_limit: number | null;
+}
+
+/** One bucket's invoices, sorted server-side across the whole set, paged. */
+export async function ageingInvoices(distributorId: number, filter: AgeingFilter & { bucket?: AgeingBucket; status?: string },
+  sort: "overdue" | "amount", limit: number, offset: number): Promise<{ rows: AgeingInvoiceRow[]; total: number }> {
+  const params: unknown[] = [distributorId, filter.asOf];
+  let where = ageingWhere(filter, params);
+  if (filter.bucket) { params.push(filter.bucket); where += ` AND ${BUCKET_SQL("$2")} = $${params.length}`; }
+  if (filter.status) { params.push(filter.status); where += ` AND f.status = $${params.length}`; }
+  const order = sort === "amount" ? "greatest(f.amount - f.allocated_total - f.credited_total,0) DESC, f.due_date, f.id" : "f.due_date, f.id";
+  const total = Number((await qOne<{ n: number }>(`SELECT count(*)::int AS n ${AGEING_BASE}${where}`, params))?.n ?? 0);
+  params.push(limit, offset);
+  const rows = await q<AgeingInvoiceRow>(
+    `SELECT f.id, f.number, f.shop_id, s.name AS shop_name, r.name AS route_name, u.username AS sr_username,
+            f.due_date, greatest($2::date - f.due_date, 0) AS days_overdue, f.amount, f.allocated_total, f.credited_total,
+            f.collectible, f.status, f.pending_declarations, f.pending_adjustments, s.credit_limit
+     ${AGEING_BASE.replace("LEFT JOIN routes r ON r.id = s.route_id", "LEFT JOIN routes r ON r.id = s.route_id LEFT JOIN users u ON u.id = r.sr_user_id")}${where}
+     ORDER BY ${order} LIMIT $${params.length - 1} OFFSET $${params.length}`,
+    params
+  );
+  return { rows, total };
+}
+
+export interface RouteSummaryRow {
+  route_id: number | null; route_name: string; sr_username: string | null; shops: number;
+  overdue_invoices: number; overdue_amount: number; disputed_invoices: number;
+  active_commitments: number; verified_last_30: number; visits_today: number; visits_unreviewed: number;
+}
+
+/** One line per route (and one for shops on no route). */
+export async function routeSummaries(distributorId: number, asOf: string): Promise<RouteSummaryRow[]> {
+  // One pass over the balance view grouped by route (v0.22.0 perf: the
+  // per-route subqueries re-read the view once per route).
+  return q<RouteSummaryRow>(
+    `WITH sh AS (SELECT id, route_id FROM shops WHERE distributor_id = $1),
+     inv AS (SELECT sh.route_id,
+               count(*) FILTER (WHERE f.status = 'OPEN' AND f.collectible > 0 AND f.due_date < $2::date)::int AS overdue_invoices,
+               coalesce(sum(f.collectible) FILTER (WHERE f.status = 'OPEN' AND f.due_date < $2::date), 0)::bigint AS overdue_amount,
+               count(*) FILTER (WHERE f.status = 'DISPUTED')::int AS disputed_invoices
+             FROM invoice_financial_state f JOIN sh ON sh.id = f.shop_id GROUP BY sh.route_id),
+     pr AS (SELECT sh.route_id, count(*)::int AS n FROM promises p JOIN invoices i ON i.id = p.invoice_id JOIN sh ON sh.id = i.shop_id
+             WHERE p.status = 'LOCKED' GROUP BY sh.route_id),
+     pay AS (SELECT sh.route_id, coalesce(sum(a.amount),0)::bigint AS total FROM allocated_payments a JOIN invoices i ON i.id = a.invoice_id
+             JOIN sh ON sh.id = i.shop_id WHERE a.paid_at >= $2::date - 30 GROUP BY sh.route_id),
+     vis AS (SELECT sh.route_id,
+               count(*) FILTER (WHERE (v.created_at AT TIME ZONE 'Asia/Dhaka')::date = $2::date)::int AS today,
+               count(*) FILTER (WHERE v.reviewed_at IS NULL)::int AS unreviewed
+             FROM field_visits v JOIN sh ON sh.id = v.shop_id GROUP BY sh.route_id),
+     cnt AS (SELECT route_id, count(*)::int AS n FROM sh GROUP BY route_id),
+     r AS (SELECT id, name, sr_user_id FROM routes WHERE distributor_id = $1 UNION ALL SELECT NULL, NULL, NULL)
+     SELECT r.id AS route_id, coalesce(r.name, 'No route') AS route_name, u.username AS sr_username,
+            coalesce(cnt.n, 0) AS shops, coalesce(inv.overdue_invoices, 0) AS overdue_invoices,
+            coalesce(inv.overdue_amount, 0) AS overdue_amount, coalesce(inv.disputed_invoices, 0) AS disputed_invoices,
+            coalesce(pr.n, 0) AS active_commitments, coalesce(pay.total, 0) AS verified_last_30,
+            coalesce(vis.today, 0) AS visits_today, coalesce(vis.unreviewed, 0) AS visits_unreviewed
+     FROM r LEFT JOIN users u ON u.id = r.sr_user_id
+     LEFT JOIN cnt ON cnt.route_id IS NOT DISTINCT FROM r.id
+     LEFT JOIN inv ON inv.route_id IS NOT DISTINCT FROM r.id
+     LEFT JOIN pr ON pr.route_id IS NOT DISTINCT FROM r.id
+     LEFT JOIN pay ON pay.route_id IS NOT DISTINCT FROM r.id
+     LEFT JOIN vis ON vis.route_id IS NOT DISTINCT FROM r.id
+     ORDER BY r.name NULLS LAST`,
+    [distributorId, asOf]
+  );
+}
+
+/** Every invoice of the workspace for export (face value and each
+ *  component separately — nothing netted silently). */
+export async function exportLedgerRows(distributorId: number, asOf: string) {
+  return q<{
+    shop: string; route: string | null; invoice: string; due_date: string; days_overdue: number; status: string;
+    face_value: number; verified_paid: number; approved_credits: number; outstanding: number; disputed_remainder: number;
+    pending_cash: number; pending_credits: number; written_off: number; credit_limit: number | null; import_batch_id: number | null;
+  }>(
+    `SELECT s.name AS shop, r.name AS route, f.number AS invoice, f.due_date,
+            greatest($2::date - f.due_date, 0) AS days_overdue, f.status, f.amount AS face_value,
+            f.allocated_total AS verified_paid, f.credited_total AS approved_credits, f.collectible AS outstanding,
+            CASE WHEN f.status = 'DISPUTED' THEN greatest(f.amount - f.allocated_total - f.credited_total, 0) ELSE 0 END AS disputed_remainder,
+            f.pending_declarations AS pending_cash, f.pending_adjustments AS pending_credits, f.written_off,
+            s.credit_limit, i.import_batch_id
+     FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id JOIN invoices i ON i.id = f.id
+     LEFT JOIN routes r ON r.id = s.route_id
+     WHERE s.distributor_id = $1 ORDER BY s.name, f.due_date, f.id`,
+    [distributorId, asOf]
+  );
+}
+
+/** Up to 20 open/disputed invoices matching an invoice number or shop name
+ *  (for pickers that must work at tens of thousands of invoices). */
+export async function lookupInvoices(distributorId: number, query: string) {
+  const like = `%${query.toLowerCase()}%`;
+  return q<{ id: number; number: string; shop_name: string; amount: number; credited_total: number; allocated_total: number;
+    collectible: number; pending_adjustments: number; status: string; due_date: string }>(
+    `SELECT f.id, f.number, s.name AS shop_name, f.amount, f.credited_total, f.allocated_total, f.collectible,
+            f.pending_adjustments, f.status, f.due_date
+     FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id
+     WHERE s.distributor_id = $1 AND f.status IN ('OPEN','DISPUTED') AND (lower(f.number) LIKE $2 OR lower(s.name) LIKE $2)
+     ORDER BY (lower(f.number) = lower($3)) DESC, f.due_date LIMIT 20`,
+    [distributorId, like, query]
+  );
+}
+
+/** v0.22.0 — what is waiting for a person to check (not collected yet). */
+export async function pendingChecks(distributorId: number) {
+  const r = await qOne<{ cash_n: number; cash_sum: number; notes_n: number; notes_sum: number; visits_n: number }>(
+    `SELECT
+       (SELECT count(*)::int FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id
+          WHERE s.distributor_id = $1 AND f.pending_declarations > 0) AS cash_n,
+       (SELECT coalesce(sum(f.pending_declarations),0)::bigint FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id
+          WHERE s.distributor_id = $1) AS cash_sum,
+       (SELECT count(*)::int FROM invoice_adjustments WHERE distributor_id = $1 AND status = 'submitted') AS notes_n,
+       (SELECT coalesce(sum(amount),0)::bigint FROM invoice_adjustments WHERE distributor_id = $1 AND status = 'submitted') AS notes_sum,
+       (SELECT count(*)::int FROM field_visits WHERE distributor_id = $1 AND reviewed_at IS NULL) AS visits_n`,
+    [distributorId]
+  );
+  return { cashN: Number(r?.cash_n ?? 0), cashSum: Number(r?.cash_sum ?? 0), notesN: Number(r?.notes_n ?? 0), notesSum: Number(r?.notes_sum ?? 0), visitsN: Number(r?.visits_n ?? 0) };
+}
+
+/** v0.22.0 — sidebar counts without loading every row. */
+export async function sidebarCounts(distributorId: number): Promise<{ shops: number; due: number; disputes: number }> {
+  const r = await qOne<{ shops: number; due: number; disputes: number }>(
+    `SELECT (SELECT count(*)::int FROM shops WHERE distributor_id = $1) AS shops,
+            (SELECT count(*)::int FROM invoices WHERE distributor_id = $1 AND status = 'OPEN') AS due,
+            (SELECT count(*)::int FROM invoices WHERE distributor_id = $1 AND status = 'DISPUTED') AS disputes`,
+    [distributorId]
+  );
+  return { shops: Number(r?.shops ?? 0), due: Number(r?.due ?? 0), disputes: Number(r?.disputes ?? 0) };
 }

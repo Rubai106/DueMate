@@ -28,7 +28,10 @@ const NAV: { href: string; label: string; countKey?: keyof SidebarCounts }[] = [
   { href: "/dashboard/add-records", label: "Add Records" },
   { href: "/dashboard/queue", label: "Call Queue", countKey: "due" },
   { href: "/dashboard/ledger", label: "Ledger", countKey: "shops" },
+  { href: "/dashboard/ageing", label: "Overdue Ageing" },
   { href: "/dashboard/settlement", label: "Settlement" },
+  { href: "/dashboard/adjustments", label: "Credit Notes" },
+  { href: "/dashboard/routes", label: "Routes & SRs" },
   { href: "/dashboard/promises", label: "Promises" },
   { href: "/dashboard/disputes", label: "Disputes", countKey: "disputes" },
 ];

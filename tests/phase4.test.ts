@@ -575,7 +575,8 @@ test("4-15: dashboard gate — no session and must-change sessions both redirect
   const guard = 'if (!me.loggedIn || me.mustChangePassword) redirect("/login");';
   assert.ok(src.includes(guard), "dashboard must redirect unauthenticated and must-change visitors to /login");
   assert.ok(
-    src.indexOf(guard) < src.indexOf("await listShops("),
+    // v0.22.0: the layout reads only the sidebar counts (sidebarCounts).
+    src.indexOf(guard) < src.indexOf("await sidebarCounts(") && src.indexOf("await sidebarCounts(") > 0,
     "the redirect runs before any ledger data is read"
   );
   assert.ok(!src.includes('redirect("/login")') || src.indexOf(guard) >= 0, "single redirect target");

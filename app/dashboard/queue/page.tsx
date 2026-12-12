@@ -3,6 +3,8 @@ import {
   paymentHistoryByShop, latestCallByInvoice, openDisputeReasons,
   invoicePaidTotals, listInstalmentPlans,
 } from "@/lib/db";
+import { netFace, pendingChecks } from "@/lib/db";
+import { formatTaka } from "@/lib/format";
 import { isDisposableDemo } from "@/lib/db";
 import { consentVerdict, hasCallConsent,consentKind } from "@/lib/consent";
 import { dhakaTodayISO } from "@/lib/dates";
@@ -59,6 +61,7 @@ export default async function QueuePage({
   const invoices = await listInvoices(distributorId);
   const promises = await listPromises(distributorId);
   const plans = await listInstalmentPlans(distributorId);
+  const checks = await pendingChecks(distributorId);
 
   // Default-deny (v0.11.0, Phase 2 item 2d): a shop with no permission
   // record is NOT callable, so the fallback here is false, not true.
@@ -179,7 +182,7 @@ export default async function QueuePage({
         number: primary.number, amount: primary.amount,
         // v0.12.0, §16 item 6: what is still owed — the call UIs
         // negotiate from this, never the original invoice amount.
-        remaining: Math.max(0, primary.amount - (paidTotals.get(primary.id) ?? 0)),
+        remaining: Math.max(0, netFace(primary) - (paidTotals.get(primary.id) ?? 0)),
         disputed: primary.status === "DISPUTED",
         disputeReason: primary.status === "DISPUTED" ? disputeReasons.get(primary.id) ?? null : null,
         permission: hasCallConsent(permissionRecords.get(shop.id)) || (demo && consentKind(permissionRecords.get(shop.id))==="demo"),
@@ -205,6 +208,18 @@ export default async function QueuePage({
         {/* 1 · PRIORITISATION — who to call first, and nothing else.
             The order is the decision; how the calls go out lives in
             the Calling controls section below. */}
+        {/* v0.22.0 — waiting for a person's check: never counted as
+            collected, and never a reason to call the shop again. */}
+        {(checks.cashN > 0 || checks.notesN > 0 || checks.visitsN > 0) && (
+          <section aria-label="Waiting for a check" className={cardCls + " mb-6"}>
+            <Kicker>Waiting for your check · not counted as collected</Kicker>
+            <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+              {checks.cashN > 0 && <li><a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href="/dashboard/settlement">{checks.cashN} invoices with cash reported · {formatTaka(checks.cashSum)}</a></li>}
+              {checks.notesN > 0 && <li><a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href="/dashboard/adjustments">{checks.notesN} credit notes · {formatTaka(checks.notesSum)}</a></li>}
+              {checks.visitsN > 0 && <li><a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href="/dashboard/routes">{checks.visitsN} field visits to review</a></li>}
+            </ul>
+          </section>
+        )}
         <section aria-label="Prioritisation" className={cardCls}>
           <Kicker>Prioritisation · Call first</Kicker>
           <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">In this order</h2>

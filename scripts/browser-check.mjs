@@ -239,7 +239,7 @@ if (await toggle.count()) {
   await retailer.page.screenshot({ path: path.join(out, "screens", "retailer-en-360.png"), fullPage: true });
 }
 const rText = await retailer.page.locator("main").innerText();
-record("retailer sees original amount and remaining balance", /Original invoice/.test(rText) && /Allocated payments/.test(rText), {});
+record("retailer sees original amount and remaining balance", /Original invoice/.test(rText) && /Verified payments/.test(rText) && /How to read this page/.test(rText), {});
 record("retailer sees decline and human-help actions without menus",
   (await retailer.page.getByRole("button", { name: "I cannot pay now" }).count()) > 0 &&
   (await retailer.page.getByRole("button", { name: "Request human help" }).count()) > 0, {});
@@ -332,6 +332,130 @@ for (const w of [320, 1920]) {
     record(`staff ${route} overflow ${w}px`, m.scroll <= m.client && m.offenders.length === 0 && m.h1 === 1, m);
   }
   await s.ctx.close();
+}
+
+// 8. v0.22.0 — credit notes, ageing, routes, SR field workspace, export,
+// import with column mapping. Needs the synthetic personas seeded into the
+// same demo database (scripts/seed-personas.ts); skipped with a recorded
+// reason if persona A is absent.
+const personaProbe = await newPage(1280);
+const personaOk = (await signIn(personaProbe.page, "persona-a-owner", "persona-a-owner-pass")) === 200;
+await personaProbe.ctx.close();
+record("v0.22 personas seeded (persona A owner can sign in)", personaOk, {});
+if (personaOk) {
+  // Accountant prepares a credit note in the browser.
+  const acct = await newPage(1280);
+  await signIn(acct.page, "persona-a-accountant", "persona-a-accountant-pass");
+  await acct.page.goto(base + "/dashboard/adjustments", { waitUntil: "networkidle" });
+  await acct.page.getByLabel("Invoice number or shop name").fill("A-0000");
+  await acct.page.getByRole("button", { name: "Find invoice" }).click();
+  await acct.page.locator("ul[aria-label='Matching invoices'] button").first().click();
+  await acct.page.getByLabel("Amount (৳)").fill("200");
+  await acct.page.getByLabel("What (product / items)").fill("4 cartons biscuits");
+  await acct.page.getByLabel("Reason", { exact: true }).fill("Returned damaged in transit");
+  const [cnResp] = await Promise.all([acct.page.waitForResponse((r) => r.url().endsWith("/api/adjustments") && r.request().method() === "POST"), acct.page.getByRole("button", { name: "Submit for approval" }).click()]);
+  // The panel reloads after saving, so read the result back from the API.
+  await acct.page.waitForTimeout(1000);
+  await acct.page.waitForLoadState("networkidle");
+  const waiting = await api(acct.page, "/api/adjustments?status=submitted");
+  const cn = { adjustment: (waiting.body?.adjustments ?? []).filter((a) => a.description === "4 cartons biscuits").sort((a, b) => b.id - a.id)[0] };
+  record("accountant submits a credit note in the browser", cnResp.status() === 201 && cn.adjustment?.status === "submitted" && Number(cn.adjustment?.amount) === 200, { status: cnResp.status(), reference: cn.adjustment?.reference });
+  const acctText = await acct.page.locator("main").innerText();
+  record("accountant cannot approve under owner-only policy (no Approve button on own note)", (await acct.page.getByRole("button", { name: "Approve" }).count()) === 0 && /Waiting for approval/.test(acctText), {});
+  await acct.page.screenshot({ path: path.join(out, "screens", "credit-notes-accountant-1280.png"), fullPage: true });
+  const acctExport = await acct.page.request.get(base + "/api/export/ledger");
+  const csv = await acctExport.text();
+  record("accountant exports the ledger CSV with every component column", acctExport.status() === 200 && /face_value_bdt,verified_paid_bdt,approved_credits_bdt,outstanding_undisputed_bdt,disputed_remainder_bdt,pending_cash_bdt,pending_credits_bdt/.test(csv) && !/Persona B/.test(csv), { status: acctExport.status(), bytes: csv.length });
+  await acct.ctx.close();
+
+  // Owner approves; the invoice's collectible drops by exactly the note.
+  const own = await newPage(1280);
+  await signIn(own.page, "persona-a-owner", "persona-a-owner-pass");
+  await own.page.goto(base + "/dashboard/adjustments", { waitUntil: "networkidle" });
+  const card = own.page.locator("li", { hasText: cn.adjustment?.reference ?? "CN-" }).first();
+  const [apResp] = await Promise.all([own.page.waitForResponse((r) => /\/api\/adjustments\/\d+$/.test(r.url())), card.getByRole("button", { name: "Approve" }).click()]);
+  record("owner approves the credit note in the browser", apResp.status() === 200, { status: apResp.status(), body: await apResp.json().catch(() => null) });
+  await own.page.waitForURL(/adjustments/, { waitUntil: "networkidle" }).catch(() => {});
+  await own.page.waitForTimeout(800);
+  const ageing = await api(own.page, "/api/ageing");
+  record("ageing API answers with five due-date buckets", ageing.status === 200 && ageing.body?.summary?.length === 5, { status: ageing.status });
+  for (const [route, name] of [["/dashboard/ageing", "ageing"], ["/dashboard/routes", "routes"], ["/dashboard/adjustments", "credit-notes-owner"]]) {
+    await own.page.goto(base + route, { waitUntil: "networkidle" });
+    const m = await overflow(own.page);
+    record(`owner ${route} renders without overflow (1280px)`, m.scroll <= m.client && m.offenders.length === 0 && m.h1 === 1, m);
+    await own.page.screenshot({ path: path.join(out, "screens", `${name}-1280.png`), fullPage: true });
+  }
+  await own.page.goto(base + "/dashboard/ageing?bucket=d30_plus&sort=amount", { waitUntil: "networkidle" });
+  record("ageing drill-down by bucket lists invoices with days late", /More than 30 days overdue/.test(await own.page.locator("main").innerText()), {});
+
+  // Import with Bangla headers in a different column order; mapping detected; identical retry refused.
+  await own.page.goto(base + "/dashboard/add-records", { waitUntil: "networkidle" });
+  const stamp = Date.now() % 1000000;
+  const csvBody = `বকেয়ার তারিখ,টাকা,মেমো নং,দোকানের নাম\r\n2026-12-28,4500,BC-${stamp}-1,A Synthetic Shop 0001\r\n2026-12-29,3200,BC-${stamp}-2,A Synthetic Shop 0002\r\n`;
+  await own.page.locator("input[type=file]").first().setInputFiles({ name: "daily-sales.csv", mimeType: "text/csv", buffer: Buffer.from(csvBody) });
+  await own.page.waitForTimeout(800);
+  const panelText = await own.page.locator("main").innerText();
+  record("import reads Bangla, reordered headings (mapping detected, 2 rows, ৳7,700)", /7,700/.test(panelText), {});
+  const confirmBtn = own.page.getByRole("button", { name: /Confirm — save to the ledger/ });
+  const [impResp] = await Promise.all([own.page.waitForResponse((r) => r.url().includes("/api/import/confirm")), confirmBtn.click()]);
+  const imp = await impResp.json().catch(() => ({}));
+  record("import creates a batch with per-row outcomes", impResp.status() === 200 && Number(imp.created) === 2 && Number(imp.batchId) > 0, { status: impResp.status(), created: imp.created, batch: imp.batchId });
+  await own.page.screenshot({ path: path.join(out, "screens", "import-batch-1280.png"), fullPage: true });
+  await own.page.locator("input[type=file]").first().setInputFiles({ name: "daily-sales.csv", mimeType: "text/csv", buffer: Buffer.from(csvBody) });
+  await own.page.waitForTimeout(800);
+  const [againResp] = await Promise.all([own.page.waitForResponse((r) => r.url().includes("/api/import/confirm")), own.page.getByRole("button", { name: /Confirm — save to the ledger/ }).click()]);
+  record("re-importing the identical file is refused (no duplicates)", againResp.status() === 409, { status: againResp.status() });
+  await own.ctx.close();
+
+  // SR: lands in the field workspace on a phone; records a visit and cash.
+  const sr = await newPage(360, 780);
+  await signIn(sr.page, "persona-a-sr1", "persona-a-sr1-pass");
+  await sr.page.goto(base + "/dashboard", { waitUntil: "networkidle" });
+  record("SR is sent from /dashboard to /sr", new URL(sr.page.url()).pathname === "/sr", { url: sr.page.url() });
+  const leak = await sr.page.request.get(base + "/dashboard/settlement", { maxRedirects: 0 });
+  const leakBody = await leak.text();
+  record("SR redirect body carries no workspace data", leak.status() === 307 && !/Synthetic Shop/.test(leakBody), { status: leak.status(), bytes: leakBody.length });
+  const srApi = await api(sr.page, "/api/ageing");
+  record("SR is refused by the staff API", srApi.status === 403, { status: srApi.status });
+  await sr.page.goto(base + "/sr", { waitUntil: "networkidle" });
+  const firstShop = sr.page.locator("section[aria-label] button[aria-expanded]").first();
+  await firstShop.click();
+  await sr.page.getByRole("button", { name: "Record visit" }).click();
+  await sr.page.getByLabel("Amount the retailer said (৳)").fill("1500");
+  await sr.page.getByLabel("Date the retailer said").fill("2026-12-24");
+  await sr.page.getByLabel("Note").fill("Owner will pay on Thursday");
+  const [vResp] = await Promise.all([sr.page.waitForResponse((r) => r.url().includes("/api/sr/visits")), sr.page.getByRole("button", { name: "Save visit" }).click()]);
+  record("SR records a visit (staff-entered, review needed)", vResp.status() === 201, { status: vResp.status() });
+  // Find a shop on the route with an open (not disputed) invoice for the cash report.
+  await sr.page.waitForTimeout(600);
+  const shopButtons = sr.page.locator("section[aria-label] button[aria-expanded]");
+  let optVal = null;
+  for (let k = 0; k < Math.min(8, await shopButtons.count()) && !optVal; k++) {
+    if ((await shopButtons.nth(k).getAttribute("aria-expanded")) !== "true") await shopButtons.nth(k).click();
+    await sr.page.getByRole("button", { name: "Cash received" }).click();
+    const opts = sr.page.locator("form:has(button:has-text('Report cash')) select").first().locator("option");
+    if ((await opts.count()) > 1) optVal = await opts.nth(1).getAttribute("value");
+  }
+  await sr.page.locator("form:has(button:has-text('Report cash')) select").first().selectOption(optVal ?? "");
+  await sr.page.getByLabel("Amount received (৳)").fill("300");
+  const [cResp] = await Promise.all([sr.page.waitForResponse((r) => r.url().includes("/api/sr/cash")), sr.page.getByRole("button", { name: "Report cash" }).click()]);
+  const cBody = await cResp.json().catch(() => ({}));
+  record("SR cash is recorded as pending the owner's check", cResp.status() === 201 && cBody.status === "pending_owner_check", { status: cResp.status() });
+  const m = await overflow(sr.page);
+  record("SR field workspace overflow 360px", m.scroll <= m.client && m.offenders.length === 0 && m.h1 === 1, m);
+  await sr.page.screenshot({ path: path.join(out, "screens", "sr-field-360.png"), fullPage: true });
+  await sr.ctx.close();
+
+  for (const w of [320, 1920]) {
+    const o = await newPage(w);
+    await signIn(o.page, "persona-a-owner", "persona-a-owner-pass");
+    for (const route of ["/dashboard/ageing", "/dashboard/routes", "/dashboard/adjustments"]) {
+      await o.page.goto(base + route, { waitUntil: "networkidle" });
+      const mm = await overflow(o.page);
+      record(`owner ${route} overflow ${w}px`, mm.scroll <= mm.client && mm.offenders.length === 0 && mm.h1 === 1, mm);
+    }
+    await o.ctx.close();
+  }
 }
 
 await browser.close();
