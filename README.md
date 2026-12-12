@@ -1,4 +1,4 @@
-# DueMate · v0.21.0
+# DueMate · v0.21.1
 
 DueMate helps a Bangladesh distributor and retailer agree what is owed, what can be paid and when. Staff open an overdue invoice. The retailer can confirm the current balance, dispute it, decline collection, request a person or propose different terms in Bangla. A commitment receipt and a later payment allocation carry distinct evidence.
 
@@ -16,6 +16,8 @@ Use Node 22 and PostgreSQL 16. Install with `npm ci`. Configure an application d
 
 The locally served three.js r149 asset is at `public/three.min.js`, never a CDN. The maintained implementation is a Next.js modular monolith with PostgreSQL via pg. [CHANGELOG.md](CHANGELOG.md)
 
-[Congress summary](CONGRESS/one-page-summary.md) · [Release handoff and evidence](CONGRESS/evidence-register.md) · [Pilot protocol](CONGRESS/pilot.md)
+Self-service: a distributor can register a 30-day trial workspace (20 shops, 100 invoices, enforced on the server). AI negotiation and bKash links unlock only after the platform administrator records how the owner was verified. There is no SMS code, so a signup mobile number is treated as unverified.
+
+[RC4 packet (v0.21.1): security, scorecard, competitors, costs, validation](CONGRESS/rc4/README.md) · [Congress summary](CONGRESS/one-page-summary.md) · [Release handoff and evidence](CONGRESS/evidence-register.md) · [Pilot protocol](CONGRESS/pilot.md)
 
 Local release candidate `41d235e78a50e4b0b7fdf1aa24881c731a21701a`.

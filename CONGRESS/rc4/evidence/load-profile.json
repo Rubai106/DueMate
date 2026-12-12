@@ -1,0 +1,102 @@
+{
+ "label": "LOCAL PROFILE — not production load testing",
+ "environment": {
+  "host": "vm",
+  "cpus": 2,
+  "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "memoryGB": 7.8,
+  "node": "v22.23.5",
+  "server": "next start (production build), same host",
+  "database": "PostgreSQL 16, same host, disposable *_demo database"
+ },
+ "measuredAt": "2026-12-12T09:17:26.419Z",
+ "targetInvoice": "INV-221",
+ "sameKeyRetry": "retry-1797067045927",
+ "results": [
+  {
+   "workload": "GET /api/invoices (tenant ledger read)",
+   "requests": 300,
+   "concurrency": 1,
+   "rps": 137.6,
+   "p50ms": 6.7,
+   "p95ms": 10.9,
+   "p99ms": 14.2,
+   "errorRate": 0
+  },
+  {
+   "workload": "GET /api/invoices (tenant ledger read)",
+   "requests": 300,
+   "concurrency": 10,
+   "rps": 184.3,
+   "p50ms": 50.7,
+   "p95ms": 85.3,
+   "p99ms": 114.4,
+   "errorRate": 0
+  },
+  {
+   "workload": "GET /api/invoices (tenant ledger read)",
+   "requests": 300,
+   "concurrency": 25,
+   "rps": 225.7,
+   "p50ms": 102.2,
+   "p95ms": 150.9,
+   "p99ms": 242.9,
+   "errorRate": 0
+  },
+  {
+   "workload": "GET /dashboard/queue (server render)",
+   "requests": 100,
+   "concurrency": 1,
+   "rps": 37.1,
+   "p50ms": 26.3,
+   "p95ms": 37.7,
+   "p99ms": 44.1,
+   "errorRate": 0
+  },
+  {
+   "workload": "GET /dashboard/queue (server render)",
+   "requests": 100,
+   "concurrency": 10,
+   "rps": 40.2,
+   "p50ms": 245.5,
+   "p95ms": 321.3,
+   "p99ms": 342.2,
+   "errorRate": 0
+  },
+  {
+   "workload": "POST /api/payments/cash (unique keys, ৳1 each)",
+   "requests": 40,
+   "concurrency": 10,
+   "rps": 110.6,
+   "p50ms": 92.5,
+   "p95ms": 135.1,
+   "p99ms": 138.5,
+   "errorRate": 0
+  },
+  {
+   "workload": "POST /api/payments/cash (same key ×20, concurrent)",
+   "requests": 20,
+   "concurrency": 20,
+   "rps": 153.9,
+   "p50ms": 123,
+   "p95ms": 129.5,
+   "p99ms": 129.5,
+   "errorRate": 0
+  }
+ ],
+ "databaseVerification": {
+  "rows": 41,
+  "distinctKeys": 41,
+  "expected": "40 unique declarations + exactly 1 row for the 20 concurrent same-key retries = 41",
+  "allocatedFromTheseRows": 0,
+  "invoiceAllocatedAfterRun": 0,
+  "invoiceCollectibleAfterRun": 30000,
+  "meaning": "pending cash declarations are not counted as collection until the owner confirms them"
+ },
+ "notMeasured": [
+  "query count per request (see CONGRESS/evidence/query-profile.json and rc2 page-profile.json)",
+  "multi-host or network latency",
+  "connection-pool exhaustion beyond 25 concurrent clients",
+  "sustained soak"
+ ]
+}

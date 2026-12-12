@@ -1,3 +1,4 @@
+import { getSessionUser } from "@/lib/auth";
 import CapacityLink from "./CapacityLink";
 import { getDistributorNameForShop,recentEvidence } from "@/lib/db";
 import { AgreementActions } from "./AgreementActions";
@@ -51,6 +52,13 @@ export default async function RetailerPage({
     new Request("http://localhost/retailer", { headers: { cookie: cookieHeader } })
   );
   const shop = shopId !== null ? await retailerShop(shopId) : undefined;
+  // v0.21.1: the "back to the distributor view" link is for staff who
+  // previewed a retailer page from their own browser. A retailer has no
+  // distributor view, so the link (which led them to a staff sign-in) is
+  // shown only when a staff session is present.
+  const staffViewing = Boolean(
+    await getSessionUser(new Request("http://localhost/retailer", { headers: { cookie: cookieHeader } })).catch(() => null)
+  );
   const invoices = shop
     ? await retailerInvoices(shop.id,number)
     : [];
@@ -83,14 +91,14 @@ export default async function RetailerPage({
         <p className="mx-auto mt-6 max-w-md text-left text-xs leading-relaxed text-white/50">
           {t.afterOpen}
         </p>
-        <p className="mt-10">
+        {staffViewing && <p className="mt-10">
           <Link
             href="/dashboard"
             className="inline-block rounded-lg border border-white/20 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:border-vault-gold hover:text-white"
           >
             {t.backLink}
           </Link>
-        </p>
+        </p>}
       </main>
     );
   }
@@ -243,14 +251,14 @@ export default async function RetailerPage({
         </p>
       )}
 
-      <div className="mt-10">
+      {staffViewing && <div className="mt-10">
         <Link
           href="/dashboard"
           className="inline-block rounded-lg border border-white/20 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:border-vault-gold hover:text-white"
         >
           {t.backLink}
         </Link>
-      </div>
+      </div>}
     </main>
   );
 }

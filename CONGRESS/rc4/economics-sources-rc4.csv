@@ -1,0 +1,15 @@
+item,value,unit,currency,status,source,retrieved,used_by_code,notes
+Whisper Large v3 transcription,0.111,per audio hour,USD,first-party,https://console.groq.com/docs/models,2026-12-12,yes (lib/groq.ts),Groq pricing table notes a 10-second minimum per ASR request
+Whisper Large v3 Turbo transcription,0.04,per audio hour,USD,first-party,https://console.groq.com/docs/models,2026-12-12,no,Cheaper; needs a model change and re-evaluation
+gpt-oss-120b input tokens,0.15 or 0.33,per 1M tokens,USD,CONFLICTING,"Groq docs as indexed: 0.15; pricingsaas.com reports 0.33 from 2026-12-01",2026-12-12,yes (lib/groq.ts CHAT_MODEL),Confirm on console.groq.com or an invoice
+gpt-oss-120b output tokens,0.60 or 0.71,per 1M tokens,USD,CONFLICTING,as above,2026-12-12,yes,Confirm before use
+Typed negotiation without clarification,0,per attempt,USD,derived from code,lib/browser-turns.ts interpretTurn,2026-12-12,yes,No provider call is made for proposal / read-back / yes / stop / decline / dispute / human / identity
+Render web service (render.yaml starter),7,per month,USD,first-party price; plan mapping inferred,https://render.com/pricing,2026-12-12,deploy config,0.5 CPU / 512 MB tier
+Render Postgres (render.yaml basic-256mb),6,per month,USD,first-party price; plan mapping inferred,https://render.com/pricing,2026-12-12,deploy config,Storage 0.30 USD/GB extra
+USD to BDT rate,,BDT per USD,BDT,MISSING,,,,Enter the rate and date used; one rate per scenario
+Staff support time,,minutes per account per month,,MISSING,,,,Pilot time logs only
+Onboarding time,,hours per account,,MISSING,,,,Pilot time logs only
+DueMate subscription price,,per month,BDT,NOT SET,,,,No distributor price response collected
+KarbarX Starter (competitor anchor),1500,per month,BDT,first-party (competitor),https://karbarx.com/,2026-12-11,n/a,Anchor for the pricing script only; not DueMate's price
+KarbarX Business (competitor anchor),3000,per month,BDT,first-party (competitor),https://karbarx.com/,2026-12-11,n/a,Anchor only
+KarbarX onboarding (competitor anchor),10000,one-time,BDT,first-party (competitor),https://karbarx.com/,2026-12-11,n/a,Anchor only

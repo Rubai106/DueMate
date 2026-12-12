@@ -24,3 +24,13 @@ The response carries no capacity-dependent offer list. Rate limits constrain rep
 - Retention records last success and counts in maintenance_runs. Check overdue cleanup, unmatched verification age, blocked contacts, failed commands, worker heartbeat and attachment retrieval. Agent speech, microphone, merchant settlement, container recovery, commercial carriers and an externally reachable deployment require independent checks. Keep real dispatch disabled pending authorization.
 
 Local release candidate `41d235e78a50e4b0b7fdf1aa24881c731a21701a`.
+
+
+### Platform administration and signup controls (v0.21.1)
+
+- **Before upgrading a database that already ran migration 0011:** 0011 made every existing `admin` a platform admin. Migration 0012 narrows that to the bootstrap account `admin` plus usernames in `DUEMATE_PLATFORM_ADMIN_USERNAMES` (read when the migration runs), and writes every retained or revoked flag to the append-only `platform_admin_audit`. Set the variable first if your platform operator is not `admin`.
+- Grant or revoke later only with `node --env-file-if-exists=.env scripts/platform-admin.mjs grant|revoke <username> "<reason>"` (audited, refuses to remove the last platform admin). `list` shows the current holders.
+- Approving a workspace requires a verification record (phone call-back, in person or trade document, plus a note). Signup numbers are unverified until then. A never-approved, unverified workspace's number can be released from the console so the real holder can register.
+- Set `DUEMATE_TRUSTED_PROXY_HOPS` to the number of proxies in front of the app (1 for Render alone). With the wrong value the per-address signup limit keys on the proxy. `DUEMATE_SIGNUP_GLOBAL_HOURLY_CAP` (default 60) bounds total signups per hour.
+- Migration 0013 makes invoice numbers unique per workspace, so two distributors can both use `INV-001`. It back-fills `invoices.distributor_id` from shops and cannot fail on existing data, because the old numbers were globally unique.
+- Fonts are self-hosted from `app/fonts` (SIL OFL): `npm run build` no longer needs network access to Google Fonts.

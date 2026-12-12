@@ -284,6 +284,9 @@ export interface DistributorRow {
   approved_at: string | null;
   suspended_at: string | null;
   onboarding_dismissed_at: string | null;
+  // v0.21.1: NULL until a platform admin records how the owner's
+  // control of the business and number was checked (no OTP exists).
+  owner_mobile_verified_at?: string | null;
   created_at: string;
 }
 
@@ -491,7 +494,10 @@ export async function confirmImportAtomic(
 ): Promise<ImportConfirmResult> {
   const shops = await listShops(distributorId);
   const shopByName = new Map(shops.map((s) => [s.name.toLowerCase(), s.id]));
-  const existingNumbers = new Set((await listInvoices()).map((i) => i.number.toUpperCase()));
+  // v0.21.1: compared against THIS workspace's invoices only (migration
+  // 0013). The old list of every tenant's invoices refused a number another
+  // distributor used and told the importer that it existed.
+  const existingNumbers = new Set((await listInvoices(distributorId)).map((i) => i.number.toUpperCase()));
   const seenInBatch = new Set<string>();
   const valid: ImportConfirmInput[] = [];
   const skipped: string[] = [];
@@ -3476,9 +3482,47 @@ export async function countRecentSignupAttempts(
 
 export async function recordSignupAttempt(ip: string, mobile: string): Promise<void> {
   await exec("INSERT INTO signup_attempts (ip, mobile) VALUES ($1, $2)", [ip, mobile]);
-  // Opportunistic prune: attempts older than a day are never counted
-  // again, so the table cannot grow without bound.
   await exec("DELETE FROM signup_attempts WHERE created_at < now() - interval '1 day'");
+}
+
+export interface SignupLimits {
+  perIpHour: number;
+  perMobileHour: number;
+  globalHour: number;
+}
+
+/** v0.21.1 — admit a signup attempt ATOMICALLY. The v0.21.0 route counted
+ *  attempts and then inserted the new one as two separate statements, so
+ *  N simultaneous requests all saw the same count and all passed. Here the
+ *  count and the insert run in one transaction under a transaction-scoped
+ *  advisory lock, so concurrent attempts are serialised: exactly
+ *  `perIpHour` attempts from one address can ever be admitted per hour.
+ *  The global cap bounds abuse when the client address is unknown ('' —
+ *  no trusted proxy) or rotates. Returns which cap refused, or null. */
+export async function admitSignupAttempt(
+  ip: string,
+  mobile: string,
+  limits: SignupLimits
+): Promise<null | "ip" | "mobile" | "global"> {
+  return withTx(async (client) => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('duemate:signup_attempts'))");
+    const row = (
+      await client.query(
+        `SELECT
+           COUNT(*) FILTER (WHERE ip = $1 AND ip <> '') AS by_ip,
+           COUNT(*) FILTER (WHERE mobile = $2 AND mobile <> '') AS by_mobile,
+           COUNT(*) AS total
+         FROM signup_attempts WHERE created_at > now() - interval '1 hour'`,
+        [ip, mobile]
+      )
+    ).rows[0];
+    if (Number(row.by_ip) >= limits.perIpHour) return "ip";
+    if (Number(row.by_mobile) >= limits.perMobileHour) return "mobile";
+    if (Number(row.total) >= limits.globalHour) return "global";
+    await client.query("INSERT INTO signup_attempts (ip, mobile) VALUES ($1, $2)", [ip, mobile]);
+    await client.query("DELETE FROM signup_attempts WHERE created_at < now() - interval '1 day'");
+    return null;
+  });
 }
 
 export async function countShopsForDistributor(distributorId: number): Promise<number> {
@@ -3539,11 +3583,138 @@ export async function listWorkspacesForPlatform(): Promise<PlatformWorkspaceRow[
   );
 }
 
-/** Move a workspace between trial / approved / suspended. Approval
- *  stamps approved_at and clears any suspension; suspension stamps
- *  suspended_at and deletes every session of the workspace's users
- *  in the same transaction, so nobody stays signed in to a suspended
- *  workspace. Returns false when the workspace does not exist. */
+export type WorkspaceAction = "approve" | "suspend" | "unsuspend" | "release_mobile";
+export type VerificationMethod = "phone_callback" | "in_person" | "trade_document";
+
+export class WorkspaceDecisionError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** v0.21.1 — one audited platform decision on a workspace, in ONE
+ *  transaction with the workspace row locked:
+ *    approve        trial|suspended → approved. Requires a verification
+ *                   record (method + note); stamps approved_at and
+ *                   owner_mobile_verified_at.
+ *    suspend        → suspended; deletes every live session of the
+ *                   workspace's users in the same transaction.
+ *    unsuspend      suspended → approved if it was ever approved, else trial.
+ *    release_mobile only for a workspace that was NEVER approved and whose
+ *                   owner number was never verified: the owner's sign-in
+ *                   name moves aside to `released-<userId>-<mobile>`, the
+ *                   workspace is suspended and its sessions end, so the
+ *                   genuine holder of the number can register. Nothing is
+ *                   deleted; the event records who did it and why.
+ *  Every decision appends a workspace_status_events row; an approval also
+ *  appends a workspace_verifications row. */
+export async function decideWorkspace(input: {
+  distributorId: number;
+  actorUserId: number;
+  action: WorkspaceAction;
+  reason: string;
+  verification?: { method: VerificationMethod; note: string } | null;
+}): Promise<{ from: string; to: string }> {
+  return withTx(async (client) => {
+    const ws = (
+      await client.query("SELECT * FROM distributors WHERE id = $1 FOR UPDATE", [input.distributorId])
+    ).rows[0] as DistributorRow | undefined;
+    if (!ws) throw new WorkspaceDecisionError("workspace not found", 404);
+    const from = ws.status === "trial" || ws.status === "suspended" ? ws.status : "approved";
+    let to: string;
+    if (input.action === "approve") {
+      if (!input.verification) {
+        throw new WorkspaceDecisionError(
+          "approval needs a verification record: how you confirmed the owner controls this business and number",
+          400
+        );
+      }
+      if (from === "approved") throw new WorkspaceDecisionError("workspace is already approved", 409);
+      to = "approved";
+      await client.query(
+        `INSERT INTO workspace_verifications (distributor_id, verified_by, method, note) VALUES ($1, $2, $3, $4)`,
+        [input.distributorId, input.actorUserId, input.verification.method, input.verification.note]
+      );
+      await client.query(
+        `UPDATE distributors SET status = 'approved', approved_at = now(), suspended_at = NULL,
+           owner_mobile_verified_at = now() WHERE id = $1`,
+        [input.distributorId]
+      );
+    } else if (input.action === "suspend") {
+      if (from === "suspended") throw new WorkspaceDecisionError("workspace is already suspended", 409);
+      to = "suspended";
+      await client.query("UPDATE distributors SET status = 'suspended', suspended_at = now() WHERE id = $1", [
+        input.distributorId,
+      ]);
+      await client.query(
+        "DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE distributor_id = $1)",
+        [input.distributorId]
+      );
+    } else if (input.action === "unsuspend") {
+      if (from !== "suspended") throw new WorkspaceDecisionError("workspace is not suspended", 409);
+      to = ws.approved_at ? "approved" : "trial";
+      await client.query("UPDATE distributors SET status = $2 WHERE id = $1", [input.distributorId, to]);
+    } else {
+      if (ws.approved_at || ws.owner_mobile_verified_at) {
+        throw new WorkspaceDecisionError(
+          "only a never-approved, unverified workspace can have its number released",
+          409
+        );
+      }
+      const owner = (
+        await client.query(
+          "SELECT id, username FROM users WHERE distributor_id = $1 AND username = $2 FOR UPDATE",
+          [input.distributorId, ws.owner_mobile ?? ""]
+        )
+      ).rows[0] as { id: number; username: string } | undefined;
+      if (!owner) throw new WorkspaceDecisionError("this workspace's number is not in use as a sign-in name", 409);
+      to = "suspended";
+      await client.query("UPDATE users SET username = $2 WHERE id = $1", [
+        owner.id,
+        `released-${owner.id}-${owner.username}`,
+      ]);
+      await client.query("UPDATE distributors SET status = 'suspended', suspended_at = now() WHERE id = $1", [
+        input.distributorId,
+      ]);
+      await client.query(
+        "DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE distributor_id = $1)",
+        [input.distributorId]
+      );
+    }
+    await client.query(
+      `INSERT INTO workspace_status_events (distributor_id, actor_user_id, action, from_status, to_status, reason)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [input.distributorId, input.actorUserId, input.action, from, to, input.reason]
+    );
+    return { from, to };
+  });
+}
+
+export interface WorkspaceEventRow {
+  id: number;
+  action: string;
+  from_status: string;
+  to_status: string;
+  reason: string;
+  actor_username: string | null;
+  created_at: string;
+}
+
+/** The decision history of one workspace (platform admin only). */
+export async function listWorkspaceEvents(distributorId: number): Promise<WorkspaceEventRow[]> {
+  return q<WorkspaceEventRow>(
+    `SELECT e.id, e.action, e.from_status, e.to_status, e.reason, u.username AS actor_username, e.created_at
+     FROM workspace_status_events e LEFT JOIN users u ON u.id = e.actor_user_id
+     WHERE e.distributor_id = $1 ORDER BY e.id`,
+    [distributorId]
+  );
+}
+
+/** Move a workspace between trial / approved / suspended WITHOUT an audit
+ *  record. Kept for fixtures and scripts that seed state directly; the
+ *  platform route uses decideWorkspace. */
 export async function setWorkspaceStatus(
   distributorId: number,
   status: "trial" | "approved" | "suspended"

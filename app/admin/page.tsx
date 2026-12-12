@@ -78,6 +78,7 @@ export default async function AdminPage() {
                   status: workspaceStatus(w),
                   ownerName: w.owner_name ?? "",
                   ownerMobile: w.owner_mobile ?? "",
+                  ownerContactVerified: Boolean(w.owner_mobile_verified_at),
                   createdAt: w.created_at,
                   trialEndsAt: w.trial_ends_at,
                   trialDaysLeft: trialDaysLeft(w),

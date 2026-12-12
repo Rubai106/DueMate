@@ -50,6 +50,9 @@ export default async function LandingPage() {
             <a href="#features" className="inline-flex min-h-[2.75rem] items-center px-0.5 text-[0.92rem] font-medium text-[#8493a8] hover:text-white">
               Features
             </a>
+            <a href="#trial" className="inline-flex min-h-[2.75rem] items-center px-0.5 text-[0.92rem] font-medium text-[#8493a8] hover:text-white">
+              Trial terms
+            </a>
             <a href="/login" className="inline-flex min-h-[2.75rem] items-center px-0.5 text-[0.92rem] font-medium text-[#8493a8] hover:text-white">
               Sign in
             </a>
@@ -57,9 +60,14 @@ export default async function LandingPage() {
               Create your workspace
             </a>
           </nav>
-          <a href="/login" className="ml-auto inline-flex min-h-[2.75rem] items-center px-0.5 text-[0.92rem] font-medium text-[#8493a8] hover:text-white min-[601px]:hidden">
-            Sign in
-          </a>
+          <div className="ml-auto flex items-center gap-4 min-[601px]:hidden">
+            <a href="/login" className="inline-flex min-h-[2.75rem] items-center px-0.5 text-[0.92rem] font-medium text-[#8493a8] hover:text-white">
+              Sign in
+            </a>
+            <a href="/register" className="inline-flex min-h-[2.75rem] items-center rounded-md bg-[#e9b949] px-3 text-[0.88rem] font-bold text-[#241a02]">
+              Free trial
+            </a>
+          </div>
         </div>
       </header>
 
@@ -73,6 +81,11 @@ export default async function LandingPage() {
             <h1 className="mx-auto mt-[30px] max-w-[760px] text-[clamp(2.35rem,6.2vw,3.9rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-white">
               Check the bill, agree a date, and track each payment.
             </h1>
+            <p className="mx-auto mt-6 max-w-[660px] text-[1.05rem] leading-[1.65] text-[#c3ccd9]">
+              DueMate is a receivables workspace for Bangladeshi distributors and the retailers they supply on credit.
+              The retailer checks the balance, says what they can pay and when — or disputes it, or declines — and
+              every taka that is actually received is recorded separately from what was only promised.
+            </p>
             <div className="relative z-[2] mt-9 flex flex-wrap justify-center gap-[14px]">
               <a
                 href="/register"
@@ -140,16 +153,37 @@ export default async function LandingPage() {
             </div>
           )}
 
-          <div
-            className="landing-mono flex flex-wrap justify-center gap-[clamp(22px,6vw,72px)] px-6 pb-2 pt-[58px] text-[0.74rem] font-medium uppercase tracking-[0.34em] text-[#9aaac0] max-[600px]:gap-[18px] max-[600px]:tracking-[0.24em]"
-            aria-label="Built for"
-          >
-            <span>Distributor</span>
-            <span>Supplier</span>
-            <span>Retail</span>
-            <span>Wholesale</span>
-          </div>
         </div>
+
+        {/* ---------- who uses it (v0.21.1) ---------- */}
+        <section className="mx-auto max-w-[1120px] px-6 pt-16 max-[600px]:pt-12" aria-labelledby="who-heading">
+          <h2 id="who-heading" className="landing-mono mb-8 text-center text-[0.72rem] font-medium uppercase tracking-[0.3em] text-[#e9b949]">
+            Who uses DueMate
+          </h2>
+          <div className="grid grid-cols-1 gap-6 text-left min-[761px]:grid-cols-3">
+            <div className="rounded-xl border border-[#262b36] bg-[#0b1224] p-6">
+              <h3 className="text-[1.02rem] font-bold text-white">Distributor owner</h3>
+              <p className="mt-2 text-[0.93rem] leading-[1.6] text-[#8493a8]">
+                Sees every open invoice, what each retailer has confirmed, disputed or committed to, and which money
+                has really arrived. Approves cash, reviews old payment records and decides what happens to them.
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#262b36] bg-[#0b1224] p-6">
+              <h3 className="text-[1.02rem] font-bold text-white">Collection staff</h3>
+              <p className="mt-2 text-[0.93rem] leading-[1.6] text-[#8493a8]">
+                Work a ranked queue of overdue invoices, record cash with a receipt reference, log delivery problems and
+                hand disputes to the owner — from a phone, in Bangla or English.
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#262b36] bg-[#0b1224] p-6">
+              <h3 className="text-[1.02rem] font-bold text-white">Retailer</h3>
+              <p className="mt-2 text-[0.93rem] leading-[1.6] text-[#8493a8]">
+                Opens a private one-time link — no app, no account. Reads the invoice and remaining balance, then
+                confirms, disputes, proposes different terms, asks for a person, or says no to further contact.
+              </p>
+            </div>
+          </div>
+        </section>
 
         {/* ---------- how it works ---------- */}
         <section className="mx-auto max-w-[1120px] px-6 pt-16 max-[600px]:pt-12" id="how">
@@ -158,7 +192,7 @@ export default async function LandingPage() {
               How it works
             </p>
             <h2 className="text-[clamp(1.8rem,4.4vw,2.5rem)] font-extrabold leading-[1.15] tracking-[-0.02em] text-white">
-              Three steps, then it runs itself.
+              Three steps, each one checked by a person.
             </h2>
           </div>
           <div className="mt-16 grid grid-cols-1 gap-12 text-left min-[901px]:grid-cols-3">
@@ -173,14 +207,17 @@ export default async function LandingPage() {
               <span className="landing-mono mb-4 block text-[0.72rem] tracking-[0.24em] text-[#e9b949]">Step 02</span>
               <h3 className="text-[1.08rem] font-bold text-white">Both sides confirm</h3>
               <p className="mt-[10px] text-[0.95rem] leading-[1.65] text-[#8493a8]">
-                The retailer sees the same record, confirms delivery, and promises a payment date inside your Promise Lock cap.
+                The retailer sees the same balance and confirms it, disputes it, or proposes an amount and date. A commitment
+                is accepted only if it fits the weekly limit the retailer set for themselves, and it is read back before it is
+                recorded.
               </p>
             </div>
             <div className="rv border-t border-[#262b36] pt-[26px]">
               <span className="landing-mono mb-4 block text-[0.72rem] tracking-[0.24em] text-[#e9b949]">Step 03</span>
               <h3 className="text-[1.08rem] font-bold text-white">Paid, matched, receipted</h3>
               <p className="mt-[10px] text-[0.95rem] leading-[1.65] text-[#8493a8]">
-                The retailer pays from their own phone. You verify, the invoice settles, and both sides keep the receipt.
+                A commitment is not a payment. Cash is recorded by staff and counts only after the owner confirms it; the
+                invoice settles only when verified money covers it. Both sides can check the receipt code.
               </p>
             </div>
           </div>
@@ -199,27 +236,128 @@ export default async function LandingPage() {
           <div className="mt-20 grid grid-cols-1 gap-9 text-left min-[601px]:grid-cols-2 min-[901px]:grid-cols-4 min-[901px]:gap-14">
             <div className="rv border-t border-[#262b36] pt-[30px]">
               <h3 className="text-base font-bold text-white">Promise Lock</h3>
-              <p className="mt-[10px] text-[0.92rem] leading-[1.6] text-[#8493a8]">One weekly cap on promises.</p>
+              <p className="mt-[10px] text-[0.92rem] leading-[1.6] text-[#8493a8]">The retailer sets one weekly limit for all their commitments. Staff never see the figure — only whether a proposal fits.</p>
             </div>
             <div className="rv border-t border-[#262b36] pt-[30px]">
               <h3 className="text-base font-bold text-white">Khata import</h3>
-              <p className="mt-[10px] text-[0.92rem] leading-[1.6] text-[#8493a8]">A photo becomes your ledger.</p>
+              <p className="mt-[10px] text-[0.92rem] leading-[1.6] text-[#8493a8]">Photograph a khata page or upload a sheet. Every row is shown for correction; nothing is saved until you confirm.</p>
             </div>
             <div className="rv border-t border-[#262b36] pt-[30px]">
               <h3 className="text-base font-bold text-white">Verified receipts</h3>
-              <p className="mt-[10px] text-[0.92rem] leading-[1.6] text-[#8493a8]">Matched first, then settled.</p>
+              <p className="mt-[10px] text-[0.92rem] leading-[1.6] text-[#8493a8]">Matched first, then settled. Commitments and verified payments carry separate receipts anyone can check.</p>
             </div>
             <div className="rv border-t border-[#262b36] pt-[30px]">
               <h3 className="text-base font-bold text-white">Shared view</h3>
-              <p className="mt-[10px] text-[0.92rem] leading-[1.6] text-[#8493a8]">Both sides, same record.</p>
+              <p className="mt-[10px] text-[0.92rem] leading-[1.6] text-[#8493a8]">Both sides, same record. Disputes pause collection until a person resolves them.</p>
             </div>
+          </div>
+        </section>
+
+        {/* ---------- why a retailer can trust it (v0.21.1) ---------- */}
+        <section className="mx-auto max-w-[1120px] px-6 pt-16 max-[600px]:pt-12" id="trust" aria-labelledby="trust-heading">
+          <div className="mx-auto max-w-[640px] text-center">
+            <p className="landing-mono mb-[18px] text-[0.68rem] font-medium uppercase tracking-[0.3em] text-[#e9b949]">
+              Retailer control and financial integrity
+            </p>
+            <h2 id="trust-heading" className="text-[clamp(1.8rem,4.4vw,2.5rem)] font-extrabold leading-[1.15] tracking-[-0.02em] text-white">
+              The retailer decides. The ledger only counts real money.
+            </h2>
+          </div>
+          <div className="mt-12 grid grid-cols-1 gap-10 text-left min-[901px]:grid-cols-2">
+            <div>
+              <h3 className="text-base font-bold text-white">What the retailer controls</h3>
+              <ul className="mt-3 space-y-2 text-[0.93rem] leading-[1.6] text-[#8493a8]">
+                <li>Confirm the balance, or dispute it — a dispute stops collection on that invoice.</li>
+                <li>Propose a different amount and date; nothing is agreed until they confirm the read-back.</li>
+                <li>Decline further collection contact; DueMate stops, and a later call is refused.</li>
+                <li>Ask for a person instead of the assistant at any point.</li>
+                <li>Share a weekly limit with a distributor only by their own consent — the figure is never shown to staff.</li>
+              </ul>
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-white">What the ledger refuses to count</h3>
+              <ul className="mt-3 space-y-2 text-[0.93rem] leading-[1.6] text-[#8493a8]">
+                <li>A promise is not a payment.</li>
+                <li>Cash a collector reports is pending until the owner confirms it.</li>
+                <li>Demo or simulated payments never enter collected totals.</li>
+                <li>A written-off amount is not collected money.</li>
+                <li>Old payment records are reviewed by the owner, never edited away: decisions are appended, and reopening an
+                  invoice asks the retailer to re-confirm only the unverified remainder.</li>
+              </ul>
+            </div>
+          </div>
+          <p className="mx-auto mt-10 max-w-[720px] text-center text-[0.88rem] leading-[1.6] text-[#8493a8]">
+            Other Bangladeshi tools also offer Bangla reminders and promise-date tracking. DueMate&apos;s focus is the part
+            between a promise and a payment: retailer-set limits, consent-based sharing, and a ledger that keeps
+            commitments, pending cash and verified money apart.
+          </p>
+        </section>
+
+        {/* ---------- what you can use today (v0.21.1) ---------- */}
+        <section className="mx-auto max-w-[1120px] px-6 pt-16 max-[600px]:pt-12" id="status" aria-labelledby="status-heading">
+          <h2 id="status-heading" className="text-center text-[clamp(1.5rem,3.6vw,2rem)] font-extrabold tracking-[-0.02em] text-white">
+            What you can use today
+          </h2>
+          <div className="mt-8 overflow-x-auto">
+            <table className="w-full min-w-[560px] border-collapse text-left text-[0.92rem]">
+              <caption className="sr-only">Capability status as of December 2026</caption>
+              <thead>
+                <tr className="border-b border-[#262b36] text-[#9aaac0]">
+                  <th scope="col" className="py-3 pr-4 font-semibold">Capability</th>
+                  <th scope="col" className="py-3 font-semibold">Status</th>
+                </tr>
+              </thead>
+              <tbody className="text-[#c3ccd9]">
+                <tr className="border-b border-[#1b2130]">
+                  <td className="py-3 pr-4">Ledger, khata import, retailer links, disputes, cash recording, owner review</td>
+                  <td className="py-3 text-emerald-300">Open during the trial</td>
+                </tr>
+                <tr className="border-b border-[#1b2130]">
+                  <td className="py-3 pr-4">Bangla AI negotiation in the browser (staff-led, retailer present)</td>
+                  <td className="py-3 text-amber-200">Unlocks after workspace approval</td>
+                </tr>
+                <tr className="border-b border-[#1b2130]">
+                  <td className="py-3 pr-4">bKash payment links</td>
+                  <td className="py-3 text-amber-200">After approval; tested against the bKash sandbox only</td>
+                </tr>
+                <tr className="border-b border-[#1b2130]">
+                  <td className="py-3 pr-4">Automated outbound phone calls</td>
+                  <td className="py-3 text-[#9aaac0]">Not offered — live calling has not been demonstrated</td>
+                </tr>
+                <tr>
+                  <td className="py-3 pr-4">Independent accuracy figures for Bangla understanding</td>
+                  <td className="py-3 text-[#9aaac0]">Not yet available — evaluation is being prepared</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* ---------- trial terms (v0.21.1) ---------- */}
+        <section className="mx-auto max-w-[880px] px-6 pt-16 max-[600px]:pt-12" id="trial" aria-labelledby="trial-heading">
+          <div className="rounded-xl border border-[rgba(233,185,73,0.45)] bg-[rgba(233,185,73,0.05)] p-6 text-left min-[601px]:p-8">
+            <h2 id="trial-heading" className="text-[1.35rem] font-extrabold text-white">Free trial terms</h2>
+            <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 min-[601px]:grid-cols-4">
+              <div><dt className="text-[0.8rem] text-[#9aaac0]">Length</dt><dd className="text-xl font-bold text-white">30 days</dd></div>
+              <div><dt className="text-[0.8rem] text-[#9aaac0]">Shops</dt><dd className="text-xl font-bold text-white">Up to 20</dd></div>
+              <div><dt className="text-[0.8rem] text-[#9aaac0]">Invoices</dt><dd className="text-xl font-bold text-white">Up to 100</dd></div>
+              <div><dt className="text-[0.8rem] text-[#9aaac0]">AI calling</dt><dd className="text-xl font-bold text-white">After approval</dd></div>
+            </dl>
+            <ul className="mt-5 space-y-2 text-[0.92rem] leading-[1.6] text-[#c3ccd9]">
+              <li>Limits are enforced by the server. An import that would pass a limit is refused whole — nothing is half-saved.</li>
+              <li>There is no code by SMS. The mobile number you register with is your sign-in name and is marked
+                unverified until the DueMate team confirms it with you (for example by calling you back) before approval.</li>
+              <li>Approval unlocks AI-assisted negotiation and bKash links and lifts the trial limits.</li>
+              <li>No card and no payment details are asked for at signup.</li>
+            </ul>
           </div>
         </section>
 
         {/* ---------- pricing ---------- */}
         <p className="rv mx-auto max-w-[640px] px-6 pt-16 text-center text-base leading-[1.7] text-[#8493a8] max-[600px]:pt-12" id="pricing">
-          <b className="font-bold text-white">Pricing:</b> one monthly subscription for the ledger, plus usage-based
-          charges for AI voice calls — no cut of your payments, ever.
+          <b className="font-bold text-white">Pricing:</b> not set yet. The model under discussion is a monthly
+          subscription for the ledger plus usage-based charges for AI calls, with no share of your payments. Prices will
+          be agreed with pilot distributors before anyone is charged.
         </p>
 
         {/* ---------- final CTA ---------- */}

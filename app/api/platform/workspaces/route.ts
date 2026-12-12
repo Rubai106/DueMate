@@ -20,6 +20,8 @@ export async function GET(req: Request) {
       status: workspaceStatus(w),
       ownerName: w.owner_name ?? "",
       ownerMobile: w.owner_mobile ?? "",
+      // v0.21.1: a number typed at signup is not proof of possession.
+      ownerContactVerified: Boolean(w.owner_mobile_verified_at),
       createdAt: w.created_at,
       trialEndsAt: w.trial_ends_at,
       trialDaysLeft: trialDaysLeft(w),
