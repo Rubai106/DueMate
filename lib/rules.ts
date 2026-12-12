@@ -450,3 +450,29 @@ export function prioritise(
     })
     .sort((a, b) => b.score - a.score);
 }
+
+export type QueueSortMode = "rule" | "amount" | "due";
+
+/** Order the FULL queue candidate set for one sort mode (v0.21.3, R3).
+ *  The queue page renders only the first 100 rows; ordering must happen
+ *  over every candidate before that limit, or "Biggest first" silently
+ *  means "biggest of the 100 highest-priority" and a large invoice
+ *  ranked 101st by score never appears. Disputed rows stay held at the
+ *  bottom in every mode (resolve first, no money ask) — the same
+ *  partition the client used to apply to the truncated list. Ties keep
+ *  priority order, so the result is deterministic. */
+export function orderQueue(
+  candidates: { amount: number; dueDateISO: string; disputeOpen: boolean }[],
+  prioritised: { index: number; score: number; reason: string }[],
+  mode: QueueSortMode
+): { index: number; score: number; reason: string }[] {
+  if (mode === "rule") return prioritised;
+  const live = prioritised.filter((r) => !candidates[r.index].disputeOpen);
+  const held = prioritised.filter((r) => candidates[r.index].disputeOpen);
+  if (mode === "amount") {
+    live.sort((a, b) => candidates[b.index].amount - candidates[a.index].amount);
+  } else {
+    live.sort((a, b) => candidates[a.index].dueDateISO.localeCompare(candidates[b.index].dueDateISO));
+  }
+  return [...live, ...held];
+}

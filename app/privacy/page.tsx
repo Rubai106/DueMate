@@ -4,6 +4,11 @@ import { SIGNUP_CONSENT_VERSION } from "@/lib/workspace";
 
 export const metadata: Metadata = { title: "DueMate — Privacy" };
 
+// v0.21.3 (R4): rendered per request so the CSP nonce minted in
+// middleware matches the inline scripts Next stamps. A prerendered
+// copy would carry no nonce and its scripts would be blocked.
+export const dynamic = "force-dynamic";
+
 // v0.21.2 (final audit B1): signup asked people to accept a privacy policy
 // that did not exist. This page describes the processing the code actually
 // performs; keep it in step with lib/retention.ts, lib/groq.ts,

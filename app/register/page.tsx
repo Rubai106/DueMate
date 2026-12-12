@@ -1,4 +1,8 @@
 "use client";
+
+// v0.21.3 (R4): rendered per request via layout.tsx in this folder,
+// so the CSP nonce minted in middleware matches the inline scripts
+// Next stamps (segment config is ignored in client components).
 import { useState } from "react";
 import { inputCls, goldBtn, cardCls } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";

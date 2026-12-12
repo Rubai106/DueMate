@@ -11,7 +11,7 @@ import CallPanel from "../../CallPanel";
 import LiveCall from "../../LiveCall";
 import AutoCallLive from "../../AutoCallLive";
 import { physicalDispatchEnabled } from "@/lib/dispatch";
-import { prioritise } from "@/lib/rules";
+import { prioritise, orderQueue, type QueueSortMode } from "@/lib/rules";
 import { isUsableBDPhone } from "@/lib/phones";
 import { cardCls, Kicker, SectionHeading, TopBar } from "../ui";
 import { dashboardDistributorId } from "../tenant";
@@ -37,7 +37,18 @@ export const runtime = "nodejs";
 // own. Nothing here is a live phone call.
 const QUEUE_LIMIT = 100;
 
-export default async function QueuePage() {
+export default async function QueuePage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ sort?: string }>;
+}) {
+  const params = (await searchParams) ?? {};
+  // v0.21.3 (R3): the sort mode is read here so ordering runs over the
+  // full candidate set before the 100-row display limit. Sorting only
+  // the rendered rows (the old client behaviour) hid every invoice
+  // ranked below 100 by priority from "Biggest first" and "Due first".
+  const sortMode: QueueSortMode =
+    params.sort === "amount" || params.sort === "due" ? params.sort : "rule";
   const dispatchEnabled = physicalDispatchEnabled();
   // v0.11.16, tenant isolation (review P0): this distributor's rows
   // only. await getPermissions() stays global — it is looked up by these
@@ -105,11 +116,13 @@ export default async function QueuePage() {
         inv: i,
       };
     }));
-  // Only the first QUEUE_LIMIT rows are rendered: the queue is a work list
-  // in priority order, not a ledger (the Ledger has search and paging).
+  // Only the first QUEUE_LIMIT rows are rendered: the queue is a work list,
+  // not a ledger (the Ledger has search and paging). Ordering for the
+  // chosen sort mode runs over the full candidate set first (R3).
   const prioritised = prioritise(queueInput, todayISO);
-  const queueTotal = prioritised.length;
-  const queueRows = await Promise.all(prioritised.slice(0, QUEUE_LIMIT).map(async (r) => {
+  const ordered = orderQueue(queueInput, prioritised, sortMode);
+  const queueTotal = ordered.length;
+  const queueRows = await Promise.all(ordered.slice(0, QUEUE_LIMIT).map(async (r) => {
     const q = queueInput[r.index];
     const latest = latestCalls.get(q.inv.id);
     // Instalment plan (v0.14.0, Batch 3, audit J-P1-02): the next
@@ -196,10 +209,12 @@ export default async function QueuePage() {
           <Kicker>Prioritisation · Call first</Kicker>
           <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">In this order</h2>
           <div className="mt-4">
-            <PriorityQueue rows={queueRows} dispatchEnabled={dispatchEnabled} />
+            <PriorityQueue rows={queueRows} dispatchEnabled={dispatchEnabled} sortMode={sortMode} />
             {queueTotal > queueRows.length && (
               <p className="mt-3 text-xs leading-relaxed text-vault-muted">
-                Showing the first {queueRows.length} of {queueTotal} open invoices in priority order. Work these
+                Showing the first {queueRows.length} of {queueTotal} open invoices
+                {sortMode === "amount" ? " by amount" : sortMode === "due" ? " by due date" : " in priority order"}.
+                Work these
                 first; find any shop in the <a href="/dashboard/ledger" className="font-semibold text-vault-gold">Ledger search</a>.
               </p>
             )}

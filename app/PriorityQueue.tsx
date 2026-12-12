@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import PhoneCallButton, { type LatestCall } from "./PhoneCallButton";
 import { matchesQuery } from "../lib/search-filter";
 import { PHONE_WARNING } from "../lib/phones";
@@ -41,27 +42,31 @@ type Mode = "rule" | "amount" | "due";
 // .q-row shape — Manrope gold rank, name, mono reason pill, amount
 // right. Disputed rows stay dimmed at the bottom: resolve first, no
 // money ask. Sorting and the call button are unchanged.
-export default function PriorityQueue({ rows, dispatchEnabled = false }: { rows: QueueRow[]; dispatchEnabled?: boolean }) {
+export default function PriorityQueue({ rows, dispatchEnabled = false, sortMode = "rule" }: { rows: QueueRow[]; dispatchEnabled?: boolean; sortMode?: Mode }) {
+  // v0.21.3 (R3): ordering is computed on the server over the full
+  // candidate set before the 100-row display limit; rows arrive in
+  // final order. The pills only change the ?sort= parameter. Sorting
+  // the rendered rows here (the old behaviour) meant "Biggest first"
+  // could never show an invoice ranked below 100 by priority.
+  const router = useRouter();
+  const mode = sortMode;
   // The sort choice is remembered on this device (v0.11.11, review
-  // item 11): it used to reset to the default on every navigation
-  // and reload. Read in an effect so the server render and the first
-  // client paint agree (no hydration mismatch).
-  const [mode, setModeState] = useState<Mode>("rule");
+  // item 11). When the URL carries no explicit choice, a remembered
+  // non-default sort is applied once by navigating to it.
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("sort")) return;
     const saved = localStorage.getItem("duemate-queue-sort");
-    if (saved === "amount" || saved === "due" || saved === "rule") setModeState(saved);
+    if (saved === "amount" || saved === "due") {
+      router.replace(`/dashboard/queue?sort=${saved}`, { scroll: false });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const setMode = (m: Mode) => {
-    setModeState(m);
     localStorage.setItem("duemate-queue-sort", m);
+    router.replace(m === "rule" ? "/dashboard/queue" : `/dashboard/queue?sort=${m}`, { scroll: false });
   };
-  const sorted = useMemo(() => {
-    const live = rows.filter((r) => !r.disputed);
-    const held = rows.filter((r) => r.disputed);
-    if (mode === "amount") live.sort((a, b) => b.amount - a.amount);
-    if (mode === "due") live.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-    return [...live, ...held];
-  }, [rows, mode]);
+  const sorted = rows;
   // Search + filter (v0.14.0, Batch 3, audit J-P1-10): a plain
   // substring match on shop name and invoice number, applied AFTER
   // the sort — filtering never reorders the queue, and clearing the

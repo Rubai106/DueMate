@@ -51,6 +51,9 @@ test("PriorityQueue filters after the sort, ranks from the full queue", () => {
   assert.match(src, /sorted\.filter\(\(r\) => matchesQuery/, "filtering happens after sorting");
   assert.match(src, /visible\.map/, "the list renders the filtered rows");
   assert.match(src, /rankOf\(r\)/, "the rank comes from the row's place in the full queue");
-  assert.match(src, /useState<Mode>\("rule"\)/, "rule order stays the default");
+  // v0.21.3 (R3): the sort mode comes from the server (?sort=), which
+  // orders the full candidate set before the display limit; the
+  // component default is still rule order.
+  assert.match(src, /sortMode = "rule"/, "rule order stays the default");
   assert.match(src, /Clear search/, "the filter can be cleared");
 });

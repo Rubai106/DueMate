@@ -406,6 +406,33 @@ export async function listInvoices(distributorId?: number): Promise<InvoiceRow[]
   );
 }
 
+export const INVOICES_DEFAULT_LIMIT = 200;
+export const INVOICES_MAX_LIMIT = 1000;
+
+// v0.21.3 (R2): one page of a distributor's invoices plus the total
+// count, for the HTTP list endpoint. listInvoices above stays unbounded
+// for internal logic that genuinely needs the whole set (queue,
+// auto-call, cap checks); the wire response must not grow with the
+// ledger. Ordering adds the id tiebreak so pages are stable when many
+// invoices share a due date.
+export async function listInvoicesPage(
+  distributorId: number,
+  limit: number,
+  offset: number
+): Promise<{ rows: InvoiceRow[]; total: number }> {
+  const rows = await q<InvoiceRow>(
+    `SELECT i.* FROM invoice_financial_state i JOIN shops s ON s.id = i.shop_id
+     WHERE s.distributor_id = $1 ORDER BY i.due_date, i.id LIMIT $2 OFFSET $3`,
+    [distributorId, limit, offset]
+  );
+  const count = await qOne<{ total: number }>(
+    `SELECT COUNT(*)::int AS total FROM invoices i JOIN shops s ON s.id = i.shop_id
+     WHERE s.distributor_id = $1`,
+    [distributorId]
+  );
+  return { rows, total: count?.total ?? 0 };
+}
+
 async function createShopTx(client: Queryable, name: string, phone: string, weeklyCap: number, distributorId = 1): Promise<number> {
   // Phones are stored canonical (01XXXXXXXXX) at write time — see
   // lib/phones.ts. An empty phone stays empty: a shop imported with no
@@ -3232,42 +3259,67 @@ export async function deleteSessionsForUser(userId: number): Promise<void> {
   await exec("DELETE FROM sessions WHERE user_id = $1", [userId]);
 }
 
-// --- Login throttling (v0.10.1, security fix 3) --------------------------
-// 5 consecutive failed sign-ins lock the account for 15 minutes; a
-// successful sign-in clears the record. Only failures for an existing,
-// active user are recorded (the login route checks that first) —
-// unknown usernames never create rows. An expired lock is cleared lazily
-// on the next check, and the failure count restarts from 1 after it.
-// While locked, further failures do NOT extend the deadline, so an
-// attacker cannot hold an account locked forever by failing forever.
+// --- Login throttling (v0.10.1, security fix 3; per-IP in v0.21.3) -----
+// 5 consecutive failed sign-ins lock the (username, client IP) pair for
+// 15 minutes; a successful sign-in clears that pair's record. Failures
+// for unknown or disabled usernames are counted too (v0.21.2, B9), so
+// the lock cannot be used to probe which accounts exist. An expired
+// lock is cleared lazily on the next check, and the failure count
+// restarts from 1 after it. While locked, further failures do NOT
+// extend the deadline, so an attacker cannot hold a pair locked
+// forever by failing forever.
+//
+// v0.21.3 (R1): the counter used to be keyed by username alone, so
+// anyone who knew a username could lock the real user out from
+// anywhere. It is now keyed by (username, client IP) — the IP from the
+// trusted proxy hop (lib/client-ip.ts) — so an attacker locks only
+// their own address. When the address cannot be known ('' — no trusted
+// proxy), all attempts share the '' bucket and behaviour matches the
+// old per-username lock. An address that currently has
+// MAX_LOCKED_USERNAMES_PER_IP different usernames locked is refused
+// outright, so spraying many accounts from one address still stops
+// even though each pair locks separately.
 export const MAX_LOGIN_FAILURES = 5;
 export const LOGIN_LOCK_MINUTES = 15;
+export const MAX_LOCKED_USERNAMES_PER_IP = 3;
 
 export interface LoginAttemptRow {
   username: string;
+  client_ip: string;
   failures: number;
   locked_until: string | null;
+  updated_at: string;
 }
 
-export async function getLoginAttempt(username: string): Promise<LoginAttemptRow | null> {
-  const row = await qOne<LoginAttemptRow>("SELECT * FROM login_attempts WHERE username = $1", [username]);
+export async function getLoginAttempt(username: string, clientIp = ""): Promise<LoginAttemptRow | null> {
+  const row = await qOne<LoginAttemptRow>(
+    "SELECT * FROM login_attempts WHERE username = $1 AND client_ip = $2",
+    [username, clientIp]
+  );
   return row ?? null;
 }
 
-export async function isLoginLocked(username: string): Promise<boolean> {
-  const row = await getLoginAttempt(username);
-  if (!row?.locked_until) return false;
-  if (new Date(row.locked_until).getTime() <= Date.now()) {
-    await exec("DELETE FROM login_attempts WHERE username = $1", [username]);
-    return false;
+export async function isLoginLocked(username: string, clientIp = ""): Promise<boolean> {
+  const row = await getLoginAttempt(username, clientIp);
+  if (row?.locked_until) {
+    if (new Date(row.locked_until).getTime() > Date.now()) return true;
+    await exec("DELETE FROM login_attempts WHERE username = $1 AND client_ip = $2", [username, clientIp]);
   }
-  return true;
+  if (!clientIp) return false;
+  // Spray guard: one address with several usernames currently locked
+  // is refused for every username until those locks expire.
+  const spray = await qOne<{ locked_usernames: number }>(
+    `SELECT COUNT(DISTINCT username)::int AS locked_usernames FROM login_attempts
+     WHERE client_ip = $1 AND locked_until > now()`,
+    [clientIp]
+  );
+  return (spray?.locked_usernames ?? 0) >= MAX_LOCKED_USERNAMES_PER_IP;
 }
 
 /** Record one failed sign-in. Returns true when this failure trips the
- *  lock (the 5th consecutive failure). */
-export async function recordLoginFailure(username: string): Promise<boolean> {
-  const row = await getLoginAttempt(username);
+ *  lock (the 5th consecutive failure for this username+IP pair). */
+export async function recordLoginFailure(username: string, clientIp = ""): Promise<boolean> {
+  const row = await getLoginAttempt(username, clientIp);
   let failures = (row?.failures ?? 0) + 1;
   let lockedUntil = row?.locked_until ?? null;
   if (lockedUntil && new Date(lockedUntil).getTime() <= Date.now()) {
@@ -3281,15 +3333,25 @@ export async function recordLoginFailure(username: string): Promise<boolean> {
     tripped = true;
   }
   await exec(
-    `INSERT INTO login_attempts (username, failures, locked_until) VALUES ($1, $2, $3)
-     ON CONFLICT(username) DO UPDATE SET failures = excluded.failures, locked_until = excluded.locked_until`,
-    [username, failures, lockedUntil]
+    `INSERT INTO login_attempts (username, client_ip, failures, locked_until, updated_at)
+     VALUES ($1, $2, $3, $4, now())
+     ON CONFLICT(username, client_ip) DO UPDATE
+       SET failures = excluded.failures, locked_until = excluded.locked_until, updated_at = now()`,
+    [username, clientIp, failures, lockedUntil]
+  );
+  // Opportunistic cleanup: counters untouched for a day (including rows
+  // created for unknown usernames) carry no signal and must not
+  // accumulate forever. Active locks are never touched.
+  await exec(
+    `DELETE FROM login_attempts
+     WHERE updated_at < now() - interval '1 day'
+       AND (locked_until IS NULL OR locked_until <= now())`
   );
   return tripped;
 }
 
-export async function resetLoginFailures(username: string): Promise<void> {
-  await exec("DELETE FROM login_attempts WHERE username = $1", [username]);
+export async function resetLoginFailures(username: string, clientIp = ""): Promise<void> {
+  await exec("DELETE FROM login_attempts WHERE username = $1 AND client_ip = $2", [username, clientIp]);
 }
 
 // --- Retailer one-time links + sessions (v0.11.0, Phase 1 item 1b) -----

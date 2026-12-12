@@ -10,10 +10,12 @@
 //   (optional browser voice); camera and location are never used.
 // * HSTS — browsers ignore it on plain-http localhost; on the deployed
 //   https host it pins https.
-// A full script-src CSP is not set here: Next.js inline bootstrap scripts
-// would need nonces, which is a separate, tested change.
+// The Content-Security-Policy itself is set by the middleware
+// (v0.21.3, R4): a strict script-src needs a per-request nonce for
+// Next.js inline bootstrap scripts, which a static config header
+// cannot carry. lib/csp.ts builds the policy, including the
+// frame-ancestors 'none' baseline above.
 const common = [
-  { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

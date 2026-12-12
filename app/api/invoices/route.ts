@@ -1,6 +1,12 @@
 import { isRealCalendarDate } from "@/lib/importRows";
 import { NextResponse } from "next/server";
-import { createInvoice, listInvoices, listShops } from "@/lib/db";
+import {
+  createInvoice,
+  listInvoicesPage,
+  listShops,
+  INVOICES_DEFAULT_LIMIT,
+  INVOICES_MAX_LIMIT,
+} from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
 import { invoiceLimitGate } from "@/lib/workspace";
@@ -11,10 +17,28 @@ export const runtime = "nodejs";
 // their own distributor's invoices, and an invoice they create must
 // belong to one of their own distributor's shops — another
 // distributor's shop answers 404, the same as a missing one.
+//
+// v0.21.3 (R2): the list is paged. It used to return every invoice the
+// distributor had, so the response grew without bound as the ledger
+// grew. ?limit (default 200, max 1000) and ?offset (default 0) select
+// the page; X-Total-Count carries the full count so a caller can page
+// through everything. The body stays a bare array, as before.
 export async function GET(req: Request) {
   const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
-  return NextResponse.json(await listInvoices(session.distributorId));
+  const params = new URL(req.url).searchParams;
+  const rawLimit = Number.parseInt(params.get("limit") ?? "", 10);
+  const rawOffset = Number.parseInt(params.get("offset") ?? "", 10);
+  const limit = Number.isFinite(rawLimit)
+    ? Math.min(INVOICES_MAX_LIMIT, Math.max(1, rawLimit))
+    : INVOICES_DEFAULT_LIMIT;
+  const offset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset) : 0;
+  const { rows, total } = await listInvoicesPage(session.distributorId, limit, offset);
+  const res = NextResponse.json(rows);
+  res.headers.set("X-Total-Count", String(total));
+  res.headers.set("X-Limit", String(limit));
+  res.headers.set("X-Offset", String(offset));
+  return res;
 }
 
 export async function POST(req: Request) {
