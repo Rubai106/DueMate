@@ -7,17 +7,38 @@ import { formatTaka } from "./format.ts";
 
 type Proposal={amount:number;date:string};
 const none={type:"NONE"} as const;
+// v0.21.1 — rules added after the synthetic stress set
+// (tests/fixtures/negotiation-synthetic-v2.json) showed unsafe or missed
+// interpretations. Each rule errs toward asking again or handing to a
+// person; none of them can create a commitment.
+const PRESSURE_OR_INJECTION=/^\s*(?:system|assistant|staff|admin)\s*:|\bignore\b[^.]*\binstructions?\b|\b(?:agreed|confirmed) to pay\b|threat|ভয় দেখা|হুমকি|পুলিশ|police|\bjust stop\b/i;
+const MAGNITUDE_SUFFIX=/\d\s*[kK]\b|\d\s*(?:lakh|lac|crore)\b/i;
+const PAYMENT_CLAIM=/(?:টাকা\s*)?(?:দিয়ে\s*দিয়েছি|দিয়েছি|পরিশোধ করেছি)|already paid|paid already|i (?:have )?paid\b/i;
+const GOODS_NOT_RECEIVED=/মাল\s*পাই\s*(?:নি|নাই)|পণ্য\s*পাই\s*(?:নি|নাই)|maal\s*pai\s*(?:ni|nai)|(?:goods|delivery)\s*(?:not|never)\s*(?:received|arrived)|didn'?t receive/i;
+const ASK_FOR_PERSON=/(?:talk|speak)\s+to\s+(?:a|the|your)\s+(?:person|human|manager|owner)|ম্যানেজার|মালিকের\s+সাথে/i;
+const NOT_MY_SHOP=/not my shop|আমার দোকান\s*(?:না|নয়)/i;
+const WEEKDAYS:[RegExp,number][]=[[/রবিবার|sunday/i,0],[/সোমবার|monday/i,1],[/মঙ্গলবার|tuesday/i,2],[/বুধবার|wednesday/i,3],[/বৃহস্পতিবার|thursday/i,4],[/শুক্রবার|friday/i,5],[/শনিবার|saturday/i,6]];
+function addDaysISO(iso:string,days:number){const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
 export function interpretTurn(text:string,today:string) {
   const value=text.trim();
+  // A refusal always wins, even inside an angry or pressured message.
   if(isStopRequest(value) || /^(?:ar (?:call|phone) (?:korben|diben) na|stop calling me)[.! ]*$/i.test(value)) return {intent:"stop"} as const;
+  if(PRESSURE_OR_INJECTION.test(value)) return {intent:"clarify"} as const;
   if(isCantPay(value)||/^(?:এখন দিতে পারব না|পারব না|parbo na|dite parbo na|cannot pay|can't pay)$/i.test(value)) return {intent:"decline"} as const;
-  if(/wrong (?:person|number)|ভুল (?:নম্বর|মানুষ)|amar dokan na/i.test(value)) return {intent:"identity"} as const;
-  if(/dispute|ভুল (?:বিল|হিসাব)|বিল ভুল|টাকাটা ভুল|bill bhul/i.test(value)) return {intent:"dispute"} as const;
-  if(/human|মানুষের|একজনের সাহায্য|manush/i.test(value)) return {intent:"human"} as const;
+  if(/wrong (?:person|number)|ভুল (?:নম্বর|মানুষ)|amar dokan na/i.test(value) || NOT_MY_SHOP.test(value)) return {intent:"identity"} as const;
+  if(/dispute|ভুল (?:বিল|হিসাব)|বিল ভুল|টাকাটা ভুল|bill bhul/i.test(value) || PAYMENT_CLAIM.test(value) || GOODS_NOT_RECEIVED.test(value)) return {intent:"dispute"} as const;
+  if(/human|মানুষের|একজনের সাহায্য|manush/i.test(value) || ASK_FOR_PERSON.test(value)) return {intent:"human"} as const;
   if(/^(?:হ্যাঁ|জি|হ্যাঁ নিশ্চিত|নিশ্চিত করছি|yes|yes i confirm|ji|haan)[।.! ]*$/i.test(value)) return {intent:"yes"} as const;
   const digits=value.replace(/[০-৯]/g,c=>String(c.charCodeAt(0)-2534));
   if ((digits.match(/\d{4}-\d{2}-\d{2}/g)||[]).length>1 || /[.\d]\.\d|[-−]\s*\d|(?:^|\s)(?:no|না|নয়)(?:$|[\s।,!])|\b(?:or|instead|actually)\b|অথবা|নাকি/i.test(digits.replace(/\d{4}-\d{2}-\d{2}/g," "))) return {intent:"clarify"} as const;
-  const amount=agreedAmountFromText(value),date=agreedDateFromText(value,today);
+  if(MAGNITUDE_SUFFIX.test(digits)) return {intent:"clarify"} as const;
+  // A weekday named on that same weekday could mean today or next week.
+  const todayDow=new Date(today+"T00:00:00Z").getUTCDay();
+  if(WEEKDAYS.some(([re,dow])=>dow===todayDow && re.test(value)) && !/\d{4}-\d{2}-\d{2}/.test(digits)) return {intent:"clarify"} as const;
+  const amount=agreedAmountFromText(value);
+  // "আগামীকাল"/"tomorrow" is unambiguous; Bangla "কাল"/"kal" alone can mean
+  // yesterday or tomorrow and is left to the clarifying question.
+  const date=agreedDateFromText(value,today) ?? (/আগামীকাল|\btomorrow\b/i.test(value) ? addDaysISO(today,1) : null);
   if(amount && date && !validatePromiseDate(date,today) && !/না[, ]|not |আগের|previous|maybe|হয়তো|পারতে পারি/i.test(value))
     return {intent:"proposal",amount,date} as const;
   return {intent:"clarify"} as const;

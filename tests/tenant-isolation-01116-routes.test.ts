@@ -483,7 +483,11 @@ test("call outbound + respond: cross-tenant invoice is 404 before any gate or mo
   assert.equal(respondCross.res.status, 404);
 });
 
-test("import confirm: rows land in the caller's distributor; a foreign invoice number is skipped, never overwritten", async () => {
+// v0.21.1 (migration 0013): invoice numbers are unique PER WORKSPACE. The
+// old pin expected another distributor's number to be skipped — that refusal
+// leaked which numbers the other tenant used. Now the caller gets its own
+// INV-225 and the foreign invoice is still never touched.
+test("import confirm: rows land in the caller's distributor; a foreign invoice number is neither refused nor overwritten", async () => {
   const d1 = await loginAs("staff-d1", "staffpass1");
   const { res, body } = await postJson(importConfirmRoute.POST, "http://localhost/api/import/confirm", d1, {
     rows: [
@@ -493,8 +497,8 @@ test("import confirm: rows land in the caller's distributor; a foreign invoice n
     ],
   });
   assert.equal(res.status, 200);
-  assert.equal(body.created, 2);
-  assert.deepEqual(body.skipped, ["INV-225"]);
+  assert.equal(body.created, 3);
+  assert.deepEqual(body.skipped, []);
   const newShop = (await db.listShops(1)).find((s) => s.name === "Brand New Shop");
   assert.ok(newShop, "the new shop was created in distributor 1");
   assert.equal((await db.listShops(2)).some((s) => s.name === "Brand New Shop"), false);
@@ -503,7 +507,8 @@ test("import confirm: rows land in the caller's distributor; a foreign invoice n
     shopA,
     "the shared shop name matched the caller's own shop, not the other distributor's"
   );
-  assert.equal((await db.listInvoices()).find((i) => i.number === "INV-225")?.amount, 20000, "the foreign invoice was not overwritten");
+  assert.equal((await db.listInvoices(2)).find((i) => i.number === "INV-225")?.amount, 20000, "the foreign invoice was not overwritten");
+  assert.equal((await db.listInvoices(1)).find((i) => i.number === "INV-225")?.amount, 9999, "the caller got its own INV-225");
 });
 
 test("import OCR + TwiML: shop matching is tenant-scoped and the lock gets the transcript (source pins)", () => {

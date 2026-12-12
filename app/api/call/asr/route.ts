@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { canPhoneCall } from "@/lib/call";
 import { groqTranscribe } from "@/lib/groq";
 import { requireStaffUser } from "@/lib/auth";
+import { callingGate } from "@/lib/workspace";
 import { listInvoices } from "@/lib/db";
 import {
   requireAiRateLimit,
@@ -36,6 +37,14 @@ export async function POST(req: Request) {
   if (session instanceof Response) return session;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
+  // v0.21.1: speech transcription is part of AI calling and spends the
+  // provider budget, so it sits behind the same approval gate as
+  // /api/call/respond — an unapproved trial or suspended workspace is
+  // refused before any audio is read or sent anywhere.
+  const workspaceGate = await callingGate(session.distributorId);
+  if (!workspaceGate.ok) {
+    return NextResponse.json({ error: workspaceGate.error }, { status: workspaceGate.status });
+  }
   const limited = await requireAiRateLimit(req, "asr");
   if (limited) return limited;
   const declared = req.headers.get("content-length");

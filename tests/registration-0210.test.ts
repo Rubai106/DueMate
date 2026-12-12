@@ -271,7 +271,10 @@ test("approval gate: trial workspace cannot call or create bKash links", async (
 
 test("approval lifts the gate and the trial limits", async () => {
   const approve = await platformIdRoute.POST(
-    post(`http://localhost/api/platform/workspaces/${ownerA.distributorId}`, platformCookie, { action: "approve" }),
+    post(`http://localhost/api/platform/workspaces/${ownerA.distributorId}`, platformCookie, {
+      action: "approve",
+      verification: { method: "phone_callback", note: "called the owner back on the signup number" },
+    }),
     { params: Promise.resolve({ id: String(ownerA.distributorId) }) }
   );
   assert.equal(approve.status, 200);

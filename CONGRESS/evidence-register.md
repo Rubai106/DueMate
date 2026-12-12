@@ -1,3 +1,23 @@
+# RC4 / v0.21.1 · 12 December 2026 (newest)
+
+Branch `improve/duemate-final-2026-12-14`, based on `main` 0d5273d (v0.21.0). Not pushed or deployed. Full packet: [rc4/README.md](rc4/README.md).
+
+| Claim | Evidence | Limitation |
+|---|---|---|
+| Platform-admin escalation from migration 0011 corrected | Migration 0012; upgrade test with two distributors and three admins (`tests/platform-admin-0211.test.ts`) | Deployments that intend another platform admin must set `DUEMATE_PLATFORM_ADMIN_USERNAMES` before migrating, or use `scripts/platform-admin.mjs` afterwards |
+| Signup rate limit atomic; spoofed X-Forwarded-For ignored | Concurrency test (12 → exactly 5); the same test fails with the lock removed | Proxy hop count is a deployment assumption |
+| Invoice numbers isolated per workspace | Migration 0013; route and import tests; browser journey | — |
+| Speech routes behind approval gate | Route tests | — |
+| Auditable approvals with verification record; number release for squatted, unverified workspaces | Tests; browser approval form | No OTP by owner decision; verification is manual |
+| Financial invariants end to end | `tests/financial-invariants-0211.test.ts` + RC3 matrix | Local fixtures |
+| Browser journeys | `rc4/evidence/browser-check-0211.json` (58/58) and screenshots | Local Chrome, demo seed |
+| Local load profile | `rc4/evidence/load-profile.json` | Single host; not production load testing |
+| Synthetic language stress | `rc4/evidence/synthetic-eval-*.json` | AI-written; not independent; post-fix scores optimistic |
+| Competitors and prices | `rc4/competitor-matrix.md`, `rc4/economics-sources-rc4.csv` | Vendor pages only; no hands-on comparison |
+| Internal score | `rc4/scorecard.md`: 72/100 on an **unverified proxy rubric** | 13 points depend on human evidence |
+
+---
+
 # DueMate release handoff · 11 December 2026
 
 **Application commit** `41d235e78a50e4b0b7fdf1aa24881c731a21701a`, version 0.20.0-rc.1. The local evidence commit adds artifacts to this application revision. The internal decision threshold is 85. This build is a local candidate for review.

@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import {
-  countRecentSignupAttempts,
+  admitSignupAttempt,
   createSession,
   createWorkspaceWithOwner,
   getUserByUsername,
-  recordSignupAttempt,
 } from "@/lib/db";
+import { clientIpFromHeaders } from "@/lib/client-ip";
 import {
   hashPassword,
   newSessionToken,
@@ -33,14 +33,21 @@ export const runtime = "nodejs";
 // platform admin approves it (lib/workspace.ts). There is no OTP
 // step: no SMS sender exists, and a faked verification would be
 // worse than none.
-const MAX_ATTEMPTS_PER_IP_HOUR = 5;
-const MAX_ATTEMPTS_PER_MOBILE_HOUR = 3;
-
-function clientIp(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-for") ?? "";
-  const first = forwarded.split(",")[0]?.trim();
-  return first || (req.headers.get("x-real-ip") ?? "").trim();
-}
+//
+// v0.21.1: the attempt check and the attempt record are one atomic step
+// (admitSignupAttempt — advisory lock + count + insert in a transaction),
+// so a burst of simultaneous requests cannot slip past the cap; the client
+// address comes from the trusted proxy hop only (lib/client-ip.ts), never
+// the client-written first X-Forwarded-For entry; and a global hourly cap
+// bounds abuse when the address is unknown. The mobile number entered here
+// is an UNVERIFIED contact detail and sign-in name — nothing treats it as
+// proof of possession; a platform admin records a verification before
+// approval (decideWorkspace) and can release a squatted number.
+const SIGNUP_LIMITS = {
+  perIpHour: 5,
+  perMobileHour: 3,
+  globalHour: Number(process.env.DUEMATE_SIGNUP_GLOBAL_HOURLY_CAP ?? "60") || 60,
+};
 
 export async function POST(req: Request) {
   const csrf = requireCsrf(req);
@@ -74,19 +81,23 @@ export async function POST(req: Request) {
     );
   }
 
-  const ip = clientIp(req);
-  const attempts = await countRecentSignupAttempts(ip, mobile);
-  if (attempts.byIp >= MAX_ATTEMPTS_PER_IP_HOUR || attempts.byMobile >= MAX_ATTEMPTS_PER_MOBILE_HOUR) {
+  const ip = clientIpFromHeaders(req.headers);
+  const refusedBy = await admitSignupAttempt(ip, mobile, SIGNUP_LIMITS);
+  if (refusedBy) {
     return NextResponse.json(
-      { error: "too many signup attempts — please wait an hour and try again" },
+      {
+        error:
+          refusedBy === "global"
+            ? "DueMate is receiving many signups right now — please try again in an hour"
+            : "too many signup attempts — please wait an hour and try again",
+      },
       { status: 429 }
     );
   }
-  await recordSignupAttempt(ip, mobile);
 
   if (await getUserByUsername(mobile)) {
     return NextResponse.json(
-      { error: "this mobile number already has a DueMate account — sign in instead" },
+      { error: "this mobile number already has a DueMate account — sign in instead. If it is your number and you did not create that account, contact DueMate support: an unverified account can be released." },
       { status: 409 }
     );
   }
@@ -107,7 +118,7 @@ export async function POST(req: Request) {
     // the unique username decides, the loser gets the same clear 409.
     if (typeof e === "object" && e !== null && (e as { code?: unknown }).code === "23505") {
       return NextResponse.json(
-        { error: "this mobile number already has a DueMate account — sign in instead" },
+        { error: "this mobile number already has a DueMate account — sign in instead. If it is your number and you did not create that account, contact DueMate support: an unverified account can be released." },
         { status: 409 }
       );
     }
@@ -123,6 +134,7 @@ export async function POST(req: Request) {
       role: "admin",
       distributorId: created.distributorId,
       workspace: { name: businessName, status: "trial", trialEndsAt },
+      contact: { mobile, verified: false },
     },
     { status: 201 }
   );

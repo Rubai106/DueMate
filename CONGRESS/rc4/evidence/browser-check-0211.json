@@ -1,0 +1,444 @@
+[
+ {
+  "check": "landing overflow 320px",
+  "ok": true,
+  "client": 320,
+  "scroll": 320,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en",
+  "errors": []
+ },
+ {
+  "check": "landing overflow 360px",
+  "ok": true,
+  "client": 360,
+  "scroll": 360,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en",
+  "errors": []
+ },
+ {
+  "check": "landing overflow 390px",
+  "ok": true,
+  "client": 390,
+  "scroll": 390,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en",
+  "errors": []
+ },
+ {
+  "check": "landing overflow 430px",
+  "ok": true,
+  "client": 430,
+  "scroll": 430,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en",
+  "errors": []
+ },
+ {
+  "check": "landing overflow 768px",
+  "ok": true,
+  "client": 768,
+  "scroll": 768,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en",
+  "errors": []
+ },
+ {
+  "check": "landing overflow 1024px",
+  "ok": true,
+  "client": 1024,
+  "scroll": 1024,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en",
+  "errors": []
+ },
+ {
+  "check": "landing overflow 1280px",
+  "ok": true,
+  "client": 1280,
+  "scroll": 1280,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en",
+  "errors": []
+ },
+ {
+  "check": "landing section #how present",
+  "ok": true
+ },
+ {
+  "check": "landing section #features present",
+  "ok": true
+ },
+ {
+  "check": "landing section #trust present",
+  "ok": true
+ },
+ {
+  "check": "landing section #status present",
+  "ok": true
+ },
+ {
+  "check": "landing section #trial present",
+  "ok": true
+ },
+ {
+  "check": "landing keyboard focus visible",
+  "ok": true,
+  "tag": "A",
+  "text": "DueMate",
+  "outline": "auto",
+  "width": "1px",
+  "shadow": "none"
+ },
+ {
+  "check": "landing overflow 1440px",
+  "ok": true,
+  "client": 1440,
+  "scroll": 1440,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en",
+  "errors": []
+ },
+ {
+  "check": "landing overflow 1920px",
+  "ok": true,
+  "client": 1920,
+  "scroll": 1920,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en",
+  "errors": []
+ },
+ {
+  "check": "register workspace in browser",
+  "ok": true,
+  "status": 201
+ },
+ {
+  "check": "onboarding checklist + trial status visible",
+  "ok": true,
+  "url": "http://localhost:3432/dashboard"
+ },
+ {
+  "check": "owner dashboard overflow 390px",
+  "ok": true,
+  "client": 390,
+  "scroll": 390,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en"
+ },
+ {
+  "check": "owner creates a shop",
+  "ok": true,
+  "status": 201,
+  "body": {
+   "id": 6,
+   "warning": null
+  }
+ },
+ {
+  "check": "owner creates an invoice (number also used by another workspace)",
+  "ok": true,
+  "status": 201,
+  "body": {
+   "id": 7
+  }
+ },
+ {
+  "check": "21st shop refused by the server, nothing written",
+  "ok": true,
+  "status": 403,
+  "error": "Trial limit reached: 20 shops. You have 20. Approval lifts the limit — your existing shops keep working.",
+  "before": 20,
+  "after": 20
+ },
+ {
+  "check": "AI negotiation locked before approval",
+  "ok": true,
+  "status": 403,
+  "body": {
+   "error": "AI calling unlocks after your workspace is approved. Bookkeeping is open now; we review new workspaces before switching calling on."
+  }
+ },
+ {
+  "check": "owner creates staff invite",
+  "ok": true,
+  "status": 201
+ },
+ {
+  "check": "invite preview shows workspace",
+  "ok": true
+ },
+ {
+  "check": "staff accepts invite in a separate session",
+  "ok": true,
+  "status": 201
+ },
+ {
+  "check": "used invite cannot be reused",
+  "ok": true,
+  "status": 404
+ },
+ {
+  "check": "staff sees only own workspace shops",
+  "ok": true,
+  "count": 20
+ },
+ {
+  "check": "bootstrap admin changes password",
+  "ok": true,
+  "status": 200
+ },
+ {
+  "check": "platform console lists workspace as not verified",
+  "ok": true
+ },
+ {
+  "check": "platform approval with verification record (browser)",
+  "ok": true,
+  "status": 200
+ },
+ {
+  "check": "approval lifts the workspace lock (next refusal is not the approval gate)",
+  "ok": true,
+  "status": 403,
+  "error": "No permission — calls blocked for this shop."
+ },
+ {
+  "check": "suspension ends the owner's live session",
+  "ok": true,
+  "suspend": 200,
+  "owner": 401
+ },
+ {
+  "check": "unsuspend restores approved status",
+  "ok": true,
+  "status": 200,
+  "body": {
+   "id": 3,
+   "name": "Browser Check Traders",
+   "status": "approved",
+   "ownerContactVerified": true
+  }
+ },
+ {
+  "check": "decision history recorded",
+  "ok": true,
+  "events": [
+   "approve by admin",
+   "suspend by admin",
+   "unsuspend by admin"
+  ]
+ },
+ {
+  "check": "staff mints retailer link",
+  "ok": true,
+  "status": 200
+ },
+ {
+  "check": "retailer page language semantics (Bangla content marked bn)",
+  "ok": true,
+  "html": "en",
+  "main": "bn",
+  "buttons": [
+   "বাংলা",
+   "English",
+   "প্রস্তাবটি দেখুন",
+   "এখন দিতে পারব না",
+   "একজনের সাহায্য চাই",
+   "৳30,000 নিশ্চিত করুন — এটি সঠিক",
+   "জানান — একজন মানুষ দেখবেন, ততক্ষণ কোনো ফোন নয়",
+   "আমার সাপ্তাহিক সীমা সংরক্ষণ করুন",
+   "১৫ মিনিটের কোড তৈরি",
+   "সীমা দেখুন",
+   "ভুল সংযোগ সরান",
+   "হ্যাঁ, আমার বিল নিয়ে আমাকে ফোন করতে পারেন"
+  ],
+  "smallTargets": 0
+ },
+ {
+  "check": "retailer page touch targets ≥24px",
+  "ok": true,
+  "smallTargets": 0
+ },
+ {
+  "check": "retailer page overflow 360px",
+  "ok": true,
+  "client": 360,
+  "scroll": 360,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en"
+ },
+ {
+  "check": "retailer language toggle switches lang to en",
+  "ok": true,
+  "en": "en"
+ },
+ {
+  "check": "retailer sees original amount and remaining balance",
+  "ok": true
+ },
+ {
+  "check": "retailer sees decline and human-help actions without menus",
+  "ok": true
+ },
+ {
+  "check": "retailer confirm action present for an open invoice",
+  "ok": true,
+  "invoice": "INV-221"
+ },
+ {
+  "check": "retailer confirms balance",
+  "ok": true,
+  "status": 201
+ },
+ {
+  "check": "retailer proposal returns a read-back before anything is recorded",
+  "ok": true,
+  "status": 201,
+  "body": "{\"status\":201,\"proposal\":\"166beffb-9911-4487-9a4e-cb55e9c21149\",\"amount\":1000,\"date\":\"2026-12-15\",\"currency\":\"BDT\"}"
+ },
+ {
+  "check": "staff /dashboard overflow 320px",
+  "ok": true,
+  "client": 320,
+  "scroll": 320,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en"
+ },
+ {
+  "check": "staff /dashboard/ledger overflow 320px",
+  "ok": true,
+  "client": 320,
+  "scroll": 320,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en"
+ },
+ {
+  "check": "staff /dashboard/queue overflow 320px",
+  "ok": true,
+  "client": 320,
+  "scroll": 320,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en"
+ },
+ {
+  "check": "staff /dashboard/settlement overflow 320px",
+  "ok": true,
+  "client": 320,
+  "scroll": 320,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en"
+ },
+ {
+  "check": "staff /dashboard/disputes overflow 320px",
+  "ok": true,
+  "client": 320,
+  "scroll": 320,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en"
+ },
+ {
+  "check": "staff /dashboard/promises overflow 320px",
+  "ok": true,
+  "client": 320,
+  "scroll": 320,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en"
+ },
+ {
+  "check": "staff /dashboard/add-records overflow 320px",
+  "ok": true,
+  "client": 320,
+  "scroll": 320,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en"
+ },
+ {
+  "check": "staff /dashboard overflow 1920px",
+  "ok": true,
+  "client": 1920,
+  "scroll": 1920,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en"
+ },
+ {
+  "check": "staff /dashboard/ledger overflow 1920px",
+  "ok": true,
+  "client": 1920,
+  "scroll": 1920,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en"
+ },
+ {
+  "check": "staff /dashboard/queue overflow 1920px",
+  "ok": true,
+  "client": 1920,
+  "scroll": 1920,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en"
+ },
+ {
+  "check": "staff /dashboard/settlement overflow 1920px",
+  "ok": true,
+  "client": 1920,
+  "scroll": 1920,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en"
+ },
+ {
+  "check": "staff /dashboard/disputes overflow 1920px",
+  "ok": true,
+  "client": 1920,
+  "scroll": 1920,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en"
+ },
+ {
+  "check": "staff /dashboard/promises overflow 1920px",
+  "ok": true,
+  "client": 1920,
+  "scroll": 1920,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en"
+ },
+ {
+  "check": "staff /dashboard/add-records overflow 1920px",
+  "ok": true,
+  "client": 1920,
+  "scroll": 1920,
+  "offenders": [],
+  "h1": 1,
+  "lang": "en"
+ },
+ {
+  "check": "SUMMARY",
+  "ok": true,
+  "failures": 0,
+  "total": 58
+ }
+]

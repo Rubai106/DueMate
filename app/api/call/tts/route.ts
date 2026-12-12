@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { readFile } from "node:fs/promises";
 import { synthesizeSpeechFile, speechFilePath } from "@/lib/tts-audio";
-import { requireStaff } from "@/lib/auth";
+import { requireStaffUser } from "@/lib/auth";
+import { callingGate } from "@/lib/workspace";
 import { requireAiRateLimit, readJsonBodyWithLimit } from "@/lib/ai-rate-limit";
 import { requireCsrf } from "@/lib/csrf";
 
@@ -19,10 +20,14 @@ export const runtime = "nodejs";
 // already truncated to 400 characters, so a normal demo turn never
 // comes near either limit.
 export async function POST(req: Request) {
-  const staff = await requireStaff(req);
-  if (staff) return staff;
+  const staff = await requireStaffUser(req);
+  if (staff instanceof Response) return staff;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
+  // v0.21.1: speech synthesis sends text to an outside service as part of
+  // an AI call — same approval gate as /api/call/respond.
+  const gate = await callingGate(staff.distributorId);
+  if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
   const limited = await requireAiRateLimit(req, "tts");
   if (limited) return limited;
   const parsed = await readJsonBodyWithLimit(req);

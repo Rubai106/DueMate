@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /* Fonts (v0.11.15): Manrope (English) + Hind Siliguri (Bangla)
-   via next/font/google, defined in app/layout.tsx — fetched once at
+   via next/font/local (v0.21.1, self-hosted woff2 in app/fonts), defined in app/layout.tsx — formerly fetched at
    build time and bundled into the deployed app, so the repo carries
    no binary font files and visitors need no runtime Google fetch.
    The --font-manrope / --font-hind-siliguri variables are what the
