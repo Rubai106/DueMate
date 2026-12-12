@@ -38,6 +38,16 @@ export async function POST(req: Request) {
   if (!rows || rows.length === 0) {
     return NextResponse.json({ error: "rows are required" }, { status: 400 });
   }
+  // v0.21.2 (final audit B6): a row the OCR was not sure about must be
+  // checked by a person — edited, marked as checked, or removed — before
+  // anything is saved. A batch that still carries one is refused whole.
+  const unchecked = rows.filter((r: { uncertain?: unknown }) => r && r.uncertain === true).length;
+  if (unchecked > 0) {
+    return NextResponse.json(
+      { error: `${unchecked} row(s) are still marked "not sure". Check, correct or remove them first — nothing was saved.` },
+      { status: 400 }
+    );
+  }
   try {
     // v0.21.0: trial workspaces import under the same shop/invoice
     // caps as manual entry, judged on what would actually be created.

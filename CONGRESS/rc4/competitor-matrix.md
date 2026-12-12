@@ -1,5 +1,7 @@
 # Competitor comparison — checked 11–12 December 2026
 
+> **Historical document (RC4, written 12 Dec 2026 before merge).** Its "based on 0d5273d / not pushed / no CI run" statements describe the branch at that time. RC4 was later merged to `main` as `f2bdd77` (PR #6) and GitHub Actions run #90 was reported green by the team. The current state, score and verification are in [`../final-audit/`](../final-audit/README.md).
+
 Rules used: only capabilities a vendor **publishes** are listed. "Not stated" means the vendor's own page does not mention it. It does **not** mean the product lacks it. No competitor product was used hands-on, and all of these points should be re-checked with a demo before any public claim. Machine-readable copy: [`competitor-matrix.csv`](competitor-matrix.csv).
 
 | Product | Verified capability (vendor's own page) | Source | Date checked | DueMate equivalent | Actual differentiation | Unknowns |

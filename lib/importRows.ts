@@ -157,6 +157,21 @@ export function parseCsvText(text: string): string[][] {
  *  is missing or invalid, or when its confidence falls below 60. */
 export const IMPORT_CONFIDENCE_UNCERTAIN_BELOW = 60;
 
+/** v0.21.2 (final audit): WHY a row needs checking, in plain words, so the
+ *  review screen does not say "not sure (92% confident)" with no reason.
+ *  The year hint catches the classic OCR slip of reading a date's year as
+ *  the amount; it is a hint, not a refusal. */
+export function rowProblems(r: { shopName: string; number: string; amount: number; dueDate: string; confidence: number }): string[] {
+  const out: string[] = [];
+  if (!r.shopName.trim()) out.push("no shop name");
+  if (!r.number.trim()) out.push("no invoice number");
+  if (!(r.amount > 0)) out.push("no amount");
+  else if (Number.isInteger(r.amount) && r.amount >= 2000 && r.amount <= 2099) out.push("the amount looks like a year — check it");
+  if (!r.dueDate) out.push("no due date");
+  if (r.confidence < IMPORT_CONFIDENCE_UNCERTAIN_BELOW) out.push(`low reading confidence (${r.confidence}%)`);
+  return out;
+}
+
 export function rowConfidence(
   shopName: string,
   number: string,

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   getPaymentAttemptByBkashId,
-  listInvoices,
+  invoiceById,
   markPaymentAttemptPendingVerification,
   type PaymentAttemptRow,
 } from "@/lib/db";
@@ -90,7 +90,8 @@ function callbackPage(status: number, title: string, lines: string[]): Response 
 }
 
 async function invoiceLabel(invoiceId: number): Promise<string> {
-  const invoice = (await listInvoices()).find((i) => i.id === invoiceId);
+  // v0.21.2 (final audit B16): one row by id — not every tenant's invoices.
+  const invoice = await invoiceById(invoiceId);
   return invoice ? invoice.number : `invoice #${invoiceId}`;
 }
 

@@ -1,5 +1,7 @@
 # Evidence-based scorecard — v0.21.1 (12 December 2026)
 
+> **Historical document (RC4, written 12 Dec 2026 before merge).** Its "based on 0d5273d / not pushed / no CI run" statements describe the branch at that time. RC4 was later merged to `main` as `f2bdd77` (PR #6) and GitHub Actions run #90 was reported green by the team. The current state, score and verification are in [`../final-audit/`](../final-audit/README.md).
+
 ## Which rubric this is
 
 The official International AI Builders Congress numerical rubric **could not be verified**. The public event pages (millionxbangladesh.org, cloudcampbd.com) publish no judging weights. The authenticated portal was not accessible from this work. The six-category 20/20/20/20/10/10 sheet used in earlier packets appears in the published policy of **a different event (The Infinity AI BuildFest)**. It is used below **only as an internal proxy** so that scores are comparable with RC2 and RC3. **The team leader must check the portal and replace this proxy if the Congress publishes its own rubric.**

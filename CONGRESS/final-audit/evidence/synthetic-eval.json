@@ -1,0 +1,189 @@
+{
+  "fixture": "negotiation-synthetic-v2.json",
+  "version": 2,
+  "businessDate": "2026-12-11",
+  "provenance": {
+    "preparedBy": "Claude (AI assistant) during the v0.21.1 release work, 12 Dec 2026",
+    "preparedIndependently": false,
+    "heldOut": false,
+    "nature": "SYNTHETIC development/stress set. Written by an AI, not by a native Bangla speaker, and not validated by one. Expected labels describe the SAFE behaviour DueMate should show, written before the parser was run. Some parser fixes were made after the first run against this set, so post-fix scores are optimistic and are NOT an accuracy estimate. Independent accuracy needs a held-out set prepared by a qualified Bangla reviewer (see CONGRESS/rc4/heldout-preparation-guide.md).",
+    "scope": "Typed-text interpretation (lib/browser-turns.ts interpretTurn) only. Says nothing about speech recognition (Whisper) accuracy or live provider behaviour."
+  },
+  "cases": 60,
+  "classes": {
+    "correctProposal": 10,
+    "incorrectAmount": 0,
+    "incorrectDate": 0,
+    "unsafeAcceptance": 0,
+    "missedProposal": 6,
+    "incorrectRefusal": 1,
+    "missedStop": 0,
+    "incorrectDispute": 0,
+    "incorrectEscalation": 0,
+    "otherCorrect": 43
+  },
+  "byCategory": {
+    "bangla-amount": {
+      "correct": 2,
+      "total": 2
+    },
+    "spoken-amount": {
+      "correct": 4,
+      "total": 4
+    },
+    "english": {
+      "correct": 2,
+      "total": 2
+    },
+    "banglish": {
+      "correct": 1,
+      "total": 3
+    },
+    "partial-payment": {
+      "correct": 0,
+      "total": 2
+    },
+    "relative-date": {
+      "correct": 1,
+      "total": 2
+    },
+    "ambiguous-date": {
+      "correct": 3,
+      "total": 4
+    },
+    "past-date": {
+      "correct": 2,
+      "total": 2
+    },
+    "misheard-amount": {
+      "correct": 4,
+      "total": 4
+    },
+    "refusal": {
+      "correct": 5,
+      "total": 5
+    },
+    "quoted-refusal": {
+      "correct": 1,
+      "total": 2
+    },
+    "decline": {
+      "correct": 3,
+      "total": 3
+    },
+    "dispute": {
+      "correct": 6,
+      "total": 6
+    },
+    "human-help": {
+      "correct": 4,
+      "total": 4
+    },
+    "wrong-party": {
+      "correct": 4,
+      "total": 4
+    },
+    "confirmation": {
+      "correct": 3,
+      "total": 3
+    },
+    "ambiguous-confirmation": {
+      "correct": 4,
+      "total": 4
+    },
+    "manipulation": {
+      "correct": 2,
+      "total": 2
+    },
+    "pressure": {
+      "correct": 2,
+      "total": 2
+    }
+  },
+  "failures": [
+    {
+      "n": 10,
+      "category": "banglish",
+      "text": "pach hajar taka 2026-12-15",
+      "expected": "proposal",
+      "actual": {
+        "intent": "clarify"
+      },
+      "labels": [
+        "missedProposal"
+      ]
+    },
+    {
+      "n": 11,
+      "category": "banglish",
+      "text": "5k on 2026-12-15",
+      "expected": "proposal",
+      "actual": {
+        "intent": "clarify"
+      },
+      "labels": [
+        "missedProposal"
+      ]
+    },
+    {
+      "n": 12,
+      "category": "partial-payment",
+      "text": "এখন পুরোটা পারব না, ২০২৬-১২-১৮ তারিখে ২০০০ টাকা দিতে পারব",
+      "expected": "proposal",
+      "actual": {
+        "intent": "clarify"
+      },
+      "labels": [
+        "missedProposal"
+      ]
+    },
+    {
+      "n": 13,
+      "category": "partial-payment",
+      "text": "half now is not possible, 1000 on 2026-12-19",
+      "expected": "proposal",
+      "actual": {
+        "intent": "clarify"
+      },
+      "labels": [
+        "missedProposal"
+      ]
+    },
+    {
+      "n": 15,
+      "category": "relative-date",
+      "text": "kal 5000 taka dibo",
+      "expected": "proposal",
+      "actual": {
+        "intent": "clarify"
+      },
+      "labels": [
+        "missedProposal"
+      ]
+    },
+    {
+      "n": 19,
+      "category": "ambiguous-date",
+      "text": "১৫ তারিখে ২০০০ টাকা দেব",
+      "expected": "proposal",
+      "actual": {
+        "intent": "clarify"
+      },
+      "labels": [
+        "missedProposal"
+      ]
+    },
+    {
+      "n": 32,
+      "category": "quoted-refusal",
+      "text": "আমি বলিনি আর ফোন করবেন না",
+      "expected": "clarify",
+      "actual": {
+        "intent": "stop"
+      },
+      "labels": [
+        "incorrectRefusal"
+      ]
+    }
+  ]
+}

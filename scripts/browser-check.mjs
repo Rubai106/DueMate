@@ -1,9 +1,9 @@
-// v0.21.1 browser acceptance against a LOCAL production build and a
+// v0.21.1–0.21.2 browser acceptance against a LOCAL production build and a
 // disposable *_demo database. Never point it at a real deployment.
 //
 //   BASE=http://127.0.0.1:3432 ADMIN_PW=<bootstrap password> \
 //   CHROME=/usr/bin/google-chrome OUT=CONGRESS/rc4/evidence \
-//   node scripts/browser-check-0211.mjs
+//   node scripts/browser-check.mjs
 //
 // Journeys: public site at nine widths (strict overflow: any element
 // whose right edge passes the viewport by more than 0 px fails), self-
@@ -27,7 +27,7 @@ let failures = 0;
 const record = (check, ok, detail = {}) => {
   log.push({ check, ok, ...detail });
   if (!ok) failures++;
-  writeFileSync(path.join(out, "browser-check-0211.json"), JSON.stringify(log, null, 1));
+  writeFileSync(path.join(out, "browser-check.json"), JSON.stringify(log, null, 1));
 };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome", headless: true });
@@ -264,7 +264,62 @@ if (await fs.count()) {
   ]);
   const prBody = await pr.json().catch(() => ({}));
   record("retailer proposal returns a read-back before anything is recorded", pr.status() < 300 || pr.status() === 409, { status: pr.status(), body: JSON.stringify(prBody).slice(0, 200) });
+  await retailer.page.waitForTimeout(500);
+  const readBack = await retailer.page.locator("main").innerText();
+  record("read-back names the weekday, the full date and says a promise is not a payment",
+    /(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), \d{1,2} December 2026/.test(readBack) && /promise, not a payment/.test(readBack),
+    { excerpt: (readBack.match(/You are promising[^?]*\?/) ?? [""])[0].slice(0, 220) });
   await retailer.page.screenshot({ path: path.join(out, "screens", "retailer-proposal-360.png"), fullPage: true });
+}
+
+// 6b. v0.21.2 additions.
+{
+  const st = await newPage(1280);
+  await signIn(st.page, "demo-staff-d1", "demo-d1-staff");
+  await st.page.goto(base + "/dashboard/queue", { waitUntil: "networkidle" });
+  const q = await st.page.locator("main").innerText();
+  record("queue shows no phone controls that the server would refuse",
+    (await st.page.getByRole("button", { name: /Call by phone|Run now/ }).count()) === 0 && /Automated phone calls are off on this release/.test(q), {});
+  await st.page.goto(base + "/dashboard/ledger?q=karim", { waitUntil: "networkidle" });
+  const lt = await st.page.locator("main").innerText();
+  record("ledger search narrows to the matching shop", /Karim/i.test(lt) && !/Rahela Store/.test(lt), { summary: (lt.match(/Showing[^\n]*|No shop[^\n]*/) ?? [""])[0] });
+  // Real-image OCR through correction and confirmation.
+  await st.page.goto(base + "/dashboard/add-records", { waitUntil: "networkidle" });
+  const [ocrResp] = await Promise.all([
+    st.page.waitForResponse((r) => r.url().includes("/api/import/ocr"), { timeout: 90000 }),
+    st.page.locator("input[type=file]").first().setInputFiles(path.resolve("tests/fixtures/khata-sample.png")),
+  ]);
+  await st.page.waitForTimeout(800);
+  const rowsN = await st.page.getByLabel("Invoice number").count();
+  const uncertainN = await st.page.getByRole("button", { name: "I checked it — looks right" }).count();
+  const saveBtn = st.page.getByRole("button", { name: /Confirm — save to the ledger/ });
+  const disabledWhileUncertain = uncertainN === 0 || (await saveBtn.isDisabled());
+  record("OCR reads a real khata photo into editable rows; save is blocked while any row is unchecked",
+    ocrResp.status() === 200 && rowsN > 0 && disabledWhileUncertain, { ocrStatus: ocrResp.status(), rows: rowsN, uncertain: uncertainN });
+  await st.page.screenshot({ path: path.join(out, "screens", "ocr-review-1280.png"), fullPage: true });
+  // Correct every row so the batch is unambiguous, then confirm.
+  for (let i = 0; i < rowsN; i++) {
+    await st.page.getByLabel("Shop").nth(i).fill("OCR Test Shop");
+    await st.page.getByLabel("Invoice number").nth(i).fill(`OCR-${Date.now() % 100000}-${i}`);
+    await st.page.getByLabel("Amount").nth(i).fill(String(1000 + i));
+  }
+  const dateInputs = await st.page.locator("input[aria-label='Due date']").count();
+  for (let i = 0; i < dateInputs; i++) await st.page.locator("input[aria-label='Due date']").nth(i).fill("2026-12-30").catch(() => {});
+  const [saveResp] = await Promise.all([st.page.waitForResponse((r) => r.url().includes("/api/import/confirm")), saveBtn.click()]);
+  const saved = await saveResp.json().catch(() => ({}));
+  record("corrected OCR rows are saved only on confirm", saveResp.status() === 200 && Number(saved.created) >= 1, { status: saveResp.status(), created: saved.created, errors: saved.errors });
+  await st.ctx.close();
+}
+for (const w of [320, 1280]) {
+  const { page, ctx } = await newPage(w);
+  for (const route of ["/privacy", "/terms"]) {
+    await page.goto(base + route, { waitUntil: "networkidle" });
+    const m = await overflow(page);
+    record(`${route} readable at ${w}px`, m.scroll <= m.client && m.offenders.length === 0 && m.h1 === 1, m);
+  }
+  await page.goto(base + "/register", { waitUntil: "networkidle" });
+  record(`register links terms and privacy (${w}px)`, (await page.locator("a[href='/terms']").count()) > 0 && (await page.locator("a[href='/privacy']").count()) > 0);
+  await ctx.close();
 }
 
 // 7. Staff dashboard routes, strict overflow at 320 and 1920.

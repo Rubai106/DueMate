@@ -1,12 +1,13 @@
 import {
   listShops, listInvoices, listPromises,
-  invoicePaidTotals, getResolutionNote,
+  invoicePaidTotals, resolutionNotesForDistributor,
 } from "@/lib/db";
 import LedgerCards, { type LedgerCard } from "../../LedgerCards";
 import { shiftDueDate } from "@/lib/rules";
 import { formatDateBD, dhakaTodayISO, isPromiseExpired } from "@/lib/dates";
 import { isUsableBDPhone } from "@/lib/phones";
 import { cardCls, Kicker, TopBar } from "../ui";
+import { inputCls, ghostBtn } from "@/lib/ui";
 import { dashboardDistributorId } from "../tenant";
 import { formatTaka } from "@/lib/format";
 
@@ -21,10 +22,24 @@ const pillCls: Record<string, string> = {
 
 // Ledger (v0.11.11): this page shows only the ledger — the same rows the
 // old stacked dashboard showed, on their own route.
-export default async function LedgerPage() {
+const PAGE_SIZE = 50;
+
+export default async function LedgerPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ q?: string; page?: string }>;
+}) {
   // v0.11.16, tenant isolation (review P0): this distributor's rows only.
   const distributorId = await dashboardDistributorId();
-  const shops = await listShops(distributorId);
+  const params = (await searchParams) ?? {};
+  const query = String(params.q ?? "").trim().slice(0, 80);
+  const allShops = await listShops(distributorId);
+  // v0.21.2 (final audit B14): search by shop name or phone, 50 shops a page.
+  const needle = query.toLowerCase();
+  const shops = needle
+    ? allShops.filter((s) => s.name.toLowerCase().includes(needle) || String(s.phone ?? "").includes(needle))
+    : allShops;
+  const resolutionNotes = await resolutionNotesForDistributor(distributorId);
   const allocations=await invoicePaidTotals(distributorId);
   const invoices = await listInvoices(distributorId);
   const promises = await listPromises(distributorId);
@@ -38,14 +53,17 @@ export default async function LedgerPage() {
     arr.push(inv);
     byShop.set(inv.shop_id, arr);
   }
-  const promiseFor = (invoiceId: number) => promises.find((p) => p.invoice_id === invoiceId);
+  // One map instead of a scan per shop (final audit B14).
+  const promiseByInvoice = new Map<number, (typeof promises)[number]>();
+  for (const p of promises) if (!promiseByInvoice.has(p.invoice_id)) promiseByInvoice.set(p.invoice_id, p);
+  const promiseFor = (invoiceId: number) => promiseByInvoice.get(invoiceId);
 
   // A shop whose primary invoice is SETTLED owes nothing, so it is
   // not listed under "who owes what" (v0.11.11, review item 8) — a
   // settled invoice belongs on the Settlement page, not here. A shop
   // with no invoices at all still gets a card, so the list never
   // silently drops a shop.
-  const cards: LedgerCard[] = await Promise.all(shops
+  const owing = shops
     .filter((shop) => {
       const invs = byShop.get(shop.id) ?? [];
       const primary =
@@ -53,7 +71,12 @@ export default async function LedgerPage() {
         invs.find((i) => i.status === "OPEN") ??
         invs.find(i=>i.status!=="SETTLED") ?? invs[0];
       return primary?.status !== "SETTLED";
-    })
+    });
+  const pageCount = Math.max(1, Math.ceil(owing.length / PAGE_SIZE));
+  const page = Math.min(pageCount, Math.max(1, Number.parseInt(String(params.page ?? "1"), 10) || 1));
+  const pageShops = owing.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pageHref = (n: number) => `/dashboard/ledger?${new URLSearchParams({ ...(query ? { q: query } : {}), page: String(n) })}`;
+  const cards: LedgerCard[] = await Promise.all(pageShops
     .map(async (shop) => {
     const invs = byShop.get(shop.id) ?? [];
     const primary =
@@ -80,7 +103,7 @@ export default async function LedgerPage() {
     // What was agreed when a dispute was resolved (smooth dispute flow):
     // shown under the invoice on the staff dashboard. A still-open
     // dispute shows no note — only a resolved one does.
-    const resolutionNote = primary.status !== "DISPUTED" ? await getResolutionNote(primary.id) : null;
+    const resolutionNote = primary.status !== "DISPUTED" ? resolutionNotes.get(primary.id) ?? null : null;
     const metaWithNote = [meta,`Accounting remainder ${formatTaka(outstanding)} across this shop`,resolutionNote && `Agreed: “${resolutionNote}”`].filter(Boolean).join(" · ");
     if (primary.status === "DISPUTED") {
       return {
@@ -99,14 +122,14 @@ export default async function LedgerPage() {
       const eff = prom.promised_date;
       return {
         shopName: shop.name, amount, pill: "Promise locked", pillCls: pillCls.OPEN, meta: metaWithNote,
-        detail: `Payment promised for ${eff}. One reminder, the day before — then quiet.`,
+        detail: `Retailer promised payment for ${formatDateBD(eff)}. A promise is not a payment — it counts only when cash or bKash is verified.`,
         href: "/dashboard/promises", hrefLabel: "Open the promise →", phoneWarning,
       };
     }
     return {
-      shopName: shop.name, amount, pill: "In the call queue", pillCls: pillCls.OPEN, meta: metaWithNote,
-      detail: "No promise yet. This shop gets the next consent-based Bangla call.",
-      href: "/dashboard/queue", hrefLabel: "Open the call queue →", phoneWarning,
+      shopName: shop.name, amount, pill: "To follow up", pillCls: pillCls.OPEN, meta: metaWithNote,
+      detail: "No promise yet. Send the retailer their bills link, or open the follow-up queue.",
+      href: "/dashboard/queue", hrefLabel: "Open the follow-up queue →", phoneWarning,
     };
   }));
 
@@ -118,9 +141,31 @@ export default async function LedgerPage() {
         <section aria-label="Ledger" className={cardCls}>
           <Kicker>Ledger</Kicker>
           <h2 className="mt-2 font-vault text-[1.18rem] font-semibold">Collectible by shop</h2>
+          <form method="get" action="/dashboard/ledger" role="search" className="mt-4 flex flex-wrap items-end gap-2">
+            <label className="grid min-w-[14rem] flex-1 gap-1 text-xs text-vault-muted">
+              Search shops by name or phone
+              <input name="q" defaultValue={query} className={inputCls} placeholder="e.g. Karim or 0171" />
+            </label>
+            <button type="submit" className={ghostBtn}>Search</button>
+            {query && <a href="/dashboard/ledger" className={ghostBtn}>Clear</a>}
+          </form>
+          <p className="mt-3 text-xs text-vault-muted" aria-live="polite">
+            {owing.length === 0
+              ? query
+                ? `No shop matching “${query}” owes anything.`
+                : "No shop owes anything right now. Add a shop and an invoice, or import a khata, from Add Records."
+              : `Showing ${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, owing.length)} of ${owing.length} shop${owing.length === 1 ? "" : "s"} with money owed.`}
+          </p>
           <div className="mt-4">
             <LedgerCards cards={cards} />
           </div>
+          {pageCount > 1 && (
+            <nav aria-label="Ledger pages" className="mt-4 flex items-center justify-between gap-2 text-sm">
+              {page > 1 ? <a className={ghostBtn} href={pageHref(page - 1)}>← Previous</a> : <span />}
+              <span className="text-vault-muted">Page {page} of {pageCount}</span>
+              {page < pageCount ? <a className={ghostBtn} href={pageHref(page + 1)}>Next →</a> : <span />}
+            </nav>
+          )}
           <div className="my-4 border-t border-[rgba(169,178,204,0.18)]" />
           <p className="text-[0.85rem] leading-relaxed text-vault-muted">
             Add records: a khata photo&apos;s entries wait for your confirm before they count.

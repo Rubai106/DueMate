@@ -113,7 +113,9 @@ export default function RegisterPage() {
             onChange={(e) => setConsent(e.target.checked)}
           />
           <span>
-            I accept the terms of service and privacy policy, and I am
+            I accept the{" "}
+            <a href="/terms" target="_blank" rel="noopener" className="font-semibold text-vault-gold hover:text-vault-goldsoft">terms of use</a> and{" "}
+            <a href="/privacy" target="_blank" rel="noopener" className="font-semibold text-vault-gold hover:text-vault-goldsoft">privacy notice</a>, and I am
             authorised to create a workspace for this business.
           </span>
         </label>

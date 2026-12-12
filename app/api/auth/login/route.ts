@@ -16,6 +16,15 @@ import {
   SESSION_TTL_MS,
 } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
+import { hashPassword } from "@/lib/auth";
+
+// v0.21.2 (final audit B9): unknown and disabled usernames take the same
+// path as a wrong password — a scrypt check against a throwaway hash (same
+// cost, so response time does not reveal the account) and a counted
+// failure (so the 429 lock also trips for names that do not exist). Before,
+// only real accounts locked, so six attempts told anyone whether a mobile
+// number had a DueMate account.
+const TIMING_EQUALISER_HASH = hashPassword("duemate-timing-equaliser-not-a-password");
 
 export const runtime = "nodejs";
 
@@ -46,10 +55,14 @@ export async function POST(req: Request) {
     { error: `too many failed sign-in attempts — try again in ${LOGIN_LOCK_MINUTES} minutes` },
     { status: 429 }
   );
-  if (!username || !password) return generic;
+  if (!username || !password || username.length > 120) return generic;
   if (await isLoginLocked(username)) return locked;
   const user = await getUserByUsername(username);
-  if (!user || user.active !== 1) return generic;
+  if (!user || user.active !== 1) {
+    verifyPassword(password, TIMING_EQUALISER_HASH);
+    if (await recordLoginFailure(username)) return locked;
+    return generic;
+  }
   if (!verifyPassword(password, user.password_hash)) {
     if (await recordLoginFailure(username)) return locked;
     return generic;

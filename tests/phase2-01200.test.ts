@@ -165,7 +165,9 @@ test("item 6: LiveCall locks the REMAINING balance, never the original invoice a
   );
   assert.doesNotMatch(live, /Lock the promise — \$\{fmt\(shop\?\.amount/, "lock button must not offer the original amount");
   const queue = src("app/dashboard/queue/page.tsx");
-  assert.match(queue, /remaining:\s*Math\.max\(0, primary\.amount - await paidTotalForInvoice\(primary\.id\)\)/, "queue page must pass the remaining balance to the call UI");
+  // v0.21.2 (final audit B19): same remaining balance, from the batched
+  // per-invoice allocation totals instead of one query per shop.
+  assert.match(queue, /remaining:\s*Math\.max\(0, primary\.amount - \(paidTotals\.get\(primary\.id\) \?\? 0\)\)/, "queue page must pass the remaining balance to the call UI");
   const panel = src("app/CallPanel.tsx");
   assert.match(panel, /remaining/, "CallShop must carry the remaining balance");
 });

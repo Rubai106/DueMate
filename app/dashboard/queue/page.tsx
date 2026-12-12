@@ -1,7 +1,7 @@
 import {
   listShops, listInvoices, listPromises, getPermissions, getPermissionRecords,
-  paymentHistoryForShop, listCallsForInvoice, openDisputeReason,
-  paidTotalForInvoice, listInstalmentPlans,
+  paymentHistoryByShop, latestCallByInvoice, openDisputeReasons,
+  invoicePaidTotals, listInstalmentPlans,
 } from "@/lib/db";
 import { isDisposableDemo } from "@/lib/db";
 import { consentVerdict, hasCallConsent,consentKind } from "@/lib/consent";
@@ -10,6 +10,7 @@ import PriorityQueue from "../../PriorityQueue";
 import CallPanel from "../../CallPanel";
 import LiveCall from "../../LiveCall";
 import AutoCallLive from "../../AutoCallLive";
+import { physicalDispatchEnabled } from "@/lib/dispatch";
 import { prioritise } from "@/lib/rules";
 import { isUsableBDPhone } from "@/lib/phones";
 import { cardCls, Kicker, SectionHeading, TopBar } from "../ui";
@@ -34,7 +35,10 @@ export const runtime = "nodejs";
 // resolution itself (item 3). The one primary AI demo interaction is
 // the real browser AI conversation (LiveCall), expanded and on its
 // own. Nothing here is a live phone call.
+const QUEUE_LIMIT = 100;
+
 export default async function QueuePage() {
+  const dispatchEnabled = physicalDispatchEnabled();
   // v0.11.16, tenant isolation (review P0): this distributor's rows
   // only. await getPermissions() stays global — it is looked up by these
   // scoped shop ids only, so no other distributor's shop is ever
@@ -64,15 +68,36 @@ export default async function QueuePage() {
   const permissionRecords = await getPermissionRecords(distributorId);
   // v0.12.0, §16 item 5: "today" is the Dhaka date.
   const todayISO = dhakaTodayISO();
-  const shopPromiseStats = (shopId: number) => {
-    const ps = promises.filter((p) => p.shop_id === shopId);
-    return { kept: ps.filter((p) => p.status === "KEPT").length, total: ps.length };
-  };
+  // v0.21.2 (final audit B19): every per-row lookup below comes from a map
+  // built by ONE query or ONE pass. Before, a 10,000-invoice ledger ran
+  // ~20,000 queries and rendered 13.6 MB of HTML in ~4.7 s.
+  const [historyByShop, latestCalls, disputeReasons, paidTotals] = await Promise.all([
+    paymentHistoryByShop(distributorId),
+    latestCallByInvoice(distributorId),
+    openDisputeReasons(distributorId),
+    invoicePaidTotals(distributorId),
+  ]);
+  const shopById = new Map(shops.map((s) => [s.id, s]));
+  const promiseStatsByShop = new Map<number, { kept: number; total: number }>();
+  for (const p of promises) {
+    if (p.shop_id === undefined || p.shop_id === null) continue;
+    const st = promiseStatsByShop.get(p.shop_id) ?? { kept: 0, total: 0 };
+    st.total++;
+    if (p.status === "KEPT") st.kept++;
+    promiseStatsByShop.set(p.shop_id, st);
+  }
+  const shopPromiseStats = (shopId: number) => promiseStatsByShop.get(shopId) ?? { kept: 0, total: 0 };
+  const plansByInvoice = new Map<number, typeof plans>();
+  for (const p of plans) {
+    const arr = plansByInvoice.get(p.invoice_id) ?? [];
+    arr.push(p);
+    plansByInvoice.set(p.invoice_id, arr);
+  }
   const queueInput = await Promise.all(invoices
     .filter((i) => i.status !== "SETTLED")
     .map(async (i) => {
       const st = shopPromiseStats(i.shop_id);
-      const hist = await paymentHistoryForShop(i.shop_id);
+      const hist = historyByShop.get(i.shop_id) ?? { paidOnTime: 0, totalPaid: 0 };
       return {
         amount: i.accounting_remainder ?? i.amount, dueDateISO: i.due_date,
         keptPromises: st.kept, totalPromises: st.total, disputeOpen: i.status !== "OPEN",
@@ -80,18 +105,22 @@ export default async function QueuePage() {
         inv: i,
       };
     }));
-  const queueRows = await Promise.all(prioritise(queueInput, todayISO).map(async (r) => {
+  // Only the first QUEUE_LIMIT rows are rendered: the queue is a work list
+  // in priority order, not a ledger (the Ledger has search and paging).
+  const prioritised = prioritise(queueInput, todayISO);
+  const queueTotal = prioritised.length;
+  const queueRows = await Promise.all(prioritised.slice(0, QUEUE_LIMIT).map(async (r) => {
     const q = queueInput[r.index];
-    const latest = (await listCallsForInvoice(q.inv.id))[0];
+    const latest = latestCalls.get(q.inv.id);
     // Instalment plan (v0.14.0, Batch 3, audit J-P1-02): the next
     // instalment still to arrange for this invoice, if the retailer
     // picked a plan — shown as a plan, never as a locked promise.
-    const planRows = plans.filter((p) => p.invoice_id === q.inv.id);
+    const planRows = plansByInvoice.get(q.inv.id) ?? [];
     const nextInst = planRows
       .filter((p) => p.status === "TO_ARRANGE")
       .sort((a, b) => a.due_date.localeCompare(b.due_date) || a.plan_index - b.plan_index)[0];
     return {
-      shopName: shops.find((s) => s.id === q.inv.shop_id)?.name ?? "",
+      shopName: shopById.get(q.inv.shop_id)?.name ?? "",
       number: q.inv.number, amount: q.amount, dueDate: q.inv.due_date,
       score: r.score, reason: q.disputeOpen ? "Collection paused · " + q.inv.status.toLowerCase().replaceAll("_", " ") : r.reason, disputed: q.disputeOpen,
       invoiceId: q.inv.id,
@@ -117,7 +146,7 @@ export default async function QueuePage() {
       // v0.14.0, Batch 3, audit J-P1-14: flag the row when the shop
       // has no usable phone — the failure used to surface only at
       // call time, mid-queue.
-      noUsablePhone: !isUsableBDPhone(shops.find((s) => s.id === q.inv.shop_id)?.phone ?? ""),
+      noUsablePhone: !isUsableBDPhone(shopById.get(q.inv.shop_id)?.phone ?? ""),
     };
   }));
 
@@ -137,9 +166,9 @@ export default async function QueuePage() {
         number: primary.number, amount: primary.amount,
         // v0.12.0, §16 item 6: what is still owed — the call UIs
         // negotiate from this, never the original invoice amount.
-        remaining: Math.max(0, primary.amount - await paidTotalForInvoice(primary.id)),
+        remaining: Math.max(0, primary.amount - (paidTotals.get(primary.id) ?? 0)),
         disputed: primary.status === "DISPUTED",
-        disputeReason: primary.status === "DISPUTED" ? await openDisputeReason(primary.id) : null,
+        disputeReason: primary.status === "DISPUTED" ? disputeReasons.get(primary.id) ?? null : null,
         permission: hasCallConsent(permissionRecords.get(shop.id)) || (demo && consentKind(permissionRecords.get(shop.id))==="demo"),
         // v0.15.1, Batch 4, audit J-P1-07: how the permission was
         // granted — shown where the call is placed (LiveCall, the
@@ -167,7 +196,13 @@ export default async function QueuePage() {
           <Kicker>Prioritisation · Call first</Kicker>
           <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">In this order</h2>
           <div className="mt-4">
-            <PriorityQueue rows={queueRows} />
+            <PriorityQueue rows={queueRows} dispatchEnabled={dispatchEnabled} />
+            {queueTotal > queueRows.length && (
+              <p className="mt-3 text-xs leading-relaxed text-vault-muted">
+                Showing the first {queueRows.length} of {queueTotal} open invoices in priority order. Work these
+                first; find any shop in the <a href="/dashboard/ledger" className="font-semibold text-vault-gold">Ledger search</a>.
+              </p>
+            )}
           </div>
         </section>
 
@@ -179,16 +214,24 @@ export default async function QueuePage() {
         <section aria-label="Calling controls" className="mt-12">
           <Kicker>Calling controls</Kicker>
           <SectionHeading>
-            How the calls{" "}go out.
+            How follow-up happens.
           </SectionHeading>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-vault-muted">
-            The order above is who to call. This section is how: the
-            worker that dials on its own, the live AI demo you can try
-            in your browser, and the real status of every phone call.
+            The order above is who to follow up first. Send the retailer their
+            one-time link from the Overview, or run the Bangla negotiation in
+            your browser below with the retailer present.
           </p>
+          {!dispatchEnabled && (
+            <p role="note" className="mt-4 max-w-2xl rounded-xl border border-[rgba(169,178,204,0.18)] px-4 py-3 text-sm leading-relaxed text-vault-ink/80">
+              <b>Automated phone calls are off on this release.</b> No phone call is placed by DueMate,
+              and no call button is shown. Turning phone dispatch on needs the platform operator,
+              a verified calling provider and each retailer&apos;s recorded permission.
+            </p>
+          )}
 
-          {/* 2a · AUTO-CALL WORKER + SETTINGS (v0.11.14) */}
-          <section id="calling-server" aria-label="Auto-call worker" className="mt-8 scroll-mt-4">
+          {/* 2a · AUTO-CALL WORKER + SETTINGS (v0.11.14). v0.21.2: shown
+              only when physical dispatch is enabled (final audit B7). */}
+          {dispatchEnabled && <section id="calling-server" aria-label="Auto-call worker" className="mt-8 scroll-mt-4">
             <Kicker>Physical calling</Kicker>
             <SectionHeading>
               Call attempts and schedule.
@@ -199,7 +242,7 @@ export default async function QueuePage() {
             <p className="mx-auto mt-6 max-w-md text-xs leading-relaxed text-vault-muted/70">
               Physical dispatch requires owner activation and retailer permission. The local rehearsal uses the browser. Completed attempts appear here with their recorded outcome.
             </p>
-          </section>
+          </section>}
 
           {/* 2b · AI DEMO — the one primary demo interaction: the real
               browser AI conversation (LiveCall), expanded and on its
@@ -213,17 +256,17 @@ export default async function QueuePage() {
               <LiveCall shops={callShops} />
             </div>
             <p className="mx-auto mt-6 max-w-md text-xs leading-relaxed text-vault-muted/70">
-              Demo — browser only, not a phone call. You play the retailer and
-              the real AI answers in Bangla. No live phone calls yet — no
-              provider has verified a number, so the call queue&apos;s
-              &ldquo;Call by phone&rdquo; button is not a working call either.
+              Demo — browser only, not a phone call. Read each step to the retailer or let
+              them type. Amounts, dates, refusals and disputes are decided by fixed
+              rules, not by the AI; nothing is recorded until the retailer confirms
+              the read-back.
             </p>
           </section>
 
           {/* 2c · PHONE-CALL STATUS — where a call's real outcome
               lives. Nothing here dials: it points at the two places
               status is already shown. */}
-          <section aria-label="Phone-call status" className="mt-12">
+          {dispatchEnabled && <section aria-label="Phone-call status" className="mt-12">
             <Kicker>Phone-call status</Kicker>
             <h3 className="mt-2 font-vault text-[1.05rem] font-semibold">Every call leaves a real outcome.</h3>
             <p className="mt-3 text-sm leading-relaxed text-vault-muted">
@@ -232,7 +275,7 @@ export default async function QueuePage() {
               one. The auto-call worker above shows the same for the calls
               it placed, with the live status of each attempt.
             </p>
-          </section>
+          </section>}
 
           {/* 2d · SAMPLE SCRIPT — demoted (v0.11.16, review item 8).
               A fixed, scripted preview of the call wording — not a
