@@ -1,13 +1,13 @@
-# DueMate local release and operations · v0.20.0-rc.1
+# DueMate local release and operations · v0.22.1
 
-The local 0.20.0-rc.2 packet includes migration impact, independent recovery, browser evidence and release gates. [RC2 report](CONGRESS/rc2/README.md) · [RC2 deployment notes](CONGRESS/rc2/deployment.md)
+Current deployment instructions: [docs/PRODUCTION-DEPLOYMENT.md](docs/PRODUCTION-DEPLOYMENT.md) and the [deployment runbook](CONGRESS/production-readiness/DEPLOYMENT-RUNBOOK.md). Historical packets: [RC2 report](CONGRESS/rc2/README.md) · [RC2 deployment notes](CONGRESS/rc2/deployment.md)
 
-**Status on 11 December 2026.** This release was exercised on a private loopback service. The team’s earlier Render suspension report dates to 5 December. No authorized live URL has been verified. Use [the release evidence](CONGRESS/evidence-register.md) for test dates and gaps.
+**Status on 12 December 2026.** v0.22.0 is merged to `main` (`1333148ade9bb5efce5bf52f1cf3c54d89332309`) via PR #9; GitHub CI run #105 passed 930 tests, 0 failed, 0 skipped (restricted local environment: 928 passed, 2 environment-dependent failures; 94 local browser checks, 0 failures). **Staging and production deployment have not yet been completed** and no authorized live URL has been verified. v0.22.1 is the security/deployment-gate follow-up. Use [the release evidence](CONGRESS/evidence-register.md) for test dates and gaps.
 
 ### Separate the three databases
 
 1. Install Node 22, PostgreSQL 16 and locked dependencies with `npm ci`. Supply `DATABASE_URL`, strong independent `RETAILER_LINK_SECRET` and `RECEIPT_HMAC_SECRET`, and the initial `DUEMATE_ADMIN_PASSWORD` in the environment. Use a secret manager for any future operational deployment. A password change is required on first administrator login.
-2. Operational bootstrap uses `node --env-file-if-exists=.env scripts/bootstrap.mjs`. It migrates and provisions the administrator. Keep demo flags unset. `npm run migrate` also loads local .env. Platform-injected variables take precedence. Start with `npm run build` and `npm start` or the packaged server entry. Verify `/api/health`.
+2. Operational bootstrap uses `node --env-file-if-exists=.env scripts/bootstrap.mjs`. It migrates and provisions the administrator. Keep demo flags unset. `npm run migrate` also loads local .env. Platform-injected variables take precedence. Start with `npm run build` and `npm start` or the packaged server entry. Verify `/api/health/ready` returns 200 with `pendingMigrations: 0` before routing traffic (a failed boot migration is logged and the process keeps serving; readiness is the gate), then `/api/health`.
 3. Tests require a dedicated local database named `duemate_test` and a role permitted to create the isolated test databases and schemas. Set the test process DATABASE_URL explicitly. Run `npm test` twice, `npx tsc --noEmit`, then `npm run build`. Install ffmpeg, Tesseract with ben/eng data, and Python for native checks.
 4. A fresh local rehearsal database must end in `_demo`. Only for that owned database set `DUEMATE_DEMO_DATASET=true` and `DUEMATE_SEED_DEMO_STAFF=true`. Run `npm run seed`. After the database is marked disposable, `node scripts/reset-demo.mjs` rebuilds it. Demo staff credentials are demo-staff-d1/demo-d1-staff and demo-staff-d2/demo-d2-staff. Keep real provider credentials out of this process.
 5. Start the built app on loopback port 3420. Open `/login`; sign in and choose Go to the dashboard. Run `npm run rehearse` in a second shell inheriting the demo environment. Set `DUEMATE_BROWSER` to an installed Chrome executable and `DUEMATE_REHEARSAL_URL` if the port differs. Reset before a new run. The rehearsal generates a temporary distributor-2 owner and disables it when finished. Run `node scripts/preflight.mjs` for configuration checks.
@@ -23,7 +23,7 @@ The response carries no capacity-dependent offer list. Rate limits constrain rep
 - For an incident, stop accepting financial commands, freeze dispatch, checkpoint and retain the database and audit events. Turn off new linking and interactive simulation. The previous application can use unsafe pre-release ledger semantics, so restore **application and matching database snapshot** to a separate isolated instance before considering cutover. Reconcile post-snapshot events with the owner first. Never drop additive migrations to recover a live ledger.
 - Retention records last success and counts in maintenance_runs. Check overdue cleanup, unmatched verification age, blocked contacts, failed commands, worker heartbeat and attachment retrieval. Agent speech, microphone, merchant settlement, container recovery, commercial carriers and an externally reachable deployment require independent checks. Keep real dispatch disabled pending authorization.
 
-Local release candidate `41d235e78a50e4b0b7fdf1aa24881c731a21701a`.
+Historical local release candidate `41d235e78a50e4b0b7fdf1aa24881c731a21701a` (superseded; current `main` is `1333148`).
 
 
 ### Platform administration and signup controls (v0.21.1)

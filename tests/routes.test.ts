@@ -17,6 +17,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
+// Fixture dates are relative to the upcoming Saturday (Dhaka), not
+// hardcoded: these tests were written against Sat 2026-12-12 and the
+// promise fixtures expired the next day. Offsets preserve the exact
+// weekday/week relationships (D(0)=Saturday, D(2)=next Monday).
+import { addDaysISO } from "../lib/rules.ts";
+import { dhakaTodayISO } from "../lib/dates.ts";
+const _today = dhakaTodayISO();
+const BASE = addDaysISO(_today, (6 - new Date(_today + "T00:00:00Z").getUTCDay() + 7) % 7);
+const D = (offset: number) => addDaysISO(BASE, offset);
+
 register("./auth-hooks.mjs", import.meta.url);
 const { schema, db } = await setupTestSchema("routes", {disposable:true});
 
@@ -90,28 +100,28 @@ const shopB = Number(
   (await db.getPool().query("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES ($1, $2, $3, $4) RETURNING id", ["Karim Traders (Distributor 2)", "01710000002", 50000, 2])).rows[0].id
 );
 await grantSharedCapacity(shopA,shopB);
-const invA = await db.createInvoice(shopA, "INV-221", 30000, "2026-12-12");
-const invB = await db.createInvoice(shopB, "INV-225", 30000, "2026-12-12");
-await db.createPromise(invA, 30000, "2026-12-12"); // shared locked = 30000
+const invA = await db.createInvoice(shopA, "INV-221", 30000, D(0));
+const invB = await db.createInvoice(shopB, "INV-225", 30000, D(0));
+await db.createPromise(invA, 30000, D(0)); // shared locked = 30000
 // A second retailer with a fresh cap and an invoice smaller than the
 // room — the suggestedAmount-cap case (room 50000, invoice 8000).
 const shopS = await db.createShop("Sara Store", "01710000003", 50000);
-const invS = await db.createInvoice(shopS, "INV-226", 8000, "2026-12-20");
+const invS = await db.createInvoice(shopS, "INV-226", 8000, D(8));
 // bKash invoices (a separate retailer, so callbacks never touch the
 // Promise Lock fixtures above).
 const shopBk = await db.createShop("bKash Shop", "01710000009", 50000);
-const invBk1 = await db.createInvoice(shopBk, "INV-B1", 20000, "2026-12-20");
-const invBk2 = await db.createInvoice(shopBk, "INV-B2", 20000, "2026-12-20");
-const invBk3 = await db.createInvoice(shopBk, "INV-B3", 20000, "2026-12-20");
+const invBk1 = await db.createInvoice(shopBk, "INV-B1", 20000, D(8));
+const invBk2 = await db.createInvoice(shopBk, "INV-B2", 20000, D(8));
+const invBk3 = await db.createInvoice(shopBk, "INV-B3", 20000, D(8));
 // Call shops: one callable, one do-not-call.
 const shopOk = await db.createShop("Call Shop", "01710000001", 50000);
-const invOk = await db.createInvoice(shopOk, "INV-T1", 10000, "2026-12-20");
+const invOk = await db.createInvoice(shopOk, "INV-T1", 10000, D(8));
 await db.setPermission(shopOk, true, { capturedBy: "retailer", channel: "retailer-phone" }); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly — retailer channel, since v0.19.0 strict consent
 const shopBlocked = await db.createShop("Blocked Shop", "01710000004", 50000);
-const invBlocked = await db.createInvoice(shopBlocked, "INV-T2", 5000, "2026-12-20");
+const invBlocked = await db.createInvoice(shopBlocked, "INV-T2", 5000, D(8));
 await db.setPermission(shopBlocked, false);
 // A kept promise mints the receipt the verify tests check.
-const receiptPromise = await db.createPromise(invOk, 10000, "2026-12-10");
+const receiptPromise = await db.createPromise(invOk, 10000, D(-2));
 const { receiptCode } = await db.closePromise(receiptPromise, "KEPT");
 assert.ok(receiptCode, "fixture receipt must exist");
 
@@ -320,14 +330,14 @@ test("promises POST 201: locks, returns options, no suggestedAmount", async () =
     promisesRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/promises",
     cookie,
-    { invoiceId: invS, amount: 5000, promisedDate: "2026-12-20" }
+    { invoiceId: invS, amount: 5000, promisedDate: D(8) }
   );
   assert.equal(res.status, 201);
   assert.equal(body.allowed, true);
   assert.equal(typeof body.id, "number");
   assert.equal("suggestedAmount" in body, false, "no suggestedAmount in the response");
   assert.deepEqual(body.options, []);
-  assert.equal(await db.lockedTotalForShop(shopS, "2026-12-20"), 5000, "the promise is locked");
+  assert.equal(await db.lockedTotalForShop(shopS, D(8)), 5000, "the promise is locked");
   assert.ok(
     (await db.listPromises()).some((p) => p.id === body.id && p.invoice_id === invS && p.amount === 5000)
   );
@@ -339,7 +349,7 @@ test("promises POST 409: over the shared cap, generic next step, no numbers", as
     promisesRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/promises",
     cookie,
-    { invoiceId: invB, amount: 25000, promisedDate: "2026-12-12" }
+    { invoiceId: invB, amount: 25000, promisedDate: D(0) }
   );
   assert.equal(res.status, 409);
   assert.equal(body.error, "Exceeds the retailer's weekly cap");
@@ -355,7 +365,7 @@ test("promises POST 409: over the shared cap, generic next step, no numbers", as
   assert.doesNotMatch(blob, /50000/, "cap number must not appear");
   assert.doesNotMatch(blob, /30000/, "locked total must not appear");
   assert.doesNotMatch(blob, /20000/, "remaining room must not appear");
-  assert.equal(await db.lockedTotalForShop(shopB, "2026-12-12"), 30000, "the blocked promise locked nothing");
+  assert.equal(await db.lockedTotalForShop(shopB, D(0)), 30000, "the blocked promise locked nothing");
 });
 
 test("promises POST 400: a promise above the outstanding balance is refused", async () => {
@@ -364,11 +374,11 @@ test("promises POST 400: a promise above the outstanding balance is refused", as
     promisesRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/promises",
     cookie,
-    { invoiceId: invS, amount: 99999, promisedDate: "2026-12-20" }
+    { invoiceId: invS, amount: 99999, promisedDate: D(8) }
   );
   assert.equal(res.status, 400);
   assert.match(String(body.error), /exceeds the outstanding balance/);
-  assert.equal(await db.lockedTotalForShop(shopS, "2026-12-20"), 5000, "the refused promise locked nothing");
+  assert.equal(await db.lockedTotalForShop(shopS, D(8)), 5000, "the refused promise locked nothing");
 });
 
 test("promises GET: unknown invoice is 404", async () => {
@@ -503,7 +513,7 @@ test("bKash duplicate callback does not double-settle", async () => {
 
 test("bKash partial then rest settles: 15000 of 20000 leaves OPEN, the last 5000 settles", async () => {
   const cookie = await retailerCookieForShop(shopBk);
-  const invP = await db.createInvoice(shopBk, "INV-BP", 20000, "2026-12-20");
+  const invP = await db.createInvoice(shopBk, "INV-BP", 20000, D(8));
   bkashQuery = { status: "Completed", amount: "15000" };
   const restore = await stubBkashFetch();
   try {
@@ -562,7 +572,7 @@ test("bKash partial then rest settles: 15000 of 20000 leaves OPEN, the last 5000
 
 test("bKash amount above the remaining balance is refused at create and in the atomic settle", async () => {
   const cookie = await retailerCookieForShop(shopBk);
-  const invO = await db.createInvoice(shopBk, "INV-BO", 10000, "2026-12-20");
+  const invO = await db.createInvoice(shopBk, "INV-BO", 10000, D(8));
   bkashQuery = { status: "Completed", amount: "6000" };
   const restore = await stubBkashFetch();
   try {
@@ -607,7 +617,7 @@ test("bKash amount above the remaining balance is refused at create and in the a
 
 test("bKash duplicate callback on a partial payment records exactly one payment", async () => {
   const cookie = await retailerCookieForShop(shopBk);
-  const invD = await db.createInvoice(shopBk, "INV-BD", 20000, "2026-12-20");
+  const invD = await db.createInvoice(shopBk, "INV-BD", 20000, D(8));
   bkashQuery = { status: "Completed", amount: "8000" };
   const restore = await stubBkashFetch();
   try {
@@ -910,7 +920,7 @@ test("outbound Gather mode through the route is unchanged", async () => {
   // holds the lease and consumed the shop's one-call day — so this
   // test needs a fresh shop instead of reusing invOk.
   const gatherShop = await db.createShop("Route Gather Shop", "01710000031", 50000);
-  const gatherInv = await db.createInvoice(gatherShop, "INV-RG", 10000, "2026-12-20");
+  const gatherInv = await db.createInvoice(gatherShop, "INV-RG", 10000, D(8));
   await db.setPermission(gatherShop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent
   try {
     const { res, body } = await postJson(

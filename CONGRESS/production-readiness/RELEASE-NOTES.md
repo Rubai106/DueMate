@@ -2,25 +2,20 @@
 
 - **Version:** 0.22.0 (`package.json`, `package-lock.json`)
 - **Start:** `4bb5e5a` (origin/main, v0.21.3)
-- **Branch:** `claude/duemate-final-production-readiness` (local; **not pushed**, because this session had no GitHub access)
-- **Final code commit:** `4c32d46`. This documentation commit follows it with no code change. The ZIP's SHA-256 is given with the delivery, since a file cannot contain its own checksum.
+- **Merged:** to `main` as `1333148ade9bb5efce5bf52f1cf3c54d89332309` via **PR #9** (`release/duemate-0.22.0`), 12 December 2026.
+- **CI:** GitHub Actions run **#105** — **930 tests passed, 0 failed, 0 skipped**.
+- **Deployment:** staging and production deployment have **not yet been completed**. No live URL is claimed.
+- **Follow-up:** v0.22.1 (security and deployment gate) closes the spreadsheet-parser CVEs and corrects this packet; see `CHANGELOG.md` and `docs/SECURITY-AUDIT.md`.
 
-## Commits
+## Commits on main
 
 ```
-4c32d46 (12/n) damaged/scheme credit-note scenario test; drill label
-8f42be8 (11/n) ageing shows verified payments per bucket; due-date range filter
-9a2ca23 (10/n) docs, guides, production-readiness packet, scenarios 9/16 tests, onboarding route step
-a12e7f5 (9/n)  house link style on new pages; badge pin
-daf1d3a (8/n)  bounded pickers on settlement/promises/disputes; demo flags only on *_demo DBs; StaffBar at 320px; v0.22 browser checks
-d112d2a (7/n)  SECURITY: no workspace data in dashboard redirect bodies for SR/must-change sessions
-ad8ecd1 (6/n)  pending-cash index (0018); single-pass route summaries; credited_total check on both tables; persona/scale seed + profile
-48c5ad7 (5/n)  env validation at boot, /api/health/ready, backup/restore/upgrade drill, queue waiting-for-check, SQL sidebar counts
-548f0eb (4/n)  credit-notes, ageing, routes/SR and /sr UI; retailer credits + Bangla explainer; Bangla dispute rules
-ff4f853 (3/n)  routes, SR field API, field visits + review, ageing, ledger export, credit limits (0017), roles in invites/users
-d995bfe (2/n)  import batches (mapping, per-row outcomes, idempotent retries, locked validation, row report, template)
-6b0d35d (1/n)  credit notes (0015), roles/routes/visits/import schema (0016), SR API allow-list, netFace everywhere
+1333148 Merge pull request #9 from Rubai106/release/duemate-0.22.0
+da077f0 v0.22.0: production readiness (credit notes, import batches, ageing, roles/routes, deploy drills)
+e2e2252 v0.22.0: production-readiness evidence screenshots (23 PNGs)
 ```
+
+(The development branch carried a finer-grained commit series; it was delivered as a snapshot and landed as the two commits above, tree-verified identical.)
 
 ## What is new
 See [IMPLEMENTATION.md](IMPLEMENTATION.md). In short: credit notes with approval; daily Excel/CSV import with batches; overdue ageing and export; accountant and SR roles with routes, an SR phone workspace and field-visit review; retailer page clarity in Bangla; Bangla dispute safety for the brief's statements; boot-time configuration checks, a readiness endpoint and a backup/restore drill; performance at 50k invoices; one High security fix (S1).
@@ -32,7 +27,7 @@ See [IMPLEMENTATION.md](IMPLEMENTATION.md). In short: credit notes with approval
 - Do not roll back the application alone after a credit note has been approved. See the runbook.
 
 ## Verification
-[TEST-RESULTS.md](TEST-RESULTS.md): 930 tests (928 pass; 2 environmental preflight failures), tsc clean, build OK, 94/94 browser checks, backup/restore drill passed.
+[TEST-RESULTS.md](TEST-RESULTS.md): GitHub Actions run #105 — **930 tests passed, 0 failed, 0 skipped**; restricted local environment — 928 passed, 2 environment-dependent failures (labelled as such in TEST-RESULTS.md); 94 local browser checks, 0 failures; tsc clean, build OK, backup/restore drill passed.
 
 ## Not in this release
 [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md). No Twilio, telephony, SMS/OTP, paid API or live bKash was added or changed.

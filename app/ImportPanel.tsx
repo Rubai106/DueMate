@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 
 import { sheetRowsToDraftRows, parseCsvText, rowProblems, detectColumnMap, columnLabels, type DraftRow, type ColumnMap, type ImportColumn } from "@/lib/importRows";
 import { formatTaka } from "@/lib/format";
+import { workbookToAoa, assertImportFileSize, assertAoaWithinLimits, ImportGuardError, IMPORT_LIMITS } from "@/lib/spreadsheetGuard";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms
 // live in the shared module now — this file used to carry its
 // own copies.
@@ -87,39 +88,46 @@ export default function ImportPanel() {
  setMsg(null);
  let text: string;
  try {
+ assertImportFileSize(file.size);
  text = await file.text();
- } catch {
+ } catch (e) {
  setBusy("");
- setMsg("Could not read that file — try again.");
+ setMsg(e instanceof ImportGuardError ? e.message : "Could not read that file — try again.");
  return;
  }
- const rows = loadSheet(parseCsvText(text), "csv", file.name);
+ const aoa = parseCsvText(text);
+ try {
+ assertAoaWithinLimits(aoa);
+ } catch (e) {
+ setBusy("");
+ setMsg(e instanceof ImportGuardError ? e.message : "Could not read that file — try again.");
+ return;
+ }
+ const rows = loadSheet(aoa, "csv", file.name);
  setBusy("");
  if (rows.length === 0) setMsg("No rows in that CSV. Use the template: shop name, invoice number, amount, due date.");
  }
 
  // Spreadsheet import (.xlsx / .xls): first sheet only, same columns and
  // same confirm gate as CSV. SheetJS is loaded on demand so the import
- // page stays light until a spreadsheet is actually chosen.
+ // page stays light until a spreadsheet is actually chosen. Parsing is
+ // bounded by lib/spreadsheetGuard.ts (v0.22.1): file-size, zip-bomb,
+ // row and column caps are checked before/while the parser runs, and
+ // the parser itself is SheetJS 0.20.3 (the npm xlsx@0.18.5 copy is
+ // vulnerable to CVE-2023-30533 / CVE-2024-22363 and is not used).
  async function runXlsx(file: File) {
  setBusy("xlsx");
  setMsg(null);
  try {
+ assertImportFileSize(file.size);
  const XLSX = await import("xlsx");
- const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
- const ws = wb.Sheets[wb.SheetNames[0]];
- if (!ws) {
- setMsg("That spreadsheet has no sheets to read.");
- setBusy("");
- return;
- }
- const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" }) as unknown[][];
+ const aoa = workbookToAoa(XLSX, new Uint8Array(await file.arrayBuffer()));
  const rows = loadSheet(aoa, "xlsx", file.name);
  setBusy("");
  if (rows.length === 0) setMsg("No rows in that sheet (first sheet is read). Use the template: shop name, invoice number, amount, due date.");
- } catch {
+ } catch (e) {
  setBusy("");
- setMsg("Could not read that spreadsheet. Try a .xlsx or .xls file with one header row.");
+ setMsg(e instanceof ImportGuardError ? e.message : "Could not read that spreadsheet. Try a .xlsx or .xls file with one header row.");
  }
  }
 
@@ -203,7 +211,7 @@ export default function ImportPanel() {
  </label>
  </div>
  <p className="mt-3 text-xs leading-relaxed text-vault-muted">
- CSV or the first sheet of a .xlsx/.xls export from your accounting software. Columns are matched by their
+ CSV or the first sheet of a .xlsx/.xls export from your accounting software (up to {Math.round(IMPORT_LIMITS.maxFileBytes / (1024 * 1024))} MB, 10,000 rows). Columns are matched by their
  headings (shop / customer, invoice / bill / memo no, amount / total, due date) — change the match below if
  needed. Write the due date (yyyy-mm-dd); dd/mm/yyyy is also read. Nothing is saved until you confirm.{" "}
  <a href="/api/import/template" className="font-semibold text-vault-gold hover:text-vault-goldsoft" download>

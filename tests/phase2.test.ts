@@ -11,6 +11,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
+// Fixture dates are relative to the upcoming Saturday (Dhaka), not
+// hardcoded: these tests were written against Sat 2026-12-12 and the
+// promise fixtures expired the next day. Offsets preserve the exact
+// weekday/week relationships (D(0)=Saturday, D(2)=next Monday).
+import { addDaysISO } from "../lib/rules.ts";
+import { dhakaTodayISO } from "../lib/dates.ts";
+const _today = dhakaTodayISO();
+const BASE = addDaysISO(_today, (6 - new Date(_today + "T00:00:00Z").getUTCDay() + 7) % 7);
+const D = (offset: number) => addDaysISO(BASE, offset);
+
 register("./auth-hooks.mjs", import.meta.url);
 const { schema, db } = await setupTestSchema("phase2");
 
@@ -40,8 +50,8 @@ after(() => teardownTestSchema(schema, db));
 // a mid-file top-level await once made the runner fire the after() hook early.
 const shopT = await db.createShop("Twiml Shop", "01710000021", 50000);
 await db.setPermission(shopT, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent
-const invT1 = await db.createInvoice(shopT, "INV-TW1", 10000, "2026-12-20");
-const invT2 = await db.createInvoice(shopT, "INV-TW2", 10000, "2026-12-20");
+const invT1 = await db.createInvoice(shopT, "INV-TW1", 10000, D(8));
+const invT2 = await db.createInvoice(shopT, "INV-TW2", 10000, D(8));
 await db.recordCall(invT1, shopT, "CA-p2-1", "in-progress");
 await db.recordCall(invT2, shopT, "CA-p2-2", "in-progress");
 
@@ -90,20 +100,20 @@ test("2a: +880 and 017 shops share one cap; a next-week promise consumes none of
   const shopB = await db.createShop("Weekly B", "01710000101", 50000);
 await grantSharedCapacity(shopA,shopB);
   assert.equal((await db.listShops()).find((s) => s.id === shopA)?.phone, "01710000101");
-  const invA = await db.createInvoice(shopA, "INV-W1", 30000, "2026-12-12");
-  await db.createPromise(invA, 30000, "2026-12-12"); // week 2026-W50
+  const invA = await db.createInvoice(shopA, "INV-W1", 30000, D(0));
+  await db.createPromise(invA, 30000, D(0)); // week 2026-W50
   // The +880 spelling sees the 017 lock: one retailer, one cap.
-  assert.equal(await db.lockedTotalForShop(shopB, "2026-12-12"), 30000);
+  assert.equal(await db.lockedTotalForShop(shopB, D(0)), 30000);
   // Next week's window (2026-W51) is untouched by this week's lock.
-  assert.equal(await db.lockedTotalForShop(shopB, "2026-12-14"), 0);
-  assert.equal(await db.lockedTotalForShop(shopB, "2026-12-20"), 0);
+  assert.equal(await db.lockedTotalForShop(shopB, D(2)), 0);
+  assert.equal(await db.lockedTotalForShop(shopB, D(8)), 0);
   // ...so a promise for next week locks even though this week is full.
-  const invB = await db.createInvoice(shopB, "INV-W2", 30000, "2026-12-20");
-  const lock = await db.lockPromiseAtomic(invB, 30000, "2026-12-14");
+  const invB = await db.createInvoice(shopB, "INV-W2", 30000, D(8));
+  const lock = await db.lockPromiseAtomic(invB, 30000, D(2));
   assert.equal(lock.ok, true);
   // But the same amount in the SAME week is still blocked.
-  const invC = await db.createInvoice(shopB, "INV-W3", 30000, "2026-12-12");
-  const blocked = await db.lockPromiseAtomic(invC, 25000, "2026-12-12");
+  const invC = await db.createInvoice(shopB, "INV-W3", 30000, D(0));
+  const blocked = await db.lockPromiseAtomic(invC, 25000, D(0));
   assert.equal(blocked.ok, false);
   assert.equal(blocked.error, "Exceeds the retailer's weekly cap");
   assert.equal((await db.listPromises()).filter((p) => p.invoice_id === invC).length, 0);
@@ -112,10 +122,10 @@ await grantSharedCapacity(shopA,shopB);
 test("2a: shops with an empty phone never share a cap", async () => {
   const s1 = await db.createShop("Empty 1", "", 50000);
   const s2 = await db.createShop("Empty 2", "", 50000);
-  const i1 = await db.createInvoice(s1, "INV-E1", 10000, "2026-12-12");
-  await db.createPromise(i1, 10000, "2026-12-12");
-  assert.equal(await db.lockedTotalForShop(s1, "2026-12-12"), 10000);
-  assert.equal(await db.lockedTotalForShop(s2, "2026-12-12"), 0);
+  const i1 = await db.createInvoice(s1, "INV-E1", 10000, D(0));
+  await db.createPromise(i1, 10000, D(0));
+  assert.equal(await db.lockedTotalForShop(s1, D(0)), 10000);
+  assert.equal(await db.lockedTotalForShop(s2, D(0)), 0);
 });
 
 // --- 2b: TwiML CallSid ----------------------------------------------------
@@ -180,7 +190,7 @@ test("2b: TwiML with the right CallSid greets (no Groq key: canned fallback, sti
 
 test("2d: a shop with no permission record is NOT callable (403)", async () => {
   const shop = await db.createShop("No Record Shop", "01710000031", 50000);
-  const inv = await db.createInvoice(shop, "INV-NR1", 5000, "2026-12-20");
+  const inv = await db.createInvoice(shop, "INV-NR1", 5000, D(8));
   const gate = await call.canPhoneCall(inv);
   assert.equal(gate.ok, false);
   assert.equal((gate as { status: number }).status, 403);
@@ -188,7 +198,7 @@ test("2d: a shop with no permission record is NOT callable (403)", async () => {
 
 test("2d: an explicit grant is callable; an explicit false is not; provenance is recorded", async () => {
   const shop = await db.createShop("Grant Shop", "01710000032", 50000);
-  const inv = await db.createInvoice(shop, "INV-G1", 5000, "2026-12-20");
+  const inv = await db.createInvoice(shop, "INV-G1", 5000, D(8));
   assert.equal((await call.canPhoneCall(inv)).ok, false, "no record yet: blocked");
   // v0.19.0 strict consent: a staff-toggle grant alone does NOT
   // authorise a call — the retailer themself must grant. Only the
@@ -263,10 +273,10 @@ async function postJson(
 test("2e: delay is derived from the delivery record — 3 days late shifts 3 days", async () => {
   const cookie = await bossSession();
   const shop = await db.createShop("Delay Shop", "01710000041", 50000);
-  const inv = await db.createInvoice(shop, "INV-D1", 10000, "2026-12-20");
-  const prom = await db.createPromise(inv, 10000, "2026-12-20");
+  const inv = await db.createInvoice(shop, "INV-D1", 10000, D(8));
+  const prom = await db.createPromise(inv, 10000, D(8));
   // Agreed 2026-12-18, actually delivered 2026-12-21: 3 days late.
-  const delivery = await db.recordDelivery(prom, "2026-12-21", "10 cartons", 1000, "note", "2026-12-18");
+  const delivery = await db.recordDelivery(prom, D(9), "10 cartons", 1000, "note", D(6));
   const { res, body } = await postJson(
     delayRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/promises/delay",
@@ -275,17 +285,17 @@ test("2e: delay is derived from the delivery record — 3 days late shifts 3 day
   );
   assert.equal(res.status, 200);
   assert.equal(body.daysLate, 3);
-  assert.equal(body.effectiveDate, "2026-12-23");
-  assert.equal(body.deliveryDate, "2026-12-21");
-  assert.equal(body.expectedDeliveryDate, "2026-12-18");
+  assert.equal(body.effectiveDate, D(11));
+  assert.equal(body.deliveryDate, D(9));
+  assert.equal(body.expectedDeliveryDate, D(6));
 });
 
 test("2e: early delivery is 0 late days, never negative; days param is 400; delivery of another promise is 400", async () => {
   const cookie = await bossSession();
   const shop = await db.createShop("Delay Shop 2", "01710000042", 50000);
-  const inv = await db.createInvoice(shop, "INV-D2", 10000, "2026-12-20");
-  const prom = await db.createPromise(inv, 10000, "2026-12-20");
-  const early = await db.recordDelivery(prom, "2026-12-16", "5 cartons", 500, "note", "2026-12-18");
+  const inv = await db.createInvoice(shop, "INV-D2", 10000, D(8));
+  const prom = await db.createPromise(inv, 10000, D(8));
+  const early = await db.recordDelivery(prom, D(4), "5 cartons", 500, "note", D(6));
   const ok = await postJson(
     delayRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/promises/delay",
@@ -294,9 +304,9 @@ test("2e: early delivery is 0 late days, never negative; days param is 400; deli
   );
   assert.equal(ok.res.status, 200);
   assert.equal(ok.body.daysLate, 0);
-  assert.equal(ok.body.effectiveDate, "2026-12-20");
+  assert.equal(ok.body.effectiveDate, D(8));
 
-  const noAgreed = await db.recordDelivery(prom, "2026-12-21", "5 cartons", 500, "note");
+  const noAgreed = await db.recordDelivery(prom, D(9), "5 cartons", 500, "note");
   const missing = await postJson(
     delayRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/promises/delay",
@@ -314,7 +324,7 @@ test("2e: early delivery is 0 late days, never negative; days param is 400; deli
   );
   assert.equal(days.res.status, 400);
 
-  const otherProm = await db.createPromise(inv, 1000, "2026-12-20");
+  const otherProm = await db.createPromise(inv, 1000, D(8));
   const wrong = await postJson(
     delayRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/promises/delay",
@@ -327,24 +337,24 @@ test("2e: early delivery is 0 late days, never negative; days param is 400; deli
 test("2e: deliveries/confirm accepts the agreed date and returns the delivery id", async () => {
   const cookie = await bossSession();
   const shop = await db.createShop("Delay Shop 3", "01710000043", 50000);
-  const inv = await db.createInvoice(shop, "INV-D3", 10000, "2026-12-20");
-  const prom = await db.createPromise(inv, 10000, "2026-12-20");
+  const inv = await db.createInvoice(shop, "INV-D3", 10000, D(8));
+  const prom = await db.createPromise(inv, 10000, D(8));
   const { res, body } = await postJson(
     confirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/deliveries/confirm",
     cookie,
-    { promiseId: prom, deliveryDate: "2026-12-21", expectedDeliveryDate: "2026-12-18", products: "10 cartons", price: 1000, evidence: "note" }
+    { promiseId: prom, deliveryDate: D(9), expectedDeliveryDate: D(6), products: "10 cartons", price: 1000, evidence: "note" }
   );
   assert.equal(res.status, 201);
   assert.equal(typeof body.id, "number");
-  assert.equal((await db.getDeliveryById(body.id as number))?.expected_delivery_date, "2026-12-18");
+  assert.equal((await db.getDeliveryById(body.id as number))?.expected_delivery_date, D(6));
 });
 
 // --- 2f: cash idempotency ---------------------------------------------------
 
 test("2f: same idempotency key twice at the db layer → one payment, same id (v0.11.7: records are pending until the owner confirms)", async () => {
   const shop = await db.createShop("Cash Shop", "01710000051", 50000);
-  const inv = await db.createInvoice(shop, "INV-C1", 10000, "2026-12-20");
+  const inv = await db.createInvoice(shop, "INV-C1", 10000, D(8));
   const first = await db.recordCashPaymentAtomic(inv, 4000, "CASH", "CASH · recorded by boss2", "key-2f-1");
   assert.equal(first.ok, true);
   if (!first.ok) return;
@@ -399,7 +409,7 @@ test("2f: same idempotency key twice at the db layer → one payment, same id (v
 test("2f: cash route — retry with the same key returns the original; missing key is generated and returned", async () => {
   const cookie = await bossSession();
   const shop = await db.createShop("Cash Shop 2", "01710000052", 50000);
-  const inv = await db.createInvoice(shop, "INV-C2", 10000, "2026-12-20");
+  const inv = await db.createInvoice(shop, "INV-C2", 10000, D(8));
   // No key supplied: the server generates one and returns it.
   const first = await postJson(
     cashRoute.POST as (req: Request) => Promise<Response>,
@@ -455,7 +465,7 @@ test("2f: cash route — retry with the same key returns the original; missing k
   assert.equal((await db.listPayments()).filter((p) => p.invoice_id === inv).length, 1);
   // Body-field key also works, and a different key is a second payment
   // on a fresh invoice.
-  const inv2 = await db.createInvoice(shop, "INV-C3", 5000, "2026-12-20");
+  const inv2 = await db.createInvoice(shop, "INV-C3", 5000, D(8));
   const a = await postJson(
     cashRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/payments/cash",

@@ -22,8 +22,8 @@ At 2,500 shops / 50,000 invoices, every page renders in under 1.9 s. Two pages a
 Pickers on Settlement, Promises and Disputes hold the 500 most overdue open invoices, with a search for the rest. Not tested beyond 50k invoices per workspace, or with more than one app process.
 
 ## Deployment and evidence
-- **Not deployed.** No staging or production credentials were provided. All results are from a local container (Node 22, PostgreSQL 16, Chrome).
+- **Not deployed.** Staging and production deployment have not yet been completed. Local results are from a local container (Node 22, PostgreSQL 16, Chrome); CI results are from GitHub Actions run #105.
 - **No real customers, interviews or pilots** are behind these results. Personas A/B/C are synthetic data shaped by the brief.
-- **Changes not pushed to GitHub.** This session has no GitHub access, so the branch exists only in the delivered ZIP.
-- **Two preflight tests fail** in this environment because `api.groq.com` and `translate.google.com` are blocked. They are environmental and present at baseline.
+- **Merged to GitHub.** v0.22.0 is on `main` (`1333148ade9bb5efce5bf52f1cf3c54d89332309`) via PR #9; GitHub CI run #105 passed 930 tests, 0 failed, 0 skipped. Deployment is the remaining step, not the merge.
+- **Two preflight tests fail in the restricted local environment** (928 passed / 2 environment-dependent failures) because `api.groq.com` and `translate.google.com` are blocked there. Both pass in GitHub Actions (run #105: 930 passed, 0 failed, 0 skipped).
 - **No external security test.**

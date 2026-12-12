@@ -12,6 +12,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
+// Fixture dates are relative to the upcoming Saturday (Dhaka), not
+// hardcoded: these tests were written against Sat 2026-12-12 and the
+// promise fixtures expired the next day. Offsets preserve the exact
+// weekday/week relationships (D(0)=Saturday, D(2)=next Monday).
+import { addDaysISO } from "../lib/rules.ts";
+import { dhakaTodayISO } from "../lib/dates.ts";
+const _today = dhakaTodayISO();
+const BASE = addDaysISO(_today, (6 - new Date(_today + "T00:00:00Z").getUTCDay() + 7) % 7);
+const D = (offset: number) => addDaysISO(BASE, offset);
+
 register("./auth-hooks.mjs", import.meta.url);
 const { schema, db } = await setupTestSchema("promise_lock_leaks_01116");
 
@@ -29,9 +39,9 @@ await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toIS
 
 // Cap 50000, locked 30000 in the same week: room is 20000.
 const shop = await db.createShop("Leak Shop", "01710000041", 50000);
-const inv = await db.createInvoice(shop, "INV-L1", 30000, "2026-12-12");
-await db.createPromise(inv, 30000, "2026-12-12");
-const inv2 = await db.createInvoice(shop, "INV-L2", 25000, "2026-12-20");
+const inv = await db.createInvoice(shop, "INV-L1", 30000, D(0));
+await db.createPromise(inv, 30000, D(0));
+const inv2 = await db.createInvoice(shop, "INV-L2", 25000, D(8));
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -53,10 +63,10 @@ async function bossSession(): Promise<string> {
 
 test("promiseOptions: the partial label carries no room number", () => {
   const { options } = promiseOptions(
-    { amount: 25000, dueDateISO: "2026-12-20" },
+    { amount: 25000, dueDateISO: D(8) },
     { weeklyCap: 50000, distributorName: "DueMate demo distributor" },
     30000,
-    "2026-12-01"
+    D(-11)
   );
   const partial = options.find((o) => o.needsAmount && !o.installments);
   assert.ok(partial, "partial option offered without an amount");
@@ -64,16 +74,17 @@ test("promiseOptions: the partial label carries no room number", () => {
   assert.ok(!options.some((o) => o.amount === 20000), "no option amount equals the room");
   assert.doesNotMatch(partial.label, /20,000|20000/, "the label must not print the room");
   assert.doesNotMatch(partial.label, /৳/, "the partial label carries no amount at all");
-  assert.match(partial.label, /Partial payment by 4 Dec 2026/);
+  const partialBy = new Date(D(-8) + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  assert.ok(partial.label.includes(`Partial payment by ${partialBy}`), partial.label);
   assert.match(partial.label, /\(DueMate demo distributor\)$/);
 });
 
 test("promiseOptions: instalments are labelled first-instalment, rest still to arrange", () => {
   const { options } = promiseOptions(
-    { amount: 9000, dueDateISO: "2026-12-20" },
+    { amount: 9000, dueDateISO: D(8) },
     { weeklyCap: 50000 },
     10000,
-    "2026-12-01"
+    D(-11)
   );
   const inst = options.find((o) => o.installments);
   assert.ok(inst, "installment option offered");
@@ -111,7 +122,7 @@ test("promises GET/POST responses carry no suggestedAmount and no cap numbers", 
     new Request("http://localhost/api/promises", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json", cookie },
-      body: JSON.stringify({ invoiceId: inv2, amount: 25000, promisedDate: "2026-12-12" }),
+      body: JSON.stringify({ invoiceId: inv2, amount: 25000, promisedDate: D(0) }),
     }))
   );
   assert.equal(post.status, 409, "25000 over the 20000 room is refused");

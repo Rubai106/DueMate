@@ -15,6 +15,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
+// Fixture dates are relative to the upcoming Saturday (Dhaka), not
+// hardcoded: these tests were written against Sat 2026-12-12 and the
+// promise fixtures expired the next day. Offsets preserve the exact
+// weekday/week relationships (D(0)=Saturday, D(2)=next Monday).
+import { addDaysISO } from "../lib/rules.ts";
+import { dhakaTodayISO } from "../lib/dates.ts";
+const _today = dhakaTodayISO();
+const BASE = addDaysISO(_today, (6 - new Date(_today + "T00:00:00Z").getUTCDay() + 7) % 7);
+const D = (offset: number) => addDaysISO(BASE, offset);
+
 register("./auth-hooks.mjs", import.meta.url);
 const { schema, db } = await setupTestSchema("tenant_isolation_01116");
 
@@ -37,12 +47,12 @@ const shopB = Number(
 );
 const shopS = await db.createShop("Sara Store", "01710000003", 50000, 1);
 await grantSharedCapacity(shopA,shopB);
-const invA = await db.createInvoice(shopA, "INV-221", 30000, "2026-12-12");
-const invB = await db.createInvoice(shopB, "INV-225", 20000, "2026-12-14");
-const invB2 = await db.createInvoice(shopB, "INV-226", 10000, "2026-12-14");
-const invS = await db.createInvoice(shopS, "INV-227", 8000, "2026-12-20");
-const promiseA = await db.createPromise(invA, 30000, "2026-12-12"); // distributor 1's lock
-const promiseB = await db.createPromise(invB, 5000, "2026-12-14"); // distributor 2's lock
+const invA = await db.createInvoice(shopA, "INV-221", 30000, D(0));
+const invB = await db.createInvoice(shopB, "INV-225", 20000, D(2));
+const invB2 = await db.createInvoice(shopB, "INV-226", 10000, D(2));
+const invS = await db.createInvoice(shopS, "INV-227", 8000, D(8));
+const promiseA = await db.createPromise(invA, 30000, D(0)); // distributor 1's lock
+const promiseB = await db.createPromise(invB, 5000, D(2)); // distributor 2's lock
 
 // One admin + one staff per distributor. Passwords already changed, so
 // the staff guard passes.
@@ -113,8 +123,8 @@ test("db: the shared Lock sum still counts across distributors (server-side only
   // The ৳30,000 lock under distributor 1 counts against distributor 2's
   // shop too — that is the shared cap working. It is a server-side
   // number: the routes below prove it never reaches a staff response.
-  assert.equal(await db.lockedTotalForShop(shopA, "2026-12-12"), 30000);
-  assert.equal(await db.lockedTotalForShop(shopB, "2026-12-12"), 30000);
+  assert.equal(await db.lockedTotalForShop(shopA, D(0)), 30000);
+  assert.equal(await db.lockedTotalForShop(shopB, D(0)), 30000);
 });
 
 test("auth: the session user carries the distributor, defaulting to 1", async () => {
@@ -172,7 +182,7 @@ test("promises POST: another distributor's invoice is 404 and locks nothing", as
     promisesRoute.POST,
     "http://localhost/api/promises",
     d1,
-    { invoiceId: invB2, amount: 5000, promisedDate: "2026-12-14" }
+    { invoiceId: invB2, amount: 5000, promisedDate: D(2) }
   );
   assert.equal(res.status, 404);
   assert.equal(body.error, "invoice not found");
@@ -183,7 +193,7 @@ test("promises POST: another distributor's invoice is 404 and locks nothing", as
     promisesRoute.POST,
     "http://localhost/api/promises",
     d2,
-    { invoiceId: invB2, amount: 5000, promisedDate: "2026-12-14" }
+    { invoiceId: invB2, amount: 5000, promisedDate: D(2) }
   );
   assert.equal(ok.res.status, 201, "the owning distributor locks fine");
   assert.equal(ok.body.allowed, true);
@@ -199,7 +209,7 @@ test("admin is scoped like staff: a distributor-1 admin cannot touch distributor
     promisesRoute.POST,
     "http://localhost/api/promises",
     admin1,
-    { invoiceId: invB2, amount: 1000, promisedDate: "2026-12-14" }
+    { invoiceId: invB2, amount: 1000, promisedDate: D(2) }
   );
   assert.equal(cross.res.status, 404);
 });

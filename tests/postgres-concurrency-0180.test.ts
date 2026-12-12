@@ -7,12 +7,22 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
+// Fixture dates are relative to the upcoming Saturday (Dhaka), not
+// hardcoded: these tests were written against Sat 2026-12-12 and the
+// promise fixtures expired the next day. Offsets preserve the exact
+// weekday/week relationships (D(0)=Saturday, D(2)=next Monday).
+import { addDaysISO } from "../lib/rules.ts";
+import { dhakaTodayISO } from "../lib/dates.ts";
+const _today = dhakaTodayISO();
+const BASE = addDaysISO(_today, (6 - new Date(_today + "T00:00:00Z").getUTCDay() + 7) % 7);
+const D = (offset: number) => addDaysISO(BASE, offset);
+
 const { schema, db } = await setupTestSchema("postgres_concurrency_0180", {disposable:true});
 
 after(() => teardownTestSchema(schema, db));
 
 let shopCounter = 0;
-async function mkInvoice(amount = 10000, dueDate = "2026-12-12"): Promise<{ shop: number; inv: number }> {
+async function mkInvoice(amount = 10000, dueDate = D(0)): Promise<{ shop: number; inv: number }> {
   shopCounter += 1;
   const shop = await db.createShop("Concurrency Shop", `01710000${100 + shopCounter}`, 50000);
   const inv = await db.createInvoice(shop, `INV-C${Date.now()}${shopCounter}`, amount, dueDate);
@@ -20,10 +30,10 @@ async function mkInvoice(amount = 10000, dueDate = "2026-12-12"): Promise<{ shop
 }
 
 test("concurrent lockPromiseAtomic on the same invoice admits exactly one lock", async () => {
-  const { inv } = await mkInvoice(10000, "2026-12-12");
+  const { inv } = await mkInvoice(10000, D(0));
   const [first, second] = await Promise.all([
-    db.lockPromiseAtomic(inv, 10000, "2026-12-12"),
-    db.lockPromiseAtomic(inv, 10000, "2026-12-12"),
+    db.lockPromiseAtomic(inv, 10000, D(0)),
+    db.lockPromiseAtomic(inv, 10000, D(0)),
   ]);
   const winners = [first, second].filter((r) => r.ok);
   assert.equal(winners.length, 1, `exactly one lock wins, got ${JSON.stringify([first, second])}`);
@@ -46,7 +56,7 @@ test("parallel retailer-link consume: exactly one call consumes the link", async
 });
 
 test("concurrent same-key cash payment: exactly one payment row", async () => {
-  const { inv } = await mkInvoice(10000, "2026-12-12");
+  const { inv } = await mkInvoice(10000, D(0));
   const key = `idem-conc-${Date.now()}`;
   const [first, second] = await Promise.all([
     db.recordCashPaymentAtomic(inv, 5000, "CASH", "ref-conc-1", key),
@@ -65,7 +75,7 @@ test("concurrent same-key cash payment: exactly one payment row", async () => {
 });
 
 test("duplicate bKash callback: the second settle is a no-op, the payment is recorded once", async () => {
-  const { inv } = await mkInvoice(10000, "2026-12-12");
+  const { inv } = await mkInvoice(10000, D(0));
   const attempt = await db.createPaymentAttempt(inv, 10000);
   const first = await db.settleBkashPaymentAtomic(attempt.id, inv, 10000, "TRX-DUP-0180");
   assert.equal(first.settled, true, `first callback settles, got ${JSON.stringify(first)}`);

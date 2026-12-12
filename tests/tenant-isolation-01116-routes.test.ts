@@ -14,6 +14,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
+// Fixture dates are relative to the upcoming Saturday (Dhaka), not
+// hardcoded: these tests were written against Sat 2026-12-12 and the
+// promise fixtures expired the next day. Offsets preserve the exact
+// weekday/week relationships (D(0)=Saturday, D(2)=next Monday).
+import { addDaysISO } from "../lib/rules.ts";
+import { dhakaTodayISO } from "../lib/dates.ts";
+const _today = dhakaTodayISO();
+const BASE = addDaysISO(_today, (6 - new Date(_today + "T00:00:00Z").getUTCDay() + 7) % 7);
+const D = (offset: number) => addDaysISO(BASE, offset);
+
 register("./auth-hooks.mjs", import.meta.url);
 const { schema, db } = await setupTestSchema("tenant_isolation_01116_routes",{disposable:true});
 
@@ -59,17 +69,17 @@ const shopB = Number(
   (await db.getPool().query("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES ($1, $2, $3, $4) RETURNING id", ["Karim Traders (Distributor 2)", "01710000002", 50000, 2])).rows[0].id
 );
 const shopS = await db.createShop("Sara Store", "01710000003", 50000, 1);
-const invA = await db.createInvoice(shopA, "INV-221", 30000, "2026-12-12");
-const invB = await db.createInvoice(shopB, "INV-225", 20000, "2026-12-14");
-const invB2 = await db.createInvoice(shopB, "INV-226", 10000, "2026-12-14");
-const invS = await db.createInvoice(shopS, "INV-227", 8000, "2026-12-20");
-const invA2 = await db.createInvoice(shopA, "INV-228", 5000, "2026-12-12");
-const invA3 = await db.createInvoice(shopA, "INV-229", 4000, "2026-12-12");
-const promiseA = await db.createPromise(invA, 30000, "2026-12-12");
-const promiseB = await db.createPromise(invB, 5000, "2026-12-14");
-const promiseDelA = await db.createPromise(invA, 1000, "2026-12-12");
-const promiseDelB = await db.createPromise(invB, 1000, "2026-12-14");
-const promiseDelayA = await db.createPromise(invA2, 1000, "2026-12-12");
+const invA = await db.createInvoice(shopA, "INV-221", 30000, D(0));
+const invB = await db.createInvoice(shopB, "INV-225", 20000, D(2));
+const invB2 = await db.createInvoice(shopB, "INV-226", 10000, D(2));
+const invS = await db.createInvoice(shopS, "INV-227", 8000, D(8));
+const invA2 = await db.createInvoice(shopA, "INV-228", 5000, D(0));
+const invA3 = await db.createInvoice(shopA, "INV-229", 4000, D(0));
+const promiseA = await db.createPromise(invA, 30000, D(0));
+const promiseB = await db.createPromise(invB, 5000, D(2));
+const promiseDelA = await db.createPromise(invA, 1000, D(0));
+const promiseDelB = await db.createPromise(invB, 1000, D(2));
+const promiseDelayA = await db.createPromise(invA2, 1000, D(0));
 const escB = await db.createEscalation(invB, "distributor 2 case");
 await db.recordCall(invA, shopA, "CA-d1-1", "completed", { source: "manual" });
 await db.recordCall(invB, shopB, "CA-d2-1", "completed", { source: "manual" });
@@ -180,12 +190,12 @@ test("invoices GET: each distributor lists only their own invoices", async () =>
 test("invoices POST: another distributor's shop is 404, own shop works", async () => {
   const d1 = await loginAs("staff-d1", "staffpass1");
   const cross = await postJson(invoicesRoute.POST, "http://localhost/api/invoices", d1, {
-    shopId: shopB, number: "INV-900", amount: 1000, dueDate: "2026-12-20",
+    shopId: shopB, number: "INV-900", amount: 1000, dueDate: D(8),
   });
   assert.equal(cross.res.status, 404);
   assert.equal((await db.listInvoices()).some((i) => i.number === "INV-900"), false);
   const ok = await postJson(invoicesRoute.POST, "http://localhost/api/invoices", d1, {
-    shopId: shopA, number: "INV-901", amount: 1000, dueDate: "2026-12-20",
+    shopId: shopA, number: "INV-901", amount: 1000, dueDate: D(8),
   });
   assert.equal(ok.res.status, 201);
 });
@@ -274,17 +284,17 @@ test("promises close + delay + deliveries confirm: cross-tenant promise is 404",
   assert.equal(delayCross.res.status, 404);
 
   const delCross = await postJson(deliveriesConfirmRoute.POST, "http://localhost/api/deliveries/confirm", d1, {
-    promiseId: promiseDelB, deliveryDate: "2026-12-12", products: "rice", price: 1000,
+    promiseId: promiseDelB, deliveryDate: D(0), products: "rice", price: 1000,
   });
   assert.equal(delCross.res.status, 404);
 
   const delOwn = await postJson(deliveriesConfirmRoute.POST, "http://localhost/api/deliveries/confirm", d1, {
-    promiseId: promiseDelA, deliveryDate: "2026-12-12", expectedDeliveryDate: "2026-12-12",
+    promiseId: promiseDelA, deliveryDate: D(0), expectedDeliveryDate: D(0),
     products: "rice", price: 1000,
   });
   assert.equal(delOwn.res.status, 201);
 
-  const deliveryId = await db.recordDelivery(promiseDelayA, "2026-12-13", "rice", 1000, "", "2026-12-12");
+  const deliveryId = await db.recordDelivery(promiseDelayA, D(1), "rice", 1000, "", D(0));
   const delayOwn = await postJson(promisesDelayRoute.POST, "http://localhost/api/promises/delay", d1, {
     promiseId: promiseDelayA, deliveryId,
   });
@@ -491,9 +501,9 @@ test("import confirm: rows land in the caller's distributor; a foreign invoice n
   const d1 = await loginAs("staff-d1", "staffpass1");
   const { res, body } = await postJson(importConfirmRoute.POST, "http://localhost/api/import/confirm", d1, {
     rows: [
-      { shopName: "Karim Traders", number: "INV-225", amount: 9999, dueDate: "2026-12-20" },
-      { shopName: "Brand New Shop", number: "INV-910", amount: 7000, dueDate: "2026-12-20" },
-      { shopName: "Karim Traders", number: "INV-911", amount: 3000, dueDate: "2026-12-20" },
+      { shopName: "Karim Traders", number: "INV-225", amount: 9999, dueDate: D(8) },
+      { shopName: "Brand New Shop", number: "INV-910", amount: 7000, dueDate: D(8) },
+      { shopName: "Karim Traders", number: "INV-911", amount: 3000, dueDate: D(8) },
     ],
   });
   assert.equal(res.status, 200);

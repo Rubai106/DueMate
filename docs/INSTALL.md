@@ -46,4 +46,4 @@ npx tsc --noEmit
 npm run build
 ```
 
-Two preflight tests contact `api.groq.com` and `translate.google.com`. They fail in a network-restricted environment. That is an environmental failure, and it is reported, not hidden.
+In GitHub Actions run #105 the full suite is 930 passed, 0 failed, 0 skipped. Two preflight tests contact `api.groq.com` and `translate.google.com`. They fail in a network-restricted environment. That is an environmental failure, and it is reported, not hidden.
