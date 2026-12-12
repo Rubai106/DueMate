@@ -13,6 +13,7 @@ import { formatDateBD } from "@/lib/dates";
 import { retailerLangFromCookie, retailerStrings, fill } from "@/lib/retailer-i18n";
 import { ConfirmForm, DisputeForm, PayWithBkash, WeeklyCapForm, DeleteCallHistoryForm, ConsentGrantForm } from "./RetailerActions";
 import PasteLinkForm from "./PasteLinkForm";
+import RetailerExplainer from "./RetailerExplainer";
 import RetailerLanguageToggle from "./RetailerLanguageToggle";
 // v0.16.0, P2 batch, audit J-P2-02: shared Vault atoms — this page
 // used to carry the old navy/gold card + button classes inline.
@@ -126,7 +127,8 @@ export default async function RetailerPage({
               <p className="mt-0.5 text-sm text-white/60">{fill(t.due, { date: formatDateBD(inv.due_date) })}</p>
             </div>
             <div className="text-right">
-              <b className="block font-display text-2xl font-black">{formatTaka(remaining)}</b><small>{lang === "bn" ? "মূল চালান" : "Original invoice"} {formatTaka(inv.amount)}</small><small className="block">{lang==="bn"?"বরাদ্দকৃত পরিশোধ":"Allocated payments"} {formatTaka(inv.amount-remaining)}</small>
+              <b className="block font-display text-2xl font-black">{formatTaka(remaining)}</b><small>{lang === "bn" ? "মূল চালান" : "Original invoice"} {formatTaka(inv.amount)}</small><small className="block">{lang==="bn"?"যাচাইকৃত পরিশোধ":"Verified payments"} {formatTaka(Number(inv.allocated_total ?? 0))}</small>
+              {Number(inv.credited_total ?? 0) > 0 && <small className="block">{lang==="bn"?"অনুমোদিত ক্রেডিট নোট (ফেরত/ছাড়)":"Approved credit notes (returns/discounts)"} {formatTaka(Number(inv.credited_total))}</small>}
               <span
                 className={`text-[10px] font-semibold uppercase tracking-wider ${
                   inv.status === "SETTLED"
@@ -161,6 +163,13 @@ export default async function RetailerPage({
             </p>
           )}
 
+          {Number(inv.pending_adjustments ?? 0) > 0 && (
+            <p className="mt-3 text-sm text-white/70" role="note">
+              {lang==="bn"
+                ? `${formatTaka(Number(inv.pending_adjustments))} টাকার একটি ক্রেডিট নোট (ফেরত/নষ্ট/ছাড়) যাচাই হচ্ছে। অনুমোদনের আগে বাকি থেকে বাদ যাবে না।`
+                : `A credit note of ${formatTaka(Number(inv.pending_adjustments))} (return, damage or discount) is being checked. It is not deducted until it is approved.`}
+            </p>
+          )}
           {inv.status === "OPEN" && (
             <>
               {bkashConfigured() && <PayWithBkash
@@ -191,6 +200,7 @@ export default async function RetailerPage({
       <p className="mt-2 text-sm leading-relaxed text-white/80">
         {fill(t.shopIntro, { shop: shop.name })} · {distributor}
       </p>
+      <RetailerExplainer bn={lang==="bn"} distributor={distributor ?? ""} />
       {invoices.length > 0 && (
         <div className="mx-auto mt-4 max-w-md space-y-4 text-left">
           {invoiceCards}

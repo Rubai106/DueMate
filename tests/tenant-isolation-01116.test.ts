@@ -231,8 +231,12 @@ test("permissions POST: another distributor's shop is 404 and unchanged", async 
 
 test("dashboard layout loads only the tenant's data (source pin)", () => {
   const src = readFileSync(path.join(process.cwd(), "app", "dashboard", "layout.tsx"), "utf8");
-  assert.match(src, /listShops\(distributorId\)/, "shops are tenant-scoped");
-  assert.match(src, /listInvoices\(distributorId\)/, "invoices are tenant-scoped");
+  // v0.22.0: the layout counts in SQL (sidebarCounts) instead of loading
+  // every shop and invoice; each count must be filtered by the tenant.
+  assert.match(src, /sidebarCounts\(distributorId\)/, "sidebar counts are tenant-scoped");
+  const dbSrc = readFileSync(path.join(process.cwd(), "lib", "db.ts"), "utf8");
+  const fn = dbSrc.slice(dbSrc.indexOf("export async function sidebarCounts("), dbSrc.indexOf("export async function sidebarCounts(") + 900);
+  assert.equal((fn.match(/WHERE distributor_id = \$1/g) ?? []).length, 3, "shops, due and dispute counts are each filtered by the tenant");
   // v0.12.0, §16 item 12: the layout no longer computes the sidebar
   // Lock percentage, so it no longer loads promises at all — the
   // pages that need them load their own, scoped the same way.

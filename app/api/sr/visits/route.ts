@@ -1,0 +1,37 @@
+import { NextResponse } from "next/server";
+import { recordFieldVisit, VISIT_OUTCOMES, type VisitOutcome } from "@/lib/db";
+import { notYourShop, requireSr } from "@/lib/sr";
+import { requireCsrf } from "@/lib/csrf";
+import { positiveInt, routeErrorResponse } from "@/lib/api-helpers";
+import { isRealCalendarDate } from "@/lib/importRows";
+
+export const runtime = "nodejs";
+
+// v0.22.0 — record what happened at the shop. Staff-entered: a proposed
+// date here is NOT a retailer-confirmed commitment, and "payment reported"
+// is NOT money — cash goes through /api/sr/cash (pending owner check).
+export async function POST(req: Request) {
+  const g = await requireSr(req);
+  if (g instanceof Response) return g;
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
+  const body = await req.json().catch(() => null);
+  const shopId = positiveInt(body?.shopId);
+  if (!shopId || !g.shopIds.has(shopId)) return notYourShop();
+  const outcome = String(body?.outcome ?? "") as VisitOutcome;
+  if (!VISIT_OUTCOMES.includes(outcome)) return NextResponse.json({ error: "choose what happened at the shop" }, { status: 400 });
+  const invoiceId = body?.invoiceId ? positiveInt(body.invoiceId) : null;
+  const proposedAmount = body?.proposedAmount ? positiveInt(body.proposedAmount) : null;
+  const proposedDate = body?.proposedDate ? String(body.proposedDate) : null;
+  if (proposedDate && !isRealCalendarDate(proposedDate)) return NextResponse.json({ error: "the proposed date is not a real date" }, { status: 400 });
+  if (outcome === "proposed_date" && (!proposedDate || !proposedAmount)) {
+    return NextResponse.json({ error: "a proposed date needs both the amount and the date the retailer said" }, { status: 400 });
+  }
+  const note = String(body?.note ?? "").trim().slice(0, 500);
+  try {
+    const id = await recordFieldVisit({ distributorId: g.session.distributorId, userId: g.session.id, shopId, invoiceId, outcome, proposedAmount, proposedDate, note });
+    return NextResponse.json({ id, recorded: true, reviewNeeded: true }, { status: 201 });
+  } catch (e) {
+    return routeErrorResponse(e);
+  }
+}

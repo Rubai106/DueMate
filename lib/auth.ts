@@ -1,3 +1,4 @@
+import { srMayCall } from "./roles.ts";
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import {
   getUserById,
@@ -203,6 +204,13 @@ export async function requireStaff(req: Request): Promise<Response | null> {
       "password change required — change your password at /login first",
       403
     );
+  }
+  // v0.22.0: an SR sees only the shops on their routes. Rather than trust
+  // every staff route to filter, the SR role is refused by EVERY staff API
+  // except /api/auth/* and the shop-scoped /api/sr/* (lib/roles.ts). New
+  // staff routes are therefore closed to SRs by default.
+  if (s.user.role === "sr" && !srMayCall(new URL(req.url).pathname)) {
+    return jsonError("SR accounts use the field workspace at /sr", 403);
   }
   return null;
 }

@@ -5,6 +5,7 @@ import {
   createReservedPaymentAttempt, isDisposableDemo,
   updatePaymentAttempt,
 } from "./db.ts";
+import { netFace } from "./db.ts";
 import { bkashConfigured, bkashSandbox, grantToken, createPayment } from "./bkash.ts";
 import { formatTaka } from "./format.ts";
 
@@ -57,7 +58,7 @@ export async function startBkashCheckout(
   // checkouts have reserved. The error names only this available
   // balance — no internal reservation numbers leak to the caller.
   const available =
-    invoice.amount - (await paidTotalForInvoice(invoiceId)) - (await reservedTotalForInvoice(invoiceId));
+    netFace(invoice) - (await paidTotalForInvoice(invoiceId)) - (await reservedTotalForInvoice(invoiceId));
   if (amount > available) {
     return {
       ok: false,

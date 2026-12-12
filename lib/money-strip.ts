@@ -28,6 +28,8 @@ export interface MoneyStripInvoice {
   id: number;
   shop_id: number;
   amount: number;
+  /** v0.22.0: approved credit notes (never counted as collected). */
+  credited_total?: number | string | null;
   due_date: string;
   status: string;
 }
@@ -75,7 +77,7 @@ export function computeMoneyStrip(
     paidByInvoice.set(p.invoice_id, (paidByInvoice.get(p.invoice_id) ?? 0) + p.amount);
   }
   const remaining = (inv: MoneyStripInvoice): number =>
-    Math.max(0, inv.amount - (paidByInvoice.get(inv.id) ?? 0));
+    Math.max(0, inv.amount - Number(inv.credited_total ?? 0) - (paidByInvoice.get(inv.id) ?? 0));
 
   const lockedByInvoice = new Set<number>();
   let promised = 0;

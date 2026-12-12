@@ -1,6 +1,18 @@
-# DueMate · v0.21.3
+# DueMate · v0.22.0
 
 DueMate helps a Bangladesh distributor and retailer agree what is owed, what can be paid and when. Staff open an overdue invoice. The retailer can confirm the current balance, dispute it, decline collection, request a person or propose different terms in Bangla. A commitment receipt and a later payment allocation carry distinct evidence.
+
+### v0.22.0 — production readiness
+
+- **Credit notes** (returns, damage, expiry, schemes, discounts) with an approval workflow: no self-approval, and never counted as money. [Guide](docs/guides/CREDIT-NOTES.md)
+- **Daily Excel/CSV import** with column mapping (English and Bangla headings), per-row outcomes, a batch record, a row report, and safe retries. [Guide](docs/guides/CSV-IMPORT.md)
+- **Overdue ageing** by due date (not due / 1–7 / 8–15 / 16–30 / >30), with disputed and pending amounts kept separate, plus a **ledger export**.
+- **Roles:** owner, accountant, staff and **SR**. SRs work on a phone at `/sr` and see only the shops on their routes. Routes, credit limits and a field-visit review.
+- **Deployment:** environment validation at boot, `/api/health/ready`, a backup/restore/upgrade drill (`npm run drill:backup`) and a runbook.
+
+Docs: [Install](docs/INSTALL.md) · [Environment](docs/ENVIRONMENT.md) · [Production deployment](docs/PRODUCTION-DEPLOYMENT.md) · [Migration and recovery](docs/MIGRATION-AND-RECOVERY.md) · Guides: [Distributor onboarding](docs/guides/DISTRIBUTOR-ONBOARDING.md), [Accountant](docs/guides/ACCOUNTANT.md), [SR](docs/guides/SR.md), [Retailer (বাংলা)](docs/guides/RETAILER.md), [Payment verification](docs/guides/PAYMENT-VERIFICATION.md), [Trial](docs/guides/TRIAL.md), [Security and privacy](docs/guides/SECURITY-AND-PRIVACY.md).
+
+**Release packet:** [CONGRESS/production-readiness/](CONGRESS/production-readiness/RELEASE-NOTES.md): baseline, implementation, financial integrity, security audit, test results, deployment readiness, runbook, known limitations. Earlier packets under `CONGRESS/` are historical records.
 
 ### Run locally
 

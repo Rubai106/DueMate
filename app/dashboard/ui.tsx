@@ -61,8 +61,11 @@ export async function TopBar({ section }: { section: string }) {
   // otherwise. Zero shows as (0), never hidden: "no cases" is an
   // answer, not an absence. A filled pill when N > 0, so owned cases
   // are unmissable at a glance.
+  // v0.22.0: counts only for a session the dashboard actually serves (an
+  // SR or must-change session is being redirected; it gets no numbers).
+  const served = me.loggedIn && !me.mustChangePassword && me.role !== "sr";
   const assigned =
-    me.loggedIn && me.username && me.distributorId !== undefined
+    served && me.username && me.distributorId !== undefined
       ? await countAssignedOpenEscalations(me.distributorId, me.username)
       : 0;
   return (
@@ -73,14 +76,14 @@ export async function TopBar({ section }: { section: string }) {
       {/* v0.21.0 a11y: every dashboard page exposes one h1 (the overview
           page renders its own visible h1). */}
       {section !== "overview" && <h1 className="sr-only">{section.charAt(0).toUpperCase() + section.slice(1)}</h1>}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
         {/* Demo-data badge (v0.16.0, P2 batch, audit J-P2-10): one
             home now — the TopBar, so it is on every dashboard page
             without a copy pasted per page. Shown only when the
             distributor's data is actually the demo seed; once a real
             shop or invoice exists, isDemoSeedData goes false and the
             badge goes away. */}
-        {me.loggedIn && me.distributorId !== undefined && await isDemoSeedData(me.distributorId) && (
+        {served && me.loggedIn && me.distributorId !== undefined && await isDemoSeedData(me.distributorId) && (
           <span className="inline-block rounded-full border border-[rgba(169,178,204,0.28)] px-3 py-1 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-vault-muted">
             Demo data — seeded shops · Sandbox payments
           </span>

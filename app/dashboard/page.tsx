@@ -2,14 +2,13 @@ import {
   listShops, listInvoices, listPayments, listPromises,
   getWorkspace, countUsersForDistributor,
 } from "@/lib/db";
-import { cookies } from "next/headers";
-import { getSessionUser } from "@/lib/auth";
 import { trialDaysLeft, workspaceStatus } from "@/lib/workspace";
 import OnboardingChecklist from "./OnboardingChecklist";
 import {addDaysISO} from "@/lib/rules";
 import { dhakaTodayISO } from "@/lib/dates";
 import { computeMoneyStrip } from "@/lib/money-strip";
-import { dashboardDistributorId } from "./tenant";
+import { dashboardDistributorId, dashboardSession } from "./tenant";
+import { listRoutes } from "@/lib/db";
 import RetailerLinkPanel from "../RetailerLinkPanel";
 import { cardCls, Kicker, TopBar, VBarChart } from "./ui";
 import { formatTaka } from "@/lib/format";
@@ -37,11 +36,7 @@ export default async function Dashboard() {
   // grandfathered/demo workspaces never see it. While it shows,
   // the older First-step card below is suppressed — one ask, once.
   const workspace = distributorId > 0 ? await getWorkspace(distributorId) : null;
-  const session = await getSessionUser(
-    new Request("http://localhost/dashboard", {
-      headers: { cookie: (await cookies()).toString() },
-    })
-  );
+  const { role } = await dashboardSession();
   const checklistItems = [
     {
       label: "Add your first shop",
@@ -51,9 +46,17 @@ export default async function Dashboard() {
     },
     {
       label: "Add your first invoice",
-      hint: "The amount a shop owes and when it is due — the queue builds from there.",
+      hint: "The amount a shop owes and when it is due — or import your day's sales from the CSV template.",
       href: "/dashboard/add-records",
       done: invoices.length > 0,
+    },
+    {
+      // v0.22.0 — routes are optional for a one-person business, so this
+      // item never blocks; it explains the next step for teams with SRs.
+      label: "Put shops on a route (if you have SRs)",
+      hint: "Invite an SR, create a route, move shops onto it — the SR then sees only those shops on their phone.",
+      href: "/dashboard/routes",
+      done: distributorId > 0 && (await listRoutes(distributorId)).length > 0,
     },
     {
       label: "Invite your staff",
@@ -162,7 +165,7 @@ export default async function Dashboard() {
           businessName={workspace.name}
           statusLine={checklistStatusLine}
           items={checklistItems}
-          canDismiss={session?.role === "admin"}
+          canDismiss={role === "admin"}
         />
         ) : invoices.length === 0 ? (
         <section aria-label="First step" className="mt-5 rounded-[14px] border border-[rgba(233,185,73,0.4)] bg-[rgba(233,185,73,0.08)] p-5">

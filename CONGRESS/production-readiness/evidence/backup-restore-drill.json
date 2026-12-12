@@ -1,0 +1,254 @@
+{
+  "ranAt": "2026-12-12T16:37:36.051Z",
+  "postgres": "pg_dump (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+  "upgrade": {
+    "invoices": 100,
+    "balancesUnchanged": true
+  },
+  "dumpBytes": 195966,
+  "source": {
+    "balances": [
+      {
+        "distributor_id": 3,
+        "invoices": 49,
+        "face": 478000,
+        "verified": 26664,
+        "credited": 2000,
+        "collectible": 416336,
+        "pending_cash": 26331,
+        "pending_credits": 2500,
+        "disputed": 4
+      },
+      {
+        "distributor_id": 4,
+        "invoices": 49,
+        "face": 498000,
+        "verified": 23997,
+        "credited": 2000,
+        "collectible": 426003,
+        "pending_cash": 29331,
+        "pending_credits": 2500,
+        "disputed": 4
+      }
+    ],
+    "invoiceRows": "93cdbcfc906fe0ffeaaded4ccf250df10ff93bba8fdb748b82231cd57a12e962",
+    "users": [
+      {
+        "username": "acct-3",
+        "role": "accountant",
+        "distributor_id": 3,
+        "active": true,
+        "pw": "9dd4e461268c8034f5c8564e155c67a6"
+      },
+      {
+        "username": "acct-4",
+        "role": "accountant",
+        "distributor_id": 4,
+        "active": true,
+        "pw": "9dd4e461268c8034f5c8564e155c67a6"
+      },
+      {
+        "username": "owner-3",
+        "role": "admin",
+        "distributor_id": 3,
+        "active": true,
+        "pw": "9dd4e461268c8034f5c8564e155c67a6"
+      },
+      {
+        "username": "owner-4",
+        "role": "admin",
+        "distributor_id": 4,
+        "active": true,
+        "pw": "9dd4e461268c8034f5c8564e155c67a6"
+      },
+      {
+        "username": "sr-3",
+        "role": "sr",
+        "distributor_id": 3,
+        "active": true,
+        "pw": "9dd4e461268c8034f5c8564e155c67a6"
+      },
+      {
+        "username": "sr-4",
+        "role": "sr",
+        "distributor_id": 4,
+        "active": true,
+        "pw": "9dd4e461268c8034f5c8564e155c67a6"
+      },
+      {
+        "username": "staff-3",
+        "role": "staff",
+        "distributor_id": 3,
+        "active": true,
+        "pw": "9dd4e461268c8034f5c8564e155c67a6"
+      },
+      {
+        "username": "staff-4",
+        "role": "staff",
+        "distributor_id": 4,
+        "active": true,
+        "pw": "9dd4e461268c8034f5c8564e155c67a6"
+      }
+    ],
+    "routes": [
+      {
+        "name": "Route 3",
+        "sr": "sr-3",
+        "shops": 6
+      },
+      {
+        "name": "Route 4",
+        "sr": "sr-4",
+        "shops": 6
+      }
+    ],
+    "counts": {
+      "payments": 32,
+      "adjustments": 18,
+      "adjustment_events": 44,
+      "visits": 2,
+      "batches": 2,
+      "migrations": 18
+    },
+    "triggers": 24,
+    "crossTenantRows": 0
+  },
+  "restored": {
+    "balances": [
+      {
+        "distributor_id": 3,
+        "invoices": 49,
+        "face": 478000,
+        "verified": 26664,
+        "credited": 2000,
+        "collectible": 416336,
+        "pending_cash": 26331,
+        "pending_credits": 2500,
+        "disputed": 4
+      },
+      {
+        "distributor_id": 4,
+        "invoices": 49,
+        "face": 498000,
+        "verified": 23997,
+        "credited": 2000,
+        "collectible": 426003,
+        "pending_cash": 29331,
+        "pending_credits": 2500,
+        "disputed": 4
+      }
+    ],
+    "invoiceRows": "93cdbcfc906fe0ffeaaded4ccf250df10ff93bba8fdb748b82231cd57a12e962",
+    "users": [
+      {
+        "username": "acct-3",
+        "role": "accountant",
+        "distributor_id": 3,
+        "active": true,
+        "pw": "9dd4e461268c8034f5c8564e155c67a6"
+      },
+      {
+        "username": "acct-4",
+        "role": "accountant",
+        "distributor_id": 4,
+        "active": true,
+        "pw": "9dd4e461268c8034f5c8564e155c67a6"
+      },
+      {
+        "username": "owner-3",
+        "role": "admin",
+        "distributor_id": 3,
+        "active": true,
+        "pw": "9dd4e461268c8034f5c8564e155c67a6"
+      },
+      {
+        "username": "owner-4",
+        "role": "admin",
+        "distributor_id": 4,
+        "active": true,
+        "pw": "9dd4e461268c8034f5c8564e155c67a6"
+      },
+      {
+        "username": "sr-3",
+        "role": "sr",
+        "distributor_id": 3,
+        "active": true,
+        "pw": "9dd4e461268c8034f5c8564e155c67a6"
+      },
+      {
+        "username": "sr-4",
+        "role": "sr",
+        "distributor_id": 4,
+        "active": true,
+        "pw": "9dd4e461268c8034f5c8564e155c67a6"
+      },
+      {
+        "username": "staff-3",
+        "role": "staff",
+        "distributor_id": 3,
+        "active": true,
+        "pw": "9dd4e461268c8034f5c8564e155c67a6"
+      },
+      {
+        "username": "staff-4",
+        "role": "staff",
+        "distributor_id": 4,
+        "active": true,
+        "pw": "9dd4e461268c8034f5c8564e155c67a6"
+      }
+    ],
+    "routes": [
+      {
+        "name": "Route 3",
+        "sr": "sr-3",
+        "shops": 6
+      },
+      {
+        "name": "Route 4",
+        "sr": "sr-4",
+        "shops": 6
+      }
+    ],
+    "counts": {
+      "payments": 32,
+      "adjustments": 18,
+      "adjustment_events": 44,
+      "visits": 2,
+      "batches": 2,
+      "migrations": 18
+    },
+    "triggers": 24,
+    "crossTenantRows": 0
+  },
+  "checks": {
+    "balancesMatch": true,
+    "invoiceRowsMatch": true,
+    "usersAndRolesMatch": true,
+    "routesMatch": true,
+    "auditCountsMatch": true,
+    "triggersMatch": true,
+    "workspacesIsolated": true,
+    "noPendingMigrations": true,
+    "writableAfterRestore": true,
+    "appendOnlyGuardActive": true,
+    "creditedTotalGuardActive": true
+  },
+  "ok": true,
+  "log": [
+    "UPGRADE 0014→latest (0018): 100 invoices, balances unchanged: true",
+    "SOURCE: 2 workspaces, 32 payments, 18 credit notes, 24 triggers",
+    "BACKUP: pg_dump custom format, 195966 bytes",
+    "RESTORE: pg_restore into a fresh database completed",
+    "VERIFY balancesMatch: true",
+    "VERIFY invoiceRowsMatch: true",
+    "VERIFY usersAndRolesMatch: true",
+    "VERIFY routesMatch: true",
+    "VERIFY auditCountsMatch: true",
+    "VERIFY triggersMatch: true",
+    "VERIFY workspacesIsolated: true",
+    "VERIFY noPendingMigrations: true",
+    "VERIFY writableAfterRestore: true",
+    "VERIFY appendOnlyGuardActive: true",
+    "VERIFY creditedTotalGuardActive: true"
+  ]
+}

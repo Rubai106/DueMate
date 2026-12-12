@@ -56,12 +56,12 @@ export default function StaffBar({ initialMe }: { initialMe?: Me | null }) {
  </>
  );
  const pillCls =
- "flex min-w-0 items-center gap-2.5 rounded-full border border-vault-gold/50 bg-vault-gold/10 py-1.5 pl-1.5 pr-4 text-sm";
+ "flex min-w-0 max-w-full items-center gap-2.5 rounded-full border border-vault-gold/50 bg-vault-gold/10 py-1.5 pl-1.5 pr-4 text-sm";
 
  return (
- <div className="flex justify-end">
+ <div className="flex min-w-0 max-w-full justify-end">
  {me.loggedIn ? (
- <span className="flex min-w-0 flex-wrap items-center justify-end gap-2.5">
+ <span className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2.5">
  {me.mustChangePassword ? (
  <span className="text-sm text-amber-200">Change your password to unlock staff features</span>
  ) : null}

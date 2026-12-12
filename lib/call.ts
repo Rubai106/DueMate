@@ -1,4 +1,5 @@
 import { isDisposableDemo,permissionForShop,retailerShop } from "./db.ts";
+import { netFace } from "./db.ts";
 // The call brain, shared by the browser demo (/api/call/respond) and the
 // real phone call (/api/call/twiml). One place builds the distributor-rules
 // system prompt and parses the model's [PROMISE:…] / [DISPUTE] / [NONE]
@@ -105,7 +106,7 @@ export async function buildCallSystem(invoice: InvoiceRow, shop: ShopRow | undef
   // What is still owed (v0.11.16, review P1 item 4): the model
   // negotiates the outstanding balance, never the original total — a
   // partially-paid invoice is only ever asked for what is left.
-  const outstanding = invoice.amount - (await paidTotalForInvoice(invoice.id));
+  const outstanding = netFace(invoice) - (await paidTotalForInvoice(invoice.id));
   const due = new Date(invoice.due_date + "T00:00:00Z");
   due.setUTCDate(due.getUTCDate() + 14);
   const latestDate = due.toISOString().slice(0, 10);
@@ -383,7 +384,7 @@ export async function runCallTurn(
   // model-marked one, under the same lock rules.
   const todayISO = dhakaTodayISO();
   const latestDate = addDaysISO(invoice.due_date, 14);
-  const outstanding = invoice.amount - (await paidTotalForInvoice(invoice.id));
+  const outstanding = netFace(invoice) - (await paidTotalForInvoice(invoice.id));
   const confirmed = deterministicConfirmation(history, todayISO, latestDate, outstanding);
   if (confirmed) {
     return {
@@ -869,7 +870,7 @@ export function confirmationClosingReply(amount: number, dateISO: string): strin
  *  States the OUTSTANDING balance (v0.11.16, review P1 item 4), never
  *  the original total. */
 export async function greetingFallback(invoice: InvoiceRow, shop: ShopRow | undefined): Promise<string> {
-  const outstanding = invoice.amount - (await paidTotalForInvoice(invoice.id));
+  const outstanding = netFace(invoice) - (await paidTotalForInvoice(invoice.id));
   // v0.12.1, post-§16 owner-approved batch (audit J-P0-08): the
   // greeting states the caller is an automated assistant, in Bangla,
   // before any payment ask — including here, the deterministic
@@ -1031,7 +1032,7 @@ export async function lockAgreedPromise(
       error: `The agreed date ${date} is later than the latest date the call can agree (due date + 14 days: ${latestDate}) — agree an earlier date.`,
     };
   }
-  const outstanding = invoice.amount - (await paidTotalForInvoice(invoice.id));
+  const outstanding = netFace(invoice) - (await paidTotalForInvoice(invoice.id));
   // E3 (Batch 2, v0.13.0, audit J-P0-07): never silently clamp a
   // marker amount above the outstanding to a different figure — reject
   // it, so the model repeats the correct amount back and the retailer

@@ -2,12 +2,13 @@ import AllocationReview from "../../AllocationReview";
 import HistoryReview from "../../HistoryReview";
 import HistoryReconcile from "../../HistoryReconcile";
 import {historicalCases} from "@/lib/historical-review";
-import { cookies } from "next/headers";
-import { getMePayload } from "@/lib/auth";
+import { dashboardSession } from "../tenant";
+import { inputCls } from "@/lib/ui";
 import {
   listShops, listInvoices, listPayments,
   listPendingCashPayments, listBkashTrxNotes, listOpenPaymentReconciliations,
 } from "@/lib/db";
+import { netFace } from "@/lib/db";
 import { bkashSandbox } from "@/lib/bkash";
 import SettlementBlocks from "../../SettlementBlocks";
 import BkashReconciliationPanel from "../../BkashReconciliationPanel";
@@ -59,23 +60,31 @@ function settlementSourceLabel(source: string): string {
 // Settlement (v0.11.11): this page shows only settlement — the latest
 // matched payment, the full settlement panel, and the payments on
 // record — nothing else.
-export default async function SettlementPage() {
-  const me = await getMePayload(
-    new Request("http://localhost/", {
-      headers: { cookie: (await cookies()).toString() },
-    })
-  );
+// v0.22.0 (performance at 50,000 invoices): the invoice pickers get at
+// most PICKER_LIMIT open invoices — most overdue first, or the matches for
+// ?q= (invoice number or shop) — and the payments list shows the latest
+// PAYMENTS_LIMIT. At 50k invoices this page was 53 MB / 6 s. The ledger
+// export has every payment.
+const PICKER_LIMIT = 500;
+const PAYMENTS_LIMIT = 300;
+export default async function SettlementPage({ searchParams }: { searchParams?: Promise<{ q?: string }> }) {
+  const pickerQuery = ((await searchParams)?.q ?? "").trim().toLowerCase().slice(0, 80);
   // v0.11.16, tenant isolation (review P0): every row on this page
-  // is the signed-in admin/staff user's distributor's only.
-  const distributorId = me.loggedIn ? (me.distributorId ?? 1) : -1;
+  // is the signed-in admin/staff user's distributor's only. v0.22.0: read
+  // through dashboardSession, so an SR or must-change session loads nothing.
+  const { me, distributorId } = await dashboardSession();
   const reviews=await historicalCases(distributorId);
   const shops = await listShops(distributorId);
   const invoices = await listInvoices(distributorId);
   const payments = await listPayments(distributorId);
   const shopName = new Map(shops.map((s) => [s.id, s.name]));
 
-  const openInvoices = await Promise.all(invoices
+  const openMatching = invoices
     .filter((i) => i.status === "OPEN")
+    .filter((i) => !pickerQuery || i.number.toLowerCase().includes(pickerQuery) || (shopName.get(i.shop_id) ?? "").toLowerCase().includes(pickerQuery))
+    .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)) || a.id - b.id);
+  const openTotal = openMatching.length;
+  const openInvoices = await Promise.all(openMatching.slice(0, PICKER_LIMIT)
     .map(async (i) => ({
       id: i.id,
       number: i.number,
@@ -83,7 +92,7 @@ export default async function SettlementPage() {
       // Outstanding balance (v0.11.1): a partially-paid invoice stays
       // OPEN, so the bKash amount field defaults to what is left, not
       // the full invoice amount.
-      remaining: Math.max(0, i.amount - Number(i.allocated_total??0)),
+      remaining: Math.max(0, netFace(i) - Number(i.allocated_total??0)),
       shopName: shopName.get(i.shop_id) ?? "",
     })));
 
@@ -110,7 +119,7 @@ export default async function SettlementPage() {
   const invoiceSettled = new Map(
     await Promise.all(invoices.map(async (i): Promise<[number, boolean]> => [
       i.id,
-      i.status === "SETTLED" || Math.max(0, i.amount - Number(i.allocated_total??0)) === 0,
+      i.status === "SETTLED" || Math.max(0, netFace(i) - Number(i.allocated_total??0)) === 0,
     ]))
   );
 
@@ -190,6 +199,17 @@ export default async function SettlementPage() {
         <section id="settlement-full" className="mt-12 scroll-mt-4">
           <Kicker>Settlement, matched</Kicker>
           <SectionHeading>Payments matched to invoices.</SectionHeading>
+          {(openTotal > PICKER_LIMIT || pickerQuery) && (
+            <form method="get" className="mt-4 flex flex-wrap items-end gap-2 text-sm">
+              <label>Find an open invoice (number or shop)
+                <input name="q" defaultValue={pickerQuery} className={inputCls + " mt-1"} />
+              </label>
+              <button className="rounded-lg border border-[rgba(169,178,204,0.28)] px-3 py-2" type="submit">Search</button>
+              <span className="text-xs text-vault-muted">
+                {openTotal > PICKER_LIMIT ? `The lists below hold the ${PICKER_LIMIT} most overdue of ${openTotal} matching open invoices.` : `${openTotal} matching open invoices.`}
+              </span>
+            </form>
+          )}
           <div className="mt-6">
             <SettlementBlocks
               openInvoices={openInvoices}
@@ -237,7 +257,10 @@ export default async function SettlementPage() {
                 Recorded — written down, counts for nothing yet. Confirmed — the owner confirmed the cash, it counts.
                 Matched — verified and linked to an invoice, it counts. Settled — the payment closed the invoice, nothing more is owed.
               </p>
-              {payments.filter((p) => !isSimulatedPayment(p.source)).map((p) => {
+              {payments.filter((p) => !isSimulatedPayment(p.source)).length > PAYMENTS_LIMIT && (
+                <p className="mt-2 text-xs text-vault-muted">Showing the latest {PAYMENTS_LIMIT} of {payments.filter((p) => !isSimulatedPayment(p.source)).length} payments. <a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href="/api/export/ledger">Export the ledger</a> for every invoice&apos;s verified and pending totals.</p>
+              )}
+              {payments.filter((p) => !isSimulatedPayment(p.source)).sort((a, b) => b.id - a.id).slice(0, PAYMENTS_LIMIT).map((p) => {
                 const st = p.reversed?"Reversed":paymentState(p, p.invoice_id !== null && (invoiceSettled.get(p.invoice_id) ?? false));
                 return (
                 <div key={p.id} className="mt-2 flex flex-wrap items-center gap-x-3 border-t border-dashed border-white/10 pt-2 text-sm">

@@ -107,7 +107,10 @@ for (const { file, scoped } of PAGES) {
 test("dashboard tenant helper: no session loads no rows", () => {
   const text = src("app/dashboard/tenant.ts");
   assert.match(text, /getMePayload/, "the distributor comes from the session");
-  assert.match(text, /return me\.loggedIn \? \(me\.distributorId \?\? 1\) : -1/, "no session means no distributor matches");
+  // v0.22.0: also no tenant for must-change and SR sessions (the layout
+  // redirects them, but Next renders the page in parallel).
+  assert.match(text, /const allowed = me\.loggedIn && !me\.mustChangePassword && me\.role !== "sr"/, "no session means no distributor matches");
+  assert.match(text, /distributorId: allowed \? \(me\.distributorId \?\? 1\) : -1/, "no session means no distributor matches");
 });
 
 test("queue + disputes pages: the global permissions map is only ever keyed by scoped shops", () => {
