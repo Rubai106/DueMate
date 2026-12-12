@@ -1,6 +1,6 @@
-# Implementation — v0.22.0
+# Implementation — v0.22.2
 
-Developed on branch `claude/duemate-final-production-readiness` from `4bb5e5a`; merged to `main` (`1333148`) via PR #9. Staging/production not yet deployed. Commits are listed in [RELEASE-NOTES.md](RELEASE-NOTES.md).
+Base release v0.22.1 is on `main` (`ba06be8074c1c8bc841e1806a11c37edb0afb2e7`) via PR #10 (GitHub CI run #109: 941 tests passed, 0 failed, 0 skipped). v0.22.2 adds server-side import-confirmation protection. Staging/production not yet deployed. The v0.22.0 production-readiness implementation below was developed from `4bb5e5a` and merged as `1333148` via PR #9. Commits are listed in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
 ## A. Credit notes and adjustments
 - Migration 0015, plus `createAdjustment` / `submitAdjustment` / `withdrawAdjustment` / `decideAdjustment` in `lib/db.ts`. API: `/api/adjustments`, `/api/adjustments/[id]`, `/api/workspace/adjustment-policy`. UI: `/dashboard/adjustments` (`app/AdjustmentsPanel.tsx`).
@@ -14,6 +14,7 @@ Developed on branch `claude/duemate-final-production-readiness` from `4bb5e5a`; 
 - `confirmImportAtomic` validates and writes in one transaction under a per-workspace advisory lock. It records per-row outcomes (created / already_exists / invalid, with reasons), applies trial limits inside the transaction, and refuses an identical file by server-side content hash (409 with the earlier batch number).
 - `import_batches` (append-only), `invoices.import_batch_id`, `/api/import/batches[/id]` (JSON or row-report CSV), `/api/import/template`.
 - Heading-based column mapping in English and Bangla (`lib/importRows.ts`), editable in the panel. Short rows are flagged instead of dropped, and more date formats are read.
+- v0.22.2 server gate (`lib/importConfirmValidation.ts`): streamed 16 MiB body cap before JSON parsing, 10,000-row cap, documented fields only, strict types and bounded shop/invoice/source strings before any database write; `confirmImportAtomic` repeats the structural gate for direct callers.
 
 ## C. Overdue ageing
 - `ageingReport` / `ageingInvoices` (by **due date**; buckets not due, 1–7, 8–15, 16–30, >30), with filters for route, SR, shop or phone, and status. Sorting is server-side over the full set, with paging.

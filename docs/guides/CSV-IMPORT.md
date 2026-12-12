@@ -11,6 +11,7 @@
 **Before you confirm:** the summary shows rows read, rows that need checking, the total in the file and the file name. A short row, an unreadable amount or an uncertain OCR value is flagged. You must fix it, mark it checked or remove it, and the server refuses unchecked rows. **Nothing is saved until you confirm.**
 
 **What the server does on confirm** (one transaction, locked per workspace):
+- bounds the request before saving: at most 10,000 rows, shop names up to 200 characters and invoice numbers up to 100; structurally malformed requests are refused whole and save nothing;
 - validates every row against your current shops and invoices;
 - **creates** valid rows. An invoice number that already exists in your workspace is **skipped as "already exists"**, never duplicated. A number repeated inside the file is created once;
 - reports every row as created, already exists or invalid, with the reason;

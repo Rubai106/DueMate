@@ -1,4 +1,4 @@
-# Security audit — v0.22.0
+# Security audit — v0.22.2
 
 Method: read every new route and the dashboard rendering path, then attack each as signed-out, SR, staff, accountant, another workspace's owner and the database directly. Findings were confirmed with tests or live HTTP against the production build.
 
@@ -19,6 +19,10 @@ Method: read every new route and the dashboard rendering path, then attack each 
 - **Tenant isolation:** every new query is scoped by `distributor_id`. Triggers refuse cross-workspace route membership and non-SR route owners. Another owner's request answers 404 (routes, visits, credit limits, adjustments, import batches). The export contains only the caller's workspace (checked by test and in the browser).
 - **CSRF** on every new state-changing route (`requireCsrf`). **Readiness** endpoint returns no configuration or data.
 - **Append-only:** `adjustment_events`, `field_visits` (one review update only), `import_batches`. Survives backup/restore (drill).
+
+## v0.22.2 follow-up
+
+Base v0.22.1 is on `main` (`ba06be8074c1c8bc841e1806a11c37edb0afb2e7`, PR #10, GitHub CI run #109: 941 tests passed, 0 failed, 0 skipped). Staging and production are not yet deployed. The remaining deployment blocker was that import confirmation trusted the browser guards: a direct API caller could send an unbounded JSON body, more than 10,000 rows, wrong types, unsupported fields or extremely long shop/invoice strings. `lib/importConfirmValidation.ts` now caps body bytes while streaming before JSON parsing, caps rows, and strictly validates fields before any database write; rejected structural batches leave shops, invoices, balances and `import_batches` unchanged, proven by snapshot-hash tests in `tests/import-confirm-security-0222.test.ts`.
 
 ## Residual risks (accepted or for the owner)
 

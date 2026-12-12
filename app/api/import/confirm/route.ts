@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { confirmImportAtomic, getWorkspace, TrialLimitError } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
+import {
+  ImportRequestValidationError,
+  parseImportConfirmRequest,
+} from "@/lib/importConfirmValidation";
 import { TRIAL_MAX_INVOICES, TRIAL_MAX_SHOPS, workspaceStatus } from "@/lib/workspace";
 
 export const runtime = "nodejs";
@@ -33,15 +37,25 @@ export async function POST(req: Request) {
   if (session instanceof Response) return session;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
-  const body = await req.json().catch(() => null);
-  const rows = Array.isArray(body?.rows) ? body.rows : null;
-  if (!rows || rows.length === 0) {
-    return NextResponse.json({ error: "rows are required" }, { status: 400 });
+  // v0.22.2: the browser guards are not a security boundary. Bound the
+  // request bytes while streaming (before JSON parsing), cap the row
+  // count, and strictly validate types/fields/lengths before any
+  // database read or write. A structurally invalid batch is refused
+  // whole and leaves shops, invoices, balances and import_batches
+  // unchanged.
+  let parsed;
+  try {
+    parsed = await parseImportConfirmRequest(req);
+  } catch (e) {
+    if (e instanceof ImportRequestValidationError) {
+      return NextResponse.json({ error: e.message }, { status: e.status });
+    }
+    throw e;
   }
+  const { rows, sourceKind, sourceName, uncheckedRows: unchecked } = parsed;
   // v0.21.2 (final audit B6): a row the OCR was not sure about must be
   // checked by a person — edited, marked as checked, or removed — before
   // anything is saved. A batch that still carries one is refused whole.
-  const unchecked = rows.filter((r: { uncertain?: unknown }) => r && r.uncertain === true).length;
   if (unchecked > 0) {
     return NextResponse.json(
       { error: `${unchecked} row(s) are still marked "not sure". Check, correct or remove them first — nothing was saved.` },
@@ -59,12 +73,10 @@ export async function POST(req: Request) {
     // v0.22.0: every confirmed import is a recorded batch (who, when, file
     // name, content hash, per-row outcomes, totals). Identical content sent
     // again returns the earlier batch and writes nothing (409).
-    const kind = String(body?.sourceKind ?? "manual");
-    const sourceKind = (["csv", "xlsx", "photo", "manual"].includes(kind) ? kind : "manual") as "csv" | "xlsx" | "photo" | "manual";
     const result = await confirmImportAtomic(rows, session.distributorId, limits, {
       createdBy: session.id,
       sourceKind,
-      sourceName: String(body?.sourceName ?? "").slice(0, 200),
+      sourceName,
     });
     if (result.duplicateOf) {
       return NextResponse.json(
@@ -77,6 +89,9 @@ export async function POST(req: Request) {
     }
     return NextResponse.json(result);
   } catch (e) {
+    if (e instanceof ImportRequestValidationError) {
+      return NextResponse.json({ error: e.message }, { status: e.status });
+    }
     if (e instanceof TrialLimitError) {
       return NextResponse.json({ error: e.message }, { status: 403 });
     }

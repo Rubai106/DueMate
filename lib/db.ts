@@ -33,6 +33,11 @@ import { consentKind } from "./consent.ts";
 import { canonicaliseBDPhone } from "./phones.ts";
 import { dhakaTodayISO, isPromiseExpired } from "./dates.ts";
 import { isRealCalendarDate } from "./importRows.ts";
+import {
+  IMPORT_CONFIRM_LIMITS,
+  ImportRequestValidationError,
+  validateImportRows,
+} from "./importConfirmValidation.ts";
 import { evidenceFingerprint, evidenceMatches, receiptHash, verifyReceiptHashKind, generateReceiptCode, type ReceiptHashKind } from "./receipts.ts";
 import { formatTaka } from "./format.ts";
 
@@ -500,6 +505,7 @@ export interface ImportConfirmInput {
   number: string;
   amount: number;
   dueDate: string;
+  uncertain?: boolean;
 }
 
 export interface ImportConfirmResult {
@@ -557,11 +563,12 @@ export interface ImportBatchInfo {
  *  same daily file twice) is recognised instead of re-processed. Computed
  *  on the server from what will be imported, never trusted from the client. */
 export function importContentHash(rows: ImportConfirmInput[]): string {
-  const canon = rows.map((r) => [
-    String(r.shopName ?? "").trim().replace(/\s+/g, " ").toLowerCase(),
-    String(r.number ?? "").trim().toUpperCase(),
-    Number(r.amount),
-    String(r.dueDate ?? ""),
+  const validRows = validateImportRows(rows);
+  const canon = validRows.map((r) => [
+    r.shopName.trim().replace(/\s+/g, " ").toLowerCase(),
+    r.number.trim().toUpperCase(),
+    r.amount,
+    r.dueDate,
   ]);
   return createHash("sha256").update(JSON.stringify(canon)).digest("hex");
 }
@@ -581,7 +588,29 @@ export async function confirmImportAtomic(
   limits?: { maxShops: number; maxInvoices: number },
   batch?: ImportBatchInfo
 ): Promise<ImportConfirmResult> {
-  const contentHash = importContentHash(rows);
+  // Defence in depth for direct callers: the route validates before
+  // this point, and the same structural gate runs here before the
+  // content hash or any transaction is opened.
+  const validRows = validateImportRows(rows);
+  if (!Number.isSafeInteger(distributorId) || distributorId <= 0) {
+    throw new ImportRequestValidationError("distributor is invalid");
+  }
+  if (batch) {
+    if (!Number.isSafeInteger(batch.createdBy) || batch.createdBy <= 0) {
+      throw new ImportRequestValidationError("import creator is invalid");
+    }
+    if (!["csv", "xlsx", "photo", "manual"].includes(batch.sourceKind)) {
+      throw new ImportRequestValidationError("sourceKind is not supported");
+    }
+    if (
+      typeof batch.sourceName !== "string" ||
+      [...batch.sourceName].length > IMPORT_CONFIRM_LIMITS.maxSourceNameChars ||
+      /[\u0000-\u001f\u007f]/.test(batch.sourceName)
+    ) {
+      throw new ImportRequestValidationError("Source file name is invalid");
+    }
+  }
+  const contentHash = importContentHash(validRows);
   return await withTx(async (client) => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('duemate:import:' || $1::text))", [distributorId]);
     if (batch) {
@@ -610,17 +639,21 @@ export async function confirmImportAtomic(
     const outcomes: ImportRowOutcome[] = [];
     const valid: (ImportConfirmInput & { idx: number })[] = [];
     let amountInFile = 0;
-    rows.forEach((r, i) => {
-      const shopName = String(r.shopName ?? "").trim().replace(/\s+/g, " ");
-      const number = String(r.number ?? "").trim().toUpperCase();
-      const amount = Number(r.amount);
-      const dueDate = String(r.dueDate ?? "");
-      if (Number.isInteger(amount) && amount > 0) amountInFile += amount;
+    validRows.forEach((r, i) => {
+      const shopName = r.shopName.trim().replace(/\s+/g, " ");
+      const number = r.number.trim().toUpperCase();
+      const amount = r.amount;
+      const dueDate = r.dueDate;
+      if (
+        Number.isInteger(amount) &&
+        amount > 0 &&
+        amount <= IMPORT_CONFIRM_LIMITS.maxAmount
+      ) amountInFile += amount;
       let reason = "";
       let outcome: ImportRowOutcome["outcome"] = "invalid";
       if (!shopName) reason = "shop name is required";
       else if (!number) reason = "invoice number is required";
-      else if (!Number.isInteger(amount) || amount <= 0 || amount > 2147483647) reason = "amount must be a whole number of taka above 0";
+      else if (!Number.isInteger(amount) || amount <= 0 || amount > IMPORT_CONFIRM_LIMITS.maxAmount) reason = "amount must be a whole number of taka above 0";
       else if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) reason = "due date must be a real date in yyyy-mm-dd form";
       else if (!isRealCalendarDate(dueDate)) reason = `due date "${dueDate}" is not a real calendar date`;
       else if (seenInBatch.has(number)) reason = `invoice ${number} appears twice in this file (first on row ${seenInBatch.get(number)}) — only the first is imported`;
@@ -629,7 +662,18 @@ export async function confirmImportAtomic(
       // Only a row that will be (or already is) in the ledger claims its number
       // for the rest of the file; an invalid row does not block a later valid one.
       if (number && outcome !== "invalid") seenInBatch.set(number, i + 1);
-      outcomes.push({ row: i + 1, shopName, number, amount: Number.isFinite(amount) ? amount : null, dueDate, outcome, reason });
+      outcomes.push({
+        row: i + 1,
+        shopName,
+        number,
+        amount:
+          Number.isFinite(amount) && Math.abs(amount) <= IMPORT_CONFIRM_LIMITS.maxAmount
+            ? amount
+            : null,
+        dueDate,
+        outcome,
+        reason,
+      });
       if (outcome === "created") valid.push({ shopName, number, amount, dueDate, idx: i });
     });
     if (limits) {
@@ -671,8 +715,8 @@ export async function confirmImportAtomic(
         `INSERT INTO import_batches (distributor_id, created_by, source_kind, source_name, source_sha256,
            rows_in_file, rows_created, rows_skipped, amount_in_file, amount_created, outcomes)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-        [distributorId, batch.createdBy, batch.sourceKind, batch.sourceName.slice(0, 200), contentHash,
-         rows.length, createdCount, rows.length - createdCount, amountInFile,
+        [distributorId, batch.createdBy, batch.sourceKind, batch.sourceName, contentHash,
+         validRows.length, createdCount, validRows.length - createdCount, amountInFile,
          valid.reduce((sum, r) => sum + r.amount, 0), JSON.stringify(outcomes)]
       )).rows[0].id);
       if (createdIds.length) {

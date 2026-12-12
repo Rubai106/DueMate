@@ -1,8 +1,8 @@
-# Dependency security audit — v0.22.1 (12 December 2026)
+# Dependency security audit — v0.22.2 (13 December 2026)
 
 Scope: every package in `package-lock.json` (production and dev), checked
 by exact name+version against the [OSV database](https://osv.dev)
-(`POST https://api.osv.dev/v1/querybatch`, 12 Dec 2026). `npm audit`
+(`POST https://api.osv.dev/v1/querybatch`, re-run 13 Dec 2026 for v0.22.2). `npm audit`
 could not be used as the evidence source in the restricted local
 environment (the registry audit endpoint is blocked there), and a green
 build/test suite is not treated as security evidence anywhere in this
@@ -16,7 +16,8 @@ vice versa.
 | Tree | Packages checked | Packages with known advisories |
 |---|---|---|
 | v0.22.0 (`main` `1333148`) | 211 (106 production) | 2 — `xlsx@0.18.5`, `postcss@8.4.31` |
-| v0.22.1 (this change) | 202 (98 production) | 1 scanner hit — `xlsx@0.20.3`, a documented false positive (below); 0 actually-vulnerable packages |
+| v0.22.1 (`main` `ba06be8`, PR #10) | 202 (98 production) | 1 scanner hit — `xlsx@0.20.3`, a documented false positive (below); 0 actually-vulnerable packages |
+| v0.22.2 (this change, OSV re-run 13 Dec 2026) | 202 (98 production) | Same single documented false positive; no new advisories; 0 actually-vulnerable packages |
 
 The tree shrank because SheetJS 0.20.3 has **zero runtime
 dependencies**; the old transitive set (`adler-32`, `cfb`, `codepage`,
@@ -34,7 +35,7 @@ dependencies**; the old transitive set (`adler-32`, `cfb`, `codepage`,
 | Fix | `package.json` pins the exact official tarball `https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz` (SheetJS CE 0.20.3, Apache-2.0, later than both fix versions). `package-lock.json` records `resolved` + sha512 `integrity`
 `sha512-oLDq3jw7AcLqKWH2AhCpVTZl8mf6X2YReP+Neh0SJUzV/BdZYjth94tG5toiMB1PPrYtxOCfaoUCkvtuH+3AJA==`, and `npm ci` verifies the downloaded bytes against it (verified in this change). Same package name and `XLSX.read` API, so `.xlsx`/`.xls` import behaviour is preserved. |
 | Alternatives considered | ExcelJS 4.4.0 — rejected: dormant since 2023, no `.xls` reading, and carries its own unpatched parser CVEs. `read-excel-file` — actively maintained, no known advisories, but `.xlsx`-only and a rewrite; noted as a future option, not the CVE fix. Unofficial npm republishes/forks of SheetJS — rejected on provenance. |
-| Defence in depth | `lib/spreadsheetGuard.ts` bounds input before parsing: 5 MB file cap (CSV too), zip entry-count (512) and uncompressed-size (64 MB) caps from the `.xlsx` central directory, 10,000-row / 32-column caps, `sheetRows` parser bound, and only real `.xlsx` (zip) / `.xls` (OLE) containers reach the parser. Regression tests: `tests/spreadsheet-security-0221.test.ts` (malformed files, `__proto__` payload, zip-bomb headers, oversized sheet, pathological cell text, English + Bangla synthetic workbooks, legacy `.xls`). |
+| Defence in depth | `lib/spreadsheetGuard.ts` bounds input before parsing: 5 MB file cap (CSV too), zip entry-count (512) and uncompressed-size (64 MB) caps from the `.xlsx` central directory, 10,000-row / 32-column caps, `sheetRows` parser bound, and only real `.xlsx` (zip) / `.xls` (OLE) containers reach the parser. v0.22.2 adds the server-side confirmation gate in `lib/importConfirmValidation.ts`: streamed 16 MiB body cap before JSON parsing, 10,000-row cap, strict field/type/length validation before any database write. Regression tests: `tests/spreadsheet-security-0221.test.ts` and `tests/import-confirm-security-0222.test.ts`. |
 | Remaining risk | (a) The tarball resolves outside npm: no registry provenance; trust is HTTPS to the vendor CDN on first fetch, pinned thereafter by the lockfile hash. Vendoring the tarball into the repo is the stronger option if deploy egress to `cdn.sheetjs.com` is ever a concern. (b) SheetJS CE is in slow maintenance (0.20.3, July 2024, is the latest CE release); future fixes will again arrive via CDN with no Dependabot signal — **updates are manual**: watch the SheetJS tags and re-pin deliberately. Never let `npm audit fix --force` rewrite this back to a registry range. (c) Parsing is synchronous in the tab; there is no parse timeout because `XLSX.read` cannot be interrupted on the same thread — the size/dimension bounds are the isolation. |
 
 **Scanner false positive (expected):** OSV still reports
@@ -57,7 +58,7 @@ justification linked — do not suppress the package wholesale.
 | Fix | Direct `postcss` devDependency raised to `^8.5.23` and an npm `overrides` entry (`"postcss": "$postcss"`) forces Next's bundled copy to the same patched line. Installed: `postcss@8.5.35` everywhere (`npm ls postcss` shows one deduped copy). Build and full suite re-verified with the override. |
 | Remaining risk | A future Next release may expect its pinned PostCSS behaviour; the override is one line in `package.json` and should be re-checked (and dropped if Next ships ≥ 8.5.23 itself) on every Next upgrade. |
 
-## Direct production dependencies (v0.22.1, exact installed versions)
+## Direct production dependencies (v0.22.2, exact installed versions)
 
 | Package | Version | Known advisories at audit date |
 |---|---|---|
@@ -71,7 +72,7 @@ justification linked — do not suppress the package wholesale.
 All other production and dev packages in the lockfile (202 total) were
 checked the same way; none had an OSV advisory at audit date. "No
 known advisory" is not proof of safety — it is the state of public
-records on 12 Dec 2026, and the check should be re-run in CI on every
+records on 13 Dec 2026, and the check should be re-run in CI on every
 dependency change.
 
 ## Not covered by this audit

@@ -1,8 +1,8 @@
-# DueMate local release and operations · v0.22.1
+# DueMate local release and operations · v0.22.2
 
 Current deployment instructions: [docs/PRODUCTION-DEPLOYMENT.md](docs/PRODUCTION-DEPLOYMENT.md) and the [deployment runbook](CONGRESS/production-readiness/DEPLOYMENT-RUNBOOK.md). Historical packets: [RC2 report](CONGRESS/rc2/README.md) · [RC2 deployment notes](CONGRESS/rc2/deployment.md)
 
-**Status on 12 December 2026.** v0.22.0 is merged to `main` (`1333148ade9bb5efce5bf52f1cf3c54d89332309`) via PR #9; GitHub CI run #105 passed 930 tests, 0 failed, 0 skipped (restricted local environment: 928 passed, 2 environment-dependent failures; 94 local browser checks, 0 failures). **Staging and production deployment have not yet been completed** and no authorized live URL has been verified. v0.22.1 is the security/deployment-gate follow-up. Use [the release evidence](CONGRESS/evidence-register.md) for test dates and gaps.
+**Status on 13 December 2026.** v0.22.1 is merged to `main` (`ba06be8074c1c8bc841e1806a11c37edb0afb2e7`) via PR #10; GitHub CI run #109 passed 941 tests, 0 failed, 0 skipped. **Staging and production deployment have not yet been completed** and no authorized live URL has been verified. v0.22.2 is the final deployment-blocker follow-up: server-side import-confirmation bounds (streamed body cap, 10,000-row cap, strict field validation before any database write). Use [the release evidence](CONGRESS/evidence-register.md) for test dates and gaps.
 
 ### Separate the three databases
 
@@ -23,7 +23,7 @@ The response carries no capacity-dependent offer list. Rate limits constrain rep
 - For an incident, stop accepting financial commands, freeze dispatch, checkpoint and retain the database and audit events. Turn off new linking and interactive simulation. The previous application can use unsafe pre-release ledger semantics, so restore **application and matching database snapshot** to a separate isolated instance before considering cutover. Reconcile post-snapshot events with the owner first. Never drop additive migrations to recover a live ledger.
 - Retention records last success and counts in maintenance_runs. Check overdue cleanup, unmatched verification age, blocked contacts, failed commands, worker heartbeat and attachment retrieval. Agent speech, microphone, merchant settlement, container recovery, commercial carriers and an externally reachable deployment require independent checks. Keep real dispatch disabled pending authorization.
 
-Historical local release candidate `41d235e78a50e4b0b7fdf1aa24881c731a21701a` (superseded; current `main` is `1333148`).
+Historical local release candidate `41d235e78a50e4b0b7fdf1aa24881c731a21701a` (superseded; the v0.22.1 release on `main` is `ba06be8`, and v0.22.2 is the import-protection follow-up).
 
 
 ### Platform administration and signup controls (v0.21.1)

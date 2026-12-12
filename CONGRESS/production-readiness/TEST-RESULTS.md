@@ -1,4 +1,24 @@
-# Test results — v0.22.0
+# Test results — v0.22.2
+
+**Base state:** v0.22.1 is on `main` (`ba06be8074c1c8bc841e1806a11c37edb0afb2e7`) via PR #10. **GitHub Actions run #109: 941 tests passed, 0 failed, 0 skipped** (run number per the release brief). Staging and production deployment have not yet been completed. v0.22.2 adds server-side import-confirmation protection only.
+
+**Local verification (2026-12-13, Asia/Dhaka; loopback PostgreSQL 16, synthetic data only):**
+
+| Command | Result |
+|---|---|
+| `npm ci` | OK (175 packages) |
+| `npx tsc --noEmit` | clean (0 errors) |
+| `DATABASE_URL=postgres://…/duemate_test npm test` | **949 tests: 949 passed, 0 failed, 0 skipped** (941 baseline + 8 new import-security tests) |
+| `npm run build` | exit 0 |
+| `node scripts/browser-check.mjs` (production build, disposable `*_demo` DB with synthetic personas) | **94 checks, 0 failed** |
+| `npm run drill:backup` | **DRILL PASSED**: upgrade, backup, restore and 11 verifications (`evidence/backup-restore-drill.json`) |
+| Dependency audit | OSV exact-version check over the lockfile: 202 packages (98 production, 104 dev); only hits are the two documented npm-scoped SheetJS false positives (`GHSA-4r6h-8v6p-xvw6`, `GHSA-5pgg-2g8v-p4x9`) against the official CDN 0.20.3 build, which is past both upstream fixes. `npm audit` endpoint is blocked in the restricted environment (403), so OSV is the recorded check. |
+
+New tests: `tests/import-confirm-security-0222.test.ts` (8 tests) calls the route handler directly, bypassing the import panel: oversized declared and streamed bodies, 10,001 rows, wrong content type, malformed JSON/objects, wrong types, unsupported fields including `__proto__`, extremely long shop names and invoice references — each rejection is proven to leave shops, invoices, balances and `import_batches` byte-identical (snapshot hashes before/after). Domain-invalid amounts (negative, fractional, over the PostgreSQL `INTEGER` range) and impossible dates create no ledger rows and cannot overflow batch totals. Legitimate English and Bangla rows import end to end, and the 10,000-row boundary is accepted.
+
+---
+
+# Test results — v0.22.0 (historical)
 
 **Merged state:** v0.22.0 is on `main` (`1333148ade9bb5efce5bf52f1cf3c54d89332309`) via PR #9. **GitHub Actions run #105: 930 tests passed, 0 failed, 0 skipped.** Staging and production deployment have not yet been completed.
 
