@@ -57,7 +57,7 @@ export default async function RetailerPage({
 
   if (!shop) {
     return (
-      <main className="relative z-10 mx-auto max-w-2xl px-4 pb-20 pt-5 text-left">
+      <main lang={lang === "bn" ? "bn" : "en"} className="relative z-10 mx-auto max-w-2xl px-4 pb-20 pt-5 text-left">
         <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-vault-gold">{t.eyebrow}</p>
         <h1 className="mt-2 font-display text-2xl font-bold">
           {t.hero}
@@ -172,7 +172,7 @@ export default async function RetailerPage({
   );
 
   return (
-    <main className="relative z-10 mx-auto max-w-2xl px-4 pb-20 pt-5 text-left">
+    <main lang={lang === "bn" ? "bn" : "en"} className="relative z-10 mx-auto max-w-2xl px-4 pb-20 pt-5 text-left">
       <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-vault-gold">{t.eyebrow}</p>
       <h1 className="mt-2 font-display text-2xl font-bold">
         {t.hero}

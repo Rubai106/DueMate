@@ -311,3 +311,27 @@ export const RETAILER_STRINGS: Record<RetailerLang, RetailerStrings> = { bn, en 
 export function retailerStrings(lang: RetailerLang): RetailerStrings {
   return RETAILER_STRINGS[lang];
 }
+
+// Server error messages shown on the Bangla retailer page (v0.21.0, §8.4).
+// API routes answer in English; a Bangla reader must never see a raw
+// English sentence. Known messages map to a plain Bangla line with the next
+// action; anything unknown gets a generic Bangla line instead of the
+// English text. DRAFT COPY — needs native-speaker review like the rest of
+// this file (see CONGRESS/rc3/bangla-review-checklist.md).
+const BN_ERRORS: Array<[RegExp, string]> = [
+  [/historical payment/i, "পুরোনো একটি পরিশোধ যাচাই হচ্ছে। এখন কিছু করতে হবে না — যাচাই শেষে আবার দেখুন।"],
+  [/balance changed|current balance|latest proposal|proposal expired/i, "বকেয়ার হিসাব বদলেছে। পৃষ্ঠাটি আবার লোড করে নতুন হিসাব দেখুন, অথবা আপত্তি জানান।"],
+  [/settled/i, "এই বিল পরিশোধ হয়ে গেছে। এতে আর কিছু করার দরকার নেই।"],
+  [/closed or under review|under review|paused/i, "এই বিল এখন পর্যালোচনায় আছে, তাই এটি বদলানো যাচ্ছে না। প্রয়োজনে সাহায্য চান।"],
+  [/not found|does not belong|unavailable/i, "বিলটি পাওয়া যায়নি। পরিবেশকের পাঠানো লিংকটি আবার খুলুন।"],
+  [/reason/i, "অনুগ্রহ করে কারণটি লিখুন।"],
+  [/whole taka|amount|weeklycap|non-negative/i, "টাকার পরিমাণটি পূর্ণ সংখ্যায় লিখুন (যেমন ৫০০০)।"],
+  [/too many|rate|wait/i, "অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।"],
+  [/csrf|session|sign in|expired|link/i, "লিংকের মেয়াদ শেষ হয়েছে। পরিবেশকের কাছ থেকে নতুন লিংক চেয়ে নিন।"],
+];
+export function retailerError(t: RetailerStrings, error: unknown, fallback?: string): string {
+  const text = typeof error === "string" && error.trim() ? error : "";
+  if (t === en) return text || fallback || "The request could not be completed. Reload the page or ask for help.";
+  for (const [pattern, line] of BN_ERRORS) if (pattern.test(text)) return line;
+  return "অনুরোধটি সম্পন্ন হয়নি। পৃষ্ঠাটি আবার লোড করুন, অথবা সাহায্য চান।";
+}

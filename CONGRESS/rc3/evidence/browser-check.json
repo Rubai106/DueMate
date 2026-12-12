@@ -1,0 +1,70 @@
+[
+ {
+  "check": "overflow320",
+  "route": "/dashboard",
+  "inner": 320,
+  "client": 320,
+  "scroll": 320,
+  "h1": 1,
+  "lang": "en",
+  "offenders": []
+ },
+ {
+  "check": "overflow320",
+  "route": "/dashboard/ledger",
+  "inner": 320,
+  "client": 320,
+  "scroll": 320,
+  "h1": 1,
+  "lang": "en",
+  "offenders": []
+ },
+ {
+  "check": "overflow320",
+  "route": "/dashboard/queue",
+  "inner": 320,
+  "client": 320,
+  "scroll": 320,
+  "h1": 1,
+  "lang": "en",
+  "offenders": []
+ },
+ {
+  "check": "overflow320",
+  "route": "/dashboard/settlement",
+  "inner": 320,
+  "client": 320,
+  "scroll": 320,
+  "h1": 1,
+  "lang": "en",
+  "offenders": []
+ },
+ {
+  "check": "overflow320",
+  "route": "/dashboard/disputes",
+  "inner": 320,
+  "client": 320,
+  "scroll": 320,
+  "h1": 1,
+  "lang": "en",
+  "offenders": []
+ },
+ {
+  "check": "owner-reconcile",
+  "effectText": "Invoice HIST-DEMO4 stays Settled. ৳4,700 is recorded as written off — it is not counted as money collected.",
+  "consoleErrors": [
+   "404 /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "404 /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "check": "staff-reconcile-denied",
+  "status": 403
+ },
+ {
+  "check": "settlement360",
+  "scroll": 360
+ }
+]

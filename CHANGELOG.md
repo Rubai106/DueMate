@@ -72,3 +72,20 @@ v0.8.0 (2026-11-29): real phone calls (Twilio TwiML loop — the same Bangla AI 
 v0.7.0 (2026-11-29): retailer side (retailers look up their own invoices, confirm balances, report problems with structured reasons); receipts are verifiable (SHA-256 hash + check endpoint); Promise Lock replies no longer leak the retailer's cap or locked totals; promise and cash guards (no promise above the invoice amount, overpayments reported); simulated-Stripe settlements labelled honestly; staff PIN; delivery records + per-shop delivery rules; partial promises from the AI call; on-time payment history in prioritisation; CSV import; setup docs; fresh database.
 
 v0.6.1 (2026-11-29): full browser end-to-end pass, 11/11 flows green. Fixes from that pass: the Cash block has its own invoice selector (it silently reused the Stripe block's before); dropdown selections in Settlement, PromiseProof and Responsible-AI panels now fall back to the first valid option after a refresh, so no button can silently die when its invoice/promise settles or closes; gold-coin favicon added; dead duplicate component removed.
+
+
+## Unreleased — working branch `improve/duemate-final-2026-12-14` (12 Dec 2026)
+
+- **P0 financial fix: historical reconciliation** (`migrations/0010_historical_reconciliation.js`, `lib/historical-review.ts`, `app/api/payments/history/reconcile/route.ts`, `app/HistoryReconcile.tsx`).
+  - **Problem:** a settled invoice whose historical payments were all reviewed stayed in `HISTORICAL_REVIEW` permanently, with no owner exit.
+  - **Investigation vs reconciliation:** these are now separate stages (`historical_stage`). Once every case is decided, the owner records an explicit, reasoned, append-only decision:
+    - reopen and collect the verified remainder; or
+    - keep settled, with the remainder recorded as written off. A write-off is never counted as collected money.
+  - **Invalidation:** any later case decision invalidates the reconciliation.
+  - **Append-only:** decisions and reconciliations reject UPDATE and DELETE.
+  - **Settle on zero:** a substantiation that brings an OPEN invoice's verified remainder to zero now settles it.
+- Regression matrix `tests/historical-reconciliation-0210.test.ts` (16 tests, including concurrent cases on separate connections).
+- Bangla retailer page: raw English API errors no longer reach the Bangla UI (`retailerError`). Retailer `<main>` carries `lang`.
+- Dashboard pages expose one `h1` each. The rehearsal viewport check is strict (it previously allowed 1 px of overflow).
+- Held-out negotiation evaluator with a provenance gate and per-class outcomes (`scripts/evaluate-heldout.mjs`).
+- Business evidence templates and attributable prices: `CONGRESS/rc3/`. Post-merge addenda in `CONGRESS/rc2/` (original text kept).

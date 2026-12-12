@@ -1,0 +1,46 @@
+TAP version 13
+# (node:2679) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/claude/work/orig/tests/zz-repro.test.ts is not specified and it doesn't parse as CommonJS.
+# Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+# To eliminate this warning, add "type": "module" to /home/claude/work/orig/package.json.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# [migrate] > Migrating files:
+# [migrate] > - 0001_initial_schema
+# [migrate] > - 0002_seed_distributors
+# [migrate] > - 0003_consent
+# [migrate] \#\#\# MIGRATION 0001_initial_schema (UP) \#\#\#
+# [migrate] \#\#\# MIGRATION 0002_seed_distributors (UP) \#\#\#
+# [migrate] \#\#\# MIGRATION 0003_consent (UP) \#\#\#
+# [migrate] > Migrating files:
+# [migrate] > - 0004_release_boundaries
+# [migrate] > - 0005_review_history
+# [migrate] > - 0006_fixture_and_audit
+# [migrate] > - 0007_historical_review
+# [migrate] > - 0008_contact_corrections
+# [migrate] > - 0009_reversal_followup
+# [migrate] \#\#\# MIGRATION 0004_release_boundaries (UP) \#\#\#
+# [migrate] \#\#\# MIGRATION 0005_review_history (UP) \#\#\#
+# [migrate] \#\#\# MIGRATION 0006_fixture_and_audit (UP) \#\#\#
+# [migrate] \#\#\# MIGRATION 0007_historical_review (UP) \#\#\#
+# [migrate] \#\#\# MIGRATION 0008_contact_corrections (UP) \#\#\#
+# [migrate] \#\#\# MIGRATION 0009_reversal_followup (UP) \#\#\#
+# REPRO_STATE {"stored":"SETTLED","status":"HISTORICAL_REVIEW","hold":true,"remainder":8000,"collectible":0,"unresolved_cases":0}
+# REPRO_ACTION substantiated {"status":409,"error":"Reverse the previous decision before making another"}
+# REPRO_ACTION nonoperational {"status":409,"error":"Reverse the previous decision before making another"}
+# REPRO_ACTION insufficient {"status":409,"error":"Reverse the previous decision before making another"}
+# REPRO_ACTION correction {"status":409,"error":"Reverse the previous decision before making another"}
+# REPRO_MIGRATIONS 0009_reversal_followup
+# Subtest: REPRO at 3d44995: settled invoice, simulated payment reviewed as nonoperational
+ok 1 - REPRO at 3d44995: settled invoice, simulated payment reviewed as nonoperational
+  ---
+  duration_ms: 155.677566
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 604.083947

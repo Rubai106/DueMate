@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { fill, type RetailerStrings } from "@/lib/retailer-i18n";
+import { fill, retailerError, type RetailerStrings } from "@/lib/retailer-i18n";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms live in
 // the shared module now — this file used to carry its own copies in
 // the old navy/gold tokens.
@@ -32,7 +32,7 @@ export function ConfirmForm({ invoiceId, amount, balanceVersion, t }: { invoiceI
     // Bangla by default. An error still shows the server's own words
     // (English) — localising error strings is a follow-up, recorded
     // in FIX_REPORT.md (Batch 4, item 4).
-    setMsg(res.ok ? `✓ ${t.confirmSuccess}` : `✕ ${data.error}`);
+    setMsg(res.ok ? `✓ ${t.confirmSuccess}` : `✕ ${retailerError(t, data.error)}`);
     if (res.ok) router.refresh();
     } catch { setMsg("সংযোগ বিচ্ছিন্ন। আবার চেষ্টা করুন। / Connection interrupted. Please retry."); }
     finally { setBusy(false); }
@@ -75,7 +75,7 @@ export function DeleteCallHistoryForm({ t }: { t: RetailerStrings }) {
     const data = await res.json().catch(() => ({}));
     // Success line localised here — the API answers in English (see
     // ConfirmForm above for why; errors still show server words).
-    setMsg(res.ok ? `✓ ${t.deleteSuccess}` : `✕ ${data.error ?? t.deleteError}`);
+    setMsg(res.ok ? `✓ ${t.deleteSuccess}` : `✕ ${retailerError(t, data.error, t.deleteError)}`);
     setBusy(false);
     setArmed(false);
   }
@@ -119,7 +119,7 @@ export function ConsentGrantForm({ t, alreadyGranted }: { t: RetailerStrings; al
     setMsg(null);
     const res = await fetch("/api/retailer/consent", { headers: {...csrfHeaders(),"Content-Type":"application/json"}, method: "POST",body:JSON.stringify({allowed:!granted}) });
     const data = await res.json().catch(() => ({}));
-    setMsg(res.ok ? (granted ? "কল বন্ধ / Calls stopped" : `✓ ${t.consentSuccess}`) : `✕ ${data.error ?? t.consentError}`);
+    setMsg(res.ok ? (granted ? "কল বন্ধ / Calls stopped" : `✓ ${t.consentSuccess}`) : `✕ ${retailerError(t, data.error, t.consentError)}`);
     setBusy(false);
     if (res.ok) setGranted(!granted);
   }
@@ -163,7 +163,7 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
       window.location.href = data.bkashURL as string;
       return;
     }
-    setMsg(`✕ ${data.error ?? "bKash payment could not be started."}`);
+    setMsg(`✕ ${retailerError(t, data.error, "bKash payment could not be started.")}`);
     setBusy(false);
     router.refresh();
   }
@@ -232,7 +232,7 @@ export function DisputeForm({ invoiceId, t }: { invoiceId: number; t: RetailerSt
     const data = await res.json();
     // Success line localised here — the API answers in English (see
     // ConfirmForm above; errors still show server words).
-    setMsg(res.ok ? `✓ ${t.disputeSuccess}` : `✕ ${data.error}`);
+    setMsg(res.ok ? `✓ ${t.disputeSuccess}` : `✕ ${retailerError(t, data.error)}`);
     setBusy(false);
     if (res.ok) router.refresh();
   }
@@ -273,7 +273,7 @@ export function WeeklyCapForm({ currentCap, t }: { currentCap: number; t: Retail
     const data = await res.json();
     // Success line localised here — the API answers in English (see
     // ConfirmForm above; errors still show server words).
-    setMsg(res.ok ? `✓ ${fill(t.capSuccess, { cap: formatTaka(cap) })}` : `✕ ${data.error}`);
+    setMsg(res.ok ? `✓ ${fill(t.capSuccess, { cap: formatTaka(cap) })}` : `✕ ${retailerError(t, data.error)}`);
     setBusy(false);
     if (res.ok) router.refresh();
   }
