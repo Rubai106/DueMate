@@ -23,6 +23,7 @@ import {
 import { canPhoneCall } from "./call.ts";
 import { twilioConfigured, twilioConfig } from "./twilio.ts";
 import { requestPhoneCall } from "./phone.ts";
+import { callingGate, callLimitGate } from "./workspace.ts";
 
 export type { AutoCallSettings };
 export { DEFAULT_AUTO_CALL_SETTINGS } from "./db.ts";
@@ -187,6 +188,20 @@ async function collectTickSelection(
   let ran = false;
   let firstReason: string | undefined;
   for (const id of distributorIds) {
+    // v0.21.0, approval gate: a trial (unapproved) or suspended
+    // workspace is skipped whole — no candidates selected, no daily
+    // slots reserved, and the skip reason says why. requestPhoneCall
+    // re-checks the same gate before dialling (defence in depth).
+    const workspace = await callingGate(id);
+    if (!workspace.ok) {
+      firstReason ??= workspace.error;
+      continue;
+    }
+    const callLimit = await callLimitGate(id);
+    if (!callLimit.ok) {
+      firstReason ??= callLimit.error;
+      continue;
+    }
     const settings = await getAutoCallSettings(id);
     if (!settings.enabled) {
       firstReason ??= "auto-call is disabled";

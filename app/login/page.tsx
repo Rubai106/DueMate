@@ -184,9 +184,9 @@ export default function LoginPage() {
               </p>
             )}
             <p className="mt-4 text-sm leading-relaxed text-white/60">
-              Staff accounts only — retailers do not need to sign in.
-              First sign-in uses the admin account the deployer created;
-              you will be asked to change its password.
+              Workspace owners sign in with their mobile number. Staff sign in
+              with the account their distributor&apos;s admin created.
+              Retailers do not need to sign in.
             </p>
             <label className="mt-4 block text-xs text-white/50">
               Username
@@ -216,6 +216,13 @@ export default function LoginPage() {
             >
               Sign in
             </button>
+            <p className="mt-4 text-center text-sm text-white/50">
+              New distributor?{" "}
+              <a href="/register" className="font-semibold text-vault-gold hover:text-vault-goldsoft">
+                Create your workspace
+              </a>{" "}
+              — 30-day free trial.
+            </p>
             {demo?.available && (
               <>
                 <button

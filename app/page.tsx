@@ -53,6 +53,9 @@ export default async function LandingPage() {
             <a href="/login" className="inline-flex min-h-[2.75rem] items-center px-0.5 text-[0.92rem] font-medium text-[#8493a8] hover:text-white">
               Sign in
             </a>
+            <a href="/register" className="inline-flex min-h-[2.75rem] items-center rounded-md bg-[#e9b949] px-4 text-[0.92rem] font-bold text-[#241a02] transition hover:bg-[#f5d67b]">
+              Create your workspace
+            </a>
           </nav>
           <a href="/login" className="ml-auto inline-flex min-h-[2.75rem] items-center px-0.5 text-[0.92rem] font-medium text-[#8493a8] hover:text-white min-[601px]:hidden">
             Sign in
@@ -72,8 +75,14 @@ export default async function LandingPage() {
             </h1>
             <div className="relative z-[2] mt-9 flex flex-wrap justify-center gap-[14px]">
               <a
-                href="/login"
+                href="/register"
                 className="inline-flex items-center justify-center gap-2 rounded-md bg-[#e9b949] px-8 py-[15px] text-base font-bold text-[#241a02] transition hover:bg-[#f5d67b] active:translate-y-[1px]"
+              >
+                Create your workspace
+              </a>
+              <a
+                href="/login"
+                className="inline-flex items-center justify-center gap-2 rounded-md border border-[#2c333f] bg-[#151922] px-8 py-[15px] text-base font-bold text-white transition hover:border-[#8493a8]"
               >
                 Sign in
               </a>
@@ -86,10 +95,11 @@ export default async function LandingPage() {
             </div>
             <p className="relative z-[2] mx-auto mt-5 max-w-[480px] text-[0.88rem] leading-[1.6] text-[#8493a8]">
               The proposed subscription is for distributors. Retailers use their controls free.
+              New workspaces start with a 30-day free trial.
             </p>
             <p className="relative z-[2] mx-auto mt-2 max-w-[480px] text-[0.88rem] leading-[1.6] text-[#8493a8]">
-              Staff sign in with the account their distributor&apos;s admin created — new here? Ask your
-              distributor&apos;s admin to create one for you.
+              Staff sign in with the account their distributor&apos;s admin created. New
+              distributor? Create your workspace above — your mobile number is your username.
             </p>
           </div>
 
@@ -223,14 +233,21 @@ export default async function LandingPage() {
           </p>
           <div className="mt-9 flex flex-wrap justify-center gap-[14px]">
             <a
-              href="/login"
+              href="/register"
               className="inline-flex items-center justify-center gap-2 rounded-md bg-[#e9b949] px-8 py-[15px] text-base font-bold text-[#241a02] transition hover:bg-[#f5d67b] active:translate-y-[1px]"
+            >
+              Create your workspace
+            </a>
+            <a
+              href="/login"
+              className="inline-flex items-center justify-center gap-2 rounded-md border border-[#2c333f] bg-[#151922] px-8 py-[15px] text-base font-bold text-white transition hover:border-[#8493a8]"
             >
               Start with your khata
             </a>
           </div>
           <p className="mx-auto mt-5 max-w-[480px] text-[0.88rem] leading-[1.6] text-[#8493a8]">
             Sign in with the staff account your distributor&apos;s admin created.
+            New distributor? Create your workspace first — 30-day free trial.
           </p>
         </section>
       </main>
@@ -249,6 +266,9 @@ export default async function LandingPage() {
             </a>
             <a href="/login" className="inline-flex min-h-[2.25rem] items-center py-2 text-[0.88rem] text-[#8493a8] hover:text-white">
               Sign in
+            </a>
+            <a href="/register" className="inline-flex min-h-[2.25rem] items-center py-2 text-[0.88rem] font-semibold text-vault-gold hover:text-vault-goldsoft">
+              Create your workspace
             </a>
           </nav>
           <p className="landing-mono mt-[14px] w-full text-[0.64rem] uppercase tracking-[0.14em] text-[#9aaac0]">

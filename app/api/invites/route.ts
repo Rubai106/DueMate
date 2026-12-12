@@ -1,0 +1,78 @@
+import { NextResponse } from "next/server";
+import { getUserByUsername, listStaffInvites, revokeStaffInvite } from "@/lib/db";
+import { requireAdminUser } from "@/lib/auth";
+import { requireCsrf } from "@/lib/csrf";
+import { canonicaliseBDPhone, isUsableBDPhone } from "@/lib/phones";
+import { mintStaffInvite, toPublicInvite } from "@/lib/invites";
+
+export const runtime = "nodejs";
+
+// Staff invites (v0.21.0): the workspace owner (admin of their own
+// distributor) invites staff by mobile number and shares the
+// single-use link. Tenant isolation matches /api/users: an admin
+// lists, creates and revokes invites in their OWN workspace only.
+// The raw token is returned once, inside invitePath — only its hash
+// is stored, so it can never be read back.
+export async function GET(req: Request) {
+  const session = await requireAdminUser(req);
+  if (session instanceof Response) return session;
+  const invites = await listStaffInvites(session.distributorId);
+  return NextResponse.json({ invites: invites.map(toPublicInvite) });
+}
+
+export async function POST(req: Request) {
+  const session = await requireAdminUser(req);
+  if (session instanceof Response) return session;
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
+  const body = await req.json().catch(() => null);
+  const mobile = canonicaliseBDPhone(String(body?.mobile ?? ""));
+  const role = String(body?.role ?? "staff");
+  if (!isUsableBDPhone(mobile)) {
+    return NextResponse.json(
+      { error: "enter a valid Bangladeshi mobile number, like 01712345678" },
+      { status: 400 }
+    );
+  }
+  if (role !== "admin" && role !== "staff") {
+    return NextResponse.json({ error: "role must be 'admin' or 'staff'" }, { status: 400 });
+  }
+  if (await getUserByUsername(mobile)) {
+    return NextResponse.json(
+      { error: "this mobile number already has a DueMate account" },
+      { status: 409 }
+    );
+  }
+  const invite = await mintStaffInvite({
+    distributorId: session.distributorId,
+    mobile,
+    role,
+    createdBy: session.id,
+  });
+  return NextResponse.json(
+    {
+      id: invite.id,
+      mobile,
+      role,
+      expiresAt: invite.expiresAt,
+      invitePath: `/invite?token=${invite.token}`,
+    },
+    { status: 201 }
+  );
+}
+
+// Revoke a pending invite in the owner's own workspace. Another
+// workspace's invite answers 404, the same as a missing one.
+export async function DELETE(req: Request) {
+  const session = await requireAdminUser(req);
+  if (session instanceof Response) return session;
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
+  const id = Number(new URL(req.url).searchParams.get("id"));
+  if (!id) return NextResponse.json({ error: "invite id is required" }, { status: 400 });
+  const revoked = await revokeStaffInvite(id, session.distributorId);
+  if (!revoked) {
+    return NextResponse.json({ error: "invite not found or already used" }, { status: 404 });
+  }
+  return NextResponse.json({ revoked: true });
+}

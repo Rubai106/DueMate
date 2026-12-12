@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createInvoice, listInvoices, listShops } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
+import { invoiceLimitGate } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -32,6 +33,9 @@ export async function POST(req: Request) {
   if (!(await listShops(session.distributorId)).some((s) => s.id === shopId)) {
     return NextResponse.json({ error: "shop not found" }, { status: 404 });
   }
+  // v0.21.0: trial workspaces are capped at 100 invoices.
+  const limit = await invoiceLimitGate(session.distributorId);
+  if (!limit.ok) return NextResponse.json({ error: limit.error }, { status: limit.status });
   try {
     const id = await createInvoice(shopId, number, amount, dueDate);
     return NextResponse.json({ id }, { status: 201 });

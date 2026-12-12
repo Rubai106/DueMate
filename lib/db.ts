@@ -103,7 +103,7 @@ export async function closeDb(): Promise<void> {
 
 // Flag columns the interfaces type as 0/1 numbers (matched, active,
 // calls_allowed, enabled) — `pg` returns booleans for them.
-const BOOL_TO_NUM = new Set(["matched", "active", "calls_allowed", "enabled"]);
+const BOOL_TO_NUM = new Set(["matched", "active", "calls_allowed", "enabled", "is_platform_admin"]);
 // Nullable timestamp/date columns whose callers still read '' for
 // "absent" (expired_at, expected_delivery_date).
 const NULL_TO_EMPTY = new Set(["expired_at", "expected_delivery_date"]);
@@ -272,6 +272,19 @@ export interface ShopRow {
 export interface DistributorRow {
   id: number;
   name: string;
+  // v0.21.0, self-serve registration: a distributor is a workspace.
+  // 'trial' (self-registered, 30 days, limits + approval gate),
+  // 'approved' (limits lifted, calling/bKash unlocked — every
+  // pre-existing distributor is grandfathered here by the migration
+  // default), 'suspended' (platform admin action; sign-in blocked).
+  status: string; // trial | approved | suspended
+  owner_name: string | null;
+  owner_mobile: string | null;
+  trial_ends_at: string | null;
+  approved_at: string | null;
+  suspended_at: string | null;
+  onboarding_dismissed_at: string | null;
+  created_at: string;
 }
 
 export async function listDistributors(): Promise<DistributorRow[]> {
@@ -466,9 +479,15 @@ export interface ImportConfirmResult {
  *  are NOT batch failures: those rows are skipped with a row-level
  *  reason and the valid rows still save — the batch is atomic for
  *  what it does save. */
+/** Thrown by confirmImportAtomic when a trial workspace's import
+ *  would pass its shop/invoice cap (v0.21.0). The route maps it to
+ *  a 403 with this message; nothing is saved. */
+export class TrialLimitError extends Error {}
+
 export async function confirmImportAtomic(
   rows: ImportConfirmInput[],
-  distributorId: number
+  distributorId: number,
+  limits?: { maxShops: number; maxInvoices: number }
 ): Promise<ImportConfirmResult> {
   const shops = await listShops(distributorId);
   const shopByName = new Map(shops.map((s) => [s.name.toLowerCase(), s.id]));
@@ -499,6 +518,30 @@ export async function confirmImportAtomic(
     }
     seenInBatch.add(number);
     valid.push({ shopName, number, amount, dueDate });
+  }
+  // v0.21.0, trial caps: judged on what would ACTUALLY be created
+  // (valid rows only, new shop names only), before any insert — an
+  // over-cap import saves nothing and says why, never a partial save
+  // or a silent trim.
+  if (limits) {
+    const newShopNames = new Set(
+      valid.map((r) => r.shopName.toLowerCase()).filter((n) => !shopByName.has(n))
+    );
+    if (shops.length + newShopNames.size > limits.maxShops) {
+      throw new TrialLimitError(
+        `Trial limit reached: ${limits.maxShops} shops. This import would create ` +
+          `${newShopNames.size} new shop(s) on top of your ${shops.length}. ` +
+          "Approval lifts the limit — nothing was saved."
+      );
+    }
+    const invoiceCount = await countInvoicesForDistributor(distributorId);
+    if (invoiceCount + valid.length > limits.maxInvoices) {
+      throw new TrialLimitError(
+        `Trial limit reached: ${limits.maxInvoices} invoices. This import would add ` +
+          `${valid.length} on top of your ${invoiceCount}. ` +
+          "Approval lifts the limit — nothing was saved."
+      );
+    }
   }
   return await withTx(async (client) => {
     let created = 0;
@@ -3015,6 +3058,12 @@ export interface UserRow {
   distributor_id: number;
   password_changed_at: string | null;
   active: number; // 1 = enabled, 0 = disabled
+  // v0.21.0, self-serve registration: platform-wide powers (workspace
+  // list, approve, suspend) sit behind this flag — the 'admin' role
+  // alone is scoped to the account's own distributor. Granted only
+  // to pre-existing admins (migration 0011) and the bootstrap admin.
+  is_platform_admin: number; // 1 = platform admin
+  display_name: string | null;
   created_at: string;
 }
 
@@ -3022,18 +3071,22 @@ export interface UserRow {
 export function toPublicUser(u: UserRow): {
   id: number;
   username: string;
+  name: string;
   role: string;
   distributorId: number;
   active: boolean;
+  isPlatformAdmin: boolean;
   passwordChanged: boolean;
   created_at: string;
 } {
   return {
     id: u.id,
     username: u.username,
+    name: u.display_name ?? "",
     role: u.role,
     distributorId: u.distributor_id ?? 1,
     active: u.active === 1,
+    isPlatformAdmin: u.is_platform_admin === 1,
     passwordChanged: u.password_changed_at !== null,
     created_at: u.created_at,
   };
@@ -3336,3 +3389,281 @@ export async function tenantPromise(id:number,tenant:number) {
 }
 
 export async function permissionForShop(shopId:number) {return qOne<PermissionRow>("SELECT * FROM shop_permissions WHERE shop_id=$1",[shopId]);}
+
+// --- Self-serve registration + workspaces (v0.21.0) ----------------------
+// A distributor is a workspace. Self-registered workspaces start in
+// 'trial' (30 days, trial limits, AI calling + bKash links locked
+// until the platform admin approves); approval lifts the limits and
+// unlocks the gated powers; suspension blocks sign-in. Every helper
+// here is scoped by distributor id except the platform list, which
+// only the platform-admin route may call.
+
+/** One workspace row, or null. */
+export async function getWorkspace(distributorId: number): Promise<DistributorRow | null> {
+  const row = await qOne<DistributorRow>("SELECT * FROM distributors WHERE id = $1", [distributorId]);
+  return row ?? null;
+}
+
+/** Create a trial workspace + its owner account + the recorded
+ *  terms/privacy consent in ONE transaction — a failure anywhere
+ *  leaves no half-registered workspace behind. The owner chose their
+ *  password at signup, so password_changed_at is set (no forced
+ *  change). The auto-call settings row starts at the table defaults
+ *  (auto-call OFF) like every other distributor. Throws on a
+ *  duplicate username (23505) — the route checks first for a clear
+ *  message; this is the race backstop. */
+export async function createWorkspaceWithOwner(input: {
+  businessName: string;
+  ownerName: string;
+  mobile: string;
+  passwordHash: string;
+  consentVersion: string;
+  trialEndsAt: string;
+}): Promise<{ distributorId: number; userId: number }> {
+  return withTx(async (client) => {
+    const dist = await client.query(
+      `INSERT INTO distributors (name, status, owner_name, owner_mobile, trial_ends_at)
+       VALUES ($1, 'trial', $2, $3, $4) RETURNING id`,
+      [input.businessName, input.ownerName, input.mobile, input.trialEndsAt]
+    );
+    const distributorId = Number(dist.rows[0].id);
+    const user = await client.query(
+      `INSERT INTO users (username, password_hash, role, distributor_id, password_changed_at, display_name)
+       VALUES ($1, $2, 'admin', $3, now(), $4) RETURNING id`,
+      [input.mobile, input.passwordHash, distributorId, input.ownerName]
+    );
+    const userId = Number(user.rows[0].id);
+    await client.query(
+      `INSERT INTO workspace_consents (distributor_id, user_id, consent_version, channel)
+       VALUES ($1, $2, $3, 'signup')`,
+      [distributorId, userId, input.consentVersion]
+    );
+    await client.query(
+      "INSERT INTO auto_call_settings (distributor_id) VALUES ($1) ON CONFLICT (distributor_id) DO NOTHING",
+      [distributorId]
+    );
+    return { distributorId, userId };
+  });
+}
+
+/** The recorded signup consent for a workspace, if any. */
+export async function getWorkspaceConsent(
+  distributorId: number
+): Promise<{ consent_version: string; channel: string; granted_at: string } | null> {
+  const row = await qOne<{ consent_version: string; channel: string; granted_at: string }>(
+    "SELECT consent_version, channel, granted_at FROM workspace_consents WHERE distributor_id = $1 ORDER BY id LIMIT 1",
+    [distributorId]
+  );
+  return row ?? null;
+}
+
+/** Signup attempts in the last hour, counted per IP and per mobile —
+ *  the rate-limit check runs BEFORE recording the new attempt. */
+export async function countRecentSignupAttempts(
+  ip: string,
+  mobile: string
+): Promise<{ byIp: number; byMobile: number }> {
+  const row = await qOne<{ by_ip: number; by_mobile: number }>(
+    `SELECT
+       COUNT(*) FILTER (WHERE ip = $1 AND ip <> '') AS by_ip,
+       COUNT(*) FILTER (WHERE mobile = $2 AND mobile <> '') AS by_mobile
+     FROM signup_attempts
+     WHERE created_at > now() - interval '1 hour' AND (ip = $1 OR mobile = $2)`,
+    [ip, mobile]
+  );
+  return { byIp: Number(row?.by_ip ?? 0), byMobile: Number(row?.by_mobile ?? 0) };
+}
+
+export async function recordSignupAttempt(ip: string, mobile: string): Promise<void> {
+  await exec("INSERT INTO signup_attempts (ip, mobile) VALUES ($1, $2)", [ip, mobile]);
+  // Opportunistic prune: attempts older than a day are never counted
+  // again, so the table cannot grow without bound.
+  await exec("DELETE FROM signup_attempts WHERE created_at < now() - interval '1 day'");
+}
+
+export async function countShopsForDistributor(distributorId: number): Promise<number> {
+  const row = await qOne<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM shops WHERE distributor_id = $1",
+    [distributorId]
+  );
+  return Number(row?.n ?? 0);
+}
+
+export async function countInvoicesForDistributor(distributorId: number): Promise<number> {
+  const row = await qOne<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM invoices i JOIN shops s ON s.id = i.shop_id
+     WHERE s.distributor_id = $1`,
+    [distributorId]
+  );
+  return Number(row?.n ?? 0);
+}
+
+export async function countUsersForDistributor(distributorId: number): Promise<number> {
+  const row = await qOne<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM users WHERE distributor_id = $1",
+    [distributorId]
+  );
+  return Number(row?.n ?? 0);
+}
+
+/** AI calls recorded for a workspace in the current Dhaka calendar
+ *  month — the trial call limit's counter. Counts recorded call
+ *  attempts (manual + auto), the same rows the call log shows. */
+export async function countCallsThisMonth(distributorId: number): Promise<number> {
+  const row = await qOne<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM calls c JOIN shops s ON s.id = c.shop_id
+     WHERE s.distributor_id = $1
+       AND date_trunc('month', c.created_at AT TIME ZONE 'Asia/Dhaka')
+         = date_trunc('month', now() AT TIME ZONE 'Asia/Dhaka')`,
+    [distributorId]
+  );
+  return Number(row?.n ?? 0);
+}
+
+export interface PlatformWorkspaceRow extends DistributorRow {
+  shop_count: number;
+  invoice_count: number;
+  user_count: number;
+}
+
+/** Every workspace with its size — PLATFORM ADMIN ONLY. The route
+ *  enforces the flag; nothing tenant-scoped may call this. */
+export async function listWorkspacesForPlatform(): Promise<PlatformWorkspaceRow[]> {
+  return q<PlatformWorkspaceRow>(
+    `SELECT d.*,
+       (SELECT COUNT(*) FROM shops s WHERE s.distributor_id = d.id) AS shop_count,
+       (SELECT COUNT(*) FROM invoices i JOIN shops s ON s.id = i.shop_id
+         WHERE s.distributor_id = d.id) AS invoice_count,
+       (SELECT COUNT(*) FROM users u WHERE u.distributor_id = d.id) AS user_count
+     FROM distributors d ORDER BY d.id`
+  );
+}
+
+/** Move a workspace between trial / approved / suspended. Approval
+ *  stamps approved_at and clears any suspension; suspension stamps
+ *  suspended_at and deletes every session of the workspace's users
+ *  in the same transaction, so nobody stays signed in to a suspended
+ *  workspace. Returns false when the workspace does not exist. */
+export async function setWorkspaceStatus(
+  distributorId: number,
+  status: "trial" | "approved" | "suspended"
+): Promise<boolean> {
+  return withTx(async (client) => {
+    const res = await client.query(
+      `UPDATE distributors SET
+         status = $2,
+         approved_at = CASE WHEN $2 = 'approved' THEN now() ELSE approved_at END,
+         suspended_at = CASE WHEN $2 = 'suspended' THEN now()
+                             WHEN $2 = 'approved' THEN NULL
+                             ELSE suspended_at END
+       WHERE id = $1`,
+      [distributorId, status]
+    );
+    if ((res.rowCount ?? 0) !== 1) return false;
+    if (status === "suspended") {
+      await client.query(
+        "DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE distributor_id = $1)",
+        [distributorId]
+      );
+    }
+    return true;
+  });
+}
+
+/** The owner dismissed the onboarding checklist — recorded on the
+ *  workspace so it stays dismissed for everyone in it. */
+export async function dismissOnboarding(distributorId: number): Promise<void> {
+  await exec(
+    "UPDATE distributors SET onboarding_dismissed_at = now() WHERE id = $1 AND onboarding_dismissed_at IS NULL",
+    [distributorId]
+  );
+}
+
+// --- Staff invites (v0.21.0) ---------------------------------------------
+// Single-use expiring links, the retailer-link pattern: only the
+// SHA-256 of the token is stored, GET peeks without consuming (link
+// previews must not burn the invite), the accept POST consumes it
+// with a conditional UPDATE — exactly once, even under a double tap.
+
+export interface StaffInviteRow {
+  id: number;
+  distributor_id: number;
+  mobile: string;
+  role: string;
+  token_hash: string;
+  expires_at: string;
+  used_at: string | null;
+  created_by: number;
+  created_at: string;
+}
+
+export async function createStaffInvite(input: {
+  distributorId: number;
+  mobile: string;
+  role: string;
+  tokenHash: string;
+  expiresAt: string;
+  createdBy: number;
+}): Promise<number> {
+  const res = await exec(
+    `INSERT INTO staff_invites (distributor_id, mobile, role, token_hash, expires_at, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+    [input.distributorId, input.mobile, input.role, input.tokenHash, input.expiresAt, input.createdBy]
+  );
+  return Number(res.rows[0].id);
+}
+
+export async function getStaffInviteByTokenHash(tokenHash: string): Promise<StaffInviteRow | null> {
+  const row = await qOne<StaffInviteRow>("SELECT * FROM staff_invites WHERE token_hash = $1", [tokenHash]);
+  return row ?? null;
+}
+
+/** Invites for one workspace, newest first — the owner's list. The
+ *  token hash never leaves this layer; callers map to a public shape. */
+export async function listStaffInvites(distributorId: number): Promise<StaffInviteRow[]> {
+  return q<StaffInviteRow>(
+    "SELECT * FROM staff_invites WHERE distributor_id = $1 ORDER BY id DESC LIMIT 50",
+    [distributorId]
+  );
+}
+
+/** Revoke a pending invite in the owner's own workspace. Returns
+ *  true only when a still-unused invite was actually revoked. */
+export async function revokeStaffInvite(id: number, distributorId: number): Promise<boolean> {
+  const res = await exec(
+    "UPDATE staff_invites SET used_at = now() WHERE id = $1 AND distributor_id = $2 AND used_at IS NULL",
+    [id, distributorId]
+  );
+  return (res.rowCount ?? 0) === 1;
+}
+
+/** Accept an invite: consume it and create the account in ONE
+ *  transaction, so a failed account insert never burns the invite
+ *  and a consumed invite never exists without its account. Returns
+ *  the new user id, or null when the invite is no longer usable
+ *  (used, revoked or expired). Throws on duplicate username (23505)
+ *  — the route checks first for a clear message. The invitee chose
+ *  their password, so password_changed_at is set. */
+export async function acceptStaffInvite(input: {
+  inviteId: number;
+  username: string;
+  passwordHash: string;
+  displayName: string;
+}): Promise<number | null> {
+  return withTx(async (client) => {
+    const invite = await client.query(
+      `UPDATE staff_invites SET used_at = now()
+       WHERE id = $1 AND used_at IS NULL AND expires_at > now()
+       RETURNING distributor_id, role`,
+      [input.inviteId]
+    );
+    if (invite.rowCount !== 1) return null;
+    const { distributor_id, role } = invite.rows[0] as { distributor_id: number; role: string };
+    const user = await client.query(
+      `INSERT INTO users (username, password_hash, role, distributor_id, password_changed_at, display_name)
+       VALUES ($1, $2, $3, $4, now(), $5) RETURNING id`,
+      [input.username, input.passwordHash, role, distributor_id, input.displayName]
+    );
+    return Number(user.rows[0].id);
+  });
+}

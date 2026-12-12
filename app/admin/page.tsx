@@ -1,8 +1,12 @@
 import { cookies } from "next/headers";
 import { getSessionUser, getMePayload } from "@/lib/auth";
 import ContactCorrection from "./ContactCorrection";
-import { listShops,listUsers, toPublicUser } from "@/lib/db";
+import { listShops, listUsers, toPublicUser, listStaffInvites, listWorkspacesForPlatform } from "@/lib/db";
+import { toPublicInvite } from "@/lib/invites";
+import { trialDaysLeft, workspaceStatus } from "@/lib/workspace";
 import AdminPanel from "./AdminPanel";
+import InvitePanel from "./InvitePanel";
+import WorkspaceConsole from "./WorkspaceConsole";
 // v0.16.0, P2 batch, audit J-P2-02: shared Vault atoms — the cards
 // and buttons used to be the old navy/gold versions inline here.
 import { goldBtn, cardCls } from "@/lib/ui";
@@ -54,10 +58,39 @@ export default async function AdminPage() {
           </div>
         ) : (
           // v0.11.16, tenant isolation (review P0): an admin manages
-          // only their own distributor's accounts.
-          <><AdminPanel
-            initialUsers={(await listUsers(session.distributorId)).map(toPublicUser)}
-          /><ContactCorrection shops={(await listShops(session.distributorId)).map(({id,name,phone})=>({id,name,phone}))}/></>
+          // only their own distributor's accounts. v0.21.0: the
+          // invite panel is the same scope; the workspace console
+          // renders ONLY for the platform admin — a self-registered
+          // owner never sees another workspace.
+          <div className="space-y-6">
+            <AdminPanel
+              initialUsers={(await listUsers(session.distributorId)).map(toPublicUser)}
+            />
+            <InvitePanel
+              initialInvites={(await listStaffInvites(session.distributorId)).map(toPublicInvite)}
+            />
+            {session.isPlatformAdmin && (
+              <WorkspaceConsole
+                ownDistributorId={session.distributorId}
+                initialWorkspaces={(await listWorkspacesForPlatform()).map((w) => ({
+                  id: w.id,
+                  name: w.name,
+                  status: workspaceStatus(w),
+                  ownerName: w.owner_name ?? "",
+                  ownerMobile: w.owner_mobile ?? "",
+                  createdAt: w.created_at,
+                  trialEndsAt: w.trial_ends_at,
+                  trialDaysLeft: trialDaysLeft(w),
+                  approvedAt: w.approved_at,
+                  suspendedAt: w.suspended_at,
+                  shops: Number(w.shop_count),
+                  invoices: Number(w.invoice_count),
+                  users: Number(w.user_count),
+                }))}
+              />
+            )}
+            <ContactCorrection shops={(await listShops(session.distributorId)).map(({id,name,phone})=>({id,name,phone}))}/>
+          </div>
         )}
       </div>
 
