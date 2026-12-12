@@ -7,6 +7,7 @@
 // must be chosen BEFORE any app module is loaded. All dynamic imports
 // are at the TOP of this file (see v0.11.12, test 216).
 import { test, after } from "node:test";
+import "./preflight-network.mjs";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
@@ -228,7 +229,7 @@ test("preflight: the CLI script prints the checklist and exits 1 when a check fa
   let out = "";
   let code = -1;
   try {
-    out = execFileSync("node", [path.join(repoRoot, "scripts", "preflight.mjs")], {
+    out = execFileSync("node", ["--import", "./tests/preflight-network.mjs", path.join(repoRoot, "scripts", "preflight.mjs")], {
       env,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],

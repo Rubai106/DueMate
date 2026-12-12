@@ -45,7 +45,7 @@ export async function POST(req: Request) {
     settled: result.settled,
     message:
       result.outcome === "confirmed"
-        ? "Confirmed — counted in the totals as unreferenced cash."
+        ? "Confirmed — unreferenced cash. Assign it in Settlement to reduce an invoice."
         : result.outcome === "overpaid"
           ? `Overpaid by ${formatTaka(result.excess)} — invoice settled, but ${formatTaka(result.excess)} too much was taken. Return or credit the excess.`
           : result.settled

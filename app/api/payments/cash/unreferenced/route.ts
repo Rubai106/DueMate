@@ -56,7 +56,7 @@ export async function POST(req: Request) {
   }
   return NextResponse.json(
     {
-      outcome: "pending",
+      outcome: result.duplicate ? "existing" : "pending",
       paymentId: result.paymentId,
       duplicate: result.duplicate,
       idempotencyKey,
@@ -64,7 +64,9 @@ export async function POST(req: Request) {
       shopId,
       shopName: shop.name,
       amount: result.amount,
-      message: "Recorded — waiting for the owner to confirm before it counts.",
+      message: result.duplicate
+        ? "Already recorded. Check Settlement for the current allocation state."
+        : "Recorded — waiting for the owner to confirm. No invoice balance has changed.",
     },
     { headers: { "Idempotency-Key": idempotencyKey } }
   );

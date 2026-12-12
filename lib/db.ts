@@ -768,6 +768,9 @@ export async function demoEntryAvailable(): Promise<{ available: boolean; userna
 }
 
 export interface PaymentRow {
+  environment?:string;
+  assignment_reason?:string;
+  assigned_by?:string;
   reviewed_amount?:number|null;
   reversed?:boolean;
   id: number;
@@ -879,7 +882,7 @@ export async function legacyCashKey(tenant:number, username:string, kind:"invoic
     LEFT JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=coalesce(i.shop_id,p.shop_id)
     WHERE p.source='CASH' AND p.idempotency_key=$1 AND s.distributor_id=$2 AND
       (($3='invoice' AND i.id IS NOT NULL AND p.reference=$4) OR
-       ($3='unreferenced' AND i.id IS NULL AND starts_with(p.reference,$4 || ' · unreferenced (')))`,
+       ($3='unreferenced' AND (i.id IS NULL OR EXISTS (SELECT FROM cash_assignments WHERE payment_id=p.id)) AND starts_with(p.reference,$4 || ' · unreferenced (')))`,
     [key,tenant,kind,actor]);
   return Boolean(existing);
 }
@@ -970,7 +973,7 @@ export type UnreferencedCashResult =
  *  it to (v0.11.13). Same rules as the invoice Cash block: the
  *  payment is inserted UNMATCHED (matched = false) — it counts for
  *  nothing until the owner confirms it via confirmCashPaymentAtomic,
- *  which flips it to matched so it counts in the collected totals.
+ *  which confirms custody. Assignment is a separate owner decision.
  *  The shop is stored on the payment row (shop_id) since there is no
  *  invoice to reach it through. Same idempotency contract as
  *  recordCashPaymentAtomic: a retried submission with the same key
@@ -991,7 +994,7 @@ export async function recordUnreferencedCashAtomic(
           client
         );
         if (existing) {
-          if (existing.shop_id !== shopId || existing.amount !== amount || existing.invoice_id !== null) {
+          if (existing.shop_id !== shopId || existing.amount !== amount || (existing.invoice_id !== null && !(await client.query("SELECT FROM cash_assignments WHERE payment_id=$1",[existing.id])).rowCount)) {
             return { ok: false, reason: "idempotency key already used for a different payment" } as UnreferencedCashResult;
           }
           return { ok: true, duplicate: true, paymentId: existing.id, amount: existing.amount } as UnreferencedCashResult;
@@ -1052,7 +1055,7 @@ export async function confirmCashPaymentAtomic(paymentId: number, tenant?:number
       return { ok: false, reason: "payment is already confirmed" } as ConfirmCashResult;
     }
     // Unreferenced cash (v0.11.13): no invoice to settle against —
-    // confirming it just counts it in the collected totals. The flip
+    // confirmation alone never reduces an invoice. The flip
     // is still conditional on matched = false, so two concurrent confirms
     // give one success and one 409.
     if (payment.invoice_id === null) {
@@ -1533,8 +1536,9 @@ export async function listPayments(distributorId?: number): Promise<PaymentRow[]
     return q<PaymentRow>("SELECT * FROM payments ORDER BY id DESC");
   }
   return q<PaymentRow>(
-    `SELECT p.*,(SELECT applied FROM allocation_reviews a WHERE a.original_payment=p.id) AS reviewed_amount,EXISTS(SELECT FROM allocation_reversals r WHERE r.payment_id=p.id) AS reversed, CASE WHEN p.environment IN ('simulation','legacy-review') OR
+    `SELECT p.*, ca.reason AS assignment_reason, owner.username AS assigned_by,(SELECT applied FROM allocation_reviews a WHERE a.original_payment=p.id) AS reviewed_amount,EXISTS(SELECT FROM allocation_reversals r WHERE r.payment_id=p.id) AS reversed, CASE WHEN p.environment IN ('simulation','legacy-review') OR
        (p.environment IN ('demo','sandbox') AND NOT (SELECT disposable FROM dataset_settings)) THEN false ELSE p.matched END AS matched FROM payments p
+     LEFT JOIN cash_assignments ca ON ca.payment_id=p.id LEFT JOIN users owner ON owner.id=ca.actor_id
      LEFT JOIN invoices i ON i.id = p.invoice_id
      LEFT JOIN shops s ON s.id = COALESCE(i.shop_id, p.shop_id)
      WHERE s.distributor_id = $1 ORDER BY p.id DESC`,
@@ -4774,4 +4778,54 @@ export async function sidebarCounts(distributorId: number): Promise<{ shops: num
     [distributorId]
   );
   return { shops: Number(r?.shops ?? 0), due: Number(r?.due ?? 0), disputes: Number(r?.disputes ?? 0) };
+}
+
+// Original cash declaration is the idempotency boundary. Lock payment first,
+// then invoice, as in confirmCashPaymentAtomic. Read totals AFTER waiting.
+export async function assignConfirmedCash(tenant: number, actor: number, input: {
+  paymentId: number; invoiceId: number; version: number; amount: number; reason: string;
+}) {
+  const {paymentId, invoiceId, version, amount, reason} = input;
+  return withTx(async client => {
+    const payment = await qOne<PaymentRow>(`
+      SELECT p.* FROM payments p JOIN shops s ON s.id=p.shop_id
+      JOIN users u ON u.distributor_id=s.distributor_id CROSS JOIN dataset_settings d
+      WHERE p.id=$1 AND s.distributor_id=$2 AND u.id=$3 AND u.active AND u.role='admin'
+        AND p.source='CASH' AND p.matched AND p.amount=$4 AND p.amount>0
+        AND (p.environment='operational' OR (p.environment='demo' AND d.disposable))
+        AND NOT EXISTS (SELECT FROM allocation_reversals WHERE payment_id=p.id)
+      FOR UPDATE OF p`, [paymentId, tenant, actor, amount], client);
+    if (!payment) return {error:"Confirmed cash unavailable. Refresh Settlement."};
+    if (payment.invoice_id !== null) {
+      const prior = await qOne<{code:string}>(`
+        SELECT e.code FROM cash_assignments a JOIN agreement_evidence e USING(payment_id,invoice_id)
+        WHERE a.payment_id=$1 AND a.invoice_id=$2 AND a.actor_id=$3 AND a.prior_version=$4
+          AND a.reason=$5 AND e.kind='payment'`, [paymentId,invoiceId,actor,version,reason], client);
+      return prior && payment.invoice_id === invoiceId ? {code:prior.code, duplicate:true}
+        : {error:"Cash already allocated. Review the payment history."};
+    }
+    const locked = await client.query("SELECT id FROM invoices WHERE id=$1 AND shop_id=$2 FOR UPDATE",
+      [invoiceId,payment.shop_id]);
+    if (!locked.rowCount) return {error:"Invoice unavailable for this shop."};
+    const state = await qOne<InvoiceRow>("SELECT * FROM invoice_financial_state WHERE id=$1",[invoiceId],client);
+    if (!state || state.status !== "OPEN" || state.balance_version !== version)
+      return {error:"Invoice changed or on hold. Refresh and review the balance."};
+    if (Number(state.pending_declarations) || Number(state.pending_adjustments) ||
+        (await client.query(`SELECT FROM payment_attempts WHERE invoice_id=$1
+          AND (status IN ('executed','pending_verification') OR (status='created' AND reserved_until>now()))
+          UNION ALL SELECT FROM payment_reconciliations WHERE invoice_id=$1 AND status='OPEN' LIMIT 1`,[invoiceId])).rowCount)
+      return {error:"Resolve pending cash, credit or provider activity first."};
+    const remaining = Number(state.collectible) - amount;
+    if (!Number.isSafeInteger(remaining) || remaining < 0)
+      return {error:"The whole payment must fit the collectible balance."};
+
+    // Naming matched fires payment_balance_version for the newly linked invoice.
+    await client.query("UPDATE payments SET invoice_id=$1, matched=true WHERE id=$2",[invoiceId,paymentId]);
+    await client.query(`INSERT INTO cash_assignments
+      (payment_id,invoice_id,shop_id,actor_id,amount,prior_version,remaining,reason)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,[paymentId,invoiceId,payment.shop_id,actor,amount,version,remaining,reason]);
+    const code = await issueEvidence(client,"payment",invoiceId,paymentId,amount,dhakaTodayISO(),"owner-confirmed cash allocation");
+    if (!remaining) await settleInvoiceTx(client,invoiceId);
+    return {code,duplicate:false};
+  });
 }

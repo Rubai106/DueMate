@@ -208,8 +208,8 @@ export default function SettlementBlocks({
  <span className={blockTitle}>Cash received offline</span>
  <p className="mt-3 text-sm leading-relaxed text-vault-ink/70">
  Someone handed over cash with no invoice to attach it to. Record
- the amount and the shop — it counts only after the owner confirms
- it, and it stays unreferenced until then.
+ the amount and shop. An owner must confirm the cash and assign
+ it to an invoice before that balance changes.
  </p>
  <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
  Shop — cash received offline
@@ -331,7 +331,7 @@ export default function SettlementBlocks({
  disabled={busy !== ""}
  className={`${goldBtn} mt-3 w-full`}
  >
- {busy === `confirm-${p.id}` ? "Confirming…" : "Confirm — count it as paid"}
+ {busy === `confirm-${p.id}` ? "Confirming…" : p.invoiceId === null ? "Confirm cash received" : "Confirm — count it as paid"}
  </button>
  ) : (
  <p className="mt-2 text-xs text-vault-goldsoft">Recorded — waiting for owner confirmation.</p>
