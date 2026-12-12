@@ -352,6 +352,8 @@ export interface InvoiceRow {
   pending_declarations?: number;
   historical_amount?: number;
   historical_hold?: boolean;
+  historical_stage?: "investigating" | "reconciliation" | null;
+  written_off?: number | string;
   collectible?: number;
   accounting_remainder?: number;
   stored_status?:string;

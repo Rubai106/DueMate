@@ -1,5 +1,6 @@
 import AllocationReview from "../../AllocationReview";
 import HistoryReview from "../../HistoryReview";
+import HistoryReconcile from "../../HistoryReconcile";
 import {historicalCases} from "@/lib/historical-review";
 import { cookies } from "next/headers";
 import { getMePayload } from "@/lib/auth";
@@ -33,6 +34,8 @@ export const runtime = "nodejs";
 // v0.12.0, §16 item 14: simulated payments are NOT in this story at
 // all — they live in their own "Simulated test payments" section at
 // the bottom, never as the headline, never in these states.
+const HISTORY_LABEL:Record<string,string>={pending:"Awaiting owner decision",substantiated:"Substantiated operational payment",nonoperational:"Confirmed sandbox or simulation",insufficient:"Insufficient evidence",correction:"Referred for correction"};
+
 export type PaymentState = "Recorded" | "Confirmed" | "Matched" | "Settled";
 
 function paymentState(p: {
@@ -115,11 +118,15 @@ export default async function SettlementPage() {
     <>
       <TopBar section="settlement" />
       {reviews.length>0 && <section className={cardCls} aria-label="Historical payment review"><h2>Historical payment review</h2>
-        {reviews.map(r=><details key={r.id} className="my-3"><summary>{r.number??"Unreferenced"} · {formatTaka(r.snapshot.amount)} · {r.decision}</summary>
+        {reviews.map(r=><details key={r.id} className="my-3"><summary>{r.number??"Unreferenced"} · {formatTaka(r.snapshot.amount)} · {HISTORY_LABEL[r.decision]??r.decision}</summary>
           <p>{r.snapshot.source} · originally {r.snapshot.matched?"matched":"unmatched"} · {r.reason}</p>
           <p>Accounting remainder {formatTaka(Number(r.accounting_remainder||0))} · eligible to collect {formatTaka(Number(r.collectible||0))}</p>
           {r.reviewer&&<p>Reviewed by {r.reviewer} · {r.support}</p>}
-          {me.loggedIn&&me.role==="admin"&&<HistoryReview id={r.id} decided={r.decision!=="pending"}/>}</details>)}</section>}
+          {r.historical_stage==="reconciliation"&&<p>Every case on this invoice is decided; the invoice needs an owner reconciliation decision.</p>}
+          {r.historical_reconciliation&&<p>Reconciled: {r.historical_reconciliation==="reopen"?"reopened for collection":`kept settled, ${formatTaka(Number(r.written_off||0))} written off`}.</p>}
+          {me.loggedIn&&me.role==="admin"&&<HistoryReview id={r.id} decided={r.decision!=="pending"}/>}</details>)}
+        {me.loggedIn&&me.role==="admin"&&[...new Map(reviews.filter(r=>r.historical_stage==="reconciliation"&&r.invoice_id).map(r=>[r.invoice_id,r])).values()].map(r=>
+          <HistoryReconcile key={"rec"+r.invoice_id} invoiceId={r.invoice_id} number={r.number} face={Number(r.face)} verified={Number(r.allocated_total||0)} remainder={Math.max(0,Number(r.accounting_remainder||0))}/>)}</section>}
 
 
       <div className="px-5 pb-24 pt-6 min-[901px]:px-7 min-[901px]:pt-[26px]">

@@ -1,0 +1,12 @@
+item,value,unit,currency,status,source,retrieved,used_by_code,notes
+Whisper Large v3 transcription,0.111,per audio hour,USD,first-party,https://groq.com/pricing,2026-12-12,yes (lib/groq.ts ASR_MODEL=whisper-large-v3),Billed with a 10-second minimum per request (third-party summaries); confirm on console.groq.com
+Whisper Large v3 Turbo transcription,0.04,per audio hour,USD,first-party,https://groq.com/pricing,2026-12-12,no,Cheaper alternative; would require a model change and re-evaluation
+gpt-oss-120b input tokens,0.15 or 0.33,per 1M tokens,USD,CONFLICTING third-party,morphllm.com (Oct 2026) says 0.15; pricingsaas.com reports a rise to 0.33 on 2026-12-01,2026-12-12,yes (lib/groq.ts CHAT_MODEL),Groq's own pricing page did not show token prices when read; confirm before use
+gpt-oss-120b output tokens,0.60 or 0.71,per 1M tokens,USD,CONFLICTING third-party,as above,2026-12-12,yes,Confirm before use
+USD to BDT rate,,BDT per USD,BDT,MISSING,,,,"Enter the rate and date you use; do not mix rates across scenarios"
+Hosting (Render web service + Postgres),,per month,USD,MISSING,,,,"Team to record the plan actually used and its invoice"
+Bangladesh telecom / Twilio minutes,,per minute,USD,MISSING,,,,"Cellular scenario only; calling work is frozen for this release"
+Staff support time,,hours per account per month,,MISSING,,,,From pilot time logs only
+Onboarding time,,hours per account,,MISSING,,,,From pilot time logs only
+Comparable local subscription (KarbarX Starter),1500,per month,BDT,first-party (competitor),https://karbarx.com/,2026-12-12,n/a,Price anchor only; not evidence of willingness to pay for DueMate
+Comparable local subscription (KarbarX Business),3000,per month,BDT,first-party (competitor),https://karbarx.com/,2026-12-12,n/a,Price anchor only

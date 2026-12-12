@@ -93,7 +93,7 @@ export default async function LedgerPage() {
     // reads as "In the call queue" below, not "Promise locked".
     if (primary.status!=="OPEN" && primary.status!=="DISPUTED") return {
       shopName:shop.name,amount,pill:"Collection paused",pillCls:pillCls.DISPUTED,meta:metaWithNote,
-      detail:primary.status==="HISTORICAL_REVIEW"?"Historical payment evidence requires owner review.":"Review the invoice hold before follow-up.",
+      detail:primary.status==="HISTORICAL_REVIEW"?(primary.historical_stage==="reconciliation"?"Historical review complete — the owner must reconcile the unverified remainder.":"Historical payment evidence requires owner review."):"Review the invoice hold before follow-up.",
       href:"/dashboard/settlement",hrefLabel:"Review records →",phoneWarning};
     if (prom && prom.status === "LOCKED" && !isPromiseExpired(prom.status, prom.promised_date, todayISO)) {
       const eff = prom.promised_date;

@@ -54,3 +54,12 @@ Other open implementation work includes staff queue assignment and resolution, v
 ## Congress materials
 
 [One-page summary](one-page-summary.md) · [Six-slide deck](DueMate-RC2.pptx) · [Captioned local film](evidence/interaction.mp4) · [Rehearsal and AI provenance](pitch-and-provenance.md) · [Leader checks](leader-checklist.md)
+
+## Addendum — 12 December 2026 (post-merge; original text above unchanged)
+
+The text above describes the RC2 candidate as it stood **before** it was merged. Since then:
+
+1. The candidate was merged to `main` through PR #2 (`3d44995`), and `package.json` reports `0.20.0-rc.2`.
+2. GitHub Actions run #76 (id 48861910659) ran on the push of `3d44995` to `main` on 11 December 2026 and succeeded. This was read from the public Actions page on 12 December 2026. "Remote CI pending" in the table above is therefore out of date.
+3. The viewport matrix used a 1 px tolerance. Five staff routes at 320 px measured 321 px of content and were recorded as `overflow: false`. That is a 1 px overflow, not zero. The rehearsal script is now strict. See `../rc3/verification.md`.
+4. A historical-payment defect was reproduced after the merge, and it is fixed on the working branch `improve/duemate-final-2026-12-14`. A settled invoice whose historical payments were all reviewed stayed in `HISTORICAL_REVIEW` with no exit. See `../rc3/verification.md`.

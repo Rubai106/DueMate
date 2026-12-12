@@ -70,6 +70,9 @@ export async function TopBar({ section }: { section: string }) {
       <p className="font-mono text-[0.68rem] tracking-[0.08em] text-vault-muted2">
         duemate · dashboard / {section}
       </p>
+      {/* v0.21.0 a11y: every dashboard page exposes one h1 (the overview
+          page renders its own visible h1). */}
+      {section !== "overview" && <h1 className="sr-only">{section.charAt(0).toUpperCase() + section.slice(1)}</h1>}
       <div className="flex flex-wrap items-center gap-3">
         {/* Demo-data badge (v0.16.0, P2 batch, audit J-P2-10): one
             home now — the TopBar, so it is on every dashboard page

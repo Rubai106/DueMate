@@ -1,0 +1,8 @@
+   number   | status  | collectible | allocated_total | written_off | events | original_payments 
+------------+---------+-------------+-----------------+-------------+--------+-------------------
+ HIST-DEMO  | SETTLED |           0 |               0 |        8000 |      1 |                 1
+ HIST-DEMO2 | SETTLED |           0 |               0 |        6500 |      1 |                 1
+ HIST-DEMO3 | SETTLED |           0 |               0 |        5200 |      1 |                 1
+ HIST-DEMO4 | SETTLED |           0 |               0 |        4700 |      1 |                 1
+(4 rows)
+

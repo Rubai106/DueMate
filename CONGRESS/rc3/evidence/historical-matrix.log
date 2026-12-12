@@ -1,0 +1,133 @@
+TAP version 13
+# (node:11483) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/claude/work/repo/tests/historical-reconciliation-0210.test.ts is not specified and it doesn't parse as CommonJS.
+# Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+# To eliminate this warning, add "type": "module" to /home/claude/work/repo/package.json.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# [migrate] > Migrating files:
+# [migrate] > - 0001_initial_schema
+# [migrate] > - 0002_seed_distributors
+# [migrate] > - 0003_consent
+# [migrate] \#\#\# MIGRATION 0001_initial_schema (UP) \#\#\#
+# [migrate] \#\#\# MIGRATION 0002_seed_distributors (UP) \#\#\#
+# [migrate] \#\#\# MIGRATION 0003_consent (UP) \#\#\#
+# [migrate] > Migrating files:
+# [migrate] > - 0004_release_boundaries
+# [migrate] > - 0005_review_history
+# [migrate] > - 0006_fixture_and_audit
+# [migrate] > - 0007_historical_review
+# [migrate] > - 0008_contact_corrections
+# [migrate] > - 0009_reversal_followup
+# [migrate] > - 0010_historical_reconciliation
+# [migrate] \#\#\# MIGRATION 0004_release_boundaries (UP) \#\#\#
+# [migrate] \#\#\# MIGRATION 0005_review_history (UP) \#\#\#
+# [migrate] \#\#\# MIGRATION 0006_fixture_and_audit (UP) \#\#\#
+# [migrate] \#\#\# MIGRATION 0007_historical_review (UP) \#\#\#
+# [migrate] \#\#\# MIGRATION 0008_contact_corrections (UP) \#\#\#
+# [migrate] \#\#\# MIGRATION 0009_reversal_followup (UP) \#\#\#
+# [migrate] \#\#\# MIGRATION 0010_historical_reconciliation (UP) \#\#\#
+# Subtest: 1+16 simulated payment on a settled invoice: completed review moves to reconciliation, write-off keeps it settled without counting money
+ok 1 - 1+16 simulated payment on a settled invoice: completed review moves to reconciliation, write-off keeps it settled without counting money
+  ---
+  duration_ms: 46.620492
+  type: 'test'
+  ...
+# Subtest: 2 substantiated payment covering the face value needs no reconciliation
+ok 2 - 2 substantiated payment covering the face value needs no reconciliation
+  ---
+  duration_ms: 18.16015
+  type: 'test'
+  ...
+# Subtest: 3+5+17 partial substantiation with a simulated remainder: owner reopens and only the verified remainder becomes collectible
+ok 3 - 3+5+17 partial substantiation with a simulated remainder: owner reopens and only the verified remainder becomes collectible
+  ---
+  duration_ms: 25.334871
+  type: 'test'
+  ...
+# Subtest: 4 multiple cases: one pending blocks reconciliation; all decided allows it
+ok 4 - 4 multiple cases: one pending blocks reconciliation; all decided allows it
+  ---
+  duration_ms: 20.295171
+  type: 'test'
+  ...
+# Subtest: 6 insufficient evidence on an open invoice holds collection until an explicit reopen
+ok 5 - 6 insufficient evidence on an open invoice holds collection until an explicit reopen
+  ---
+  duration_ms: 11.805519
+  type: 'test'
+  ...
+# Subtest: 7 refer for correction keeps the investigation open
+ok 6 - 7 refer for correction keeps the investigation open
+  ---
+  duration_ms: 12.784461
+  type: 'test'
+  ...
+# Subtest: 8+11 reversal after reconciliation re-imposes the hold; a new decision needs a new reconciliation (I6)
+ok 7 - 8+11 reversal after reconciliation re-imposes the hold; a new decision needs a new reconciliation (I6)
+  ---
+  duration_ms: 29.219855
+  type: 'test'
+  ...
+# Subtest: 9+10 repeated identical reconciliation is idempotent; a conflicting one is rejected
+ok 8 - 9+10 repeated identical reconciliation is idempotent; a conflicting one is rejected
+  ---
+  duration_ms: 12.137893
+  type: 'test'
+  ...
+# Subtest: 18 open dispute or retailer hold blocks reconciliation
+ok 9 - 18 open dispute or retailer hold blocks reconciliation
+  ---
+  duration_ms: 23.524575
+  type: 'test'
+  ...
+# [DueMate] WARNING: RECEIPT_HMAC_SECRET is not set — using a random in-memory secret. Receipts issued now will stop verifying when the server restarts. Set RECEIPT_HMAC_SECRET to a long random value in production (see DEPLOY.md).
+# Subtest: 20 explicit reopen followed by a verified cash payment settles normally
+ok 10 - 20 explicit reopen followed by a verified cash payment settles normally
+  ---
+  duration_ms: 55.414915
+  type: 'test'
+  ...
+# Subtest: 21+22 other tenants and invalid input cannot reconcile
+ok 11 - 21+22 other tenants and invalid input cannot reconcile
+  ---
+  duration_ms: 3.703148
+  type: 'test'
+  ...
+# Subtest: 14 concurrent conflicting reconciliations on separate connections: exactly one wins
+ok 12 - 14 concurrent conflicting reconciliations on separate connections: exactly one wins
+  ---
+  duration_ms: 32.82225
+  type: 'test'
+  ...
+# Subtest: 15 concurrent case decision and reconciliation on one invoice: no deadlock, invariant I6 holds
+ok 13 - 15 concurrent case decision and reconciliation on one invoice: no deadlock, invariant I6 holds
+  ---
+  duration_ms: 26.292212
+  type: 'test'
+  ...
+# Subtest: I5 decisions and reconciliations are append-only
+ok 14 - I5 decisions and reconciliations are append-only
+  ---
+  duration_ms: 14.174985
+  type: 'test'
+  ...
+# Subtest: 23+24 upgrade preserved every original legacy payment and no legacy source inflates collections
+ok 15 - 23+24 upgrade preserved every original legacy payment and no legacy source inflates collections
+  ---
+  duration_ms: 10.238282
+  type: 'test'
+  ...
+# Subtest: I3 no invoice in this fixture set is left trapped without an owner action
+ok 16 - I3 no invoice in this fixture set is left trapped without an owner action
+  ---
+  duration_ms: 5.209638
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1078.719079

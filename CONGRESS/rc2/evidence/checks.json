@@ -36,5 +36,17 @@
   "build": "next build passed, 61 pages generated",
   "nativeOcr": "real Tesseract through OCR route passed",
   "container": "Pending. Docker, Podman, nerdctl and WSL unavailable",
-  "remoteCI": "Pending. Local branch unpublished"
+  "remoteCI": "Pending. Local branch unpublished",
+  "addendum_2026_12_12": {
+    "note": "Added after the fact. The fields above record the RC2 candidate's original local testing and are left unchanged.",
+    "sequence": [
+      "1. Local candidate testing (fields above): 802/802 twice, tsc and next build passed on Windows.",
+      "2. Merged to main via PR #2 as 3d44995903aafdc4c8580faa0ce5508a8428e243.",
+      "3. Remote CI: GitHub Actions run #76 (id 48861910659), push to main at 3d44995903aafdc4c8580faa0ce5508a8428e243 on 11 Dec 2026, conclusion success — read from the public Actions page on 12 Dec 2026.",
+      "4. 12 Dec 2026 working-branch verification: see CONGRESS/rc3/verification.md.",
+      "5. Still incomplete: container build, production backup/off-host recovery, independent language review, buyer validation."
+    ],
+    "remoteCI": "Superseded: no longer pending after merge; see sequence item 3.",
+    "routeMatrixTolerance": "route-matrix.json used overflow = content > width + 1, i.e. a 1 px tolerance. Five staff routes at 320 px recorded content=321 (a 1 px horizontal overflow classified as no overflow). The rehearsal script is now strict (content > width) and records overflowPx."
+  }
 }

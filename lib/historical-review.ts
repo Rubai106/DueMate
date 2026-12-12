@@ -1,8 +1,9 @@
-import { getPool, withTx } from "./db.ts";
+import { getPool, withTx, settleInvoice } from "./db.ts";
 
 export async function historicalCases(tenant:number) {
   return (await getPool().query(`SELECT h.id,h.payment_id,h.reason,h.decision,h.support,h.snapshot,h.posting_id,
-    i.number,i.amount AS face,f.accounting_remainder,f.collectible,u.username AS reviewer,h.decided_at
+    h.invoice_id,i.number,i.amount AS face,f.accounting_remainder,f.collectible,f.allocated_total,f.stored_status,
+    f.historical_stage,f.historical_reconciliation,f.written_off,u.username AS reviewer,h.decided_at
     FROM historical_cases h LEFT JOIN invoices i ON i.id=h.invoice_id LEFT JOIN invoice_financial_state f ON f.id=i.id
     LEFT JOIN users u ON u.id=h.owner_id WHERE h.tenant_id=$1 ORDER BY h.id`,[tenant])).rows;
 }
@@ -45,6 +46,54 @@ export async function decideHistory(tenant:number, owner:number,id:number,decisi
     await c.query("INSERT INTO historical_decisions(case_id,owner_id,before_state,after_state,support,posting_id) VALUES($1,$2,$3,$4,$5,$6)",[id,owner,item.decision,next,support,posting]);
     await c.query("UPDATE historical_cases SET decision=$2,owner_id=$3,support=$4,posting_id=$5,decided_at=now() WHERE id=$1",[id,next,owner,support,next==="pending"?null:posting]);
     if(item.invoice_id) await c.query("UPDATE invoices SET balance_version=balance_version+1 WHERE id=$1",[item.invoice_id]);
+    // v0.21.0: a substantiation that brings an OPEN invoice's verified
+    // remainder to zero settles it (same rule as reviewReversal); nothing
+    // else is settled or reopened implicitly.
+    if(item.invoice_id && next==="substantiated"){
+      const after=(await c.query("SELECT stored_status,accounting_remainder,historical_hold FROM invoice_financial_state WHERE id=$1",[item.invoice_id])).rows[0];
+      if(after.stored_status==="OPEN" && Number(after.accounting_remainder)===0 && !after.historical_hold) await settleInvoice(item.invoice_id,c);
+    }
     return {status:200,caseId:id,decision:next};
+  });
+}
+
+// Historical reconciliation (v0.21.0, P0). Lock order, shared with
+// decideHistory: historical case rows (by id) first, then the invoice row.
+// Every reconciliation is an explicit owner decision with a reason; it never
+// edits payments, cases or decisions, and never changes the invoice face value.
+export type ReconcileResult = {status:number;error?:string;decision?:string;invoiceStatus?:string;remainder?:number};
+export async function reconcileHistory(tenant:number,owner:number,invoiceId:number,decision:string,reason:string):Promise<ReconcileResult> {
+  if(process.env.DUEMATE_DISABLE_HISTORY_DECISIONS==="true") return {status:503,error:"Historical decisions are paused"};
+  reason=String(reason??"").trim();
+  if(!Number.isSafeInteger(invoiceId) || !["reopen","write_off"].includes(decision) || reason.length<4 || reason.length>500)
+    return {status:400,error:"Choose reopen or write off and enter the reason for this decision"};
+  return withTx(async c=>{
+    const cases=(await c.query(`SELECT h.id,h.decision FROM historical_cases h JOIN invoices i ON i.id=h.invoice_id JOIN shops s ON s.id=i.shop_id
+      WHERE h.invoice_id=$1 AND s.distributor_id=$2 ORDER BY h.id FOR UPDATE OF h`,[invoiceId,tenant])).rows;
+    if(!cases.length) return {status:404,error:"No historical review for this invoice"};
+    const inv=(await c.query("SELECT id,status FROM invoices WHERE id=$1 FOR UPDATE",[invoiceId])).rows[0];
+    const st=(await c.query("SELECT * FROM invoice_financial_state WHERE id=$1",[invoiceId])).rows[0];
+    const seq=Number((await c.query(`SELECT coalesce(max(d.id),0) AS seq FROM historical_decisions d JOIN historical_cases h ON h.id=d.case_id WHERE h.invoice_id=$1`,[invoiceId])).rows[0].seq);
+    const prior=(await c.query("SELECT decision,reason FROM historical_reconciliations WHERE invoice_id=$1 AND decision_seq=$2",[invoiceId,seq])).rows[0];
+    if(prior) return prior.decision===decision && prior.reason===reason
+      ? {status:200,decision,invoiceStatus:(await c.query("SELECT status FROM invoices WHERE id=$1",[invoiceId])).rows[0].status,remainder:Number(st.accounting_remainder)}
+      : {status:409,error:"A reconciliation decision is already recorded for these review outcomes"};
+    if(st.historical_stage!=="reconciliation") return {status:409,error:st.historical_stage==="investigating"
+      ? "Decide every historical case before reconciling the invoice" : "This invoice does not need historical reconciliation"};
+    if(!["OPEN","SETTLED"].includes(inv.status)) return {status:409,error:"Resolve the current invoice protection before reconciling"};
+    if((await c.query("SELECT 1 FROM disputes WHERE invoice_id=$1 AND status='OPEN'",[invoiceId])).rowCount)
+      return {status:409,error:"Resolve the open dispute before reconciling"};
+    const remainder=Math.max(0,Number(st.accounting_remainder));
+    if(decision==="reopen" && remainder===0) return {status:409,error:"Nothing remains to collect; record a write-off decision instead"};
+    const after=decision==="reopen"?"OPEN":"SETTLED";
+    await c.query(`INSERT INTO historical_reconciliations(invoice_id,owner_id,decision,reason,decision_seq,face,allocated,remainder,before_status,after_status)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[invoiceId,owner,decision,reason,seq,st.amount,st.allocated_total,remainder,inv.status,after]);
+    if(after==="SETTLED" && inv.status!=="SETTLED") await settleInvoice(invoiceId,c);
+    if(after==="OPEN") await c.query("UPDATE invoices SET status='OPEN' WHERE id=$1",[invoiceId]);
+    await c.query("UPDATE invoices SET balance_version=balance_version+1 WHERE id=$1",[invoiceId]);
+    await c.query("INSERT INTO invoice_events(invoice_id,actor,kind,details) VALUES($1,$2,'historical reconciliation',$3)",[invoiceId,String(owner),
+      JSON.stringify({decision,reason,decisionSeq:seq,face:st.amount,verifiedAllocated:Number(st.allocated_total),remainder,before:inv.status,after,
+        cases:cases.map(x=>({id:x.id,decision:x.decision}))})]);
+    return {status:200,decision,invoiceStatus:after,remainder};
   });
 }

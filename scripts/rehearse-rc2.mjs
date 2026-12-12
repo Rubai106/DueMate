@@ -184,7 +184,7 @@ try{
       for(const width of widths){
         await page.setViewportSize({width,height:900});
         const metrics=await page.evaluate(()=>({viewport:innerWidth,content:document.documentElement.scrollWidth,title:document.title,headings:document.querySelectorAll("h1").length}));
-        matrix.push({role,route,width,status:response.status(),...metrics,overflow:metrics.content>width+1});
+        matrix.push({role,route,width,status:response.status(),...metrics,overflowPx:Math.max(0,metrics.content-width),overflow:metrics.content>width});
       }
       await page.setViewportSize({width:390,height:900});
       await page.screenshot({path:path.join(out,role+"-"+route.replace(/[^a-z0-9]+/gi,"-")+".png")});
