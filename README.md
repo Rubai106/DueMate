@@ -1,11 +1,12 @@
-# DueMate · v0.22.1
+# DueMate · v0.22.2
 
 DueMate helps a Bangladesh distributor and retailer agree what is owed, what can be paid and when. Staff open an overdue invoice. The retailer can confirm the current balance, dispute it, decline collection, request a person or propose different terms in Bangla. A commitment receipt and a later payment allocation carry distinct evidence.
 
-### v0.22.1 — security and deployment gate
+### v0.22.2 — final deployment blocker fix
 
-- Spreadsheet import uses SheetJS CE **0.20.3** from the official SheetJS CDN tarball (pinned in `package.json`, sha512 integrity in `package-lock.json`). The npm registry copy of `xlsx` is frozen at the vulnerable 0.18.5 (CVE-2023-30533, CVE-2024-22363) — do not switch back to a registry range; updates are manual. Import bounds (5 MB file, 10,000 rows, 32 columns, zip-bomb caps) live in `lib/spreadsheetGuard.ts`. Dependency audit: [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md).
-- v0.22.0 is merged to `main` (`1333148`) via PR #9; GitHub CI run #105: 930 tests passed, 0 failed, 0 skipped. **Staging and production deployment have not yet been completed.**
+- Import confirmation is now bounded on the server as well as in the browser: request bytes are capped while streaming before JSON parsing, at most 10,000 rows are accepted, and field types/lengths are strictly validated before any database write. Structurally invalid batches leave shops, invoices, balances and import batches unchanged.
+- Spreadsheet import uses SheetJS CE **0.20.3** from the official SheetJS CDN tarball (pinned in `package.json`, sha512 integrity in `package-lock.json`). The npm registry copy of `xlsx` is frozen at the vulnerable 0.18.5 (CVE-2023-30533, CVE-2024-22363) — do not switch back to a registry range; updates are manual. Browser import bounds (5 MB file, 10,000 rows, 32 columns, zip-bomb caps) live in `lib/spreadsheetGuard.ts`; server confirmation bounds live in `lib/importConfirmValidation.ts`. Dependency audit: [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md).
+- The preceding v0.22.1 release is merged to `main` (`ba06be8074c1c8bc841e1806a11c37edb0afb2e7`) via PR #10; GitHub CI run #109: 941 tests passed, 0 failed, 0 skipped. **Staging and production deployment have not yet been completed.**
 
 ### v0.22.0 — production readiness
 
@@ -37,7 +38,7 @@ Self-service: a distributor can register a 30-day trial workspace (20 shops, 100
 
 [RC4 packet (v0.21.1): security, scorecard, competitors, costs, validation](CONGRESS/rc4/README.md) · [Congress summary](CONGRESS/one-page-summary.md) · [Release handoff and evidence](CONGRESS/evidence-register.md) · [Pilot protocol](CONGRESS/pilot.md)
 
-**Current state and evidence:** [CONGRESS/production-readiness/](CONGRESS/production-readiness/RELEASE-NOTES.md) (v0.22.0, merged PR #9, CI run #105; not deployed). Historical: [CONGRESS/final-audit/](CONGRESS/final-audit/README.md) — what works today, what is disabled (automated phone calls), what the AI does and does not decide, the verification run and the remaining human-validation gaps. Historical release packets (RC1–RC4) are kept under `CONGRESS/` as dated records.
+**Current state and evidence:** [CONGRESS/production-readiness/](CONGRESS/production-readiness/RELEASE-NOTES.md) (v0.22.1 on `main` `ba06be8`, merged PR #10, CI run #109: 941 passed / 0 failed / 0 skipped; v0.22.2 import-protection follow-up; not deployed). Historical: [CONGRESS/final-audit/](CONGRESS/final-audit/README.md) — what works today, what is disabled (automated phone calls), what the AI does and does not decide, the verification run and the remaining human-validation gaps. Historical release packets (RC1–RC4) are kept under `CONGRESS/` as dated records.
 
 ### What is off on this release
 

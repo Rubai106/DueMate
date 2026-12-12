@@ -1,11 +1,17 @@
-# DueMate v0.22.0 — release notes
+# DueMate v0.22.2 — release notes
+
+- **Current follow-up:** v0.22.2 (final deployment blocker fix) — server-side import-confirmation bounds; see `CHANGELOG.md`.
+- **Base release:** v0.22.1 on `main` as `ba06be8074c1c8bc841e1806a11c37edb0afb2e7` via **PR #10**.
+- **CI:** GitHub Actions run **#109** — **941 tests passed, 0 failed, 0 skipped**.
+- **Deployment:** staging and production deployment have **not yet been completed**. No live URL is claimed.
+
+## v0.22.0 production-readiness packet
 
 - **Version:** 0.22.0 (`package.json`, `package-lock.json`)
 - **Start:** `4bb5e5a` (origin/main, v0.21.3)
 - **Merged:** to `main` as `1333148ade9bb5efce5bf52f1cf3c54d89332309` via **PR #9** (`release/duemate-0.22.0`), 12 December 2026.
 - **CI:** GitHub Actions run **#105** — **930 tests passed, 0 failed, 0 skipped**.
-- **Deployment:** staging and production deployment have **not yet been completed**. No live URL is claimed.
-- **Follow-up:** v0.22.1 (security and deployment gate) closes the spreadsheet-parser CVEs and corrects this packet; see `CHANGELOG.md` and `docs/SECURITY-AUDIT.md`.
+- **Follow-ups:** v0.22.1 (security and deployment gate) closes the spreadsheet-parser CVEs; v0.22.2 adds server-side import-confirmation protection. See `CHANGELOG.md` and `docs/SECURITY-AUDIT.md`.
 
 ## Commits on main
 

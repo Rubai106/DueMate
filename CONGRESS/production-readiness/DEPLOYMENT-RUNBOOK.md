@@ -1,11 +1,11 @@
-# DueMate v0.22.0 — deployment runbook
+# DueMate v0.22.2 — deployment runbook
 
 This runbook is for the operator. **Nothing below has been run against production.** No production credentials were available to this work, and none were used. Every step was rehearsed locally on disposable databases (see [TEST-RESULTS.md](TEST-RESULTS.md)). Each step that changes production needs the owner's explicit approval at the moment it runs.
 
 ## 0. Before the window
 
 1. **Rotate every secret that has ever been shared in a chat, file or ticket.** That includes the Neon database password, the Groq key, the bKash sandbox credentials, `RETAILER_LINK_SECRET` and `RECEIPT_HMAC_SECRET`. When rotating `RECEIPT_HMAC_SECRET`, move the old value into `RECEIPT_PREVIOUS_KEYS` so issued receipts still verify.
-2. Confirm the release commit is `main` `1333148ade9bb5efce5bf52f1cf3c54d89332309` (v0.22.0, PR #9, GitHub CI run #105) against [RELEASE-NOTES.md](RELEASE-NOTES.md). Staging and production deployment have not yet been completed.
+2. Confirm the base release commit is `main` `ba06be8074c1c8bc841e1806a11c37edb0afb2e7` (v0.22.1, PR #10, GitHub CI run #109: 941 tests passed, 0 failed, 0 skipped), then confirm the v0.22.2 import-protection commit/PR being deployed against [RELEASE-NOTES.md](RELEASE-NOTES.md). Staging and production deployment have not yet been completed.
 3. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) and accept it.
 4. Prepare the environment per [docs/ENVIRONMENT.md](../../docs/ENVIRONMENT.md). Production must **not** set `DUEMATE_DEMO_DATASET`, `DUEMATE_SEED_DEMO_STAFF` or `DUEMATE_ALLOW_REAL_DISPATCH`.
 
@@ -32,7 +32,7 @@ Then compare, per workspace, invoice count, face value, verified allocations and
 2. **Large tables:** if `payments` has more than ~1M rows, build the new index first, outside the deploy:
    `CREATE INDEX CONCURRENTLY payments_unmatched_by_invoice ON payments(invoice_id) WHERE NOT matched;`
    Migration 0018 then skips it (`IF NOT EXISTS`).
-3. **Deploy** the v0.22.0 build with the prepared environment. The server applies pending migrations at start. To apply them as a separate step instead, run `npm run migrate` before starting.
+3. **Deploy** the current v0.22.2 build (base v0.22.1 `ba06be8` plus the import-protection follow-up) with the prepared environment. The server applies pending migrations at start. To apply them as a separate step instead, run `npm run migrate` before starting.
 4. **Verify:**
    - `GET /api/health/ready` → `200`, `pendingMigrations: 0`.
    - `GET /api/health` → `status: ok` (provider reachability only).

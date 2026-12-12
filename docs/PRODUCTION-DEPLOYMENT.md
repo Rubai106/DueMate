@@ -1,5 +1,7 @@
 # Production deployment
 
+Current base release: v0.22.1 on `main` (`ba06be8074c1c8bc841e1806a11c37edb0afb2e7`, PR #10, GitHub CI run #109: 941 tests passed, 0 failed, 0 skipped). v0.22.2 adds server-side import-confirmation protection. **Staging and production deployment have not yet been completed.**
+
 The step-by-step runbook, with backup, rehearsal on a copy, the production window, verification and rollback, is [CONGRESS/production-readiness/DEPLOYMENT-RUNBOOK.md](../CONGRESS/production-readiness/DEPLOYMENT-RUNBOOK.md). The readiness assessment is [DEPLOYMENT-READINESS.md](../CONGRESS/production-readiness/DEPLOYMENT-READINESS.md).
 
 What the platform needs:

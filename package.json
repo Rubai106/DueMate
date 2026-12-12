@@ -37,7 +37,7 @@
     "audit:ledger": "node --env-file-if-exists=.env scripts/ledger-review.mjs",
     "drill:backup": "node --experimental-strip-types scripts/backup-restore-drill.ts"
   },
-  "version": "0.22.1",
+  "version": "0.22.2",
   "overrides": {
     "postcss": "$postcss"
   }
