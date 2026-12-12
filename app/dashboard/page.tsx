@@ -1,7 +1,11 @@
 import {
   listShops, listInvoices, listPayments, listPromises,
-
+  getWorkspace, countUsersForDistributor,
 } from "@/lib/db";
+import { cookies } from "next/headers";
+import { getSessionUser } from "@/lib/auth";
+import { trialDaysLeft, workspaceStatus } from "@/lib/workspace";
+import OnboardingChecklist from "./OnboardingChecklist";
 import {addDaysISO} from "@/lib/rules";
 import { dhakaTodayISO } from "@/lib/dates";
 import { computeMoneyStrip } from "@/lib/money-strip";
@@ -26,6 +30,48 @@ export default async function Dashboard() {
   const invoices = await listInvoices(distributorId);
   const payments = await listPayments(distributorId);
   const promises = await listPromises(distributorId);
+
+  // v0.21.0, onboarding checklist: a self-registered workspace
+  // (owner_mobile set at signup) sees it until every item is done
+  // or the owner dismisses it. Items read real counts; the
+  // grandfathered/demo workspaces never see it. While it shows,
+  // the older First-step card below is suppressed — one ask, once.
+  const workspace = distributorId > 0 ? await getWorkspace(distributorId) : null;
+  const session = await getSessionUser(
+    new Request("http://localhost/dashboard", {
+      headers: { cookie: (await cookies()).toString() },
+    })
+  );
+  const checklistItems = [
+    {
+      label: "Add your first shop",
+      hint: "Add it by hand, or photograph the khata and let DueMate read it.",
+      href: "/dashboard/add-records",
+      done: shops.length > 0,
+    },
+    {
+      label: "Add your first invoice",
+      hint: "The amount a shop owes and when it is due — the queue builds from there.",
+      href: "/dashboard/add-records",
+      done: invoices.length > 0,
+    },
+    {
+      label: "Invite your staff",
+      hint: "They join with their mobile number and set their own password.",
+      href: "/admin",
+      done: distributorId > 0 && (await countUsersForDistributor(distributorId)) > 1,
+    },
+  ];
+  const showChecklist =
+    !!workspace?.owner_mobile &&
+    !workspace.onboarding_dismissed_at &&
+    checklistItems.some((i) => !i.done);
+  const checklistStatusLine =
+    workspaceStatus(workspace) === "trial"
+      ? trialDaysLeft(workspace) > 0
+        ? `Your 30-day trial has ${trialDaysLeft(workspace)} day(s) left. Bookkeeping is open now; AI calling and bKash payment links unlock after approval.`
+        : "Your trial period has ended. Bookkeeping stays open; AI calling and bKash payment links unlock after approval."
+      : "Your workspace is approved — AI calling and bKash payment links are unlocked.";
   // v0.12.0, §16 item 5: "today" is the Dhaka date.
 
   const todayISO = dhakaTodayISO();
@@ -111,7 +157,14 @@ export default async function Dashboard() {
             distributor does not need a permanent import card in the
             middle of the operational view. Once invoices exist it
             collapses to one line, the link to add records. */}
-        {invoices.length === 0 ? (
+        {showChecklist && workspace ? (
+        <OnboardingChecklist
+          businessName={workspace.name}
+          statusLine={checklistStatusLine}
+          items={checklistItems}
+          canDismiss={session?.role === "admin"}
+        />
+        ) : invoices.length === 0 ? (
         <section aria-label="First step" className="mt-5 rounded-[14px] border border-[rgba(233,185,73,0.4)] bg-[rgba(233,185,73,0.08)] p-5">
           <Kicker>First step</Kicker>
           <h2 className="mt-2 font-vault text-[1.25rem] font-semibold">Import a khata</h2>

@@ -4,6 +4,7 @@ import { requireStaffUser } from "@/lib/auth";
 import { requireAiRateLimit, readJsonBodyWithLimit } from "@/lib/ai-rate-limit";
 import { listInvoices } from "@/lib/db";
 import { requireCsrf } from "@/lib/csrf";
+import { callingGate } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -47,6 +48,11 @@ export async function POST(req: Request) {
   const last=Array.isArray(body?.history)?body.history.at(-1):null;
   const text=String(body?.text??(last?.role==="user"?last.content:"")??"").trim();
   if(text.length>1500) return NextResponse.json({error:"Please use a shorter reply"},{status:400});
+  // v0.21.0, approval gate: the browser negotiation is AI calling —
+  // locked for trial (unapproved) and suspended workspaces, exactly
+  // like the phone paths. Approved workspaces pass untouched.
+  const workspace=await callingGate(session.distributorId);
+  if(!workspace.ok) return NextResponse.json({error:workspace.error},{status:workspace.status});
   const result=await browserTurn(session,invoiceId,String(body?.conversation??""),Number(body?.revision??0),text,body?.commit===true);
   return NextResponse.json(result,{status:result.status});
 }

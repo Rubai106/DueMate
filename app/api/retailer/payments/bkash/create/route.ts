@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { invoiceById } from "@/lib/db";
+import { invoiceById, retailerShop } from "@/lib/db";
 import { requireRetailer } from "@/lib/retailer-links";
 import { startBkashCheckout } from "@/lib/bkash-create";
 import { requireCsrf } from "@/lib/csrf";
+import { bkashGate } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -34,6 +35,14 @@ export async function POST(req: Request) {
   const invoice = await invoiceById(invoiceId,retailer.shopId);
   if (!invoice || invoice.shop_id !== retailer.shopId) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
+  }
+  // v0.21.0, approval gate: bKash payment links unlock when the
+  // shop's workspace is approved. Checked before any checkout row
+  // or bKash call exists; the message is retailer-safe.
+  const shop = await retailerShop(retailer.shopId);
+  const workspace = await bkashGate(shop?.distributor_id ?? 1);
+  if (!workspace.ok) {
+    return NextResponse.json({ error: workspace.error }, { status: workspace.status });
   }
   const result = await startBkashCheckout(invoiceId, amount);
   if (!result.ok) {

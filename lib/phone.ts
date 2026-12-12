@@ -14,6 +14,7 @@ import {
   manualCallsToday,
 } from "./db.ts";
 import { twilioConfig, toE164BD, placeCall, appBaseUrl, mediaStreamUrl } from "./twilio.ts";
+import { callingGate, callLimitGate } from "./workspace.ts";
 
 export interface PhoneCallResult {
   status: number;
@@ -74,6 +75,18 @@ export async function requestPhoneCall(
   const gate = await canPhoneCall(invoiceId);
   if (!gate.ok) return { status: gate.status, body: { error: gate.error } };
   const { invoice, shop } = gate;
+
+  // v0.21.0, approval gate: a trial (unapproved) or suspended
+  // workspace cannot place AI calls — manual tap and auto tick
+  // alike, since both come through here. Approved workspaces
+  // (including every pre-existing distributor) pass untouched.
+  const workspaceDistributorId = shop?.distributor_id ?? distributorId;
+  if (workspaceDistributorId !== undefined) {
+    const workspace = await callingGate(workspaceDistributorId);
+    if (!workspace.ok) return { status: workspace.status, body: { error: workspace.error } };
+    const callLimit = await callLimitGate(workspaceDistributorId);
+    if (!callLimit.ok) return { status: callLimit.status, body: { error: callLimit.error } };
+  }
 
   if (source !== "auto" && !withinCallHours()) {
     const { start, end } = callHours();

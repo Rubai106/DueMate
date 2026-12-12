@@ -80,6 +80,12 @@ export interface SessionUser {
   // scoped like any staff account (no global view). Rows written
   // before the column existed read as distributor 1.
   distributorId: number;
+  // v0.21.0, self-serve registration: platform-wide powers (the
+  // workspace list, approve, suspend) sit behind this flag. A
+  // self-registered workspace owner is an 'admin' of their own
+  // distributor only and never carries it — only the deployer's
+  // pre-existing admins (migration 0011) and the bootstrap admin do.
+  isPlatformAdmin: boolean;
 }
 
 interface ResolvedSession {
@@ -122,6 +128,7 @@ export async function getSessionUser(req: Request): Promise<SessionUser | null> 
     username: s.user.username,
     role: s.user.role,
     distributorId: s.user.distributor_id ?? 1,
+    isPlatformAdmin: s.user.is_platform_admin === 1,
   };
 }
 
@@ -156,6 +163,7 @@ export async function getMePayload(req: Request): Promise<{
   username?: string;
   role?: string;
   distributorId?: number;
+  isPlatformAdmin?: boolean;
   mustChangePassword?: boolean;
   usersExist: boolean;
 }> {
@@ -167,6 +175,7 @@ export async function getMePayload(req: Request): Promise<{
     username: s.user.username,
     role: s.user.role,
     distributorId: s.user.distributor_id ?? 1,
+    isPlatformAdmin: s.user.is_platform_admin === 1,
     mustChangePassword: s.mustChangePassword,
     usersExist,
   };
@@ -216,4 +225,27 @@ export async function requireAdmin(req: Request): Promise<Response | null> {
     return jsonError("admin role required", 403);
   }
   return null;
+}
+
+/** Platform admin only (v0.21.0): the deployer's own account(s),
+ *  flagged is_platform_admin. A workspace owner — admin of their own
+ *  distributor — is refused here exactly like staff: platform powers
+ *  (workspace list, approve, suspend) never come with a self-serve
+ *  signup. */
+export async function requirePlatformAdmin(req: Request): Promise<Response | null> {
+  const err = await requireAdmin(req);
+  if (err) return err;
+  const s = await resolveSession(req);
+  if (!s || s.user.is_platform_admin !== 1) {
+    return jsonError("platform admin required", 403);
+  }
+  return null;
+}
+
+/** Like requirePlatformAdmin, but returns the resolved session user
+ *  when the guard passes. */
+export async function requirePlatformAdminUser(req: Request): Promise<SessionUser | Response> {
+  const err = await requirePlatformAdmin(req);
+  if (err) return err;
+  return (await getSessionUser(req))!;
 }

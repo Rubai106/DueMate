@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { confirmImportAtomic } from "@/lib/db";
+import { confirmImportAtomic, getWorkspace, TrialLimitError } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
+import { TRIAL_MAX_INVOICES, TRIAL_MAX_SHOPS, workspaceStatus } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -38,9 +39,19 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "rows are required" }, { status: 400 });
   }
   try {
-    const result = await confirmImportAtomic(rows, session.distributorId);
+    // v0.21.0: trial workspaces import under the same shop/invoice
+    // caps as manual entry, judged on what would actually be created.
+    const ws = await getWorkspace(session.distributorId);
+    const limits =
+      workspaceStatus(ws) === "trial"
+        ? { maxShops: TRIAL_MAX_SHOPS, maxInvoices: TRIAL_MAX_INVOICES }
+        : undefined;
+    const result = await confirmImportAtomic(rows, session.distributorId, limits);
     return NextResponse.json(result);
-  } catch {
+  } catch (e) {
+    if (e instanceof TrialLimitError) {
+      return NextResponse.json({ error: e.message }, { status: 403 });
+    }
     return NextResponse.json(
       { error: "Import failed — nothing was saved. Check the rows and try again." },
       { status: 500 }

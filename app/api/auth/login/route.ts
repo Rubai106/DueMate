@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   getUserByUsername,
   createSession,
+  getWorkspace,
   isLoginLocked,
   recordLoginFailure,
   resetLoginFailures,
@@ -52,6 +53,16 @@ export async function POST(req: Request) {
   if (!verifyPassword(password, user.password_hash)) {
     if (await recordLoginFailure(username)) return locked;
     return generic;
+  }
+  // v0.21.0: a suspended workspace's users cannot sign in. Checked
+  // only AFTER the password verifies, so the clear message below
+  // never tells a password guesser that the account exists.
+  const workspace = await getWorkspace(user.distributor_id ?? 1);
+  if (workspace?.status === "suspended") {
+    return NextResponse.json(
+      { error: "this workspace is suspended — contact DueMate support to restore access" },
+      { status: 403 }
+    );
   }
   await resetLoginFailures(username);
   const token = newSessionToken();

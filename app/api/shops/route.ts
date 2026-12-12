@@ -3,6 +3,7 @@ import { createShop, hasShopWithPhone, listShops, withTx } from "@/lib/db";
 import { requireStaffUser, requireAdminUser } from "@/lib/auth";
 import { canonicaliseBDPhone, isUsableBDPhone, DUPLICATE_PHONE_WARNING, PHONE_WARNING } from "@/lib/phones";
 import { requireCsrf } from "@/lib/csrf";
+import { shopLimitGate } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -27,6 +28,11 @@ export async function POST(req: Request) {
   const weeklyCap = Number(body?.weeklyCap ?? 50000);
   if (!Number.isInteger(weeklyCap) || weeklyCap < 0 || weeklyCap>2147483647)
     return NextResponse.json({ error: "weeklyCap must be a non-negative whole taka amount" }, { status: 400 });
+  // v0.21.0: trial workspaces are capped at 20 shops (approved
+  // workspaces are never capped) — refused with a clear message,
+  // never a silent failure.
+  const limit = await shopLimitGate(session.distributorId);
+  if (!limit.ok) return NextResponse.json({ error: limit.error }, { status: limit.status });
   const id = await createShop(name, String(body?.phone ?? ""), weeklyCap, session.distributorId);
   // Warn at creation for an unusable phone (v0.14.0, Batch 3, audit
   // J-P1-14): the failure used to surface only at call time,
