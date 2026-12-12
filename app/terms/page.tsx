@@ -4,6 +4,11 @@ import { SIGNUP_CONSENT_VERSION, TRIAL_DAYS, TRIAL_MAX_INVOICES, TRIAL_MAX_SHOPS
 
 export const metadata: Metadata = { title: "DueMate — Terms" };
 
+// v0.21.3 (R4): rendered per request so the CSP nonce minted in
+// middleware matches the inline scripts Next stamps. A prerendered
+// copy would carry no nonce and its scripts would be blocked.
+export const dynamic = "force-dynamic";
+
 // v0.21.2 (final audit B1): the terms a workspace owner accepts at signup.
 // Figures come from lib/workspace.ts so the page cannot drift from the
 // limits the server enforces.

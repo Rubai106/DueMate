@@ -201,7 +201,12 @@ test("B13: security headers are configured for every route; retailer pages send 
   const rules = await cfg.headers();
   const all = rules.find((r) => r.source === "/:path*")!.headers;
   const v = (k: string) => all.find((h) => h.key === k)?.value ?? "";
-  assert.match(v("Content-Security-Policy"), /frame-ancestors 'none'/);
+  // v0.21.3 (R4): the CSP moved from this static config to the
+  // middleware, which mints a per-request nonce for strict script-src.
+  // The frame-ancestors baseline lives in lib/csp.ts now.
+  const { contentSecurityPolicy } = await import("../lib/csp.ts");
+  assert.match(contentSecurityPolicy("testnonce"), /frame-ancestors 'none'/);
+  assert.equal(v("Content-Security-Policy"), "", "no duplicate nonce-less CSP from config");
   assert.equal(v("X-Frame-Options"), "DENY");
   assert.equal(v("X-Content-Type-Options"), "nosniff");
   assert.match(v("Permissions-Policy"), /microphone=\(self\)/);
@@ -248,7 +253,10 @@ test("B19: the queue's batched lookups are tenant-scoped and match the per-row h
   assert.equal(calls.has(invB), false);
   const queue = src("app/dashboard/queue/page.tsx");
   assert.doesNotMatch(queue, /await paymentHistoryForShop\(|await listCallsForInvoice\(|await paidTotalForInvoice\(/, "no per-row query remains");
-  assert.match(queue, /prioritised\.slice\(0, QUEUE_LIMIT\)/);
+  // v0.21.3 (R3): ordering for the chosen sort mode runs over the full
+  // candidate set, then the display limit slices — never the reverse.
+  assert.match(queue, /orderQueue\(queueInput, prioritised, sortMode\)/);
+  assert.match(queue, /ordered\.slice\(0, QUEUE_LIMIT\)/);
 });
 
 test("B20: application connections disable PostgreSQL JIT and bound statement time", () => {

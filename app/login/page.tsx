@@ -1,4 +1,8 @@
 "use client";
+
+// v0.21.3 (R4): rendered per request via layout.tsx in this folder,
+// so the CSP nonce minted in middleware matches the inline scripts
+// Next stamps (segment config is ignored in client components).
 import { useEffect, useState } from "react";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms live in
 // the shared module now — this page used to carry its own copies in

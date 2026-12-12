@@ -17,6 +17,7 @@ import {
 } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
 import { hashPassword } from "@/lib/auth";
+import { clientIpFromHeaders } from "@/lib/client-ip";
 
 // v0.21.2 (final audit B9): unknown and disabled usernames take the same
 // path as a wrong password — a scrypt check against a throwaway hash (same
@@ -34,10 +35,12 @@ export const runtime = "nodejs";
 // session cookie (8 hours) and reports whether the user must change
 // their password first (password_changed_at is NULL until they do).
 // Brute-force protection (v0.10.1, security fix 3): 5 consecutive
-// failed sign-ins lock the account for 15 minutes (429 while locked);
-// a successful sign-in clears the counter. Failures for unknown or
-// disabled users are not counted, so the lock cannot be used to probe
-// which accounts exist.
+// failed sign-ins lock the (username, client IP) pair for 15 minutes
+// (429 while locked); a successful sign-in clears that pair's counter.
+// Failures for unknown or disabled users are counted exactly like real
+// ones (v0.21.2, B9), so the lock cannot be used to probe which
+// accounts exist. The pair key (v0.21.3, R1) means knowing a username
+// is no longer enough to lock its owner out from another address.
 export async function POST(req: Request) {
   // CSRF (v0.19.0, F-11): sign-in mints a session, so a forged login
   // (login CSRF) would sign the victim in as the attacker's account.
@@ -56,15 +59,16 @@ export async function POST(req: Request) {
     { status: 429 }
   );
   if (!username || !password || username.length > 120) return generic;
-  if (await isLoginLocked(username)) return locked;
+  const clientIp = clientIpFromHeaders(req.headers);
+  if (await isLoginLocked(username, clientIp)) return locked;
   const user = await getUserByUsername(username);
   if (!user || user.active !== 1) {
     verifyPassword(password, TIMING_EQUALISER_HASH);
-    if (await recordLoginFailure(username)) return locked;
+    if (await recordLoginFailure(username, clientIp)) return locked;
     return generic;
   }
   if (!verifyPassword(password, user.password_hash)) {
-    if (await recordLoginFailure(username)) return locked;
+    if (await recordLoginFailure(username, clientIp)) return locked;
     return generic;
   }
   // v0.21.0: a suspended workspace's users cannot sign in. Checked
@@ -77,7 +81,7 @@ export async function POST(req: Request) {
       { status: 403 }
     );
   }
-  await resetLoginFailures(username);
+  await resetLoginFailures(username, clientIp);
   const token = newSessionToken();
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
   await createSession(user.id, hashToken(token), expiresAt);
