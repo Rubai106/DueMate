@@ -24,7 +24,7 @@ Method: read every new route and the dashboard rendering path, then attack each 
 
 | Risk | Note |
 |---|---|
-| **Credentials shared in chat** (Neon production URL, Groq key, bKash sandbox, HMAC secrets) | Not used and not in the repo or ZIP. **Rotate all of them before deploying.** |
+| **Credentials shared in chat** (Neon production URL, Groq key, bKash sandbox, HMAC secrets) | Not used and not in the repo. **Rotate all of them before deploying.** |
 | `/api/health` is public and reports whether Groq, Twilio and bKash are configured and reachable | Pre-existing. No secrets. Consider restricting it at the proxy. |
 | SR link minting is not rate-limited per SR | Links are single-use and 24-hour, for the SR's own shops only. |
 | Field-visit notes are free text and may contain personal data | Visible to the workspace only. Covered by the retention policy for workspace data, not by transcript scrubbing. |

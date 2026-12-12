@@ -92,6 +92,14 @@ services:
         sync: false
       - key: RECEIPT_HMAC_SECRET
         sync: false
+      - key: RECEIPT_PREVIOUS_KEYS
+        sync: false
+      # Render terminates TLS at one proxy hop; without this the app
+      # keys rate limits / login lockout on the proxy address.
+      - key: DUEMATE_TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: DUEMATE_PLATFORM_ADMIN_USERNAMES
+        sync: false
       - key: AUTO_CALL_TICK_SECRET
         sync: false
       - key: CALL_HOURS_START

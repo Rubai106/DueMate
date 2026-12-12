@@ -1,6 +1,6 @@
 # Implementation — v0.22.0
 
-Branch `claude/duemate-final-production-readiness`, from `4bb5e5a`. Commits are listed in [RELEASE-NOTES.md](RELEASE-NOTES.md).
+Developed on branch `claude/duemate-final-production-readiness` from `4bb5e5a`; merged to `main` (`1333148`) via PR #9. Staging/production not yet deployed. Commits are listed in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
 ## A. Credit notes and adjustments
 - Migration 0015, plus `createAdjustment` / `submitAdjustment` / `withdrawAdjustment` / `decideAdjustment` in `lib/db.ts`. API: `/api/adjustments`, `/api/adjustments/[id]`, `/api/workspace/adjustment-policy`. UI: `/dashboard/adjustments` (`app/AdjustmentsPanel.tsx`).

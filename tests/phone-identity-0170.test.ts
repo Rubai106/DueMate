@@ -14,6 +14,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
+// Fixture dates are relative to the upcoming Saturday (Dhaka), not
+// hardcoded: these tests were written against Sat 2026-12-12 and the
+// promise fixtures expired the next day. Offsets preserve the exact
+// weekday/week relationships (D(0)=Saturday, D(2)=next Monday).
+import { addDaysISO } from "../lib/rules.ts";
+import { dhakaTodayISO } from "../lib/dates.ts";
+const _today = dhakaTodayISO();
+const BASE = addDaysISO(_today, (6 - new Date(_today + "T00:00:00Z").getUTCDay() + 7) % 7);
+const D = (offset: number) => addDaysISO(BASE, offset);
+
 register("./auth-hooks.mjs", import.meta.url);
 const { schema, db } = await setupTestSchema("phone_identity_0170");
 
@@ -59,8 +69,8 @@ async function createShopApi(cookie: string, name: string, phone: string) {
 test("two shops sharing one number remain separate without both grants", async () => {
   const a = await db.createShop("Shop A", "01710000101", 50000);
   const b = await db.createShop("Shop B", "+8801710000101", 50000);
-  const invA = await db.createInvoice(a, "INV-PA", 30000, "2026-12-12");
-  await db.createPromise(invA, 30000, "2026-12-12");
+  const invA = await db.createInvoice(a, "INV-PA", 30000, D(0));
+  await db.createPromise(invA, 30000, D(0));
   assert.equal(await db.lockedTotalForShop(a), 30000);
   assert.equal(await db.lockedTotalForShop(b), 0, "a family contact does not share a limit");
 });
@@ -68,8 +78,8 @@ test("two shops sharing one number remain separate without both grants", async (
 test("shops with no phone never share a cap", async () => {
   const a = await db.createShop("No Phone A", "", 50000);
   const b = await db.createShop("No Phone B", "", 50000);
-  const invA = await db.createInvoice(a, "INV-NA", 30000, "2026-12-12");
-  await db.createPromise(invA, 30000, "2026-12-12");
+  const invA = await db.createInvoice(a, "INV-NA", 30000, D(0));
+  await db.createPromise(invA, 30000, D(0));
   assert.equal(await db.lockedTotalForShop(a), 30000);
   assert.equal(await db.lockedTotalForShop(b), 0, "no phone, no shared identity");
 });

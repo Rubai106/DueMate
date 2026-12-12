@@ -1,20 +1,22 @@
 # Test results — v0.22.0
 
-**Environment:** Linux container, Node v22.23.5, npm, PostgreSQL 16 (local cluster, loopback), Google Chrome via playwright-core. Network egress is restricted: `api.groq.com`, `translate.google.com`, GitHub and Google account hosts are blocked. All data is synthetic. Date 2026-12-12 (Asia/Dhaka).
+**Merged state:** v0.22.0 is on `main` (`1333148ade9bb5efce5bf52f1cf3c54d89332309`) via PR #9. **GitHub Actions run #105: 930 tests passed, 0 failed, 0 skipped.** Staging and production deployment have not yet been completed.
+
+**Restricted local environment (the table below):** Linux container, Node v22.23.5, npm, PostgreSQL 16 (local cluster, loopback), Google Chrome via playwright-core. Network egress is restricted: `api.groq.com`, `translate.google.com`, GitHub and Google account hosts are blocked. All data is synthetic. Date 2026-12-12 (Asia/Dhaka).
 
 ## Gates on the final code
 
 | Command | Result |
 |---|---|
-| `npm ci` | OK. Run again from the extracted ZIP; see RELEASE-NOTES |
+| `npm ci` | OK |
 | `npx tsc --noEmit` | clean (0 errors) |
-| `DATABASE_URL=postgres://…/duemate_test npm test` | **930 tests: 928 pass, 2 fail, 0 skipped, 0 cancelled** (131 s), final run after the last change |
+| `DATABASE_URL=postgres://…/duemate_test npm test` | **930 tests: 928 passed, 2 environment-dependent failures, 0 skipped (restricted local environment; GitHub Actions run #105: 930 passed, 0 failed, 0 skipped)** (131 s), final run after the last change |
 | `npm run build` | exit 0 |
 | `node scripts/browser-check.mjs` (production build, `next start`, demo DB with the synthetic personas) | **94 checks, 0 failed** (`evidence/browser-check.json`, screenshots in `evidence/screens/`) |
 | `npm run drill:backup` | **DRILL PASSED**: upgrade, backup, restore and 11 verifications (`evidence/backup-restore-drill.json`) |
 | `scripts/profile-0220.ts`, `scripts/page-timing-0220.mjs` | see Performance below (`evidence/page-timings.jsonl`) |
 
-**The 2 failures are environmental, and also fail at baseline:**
+**The 2 restricted-local failures are environmental, and also fail at baseline** (both pass in GitHub Actions run #105):
 - `preflight: admin route is admin-only and returns the same checks`
 - `preflight: the CLI script prints the checklist and exits 1 when a check fails`
 

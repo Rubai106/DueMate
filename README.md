@@ -1,6 +1,11 @@
-# DueMate · v0.22.0
+# DueMate · v0.22.1
 
 DueMate helps a Bangladesh distributor and retailer agree what is owed, what can be paid and when. Staff open an overdue invoice. The retailer can confirm the current balance, dispute it, decline collection, request a person or propose different terms in Bangla. A commitment receipt and a later payment allocation carry distinct evidence.
+
+### v0.22.1 — security and deployment gate
+
+- Spreadsheet import uses SheetJS CE **0.20.3** from the official SheetJS CDN tarball (pinned in `package.json`, sha512 integrity in `package-lock.json`). The npm registry copy of `xlsx` is frozen at the vulnerable 0.18.5 (CVE-2023-30533, CVE-2024-22363) — do not switch back to a registry range; updates are manual. Import bounds (5 MB file, 10,000 rows, 32 columns, zip-bomb caps) live in `lib/spreadsheetGuard.ts`. Dependency audit: [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md).
+- v0.22.0 is merged to `main` (`1333148`) via PR #9; GitHub CI run #105: 930 tests passed, 0 failed, 0 skipped. **Staging and production deployment have not yet been completed.**
 
 ### v0.22.0 — production readiness
 
@@ -16,7 +21,7 @@ Docs: [Install](docs/INSTALL.md) · [Environment](docs/ENVIRONMENT.md) · [Produ
 
 ### Run locally
 
-Use Node 22 and PostgreSQL 16. Install with `npm ci`. Configure an application database and private session/receipt secrets per [.env.example](.env.example). Apply migrations and provision the first administrator with `node --env-file-if-exists=.env scripts/bootstrap.mjs`. Then run `npm run build` and `npm start`. An operational bootstrap creates zero sample shops. For disposable fixture setup, rehearsal and rollback, see [DEPLOY.md](DEPLOY.md).
+Use Node 22 and PostgreSQL 16. Install with `npm ci`. Configure an application database and private session/receipt secrets per [.env.example](.env.example). Apply migrations and provision the first administrator with `node --env-file-if-exists=.env scripts/bootstrap.mjs`. Then run `npm run build` and `npm start`. An operational bootstrap creates zero sample shops. For disposable fixture setup, rehearsal and rollback, see the [deployment runbook](CONGRESS/production-readiness/DEPLOYMENT-RUNBOOK.md).
 
 ### What decides a financial action
 
@@ -32,7 +37,7 @@ Self-service: a distributor can register a 30-day trial workspace (20 shops, 100
 
 [RC4 packet (v0.21.1): security, scorecard, competitors, costs, validation](CONGRESS/rc4/README.md) · [Congress summary](CONGRESS/one-page-summary.md) · [Release handoff and evidence](CONGRESS/evidence-register.md) · [Pilot protocol](CONGRESS/pilot.md)
 
-**Current state and evidence:** [CONGRESS/final-audit/](CONGRESS/final-audit/README.md) — what works today, what is disabled (automated phone calls), what the AI does and does not decide, the verification run and the remaining human-validation gaps. Historical release packets (RC1–RC4) are kept under `CONGRESS/` as dated records.
+**Current state and evidence:** [CONGRESS/production-readiness/](CONGRESS/production-readiness/RELEASE-NOTES.md) (v0.22.0, merged PR #9, CI run #105; not deployed). Historical: [CONGRESS/final-audit/](CONGRESS/final-audit/README.md) — what works today, what is disabled (automated phone calls), what the AI does and does not decide, the verification run and the remaining human-validation gaps. Historical release packets (RC1–RC4) are kept under `CONGRESS/` as dated records.
 
 ### What is off on this release
 

@@ -10,6 +10,16 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+
+// Fixture dates are relative to the upcoming Saturday (Dhaka), not
+// hardcoded: these tests were written against Sat 2026-12-12 and the
+// promise fixtures expired the next day. Offsets preserve the exact
+// weekday/week relationships (D(0)=Saturday, D(2)=next Monday).
+import { addDaysISO } from "../lib/rules.ts";
+import { dhakaTodayISO } from "../lib/dates.ts";
+const _today = dhakaTodayISO();
+const BASE = addDaysISO(_today, (6 - new Date(_today + "T00:00:00Z").getUTCDay() + 7) % 7);
+const D = (offset: number) => addDaysISO(BASE, offset);
 const { schema, db } = await setupTestSchema("distributors");
 
 
@@ -28,21 +38,21 @@ const shopB = Number(
 );
 await grantSharedCapacity(shopA,shopB);
 const invA = Number(
-  (await db.getPool().query("INSERT INTO invoices (shop_id, number, amount, due_date, status) VALUES ($1, $2, $3, $4, $5) RETURNING id", [shopA, "INV-221", 30000, "2026-12-12", "OPEN"])).rows[0].id
+  (await db.getPool().query("INSERT INTO invoices (shop_id, number, amount, due_date, status) VALUES ($1, $2, $3, $4, $5) RETURNING id", [shopA, "INV-221", 30000, D(0), "OPEN"])).rows[0].id
 );
 const invB = Number(
-  (await db.getPool().query("INSERT INTO invoices (shop_id, number, amount, due_date, status) VALUES ($1, $2, $3, $4, $5) RETURNING id", [shopB, "INV-225", 20000, "2026-12-14", "OPEN"])).rows[0].id
+  (await db.getPool().query("INSERT INTO invoices (shop_id, number, amount, due_date, status) VALUES ($1, $2, $3, $4, $5) RETURNING id", [shopB, "INV-225", 20000, D(2), "OPEN"])).rows[0].id
 );
 // Distributor 1 locks ৳30,000. That alone fits the ৳50,000 cap.
-await db.createPromise(invA, 30000, "2026-12-12");
+await db.createPromise(invA, 30000, D(0));
 
 test("lockedTotalForShop sums LOCKED promises across distributors sharing a phone", async () => {
-  assert.equal(await db.lockedTotalForShop(shopA, "2026-12-12"), 30000);
-  assert.equal(await db.lockedTotalForShop(shopB, "2026-12-12"), 30000, "distributor 2 sees distributor 1's lock");
+  assert.equal(await db.lockedTotalForShop(shopA, D(0)), 30000);
+  assert.equal(await db.lockedTotalForShop(shopB, D(0)), 30000, "distributor 2 sees distributor 1's lock");
 });
 
 test("a lock that fits one distributor exceeds the shared cap once the other is counted", async () => {
-  const shared = await db.lockedTotalForShop(shopB, "2026-12-12");
+  const shared = await db.lockedTotalForShop(shopB, D(0));
   // ৳25,000 more would fit distributor 2 alone (cap 50000, nothing locked
   // there) but exceeds the shared cap once distributor 1's ৳30,000 counts.
   assert.equal(checkPromiseLock(50000, 0, 25000).allowed, true, "fits distributor 2 alone");
@@ -52,12 +62,12 @@ test("a lock that fits one distributor exceeds the shared cap once the other is 
 });
 
 test("promise options for the second distributor are reduced by the first's lock", async () => {
-  const shared = await db.lockedTotalForShop(shopB, "2026-12-12");
+  const shared = await db.lockedTotalForShop(shopB, D(0));
   const { options, suggestedAmount } = promiseOptions(
-    { amount: 20000, dueDateISO: "2026-12-14" },
+    { amount: 20000, dueDateISO: D(2) },
     { weeklyCap: 50000, distributorName: "Demo Distributor 2" },
     shared,
-    "2026-12-01"
+    D(-11)
   );
   // Room is 50000 - 30000 = 20000, so the full ৳20,000 invoice just fits.
   assert.equal(suggestedAmount, 20000);
@@ -67,14 +77,14 @@ test("promise options for the second distributor are reduced by the first's lock
 });
 
 test("options shrink when the other distributor locks more", async () => {
-  await db.createPromise(invA, 15000, "2026-12-12"); // shared locked now 45000
-  const shared = await db.lockedTotalForShop(shopB, "2026-12-12");
+  await db.createPromise(invA, 15000, D(0)); // shared locked now 45000
+  const shared = await db.lockedTotalForShop(shopB, D(0));
   assert.equal(shared, 45000);
   const { options, suggestedAmount } = promiseOptions(
-    { amount: 20000, dueDateISO: "2026-12-14" },
+    { amount: 20000, dueDateISO: D(2) },
     { weeklyCap: 50000, distributorName: "Demo Distributor 2" },
     shared,
-    "2026-12-01"
+    D(-11)
   );
   assert.equal(suggestedAmount, 5000);
   assert.ok(!options.some((o) => o.amount === 20000 && !o.installments), "no full option");
@@ -97,10 +107,10 @@ test("distributor names resolve from the shops table", async () => {
 
 test("cross-distributor option labels never leak cap numbers", () => {
   const { options } = promiseOptions(
-    { amount: 20000, dueDateISO: "2026-12-14" },
+    { amount: 20000, dueDateISO: D(2) },
     { weeklyCap: 50000, distributorName: "Demo Distributor 2" },
     45000,
-    "2026-12-01"
+    D(-11)
   );
   const blob = JSON.stringify(options);
   assert.doesNotMatch(blob, /50000/, "cap must not appear");
