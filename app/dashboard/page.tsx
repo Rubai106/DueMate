@@ -72,9 +72,9 @@ export default async function Dashboard() {
   const checklistStatusLine =
     workspaceStatus(workspace) === "trial"
       ? trialDaysLeft(workspace) > 0
-        ? `Your 30-day trial has ${trialDaysLeft(workspace)} day(s) left. Bookkeeping is open now; AI calling and bKash payment links unlock after approval.`
-        : "Your trial period has ended. Bookkeeping stays open; AI calling and bKash payment links unlock after approval."
-      : "Your workspace is approved — AI calling and bKash payment links are unlocked.";
+        ? `Your 30-day trial has ${trialDaysLeft(workspace)} day(s) left. Bookkeeping is open now; AI-assisted browser negotiation and bKash payment links unlock after approval.`
+        : "Your trial period has ended. Bookkeeping stays open; AI-assisted browser negotiation and bKash payment links unlock after approval."
+      : "Your workspace is approved — AI-assisted browser negotiation and bKash payment links are unlocked.";
   // v0.12.0, §16 item 5: "today" is the Dhaka date.
 
   const todayISO = dhakaTodayISO();

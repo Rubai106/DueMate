@@ -85,12 +85,12 @@ export async function callingGate(distributorId: number): Promise<WorkspaceGate>
   const ws = await getWorkspace(distributorId);
   const status = workspaceStatus(ws);
   if (status === "suspended") {
-    return refused("This workspace is suspended — AI calling is off. Contact DueMate support.");
+    return refused("This workspace is suspended — AI-assisted browser negotiation is off. Contact DueMate support.");
   }
   if (status === "trial") {
     return refused(
-      "AI calling unlocks after your workspace is approved. Bookkeeping is open now; " +
-        "we review new workspaces before switching calling on."
+      "AI-assisted browser negotiation unlocks after your workspace is approved. Bookkeeping is open now; " +
+        "we review new workspaces before switching it on."
     );
   }
   return OK;
@@ -107,7 +107,7 @@ export async function callLimitGate(distributorId: number): Promise<WorkspaceGat
   const used = await countCallsThisMonth(distributorId);
   if (used >= TRIAL_MAX_CALLS_PER_MONTH) {
     return refused(
-      `Trial limit reached: ${TRIAL_MAX_CALLS_PER_MONTH} AI calls per month. ` +
+      `Trial limit reached: ${TRIAL_MAX_CALLS_PER_MONTH} AI-assisted negotiations per month. ` +
         "Approval lifts the limit."
     );
   }
