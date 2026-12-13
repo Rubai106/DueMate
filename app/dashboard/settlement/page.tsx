@@ -16,6 +16,7 @@ import BkashReconciliationPanel from "../../BkashReconciliationPanel";
 import { sourceLabel, isSimulatedPayment, cardCls, Kicker, SectionHeading, TopBar } from "../ui";
 import { formatDateBD } from "@/lib/dates";
 import { formatTaka } from "@/lib/format";
+import { paymentState } from "@/lib/payment-state";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -27,29 +28,17 @@ export const runtime = "nodejs";
 // repeated the legend, so it is gone; the row keeps its state pill).
 //   Recorded — written down, but not yet confirmed or matched: it
 //     counts for nothing yet. (Unmatched cash.)
-//   Confirmed — cash the owner confirmed: it counts against the
-//     invoice from here on.
+//   Confirmed — cash the owner confirmed but has not linked to any
+//     invoice yet: only assigned cash reduces an invoice.
 //   Matched — verified and linked to an invoice: it counts against
-//     what is still owed. (bKash verified against bKash.)
+//     what is still owed, including partially allocated cash
+//     (v0.22.3: linked cash is Matched, never Confirmed).
 //   Settled — this payment closed the invoice: nothing more is owed
 //     on it.
 // v0.12.0, §16 item 14: simulated payments are NOT in this story at
 // all — they live in their own "Simulated test payments" section at
 // the bottom, never as the headline, never in these states.
 const HISTORY_LABEL:Record<string,string>={pending:"Awaiting owner decision",substantiated:"Substantiated operational payment",nonoperational:"Confirmed sandbox or simulation",insufficient:"Insufficient evidence",correction:"Referred for correction"};
-
-export type PaymentState = "Recorded" | "Confirmed" | "Matched" | "Settled";
-
-function paymentState(p: {
-  source: string;
-  matched: number;
-  invoice_id: number | null;
-}, invoiceSettled: boolean): PaymentState {
-  if (invoiceSettled && p.matched===1) return "Settled";
-  if (p.matched === 1 && p.source === "CASH") return "Confirmed";
-  if (p.matched === 1) return "Matched";
-  return "Recorded";
-}
 
 /** Plain-language source for the latest-matched line. Simulated
  *  payments never reach this line (v0.12.0, §16 item 14) — the
@@ -81,13 +70,14 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
   const shopName = new Map(shops.map((s) => [s.id, s.name]));
 
   const params = await searchParams;
+  const remainderOf = (p: typeof payments[number]) => p.amount - Number(p.allocated_amount ?? 0);
   const unassigned = payments.filter(p => p.source === "CASH" && p.matched === 1 && !p.reversed &&
-    p.invoice_id === null && p.shop_id && p.amount > 0 && ["operational","demo"].includes(p.environment ?? ""));
+    p.invoice_id === null && p.shop_id && remainderOf(p) > 0 && ["operational","demo"].includes(p.environment ?? ""));
   const offset = Math.min(Math.max(0, Math.trunc(Number(params?.offset) || 0)), Math.max(0,unassigned.length-1));
   const selected = unassigned.find(p => p.id === Number(params?.cash));
   const term = String(params?.bill ?? "").trim().toLowerCase().slice(0,80);
   const eligible = selected ? invoices.filter(i => i.shop_id === selected.shop_id && i.status === "OPEN" &&
-    !Number(i.pending_adjustments) && !Number(i.pending_declarations) && Number(i.collectible) >= selected.amount &&
+    !Number(i.pending_adjustments) && !Number(i.pending_declarations) && Number(i.collectible) > 0 &&
     i.number.toLowerCase().includes(term)).sort((a,b)=>Number(b.number.toLowerCase()===term)-Number(a.number.toLowerCase()===term)) : [];
 
   const openMatching = invoices
@@ -140,18 +130,18 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
       <section id="cash-review" aria-label="Cash allocation" className={cardCls+" my-4 grid gap-3 text-sm break-words"}>
         <h2 className="text-lg font-semibold">Confirmed cash awaiting allocation ({unassigned.length})</h2>
         {unassigned.length === 0 ? <p>No confirmed cash waiting for an invoice.</p> : <>
-          <p>Check the shop and ledger. These payments reduce no invoice until assigned. Apply each payment in full only once.</p>
+          <p>Check the shop and ledger. Unallocated cash reduces no invoice. Split a receipt across invoices or allocate part of it — the remainder stays here.</p>
           <div className="grid gap-2 md:grid-cols-2">
             {unassigned.slice(offset,offset+10).map(p=><a key={p.id} className="rounded-lg border border-white/20 p-3 hover:border-vault-gold"
               href={`?cash=${p.id}&offset=${offset}#cash-review`}>
-              #{p.id} · {shopName.get(p.shop_id!)} · {formatTaka(p.amount)} · {p.paid_at.slice(0,10)} · Review
+              #{p.id} · {shopName.get(p.shop_id!)} · {formatTaka(remainderOf(p))} unallocated{Number(p.allocated_amount ?? 0) > 0 ? ` of ${formatTaka(p.amount)}` : ""} · {p.paid_at.slice(0,10)} · Review
             </a>)}
           </div>
           {offset>0 && <a className={ghostBtn} href={`?offset=${Math.max(0,offset-10)}#cash-review`}>Previous payments</a>}
           {offset+10<unassigned.length && <a className={ghostBtn} href={`?offset=${offset+10}#cash-review`}>Next payments</a>}
         </>}
         {selected && <>
-          <strong>#{selected.id} · {shopName.get(selected.shop_id!)} · {formatTaka(selected.amount)} · {selected.reference}</strong>
+          <strong>#{selected.id} · {shopName.get(selected.shop_id!)} · {formatTaka(remainderOf(selected))} unallocated of {formatTaka(selected.amount)} · {selected.reference}</strong>
           <form action="/dashboard/settlement#cash-review" className="flex flex-wrap items-end gap-2">
             <input className="hidden" type="hidden" name="cash" value={selected.id}/>
             <input className="hidden" type="hidden" name="offset" value={offset}/>
@@ -160,8 +150,8 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
           </form>
           {eligible.length>30 && <p>Showing 30 of {eligible.length}. Search by exact number for another invoice.</p>}
         </>}
-        {params?.cash && <CashAssignment key={String(params.cash)+term} owner={me.role==="admin"} paymentId={Number(params.cash)}
-          amount={selected?.amount ?? 0} bills={eligible.slice(0,30).map(i=>({id:i.id,number:i.number,
+        {params?.cash && <CashAssignment key={String(params.cash)} owner={me.role==="admin"} paymentId={Number(params.cash)}
+          amount={selected ? remainderOf(selected) : 0} receiptAmount={selected?.amount ?? 0} bills={eligible.slice(0,30).map(i=>({id:i.id,number:i.number,
             version:i.balance_version!,balance:Number(i.collectible),due:String(i.due_date).slice(0,10)}))}/>}
       </section>
       {reviews.length>0 && <section className={cardCls} aria-label="Historical payment review"><h2>Historical payment review</h2>
@@ -303,7 +293,8 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
                 return (
                 <div key={p.id} className="mt-2 flex flex-wrap items-center gap-x-3 border-t border-dashed border-white/10 pt-2 text-sm">
                   <span className="font-mono text-xs text-vault-muted">{p.reference || "—"}</span>
-                  {p.assignment_reason && <span className="break-all">#{p.id} · Assigned to {invoiceById.get(p.invoice_id!)?.number} by {p.assigned_by} · {p.assignment_reason}</span>}
+                  {p.assignment_reason && <span className="break-all">#{p.id} · Assigned{p.invoice_id ? ` to ${invoiceById.get(p.invoice_id)?.number}` : ""} by {p.assigned_by} · {p.assignment_reason}</span>}
+                  {Number(p.allocated_amount ?? 0) > 0 && p.invoice_id === null && <span>{formatTaka(Number(p.allocated_amount))} allocated · {formatTaka(p.amount - Number(p.allocated_amount))} unallocated</span>}
                   <b>{formatTaka(p.amount)}</b>
                   <span className={`shrink-0 rounded-full border border-[rgba(169,178,204,0.28)] px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] ${st === "Settled" ? "bg-emerald-400/15 text-emerald-300" : st === "Matched" ? "bg-emerald-400/15 text-emerald-300" : st === "Confirmed" ? "bg-sky-400/15 text-sky-300" : "bg-amber-400/15 text-amber-200"}`}>
                     {st}

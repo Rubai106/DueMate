@@ -771,6 +771,9 @@ export interface PaymentRow {
   environment?:string;
   assignment_reason?:string;
   assigned_by?:string;
+  /** Split allocation (v0.22.3): taka of this receipt already linked
+   *  to invoices through allocation lines (0 for ordinary payments). */
+  allocated_amount?:number;
   reviewed_amount?:number|null;
   reversed?:boolean;
   id: number;
@@ -1536,9 +1539,14 @@ export async function listPayments(distributorId?: number): Promise<PaymentRow[]
     return q<PaymentRow>("SELECT * FROM payments ORDER BY id DESC");
   }
   return q<PaymentRow>(
-    `SELECT p.*, ca.reason AS assignment_reason, owner.username AS assigned_by,(SELECT applied FROM allocation_reviews a WHERE a.original_payment=p.id) AS reviewed_amount,EXISTS(SELECT FROM allocation_reversals r WHERE r.payment_id=p.id) AS reversed, CASE WHEN p.environment IN ('simulation','legacy-review') OR
+    `SELECT p.*, ca.reason AS assignment_reason, owner.username AS assigned_by,(SELECT applied FROM allocation_reviews a WHERE a.original_payment=p.id) AS reviewed_amount,EXISTS(SELECT FROM allocation_reversals r WHERE r.payment_id=p.id) AS reversed,
+       (SELECT coalesce(sum(child.amount),0)::int FROM cash_assignments ca2 JOIN payments child ON child.id=ca2.allocation_payment_id
+          WHERE ca2.payment_id=p.id AND child.matched) AS allocated_amount,
+       CASE WHEN p.environment IN ('simulation','legacy-review') OR
        (p.environment IN ('demo','sandbox') AND NOT (SELECT disposable FROM dataset_settings)) THEN false ELSE p.matched END AS matched FROM payments p
-     LEFT JOIN cash_assignments ca ON ca.payment_id=p.id LEFT JOIN users owner ON owner.id=ca.actor_id
+     LEFT JOIN LATERAL (SELECT reason, actor_id FROM cash_assignments
+          WHERE payment_id=p.id OR allocation_payment_id=p.id ORDER BY id DESC LIMIT 1) ca ON true
+     LEFT JOIN users owner ON owner.id=ca.actor_id
      LEFT JOIN invoices i ON i.id = p.invoice_id
      LEFT JOIN shops s ON s.id = COALESCE(i.shop_id, p.shop_id)
      WHERE s.distributor_id = $1 ORDER BY p.id DESC`,
@@ -4827,5 +4835,106 @@ export async function assignConfirmedCash(tenant: number, actor: number, input: 
     const code = await issueEvidence(client,"payment",invoiceId,paymentId,amount,dhakaTodayISO(),"owner-confirmed cash allocation");
     if (!remaining) await settleInvoiceTx(client,invoiceId);
     return {code,duplicate:false};
+  });
+}
+
+// Split allocation (v0.22.3): one confirmed cash receipt distributed
+// across several same-shop invoices, or partially allocated leaving
+// a remainder unallocated. The owner enters every line amount —
+// nothing is ever allocated automatically or guessed. Each line
+// becomes a child payment row (matched, linked to its invoice) so
+// allocated_payments, balances, receipts and the existing reversal
+// flow work unchanged; cash_assignments keeps one append-only audit
+// row per line. The whole request is one transaction: any rejected
+// line rolls back every line. requestKey makes retries idempotent:
+// the same key with the same lines returns the original receipts,
+// the same key with different lines is a conflict. Reversing a line
+// through reverseAllocation un-matches its child payment, which
+// restores both the invoice balance and the receipt remainder.
+export async function assignConfirmedCashSplit(tenant: number, actor: number, input: {
+  paymentId: number; amount: number; reason: string; requestKey: string;
+  lines: { invoiceId: number; version: number; amount: number }[];
+}) {
+  const {paymentId, amount, reason, requestKey} = input;
+  const lines = [...input.lines].sort((a, b) => a.invoiceId - b.invoiceId);
+  return withTx(async client => {
+    const payment = await qOne<PaymentRow>(`
+      SELECT p.* FROM payments p JOIN shops s ON s.id=p.shop_id
+      JOIN users u ON u.distributor_id=s.distributor_id CROSS JOIN dataset_settings d
+      WHERE p.id=$1 AND s.distributor_id=$2 AND u.id=$3 AND u.active AND u.role='admin'
+        AND p.source='CASH' AND p.matched AND p.amount=$4 AND p.amount>0
+        AND (p.environment='operational' OR (p.environment='demo' AND d.disposable))
+        AND NOT EXISTS (SELECT FROM allocation_reversals WHERE payment_id=p.id)
+      FOR UPDATE OF p`, [paymentId, tenant, actor, amount], client);
+    if (!payment) return {error:"Confirmed cash unavailable. Refresh Settlement."};
+    if (payment.invoice_id !== null)
+      return {error:"Cash already allocated. Review the payment history."};
+
+    const allocatedRow = await qOne<{total:number}>(`
+      SELECT coalesce(sum(child.amount),0)::int AS total
+      FROM cash_assignments ca JOIN payments child ON child.id=ca.allocation_payment_id
+      WHERE ca.payment_id=$1 AND child.matched`, [paymentId], client);
+    const alreadyAllocated = Number(allocatedRow?.total ?? 0);
+    const remainderBefore = payment.amount - alreadyAllocated;
+
+    // Idempotent retry: this request key already landed.
+    const prior = (await client.query(`
+      SELECT ca.invoice_id, ca.amount, ca.prior_version, ca.actor_id, ca.reason, e.code
+      FROM cash_assignments ca
+      LEFT JOIN agreement_evidence e ON e.payment_id=ca.allocation_payment_id AND e.kind='payment'
+      WHERE ca.payment_id=$1 AND ca.request_key=$2 ORDER BY ca.invoice_id`,
+      [paymentId, requestKey])).rows;
+    if (prior.length) {
+      const same = prior.length === lines.length && prior.every((row, i) =>
+        row.invoice_id === lines[i].invoiceId && row.amount === lines[i].amount &&
+        row.prior_version === lines[i].version && row.actor_id === actor && row.reason === reason);
+      if (!same) return {error:"This allocation request was already used with different amounts. Refresh Settlement."};
+      const allocated = lines.reduce((sum, l) => sum + l.amount, 0);
+      return {codes: prior.map(r => r.code as string), duplicate:true, allocated, remainder: remainderBefore};
+    }
+
+    const total = lines.reduce((sum, l) => sum + l.amount, 0);
+    if (!lines.length || total <= 0 || total > remainderBefore)
+      return {error:"Allocation amounts exceed the unallocated remainder. Refresh Settlement."};
+
+    // Lock every invoice in id order (deadlock-safe), then validate
+    // every line before writing anything.
+    const states = new Map<number, InvoiceRow>();
+    for (const line of lines) {
+      const locked = await client.query("SELECT id FROM invoices WHERE id=$1 AND shop_id=$2 FOR UPDATE",
+        [line.invoiceId, payment.shop_id]);
+      if (!locked.rowCount) return {error:"Invoice unavailable for this shop."};
+      const state = await qOne<InvoiceRow>("SELECT * FROM invoice_financial_state WHERE id=$1",[line.invoiceId],client);
+      if (!state || state.status !== "OPEN" || state.balance_version !== line.version)
+        return {error:"Invoice changed or on hold. Refresh and review the balance."};
+      if (Number(state.pending_declarations) || Number(state.pending_adjustments) ||
+          (await client.query(`SELECT FROM payment_attempts WHERE invoice_id=$1
+            AND (status IN ('executed','pending_verification') OR (status='created' AND reserved_until>now()))
+            UNION ALL SELECT FROM payment_reconciliations WHERE invoice_id=$1 AND status='OPEN' LIMIT 1`,[line.invoiceId])).rowCount)
+        return {error:"Resolve pending cash, credit or provider activity first."};
+      if (line.amount > Number(state.collectible))
+        return {error:"An allocation amount exceeds its invoice balance. Refresh and review."};
+      states.set(line.invoiceId, state);
+    }
+
+    const codes: string[] = [];
+    for (const line of lines) {
+      const child = await client.query(`
+        INSERT INTO payments(invoice_id,shop_id,amount,source,reference,matched,paid_at,idempotency_key,environment)
+        VALUES($1,$2,$3,'CASH',$4,true,$5,$6,$7) RETURNING id`,
+        [line.invoiceId, payment.shop_id, line.amount,
+         `Split allocation from cash #${paymentId} · ${payment.reference}`,
+         payment.paid_at, `cash-split:${paymentId}:${requestKey}:${line.invoiceId}`,
+         payment.environment ?? "operational"]);
+      const childId = child.rows[0].id as number;
+      const remaining = Number(states.get(line.invoiceId)!.collectible) - line.amount;
+      await client.query(`INSERT INTO cash_assignments
+        (payment_id,invoice_id,shop_id,actor_id,amount,prior_version,remaining,reason,allocation_payment_id,request_key)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [paymentId,line.invoiceId,payment.shop_id,actor,line.amount,line.version,remaining,reason,childId,requestKey]);
+      codes.push(await issueEvidence(client,"payment",line.invoiceId,childId,line.amount,dhakaTodayISO(),"owner-confirmed split cash allocation"));
+      if (!remaining) await settleInvoiceTx(client,line.invoiceId);
+    }
+    return {codes, duplicate:false, allocated:total, remainder:remainderBefore-total};
   });
 }

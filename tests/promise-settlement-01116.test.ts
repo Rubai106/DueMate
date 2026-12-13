@@ -204,8 +204,11 @@ test("item 3: each payment reads as exactly one of recorded / confirmed / matche
   // state string now — the per-row meaning field (and its render)
   // was the repeat of the legend, so it is gone. Same assertion,
   // same strength: the four states are still the only answers.
+  // v0.22.3: paymentState moved to lib/payment-state.ts so the
+  // status rules are unit-tested directly; same assertion, new home.
+  const stateLib = src("lib/payment-state.ts");
   for (const state of ["Recorded", "Confirmed", "Matched", "Settled"]) {
-    assert.match(page, new RegExp(`return "${state}"`), `paymentState can answer ${state}`);
+    assert.match(stateLib, new RegExp(`return "${state}"`), `paymentState can answer ${state}`);
   }
   assert.match(page, /Recorded — written down, counts for nothing yet/, "the legend defines Recorded");
   assert.match(page, /Confirmed — the owner confirmed the cash/, "the legend defines Confirmed");
