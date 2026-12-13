@@ -6,3 +6,9 @@ node_modules/
 __pycache__/
 *.pyc
 tsconfig.tsbuildinfo
+
+.env.*
+!.env.example
+data/
+*.log
+.DS_Store
