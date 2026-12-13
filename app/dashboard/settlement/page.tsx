@@ -1,9 +1,10 @@
+import CashAssignment from "../../CashAssignment";
 import AllocationReview from "../../AllocationReview";
 import HistoryReview from "../../HistoryReview";
 import HistoryReconcile from "../../HistoryReconcile";
 import {historicalCases} from "@/lib/historical-review";
 import { dashboardSession } from "../tenant";
-import { inputCls } from "@/lib/ui";
+import { ghostBtn, inputCls } from "@/lib/ui";
 import {
   listShops, listInvoices, listPayments,
   listPendingCashPayments, listBkashTrxNotes, listOpenPaymentReconciliations,
@@ -67,7 +68,7 @@ function settlementSourceLabel(source: string): string {
 // export has every payment.
 const PICKER_LIMIT = 500;
 const PAYMENTS_LIMIT = 300;
-export default async function SettlementPage({ searchParams }: { searchParams?: Promise<{ q?: string }> }) {
+export default async function SettlementPage({ searchParams }: { searchParams?: Promise<{ q?: string; cash?:string; offset?:string; bill?:string }> }) {
   const pickerQuery = ((await searchParams)?.q ?? "").trim().toLowerCase().slice(0, 80);
   // v0.11.16, tenant isolation (review P0): every row on this page
   // is the signed-in admin/staff user's distributor's only. v0.22.0: read
@@ -78,6 +79,16 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
   const invoices = await listInvoices(distributorId);
   const payments = await listPayments(distributorId);
   const shopName = new Map(shops.map((s) => [s.id, s.name]));
+
+  const params = await searchParams;
+  const unassigned = payments.filter(p => p.source === "CASH" && p.matched === 1 && !p.reversed &&
+    p.invoice_id === null && p.shop_id && p.amount > 0 && ["operational","demo"].includes(p.environment ?? ""));
+  const offset = Math.min(Math.max(0, Math.trunc(Number(params?.offset) || 0)), Math.max(0,unassigned.length-1));
+  const selected = unassigned.find(p => p.id === Number(params?.cash));
+  const term = String(params?.bill ?? "").trim().toLowerCase().slice(0,80);
+  const eligible = selected ? invoices.filter(i => i.shop_id === selected.shop_id && i.status === "OPEN" &&
+    !Number(i.pending_adjustments) && !Number(i.pending_declarations) && Number(i.collectible) >= selected.amount &&
+    i.number.toLowerCase().includes(term)).sort((a,b)=>Number(b.number.toLowerCase()===term)-Number(a.number.toLowerCase()===term)) : [];
 
   const openMatching = invoices
     .filter((i) => i.status === "OPEN")
@@ -126,6 +137,33 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
   return (
     <>
       <TopBar section="settlement" />
+      <section id="cash-review" aria-label="Cash allocation" className={cardCls+" my-4 grid gap-3 text-sm break-words"}>
+        <h2 className="text-lg font-semibold">Confirmed cash awaiting allocation ({unassigned.length})</h2>
+        {unassigned.length === 0 ? <p>No confirmed cash waiting for an invoice.</p> : <>
+          <p>Check the shop and ledger. These payments reduce no invoice until assigned. Apply each payment in full only once.</p>
+          <div className="grid gap-2 md:grid-cols-2">
+            {unassigned.slice(offset,offset+10).map(p=><a key={p.id} className="rounded-lg border border-white/20 p-3 hover:border-vault-gold"
+              href={`?cash=${p.id}&offset=${offset}#cash-review`}>
+              #{p.id} · {shopName.get(p.shop_id!)} · {formatTaka(p.amount)} · {p.paid_at.slice(0,10)} · Review
+            </a>)}
+          </div>
+          {offset>0 && <a className={ghostBtn} href={`?offset=${Math.max(0,offset-10)}#cash-review`}>Previous payments</a>}
+          {offset+10<unassigned.length && <a className={ghostBtn} href={`?offset=${offset+10}#cash-review`}>Next payments</a>}
+        </>}
+        {selected && <>
+          <strong>#{selected.id} · {shopName.get(selected.shop_id!)} · {formatTaka(selected.amount)} · {selected.reference}</strong>
+          <form action="/dashboard/settlement#cash-review" className="flex flex-wrap items-end gap-2">
+            <input className="hidden" type="hidden" name="cash" value={selected.id}/>
+            <input className="hidden" type="hidden" name="offset" value={offset}/>
+            <label className="min-w-0">Find invoice by number<input name="bill" maxLength={80} defaultValue={term} className={inputCls}/></label>
+            <button className={ghostBtn}>Search invoices</button>
+          </form>
+          {eligible.length>30 && <p>Showing 30 of {eligible.length}. Search by exact number for another invoice.</p>}
+        </>}
+        {params?.cash && <CashAssignment key={String(params.cash)+term} owner={me.role==="admin"} paymentId={Number(params.cash)}
+          amount={selected?.amount ?? 0} bills={eligible.slice(0,30).map(i=>({id:i.id,number:i.number,
+            version:i.balance_version!,balance:Number(i.collectible),due:String(i.due_date).slice(0,10)}))}/>}
+      </section>
       {reviews.length>0 && <section className={cardCls} aria-label="Historical payment review"><h2>Historical payment review</h2>
         {reviews.map(r=><details key={r.id} className="my-3"><summary>{r.number??"Unreferenced"} · {formatTaka(r.snapshot.amount)} · {HISTORY_LABEL[r.decision]??r.decision}</summary>
           <p>{r.snapshot.source} · originally {r.snapshot.matched?"matched":"unmatched"} · {r.reason}</p>
@@ -254,7 +292,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
               {/* One state per payment (v0.11.16) — recorded, confirmed,
                   matched or settled — with what each one means. */}
               <p className="mt-2 text-xs leading-relaxed text-vault-muted">
-                Recorded — written down, counts for nothing yet. Confirmed — the owner confirmed the cash, it counts.
+                Recorded — written down, counts for nothing yet. Confirmed — the owner confirmed the cash. Only assigned cash reduces an invoice.
                 Matched — verified and linked to an invoice, it counts. Settled — the payment closed the invoice, nothing more is owed.
               </p>
               {payments.filter((p) => !isSimulatedPayment(p.source)).length > PAYMENTS_LIMIT && (
@@ -265,6 +303,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
                 return (
                 <div key={p.id} className="mt-2 flex flex-wrap items-center gap-x-3 border-t border-dashed border-white/10 pt-2 text-sm">
                   <span className="font-mono text-xs text-vault-muted">{p.reference || "—"}</span>
+                  {p.assignment_reason && <span className="break-all">#{p.id} · Assigned to {invoiceById.get(p.invoice_id!)?.number} by {p.assigned_by} · {p.assignment_reason}</span>}
                   <b>{formatTaka(p.amount)}</b>
                   <span className={`shrink-0 rounded-full border border-[rgba(169,178,204,0.28)] px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] ${st === "Settled" ? "bg-emerald-400/15 text-emerald-300" : st === "Matched" ? "bg-emerald-400/15 text-emerald-300" : st === "Confirmed" ? "bg-sky-400/15 text-sky-300" : "bg-amber-400/15 text-amber-200"}`}>
                     {st}

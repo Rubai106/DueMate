@@ -258,3 +258,124 @@ test("offline cash: UI pins — entry block, shop dropdown, no unknown heading; 
   assert.match(page, /shops=\{shops\.map/, "the settlement page passes shops to the blocks");
   assert.match(page, /Unreferenced cash/, "latest matched handles a payment with no invoice");
 });
+
+const allocate = await import("../app/api/payments/cash/allocate/route.ts");
+const endpoint = "http://localhost/api/payments/cash/allocate";
+const ownerCookie = await loginAs("boss","bosspass1");
+const pool = db.getPool();
+const applyCash = (data:Record<string,unknown>, cookie=ownerCookie) => postJson(allocate.POST,endpoint,cookie,data);
+async function cashFixture(tag:string, amount=600, shop=shopA, confirmed=true) {
+  const invoiceId = await db.createInvoice(shop,"ASSIGN-"+tag,1000,"2027-01-02");
+  const claim = await db.recordUnreferencedCashAtomic(shop,amount,"field ledger",tag);
+  assert.ok(claim.ok);
+  const paymentId = claim.paymentId;
+  if (confirmed) assert.ok((await db.confirmCashPaymentAtomic(paymentId)).ok);
+  return {paymentId,invoiceId,version:1,amount,reason:"field ledger 23"};
+}
+async function stateOf(invoiceId:number) {
+  return (await pool.query("SELECT * FROM invoice_financial_state WHERE id=$1",[invoiceId])).rows[0];
+}
+
+test("assignment requires an owner, CSRF, confirmed same-shop cash and exact input", async()=>{
+  const a = await cashFixture("guard",600,shopA,false);
+  assert.equal((await applyCash(a)).res.status,409);
+  await db.confirmCashPaymentAtomic(a.paymentId);
+  assert.equal((await applyCash(a,await loginAs("staff1","staffpass1"))).res.status,403);
+  assert.equal((await allocate.POST(new Request(endpoint,{method:"POST",headers:{cookie:ownerCookie},body:JSON.stringify(a)}))).status,403);
+  for (const bad of [{reason:"  "},{version:"1"},{amount:0},{paymentId:2**32},{invoiceId:0.2}])
+    assert.equal((await applyCash({...a,...bad})).res.status,400);
+  for (const conflict of [{amount:500},{version:2},{invoiceId:await db.createInvoice(shopB,"WRONG",1000,"2027-01-01")}])
+    assert.equal((await applyCash({...a,...conflict})).res.status,409);
+  const tenant = (await pool.query("INSERT INTO distributors(name) VALUES('Other cash') RETURNING id")).rows[0].id;
+  const foreign = await cashFixture("foreign",600,await db.createShop("Other cash","01710000096",5000,tenant));
+  assert.deepEqual((await applyCash(foreign)).body,(await applyCash({...a,paymentId:2147483647})).body);
+  assert.equal((await applyCash({...a,invoiceId:foreign.invoiceId})).res.status,409);
+  await pool.query("UPDATE invoices SET status='DISPUTED' WHERE id=$1",[a.invoiceId]);
+  assert.equal((await applyCash({...a,version:2})).res.status,409);
+  assert.equal(Number((await stateOf(a.invoiceId)).allocated_total),0);
+});
+
+test("concurrent duplicate, original declaration retry, audit, receipt and reversal",async()=>{
+  const a = await cashFixture("race");
+  const pair = await Promise.all([applyCash(a),applyCash(a)]);
+  assert.deepEqual(pair.map(p=>p.res.status),[200,200]);
+  assert.deepEqual(pair.map(p=>p.body.duplicate).sort(),[false,true]);
+  assert.equal(pair[0].body.code,pair[1].body.code);
+  assert.ok(await db.verifyReceipt(String(pair[0].body.code)));
+  assert.equal(Number((await stateOf(a.invoiceId)).collectible),400);
+  assert.equal((await stateOf(a.invoiceId)).balance_version,2);
+  const retry = await db.recordUnreferencedCashAtomic(shopA,600,"field ledger","race");
+  assert.ok(retry.ok && retry.duplicate && retry.paymentId===a.paymentId);
+  assert.equal((await applyCash({...a,invoiceId:invA})).res.status,409);
+  assert.equal((await db.listPayments(1)).find(p=>p.id===a.paymentId)?.assignment_reason,a.reason);
+  await assert.rejects(pool.query("DELETE FROM cash_assignments WHERE payment_id=$1",[a.paymentId]));
+  assert.equal((await db.reverseAllocation(1,bossId,a.paymentId,"wrong reference")).status,200);
+  assert.equal((await applyCash(a)).res.status,409);
+  assert.equal((await stateOf(a.invoiceId)).status,"ALLOCATION_REVIEW");
+  assert.equal(Number((await stateOf(a.invoiceId)).allocated_total),0);
+});
+
+test("two distinct cash payments compete for one balance on separate connections",async()=>{
+  const a=await cashFixture("one"), b=await cashFixture("two");
+  const lock=await pool.connect();
+  await lock.query("BEGIN");
+  try {
+    await lock.query("SELECT FROM invoices WHERE id=$1 FOR UPDATE",[a.invoiceId]);
+    const requests=Promise.all([applyCash(a),applyCash({...b,invoiceId:a.invoiceId})]);
+    let count=0;
+    for(let n=0;n<100 && count<2;n++){
+      await new Promise(resolve=>setTimeout(resolve,10));
+      await lock.query("SELECT pg_stat_clear_snapshot()");
+      count=(await lock.query("SELECT FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE 'SELECT id FROM invoices WHERE id=%AND shop_id=%FOR UPDATE'")).rowCount ?? 0;
+    }
+    await lock.query("COMMIT");
+    assert.deepEqual((await requests).map(r=>r.res.status).sort(),[200,409]);
+    assert.ok(count>=2);
+    assert.equal(Number((await stateOf(a.invoiceId)).collectible),400);
+  } finally { await lock.query("ROLLBACK"); lock.release(); }
+});
+
+test("pending credit blocks allocation, approved return reduces available amount and exact cash settles",async()=>{
+  const a=await cashFixture("credit");
+  const note=await db.createAdjustment({invoiceId:a.invoiceId,distributorId:1,actor:{id:staffId,role:"staff"},
+    category:"return",description:"damaged stock",quantity:1,amount:400,reason:"returned carton",supportingRef:"return 23",idempotencyKey:null,submit:true});
+  assert.equal((await applyCash(a)).res.status,409);
+  const id=(note.body.adjustment as {id:number}).id;
+  const approved=await db.decideAdjustment({distributorId:1,id,actor:{id:bossId,role:"admin"},decision:"approve",note:"ledger checked"});
+  assert.equal(approved.status,200);
+  assert.equal((await applyCash(a)).res.status,409);
+  const over=await cashFixture("over",601);
+  assert.equal((await applyCash({...a,version:2,paymentId:over.paymentId,amount:601})).res.status,409);
+  assert.equal((await applyCash({...a,version:2})).res.status,200);
+  const state=await stateOf(a.invoiceId);
+  assert.equal(state.status,"SETTLED");
+  assert.deepEqual([state.amount,state.credited_total,state.allocated_total].map(Number),[1000,400,600]);
+});
+
+test("audit failure rolls back payment link, version and receipt",async()=>{
+  const a=await cashFixture("rollback");
+  await assert.rejects(db.assignConfirmedCash(1,bossId,{...a,reason:"x"}),/check constraint/);
+  assert.equal((await stateOf(a.invoiceId)).balance_version,1);
+  assert.equal((await pool.query("SELECT invoice_id FROM payments WHERE id=$1",[a.paymentId])).rows[0].invoice_id,null);
+  assert.equal((await pool.query("SELECT FROM agreement_evidence WHERE payment_id=$1",[a.paymentId])).rowCount,0);
+});
+
+test("active reservation and outstanding cash declarations require review",async()=>{
+  const a=await cashFixture("reserved");
+  const attempt=await db.createPaymentAttempt(a.invoiceId,500);
+  assert.equal((await applyCash(a)).res.status,409);
+  await pool.query("UPDATE payment_attempts SET reserved_until=now()-interval '1 minute' WHERE id=$1",[attempt.id]);
+  assert.equal((await applyCash(a)).res.status,200);
+  const b=await cashFixture("pending");
+  await db.recordCashPaymentAtomic(b.invoiceId,30,"CASH","other declaration","pending-other");
+  assert.equal((await applyCash(b)).res.status,409);
+  assert.equal(Number((await stateOf(b.invoiceId)).allocated_total),0);
+});
+
+test("one payment competing across invoices goes to only one destination",async()=>{
+  const a=await cashFixture("two-bills");
+  const other=await db.createInvoice(shopA,"ANOTHER-BILL",1000,"2027-01-01");
+  const responses=await Promise.all([applyCash(a),applyCash({...a,invoiceId:other})]);
+  assert.deepEqual(responses.map(r=>r.res.status).sort(),[200,409]);
+  assert.deepEqual([Number((await stateOf(a.invoiceId)).allocated_total),Number((await stateOf(other)).allocated_total)].sort(),[0,600]);
+});
