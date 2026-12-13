@@ -1,4 +1,4 @@
-# Known limitations — v0.22.2
+# Known limitations — v0.22.4
 
 ## Not available in this release (do not promise)
 - **Automated phone calls**: the telephony code is frozen and off. Follow-up runs through the retailer link, staff-led browser negotiation and SR visits.
@@ -22,8 +22,8 @@ At 2,500 shops / 50,000 invoices, every page renders in under 1.9 s. Two pages a
 Pickers on Settlement, Promises and Disputes hold the 500 most overdue open invoices, with a search for the rest. Not tested beyond 50k invoices per workspace, or with more than one app process.
 
 ## Deployment and evidence
-- **Not deployed.** Staging and production deployment have not yet been completed. Local results are from a local container (Node 22, PostgreSQL 16, Chrome); base-release CI results are from GitHub Actions run #109.
+- **Not deployed.** Staging and production deployment have not yet been completed. Local results are from a local container (Node 22, PostgreSQL 16, Chrome); base-release CI results are from GitHub Actions run #123.
 - **No real customers, interviews or pilots** are behind these results. Personas A/B/C are synthetic data shaped by the brief.
-- **Merged to GitHub.** v0.22.1 is on `main` (`ba06be8074c1c8bc841e1806a11c37edb0afb2e7`) via PR #10; GitHub CI run #109 passed 941 tests, 0 failed, 0 skipped. v0.22.2 is the import-protection follow-up. Deployment is the remaining step, not the merge.
+- **Merged to GitHub.** v0.22.3 is on `main` (`9eedb553`) via PR #13; GitHub CI run #123 passed 962 tests, 0 failed, 0 skipped, including the hosted cash-allocation browser journey. Split cash allocation is migration `0020_cash_split_allocations`. v0.22.4 fixes the legacy-allocation double-count hole found in review. Deployment is the remaining step, not the merge.
 - **Historical restricted-local note:** two preflight tests failed in the v0.22.0 restricted local environment (928 passed / 2 environment-dependent failures) because `api.groq.com` and `translate.google.com` were blocked there. The v0.22.1 base passed GitHub Actions run #109 (941 passed, 0 failed, 0 skipped).
 - **No external security test.**

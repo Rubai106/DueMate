@@ -341,7 +341,7 @@ export default async function LandingPage() {
               <div><dt className="text-[0.8rem] text-[#9aaac0]">Length</dt><dd className="text-xl font-bold text-white">30 days</dd></div>
               <div><dt className="text-[0.8rem] text-[#9aaac0]">Shops</dt><dd className="text-xl font-bold text-white">Up to 20</dd></div>
               <div><dt className="text-[0.8rem] text-[#9aaac0]">Invoices</dt><dd className="text-xl font-bold text-white">Up to 100</dd></div>
-              <div><dt className="text-[0.8rem] text-[#9aaac0]">AI calling</dt><dd className="text-xl font-bold text-white">After approval</dd></div>
+              <div><dt className="text-[0.8rem] text-[#9aaac0]">AI-assisted browser negotiation</dt><dd className="text-xl font-bold text-white">After approval</dd></div>
             </dl>
             <ul className="mt-5 space-y-2 text-[0.92rem] leading-[1.6] text-[#c3ccd9]">
               <li>Limits are enforced by the server. An import that would pass a limit is refused whole — nothing is half-saved.</li>
@@ -356,7 +356,7 @@ export default async function LandingPage() {
         {/* ---------- pricing ---------- */}
         <p className="rv mx-auto max-w-[640px] px-6 pt-16 text-center text-base leading-[1.7] text-[#8493a8] max-[600px]:pt-12" id="pricing">
           <b className="font-bold text-white">Pricing:</b> not set yet. The model under discussion is a monthly
-          subscription for the ledger plus usage-based charges for AI calls, with no share of your payments. Prices will
+          subscription for the ledger plus usage-based charges for AI-assisted browser negotiation, with no share of your payments. Prices will
           be agreed with pilot distributors before anyone is charged.
         </p>
 

@@ -12,6 +12,25 @@ assert.equal(url.pathname,"/duemate_demo");
 assert.equal(process.env.DUEMATE_DEMO_DATASET,"true");
 const db = new pg.Client({connectionString:url.href});
 await db.connect();
+// The amount inputs are React-controlled and invoice search is a
+// full page navigation, so a fill issued before hydration finishes
+// is reset to "" and onChange never fires (the "leaves ৳X" line
+// then never renders — flaked CI run #126 while #125 passed on the
+// same commit). Refill until the entered amount demonstrably
+// registers; the expected text must still appear, so a real
+// product bug still fails, just with diagnostics.
+async function fillAmount(panel,label,value,expected){
+  const input=panel.getByLabel(label);
+  await input.waitFor();
+  for(let attempt=1;attempt<=10;attempt++){
+    await input.fill(value);
+    try{
+      await panel.getByText(expected).first().waitFor({timeout:3000});
+      return;
+    }catch{ /* input may have been reset by hydration; refill */ }
+  }
+  throw new Error(`Amount ${value} never registered: input value=${JSON.stringify(await input.inputValue())}, panel text=${JSON.stringify((await panel.innerText()).slice(0,500))}`);
+}
 let browser;
 try {
   assert.equal((await db.query("SELECT disposable FROM dataset_settings")).rows[0].disposable,true);
@@ -40,10 +59,7 @@ try {
     await panel.getByText(/Showing 30 of 2000/).waitFor();
     await panel.getByLabel("Find invoice by number").fill("FIELD-2000");
     await panel.getByRole("button",{name:"Search invoices"}).click();
-    const amountInput=panel.getByLabel(/Amount for FIELD-2000/);
-    await amountInput.waitFor();
-    await amountInput.fill("1200");
-    await panel.getByText(/3,800/).waitFor();
+    await fillAmount(panel,/Amount for FIELD-2000/,"1200",/3,800/);
     const apply=panel.getByRole("button",{name:"Apply confirmed cash"});
     if(role==="accountant"){
       assert.equal(await apply.count(),0);
@@ -71,10 +87,10 @@ try {
     await splitPanel.getByRole("link",{name:/Review/}).first().click();
     await splitPanel.getByLabel("Find invoice by number").fill("FIELD-1999");
     await splitPanel.getByRole("button",{name:"Search invoices"}).click();
-    await splitPanel.getByLabel(/Amount for FIELD-1999/).fill("4000");
+    await fillAmount(splitPanel,/Amount for FIELD-1999/,"4000",/1,000/);
     await splitPanel.getByLabel("Find invoice by number").fill("FIELD-1998");
     await splitPanel.getByRole("button",{name:"Search invoices"}).click();
-    await splitPanel.getByLabel(/Amount for FIELD-1998/).fill("3500");
+    await fillAmount(splitPanel,/Amount for FIELD-1998/,"3500",/1,500/);
     await splitPanel.getByText(/remainder unallocated/).waitFor();
     await splitPanel.getByText(/2,500/).first().waitFor();
     await splitPanel.getByLabel("Reason or ledger reference").fill("split book 7");

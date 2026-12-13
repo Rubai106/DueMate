@@ -102,7 +102,7 @@ export default function WorkspaceConsole({
       </p>
       <p className="mt-2 text-xs leading-relaxed text-white/45">
         Every registered workspace. Trial workspaces can do bookkeeping;
-        AI calling and bKash payment links unlock on approval.
+        AI-assisted browser negotiation and bKash payment links unlock on approval.
       </p>
       <div className="mt-3 space-y-2">
         {workspaces.map((ws) => {

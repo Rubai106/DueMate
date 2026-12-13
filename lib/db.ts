@@ -4804,6 +4804,17 @@ export async function assignConfirmedCash(tenant: number, actor: number, input: 
         AND NOT EXISTS (SELECT FROM allocation_reversals WHERE payment_id=p.id)
       FOR UPDATE OF p`, [paymentId, tenant, actor, amount], client);
     if (!payment) return {error:"Confirmed cash unavailable. Refresh Settlement."};
+    // P1 (v0.22.4): a receipt with split-allocation records must never
+    // be linked whole to an invoice through this legacy path — the
+    // child payments already represent that money, so linking the
+    // parent would count it twice. Reject unconditionally (even if
+    // every split line was later reversed): the split path remains
+    // available for the remainder, so no legitimate action is lost.
+    const split = await qOne<{n:number}>(`
+      SELECT count(*)::int AS n FROM cash_assignments
+      WHERE payment_id=$1 AND allocation_payment_id IS NOT NULL`, [paymentId], client);
+    if (Number(split?.n ?? 0) > 0)
+      return {error:"Cash already allocated. Review the payment history."};
     if (payment.invoice_id !== null) {
       const prior = await qOne<{code:string}>(`
         SELECT e.code FROM cash_assignments a JOIN agreement_evidence e USING(payment_id,invoice_id)

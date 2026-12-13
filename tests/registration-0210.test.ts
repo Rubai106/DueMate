@@ -342,7 +342,7 @@ test("trial call limit counter refuses at 20 calls this month", async () => {
   assert.equal(await db.countCallsThisMonth(ownerB.distributorId), 20);
   const gate = await workspace.callLimitGate(ownerB.distributorId);
   assert.equal(gate.ok, false);
-  assert.match(gate.error, /20 AI calls per month/);
+  assert.match(gate.error, /20 AI-assisted negotiations per month/);
   // Approved workspaces are never capped.
   assert.equal((await workspace.callLimitGate(ownerA.distributorId)).ok, true);
 });

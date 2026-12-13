@@ -60,7 +60,7 @@ export default function RegisterPage() {
       </h1>
       <p className="mx-auto mt-4 max-w-sm text-sm leading-relaxed text-white/60">
         A 30-day free trial for your distribution business: up to 20 shops,
-        100 invoices and full bookkeeping from day one. AI calling and bKash
+        100 invoices and full bookkeeping from day one. AI-assisted browser negotiation and bKash
         payment links unlock after we approve your workspace.
       </p>
 

@@ -1,6 +1,11 @@
-# DueMate · v0.22.3
+# DueMate · v0.22.4
 
 DueMate helps a Bangladesh distributor and retailer agree what is owed, what can be paid and when. Staff open an overdue invoice. The retailer can confirm the current balance, dispute it, decline collection, request a person or propose different terms in Bangla. A commitment receipt and a later payment allocation carry distinct evidence.
+
+### v0.22.4 — allocation integrity fix
+
+- The legacy single-invoice cash-allocation request now **refuses any receipt that already has split allocations**. Before this fix it only checked whether the receipt was linked to an invoice, so an old-format request after a split could link the whole receipt again and count the same money twice. Split receipts stay on the split path, which handles remainders and reversals correctly. Regression tests split first, then fire the old request and prove balances and records are unchanged.
+- Public copy now says **AI-assisted browser negotiation** everywhere (landing trial terms, registration, dashboard, approval messages) instead of "AI calling" — automated outbound calls remain unavailable and disclosed as such.
 
 ### v0.22.3 — split cash allocation
 
@@ -44,7 +49,7 @@ Self-service: a distributor can register a 30-day trial workspace (20 shops, 100
 
 [RC4 packet (v0.21.1): security, scorecard, competitors, costs, validation](CONGRESS/rc4/README.md) · [Congress summary](CONGRESS/one-page-summary.md) · [Release handoff and evidence](CONGRESS/evidence-register.md) · [Pilot protocol](CONGRESS/pilot.md)
 
-**Current state and evidence:** [CONGRESS/production-readiness/](CONGRESS/production-readiness/RELEASE-NOTES.md) (v0.22.1 on `main` `ba06be8`, merged PR #10, CI run #109: 941 passed / 0 failed / 0 skipped; v0.22.2 import-protection follow-up; not deployed). Historical: [CONGRESS/final-audit/](CONGRESS/final-audit/README.md) — what works today, what is disabled (automated phone calls), what the AI does and does not decide, the verification run and the remaining human-validation gaps. Historical release packets (RC1–RC4) are kept under `CONGRESS/` as dated records.
+**Current state and evidence:** [CONGRESS/production-readiness/](CONGRESS/production-readiness/RELEASE-NOTES.md) (v0.22.3 on `main` `9eedb553`, merged PR #13, CI run #123: 962 passed / 0 failed / 0 skipped; v0.22.4 allocation-integrity follow-up; not deployed). Historical: [CONGRESS/final-audit/](CONGRESS/final-audit/README.md) — what works today, what is disabled (automated phone calls), what the AI does and does not decide, the verification run and the remaining human-validation gaps. Historical release packets (RC1–RC4) are kept under `CONGRESS/` as dated records.
 
 ### What is off on this release
 
