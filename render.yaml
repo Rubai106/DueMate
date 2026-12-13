@@ -52,7 +52,6 @@ services:
     dockerfilePath: ./Dockerfile
     plan: starter
     region: singapore
-    startCommand: node server/start.mjs
     envVars:
       - key: NODE_VERSION
         value: "22"
