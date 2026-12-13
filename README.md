@@ -1,6 +1,12 @@
-# DueMate · v0.22.2
+# DueMate · v0.22.3
 
 DueMate helps a Bangladesh distributor and retailer agree what is owed, what can be paid and when. Staff open an overdue invoice. The retailer can confirm the current balance, dispute it, decline collection, request a person or propose different terms in Bangla. A commitment receipt and a later payment allocation carry distinct evidence.
+
+### v0.22.3 — split cash allocation
+
+- Confirmed cash can now be **split across several same-shop invoices**, or partially allocated leaving a remainder unallocated for later. The owner enters every amount; nothing is allocated automatically. Each line is atomic with the rest of the request, idempotent on retry, receipted, and reversible line by line through the existing review flow.
+- Linked cash now reads **Matched** in Settlement as soon as any of it is allocated — including partial allocations — instead of staying "Confirmed" until the invoice settled.
+- `scripts/cash-review.mjs` runs in GitHub Actions against a disposable demo database, so the allocation journey is a repeatable hosted check.
 
 ### v0.22.2 — final deployment blocker fix
 

@@ -1,4 +1,4 @@
-# Installing DueMate (v0.22.2)
+# Installing DueMate (v0.22.3)
 
 ## Requirements
 
@@ -46,4 +46,4 @@ npx tsc --noEmit
 npm run build
 ```
 
-The v0.22.1 base release on `main` (`ba06be8074c1c8bc841e1806a11c37edb0afb2e7`, PR #10) passed GitHub Actions run #109 with 941 tests passed, 0 failed, 0 skipped. v0.22.2 adds server-side import-confirmation protection. Staging and production deployment have not yet been completed. Two preflight tests contact `api.groq.com` and `translate.google.com`; in a network-restricted environment they can fail environmentally, and that is reported, not hidden.
+The v0.22.1 base release on `main` (`ba06be8074c1c8bc841e1806a11c37edb0afb2e7`, PR #10) passed GitHub Actions run #109 with 941 tests passed, 0 failed, 0 skipped. v0.22.2 adds server-side import-confirmation protection. v0.22.3 adds split cash allocation (migration `0020_cash_split_allocations`). Staging and production deployment have not yet been completed. Two preflight tests contact `api.groq.com` and `translate.google.com`; in a network-restricted environment they can fail environmentally, and that is reported, not hidden.

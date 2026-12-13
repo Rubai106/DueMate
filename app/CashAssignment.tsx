@@ -1,60 +1,110 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { formatTaka } from "@/lib/format";
 import { ghostBtn, goldBtn, inputCls } from "@/lib/ui";
 
 type Bill = { id:number; number:string; version:number; balance:number; due:string };
+type Line = Bill & { entered:number };
 
-export default function CashAssignment({paymentId,amount,bills,owner}: {
-  paymentId:number; amount:number; bills:Bill[]; owner:boolean;
+// Split allocation (v0.22.3): the owner enters how much of this
+// receipt goes to each invoice. Amounts may cover several invoices
+// and may leave a remainder unallocated. Nothing is pre-filled or
+// guessed. Entered lines survive invoice searches, so a receipt can
+// be split across bills found one search at a time.
+export default function CashAssignment({paymentId,amount,receiptAmount,bills,owner}: {
+  paymentId:number; amount:number; receiptAmount:number; bills:Bill[]; owner:boolean;
 }) {
   const router = useRouter();
-  const [choice, choose] = useState("");
+  const [lines, setLines] = useState<Record<number,Line>>({});
+  // Invoice search is a page navigation, so entered lines persist
+  // in sessionStorage across searches for this receipt.
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem(`cash-split-${paymentId}`);
+      if (saved) setLines(JSON.parse(saved));
+    } catch { /* preview still works without storage */ }
+  }, [paymentId]);
+  useEffect(() => {
+    try { sessionStorage.setItem(`cash-split-${paymentId}`, JSON.stringify(lines)); } catch { /* ignore */ }
+  }, [paymentId, lines]);
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
-  const [code, done] = useState("");
-  const bill = bills.find(b => String(b.id) === choice);
-  if (code) return <div role="status" className="break-words">
-    Cash #{paymentId} allocated. <a className={ghostBtn+" inline-block my-2"} href={"/receipts/verify?code="+encodeURIComponent(code)}>Verify receipt {code}</a>
+  const [codes, done] = useState<string[]>([]);
+  const [requestKey] = useState(() =>
+    globalThis.crypto?.randomUUID?.() ?? `cash-${paymentId}-${Date.now()}`);
+  const entered = Object.values(lines).filter(l => l.entered > 0);
+  const total = entered.reduce((sum, l) => sum + l.entered, 0);
+  const remainder = amount - total;
+  const over = entered.some(l => l.entered > l.balance) || total > amount;
+
+  if (codes.length) return <div role="status" className="break-words">
+    Cash #{paymentId} allocated{remainder > 0 ? ` — ${formatTaka(remainder)} remains unallocated` : ""}.{" "}
+    {codes.map(code => <a key={code} className={ghostBtn+" inline-block my-2 mr-2"} href={"/receipts/verify?code="+encodeURIComponent(code)}>Verify receipt {code}</a>)}
     <a className={ghostBtn+" block"} href="/dashboard/settlement#cash-review">Refresh Settlement</a>
   </div>;
   if (!amount) return <p>Payment no longer available. Review the payment history.</p>;
-  if (!bills.length) return <p>No matching open invoice fits the full amount. Check the number, holds and pending entries. Leave cash unallocated if unsure.</p>;
+  if (!bills.length && !entered.length) return <p>No open invoice for this shop fits an allocation. Check the number, holds and pending entries. Leave cash unallocated if unsure.</p>;
+
+  const setAmount = (bill: Bill, raw: string) => {
+    fail("");
+    const value = Math.trunc(Number(raw));
+    setLines(prev => {
+      const next = {...prev};
+      if (!raw || !Number.isFinite(value) || value <= 0) delete next[bill.id];
+      else next[bill.id] = {...bill, entered:value};
+      return next;
+    });
+  };
+
   return <form className="grid gap-3" onSubmit={async e => {
     e.preventDefault();
-    if (!bill || busy || !owner) return;
+    if (!entered.length || over || busy || !owner) return;
     const reason = new FormData(e.currentTarget).get("reason");
     setBusy(true);
     fail("");
     try {
       const response = await fetch("/api/payments/cash/allocate", {
         method:"POST", headers:{...csrfHeaders(),"Content-Type":"application/json"},
-        body:JSON.stringify({paymentId,amount,invoiceId:bill.id,version:bill.version,reason})
+        body:JSON.stringify({paymentId, amount:receiptAmount, reason, requestKey,
+          lines:entered.map(l => ({invoiceId:l.id, version:l.version, amount:l.entered}))})
       });
       const data = await response.json();
-      if (response.ok && data.code) {
-        done(data.code);
+      if (response.ok && Array.isArray(data.codes) && data.codes.length) {
+        try { sessionStorage.removeItem(`cash-split-${paymentId}`); } catch { /* ignore */ }
+        done(data.codes);
         router.refresh();
       } else fail(data.error || "Refresh and check the payment before retrying.");
     } catch {
-      fail("Result unknown. Check the payment history before retrying.");
+      fail("Result unknown. Check the payment history before retrying — the same request will not allocate twice.");
     } finally { setBusy(false); }
   }}>
-    <label>Invoice for this cash
-      <select className={inputCls} disabled={busy} value={choice} onChange={e=>{choose(e.target.value);fail("");}} required>
-        <option value="">Choose an invoice</option>
-        {bills.map(b=><option key={b.id} value={b.id}>{b.number} · {formatTaka(b.balance)} · due {b.due}</option>)}
-      </select>
-    </label>
-    {bill && <p aria-live="polite">{bill.number} · {formatTaka(bill.balance)} less {formatTaka(amount)} leaves <strong>{formatTaka(bill.balance-amount)}</strong>.</p>}
+    <p>Enter how much of the {formatTaka(amount)} unallocated goes to each invoice. Split it across invoices or leave a remainder — nothing is allocated for you.</p>
+    <div className="grid gap-2">
+      {bills.map(b => {
+        const line = lines[b.id];
+        return <div key={b.id} className="grid gap-1 sm:grid-cols-[1fr_auto] sm:items-end">
+          <label>Amount for {b.number} · {formatTaka(b.balance)} · due {b.due}
+            <input className={inputCls} type="number" min="0" step="1" inputMode="numeric"
+              disabled={busy} value={line ? String(line.entered) : ""}
+              onChange={e => setAmount(b, e.target.value)} placeholder="0"/>
+          </label>
+          {line && <p aria-live="polite">{b.number} · {formatTaka(b.balance)} less {formatTaka(line.entered)} leaves <strong>{formatTaka(b.balance - line.entered)}</strong>.</p>}
+        </div>;
+      })}
+    </div>
+    {entered.length > 0 && <div aria-live="polite" className="grid gap-1">
+      {entered.map(l => <p key={l.id}>{l.number}: {formatTaka(l.entered)}</p>)}
+      <p>Allocating <strong>{formatTaka(total)}</strong> of {formatTaka(amount)} — remainder unallocated <strong>{formatTaka(Math.max(0, remainder))}</strong>.</p>
+      {over && <p role="alert">Amounts exceed an invoice balance or the unallocated remainder.</p>}
+    </div>}
     {owner ? <>
       <label>Reason or ledger reference
-        <input className={inputCls} name="reason" key={choice} required minLength={4} maxLength={300} disabled={!bill || busy}/>
+        <input className={inputCls} name="reason" required minLength={4} maxLength={300} disabled={!entered.length || busy}/>
       </label>
-      <button className={goldBtn} disabled={!bill || busy}>{busy ? "Allocating…" : "Apply confirmed cash"}</button>
+      <button className={goldBtn} disabled={!entered.length || over || busy}>{busy ? "Allocating…" : "Apply confirmed cash"}</button>
     </> : <p>Only an owner can apply this payment.</p>}
     {error && <p role="alert">{error} <a className={ghostBtn+" inline-block my-2"} href="/dashboard/settlement#cash-review">Reload</a></p>}
   </form>;

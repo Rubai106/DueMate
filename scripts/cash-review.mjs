@@ -1,5 +1,6 @@
-// Local only. Start the built app on 127.0.0.1:3218 with the same freshly
-// migrated disposable duemate_demo DB. Discard the demo DB after the run.
+// Disposable duemate_demo DB + built app on 127.0.0.1:3218.
+// Runs in GitHub Actions (ci.yml cash-review job) and locally the
+// same way. Discard the demo DB after the run.
 import { chromium } from "playwright-core";
 import { randomUUID, randomBytes, scryptSync } from "node:crypto";
 import assert from "node:assert/strict";
@@ -39,11 +40,9 @@ try {
     await panel.getByText(/Showing 30 of 2000/).waitFor();
     await panel.getByLabel("Find invoice by number").fill("FIELD-2000");
     await panel.getByRole("button",{name:"Search invoices"}).click();
-    const select=panel.getByLabel("Invoice for this cash");
-    await select.locator("option",{hasText:"FIELD-2000"}).waitFor({state:"attached"});
-    await select.focus();
-    await select.press("ArrowDown");
-    await select.press("Enter");
+    const amountInput=panel.getByLabel(/Amount for FIELD-2000/);
+    await amountInput.waitFor();
+    await amountInput.fill("1200");
     await panel.getByText(/3,800/).waitFor();
     const apply=panel.getByRole("button",{name:"Apply confirmed cash"});
     if(role==="accountant"){
@@ -64,6 +63,28 @@ try {
     await page.getByText(/Valid receipt/).first().waitFor();
     assert.equal(Number((await db.query("SELECT collectible FROM invoice_financial_state WHERE shop_id=$1 AND number='FIELD-2000'",[shop])).rows[0].collectible),3800);
     console.log("Accountant preview, owner keyboard allocation, seven widths, receipt and balance passed");
+    // Split allocation (v0.22.3): one ৳10,000 receipt across two
+    // invoices found by separate searches, remainder left over.
+    await db.query("INSERT INTO payments(shop_id,amount,matched,source,reference) VALUES($1,10000,true,'CASH','Split ledger')",[shop]);
+    await page.goto("/dashboard/settlement");
+    const splitPanel=page.getByRole("region",{name:"Cash allocation"});
+    await splitPanel.getByRole("link",{name:/Review/}).first().click();
+    await splitPanel.getByLabel("Find invoice by number").fill("FIELD-1999");
+    await splitPanel.getByRole("button",{name:"Search invoices"}).click();
+    await splitPanel.getByLabel(/Amount for FIELD-1999/).fill("4000");
+    await splitPanel.getByLabel("Find invoice by number").fill("FIELD-1998");
+    await splitPanel.getByRole("button",{name:"Search invoices"}).click();
+    await splitPanel.getByLabel(/Amount for FIELD-1998/).fill("3500");
+    await splitPanel.getByText(/remainder unallocated/).waitFor();
+    await splitPanel.getByText(/2,500/).first().waitFor();
+    await splitPanel.getByLabel("Reason or ledger reference").fill("split book 7");
+    await splitPanel.getByRole("button",{name:"Apply confirmed cash"}).click();
+    await splitPanel.getByText(/2,500.*remains unallocated|remains unallocated/).waitFor();
+    assert.equal(Number((await db.query("SELECT collectible FROM invoice_financial_state WHERE shop_id=$1 AND number='FIELD-1999'",[shop])).rows[0].collectible),1000);
+    assert.equal(Number((await db.query("SELECT collectible FROM invoice_financial_state WHERE shop_id=$1 AND number='FIELD-1998'",[shop])).rows[0].collectible),1500);
+    await page.goto("/dashboard/settlement");
+    await page.getByRole("region",{name:"Cash allocation"}).getByText(/2,500 unallocated/).waitFor();
+    console.log("Split allocation across two invoices with remainder passed");
   }
 } finally {
   await browser?.close();

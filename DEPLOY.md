@@ -1,8 +1,8 @@
-# DueMate local release and operations · v0.22.2
+# DueMate local release and operations · v0.22.3
 
 Current deployment instructions: [docs/PRODUCTION-DEPLOYMENT.md](docs/PRODUCTION-DEPLOYMENT.md) and the [deployment runbook](CONGRESS/production-readiness/DEPLOYMENT-RUNBOOK.md). Historical packets: [RC2 report](CONGRESS/rc2/README.md) · [RC2 deployment notes](CONGRESS/rc2/deployment.md)
 
-**Status on 13 December 2026.** v0.22.1 is merged to `main` (`ba06be8074c1c8bc841e1806a11c37edb0afb2e7`) via PR #10; GitHub CI run #109 passed 941 tests, 0 failed, 0 skipped. **Staging and production deployment have not yet been completed** and no authorized live URL has been verified. v0.22.2 is the final deployment-blocker follow-up: server-side import-confirmation bounds (streamed body cap, 10,000-row cap, strict field validation before any database write). Use [the release evidence](CONGRESS/evidence-register.md) for test dates and gaps.
+**Status on 13 December 2026.** v0.22.1 is merged to `main` (`ba06be8074c1c8bc841e1806a11c37edb0afb2e7`) via PR #10; GitHub CI run #109 passed 941 tests, 0 failed, 0 skipped. **Staging and production deployment have not yet been completed** and no authorized live URL has been verified. v0.22.2 is the final deployment-blocker follow-up: server-side import-confirmation bounds (streamed body cap, 10,000-row cap, strict field validation before any database write). v0.22.3 adds split cash allocation (migration `0020_cash_split_allocations`, additive; apply migrations before exposing the updated Settlement UI) and wires the cash-allocation browser check into CI. Use [the release evidence](CONGRESS/evidence-register.md) for test dates and gaps.
 
 ### Separate the three databases
 
