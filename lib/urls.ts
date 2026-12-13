@@ -43,6 +43,19 @@ export function resolveAppBaseUrl(input: AppBaseUrlInput = {}): string {
   return `${proto}://${host}`;
 }
 
+/** Public base URL for a live request (v0.22.5). Behind a proxy
+ *  (Render), req.url carries the internal host (localhost:10000), so
+ *  links built from it are unopenable by retailers. NEXT_PUBLIC_APP_URL
+ *  wins; otherwise the forwarded host/proto; req origin last resort. */
+export function requestAppBaseUrl(req: Request): string {
+  return resolveAppBaseUrl({
+    envUrl: process.env.NEXT_PUBLIC_APP_URL,
+    host: req.headers.get("host"),
+    forwardedProto: req.headers.get("x-forwarded-proto"),
+    requestUrl: req.url,
+  }) || new URL(req.url).origin;
+}
+
 /** The public verify URL for one receipt code, from a resolved base. */
 export function receiptVerifyUrl(baseUrl: string, code: string): string {
   return `${baseUrl.replace(/\/+$/, "")}/receipts/verify?code=${code}`;

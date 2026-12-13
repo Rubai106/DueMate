@@ -3,8 +3,7 @@ import {
   peekRetailerLinkToken,
   consumeRetailerLinkToken,
   createRetailerSessionToken,
-  RETAILER_COOKIE,
-  RETAILER_SESSION_TTL_MS,
+  retailerSessionCookie,
 } from "@/lib/retailer-links";
 
 export const runtime = "nodejs";
@@ -58,14 +57,15 @@ export async function POST(req: Request) {
   const shopId = token ? await consumeRetailerLinkToken(token) : null;
   if (shopId === null) return invalidLinkPage();
   const sessionToken = await createRetailerSessionToken(shopId);
-  const res = NextResponse.redirect(new URL("/retailer", req.url), 303);
-  res.headers.set("Referrer-Policy", "no-referrer");
-  res.cookies.set(RETAILER_COOKIE, sessionToken, {
-    httpOnly: true,
-    path: "/",
-    sameSite: "lax",
-    maxAge: RETAILER_SESSION_TTL_MS / 1000,
-    secure: process.env.NODE_ENV === "production",
+  // Relative Location (v0.22.5): behind a proxy req.url is the internal
+  // host, so an absolute redirect sent retailers to localhost after the
+  // one-time token was already consumed.
+  return new NextResponse(null, {
+    status: 303,
+    headers: {
+      Location: "/retailer",
+      "Referrer-Policy": "no-referrer",
+      "Set-Cookie": retailerSessionCookie(sessionToken),
+    },
   });
-  return res;
 }
