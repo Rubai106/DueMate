@@ -3,6 +3,7 @@ import { listShops } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { mintRetailerLink, retailerLinkSecretIsConfigured } from "@/lib/retailer-links";
 import { requireCsrf } from "@/lib/csrf";
+import { requestAppBaseUrl } from "@/lib/urls";
 
 export const runtime = "nodejs";
 
@@ -33,7 +34,7 @@ export async function POST(req: Request) {
   const shop = (await listShops(session.distributorId)).find((s) => s.id === shopId);
   if (!shop) return NextResponse.json({ error: "shop not found" }, { status: 404 });
   const { token, expiresAt } = await mintRetailerLink(shopId);
-  const origin = new URL(req.url).origin;
+  const origin = requestAppBaseUrl(req);
   return NextResponse.json({
     shopId: shop.id,
     shopName: shop.name,

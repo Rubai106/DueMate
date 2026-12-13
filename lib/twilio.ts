@@ -3,6 +3,7 @@
 // hardcoded: everything comes from the environment, and without it the
 // call routes answer 503 instead of pretending a call happened.
 import { createHmac } from "node:crypto";
+import { requestAppBaseUrl } from "./urls.ts";
 
 export interface TwilioConfig {
   accountSid: string;
@@ -37,9 +38,7 @@ export function toE164BD(phone: string): string | null {
  *  (works on the deployed host, useless on localhost — Twilio cannot
  *  reach a laptop). */
 export function appBaseUrl(req: Request): string {
-  const env = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
-  if (env) return env;
-  return new URL(req.url).origin;
+  return requestAppBaseUrl(req);
 }
 
 export function escapeXml(s: string): string {

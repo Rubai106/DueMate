@@ -73,7 +73,7 @@ test("2c: GET does not consume — GET twice, then POST works and opens a sessio
   await getLink(fresh.token);
   const posted = await postLink(fresh.token);
   assert.equal(posted.status, 303, "POST consumes and redirects to /retailer");
-  assert.equal(posted.headers.get("Location"), "http://localhost/retailer");
+  assert.equal(posted.headers.get("Location"), "/retailer"); // v0.22.5 relative: proxy-safe
   const sessionCookie = setCookieOf(posted);
   assert.match(sessionCookie, /^duemate_retailer=/, "POST sets the retailer session cookie");
   // The session the POST opened is bound to this shop.

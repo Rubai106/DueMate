@@ -3,6 +3,7 @@ import { mintRetailerLink, retailerLinkSecretIsConfigured } from "@/lib/retailer
 import { notYourShop, requireSr } from "@/lib/sr";
 import { requireCsrf } from "@/lib/csrf";
 import { positiveInt } from "@/lib/api-helpers";
+import { requestAppBaseUrl } from "@/lib/urls";
 
 export const runtime = "nodejs";
 
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
   if (!shopId || !g.shopIds.has(shopId)) return notYourShop();
   const { token, expiresAt } = await mintRetailerLink(shopId);
   return NextResponse.json({
-    link: `${new URL(req.url).origin}/retailer/link?token=${token}`,
+    link: `${requestAppBaseUrl(req)}/retailer/link?token=${token}`,
     expiresAt,
     secretConfigured: retailerLinkSecretIsConfigured(),
   }, { status: 201 });
