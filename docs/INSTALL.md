@@ -1,4 +1,4 @@
-# Installing DueMate (v0.22.4)
+# Installing DueMate (v0.22.5)
 
 ## Requirements
 
@@ -46,4 +46,4 @@ npx tsc --noEmit
 npm run build
 ```
 
-Current release: v0.22.4 on `main` (`bb2923e`, PR #14, GitHub CI run #129: 966 tests passed, 0 failed, 0 skipped, hosted cash-allocation browser journey passed). Install v0.22.4 or later, never v0.22.3 or earlier (earlier builds reopen the legacy-allocation double-count hole). History: v0.22.1 security/deployment gate (PR #10, CI run #109, 941 tests); v0.22.2 server-side import-confirmation protection; v0.22.3 split cash allocation (migration `0020_cash_split_allocations`, PR #13, CI run #123, 962 tests); v0.22.4 fixes the legacy-allocation double-count hole. Staging and production deployment have not yet been completed. Two preflight tests contact `api.groq.com` and `translate.google.com`; in a network-restricted environment they can fail environmentally, and that is reported, not hidden.
+Current release: v0.22.5 on `main` (`e2ba1b5`, PR #18, GitHub CI run #137: 970 tests, 969 passed / 0 failed / 1 skipped, hosted cash-allocation browser journey passed). Install v0.22.5 or later, never earlier (v0.22.4 and earlier mint retailer links with the internal proxy host behind a reverse proxy; v0.22.3 and earlier reopen the legacy-allocation double-count hole). History: v0.22.1 security/deployment gate (PR #10, CI run #109, 941 tests); v0.22.2 server-side import-confirmation protection; v0.22.3 split cash allocation (migration `0020_cash_split_allocations`, PR #13, CI run #123, 962 tests); v0.22.4 fixes the legacy-allocation double-count hole. A free demo deployment is live at https://duemate-5gbr.onrender.com (free Render + external Neon, sleeps after ~15 minutes idle); dependable production hosting is not yet in place. Two preflight tests contact `api.groq.com` and `translate.google.com`; in a network-restricted environment they can fail environmentally, and that is reported, not hidden.

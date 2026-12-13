@@ -1,6 +1,6 @@
-# Test results — v0.22.4
+# Test results — v0.22.5
 
-**Current state:** v0.22.4 on `main` (`bb2923e`, PR #14, GitHub CI run #129: 966 tests passed, 0 failed, 0 skipped, hosted cash-allocation browser journey passed). Staging and production deployment have not yet been completed. Sections below are the dated records for v0.22.2 and v0.22.0, kept as history.
+**Current state:** v0.22.5 on `main` (`e2ba1b5`, PR #18, GitHub CI run #137: 970 tests, 969 passed, 0 failed, 1 skipped, hosted cash-allocation browser journey passed). Live demo deployment at https://duemate-5gbr.onrender.com (free Render + external Neon); health endpoint green (`pendingMigrations: 0`) and retailer one-time-link journey verified live 13 Dec 2026. Sections below are the dated records for v0.22.2 and v0.22.0, kept as history — their 'not yet deployed' lines are historical.
 
 ---
 

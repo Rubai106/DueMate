@@ -1,10 +1,10 @@
-# DueMate v0.22.4 — release notes
+# DueMate v0.22.5 — release notes
 
-- **Current release:** v0.22.4 — legacy-allocation double-count fix on top of v0.22.3 split cash allocation. **Deploy v0.22.4 or later, never v0.22.3 or earlier** (earlier builds reopen the double-count hole). See `CHANGELOG.md`.
-- **On `main`:** `bb2923e` via **PR #14**.
-- **CI:** GitHub Actions run **#129** — **966 tests passed, 0 failed, 0 skipped**, hosted cash-allocation browser journey passed.
-- **Migrations:** through `0020_cash_split_allocations` (0019 `cash_assignments`, 0020 split allocations), additive.
-- **Deployment:** staging and production deployment have **not yet been completed**. No live URL is claimed.
+- **Current release:** v0.22.5 — retailer-link reverse-proxy fix (PR #18) on top of v0.22.4 legacy-allocation double-count fix and v0.22.3 split cash allocation. **Deploy v0.22.5 or later, never earlier** (v0.22.4 and earlier mint retailer links with the internal proxy host; v0.22.3 and earlier reopen the double-count hole). See `CHANGELOG.md`.
+- **On `main`:** `e2ba1b5` via **PR #18**.
+- **CI:** GitHub Actions run **#137** — **970 tests, 969 passed, 0 failed, 1 skipped**, hosted cash-allocation browser journey passed.
+- **Migrations:** through `0020_cash_split_allocations` (0019 `cash_assignments`, 0020 split allocations). Rollback truth: 0001 `down()` drops core tables CASCADE, 0002 deletes seed distributors, 0003 drops consent columns, 0004–0020 `down()` refuse — never run `down()` on production data; rollback is restore-from-backup (docs/MIGRATION-AND-RECOVERY.md).
+- **Deployment:** live since 13 Dec 2026 at https://duemate-5gbr.onrender.com — free Render (Singapore) + external Neon, staging/demo-grade (sleeps ~15 min idle, ~1 min wake). Health green (`pendingMigrations: 0`), retailer journey verified live. No real-customer pilot, no external security assessment; bKash sandbox-only, automated calling unavailable.
 
 ## Follow-ups since the v0.22.0 packet (historical)
 
@@ -38,7 +38,7 @@ See [IMPLEMENTATION.md](IMPLEMENTATION.md). In short: credit notes with approval
 - Migrations 0015–0020 apply at start (0019 `cash_assignments`, 0020 split allocations). They are additive, and existing balances are unchanged (0015–0018 proven by the drill; 0019→0020 proven with a legacy assignment preserved).
 - Large databases: create the 0018 index `CONCURRENTLY` beforehand ([DEPLOYMENT-RUNBOOK.md](DEPLOYMENT-RUNBOOK.md)).
 - Production now **refuses to boot** with demo flags on a non-`_demo` database, missing or short secrets, a half-configured bKash or a non-https `NEXT_PUBLIC_APP_URL`.
-- Never roll back below v0.22.4 (reopens the double-count hole), and do not roll back the application alone after a credit note has been approved. See the runbook.
+- Never roll back below v0.22.5 (proxy-host retailer links; below v0.22.4 also reopens the double-count hole), and do not roll back the application alone after a credit note has been approved. See the runbook.
 
 ## Verification
 [TEST-RESULTS.md](TEST-RESULTS.md): GitHub Actions run #105 — **930 tests passed, 0 failed, 0 skipped**; restricted local environment — 928 passed, 2 environment-dependent failures (labelled as such in TEST-RESULTS.md); 94 local browser checks, 0 failures; tsc clean, build OK, backup/restore drill passed.

@@ -1,4 +1,4 @@
-# Known limitations — v0.22.4
+# Known limitations — v0.22.5
 
 ## Not available in this release (do not promise)
 - **Automated phone calls**: the telephony code is frozen and off. Follow-up runs through the retailer link, staff-led browser negotiation and SR visits.
@@ -22,8 +22,8 @@ At 2,500 shops / 50,000 invoices, every page renders in under 1.9 s. Two pages a
 Pickers on Settlement, Promises and Disputes hold the 500 most overdue open invoices, with a search for the rest. Not tested beyond 50k invoices per workspace, or with more than one app process.
 
 ## Deployment and evidence
-- **Not deployed.** Staging and production deployment have not yet been completed. Local results are from a local container (Node 22, PostgreSQL 16, Chrome); base-release CI results are from GitHub Actions run #123.
+- **Deployed only as a free demo.** Live at https://duemate-5gbr.onrender.com on a free Render web service (Singapore) with external Neon PostgreSQL; the instance sleeps after ~15 minutes idle (~1 minute wake), so this is staging/demo-grade, not dependable customer-facing production hosting. Health endpoint and the retailer one-time-link journey were verified live on 13 December 2026. Local results are from a local container (Node 22, PostgreSQL 16, Chrome).
 - **No real customers, interviews or pilots** are behind these results. Personas A/B/C are synthetic data shaped by the brief.
-- **Merged to GitHub.** Current release: v0.22.4 on `main` (`bb2923e`, PR #14, GitHub CI run #129: 966 tests passed, 0 failed, 0 skipped, hosted cash-allocation browser journey passed). Split cash allocation is migration `0020_cash_split_allocations` (v0.22.3, PR #13); v0.22.4 fixes the legacy-allocation double-count hole found in review — deploy v0.22.4 or later, never earlier. Deployment is the remaining step, not the merge.
+- **Merged and deployed (demo).** Current release: v0.22.5 on `main` (`e2ba1b5`, PR #18, GitHub CI run #137: 970 tests, 969 passed / 0 failed / 1 skipped, hosted cash-allocation browser journey passed). Split cash allocation is migration `0020_cash_split_allocations` (v0.22.3, PR #13); v0.22.4 fixes the legacy-allocation double-count hole; v0.22.5 (PR #18) fixes retailer links behind Render's reverse proxy — deploy v0.22.5 or later, never earlier. Dependable production hosting, a real-customer pilot and an external security assessment remain open.
 - **Historical restricted-local note:** two preflight tests failed in the v0.22.0 restricted local environment (928 passed / 2 environment-dependent failures) because `api.groq.com` and `translate.google.com` were blocked there. The v0.22.1 base passed GitHub Actions run #109 (941 passed, 0 failed, 0 skipped).
 - **No external security test.**
