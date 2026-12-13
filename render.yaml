@@ -50,15 +50,14 @@ services:
     name: duemate
     env: docker
     dockerfilePath: ./Dockerfile
-    plan: starter
+    plan: free
     region: singapore
     envVars:
       - key: NODE_VERSION
         value: "22"
+      # External Neon Postgres (free tier); value set in dashboard.
       - key: DATABASE_URL
-        fromDatabase:
-          name: duemate-db
-          property: connectionString
+        sync: false
       - key: GROQ_API_KEY
         sync: false
       - key: TWILIO_ACCOUNT_SID
@@ -106,10 +105,3 @@ services:
       - key: CALL_HOURS_END
         value: "20:00"
 
-databases:
-  - name: duemate-db
-    plan: basic-256mb
-    region: singapore
-    databaseName: duemate
-    user: duemate
-    postgresMajorVersion: "16"
