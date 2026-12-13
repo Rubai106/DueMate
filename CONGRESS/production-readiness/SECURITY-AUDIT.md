@@ -1,6 +1,6 @@
-# Security audit — v0.22.4
+# Security audit — v0.22.5
 
-Current release: v0.22.4 on `main` (`bb2923e`, PR #14, GitHub CI run #129: 966 tests passed, 0 failed, 0 skipped, hosted cash-allocation browser journey passed). Deploy v0.22.4 or later; v0.22.3 and earlier reopen the legacy-allocation double-count hole fixed in v0.22.4 (legacy allocation now refuses receipts with split-allocation history, regression-tested). Staging and production are not yet deployed. The audit record below was written for the v0.22.0–v0.22.2 packet and is kept as history.
+Current release: v0.22.5 on `main` (`e2ba1b5`, PR #18, GitHub CI run #137: 970 tests, 969 passed, 0 failed, 1 skipped, hosted cash-allocation browser journey passed). Deploy v0.22.5 or later, never earlier; v0.22.3 and earlier reopen the legacy-allocation double-count hole fixed in v0.22.4 (legacy allocation now refuses receipts with split-allocation history, regression-tested). A free demo deployment is live on Render + external Neon; no external security assessment has been done. The audit record below was written for the v0.22.0–v0.22.2 packet and is kept as history.
 
 Method: read every new route and the dashboard rendering path, then attack each as signed-out, SR, staff, accountant, another workspace's owner and the database directly. Findings were confirmed with tests or live HTTP against the production build.
 
@@ -24,7 +24,7 @@ Method: read every new route and the dashboard rendering path, then attack each 
 
 ## v0.22.2 follow-up
 
-Base v0.22.1 is on `main` (`ba06be8074c1c8bc841e1806a11c37edb0afb2e7`, PR #10, GitHub CI run #109: 941 tests passed, 0 failed, 0 skipped). Staging and production are not yet deployed. The remaining deployment blocker was that import confirmation trusted the browser guards: a direct API caller could send an unbounded JSON body, more than 10,000 rows, wrong types, unsupported fields or extremely long shop/invoice strings. `lib/importConfirmValidation.ts` now caps body bytes while streaming before JSON parsing, caps rows, and strictly validates fields before any database write; rejected structural batches leave shops, invoices, balances and `import_batches` unchanged, proven by snapshot-hash tests in `tests/import-confirm-security-0222.test.ts`.
+Base v0.22.1 is on `main` (`ba06be8074c1c8bc841e1806a11c37edb0afb2e7`, PR #10, GitHub CI run #109: 941 tests passed, 0 failed, 0 skipped). (Historical, at v0.22.1: staging and production were not yet deployed.) The remaining deployment blocker was that import confirmation trusted the browser guards: a direct API caller could send an unbounded JSON body, more than 10,000 rows, wrong types, unsupported fields or extremely long shop/invoice strings. `lib/importConfirmValidation.ts` now caps body bytes while streaming before JSON parsing, caps rows, and strictly validates fields before any database write; rejected structural batches leave shops, invoices, balances and `import_batches` unchanged, proven by snapshot-hash tests in `tests/import-confirm-security-0222.test.ts`.
 
 ## Residual risks (accepted or for the owner)
 

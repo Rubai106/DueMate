@@ -1,6 +1,6 @@
-# Dependency security audit — v0.22.4 (13 December 2026)
+# Dependency security audit — v0.22.5 (13 December 2026)
 
-Current release v0.22.4 (`main` `bb2923e`, PR #14, CI run #129). The dependency set has not changed since the v0.22.2 audit below (only the version field moved), so its findings stand for the current lockfile; re-run the OSV check before any dependency change. Staging and production are not yet deployed.
+Current release v0.22.5 (`main` `e2ba1b5`, PR #18, CI run #137). The dependency set has not changed since the v0.22.2 audit below (only the version field moved), so its findings stand for the current lockfile; re-run the OSV check before any dependency change. A free demo deployment is live (Render + external Neon); no external security assessment has been done.
 
 Scope: every package in `package-lock.json` (production and dev), checked
 by exact name+version against the [OSV database](https://osv.dev)
