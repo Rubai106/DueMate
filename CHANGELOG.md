@@ -1,6 +1,6 @@
 # DueMate changelog
 
-Current release: v0.22.4 (allocation-integrity fix on top of v0.22.3 split cash allocation, merged to `main` as `9eedb553` via PR #13, CI run #123). Staging and production deployment have not yet been completed. Historical packets: [RC2 report](CONGRESS/rc2/README.md) · [RC2 deployment notes](CONGRESS/rc2/deployment.md)
+Current release: v0.22.4 (allocation-integrity fix on top of v0.22.3 split cash allocation, merged to `main` as `bb2923e` via PR #14, CI run #129: 966 tests passed, 0 failed, 0 skipped). Deploy v0.22.4 or later, never v0.22.3 or earlier. Staging and production deployment have not yet been completed. Docs sync (2026-12-13, no version bump — documentation only, same audited build): deployment runbook, readiness, release notes, implementation, test results, security audit, DEPLOY, INSTALL, production-deployment, migration/recovery, known-limitations and README pointers synchronised to v0.22.4 / migrations through 0020; the runbook previously instructed deploying v0.22.2. Historical packets: [RC2 report](CONGRESS/rc2/README.md) · [RC2 deployment notes](CONGRESS/rc2/deployment.md)
 
 Version history, newest first. The full entry for each version records what changed, the tests added, and what was verified live. Older entries are kept verbatim.
 

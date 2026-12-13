@@ -1,6 +1,6 @@
-# Implementation — v0.22.2
+# Implementation — v0.22.4
 
-Base release v0.22.1 is on `main` (`ba06be8074c1c8bc841e1806a11c37edb0afb2e7`) via PR #10 (GitHub CI run #109: 941 tests passed, 0 failed, 0 skipped). v0.22.2 adds server-side import-confirmation protection. Staging/production not yet deployed. The v0.22.0 production-readiness implementation below was developed from `4bb5e5a` and merged as `1333148` via PR #9. Commits are listed in [RELEASE-NOTES.md](RELEASE-NOTES.md).
+Current release v0.22.4 on `main` (`bb2923e`, PR #14, GitHub CI run #129: 966 tests passed, 0 failed, 0 skipped, hosted cash-allocation browser journey passed). Since the v0.22.0 packet below: v0.22.1 security/deployment gate (PR #10), v0.22.2 server-side import-confirmation protection (PR #11), v0.22.3 split cash allocation (migration `0020_cash_split_allocations`, PR #13) with hosted cash-review CI, v0.22.4 legacy-allocation double-count fix (PR #14). Deploy v0.22.4 or later. Staging/production not yet deployed. The v0.22.0 production-readiness implementation below was developed from `4bb5e5a` and merged as `1333148` via PR #9. Commits are listed in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
 ## A. Credit notes and adjustments
 - Migration 0015, plus `createAdjustment` / `submitAdjustment` / `withdrawAdjustment` / `decideAdjustment` in `lib/db.ts`. API: `/api/adjustments`, `/api/adjustments/[id]`, `/api/workspace/adjustment-policy`. UI: `/dashboard/adjustments` (`app/AdjustmentsPanel.tsx`).

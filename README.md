@@ -49,7 +49,7 @@ Self-service: a distributor can register a 30-day trial workspace (20 shops, 100
 
 [RC4 packet (v0.21.1): security, scorecard, competitors, costs, validation](CONGRESS/rc4/README.md) · [Congress summary](CONGRESS/one-page-summary.md) · [Release handoff and evidence](CONGRESS/evidence-register.md) · [Pilot protocol](CONGRESS/pilot.md)
 
-**Current state and evidence:** [CONGRESS/production-readiness/](CONGRESS/production-readiness/RELEASE-NOTES.md) (v0.22.3 on `main` `9eedb553`, merged PR #13, CI run #123: 962 passed / 0 failed / 0 skipped; v0.22.4 allocation-integrity follow-up; not deployed). Historical: [CONGRESS/final-audit/](CONGRESS/final-audit/README.md) — what works today, what is disabled (automated phone calls), what the AI does and does not decide, the verification run and the remaining human-validation gaps. Historical release packets (RC1–RC4) are kept under `CONGRESS/` as dated records.
+**Current state and evidence:** [CONGRESS/production-readiness/](CONGRESS/production-readiness/RELEASE-NOTES.md) (v0.22.4 on `main` `bb2923e`, merged PR #14, CI run #129: 966 passed / 0 failed / 0 skipped; deploy v0.22.4 or later; not deployed). Historical: [CONGRESS/final-audit/](CONGRESS/final-audit/README.md) — what works today, what is disabled (automated phone calls), what the AI does and does not decide, the verification run and the remaining human-validation gaps. Historical release packets (RC1–RC4) are kept under `CONGRESS/` as dated records.
 
 ### What is off on this release
 

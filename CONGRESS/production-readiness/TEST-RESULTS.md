@@ -1,4 +1,10 @@
-# Test results — v0.22.2
+# Test results — v0.22.4
+
+**Current state:** v0.22.4 on `main` (`bb2923e`, PR #14, GitHub CI run #129: 966 tests passed, 0 failed, 0 skipped, hosted cash-allocation browser journey passed). Staging and production deployment have not yet been completed. Sections below are the dated records for v0.22.2 and v0.22.0, kept as history.
+
+---
+
+# Test results — v0.22.2 (historical)
 
 **Base state:** v0.22.1 is on `main` (`ba06be8074c1c8bc841e1806a11c37edb0afb2e7`) via PR #10. **GitHub Actions run #109: 941 tests passed, 0 failed, 0 skipped** (run number per the release brief). Staging and production deployment have not yet been completed. v0.22.2 adds server-side import-confirmation protection only.
 

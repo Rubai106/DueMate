@@ -1,9 +1,17 @@
-# DueMate v0.22.2 — release notes
+# DueMate v0.22.4 — release notes
 
-- **Current follow-up:** v0.22.2 (final deployment blocker fix) — server-side import-confirmation bounds; see `CHANGELOG.md`.
-- **Base release:** v0.22.1 on `main` as `ba06be8074c1c8bc841e1806a11c37edb0afb2e7` via **PR #10**.
-- **CI:** GitHub Actions run **#109** — **941 tests passed, 0 failed, 0 skipped**.
+- **Current release:** v0.22.4 — legacy-allocation double-count fix on top of v0.22.3 split cash allocation. **Deploy v0.22.4 or later, never v0.22.3 or earlier** (earlier builds reopen the double-count hole). See `CHANGELOG.md`.
+- **On `main`:** `bb2923e` via **PR #14**.
+- **CI:** GitHub Actions run **#129** — **966 tests passed, 0 failed, 0 skipped**, hosted cash-allocation browser journey passed.
+- **Migrations:** through `0020_cash_split_allocations` (0019 `cash_assignments`, 0020 split allocations), additive.
 - **Deployment:** staging and production deployment have **not yet been completed**. No live URL is claimed.
+
+## Follow-ups since the v0.22.0 packet (historical)
+
+- v0.22.1 (PR #10, `ba06be8`, CI run #109, 941 tests): security and deployment gate; closes the spreadsheet-parser CVEs.
+- v0.22.2 (PR #11): server-side import-confirmation bounds.
+- v0.22.3 (PR #13, `9eedb553`, CI run #123, 962 tests): split cash allocation (migration 0020), Matched status fix, hosted cash-review CI job.
+- v0.22.4 (PR #14, `bb2923e`, CI run #129, 966 tests): legacy allocation refuses receipts with split-allocation history; AI-assisted browser negotiation copy.
 
 ## v0.22.0 production-readiness packet
 
@@ -27,10 +35,10 @@ e2e2252 v0.22.0: production-readiness evidence screenshots (23 PNGs)
 See [IMPLEMENTATION.md](IMPLEMENTATION.md). In short: credit notes with approval; daily Excel/CSV import with batches; overdue ageing and export; accountant and SR roles with routes, an SR phone workspace and field-visit review; retailer page clarity in Bangla; Bangla dispute safety for the brief's statements; boot-time configuration checks, a readiness endpoint and a backup/restore drill; performance at 50k invoices; one High security fix (S1).
 
 ## Upgrade notes
-- Migrations 0015–0018 apply at start. They are additive, and existing balances are unchanged (proven by the drill).
+- Migrations 0015–0020 apply at start (0019 `cash_assignments`, 0020 split allocations). They are additive, and existing balances are unchanged (0015–0018 proven by the drill; 0019→0020 proven with a legacy assignment preserved).
 - Large databases: create the 0018 index `CONCURRENTLY` beforehand ([DEPLOYMENT-RUNBOOK.md](DEPLOYMENT-RUNBOOK.md)).
 - Production now **refuses to boot** with demo flags on a non-`_demo` database, missing or short secrets, a half-configured bKash or a non-https `NEXT_PUBLIC_APP_URL`.
-- Do not roll back the application alone after a credit note has been approved. See the runbook.
+- Never roll back below v0.22.4 (reopens the double-count hole), and do not roll back the application alone after a credit note has been approved. See the runbook.
 
 ## Verification
 [TEST-RESULTS.md](TEST-RESULTS.md): GitHub Actions run #105 — **930 tests passed, 0 failed, 0 skipped**; restricted local environment — 928 passed, 2 environment-dependent failures (labelled as such in TEST-RESULTS.md); 94 local browser checks, 0 failures; tsc clean, build OK, backup/restore drill passed.

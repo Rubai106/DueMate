@@ -36,4 +36,4 @@ amount owed (collectible) = invoice amount − verified allocations − approved
 | Upgrade does not change any balance | Additive migrations | backup drill step 1 (100 invoices, v0.21.3 → v0.22.0) |
 | Restore reproduces balances exactly | `pg_dump` / `pg_restore` | backup drill (per-workspace sums plus a hash of every invoice row) |
 
-Pre-existing invariants (allocation, reversal, settlement, Promise Lock, historical review, strip = ledger) are covered by `financial-invariants-0211`, `final-audit-0212` and earlier suites, and all pass on v0.22.0.
+Pre-existing invariants (allocation, reversal, settlement, Promise Lock, historical review, strip = ledger) are covered by `financial-invariants-0211`, `final-audit-0212` and earlier suites, and all pass on v0.22.4 (GitHub CI run #129: 966 tests passed, 0 failed, 0 skipped).
