@@ -1,4 +1,6 @@
-# Security audit — v0.22.2
+# Security audit — v0.22.4
+
+Current release: v0.22.4 on `main` (`bb2923e`, PR #14, GitHub CI run #129: 966 tests passed, 0 failed, 0 skipped, hosted cash-allocation browser journey passed). Deploy v0.22.4 or later; v0.22.3 and earlier reopen the legacy-allocation double-count hole fixed in v0.22.4 (legacy allocation now refuses receipts with split-allocation history, regression-tested). Staging and production are not yet deployed. The audit record below was written for the v0.22.0–v0.22.2 packet and is kept as history.
 
 Method: read every new route and the dashboard rendering path, then attack each as signed-out, SR, staff, accountant, another workspace's owner and the database directly. Findings were confirmed with tests or live HTTP against the production build.
 

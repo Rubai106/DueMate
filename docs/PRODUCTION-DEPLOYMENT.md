@@ -1,6 +1,6 @@
 # Production deployment
 
-Current base release: v0.22.3 on `main` (`9eedb553`, PR #13, GitHub CI run #123: 962 tests passed, 0 failed, 0 skipped, cash-allocation browser journey passed). It includes server-side import-confirmation protection (v0.22.2) and split cash allocation (migration `0020_cash_split_allocations`). v0.22.4 closes a financial-integrity hole in the legacy allocation path (see CHANGELOG). **Staging and production deployment have not yet been completed.**
+Current release: v0.22.4 on `main` (`bb2923e`, PR #14, GitHub CI run #129: 966 tests passed, 0 failed, 0 skipped, hosted cash-allocation browser journey passed). It includes server-side import-confirmation protection (v0.22.2), split cash allocation (v0.22.3, migration `0020_cash_split_allocations`) and the legacy-allocation double-count fix (v0.22.4, see CHANGELOG). **Deploy v0.22.4 or later, never v0.22.3 or earlier.** **Staging and production deployment have not yet been completed.**
 
 The step-by-step runbook, with backup, rehearsal on a copy, the production window, verification and rollback, is [CONGRESS/production-readiness/DEPLOYMENT-RUNBOOK.md](../CONGRESS/production-readiness/DEPLOYMENT-RUNBOOK.md). The readiness assessment is [DEPLOYMENT-READINESS.md](../CONGRESS/production-readiness/DEPLOYMENT-READINESS.md).
 

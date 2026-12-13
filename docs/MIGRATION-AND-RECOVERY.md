@@ -2,7 +2,7 @@
 
 ## Migrations
 
-`migrations/00NN_*.js` (node-pg-migrate) run in order at server start, or with `npm run migrate`. Every migration in v0.22.0 is **additive**, and every `down()` refuses: going back is a restore, never a destructive migration.
+`migrations/00NN_*.js` (node-pg-migrate) run in order at server start, or with `npm run migrate`. Every migration through v0.22.4 (0001–0020) is **additive**, and every `down()` refuses: going back is a restore, never a destructive migration. Never roll back the application below v0.22.4 — earlier builds reopen the legacy-allocation double-count hole.
 
 | Migration | What it adds |
 |---|---|
@@ -10,8 +10,10 @@
 | 0016_roles_routes_visits_imports | Roles `accountant` and `sr`, `routes` and `shops.route_id` (same-workspace triggers), `field_visits` (append-only, review once), `import_batches` (append-only, unique file hash per workspace), `invoices.import_batch_id`. |
 | 0017_shop_credit_limit | `shops.credit_limit` (nullable, ≥ 0). |
 | 0018_pending_cash_index | Indexes for the pending-cash lookup in the balance view, plus routes and visits. At 50,000 invoices the ageing page went from about 50 s to under 1 s. |
+| 0019_cash_assignments | Append-only audit table for confirmed-cash allocation to invoices. |
+| 0020_cash_split_allocations | Extends `cash_assignments` for split allocation: one append-only row per line (`allocation_payment_id`, `request_key`); legacy rows keep NULLs. Additive over 0019; existing balances unchanged. |
 
-Fresh install: all 18 migrations apply to an empty database (run by every test file).
+Fresh install: all 20 migrations (0001–0020) apply to an empty database (run by every test file).
 Upgrade: proven from the v0.21.3 schema (0001–0014) with data. Every invoice's face value, verified payments, pending cash, collectible and status were unchanged afterwards (`scripts/backup-restore-drill.ts`, step 1).
 
 ## Backup

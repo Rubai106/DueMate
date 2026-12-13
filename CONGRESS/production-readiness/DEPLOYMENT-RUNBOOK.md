@@ -1,11 +1,13 @@
-# DueMate v0.22.2 — deployment runbook
+# DueMate v0.22.4 — deployment runbook
+
+**Deploy v0.22.4 or later — never v0.22.3 or earlier.** v0.22.4 closes a financial-integrity hole (legacy cash allocation could double-count a split receipt); any earlier build reopens it. Current release: v0.22.4 on `main` (`bb2923e`, PR #14, GitHub CI run #129: 966 tests passed, 0 failed, 0 skipped, hosted cash-allocation browser journey passed). Migrations run through `0020_cash_split_allocations` (0019 `cash_assignments`, 0020 split allocations).
 
 This runbook is for the operator. **Nothing below has been run against production.** No production credentials were available to this work, and none were used. Every step was rehearsed locally on disposable databases (see [TEST-RESULTS.md](TEST-RESULTS.md)). Each step that changes production needs the owner's explicit approval at the moment it runs.
 
 ## 0. Before the window
 
 1. **Rotate every secret that has ever been shared in a chat, file or ticket.** That includes the Neon database password, the Groq key, the bKash sandbox credentials, `RETAILER_LINK_SECRET` and `RECEIPT_HMAC_SECRET`. When rotating `RECEIPT_HMAC_SECRET`, move the old value into `RECEIPT_PREVIOUS_KEYS` so issued receipts still verify.
-2. Confirm the base release commit is `main` `ba06be8074c1c8bc841e1806a11c37edb0afb2e7` (v0.22.1, PR #10, GitHub CI run #109: 941 tests passed, 0 failed, 0 skipped), then confirm the v0.22.2 import-protection commit/PR being deployed against [RELEASE-NOTES.md](RELEASE-NOTES.md). Staging and production deployment have not yet been completed.
+2. Confirm the commit being deployed is `main` `bb2923e` or later (v0.22.4, PR #14, GitHub CI run #129: 966 tests passed, 0 failed, 0 skipped) against [RELEASE-NOTES.md](RELEASE-NOTES.md). Do not deploy v0.22.3 or earlier: those builds lack the legacy-allocation double-count fix. Staging and production deployment have not yet been completed.
 3. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) and accept it.
 4. Prepare the environment per [docs/ENVIRONMENT.md](../../docs/ENVIRONMENT.md). Production must **not** set `DUEMATE_DEMO_DATASET`, `DUEMATE_SEED_DEMO_STAFF` or `DUEMATE_ALLOW_REAL_DISPATCH`.
 
@@ -18,13 +20,13 @@ This runbook is for the operator. **Nothing below has been run against productio
 ```bash
 # a. restore the latest production backup into a NEW database (never the live one)
 pg_restore --no-owner --no-privileges --exit-on-error --dbname "$STAGING_URL" prod-latest.dump
-# b. point a staging app at it and start it — migrations 0015–0018 apply at boot
+# b. point a staging app at it and start it — pending migrations (through 0020) apply at boot
 DATABASE_URL="$STAGING_URL" npm start
 # c. readiness must be 200 with pendingMigrations 0
 curl -fsS https://staging…/api/health/ready
 ```
 
-Then compare, per workspace, invoice count, face value, verified allocations and collectible before and after the upgrade (`scripts/backup-restore-drill.ts` shows the exact queries). The upgrade must not change any of them. Migrations 0015–0018 only add columns, tables, triggers and indexes: `credited_total` defaults to 0 and the balance view is unchanged for invoices without credit notes. This was proven locally from the v0.21.3 schema (migrations 0001–0014) with 100 invoices.
+Then compare, per workspace, invoice count, face value, verified allocations and collectible before and after the upgrade (`scripts/backup-restore-drill.ts` shows the exact queries). The upgrade must not change any of them. Migrations 0015–0020 are additive: 0015–0018 add columns, tables, triggers and indexes (`credited_total` defaults to 0; balance view unchanged for invoices without credit notes — proven locally from the v0.21.3 schema, migrations 0001–0014, with 100 invoices); 0019 adds the append-only `cash_assignments` audit table; 0020 extends it for split allocations (one row per line). Neither 0019 nor 0020 changes existing balances; the 0019→0020 upgrade was proven with a legacy assignment preserved.
 
 ## 2. Production window (needs approval)
 
@@ -32,7 +34,7 @@ Then compare, per workspace, invoice count, face value, verified allocations and
 2. **Large tables:** if `payments` has more than ~1M rows, build the new index first, outside the deploy:
    `CREATE INDEX CONCURRENTLY payments_unmatched_by_invoice ON payments(invoice_id) WHERE NOT matched;`
    Migration 0018 then skips it (`IF NOT EXISTS`).
-3. **Deploy** the current v0.22.2 build (base v0.22.1 `ba06be8` plus the import-protection follow-up) with the prepared environment. The server applies pending migrations at start. To apply them as a separate step instead, run `npm run migrate` before starting.
+3. **Deploy** the current v0.22.4-or-later build (`main` `bb2923e` or later) with the prepared environment. Never deploy v0.22.3 or earlier — see the warning at the top. The server applies pending migrations at start. To apply them as a separate step instead, run `npm run migrate` before starting.
 4. **Verify:**
    - `GET /api/health/ready` → `200`, `pendingMigrations: 0`.
    - `GET /api/health` → `status: ok` (provider reachability only).
@@ -42,9 +44,10 @@ Then compare, per workspace, invoice count, face value, verified allocations and
 
 ## 3. Roll back
 
-- **Application only** (no data written by new features): redeploy v0.21.3. The added columns and tables are ignored by the old code. One caveat: v0.21.3 does not know `credited_total`, so it would compute balances without approved credit notes. If any credit note was approved after the upgrade, do not roll back the application alone.
-- **Application and data:** stop writes. Restore the pre-deploy dump into a new database. Point v0.21.3 at it. Reconcile events recorded after the snapshot by hand, from the append-only audit tables (`adjustment_events`, `payments`, `field_visits`, `import_batches`).
-- Migrations have no `down`. Rolling back is a restore, never a destructive migration.
+- **Never roll back below v0.22.4.** v0.22.3 and earlier reopen the legacy-allocation double-count hole: an old-format allocation request after a split can count the same cash twice. There is no safe application-only rollback to those versions, even if no split allocation has happened yet — the hole is in the code path, not the data.
+- **Application only** (within v0.22.4 or later, no data written by newer features): redeploy the previous v0.22.4-or-later build. Added columns and tables are ignored by older code in that range. Caveat for any pre-credit-note code (v0.21.3 and earlier — do not use, per above): it does not know `credited_total` and would compute balances without approved credit notes.
+- **Application and data:** stop writes. Restore the pre-deploy dump into a new database. Point a v0.22.4-or-later build at it. Reconcile events recorded after the snapshot by hand, from the append-only audit tables (`adjustment_events`, `payments`, `cash_assignments`, `field_visits`, `import_batches`).
+- Migrations have no `down` (every `down()` refuses). Rolling back the schema is a restore, never a destructive migration; restoring a pre-0020 dump also discards split-allocation history recorded after it, so reconcile those receipts by hand before reopening Settlement.
 
 ## 4. After deploy
 
