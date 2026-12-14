@@ -595,7 +595,10 @@ export function importContentHash(rows: ImportConfirmInput[]): string {
 export async function confirmImportAtomic(
   rows: ImportConfirmInput[],
   distributorId: number,
-  limits?: { maxShops: number; maxInvoices: number },
+  // Plan caps (lib/workspace.ts importPlanLimits): null = unlimited.
+  // label/remedy keep the trial wording for status-derived trials
+  // and name the plan limit otherwise.
+  limits?: { maxShops: number | null; maxInvoices: number | null; label?: string; remedy?: string },
   batch?: ImportBatchInfo
 ): Promise<ImportConfirmResult> {
   // Defence in depth for direct callers: the route validates before
@@ -687,19 +690,21 @@ export async function confirmImportAtomic(
       if (outcome === "created") valid.push({ shopName, number, amount, dueDate, idx: i });
     });
     if (limits) {
+      const label = limits.label ?? "Trial limit reached";
+      const remedy = limits.remedy ?? "Approval lifts the limit — nothing was saved.";
       const newShopNames = new Set(valid.map((r) => norm(r.shopName)).filter((n) => !shopByName.has(n)));
-      if (shopRows.length + newShopNames.size > limits.maxShops) {
+      if (limits.maxShops !== null && shopRows.length + newShopNames.size > limits.maxShops) {
         throw new TrialLimitError(
-          `Trial limit reached: ${limits.maxShops} shops. This import would create ` +
+          `${label}: ${limits.maxShops} shops. This import would create ` +
             `${newShopNames.size} new shop(s) on top of your ${shopRows.length}. ` +
-            "Approval lifts the limit — nothing was saved."
+            remedy
         );
       }
-      if (existing.size + valid.length > limits.maxInvoices) {
+      if (limits.maxInvoices !== null && existing.size + valid.length > limits.maxInvoices) {
         throw new TrialLimitError(
-          `Trial limit reached: ${limits.maxInvoices} invoices. This import would add ` +
+          `${label}: ${limits.maxInvoices} invoices. This import would add ` +
             `${valid.length} on top of your ${existing.size}. ` +
-            "Approval lifts the limit — nothing was saved."
+            remedy
         );
       }
     }
@@ -2613,7 +2618,7 @@ export async function resolveDispute(invoiceId: number, note?: string, client?: 
       }
     }
     await c.query(
-      "UPDATE disputes SET status = 'RESOLVED', resolution_note = $1 WHERE invoice_id = $2 AND status = 'OPEN'",
+      "UPDATE disputes SET status = 'RESOLVED', resolution_note = $1, resolved_at = now() WHERE invoice_id = $2 AND status = 'OPEN'",
       [clean, invoiceId]
     );
     await c.query("UPDATE invoices SET status=$1 WHERE id=$2",[review?"DELIVERY_REVIEW":"OPEN",invoiceId]);

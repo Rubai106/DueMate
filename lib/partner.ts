@@ -16,9 +16,12 @@
 //   env var, endpoint registration refuses (fail closed) rather than
 //   storing a plaintext or hash-equivalent secret.
 // - Emit = record. emitPartnerEvent writes one pending delivery row
-//   per subscribed endpoint, idempotently. No HTTP sender runs yet:
-//   buildDeliveryRequest + markDeliveryResult are the seam a future
-//   sender worker uses, and docs/PARTNER-INTEGRATION.md says so.
+//   per subscribed endpoint, idempotently. The HTTP sender worker
+//   (lib/webhook-sender.ts, CLI scripts/webhook-deliver.ts) claims due
+//   rows and POSTs buildDeliveryRequest's signed request, recording
+//   the outcome through markDeliveryResult. No mandatory worker
+//   process: run the CLI on a schedule, or rely on the opportunistic
+//   trigger after invoice creation (docs/PARTNER-INTEGRATION.md).
 
 import {
   createCipheriv, createDecipheriv, createHash, createHmac,
@@ -157,6 +160,14 @@ function partnerSecretKey(): Buffer {
     throw new Error("DUEMATE_PARTNER_SECRET_KEY must decode to 32 bytes (64 hex chars or base64)");
   }
   return buf;
+}
+
+/** Fail-closed check for the sender worker: throws when
+ *  DUEMATE_PARTNER_SECRET_KEY is unset/malformed, so a delivery run
+ *  refuses before claiming rows or making any HTTP call rather than
+ *  sending unsigned or burning retry attempts. */
+export function assertPartnerSecretKeyConfigured(): void {
+  partnerSecretKey();
 }
 
 function encryptSecret(secret: string): string {

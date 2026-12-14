@@ -5,6 +5,7 @@ import { requireAdminUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
 import { canonicaliseBDPhone, isUsableBDPhone } from "@/lib/phones";
 import { mintStaffInvite, toPublicInvite } from "@/lib/invites";
+import { staffLimitGate } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -48,6 +49,11 @@ export async function POST(req: Request) {
       { error: "this mobile number is already a member of your workspace" },
       { status: 409 }
     );
+  }
+  // Plan staff cap, counting pending invites as held seats.
+  const staffLimit = await staffLimitGate(session.distributorId, { countPendingInvites: true });
+  if (!staffLimit.ok) {
+    return NextResponse.json({ error: staffLimit.error }, { status: staffLimit.status });
   }
   const invite = await mintStaffInvite({
     distributorId: session.distributorId,

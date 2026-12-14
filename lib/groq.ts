@@ -3,8 +3,10 @@
 // Models verified live on this account 2026-11-29: chat openai/gpt-oss-120b,
 // transcription whisper-large-v3 (the llama models are not on this account).
 
-const CHAT_MODEL = "openai/gpt-oss-120b";
-const ASR_MODEL = "whisper-large-v3";
+export const GROQ_CHAT_MODEL = "openai/gpt-oss-120b";
+export const GROQ_ASR_MODEL = "whisper-large-v3";
+const CHAT_MODEL = GROQ_CHAT_MODEL;
+const ASR_MODEL = GROQ_ASR_MODEL;
 
 // v0.17.0, final transformation, audit F-02 — Groq timeouts: a hung
 // provider must never hang a call turn or an ASR request forever.

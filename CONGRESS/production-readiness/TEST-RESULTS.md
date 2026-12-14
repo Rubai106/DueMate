@@ -1,5 +1,7 @@
 # Test results — v0.22.5
 
+> **Historical packet — v0.22.5, 13 December 2026.** Current release is v0.23.1 on `main` (`c834740`, PR #23), merged and live at https://duemate-5gbr.onrender.com (free, demo-grade hosting; migrations through 0022; suite at v0.23.1: 1014 tests, 1013 passed / 0 failed / 1 skipped). Version, test-count and migration statements below describe v0.22.5 and are kept as dated evidence; for current instructions see `README.md`, `DEPLOY.md`, `docs/PRODUCTION-DEPLOYMENT.md` and `CHANGELOG.md`. Never deploy below v0.22.5, and once migration 0021/0022 data exists never below v0.23.1.
+
 **Current state:** v0.22.5 on `main` (`e2ba1b5`, PR #18, GitHub CI run #137: 970 tests, 969 passed, 0 failed, 1 skipped, hosted cash-allocation browser journey passed). Live demo deployment at https://duemate-5gbr.onrender.com (free Render + external Neon); health endpoint green (`pendingMigrations: 0`) and retailer one-time-link journey verified live 13 Dec 2026. Sections below are the dated records for v0.22.2 and v0.22.0, kept as history — their 'not yet deployed' lines are historical.
 
 ---

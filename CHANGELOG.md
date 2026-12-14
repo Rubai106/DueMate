@@ -1,13 +1,20 @@
 # DueMate changelog
 
-## v0.23.1 — Congress score maximization, new work only (branch, not deployed)
+## v0.23.2 — Independent-audit fix pass
+- Impact KPIs corrected: balance-confirmation rate is same-cohort/same-period (never above 100%); policy-block rate denominator is policy-gated attempts only; dispute `resolved_at` added (migration 0023, provable-only backfill, else unknown) with honest median resolution-time metric; business dashboard suppresses demo data exactly like the impact page.
+- Partner webhooks now actually delivered: sender worker with HMAC signing, retry/backoff, atomic claiming, SSRF guards, fail-closed without secret, CLI (`npm run webhooks:deliver`) plus opportunistic trigger; mocked-HTTP tests.
+- Plan administration completed: platform-admin catalogue/assignment/rate-cards UI+API, plan-aware server-side entitlement enforcement (approval/suspension still override), AI cost reporting completeness; pricing remains configurable and unset — no billing.
+- Docs synchronised to merged/live state; historical banners on the dated v0.22.5 packet.
+- Verified: 1033 tests, 1032 pass, 0 fail, 1 skipped; tsc + production build clean; cash-review passed locally; changed pages browser-checked locally.
+
+## v0.23.1 — Congress score maximization, new work only (merged to `main` `c834740` via PR #23; live on the demo)
 - Invoice Resolution Evidence Timeline over canonical records; impact measurement framework with definitions; resettable synthetic demo scenario (disposable-demo guard).
 - Market adapter (Bangladesh enabled, others disabled, no fake multi-currency); partner read-only API + signed webhooks + OpenAPI; onboarding funnel aggregate events. Migration 0022 additive, down() refuses.
 - Docs: business model/market case (sourced, no invented TAM), impact/ethical AI, innovation/differentiation, judge demo guide.
 - Fix: cash allocation success confirmation erased by refresh race (CI #143).
 - Verified: 1014 tests, 1013 pass, 0 fail, 1 skipped; tsc + build clean; cash-review 3/3 locally.
 
-## v0.23.0 — Maximum defensible improvement (local branch, not deployed)
+## v0.23.0 — Maximum defensible improvement (merged via PR #21; live as part of v0.23.1)
 - Historical Receivables Intelligence: immutable daily snapshots (opportunistic/API/CLI, gaps honest), trend, ageing movement, collection quality, promise/dispute ageing, searchable history on ageing page.
 - Commercial: configurable plans/entitlements (trial 30d/20/100/20 preserved, pricing not set), actual Groq usage metering + versioned rate cards (unknown cost never zero), unit-economics/ROI simulator (assumptions labelled), close-out logic, complete workspace export with SHA-256 manifest.
 - Responsible collections: central policy engine (no-contact/dispute/quiet-hours/frequency/cooldown) wired server-side into queue, retailer/SR link minting, browser negotiation and auto-call; queue explains allowed/blocked/reconsider/human-review; contact history, AI decision traces, provider payload allowlist.
@@ -15,7 +22,7 @@
 - Migration 0021 additive; down() refuses — rollback by restore from backup.
 - Verified: 999 tests, 997 pass, 0 fail, 2 skipped; tsc + production build clean; browser checks 93/93 existing + 72/72 new pages (360px/1280px).
 
-Current release: v0.22.5 (retailer-link proxy fix on top of v0.22.4). Deploy v0.22.5 or later, never v0.22.4 or earlier — v0.22.4 retailer links break behind a proxy. Live on Render free tier + Neon since 2026-12-13. Docs sync (2026-12-13, no version bump — documentation only, same audited build): deployment runbook, readiness, release notes, implementation, test results, security audit, DEPLOY, INSTALL, production-deployment, migration/recovery, known-limitations and README pointers synchronised to v0.22.4 / migrations through 0020; the runbook previously instructed deploying v0.22.2. Historical packets: [RC2 report](CONGRESS/rc2/README.md) · [RC2 deployment notes](CONGRESS/rc2/deployment.md)
+Current release: v0.23.2 (audit fix pass on v0.23.1 `main` `c834740`, PR #23), live at https://duemate-5gbr.onrender.com (Render free tier + Neon, demo live since 2026-12-13; migrations through 0023; suite at v0.23.2: 1033 tests, 1032 pass / 0 fail / 1 skipped). Deploy v0.23.2; never deploy below v0.22.5 (v0.22.4 retailer links break behind a proxy), and once migration 0021–0023 data exists never below v0.23.2 — rollback means restoring a backup. Historical note — docs sync (2026-12-13, no version bump — documentation only, same audited build): deployment runbook, readiness, release notes, implementation, test results, security audit, DEPLOY, INSTALL, production-deployment, migration/recovery, known-limitations and README pointers synchronised to v0.22.4 / migrations through 0020; the runbook previously instructed deploying v0.22.2. Historical packets: [RC2 report](CONGRESS/rc2/README.md) · [RC2 deployment notes](CONGRESS/rc2/deployment.md)
 
 Version history, newest first. The full entry for each version records what changed, the tests added, and what was verified live. Older entries are kept verbatim.
 

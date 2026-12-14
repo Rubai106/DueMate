@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { listWorkspacesForPlatform } from "@/lib/db";
 import { requirePlatformAdminUser } from "@/lib/auth";
 import { trialDaysLeft, workspaceStatus } from "@/lib/workspace";
+import { effectivePlanSummaries } from "@/lib/plans";
 
 export const runtime = "nodejs";
 
@@ -13,8 +14,10 @@ export async function GET(req: Request) {
   const session = await requirePlatformAdminUser(req);
   if (session instanceof Response) return session;
   const workspaces = await listWorkspacesForPlatform();
+  const plans = await effectivePlanSummaries(workspaces.map((w) => w.id));
   return NextResponse.json({
     workspaces: workspaces.map((w) => ({
+      plan: plans.get(w.id) ?? null,
       id: w.id,
       name: w.name,
       status: workspaceStatus(w),

@@ -12,6 +12,7 @@ import { requireCsrf } from "@/lib/csrf";
 import { invoiceLimitGate } from "@/lib/workspace";
 import { recordFunnelEventSafe } from "@/lib/funnel";
 import { emitInvoiceCreatedSafe } from "@/lib/partner";
+import { triggerWebhookDeliverySafe } from "@/lib/webhook-sender";
 
 export const runtime = "nodejs";
 
@@ -73,6 +74,12 @@ export async function POST(req: Request) {
       distributorId: session.distributorId,
       invoice: { id, number, shop_id: shopId, amount, due_date: dueDate, status: "OPEN" },
     });
+    // Opportunistic webhook delivery: fire-and-forget drain of this
+    // workspace's due deliveries so the first attempt usually lands
+    // within seconds without a mandatory worker. Never awaited,
+    // never fails the invoice; retries are the CLI's job
+    // (`npm run webhooks:deliver`, docs/PARTNER-INTEGRATION.md).
+    void triggerWebhookDeliverySafe(session.distributorId);
     return NextResponse.json({ id }, { status: 201 });
   } catch (e) {
     // v0.21.1: numbers are unique per workspace (migration 0013), so this

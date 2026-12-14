@@ -5,6 +5,7 @@ import { requireCsrf } from "@/lib/csrf";
 import { positiveInt } from "@/lib/api-helpers";
 import { requestAppBaseUrl } from "@/lib/urls";
 import { evaluateCollectionPolicy } from "@/lib/intelligence-db";
+import { retailerLinkGate } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -19,6 +20,8 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const shopId = positiveInt(body?.shopId);
   if (!shopId || !g.shopIds.has(shopId)) return notYourShop();
+  const planGate = await retailerLinkGate(g.session.distributorId);
+  if (!planGate.ok) return NextResponse.json({ error: planGate.error }, { status: planGate.status });
   // Same central collection policy as the staff route — the SR path
   // is not a way around a dispute/no-contact/quiet/frequency hold.
   const policy = await evaluateCollectionPolicy({

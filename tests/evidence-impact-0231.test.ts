@@ -103,9 +103,10 @@ test("impact definitions are complete and compute handles zero denominators", ()
   }
   const zero = computeImpactMetrics({
     promisesKept: 0, promisesDecided: 0, verifiedReceived: 0, confirmedInvoices: 0,
-    invoicesIssued: 0, disputesOpened: 0, disputesResolved: 0, pendingCash: 0,
+    invoicesIssued: 0, disputesOpened: 0, disputesResolved: 0, disputesResolvedKnownTime: 0,
+    disputeResolutionMedianDays: null, pendingCash: 0,
     pendingCashCount: 0, creditNotesApproved: 0, creditNotesDecided: 0,
-    reversals: 0, verifiedPayments: 0, contactBlocked: 0, contactEvents: 0,
+    reversals: 0, verifiedPayments: 0, contactBlocked: 0, contactPolicyGated: 0,
     fieldVisitsReviewed: 0, fieldVisits: 0, overdueOutstanding: 0, overdueInvoices: 0,
   });
   for (const m of zero.filter((x) => x.definition.unit === "percent"))
@@ -113,9 +114,10 @@ test("impact definitions are complete and compute handles zero denominators", ()
 
   const some = computeImpactMetrics({
     promisesKept: 3, promisesDecided: 4, verifiedReceived: 70000, confirmedInvoices: 2,
-    invoicesIssued: 5, disputesOpened: 1, disputesResolved: 1, pendingCash: 10000,
+    invoicesIssued: 5, disputesOpened: 1, disputesResolved: 1, disputesResolvedKnownTime: 1,
+    disputeResolutionMedianDays: 3.5, pendingCash: 10000,
     pendingCashCount: 1, creditNotesApproved: 1, creditNotesDecided: 2,
-    reversals: 1, verifiedPayments: 4, contactBlocked: 1, contactEvents: 4,
+    reversals: 1, verifiedPayments: 4, contactBlocked: 1, contactPolicyGated: 4,
     fieldVisitsReviewed: 1, fieldVisits: 2, overdueOutstanding: 25000, overdueInvoices: 1,
   });
   const byKey = Object.fromEntries(some.map((m) => [m.definition.key, m]));
@@ -123,6 +125,7 @@ test("impact definitions are complete and compute handles zero denominators", ()
   assert.equal(byKey.verified_received.value, 70000);
   assert.equal(byKey.verified_received.denominator, null);
   assert.equal(byKey.contact_policy_block_rate.value, 25);
+  assert.equal(byKey.dispute_resolution_time.value, 3.5);
 });
 
 test("demo scenario guard refuses live/remote/non-demo environments", () => {

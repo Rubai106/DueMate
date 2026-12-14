@@ -30,7 +30,9 @@ export default async function BusinessPage({ searchParams }: { searchParams: Pro
       <p className="text-xs text-vault-muted">{sim.label} Sensitivity: {sim.sensitivity.map(s => `${s.reductionPct}% → ${formatTaka(s.potentialSaving)}`).join(" · ")}</p>
     </section>
     <section className={cardCls + " mt-6"} aria-label="Impact report"><Kicker>Responsible impact — measured outcomes</Kicker>
-      <p className="mt-2 text-sm">Confirmed balances {impact?.confirmed_balances ?? 0} · verified received {formatTaka(Number(impact?.verified_received ?? 0))} · promises kept {promises.kept}/{promises.total} · follow-ups blocked by policy {impact?.blocked ?? 0} · contact withdrawals {impact?.withdrawals ?? 0} · human-help {impact?.human_help ?? 0}</p>
+      {impact?.demoExcluded
+        ? <p className="mt-2 rounded-xl border border-white/15 p-3 text-sm">{impact.demoNote}</p>
+        : <p className="mt-2 text-sm">Confirmed balances {impact?.confirmed_balances ?? 0} · verified received {formatTaka(Number(impact?.verified_received ?? 0))} · promises kept {promises.kept}/{promises.total} · follow-ups blocked by policy {impact?.blocked ?? 0} · contact withdrawals {impact?.withdrawals ?? 0} · human-help {impact?.human_help ?? 0}</p>}
       <p className="text-xs text-vault-muted">Outcomes, not causation. No percentage improvement is claimed without a valid comparison period; demo data is not operational performance. <a className="font-semibold text-vault-gold" href="/dashboard/impact">Full impact framework with definitions →</a></p>
     </section>
   </div></>);

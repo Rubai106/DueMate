@@ -6,13 +6,14 @@
 Q&A, or video). Written 14 December 2026.*
 
 > **Read this first — version truth.** The public demo
-> https://duemate-5gbr.onrender.com runs **v0.22.5** on free, demo-grade
-> hosting (sleeps after ~15 idle minutes, ~1 minute to wake — **open it
-> before the session starts**). **v0.23.0** (snapshots, policy engine,
-> plans/usage, close-out, workspace export, onboarding) is on branch
-> `feat/congress-2026-score-maximization`, verified locally: 999 tests,
-> 997 pass / 0 fail / 2 skipped. Demo v0.23.0 surfaces from the local build;
-> never claim they are live. All demo data is synthetic. There is no pilot,
+> https://duemate-5gbr.onrender.com runs **v0.23.1** (merged to `main`,
+> `c834740`, PR #23) on free, demo-grade hosting (sleeps after ~15 idle
+> minutes, ~1 minute to wake — **open it before the session starts**).
+> That includes the v0.23.0 surfaces (snapshots, policy engine,
+> plans/usage, close-out, workspace export, onboarding) and v0.23.1
+> (evidence timeline, partner API + signed webhooks, funnel events);
+> demo them from the live site. Suite at v0.23.1: 1033 tests,
+> 1032 pass / 0 fail / 1 skipped; migrations through 0023. All demo data is synthetic. There is no pilot,
 > no customer, no live bKash (sandbox only), and no automated calling —
 > say so before a judge has to ask.
 
@@ -67,7 +68,7 @@ the wake minute is why you opened it early.
 2. **Import + khata OCR gate (45s).** Excel/CSV import with Bangla/English
    column mapping and per-row outcomes; handwritten khata photo OCR blocked
    until every uncertain row is human-checked.
-3. **Receivables intelligence, v0.23.0 local (45s).** Immutable daily
+3. **Receivables intelligence, v0.23.0, live in v0.23.1 (45s).** Immutable daily
    snapshots, trend + ageing movement, explained change with any remainder
    labelled unexplained, gaps shown as gaps. "Snapshot change is not
    collections — the page says so."
@@ -86,7 +87,7 @@ financial rules in `lib/`, pages/API routes in `app/`. PostgreSQL 16 holds
 everything; balances are **derived** from invoice/allocation records, never
 stored as editable totals; commitments and payments are serialised in
 database transactions so capacity can't be double-locked in a race;
-historical corrections are append-only. Versioned migrations 0001–0021;
+historical corrections are append-only. Versioned migrations 0001–0023;
 rollback means restoring a backup, never running `down()` on production
 data. Roles: owner, accountant, staff, SR (route-scoped phone workspace),
 platform admin (audited). Retailer links are signed, single-use, 24-hour.
@@ -109,8 +110,8 @@ evidence only, no real-conversation accuracy claim.
 
 ## 5. Likely judge Q&A — grounded answers
 
-- **"Is this live with customers?"** No. Live demo (v0.22.5, free hosting,
-  synthetic data); v0.23.0 verified locally on its branch. No pilot,
+- **"Is this live with customers?"** No. Live demo (v0.23.1, free hosting,
+  synthetic data). No pilot,
   interviews, or willingness-to-pay evidence yet.
 - **"How is this different from KarbarX / Hishab / khata apps?"** They
   already do Bangla auto-calls, promise dates, ageing and reminders — we
@@ -146,7 +147,7 @@ evidence only, no real-conversation accuracy claim.
 - **"NRB / global?"** No NRB collaborator and no non-Bangladesh evidence.
   Design is portable, localisation is not; we claim inspectability and
   no-lock-in exports, not traction abroad.
-- **"Test evidence?"** 999 tests (997 pass, 2 skipped — Tesseract absent),
+- **"Test evidence?"** 1033 tests at v0.23.2 (1032 pass, 0 fail, 1 skipped — Tesseract absent),
   typecheck + production build clean, browser checks at 360/1280px, CI per
   push/PR. Synthetic fixtures only.
 - **"What do you do in the live-build hour?"** Whatever judges ask within
@@ -156,8 +157,9 @@ evidence only, no real-conversation accuracy claim.
 ## 6. Pre-flight checklist
 
 - [ ] Open https://duemate-5gbr.onrender.com early; confirm awake + health.
-- [ ] Local v0.23.0 build running with seeded synthetic demo data
-      (৳30,000 confirm / ৳25,000 refused / ৳20,000 accepted staged).
+- [ ] Live v0.23.1 demo awake with seeded synthetic demo data
+      (৳30,000 confirm / ৳25,000 refused / ৳20,000 accepted staged);
+      local build + recorded walkthrough as fallback only.
 - [ ] Retailer link minted fresh (<24h, single-use — mint a spare).
 - [ ] Recorded walkthrough + screenshots offline as fallback.
 - [ ] Government photo ID, registration ID, laptop + charger, slide deck.
