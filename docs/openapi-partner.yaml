@@ -1,0 +1,173 @@
+openapi: 3.0.3
+info:
+  title: DueMate Partner API
+  version: 1.0.0
+  description: |
+    Read-only, tenant-scoped partner access to one DueMate workspace
+    (distributor). The API key decides the tenant; there is no
+    distributor parameter. Amounts are integer minor units (paisa)
+    with an explicit currency. DueMate currently serves one market:
+    BD / BDT / Asia/Dhaka. Other markets are defined in lib/market.ts
+    but disabled — there is no multi-currency ledger and no FX
+    conversion. Webhooks are outbound notifications only; no webhook
+    can create, settle, or otherwise control a ledger entry.
+    See docs/PARTNER-INTEGRATION.md.
+servers:
+  - url: /api/partner/v1
+security:
+  - partnerKey: []
+paths:
+  /invoices:
+    get:
+      summary: List the key's workspace invoices (read-only)
+      operationId: listPartnerInvoices
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 200 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        "200":
+          description: Page of invoices for the key's tenant only
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page, market]
+                properties:
+                  market: { type: string, example: BD }
+                  page:
+                    type: object
+                    properties:
+                      limit: { type: integer }
+                      offset: { type: integer }
+                      total: { type: integer }
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Invoice"
+        "401":
+          description: Invalid, revoked, or expired partner key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /webhooks:
+    get:
+      summary: List webhook endpoints (workspace owner session required)
+      operationId: listWebhookEndpoints
+      security:
+        - ownerSession: []
+      responses:
+        "200":
+          description: Endpoints for the owner's workspace (no secret material)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WebhookEndpoint"
+        "401": { description: Sign-in required }
+        "403": { description: Admin (owner) role required }
+    post:
+      summary: Register a webhook endpoint (workspace owner session + CSRF)
+      operationId: registerWebhookEndpoint
+      security:
+        - ownerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url:
+                  type: string
+                  format: uri
+                  description: https URL (http allowed only for localhost development); must not embed credentials
+                events:
+                  type: array
+                  items: { type: string, enum: [invoice.created] }
+                  default: [invoice.created]
+      responses:
+        "201":
+          description: Endpoint registered; signing secret shown exactly once
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: integer }
+                  url: { type: string }
+                  events:
+                    type: array
+                    items: { type: string }
+                  secret:
+                    type: string
+                    description: whsec_… signing secret — store it now, it is never shown again
+                  secretShownOnce: { type: boolean, example: true }
+        "400": { description: Invalid URL or event }
+        "401": { description: Sign-in required }
+        "403": { description: Admin role or CSRF token required }
+        "503":
+          description: DUEMATE_PARTNER_SECRET_KEY not configured on the server; registration fails closed
+components:
+  securitySchemes:
+    partnerKey:
+      type: http
+      scheme: bearer
+      description: "Partner key (dm_live_…) issued by the operator; scope invoices:read. Also accepted as the x-api-key header."
+    ownerSession:
+      type: apiKey
+      in: cookie
+      name: duemate_session
+      description: Workspace owner (admin) staff session; POST also requires the x-csrf-token double-submit header.
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+    Invoice:
+      type: object
+      required: [id, number, shop_id, amount_minor, currency, due_date, status]
+      properties:
+        id: { type: integer }
+        number: { type: string }
+        shop_id: { type: integer }
+        amount_minor:
+          type: integer
+          description: Integer minor units (paisa for BDT). Never a float.
+          example: 5000000
+        currency: { type: string, example: BDT }
+        due_date: { type: string, format: date }
+        status: { type: string, example: OPEN }
+    WebhookEndpoint:
+      type: object
+      properties:
+        id: { type: integer }
+        url: { type: string }
+        events:
+          type: array
+          items: { type: string }
+        secret_prefix: { type: string }
+        active: { type: boolean }
+        created_at: { type: string, format: date-time }
+    InvoiceCreatedEvent:
+      type: object
+      description: |
+        Webhook payload for invoice.created. Delivered with headers
+        X-DueMate-Event, X-DueMate-Delivery, Idempotency-Key, and
+        X-DueMate-Signature (t=<unix>,v1=<HMAC-SHA256 hex> over
+        "<t>.<raw body>"; reject timestamps older than 300 seconds).
+        Contains no shop name or phone number.
+      properties:
+        type: { type: string, example: invoice.created }
+        distributor_id: { type: integer }
+        invoice:
+          $ref: "#/components/schemas/Invoice"
