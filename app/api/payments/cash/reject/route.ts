@@ -22,7 +22,7 @@ export async function POST(req: Request) {
   const paymentId = Number(body?.paymentId);
   const reason = String(body?.reason ?? "").trim();
   if (!Number.isSafeInteger(paymentId) || paymentId <= 0) {
-    return NextResponse.json({ error: "paymentId is required" }, { status: 400 });
+    return NextResponse.json({ error: "Choose the pending cash to reject." }, { status: 400 });
   }
   const result = await rejectPendingCash(session.distributorId, session.id, paymentId, reason);
   return NextResponse.json(

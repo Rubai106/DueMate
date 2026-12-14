@@ -284,12 +284,12 @@ test("promises close + delay + deliveries confirm: cross-tenant promise is 404",
   assert.equal(delayCross.res.status, 404);
 
   const delCross = await postJson(deliveriesConfirmRoute.POST, "http://localhost/api/deliveries/confirm", d1, {
-    promiseId: promiseDelB, deliveryDate: D(0), products: "rice", price: 1000,
+    promiseId: promiseDelB, deliveryDate: _today, products: "rice", price: 1000,
   });
   assert.equal(delCross.res.status, 404);
 
   const delOwn = await postJson(deliveriesConfirmRoute.POST, "http://localhost/api/deliveries/confirm", d1, {
-    promiseId: promiseDelA, deliveryDate: D(0), expectedDeliveryDate: D(0),
+    promiseId: promiseDelA, deliveryDate: _today, expectedDeliveryDate: _today,
     products: "rice", price: 1000,
   });
   assert.equal(delOwn.res.status, 201);

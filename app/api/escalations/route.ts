@@ -29,7 +29,7 @@ export async function POST(req: Request) {
   const invoiceId = Number(body?.invoiceId);
   const summary = String(body?.summary ?? "").trim();
   if (!invoiceId || !summary) {
-    return NextResponse.json({ error: "invoiceId and a one-line summary are required" }, { status: 400 });
+    return NextResponse.json({ error: "Choose the invoice and write a one-line summary." }, { status: 400 });
   }
   if (!(await listInvoices(session.distributorId)).some((i) => i.id === invoiceId)) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });

@@ -74,6 +74,7 @@ export default async function PromisesPage({ searchParams }: { searchParams?: Pr
         id: p.id,
         label: `${p.shop_name} · ${p.invoice_number} · ${formatTaka(p.amount)}`,
         promisedDate: p.promised_date,
+        originalPromisedDate: p.original_promised_date ?? null,
         deliveryLateDays: p.delivery_late_days,
         ruleShiftPerLateDay: rule.shiftPerLateDay,
         ruleMaxShiftDays: rule.maxShiftDays,
@@ -250,7 +251,7 @@ export default async function PromisesPage({ searchParams }: { searchParams?: Pr
                   <b>{p.shopName} · {p.invoiceNumber}</b>
                   <span>Promised <b>{formatTaka(p.amount)}</b></span>
                   <span>Still owed on the invoice <b>{formatTaka(p.outstanding)}</b></span>
-                  <span>Promised for <b>{formatDateBD(p.promisedDate)}</b></span>
+                  <span>Promised for <b>{formatDateBD(p.promisedDate)}</b>{p.originalPromisedDate && p.originalPromisedDate !== p.promisedDate ? <span className="text-vault-muted"> (moved from {formatDateBD(p.originalPromisedDate)} because the delivery was late)</span> : null}</span>
                   {p.deliveryId !== null && (
                     p.deliveryHasEvidence ? (
                       <span className="text-vault-muted">
@@ -291,7 +292,7 @@ export default async function PromisesPage({ searchParams }: { searchParams?: Pr
                 <div key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-dashed border-hairline pt-3 text-sm">
                   <b>{p.shop_name} · {p.invoice_number}</b>
                   <span><b>{formatTaka(p.amount)}</b></span>
-                  <span>Promised for <b>{formatDateBD(p.promised_date)}</b></span>
+                  <span>Promised for <b>{formatDateBD(p.promised_date)}</b>{p.original_promised_date && p.original_promised_date !== p.promised_date ? <span className="text-vault-muted"> (moved from {formatDateBD(p.original_promised_date)} because the delivery was late)</span> : null}</span>
                   <span className="font-semibold text-[#9a6a00]">
                     {(p.expired_at && p.expired_at !== "") || isPromiseExpired(p.status, p.promised_date, todayISO)
                       ? "Expired — date passed, unpaid"

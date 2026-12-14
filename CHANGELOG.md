@@ -1,5 +1,16 @@
 # DueMate changelog
 
+## v0.23.8 — Live-test fixes (14 Dec)
+
+- Settlement: cash above the amount still owed is refused at record time (was recorded pending, then unconfirmable and stuck); invoice row locked during record; reject reason is an inline box, not a browser prompt that could look like a no-op. Legacy stuck pending cash still rejects through the same audited path.
+- Shops: exact duplicate (same name + same phone in one workspace) refused with a plain message; same phone/different name stays a warning. Duplicate names show their phone in pickers/ledger.
+- Ageing/close-out: today's snapshot refreshes on owner/accountant visit and manual capture (migration 0027 allows updating only the current Dhaka date; past days and deletes stay immutable), so current figures reconcile with the dashboard.
+- Ledger: searching an invoice number shows that invoice, and expanding a shop lists its invoices. Credit notes: explicit not-found state after searching. Routes: credit limit keeps a typed minus sign and validates visibly (no silent -100 to 100); plural grammar fixed.
+- Register: inline reasons while the button is disabled; signed-in visitors go to the dashboard. Invoices: whole-taka cap ৳10,00,00,000 with plain specific errors; amounts never display decimals.
+- Promises show the original date when a late delivery moved it. Retailer link panel names the shop the link was made for and verifies the response; the confirmation page names the shop. Business and Partner API are in the sidebar.
+- Plain-language errors (no internal field names), Bangla retailer error mapping extended, future delivery dates refused, reversed ageing/close-out date ranges explained.
+- Verified: 1,106 tests (see README for pass/skip split)
+
 ## v0.23.7 — Design apply (colour + empty pages)
 
 - Colour only identity change, layout/workflows unchanged: deep green `#123524` sidebar, warm paper `#f7f4ec`, cards `#fffdf8`, ink `#1c1a15`, accent `#17603c`, hairline borders; gold hero glow removed, homepage coin kept and recoloured green/paper, light form controls.

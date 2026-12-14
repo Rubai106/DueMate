@@ -343,11 +343,11 @@ test("2e: deliveries/confirm accepts the agreed date and returns the delivery id
     confirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/deliveries/confirm",
     cookie,
-    { promiseId: prom, deliveryDate: D(9), expectedDeliveryDate: D(6), products: "10 cartons", price: 1000, evidence: "note" }
+    { promiseId: prom, deliveryDate: _today, expectedDeliveryDate: addDaysISO(_today, -3), products: "10 cartons", price: 1000, evidence: "note" }
   );
   assert.equal(res.status, 201);
   assert.equal(typeof body.id, "number");
-  assert.equal((await db.getDeliveryById(body.id as number))?.expected_delivery_date, D(6));
+  assert.equal((await db.getDeliveryById(body.id as number))?.expected_delivery_date, addDaysISO(_today, -3));
 });
 
 // --- 2f: cash idempotency ---------------------------------------------------

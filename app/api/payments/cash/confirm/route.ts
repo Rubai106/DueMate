@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const paymentId = Number(body?.paymentId);
   if (!paymentId) {
-    return NextResponse.json({ error: "paymentId is required" }, { status: 400 });
+    return NextResponse.json({ error: "Choose the pending cash to confirm." }, { status: 400 });
   }
   const result = await confirmCashPaymentAtomic(paymentId,session.distributorId);
   if (!result.ok) {

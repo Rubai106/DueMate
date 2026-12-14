@@ -55,11 +55,17 @@ export async function POST(req: Request) {
   const number = String(body?.number ?? "").trim();
   const amount = Number(body?.amount);
   const dueDate = String(body?.dueDate ?? "");
-  if (!shopId || !number || !Number.isInteger(amount) || amount <= 0 || amount>2147483647 || !isRealCalendarDate(dueDate) || number.length>100) {
-    return NextResponse.json({ error: "shopId, number, positive amount and dueDate (yyyy-mm-dd) are required" }, { status: 400 });
-  }
+  // Plain, specific errors (v0.23.8): the old combined message named
+  // internal fields and never said which value was wrong. Amounts are
+  // whole taka, capped at ৳10,00,00,000 — a bigger figure is a typo
+  // (extra zeros), not an invoice.
+  if (!shopId) return NextResponse.json({ error: "Choose the shop for this invoice." }, { status: 400 });
+  if (!number || number.length > 100) return NextResponse.json({ error: "Enter the invoice number (up to 100 characters)." }, { status: 400 });
+  if (!Number.isInteger(amount) || amount <= 0) return NextResponse.json({ error: "Enter the amount in whole taka — no decimals, above 0." }, { status: 400 });
+  if (amount > 100_000_000) return NextResponse.json({ error: "That amount is over ৳10,00,00,000 (10 crore). Check for extra zeros and enter it again." }, { status: 400 });
+  if (!isRealCalendarDate(dueDate)) return NextResponse.json({ error: "Enter a real due date as yyyy-mm-dd, like 2026-12-31." }, { status: 400 });
   if (!(await listShops(session.distributorId)).some((s) => s.id === shopId)) {
-    return NextResponse.json({ error: "shop not found" }, { status: 404 });
+    return NextResponse.json({ error: "That shop was not found in your workspace." }, { status: 404 });
   }
   // v0.21.0: trial workspaces are capped at 100 invoices. Gate +
   // create run under the per-workspace plan lock

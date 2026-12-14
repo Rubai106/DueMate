@@ -31,7 +31,7 @@ export async function POST(req: Request) {
   const category = String(body?.category ?? "OTHER").toUpperCase();
   if (!invoiceId || !reason) {
     return NextResponse.json(
-      { error: "invoiceId and a reason are required" },
+      { error: "Choose the invoice and give a reason." },
       { status: 400 }
     );
   }

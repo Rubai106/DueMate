@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   const shopId = Number(body?.shopId);
   const allowed = body?.allowed;
   if (!shopId || typeof allowed !== "boolean") {
-    return NextResponse.json({ error: "shopId and allowed (boolean) are required" }, { status: 400 });
+    return NextResponse.json({ error: "Choose the shop and whether calls are allowed." }, { status: 400 });
   }
   // v0.11.16, tenant isolation (review P0): a distributor's staff may
   // only touch their own distributor's shops — another distributor's

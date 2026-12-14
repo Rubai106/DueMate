@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
-  if (!invoiceId) return NextResponse.json({ error: "invoiceId is required" }, { status: 400 });
+  if (!invoiceId) return NextResponse.json({ error: "Choose the invoice first." }, { status: 400 });
   const invoice = await tenantInvoice(invoiceId,session.distributorId);
   if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   if (invoice.status !== "DISPUTED") {

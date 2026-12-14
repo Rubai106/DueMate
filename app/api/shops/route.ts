@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createShop, hasShopWithPhone, listShops, withTx } from "@/lib/db";
+import { createShop, findDuplicateShop, hasShopWithPhone, listShops, withTx } from "@/lib/db";
 import { requireStaffUser, requireAdminUser } from "@/lib/auth";
 import { canonicaliseBDPhone, isUsableBDPhone, DUPLICATE_PHONE_WARNING, PHONE_WARNING } from "@/lib/phones";
 import { requireCsrf } from "@/lib/csrf";
@@ -26,10 +26,10 @@ export async function POST(req: Request) {
   if (csrf) return csrf;
   const body = await req.json().catch(() => null);
   const name = String(body?.name ?? "").trim();
-  if (!name || name.length>160) return NextResponse.json({ error: "name is required" }, { status: 400 });
+  if (!name || name.length>160) return NextResponse.json({ error: "Enter the shop name." }, { status: 400 });
   const weeklyCap = Number(body?.weeklyCap ?? 50000);
   if (!Number.isInteger(weeklyCap) || weeklyCap < 0 || weeklyCap>2147483647)
-    return NextResponse.json({ error: "weeklyCap must be a non-negative whole taka amount" }, { status: 400 });
+    return NextResponse.json({ error: "The weekly cap must be a whole number of taka, 0 or more." }, { status: 400 });
   // v0.21.0: trial workspaces are capped at 20 shops (approved
   // workspaces are never capped) — refused with a clear message,
   // never a silent failure. Gate + create run under the per-workspace
@@ -40,6 +40,11 @@ export async function POST(req: Request) {
     const bk = await bookkeepingGate(session.distributorId);
     if (!bk.ok) return { ok: false as const, limit: bk };
     if (!limit.ok) return { ok: false as const, limit };
+    // Exact duplicate (same name + same phone) in this workspace is
+    // refused (v0.23.8): two identical rows are indistinguishable in
+    // every picker. Same phone, different name stays a warning.
+    const dup = await findDuplicateShop(session.distributorId, name, String(body?.phone ?? ""));
+    if (dup) return { ok: false as const, limit: { ok: false, status: 409, error: `You already have a shop called "${dup.name}" with this phone number. Open that shop instead of adding it again — if this is a different shop, give it a different name or number.` } };
     const id = await createShop(name, String(body?.phone ?? ""), weeklyCap, session.distributorId);
     return { ok: true as const, id };
   });

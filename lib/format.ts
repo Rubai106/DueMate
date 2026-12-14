@@ -7,5 +7,5 @@
 // Every amount renders identically before/after this consolidation —
 // zero behaviour change.
 export function formatTaka(n: number): string {
-  return "৳" + n.toLocaleString("en-IN");
+  return "৳" + Math.round(Number.isFinite(n) ? n : 0).toLocaleString("en-IN");
 }

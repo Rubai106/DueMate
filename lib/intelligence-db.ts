@@ -12,7 +12,7 @@ export async function captureSnapshot(
   // Test seam for the consistency proof: runs after the ageing read,
   // inside the transaction, so a test can mutate the ledger from a
   // second connection and prove the snapshot still reads one view.
-  opts?: { afterConsistentRead?: () => Promise<void> }
+  opts?: { afterConsistentRead?: () => Promise<void>; refresh?: boolean }
 ) {
   try {
     // ONE transaction at REPEATABLE READ: ageing buckets, shop /
@@ -33,8 +33,16 @@ export async function captureSnapshot(
         (SELECT coalesce(sum(p.amount),0)::bigint FROM promises p JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1 AND p.status='LOCKED') promised,
         (SELECT coalesce(sum(f.written_off),0)::bigint FROM invoice_financial_state f JOIN shops s ON s.id=f.shop_id WHERE s.distributor_id=$1) written`, [distributorId])).rows[0];
       // Idempotent + concurrency-safe: unique (distributor,date), DO NOTHING.
+      // Explicit refresh (v0.23.8, live test: ageing/close-out showed
+      // 6000 while the dashboard showed 7650 - today's snapshot was
+      // captured early and never moved): today's row is updated in
+      // place so current figures reconcile with the live ledger.
+      // Callers only refresh today; default capture stays immutable.
+      const conflict = opts?.refresh
+        ? `DO UPDATE SET capture_source=EXCLUDED.capture_source,total_outstanding=EXCLUDED.total_outstanding,current_debt=EXCLUDED.current_debt,buckets=EXCLUDED.buckets,disputed=EXCLUDED.disputed,in_review=EXCLUDED.in_review,held=EXCLUDED.held,pending_cash=EXCLUDED.pending_cash,pending_credits=EXCLUDED.pending_credits,verified_allocated=EXCLUDED.verified_allocated,approved_credits=EXCLUDED.approved_credits,outstanding_invoices=EXCLUDED.outstanding_invoices,shops_with_debt=EXCLUDED.shops_with_debt,promised_open=EXCLUDED.promised_open,written_off=EXCLUDED.written_off`
+        : `DO NOTHING`;
       const r = await client.query(`INSERT INTO receivables_snapshots(distributor_id,business_date,capture_source,definition_version,total_outstanding,current_debt,buckets,disputed,in_review,held,pending_cash,pending_credits,verified_allocated,approved_credits,outstanding_invoices,shops_with_debt,promised_open,written_off)
-        VALUES($1,$2,$3,2,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) ON CONFLICT(distributor_id,business_date) DO NOTHING RETURNING *`,
+        VALUES($1,$2,$3,2,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) ON CONFLICT(distributor_id,business_date) ${conflict} RETURNING *`,
         [distributorId, businessDate, source, tot, buckets.not_due ?? 0, JSON.stringify(buckets), disputed, review, held, pc, pcr, va, ac, inv, n(extra?.shops), n(extra?.promised), n(extra?.written)]);
       if (r.rows[0]) return r.rows[0];
       // Already captured for this date: return the stored row. In

@@ -36,6 +36,7 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  const [busy, setBusy] = useState(false);
  const [copied, setCopied] = useState(false);
  const [qr, setQr] = useState<string | null>(null);
+ const [mintedFor, setMintedFor] = useState<string | null>(null);
 
  const shop = shops.find((s) => s.id === shopId);
  // WhatsApp only works when the shop has a usable BD mobile number;
@@ -79,8 +80,10 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  setMsg(`✕ ${data.error ?? "Could not make a link."}`);
  return null;
  }
+ if (data.shopId !== shopId) { setMsg("✕ The link came back for a different shop - it was not used. Try again."); return null; }
  const made = data.link as string;
  setLink(made);
+ setMintedFor(data.shopName ?? shop?.name ?? null);
  setExpiresAt(data.expiresAt as string);
  setSecretConfigured(data.secretConfigured !== false);
  return made;
@@ -175,10 +178,10 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  <select
  className={inputCls + " mt-4"}
  value={shopId}
- onChange={(e) => { setShopId(Number(e.target.value)); setLink(null); setMsg(null); setCopied(false); }}
+ onChange={(e) => { setShopId(Number(e.target.value)); setLink(null); setMintedFor(null); setMsg(null); setCopied(false); }}
  >
  {shops.map((s) => (
- <option key={s.id} value={s.id} className="text-black">{s.name}</option>
+ <option key={s.id} value={s.id} className="text-black">{s.name}{s.phone ? ` (${s.phone})` : ""}</option>
  ))}
  </select>
  <button
@@ -200,6 +203,7 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  </button>
  {link && (
  <div className="mt-4">
+ <p role="status" className="text-sm font-semibold text-accent">Link made for {mintedFor ?? shop?.name} — send it to that shop only. Opening it in this browser replaces any retailer view already open here.</p>
  {qr && (
  <div className="mt-4 text-center">
  <img

@@ -32,10 +32,10 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const shopId = Number(body?.shopId);
   if (!shopId) {
-    return NextResponse.json({ error: "shopId is required" }, { status: 400 });
+    return NextResponse.json({ error: "Choose the shop to make a link for." }, { status: 400 });
   }
   const shop = (await listShops(session.distributorId)).find((s) => s.id === shopId);
-  if (!shop) return NextResponse.json({ error: "shop not found" }, { status: 404 });
+  if (!shop) return NextResponse.json({ error: "That shop was not found in your workspace." }, { status: 404 });
   const planGate = await retailerLinkGate(session.distributorId);
   if (!planGate.ok) return NextResponse.json({ error: planGate.error }, { status: planGate.status });
   // Central collection policy: no link minting around a dispute,

@@ -4,7 +4,9 @@ import { PHONE_WARNING } from "../lib/phones";
 import { formatTaka } from "@/lib/format";
 
 export interface LedgerCard {
+  shopId?: number;
   shopName: string;
+  invoices?: { number: string; amount: number; remaining: number; status: string; dueDate: string }[];
   amount: number;
   pill: string;
   pillCls: string;
@@ -38,7 +40,7 @@ export default function LedgerCards({ cards }: { cards: LedgerCard[] }) {
     <div>
       <div>
         {cards.map((c, i) => (
-          <div key={c.shopName}>
+          <div key={c.shopId ?? c.shopName}>
             <button
               type="button"
               onClick={() => setSel(i)}
@@ -68,6 +70,16 @@ export default function LedgerCards({ cards }: { cards: LedgerCard[] }) {
                 className="rounded-xl border border-hairline border-l-4 border-l-accent bg-surface px-5 py-4 text-left"
               >
                 <p className="break-words text-[15px] leading-relaxed text-vault-ink/75">{c.detail}</p>
+                {c.invoices && c.invoices.length > 0 && (
+                  <ul className="mt-3 space-y-1 text-sm" aria-label={`Invoices for ${c.shopName}`}>
+                    {c.invoices.map((inv) => (
+                      <li key={inv.number} className="flex flex-wrap justify-between gap-2 border-t border-hairline pt-1">
+                        <span>{inv.number} · due {inv.dueDate} · {inv.status}</span>
+                        <span className="font-mono">{formatTaka(inv.remaining)} still owed of {formatTaka(inv.amount)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {c.href && (
                   <p className="mt-3">
                     <a

@@ -55,7 +55,7 @@ export default function RoutesPanel({ isOwner, canReview, routes, srs, shops, vi
             <ul className="mt-4 divide-y divide-hairline">
               {routes.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                  <span><strong>{r.name}</strong> · {r.shopCount} shops</span>
+                  <span><strong>{r.name}</strong> · {r.shopCount} shop{r.shopCount === 1 ? "" : "s"}</span>
                   <label className="text-xs">SR{" "}
                     <select className={inputCls + " ml-1 inline-block w-auto"} defaultValue={r.srUserId ?? ""} onChange={async (e) => done(await send(`/api/routes/${r.id}`, { srUserId: e.target.value || null }, "PATCH"), "SR updated")}>
                       <option value="">No SR</option>{srs.map((u) => <option key={u.id} value={u.id}>{u.username}</option>)}
@@ -79,7 +79,7 @@ export default function RoutesPanel({ isOwner, canReview, routes, srs, shops, vi
                 {routes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}<option value="none">No route</option>
               </select>
             </label>
-            <button className={goldBtn} disabled={sel.size === 0 || target === ""} onClick={async () => done(await send("/api/routes/assign", { routeId: target === "none" ? null : Number(target), shopIds: [...sel] }), `${sel.size} shops moved`)}>Move {sel.size} shops</button>
+            <button className={goldBtn} disabled={sel.size === 0 || target === ""} onClick={async () => done(await send("/api/routes/assign", { routeId: target === "none" ? null : Number(target), shopIds: [...sel] }), `${sel.size} shop${sel.size === 1 ? "" : "s"} moved`)}>Move {sel.size} shop{sel.size === 1 ? "" : "s"}</button>
           </div>
           <div className="mt-3 max-h-[420px] overflow-y-auto rounded-lg border border-hairline">
             <table className="w-full text-sm">
@@ -90,8 +90,8 @@ export default function RoutesPanel({ isOwner, canReview, routes, srs, shops, vi
                     <td className="p-2"><input className="accent-vault-gold" type="checkbox" aria-label={`Select ${s.name}`} checked={sel.has(s.id)} onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(s.id); else n.delete(s.id); setSel(n); }} /></td>
                     <td>{s.name}</td><td>{routeName(s.routeId)}</td>
                     <td>
-                      <form className="flex gap-1 py-1" onSubmit={async (e) => { e.preventDefault(); const v = limits[s.id] ?? ""; done(await send(`/api/shops/${s.id}/credit-limit`, { limit: v === "" ? null : Number(v) }), "Credit limit saved"); }}>
-                        <input aria-label={`Credit limit for ${s.name}`} className={inputCls + " w-28"} inputMode="numeric" placeholder={s.creditLimit === null ? "none" : String(s.creditLimit)} value={limits[s.id] ?? ""} onChange={(e) => setLimits({ ...limits, [s.id]: e.target.value.replace(/[^0-9]/g, "") })} />
+                      <form className="flex gap-1 py-1" onSubmit={async (e) => { e.preventDefault(); const v = (limits[s.id] ?? "").trim(); if (v !== "" && !/^\d+$/.test(v)) { setMsg({ kind: "err", text: `Credit limit for ${s.name} must be a whole number of taka, 0 or more - leave it empty for no limit. Nothing was saved.` }); return; } done(await send(`/api/shops/${s.id}/credit-limit`, { limit: v === "" ? null : Number(v) }), "Credit limit saved"); }}>
+                        <input aria-label={`Credit limit for ${s.name}`} className={inputCls + " w-28"} inputMode="numeric" placeholder={s.creditLimit === null ? "none" : String(s.creditLimit)} value={limits[s.id] ?? ""} onChange={(e) => setLimits({ ...limits, [s.id]: e.target.value })} />
                         <button className={ghostBtn + " px-2 py-1"} type="submit">Save</button>
                       </form>
                     </td>

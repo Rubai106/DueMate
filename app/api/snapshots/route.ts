@@ -9,7 +9,7 @@ export async function POST(req: Request) {
   const s = await requireStaffUser(req); if (s instanceof Response) return s;
   const csrf = requireCsrf(req); if (csrf) return csrf;
   if (!canExport(s.role)) return NextResponse.json({ error: "owner or accountant only" }, { status: 403 });
-  return NextResponse.json({ snapshot: await captureSnapshot(s.distributorId, dhakaToday(), "manual") });
+  return NextResponse.json({ snapshot: await captureSnapshot(s.distributorId, dhakaToday(), "manual", { refresh: true }) });
 }
 export async function GET(req: Request) {
   const s = await requireStaffUser(req); if (s instanceof Response) return s;

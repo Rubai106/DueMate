@@ -84,7 +84,10 @@ export default async function LedgerPage({
   const cards: LedgerCard[] = await Promise.all(pageShops
     .map(async (shop) => {
     const invs = byShop.get(shop.id) ?? [];
-    const primary =
+    // Search by invoice number shows THAT invoice (v0.23.8 live test:
+    // searching invoice A displayed invoice C, the shop's primary).
+    const matched = needle ? invs.find((i) => String(i.number).toLowerCase().includes(needle)) : undefined;
+    const primary = matched ??
       invs.find((i) => i.status === "DISPUTED") ??
       invs.find((i) => i.status === "OPEN") ??
       invs.find(i=>i.status!=="SETTLED") ?? invs[0];
@@ -137,6 +140,18 @@ export default async function LedgerPage({
       href: "/dashboard/queue", hrefLabel: "Open the follow-up queue →", phoneWarning,
     };
   }));
+  cards.forEach((card, idx) => {
+    const shop = pageShops[idx];
+    card.shopId = shop.id;
+    card.invoices = (byShop.get(shop.id) ?? []).map((i) => ({
+      number: i.number, amount: i.amount,
+      remaining: Math.max(0, i.amount - (allocations.get(i.id) ?? 0)),
+      status: i.status, dueDate: formatDateBD(i.due_date),
+    }));
+    // Duplicate shop names stay distinguishable by phone.
+    const sameName = allShops.filter((x) => x.name === shop.name).length > 1;
+    if (sameName && shop.phone) card.shopName = `${shop.name} (${shop.phone})`;
+  });
 
   return (
     <>

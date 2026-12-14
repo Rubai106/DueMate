@@ -262,7 +262,7 @@ for (const { width, height, label } of [
       // router.refresh() must surface the new shop in the invoice
       // form's shop picker without a manual reload.
       await page.waitForFunction(
-        (name) => [...document.querySelectorAll('select[name="shopId"] option')].some((o) => o.textContent.trim() === name),
+        (name) => [...document.querySelectorAll('select[name="shopId"] option')].some((o) => o.textContent.trim().startsWith(name)),
         shopName,
         { timeout: 10000 }
       );
@@ -280,7 +280,7 @@ for (const { width, height, label } of [
         urlPart: "/api/invoices",
         prepare: async () => {
           const shopId = await form.locator('select[name="shopId"]').evaluate((sel, name) => {
-            const opt = [...sel.options].find((o) => o.textContent.trim() === name);
+            const opt = [...sel.options].find((o) => o.textContent.trim().startsWith(name));
             return opt?.value ?? "";
           }, shopName);
           assert(shopId, `shop ${shopName} not offered in invoice form`);

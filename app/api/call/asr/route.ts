@@ -59,7 +59,7 @@ export async function POST(req: Request) {
   const audio = form?.get("audio");
   const invoiceId = Number(form?.get("invoiceId"));
   if (!(audio instanceof File) || !invoiceId) {
-    return NextResponse.json({ error: "audio and invoiceId are required" }, { status: 400 });
+    return NextResponse.json({ error: "Choose the invoice and record the audio first." }, { status: 400 });
   }
   if (audio.size > AI_MAX_AUDIO_BYTES) {
     return aiBodyTooLargeResponse();

@@ -330,6 +330,8 @@ const BN_ERRORS: Array<[RegExp, string]> = [
   [/closed or under review|under review|paused/i, "এই বিল এখন পর্যালোচনায় আছে, তাই এটি বদলানো যাচ্ছে না। প্রয়োজনে সাহায্য চান।"],
   [/not found|does not belong|unavailable/i, "বিলটি পাওয়া যায়নি। পরিবেশকের পাঠানো লিংকটি আবার খুলুন।"],
   [/reason/i, "অনুগ্রহ করে কারণটি লিখুন।"],
+  [/choose the invoice/i, "অনুগ্রহ করে বিলটি বেছে নিন।"],
+  [/weekly limit/i, "সাপ্তাহিক সীমাটি পূর্ণ টাকায় লিখুন (০ বা তার বেশি)।"],
   [/whole taka|amount|weeklycap|non-negative/i, "টাকার পরিমাণটি পূর্ণ সংখ্যায় লিখুন (যেমন ৫০০০)।"],
   [/too many|rate|wait/i, "অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।"],
   [/csrf|session|sign in|expired|link/i, "লিংকের মেয়াদ শেষ হয়েছে। পরিবেশকের কাছ থেকে নতুন লিংক চেয়ে নিন।"],
@@ -338,5 +340,8 @@ export function retailerError(t: RetailerStrings, error: unknown, fallback?: str
   const text = typeof error === "string" && error.trim() ? error : "";
   if (t === en) return text || fallback || "The request could not be completed. Reload the page or ask for help.";
   for (const [pattern, line] of BN_ERRORS) if (pattern.test(text)) return line;
+  // A Bangla fallback from the caller beats the generic line; an
+  // English fallback never leaks into the Bangla page (v0.23.8).
+  if (fallback && /[\u0980-\u09FF]/.test(fallback)) return fallback;
   return "অনুরোধটি সম্পন্ন হয়নি। পৃষ্ঠাটি আবার লোড করুন, অথবা সাহায্য চান।";
 }

@@ -11,6 +11,11 @@ import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+import { addDaysISO } from "../lib/rules.ts";
+import { dhakaTodayISO } from "../lib/dates.ts";
+// Actual delivery dates must not be in the future (v0.23.8): base
+// the fixture 10 days ago, keeping every relative offset identical.
+const D = (n: number) => addDaysISO(dhakaTodayISO(), n - 10);
 
 register("./auth-hooks.mjs", import.meta.url);
 const { schema, db } = await setupTestSchema("delivery_guard");
@@ -29,7 +34,7 @@ const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admi
 await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 
 const shop = await db.createShop("Guard Shop", "01710000024", 50000);
-const invoice = await db.createInvoice(shop, "INV-G1", 10000, "2026-12-20");
+const invoice = await db.createInvoice(shop, "INV-G1", 10000, D(0));
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -70,8 +75,8 @@ async function postJson(
 function deliveryBody(promiseId: number) {
   return {
     promiseId,
-    deliveryDate: "2026-12-22",
-    expectedDeliveryDate: "2026-12-20",
+    deliveryDate: D(2),
+    expectedDeliveryDate: D(0),
     products: "20 cartons soap",
     price: 1000,
     evidence: "note",
@@ -80,7 +85,7 @@ function deliveryBody(promiseId: number) {
 
 test("2d: delivery confirmation on a closed promise is 409 and records nothing", async () => {
   const cookie = await bossSession();
-  const promiseId = await db.createPromise(invoice, 5000, "2026-12-20");
+  const promiseId = await db.createPromise(invoice, 5000, D(0));
   await db.closePromise(promiseId, "KEPT");
   const { res, body } = await postJson(
     confirmRoute.POST as (req: Request) => Promise<Response>,
@@ -95,8 +100,8 @@ test("2d: delivery confirmation on a closed promise is 409 and records nothing",
 
 test("2d: delivery confirmation on a settled invoice is 409 and records nothing", async () => {
   const cookie = await bossSession();
-  const inv = await db.createInvoice(shop, "INV-G2", 8000, "2026-12-20");
-  const promiseId = await db.createPromise(inv, 5000, "2026-12-20");
+  const inv = await db.createInvoice(shop, "INV-G2", 8000, D(0));
+  const promiseId = await db.createPromise(inv, 5000, D(0));
   await db.settleInvoice(inv);
   const { res, body } = await postJson(
     confirmRoute.POST as (req: Request) => Promise<Response>,
@@ -114,8 +119,8 @@ test("2d: delivery confirmation on a settled invoice is 409 and records nothing"
 
 test("2d: delay processing on a closed promise is 409 and moves nothing", async () => {
   const cookie = await bossSession();
-  const promiseId = await db.createPromise(invoice, 5000, "2026-12-20");
-  const deliveryId = await db.recordDelivery(promiseId, "2026-12-22", "20 cartons soap", 1000, "note", "2026-12-20");
+  const promiseId = await db.createPromise(invoice, 5000, D(0));
+  const deliveryId = await db.recordDelivery(promiseId, D(2), "20 cartons soap", 1000, "note", D(0));
   await db.closePromise(promiseId, "KEPT");
   const { res, body } = await postJson(
     delayRoute.POST as (req: Request) => Promise<Response>,
@@ -130,9 +135,9 @@ test("2d: delay processing on a closed promise is 409 and moves nothing", async 
 
 test("2d: delay processing on a settled invoice is 409 and moves nothing", async () => {
   const cookie = await bossSession();
-  const inv = await db.createInvoice(shop, "INV-G3", 8000, "2026-12-20");
-  const promiseId = await db.createPromise(inv, 5000, "2026-12-20");
-  const deliveryId = await db.recordDelivery(promiseId, "2026-12-22", "20 cartons soap", 1000, "note", "2026-12-20");
+  const inv = await db.createInvoice(shop, "INV-G3", 8000, D(0));
+  const promiseId = await db.createPromise(inv, 5000, D(0));
+  const deliveryId = await db.recordDelivery(promiseId, D(2), "20 cartons soap", 1000, "note", D(0));
   await db.settleInvoice(inv);
   const { res, body } = await postJson(
     delayRoute.POST as (req: Request) => Promise<Response>,
@@ -145,12 +150,12 @@ test("2d: delay processing on a settled invoice is 409 and moves nothing", async
   // settled invoice's promise is KEPT now, so either guard message.
   assert.match(String(body.error), /invoice is settled|already kept/i);
   assert.equal((await db.listPromises()).find((p) => p.id === promiseId)?.delivery_late_days, 0, "no delay applied");
-  assert.equal((await db.listInvoices()).find((i) => i.id === inv)?.due_date, "2026-12-20", "due date unmoved");
+  assert.equal((await db.listInvoices()).find((i) => i.id === inv)?.due_date, D(0), "due date unmoved");
 });
 
 test("2d: control — delivery + delay still work on a LOCKED promise with an OPEN invoice", async () => {
   const cookie = await bossSession();
-  const promiseId = await db.createPromise(invoice, 5000, "2026-12-20");
+  const promiseId = await db.createPromise(invoice, 5000, D(0));
   const confirmed = await postJson(
     confirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/deliveries/confirm",
@@ -167,5 +172,5 @@ test("2d: control — delivery + delay still work on a LOCKED promise with an OP
   );
   assert.equal(delayed.res.status, 200, `live delay must work: ${JSON.stringify(delayed.body)}`);
   assert.equal(delayed.body.daysLate, 2);
-  assert.equal(delayed.body.effectiveDate, "2026-12-22");
+  assert.equal(delayed.body.effectiveDate, D(2));
 });

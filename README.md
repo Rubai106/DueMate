@@ -59,11 +59,11 @@ The live demo deploys from `render.yaml` (Render Blueprint, free web service) wi
 
 ## Testing
 
-`npm test` runs the Node test suite against a loopback PostgreSQL (`duemate_test`): 1,100 tests, 1,098 passed / 0 failed / 2 skipped (suite count at v0.23.7; 1 skipped where Tesseract is absent), plus a hosted browser journey for cash allocation. GitHub Actions runs install, tests, typecheck and production build on every push and pull request to `main`.
+`npm test` runs the Node test suite against a loopback PostgreSQL (`duemate_test`): 1,106 tests, 1,104 passed / 0 failed / 2 skipped (suite count at v0.23.8; 1 skipped where Tesseract is absent), plus a hosted browser journey for cash allocation. GitHub Actions runs install, tests, typecheck and production build on every push and pull request to `main`.
 
 ## Project structure
 
-`app/` Next.js routes and UI (dashboard, retailer, admin, sr, api) · `lib/` domain logic (ledger, promises, allocation, auth, AI, import) · `migrations/` versioned PostgreSQL migrations (0001–0026) · `scripts/` bootstrap, seed, drills, reviews · `tests/` unit + database-backed suite · `docs/` install, environment, deployment, security and role guides · `CONGRESS/` competition submission packet and dated release records.
+`app/` Next.js routes and UI (dashboard, retailer, admin, sr, api) · `lib/` domain logic (ledger, promises, allocation, auth, AI, import) · `migrations/` versioned PostgreSQL migrations (0001–0027) · `scripts/` bootstrap, seed, drills, reviews · `tests/` unit + database-backed suite · `docs/` install, environment, deployment, security and role guides · `CONGRESS/` competition submission packet and dated release records.
 
 Role guides: [Distributor onboarding](docs/guides/DISTRIBUTOR-ONBOARDING.md) · [Accountant](docs/guides/ACCOUNTANT.md) · [SR](docs/guides/SR.md) · [Retailer (বাংলা)](docs/guides/RETAILER.md) · [Payment verification](docs/guides/PAYMENT-VERIFICATION.md) · [Credit notes](docs/guides/CREDIT-NOTES.md) · [CSV import](docs/guides/CSV-IMPORT.md) · [Trial](docs/guides/TRIAL.md) · [Security and privacy](docs/guides/SECURITY-AND-PRIVACY.md)
 
@@ -73,4 +73,4 @@ Honest current state, kept current in [known limitations](CONGRESS/production-re
 
 ## Status
 
-Current release: v0.23.7 (design apply; migrations through 0026; suite 1,100 tests, 1,098 passed / 0 failed / 2 skipped). The demo at the URL above serves the last deployed release (demo live since 13 December 2026; free-tier, demo-grade hosting). Deploy v0.23.7; never below v0.22.5, and once migration 0021–0023 data exists never below v0.23.2 — rollback means restoring a backup. Release history: [CHANGELOG.md](CHANGELOG.md). Competition packet and evidence: [CONGRESS/](CONGRESS/one-page-summary.md). Private project — no license granted; all rights reserved.
+Current release: v0.23.8 (live-test fixes; migrations through 0027; suite 1,106 tests, 1,104 passed / 0 failed / 2 skipped). The demo at the URL above serves the last deployed release (demo live since 13 December 2026; free-tier, demo-grade hosting). Deploy v0.23.8; never below v0.22.5, and once migration 0021–0023 data exists never below v0.23.2 — rollback means restoring a backup. Release history: [CHANGELOG.md](CHANGELOG.md). Competition packet and evidence: [CONGRESS/](CONGRESS/one-page-summary.md). Private project — no license granted; all rights reserved.

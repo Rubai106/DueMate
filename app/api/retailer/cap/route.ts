@@ -29,7 +29,7 @@ export async function POST(req: Request) {
   const weeklyCap = Number(body?.weeklyCap);
   if (typeof body?.weeklyCap !== "number" || !Number.isInteger(weeklyCap) || weeklyCap < 0 || weeklyCap > 2147483647) {
     return NextResponse.json(
-      { error: "weeklyCap must be a non-negative whole taka amount" },
+      { error: "The weekly limit must be a whole number of taka, 0 or more." },
       { status: 400 }
     );
   }

@@ -37,7 +37,7 @@ export async function POST(req: Request) {
   const shopId = Number(body?.shopId);
   const amount = Number(body?.amount);
   if (!shopId || !Number.isInteger(amount) || amount <= 0 || amount>2147483647) {
-    return NextResponse.json({ error: "shopId and a positive amount are required" }, { status: 400 });
+    return NextResponse.json({ error: "Choose the shop and enter the amount in whole taka." }, { status: 400 });
   }
   const shop = (await listShops(sessionUser.distributorId)).find((s) => s.id === shopId);
   if (!shop) return NextResponse.json({ error: "shop not found" }, { status: 404 });

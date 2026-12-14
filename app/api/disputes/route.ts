@@ -29,7 +29,7 @@ export async function POST(req: Request) {
   const reason = String(body?.reason ?? "").trim();
   const category = String(body?.category ?? "OTHER").toUpperCase();
   if (!invoiceId || !reason) {
-    return NextResponse.json({ error: "invoiceId and a reason are required" }, { status: 400 });
+    return NextResponse.json({ error: "Choose the invoice and give a reason." }, { status: 400 });
   }
   if (!(DISPUTE_CATEGORIES as readonly string[]).includes(category)) {
     return NextResponse.json(
