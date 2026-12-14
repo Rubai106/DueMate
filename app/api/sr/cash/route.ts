@@ -4,6 +4,7 @@ import { recordCashPaymentAtomic, recordFieldVisit, tenantInvoice } from "@/lib/
 import { notYourShop, requireSr } from "@/lib/sr";
 import { requireCsrf } from "@/lib/csrf";
 import { positiveInt } from "@/lib/api-helpers";
+import { recordContactEvent } from "@/lib/intelligence-db";
 
 export const runtime = "nodejs";
 
@@ -30,6 +31,12 @@ export async function POST(req: Request) {
   if (!result.duplicate) {
     await recordFieldVisit({ distributorId: g.session.distributorId, userId: g.session.id, shopId: invoice.shop_id, invoiceId,
       outcome: "payment_reported", proposedAmount: amount, proposedDate: null, note: receipt ? `receipt ${receipt}` : "" });
+    // The visit already happened: record it as a counted contact so
+    // later follow-up frequency sees it. Evidence, never blocked.
+    try {
+      await recordContactEvent(g.session.distributorId, invoice.shop_id, invoiceId, "sr_visit",
+        `sr:${g.session.username}`, "allowed", "Field visit recorded: payment_reported");
+    } catch { /* audit best-effort; the cash report is saved */ }
   }
   return NextResponse.json({ ok: true, duplicate: Boolean(result.duplicate), status: "pending_owner_check",
     message: "Recorded as cash waiting for the owner's check. The balance changes only after the owner confirms it." }, { status: result.duplicate ? 200 : 201 });

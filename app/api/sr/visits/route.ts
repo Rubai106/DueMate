@@ -4,6 +4,7 @@ import { notYourShop, requireSr } from "@/lib/sr";
 import { requireCsrf } from "@/lib/csrf";
 import { positiveInt, routeErrorResponse } from "@/lib/api-helpers";
 import { isRealCalendarDate } from "@/lib/importRows";
+import { recordContactEvent } from "@/lib/intelligence-db";
 
 export const runtime = "nodejs";
 
@@ -30,6 +31,13 @@ export async function POST(req: Request) {
   const note = String(body?.note ?? "").trim().slice(0, 500);
   try {
     const id = await recordFieldVisit({ distributorId: g.session.distributorId, userId: g.session.id, shopId, invoiceId, outcome, proposedAmount, proposedDate, note });
+    // A visit that already happened is recorded as a counted contact
+    // attempt (it feeds frequency/cooldown for later initiations);
+    // recording it is evidence and is never policy-blocked.
+    try {
+      await recordContactEvent(g.session.distributorId, shopId, invoiceId, "sr_visit",
+        `sr:${g.session.username}`, "allowed", `Field visit recorded: ${outcome}`);
+    } catch { /* audit best-effort; the visit itself is saved */ }
     return NextResponse.json({ id, recorded: true, reviewNeeded: true }, { status: 201 });
   } catch (e) {
     return routeErrorResponse(e);

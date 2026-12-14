@@ -3,6 +3,7 @@ import { listInvoices, createEscalation } from "@/lib/db";
 import { resolveAssignee, escalationNotify } from "@/lib/escalations";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
+import { recordContactEvent } from "@/lib/intelligence-db";
 
 export const runtime = "nodejs";
 
@@ -38,6 +39,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: resolved.error }, { status: 400 });
   }
   const id = await createEscalation(invoiceId, summary, resolved.assignee);
+  // Human-help routing is the policy's own escape hatch: recorded,
+  // never blocked. Later initiations see the open escalation hold.
+  try {
+    const inv = (await listInvoices(session.distributorId)).find((i) => i.id === invoiceId);
+    if (inv) await recordContactEvent(session.distributorId, inv.shop_id, invoiceId,
+      "human_help", `staff:${session.username}`, "blocked", "Routed to human review");
+  } catch { /* audit best-effort */ }
   return NextResponse.json(
     { id, invoiceId, assignee: resolved.assignee, message: "With human review now.", notify: escalationNotify(resolved.assignee) },
     { status: 201 }

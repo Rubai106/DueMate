@@ -4,6 +4,7 @@ import { notYourShop, requireSr } from "@/lib/sr";
 import { requireCsrf } from "@/lib/csrf";
 import { positiveInt } from "@/lib/api-helpers";
 import { requestAppBaseUrl } from "@/lib/urls";
+import { evaluateCollectionPolicy } from "@/lib/intelligence-db";
 
 export const runtime = "nodejs";
 
@@ -18,10 +19,17 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const shopId = positiveInt(body?.shopId);
   if (!shopId || !g.shopIds.has(shopId)) return notYourShop();
+  // Same central collection policy as the staff route — the SR path
+  // is not a way around a dispute/no-contact/quiet/frequency hold.
+  const policy = await evaluateCollectionPolicy({
+    distributorId: g.session.distributorId, shopId, actor: `sr:${g.session.username}`, channel: "sr_retailer_link",
+  });
+  if (!policy.allowed) return NextResponse.json({ error: policy.reason, policy }, { status: 409 });
   const { token, expiresAt } = await mintRetailerLink(shopId);
   return NextResponse.json({
     link: `${requestAppBaseUrl(req)}/retailer/link?token=${token}`,
     expiresAt,
     secretConfigured: retailerLinkSecretIsConfigured(),
+    policy,
   }, { status: 201 });
 }

@@ -4,6 +4,7 @@ import { requireStaffUser } from "@/lib/auth";
 import { mintRetailerLink, retailerLinkSecretIsConfigured } from "@/lib/retailer-links";
 import { requireCsrf } from "@/lib/csrf";
 import { requestAppBaseUrl } from "@/lib/urls";
+import { evaluateCollectionPolicy } from "@/lib/intelligence-db";
 
 export const runtime = "nodejs";
 
@@ -33,6 +34,15 @@ export async function POST(req: Request) {
   }
   const shop = (await listShops(session.distributorId)).find((s) => s.id === shopId);
   if (!shop) return NextResponse.json({ error: "shop not found" }, { status: 404 });
+  // Central collection policy: no link minting around a dispute,
+  // no-contact, human-review, quiet-hours or frequency hold. The
+  // decision (allowed or blocked) is recorded in contact_events.
+  const policy = await evaluateCollectionPolicy({
+    distributorId: session.distributorId, shopId, actor: `staff:${session.username}`, channel: "retailer_link",
+  });
+  if (!policy.allowed) {
+    return NextResponse.json({ error: policy.reason, policy }, { status: 409 });
+  }
   const { token, expiresAt } = await mintRetailerLink(shopId);
   const origin = requestAppBaseUrl(req);
   return NextResponse.json({
@@ -42,5 +52,6 @@ export async function POST(req: Request) {
     expiresAt,
     singleUse: true,
     secretConfigured: retailerLinkSecretIsConfigured(),
+    policy,
   });
 }

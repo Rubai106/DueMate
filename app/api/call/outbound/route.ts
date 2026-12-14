@@ -26,6 +26,6 @@ export async function POST(req: Request) {
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
   const body = await req.json().catch(() => null);
-  const result = await requestPhoneCall(Number(body?.invoiceId), req, body?.mode, "manual", session.distributorId);
+  const result = await requestPhoneCall(Number(body?.invoiceId), req, body?.mode, "manual", session.distributorId, { actor: `staff:${session.username}` });
   return NextResponse.json(result.body, { status: result.status });
 }

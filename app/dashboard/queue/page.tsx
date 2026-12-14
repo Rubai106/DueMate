@@ -17,6 +17,7 @@ import { prioritise, orderQueue, type QueueSortMode } from "@/lib/rules";
 import { isUsableBDPhone } from "@/lib/phones";
 import { cardCls, Kicker, SectionHeading, TopBar } from "../ui";
 import { dashboardDistributorId } from "../tenant";
+import { policyStatesForInvoices } from "@/lib/intelligence-db";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -125,6 +126,10 @@ export default async function QueuePage({
   const prioritised = prioritise(queueInput, todayISO);
   const ordered = orderQueue(queueInput, prioritised, sortMode);
   const queueTotal = ordered.length;
+  const policyByInvoice = await policyStatesForInvoices(
+    distributorId,
+    ordered.slice(0, QUEUE_LIMIT).map((r) => ({ invoiceId: queueInput[r.index].inv.id, shopId: queueInput[r.index].inv.shop_id }))
+  ).catch(() => new Map());
   const queueRows = await Promise.all(ordered.slice(0, QUEUE_LIMIT).map(async (r) => {
     const q = queueInput[r.index];
     const latest = latestCalls.get(q.inv.id);
@@ -163,6 +168,7 @@ export default async function QueuePage({
       // has no usable phone — the failure used to surface only at
       // call time, mid-queue.
       noUsablePhone: !isUsableBDPhone(shopById.get(q.inv.shop_id)?.phone ?? ""),
+      policy: policyByInvoice.get(q.inv.id),
     };
   }));
 

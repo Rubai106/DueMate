@@ -22,13 +22,13 @@ function apiKey(): string {
   return key;
 }
 
-export async function groqChat(
+export async function groqChatWithUsage(
   messages: { role: string; content: string }[],
   // v0.19.0, item B5 — temperature is overridable: the call
   // negotiation passes 0.2 (steady, not creative), everything else
   // keeps the 0.4 default.
   opts?: { timeoutMs?: number; temperature?: number }
-): Promise<string> {
+): Promise<{text:string;inputTokens:number|null;outputTokens:number|null;model:string}> {
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -43,19 +43,40 @@ export async function groqChat(
   const data = await res.json();
   const text = data?.choices?.[0]?.message?.content;
   if (typeof text !== "string") throw new Error("groq chat: unexpected response");
-  return text;
+  return { text, inputTokens: data?.usage?.prompt_tokens ?? null, outputTokens: data?.usage?.completion_tokens ?? null, model: CHAT_MODEL };
 }
 
-export async function groqTranscribe(
+export interface GroqTranscription {
+  text: string;
+  /** Provider-reported audio duration in seconds, or null when the
+   *  response carries none. Unknown stays null — never zero. */
+  audioSeconds: number | null;
+  model: string;
+}
+
+/** Parse a Whisper response body. Duration is read only from fields
+ *  the provider actually supplies (verbose_json `duration`, or a
+ *  usage block); anything absent or non-positive is unknown (null). */
+export function parseTranscriptionResponse(data: unknown): GroqTranscription {
+  const d = data as { text?: unknown; duration?: unknown; usage?: { duration?: unknown; audio_seconds?: unknown } } | null;
+  if (typeof d?.text !== "string") throw new Error("groq asr: unexpected response");
+  const raw = d.duration ?? d.usage?.duration ?? d.usage?.audio_seconds;
+  const secs = typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : null;
+  return { text: d.text, audioSeconds: secs, model: ASR_MODEL };
+}
+
+export async function groqTranscribeWithUsage(
   audio: Buffer,
   filename: string,
   opts?: { timeoutMs?: number }
-): Promise<string> {
+): Promise<GroqTranscription> {
   const form = new FormData();
   form.append("file", new Blob([new Uint8Array(audio)]), filename);
   form.append("model", ASR_MODEL);
   form.append("language", "bn");
-  form.append("response_format", "json");
+  // verbose_json is what carries the provider-measured duration;
+  // plain json returns text only and duration would stay unknown.
+  form.append("response_format", "verbose_json");
   const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
     method: "POST",
     headers: {
@@ -66,7 +87,15 @@ export async function groqTranscribe(
     signal: AbortSignal.timeout(opts?.timeoutMs ?? GROQ_ASR_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`groq asr ${res.status}`);
-  const data = await res.json();
-  if (typeof data?.text !== "string") throw new Error("groq asr: unexpected response");
-  return data.text;
+  return parseTranscriptionResponse(await res.json());
 }
+
+export async function groqTranscribe(
+  audio: Buffer,
+  filename: string,
+  opts?: { timeoutMs?: number }
+): Promise<string> {
+  return (await groqTranscribeWithUsage(audio, filename, opts)).text;
+}
+
+export async function groqChat(messages:{role:string;content:string}[],opts?:{timeoutMs?:number;temperature?:number}):Promise<string>{return (await groqChatWithUsage(messages,opts)).text;}
