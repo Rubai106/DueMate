@@ -75,7 +75,9 @@ export default async function DisputesPage() {
     .sort((a, b) => Number(b.status === "DISPUTED") - Number(a.status === "DISPUTED") || String(a.due_date).localeCompare(String(b.due_date)))
     .slice(0, 500 + invoices.filter((i) => i.status === "DISPUTED").length)
     .map((i) => ({ invoiceId: i.id, label: `${shops.find((s) => s.id === i.shop_id)?.name ?? ""} · ${i.number} · ${formatTaka(i.amount)}` }));
-  const escalationRows = (await listEscalations(distributorId)).map((e) => ({
+  const allEscalations = await listEscalations(distributorId);
+  const humanReviewCount = allEscalations.filter((e) => e.status === "OPEN").length;
+  const escalationRows = allEscalations.filter((e) => e.status === "OPEN").map((e) => ({
     id: e.id, shopName: e.shop_name, invoiceNumber: e.invoice_number, summary: e.summary,
     assignee: e.assignee ?? "",
   }));
@@ -100,7 +102,11 @@ export default async function DisputesPage() {
           <Kicker>Open disputes</Kicker>
           <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">What needs a person</h2>
           {openDisputes.length === 0 ? (
-            <p className="mt-3 text-sm text-vault-muted">No open disputes — nothing waiting on a person.</p>
+            <p className="mt-3 text-sm text-vault-muted">
+              {humanReviewCount > 0
+                ? `No open disputes — but ${humanReviewCount} case${humanReviewCount === 1 ? " is" : "s are"} with human review below, still waiting on a person.`
+                : "No open disputes — nothing waiting on a person."}
+            </p>
           ) : (
             <div className="mt-4 space-y-3">
               {openDisputes.map((d) => (

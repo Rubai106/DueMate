@@ -4948,10 +4948,36 @@ export async function sidebarCounts(distributorId: number): Promise<{ shops: num
   const r = await qOne<{ shops: number; due: number; disputes: number }>(
     `SELECT (SELECT count(*)::int FROM shops WHERE distributor_id = $1) AS shops,
             (SELECT count(*)::int FROM invoices WHERE distributor_id = $1 AND status = 'OPEN') AS due,
-            (SELECT count(*)::int FROM invoices WHERE distributor_id = $1 AND status = 'DISPUTED') AS disputes`,
+            (SELECT count(DISTINCT i.id)::int FROM invoices i
+              WHERE i.distributor_id = $1
+                AND (i.status = 'DISPUTED'
+                     OR EXISTS (SELECT FROM escalations e
+                                 WHERE e.invoice_id = i.id AND e.status = 'OPEN'))) AS disputes`,
     [distributorId]
   );
   return { shops: Number(r?.shops ?? 0), due: Number(r?.due ?? 0), disputes: Number(r?.disputes ?? 0) };
+}
+
+/** Original invoice due dates before a late-delivery shift (v0.23.9
+ *  retest): applyDeliveryShift moves invoices.due_date itself, so the
+ *  ledger and evidence showed only the shifted date with no trace of
+ *  the entered one (entered 5 Dec, evidence read 9 Dec). The first
+ *  delivery decision per invoice records originalDueDate; surfaces
+ *  label "due <shifted> (moved from <original>)". Invoices never
+ *  shifted are absent from the map. */
+export async function originalDueDates(distributorId: number): Promise<Map<number, string>> {
+  const rows = await q<{ invoice_id: number; original_due_date: string }>(
+    `SELECT DISTINCT ON (i.id) i.id AS invoice_id,
+            d.decision->>'originalDueDate' AS original_due_date
+       FROM deliveries d
+       JOIN promises p ON p.id = d.promise_id
+       JOIN invoices i ON i.id = p.invoice_id
+      WHERE i.distributor_id = $1
+        AND d.decision->>'originalDueDate' IS NOT NULL
+      ORDER BY i.id, d.id`,
+    [distributorId]
+  );
+  return new Map(rows.map((r) => [Number(r.invoice_id), String(r.original_due_date).slice(0, 10)]));
 }
 
 // Original cash declaration is the idempotency boundary. Lock payment first,

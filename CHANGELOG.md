@@ -1,5 +1,12 @@
 # DueMate changelog
 
+## v0.23.9 — Retest residuals (15 Dec)
+
+- Two-way fairness panel no longer double-shifts: base is the original promised date, adjusted is the locked date (18 Dec promised, late delivery moved it to 22 Dec — panel now reads 18 PROMISED / 22 ADJUSTED, not 22/26).
+- Dispute count includes open human-review escalations (once per invoice), so the sidebar badge and the Disputes page agree instead of reading 0 open while cases wait on a person.
+- Ledger and Evidence label a delivery-shifted due date with its original ("due 9 Dec (moved from 5 Dec because the delivery was late)"), read from the first delivery decision.
+- Verified: 1,109 tests (see README for pass/skip split)
+
 ## v0.23.8 — Live-test fixes (14 Dec)
 
 - Settlement: cash above the amount still owed is refused at record time (was recorded pending, then unconfirmable and stuck); invoice row locked during record; reject reason is an inline box, not a browser prompt that could look like a no-op. Legacy stuck pending cash still rejects through the same audited path.

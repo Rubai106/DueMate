@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { shiftDueDate, type PromiseOption } from "@/lib/rules";
+import { fairnessDates, type PromiseOption } from "@/lib/rules";
 import { formatDateBD, formatDateLongBD, defaultPromiseDateISO } from "@/lib/dates";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms
 // live in the shared module now — this file used to carry its
@@ -21,6 +21,7 @@ export interface LockedPromise {
  id: number;
  label: string;
  promisedDate: string;
+ originalPromisedDate?: string | null;
  deliveryLateDays: number;
  // The shop's delivery rule (days shifted per late day, max shift).
  ruleShiftPerLateDay: number;
@@ -91,10 +92,16 @@ export default function PromisePanel({
  // a lateness. The shift shown here is computed from the lateness the
  // server stored when the delay was applied, under the shop's rule.
  const days = prom?.deliveryLateDays ?? 0;
- const shiftDays = prom
- ? Math.min(days * prom.ruleShiftPerLateDay, prom.ruleMaxShiftDays)
- : 0;
- const shifted = prom ? shiftDueDate(prom.promisedDate, shiftDays) : "";
+ // Base = original promised date, adjusted = locked date (v0.23.9):
+ // promisedDate already carries the shift once a delivery moved it.
+ const fairness = prom ? fairnessDates({
+   promisedDate: prom.promisedDate,
+   originalPromisedDate: prom.originalPromisedDate,
+   deliveryLateDays: days,
+   rule: { shiftPerLateDay: prom.ruleShiftPerLateDay, maxShiftDays: prom.ruleMaxShiftDays },
+ }) : null;
+ const shiftDays = fairness?.shiftDays ?? 0;
+ const shifted = fairness?.adjusted ?? "";
 
  const [requestSession]=useState(()=>globalThis.crypto.randomUUID());
  async function lockWith(lockAmount: number, lockDate: string) {
@@ -390,7 +397,7 @@ export default function PromisePanel({
  )}
  </p>
  <div className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
- <div><b className="block font-vault text-xl font-black">{prom ? formatDateBD(prom.promisedDate) : ""}</b><span className="text-[10px] uppercase tracking-[0.16em] text-vault-muted">Promised</span></div>
+ <div><b className="block font-vault text-xl font-black">{fairness ? formatDateBD(fairness.promised) : ""}</b><span className="text-[10px] uppercase tracking-[0.16em] text-vault-muted">Promised</span></div>
  <div><b className="block font-vault text-xl font-black text-vault-gold">{shifted ? formatDateBD(shifted) : ""}</b><span className="text-[10px] uppercase tracking-[0.16em] text-vault-muted">Adjusted</span></div>
  <div><b className="block font-vault text-xl font-black">{shiftDays}d</b><span className="text-[10px] uppercase tracking-[0.16em] text-vault-muted">Shift ({prom?.ruleShiftPerLateDay}d per late day, max {prom?.ruleMaxShiftDays}d)</span></div>
  </div>

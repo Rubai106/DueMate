@@ -358,7 +358,7 @@ test("item 4d: the seeded DM-1042 stays a labelled legacy example only — it st
 test("item 5: every rendered date on the promises, settlement and verifier pages is formatted, never ISO", () => {
   // PromisePanel: promised + adjusted dates and the delivery-shift message.
   const panel = src("app/PromisePanel.tsx");
-  assert.match(panel, /\{prom \? formatDateBD\(prom\.promisedDate\)/, "the Promised date is formatted");
+  assert.match(panel, /\{fairness \? formatDateBD\(fairness\.promised\)/, "the Promised date is formatted");
   assert.match(panel, /\{shifted \? formatDateBD\(shifted\)/, "the Adjusted date is formatted");
   assert.match(panel, /formatDateLongBD\(s\.effectiveDate\)/, "the delivery-shift message uses the long format");
   assert.doesNotMatch(panel, /\{prom\?\.promisedDate\}|\{shifted\}/, "no raw ISO date is rendered in the panel");

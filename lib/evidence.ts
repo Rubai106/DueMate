@@ -40,6 +40,8 @@ export interface EvidenceInvoice {
   /** Face value. Never changes after issue. */
   amount: number;
   dueDate: string;
+  /** Due date as entered, before a late-delivery shift moved it. */
+  originalDueDate?: string | null;
   status: string;
   createdAt: string;
   /** invoices.credited_total — sum of approved credit notes. */
@@ -268,7 +270,7 @@ export function buildInvoiceEvidence(
     kind: "invoice",
     source: "invoices",
     title: `Invoice ${invoice.number} issued — ${formatTaka(invoice.amount)}`,
-    detail: `${invoice.shopName} · due ${String(invoice.dueDate).slice(0, 10)} · status ${invoice.status}. This face value never changes; everything below explains how the amount still owed moved from it.`,
+    detail: `${invoice.shopName} · due ${String(invoice.dueDate).slice(0, 10)}${invoice.originalDueDate && String(invoice.originalDueDate).slice(0, 10) !== String(invoice.dueDate).slice(0, 10) ? ` (moved from ${String(invoice.originalDueDate).slice(0, 10)} because the delivery was late)` : ""} · status ${invoice.status}. This face value never changes; everything below explains how the amount still owed moved from it.`,
     amount: invoice.amount,
     effect: "original",
   });

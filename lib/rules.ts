@@ -43,6 +43,34 @@ export function applyDeliveryRule(lateDays: number, rule: DeliveryRule): number 
   return Math.min(Math.max(0, Math.floor(lateDays)) * rule.shiftPerLateDay, rule.maxShiftDays);
 }
 
+/** Two-way fairness panel dates (v0.23.9 retest): once a late delivery
+ *  has moved a promise, promised_date IS the adjusted date and
+ *  original_promised_date is the base — shifting promised_date again
+ *  double-counted the lateness (18 Dec → locked 22 Dec, panel showed
+ *  22 PROMISED / 26 ADJUSTED). Base is always the original date when
+ *  one is recorded; adjusted is then the locked date itself. Only a
+ *  promise with no recorded original gets the rule applied here. */
+export function fairnessDates(input: {
+  promisedDate: string;
+  originalPromisedDate?: string | null;
+  deliveryLateDays: number;
+  rule: DeliveryRule;
+}): { promised: string; adjusted: string; shiftDays: number } {
+  const promised = String(input.promisedDate).slice(0, 10);
+  const original = input.originalPromisedDate
+    ? String(input.originalPromisedDate).slice(0, 10)
+    : null;
+  if (original && original !== promised) {
+    const shiftDays = Math.max(
+      0,
+      Math.round((Date.parse(promised) - Date.parse(original)) / 86400000)
+    );
+    return { promised: original, adjusted: promised, shiftDays };
+  }
+  const shiftDays = applyDeliveryRule(input.deliveryLateDays, input.rule);
+  return { promised, adjusted: shiftDueDate(promised, shiftDays), shiftDays };
+}
+
 /** A promise may never exceed what is still owed on the invoice.
  *  `outstandingBalance` is the invoice amount minus matched payments
  *  (lib/db.ts paidTotalForInvoice) — NOT the original invoice total.

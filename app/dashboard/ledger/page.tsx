@@ -1,6 +1,6 @@
 import {
   listShops, listInvoices, listPromises,
-  invoicePaidTotals, resolutionNotesForDistributor,
+  invoicePaidTotals, resolutionNotesForDistributor, originalDueDates,
 } from "@/lib/db";
 import LedgerCards, { type LedgerCard } from "../../LedgerCards";
 import { shiftDueDate } from "@/lib/rules";
@@ -48,6 +48,14 @@ export default async function LedgerPage({
   const resolutionNotes = await resolutionNotesForDistributor(distributorId);
   const allocations=await invoicePaidTotals(distributorId);
   const promises = await listPromises(distributorId);
+  const origDue = await originalDueDates(distributorId);
+  const dueLabel = (inv: { id: number; due_date: string }) => {
+    const orig = origDue.get(inv.id);
+    const due = String(inv.due_date).slice(0, 10);
+    return orig && orig !== due
+      ? `due ${formatDateBD(due)} (moved from ${formatDateBD(orig)} because the delivery was late)`
+      : `due ${formatDateBD(due)}`;
+  };
   // v0.17.0, F-01: the Dhaka date, so an expired promise does not
   // read as "Promise locked" here.
   const todayISO = dhakaTodayISO();
@@ -106,8 +114,8 @@ export default async function LedgerPage({
     const primaryRemaining = Math.max(0, primary.amount - primaryPaid);
     const meta =
       primary.status === "OPEN" && primaryPaid > 0
-        ? `Invoice ${primary.number} · ${formatTaka(primary.amount)} · ${formatTaka(primaryPaid)} paid, ${formatTaka(primaryRemaining)} left · due ${formatDateBD(primary.due_date)}`
-        : `Invoice ${primary.number} · ${formatTaka(primary.amount)} · due ${formatDateBD(primary.due_date)}`;
+        ? `Invoice ${primary.number} · ${formatTaka(primary.amount)} · ${formatTaka(primaryPaid)} paid, ${formatTaka(primaryRemaining)} left · ${dueLabel(primary)}`
+        : `Invoice ${primary.number} · ${formatTaka(primary.amount)} · ${dueLabel(primary)}`;
     // What was agreed when a dispute was resolved (smooth dispute flow):
     // shown under the invoice on the staff dashboard. A still-open
     // dispute shows no note — only a resolved one does.
@@ -146,7 +154,7 @@ export default async function LedgerPage({
     card.invoices = (byShop.get(shop.id) ?? []).map((i) => ({
       number: i.number, amount: i.amount,
       remaining: Math.max(0, i.amount - (allocations.get(i.id) ?? 0)),
-      status: i.status, dueDate: formatDateBD(i.due_date),
+      status: i.status, dueDate: dueLabel(i).replace(/^due /, ""),
     }));
     // Duplicate shop names stay distinguishable by phone.
     const sameName = allShops.filter((x) => x.name === shop.name).length > 1;
