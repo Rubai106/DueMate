@@ -3,6 +3,7 @@ import { getPool, listPromises,tenantInvoice,lockPromiseAtomic } from "@/lib/db"
 import { requireStaffUser } from "@/lib/auth";
 import { formatTaka } from "@/lib/format";
 import { requireCsrf } from "@/lib/csrf";
+import { bookkeepingGate } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -16,6 +17,8 @@ export async function GET(req:Request) {
 export async function POST(req:Request) {
   const staff=await requireStaffUser(req); if(staff instanceof Response) return staff;
   const csrf=requireCsrf(req); if(csrf) return csrf;
+  const bkGate = await bookkeepingGate(staff.distributorId);
+  if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body=await req.json().catch(()=>null);
   const amount=Number(body?.amount),invoiceId=Number(body?.invoiceId),date=String(body?.promisedDate??"");
   if (!Number.isSafeInteger(invoiceId)||!Number.isSafeInteger(amount)||amount<=0 || !date)

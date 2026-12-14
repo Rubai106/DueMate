@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ADJUSTMENT_CATEGORIES, createAdjustment, listAdjustments, type AdjustmentCategory } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
+import { bookkeepingGate } from "@/lib/workspace";
 import { canPrepareAdjustment } from "@/lib/roles";
 
 export const runtime = "nodejs";
@@ -24,6 +25,8 @@ export async function POST(req: Request) {
   if (session instanceof Response) return session;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
+  const bkGate = await bookkeepingGate(session.distributorId);
+  if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   if (!canPrepareAdjustment(session.role)) {
     return NextResponse.json({ error: "your role cannot prepare credit notes" }, { status: 403 });
   }

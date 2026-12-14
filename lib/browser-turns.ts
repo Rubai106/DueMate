@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { getPool,tenantInvoice,withTx,lockPromiseAtomic,setPermission } from "./db.ts";
+import { getPool,tenantInvoice,withTx,lockPromiseAtomic,setPermission,retailerShop,lockedTotalForShop,netFace } from "./db.ts";
 import { canPhoneCall,isStopRequest,isCantPay,agreedAmountFromText,agreedDateFromText,runCallTurn,type CallTurn } from "./call.ts";
 import { dhakaTodayISO } from "./dates.ts";
 import { validatePromiseDate } from "./rules.ts";
@@ -74,6 +74,9 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
     // first messages (stop / dispute / human / decline) are never
     // policy-blocked: recording the retailer's protection must not
     // depend on the hour or the frequency count.
+    // v0.23.5: an invalid start (commit/revision) is refused BEFORE
+    // the policy evaluation, so it consumes no contact attempt.
+    if(commit || revision!==0) return {status:409,error:"Restart the conversation"};
     const firstIntent=interpretTurn(text,dhakaTodayISO()).intent;
     if(!["stop","identity","dispute","human","decline"].includes(firstIntent)) {
     const policy=await evaluateCollectionPolicy({
@@ -82,7 +85,6 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
     });
     if(!policy.allowed) return {status:409,error:policy.reason,policy};
     }
-    if(commit || revision!==0) return {status:409,error:"Restart the conversation"};
     id=randomUUID();
     await pool.query("INSERT INTO browser_negotiations(id,staff_id,invoice_id,balance_version,expires_at) VALUES($1,$2,$3,$4,now()+interval '10 minutes')",[id,staff.id,invoiceId,invoice.balance_version]);
   }
@@ -129,8 +131,21 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
     }
     reply="কথোপকথন বন্ধ করা হয়েছে।";action={type:"STOP",detail:intent.intent};
   }else if(intent.intent==="proposal"){
-    proposal={amount:intent.amount,date:intent.date};
-    reply=commitmentReadBack(proposal.amount,proposal.date,"bn");
+    // v0.23.5: validate against the outstanding balance and the
+    // retailer's weekly cap before reading terms back — an impossible
+    // proposal must clarify now, not fail at lock time after a "yes".
+    const outstanding=Math.max(0,netFace(invoice)-Number(invoice.allocated_total??0));
+    const shop=await retailerShop(invoice.shop_id);
+    const capRoom=shop?Math.max(0,shop.weekly_cap-await lockedTotalForShop(invoice.shop_id,intent.date)):outstanding;
+    const maxAllowed=Math.min(outstanding,capRoom);
+    if(intent.amount>maxAllowed){
+      reply=maxAllowed>0
+        ? `এই বিলে এখন ${formatTaka(outstanding)} বাকি আছে, আর এই সপ্তাহে সর্বোচ্চ ${formatTaka(maxAllowed)} প্রতিশ্রুতি দেওয়া যাবে। এর মধ্যে একটি পরিমাণ ও তারিখ বলুন।`
+        : `এই সপ্তাহে আর প্রতিশ্রুতি দেওয়ার সুযোগ নেই। অন্য তারিখ বা একজনের সাহায্য চান।`;
+    }else{
+      proposal={amount:intent.amount,date:intent.date};
+      reply=commitmentReadBack(proposal.amount,proposal.date,"bn");
+    }
   }else if(intent.intent==="yes" && claimed.proposal){
     proposal=claimed.proposal;confirmed=true;
     reply=commitmentRecorded(proposal!.amount,proposal!.date,"bn");action={type:"PROMISE",...proposal!};
@@ -140,7 +155,9 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
     reply=result.ok && result.action.type==="NONE"?result.reply:"টাকার পরিমাণ এবং সম্পূর্ণ তারিখ আবার লিখুন, অথবা একজনের সাহায্য চান।";
   }
   turns.push({role:"assistant",content:reply});
-  const saved=await pool.query(`UPDATE browser_negotiations SET turns=$3,proposal=$4,confirmed=$5,stopped=$6 WHERE id=$1 AND revision=$2
+  // Expiry slides on each turn (v0.23.5): an active conversation
+  // does not die 10 minutes after it started.
+  const saved=await pool.query(`UPDATE browser_negotiations SET turns=$3,proposal=$4,confirmed=$5,stopped=$6,expires_at=now()+interval '10 minutes' WHERE id=$1 AND revision=$2
     AND balance_version=(SELECT balance_version FROM invoices WHERE id=$7)`,
     [id,revision+1,JSON.stringify(turns.slice(-24)),proposal?JSON.stringify(proposal):null,confirmed,stopped,invoiceId]);
   if(!saved.rowCount && !stopped) return {status:409,error:"The invoice changed. Review the latest balance."};

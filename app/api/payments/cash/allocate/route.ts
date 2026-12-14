@@ -1,5 +1,6 @@
 import { requireAdminUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
+import { bookkeepingGate } from "@/lib/workspace";
 import { assignConfirmedCash, assignConfirmedCashSplit } from "@/lib/db";
 
 const positiveInt = (n: unknown): n is number =>
@@ -10,6 +11,8 @@ export async function POST(req: Request) {
   if (owner instanceof Response) return owner;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
+  const bkGate = await bookkeepingGate(owner.distributorId);
+  if (!bkGate.ok) return Response.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
   const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
   if (!body || typeof body !== "object" || Array.isArray(body) ||

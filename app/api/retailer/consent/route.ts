@@ -23,8 +23,12 @@ export async function POST(req: Request) {
   if (retailer instanceof Response) return retailer;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
-  const body=await req.json().catch(()=>({}));
-  const allowed=body?.allowed !== false;
+  const body=await req.json().catch(()=>null);
+  // v0.23.5: fail closed — a malformed body must never read as a grant.
+  if (!body || typeof body.allowed !== "boolean") {
+    return NextResponse.json({ error: "allowed (boolean) is required" }, { status: 400 });
+  }
+  const allowed=body.allowed;
   await setPermission(retailer.shopId, allowed, {
     capturedBy: "retailer",
     channel: "retailer-link",

@@ -2,9 +2,9 @@
 
 *Congress 2026 · Team SCREWERS · FinSphere. Written 14 December 2026 against
 v0.23.0, since merged and live as v0.23.1 (`main` `c834740`, PR #23);
-current release v0.23.4 (final-hardening pass; public demo
+current release v0.23.5 (whole-workflow fix pass; public demo
 https://duemate-5gbr.onrender.com serves the last deployed release,
-free demo-grade hosting; test suite 1,070 tests, 1,069 passed / 0 failed / 1 skipped).
+free demo-grade hosting; test suite 1,093 tests, 1,091 passed / 0 failed / 2 skipped).
 Maps to: Innovation (20), Technical (20).*
 
 > **Honest limits, up front.** No pilot, no interviews, no measured
@@ -99,7 +99,7 @@ and did verified money actually arrive?** Five mechanisms, each in code:
   (secrets excluded by construction), ledger CSV export, close-out
   CSV/JSON. Guided onboarding derives its checklist from real records, not
   a scripted tour.
-- **Verification:** test suite at v0.23.4: 1,070 tests, 1,069 passed / 0 failed / 1 skipped (1 skipped where Tesseract is
+- **Verification:** test suite at v0.23.5: 1,093 tests, 1,091 passed / 0 failed / 2 skipped (1 skipped where Tesseract is
   absent), typecheck + production build clean, browser checks on real
   pages at 360px/1280px, CI on every push/PR. Locally measured: pages
   render <1.9s at 2,500 shops / 50,000 invoices (single host; disputes and

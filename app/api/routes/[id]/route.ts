@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { updateRoute } from "@/lib/db";
 import { requireAdminUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
+import { bookkeepingGate } from "@/lib/workspace";
 import { positiveInt, routeErrorResponse } from "@/lib/api-helpers";
 
 export const runtime = "nodejs";
@@ -12,6 +13,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (session instanceof Response) return session;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
+  const bkGate = await bookkeepingGate(session.distributorId);
+  if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const id = positiveInt((await params).id);
   if (!id) return NextResponse.json({ error: "route id is required" }, { status: 400 });
   const body = await req.json().catch(() => null);

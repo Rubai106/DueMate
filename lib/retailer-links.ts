@@ -30,6 +30,7 @@ import {
   createRetailerSession,
   getRetailerSessionByTokenHash,
   deleteRetailerSession,
+  shopWorkspace,
 } from "./db.ts";
 
 export const RETAILER_COOKIE = "duemate_retailer";
@@ -136,6 +137,8 @@ function verifyLinkToken(token: string): LinkPayload | null {
 export async function peekRetailerLinkToken(token: string): Promise<number | null> {
   const payload = verifyLinkToken(token);
   if (!payload) return null;
+  // Suspended workspace: links do not open (v0.23.5).
+  if ((await shopWorkspace(payload.shopId))?.status === "suspended") return null;
   const row = await getRetailerLinkByTokenHash(hashToken(token));
   if (!row || row.shop_id !== payload.shopId) return null;
   if (row.used_at !== null) return null;
@@ -149,6 +152,7 @@ export async function peekRetailerLinkToken(token: string): Promise<number | nul
 export async function consumeRetailerLinkToken(token: string): Promise<number | null> {
   const payload = verifyLinkToken(token);
   if (!payload) return null;
+  if ((await shopWorkspace(payload.shopId))?.status === "suspended") return null;
   const row = await getRetailerLinkByTokenHash(hashToken(token));
   if (!row || row.shop_id !== payload.shopId) return null;
   if (!(await consumeRetailerLink(row.id))) return null;
@@ -191,7 +195,14 @@ export async function getRetailerShopId(req: Request): Promise<number | null> {
   const token = retailerCookieToken(req);
   if (!token) return null;
   const session = await getRetailerSessionByTokenHash(hashToken(token));
-  return session ? session.shop_id : null;
+  if (!session) return null;
+  // Suspension revokes retailer access even for a session minted
+  // before it (v0.23.5): the session is deleted on sight.
+  if ((await shopWorkspace(session.shop_id))?.status === "suspended") {
+    await deleteRetailerSession(hashToken(token));
+    return null;
+  }
+  return session.shop_id;
 }
 
 export async function deleteRetailerSessionForRequest(req: Request): Promise<void> {

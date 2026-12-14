@@ -327,7 +327,7 @@ type Action =
  <button onClick={lockPromise} className="mt-3 w-full rounded-lg bg-emerald-400 px-5 py-2.5 text-sm font-bold text-[#062b16]">
  {action.amount && action.amount > 0 && action.amount < (shop?.remaining ?? shop?.amount ?? 0)
  ? `Lock a partial promise — ${formatTaka(action.amount)} on ${action.date} (${formatTaka((shop?.remaining ?? shop?.amount ?? 0) - action.amount)} still outstanding)`
- : `Lock the promise — ${formatTaka(shop?.remaining ?? shop?.amount ?? 0)} on ${action.date}`}
+ : `Lock the promise — ${formatTaka(action.amount && action.amount > 0 ? action.amount : (shop?.remaining ?? shop?.amount ?? 0))} on ${action.date}`}
  </button>
  )}
  {action.type === "DISPUTE" && (

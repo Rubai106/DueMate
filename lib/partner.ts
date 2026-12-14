@@ -111,13 +111,17 @@ export async function verifyPartnerKey(raw: string | null | undefined): Promise<
   const hash = sha256Hex(key);
   const row = await one<{
     id: number; distributor_id: number; key_hash: string; scopes: string[];
-    revoked_at: string | null; expires_at: string | null;
-  }>(`SELECT id,distributor_id,key_hash,scopes,revoked_at,expires_at
-      FROM partner_keys WHERE key_hash=$1`, [hash]);
+    revoked_at: string | null; expires_at: string | null; workspace_status: string | null;
+  }>(`SELECT k.id,k.distributor_id,k.key_hash,k.scopes,k.revoked_at,k.expires_at,
+        d.status AS workspace_status
+      FROM partner_keys k LEFT JOIN distributors d ON d.id=k.distributor_id
+      WHERE k.key_hash=$1`, [hash]);
   if (!row) return null;
   const a = Buffer.from(hash, "hex"), b = Buffer.from(row.key_hash, "hex");
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
   if (row.revoked_at) return null;
+  // Suspension pauses partner keys (v0.23.5); restoring resumes them.
+  if (row.workspace_status === "suspended") return null;
   if (row.expires_at && new Date(row.expires_at).getTime() <= Date.now()) return null;
   await getPool().query(`UPDATE partner_keys SET last_used_at=now() WHERE id=$1`, [row.id]);
   const scopes = (row.scopes ?? []).filter(
@@ -409,7 +413,9 @@ export async function buildDeliveryRequest(
   }>(
     `SELECT d.id,d.event_type,d.idempotency_key,d.payload,e.url,e.secret_ciphertext
      FROM webhook_deliveries d JOIN webhook_endpoints e ON e.id=d.endpoint_id
-     WHERE d.id=$1 AND d.distributor_id=$2 AND d.status='pending' AND e.active`,
+     JOIN distributors dist ON dist.id=d.distributor_id
+     WHERE d.id=$1 AND d.distributor_id=$2 AND d.status='pending' AND e.active
+       AND coalesce(dist.status,'approved') <> 'suspended'`,
     [deliveryId, distributorId]
   );
   if (!row) return null;
@@ -440,35 +446,34 @@ export async function markDeliveryResult(input: {
   now?: Date;
 }): Promise<{ status: string; attempts: number; nextRetryAt: string | null } | null> {
   const now = input.now ?? new Date();
-  const row = await one<{ attempts: number; status: string }>(
-    `SELECT attempts,status FROM webhook_deliveries WHERE id=$1 AND distributor_id=$2`,
-    [input.deliveryId, input.distributorId]
-  );
-  if (!row || row.status !== "pending") return null;
-  const attempts = Number(row.attempts) + 1;
+  // Conditional UPDATE ... WHERE status='pending' (v0.23.5): attempts
+  // increment in the same statement, and a delivery another run has
+  // already delivered/failed is never overwritten by a stale result.
   if (input.ok) {
-    await getPool().query(
-      `UPDATE webhook_deliveries SET status='delivered',attempts=$3,last_attempt_at=$4,
-         delivered_at=$4,next_retry_at=NULL,response_status=$5,last_error=''
-       WHERE id=$1 AND distributor_id=$2`,
-      [input.deliveryId, input.distributorId, attempts, now.toISOString(), input.responseStatus ?? null]
+    const r = await getPool().query(
+      `UPDATE webhook_deliveries SET status='delivered',attempts=attempts+1,last_attempt_at=$3,
+         delivered_at=$3,next_retry_at=NULL,response_status=$4,last_error=''
+       WHERE id=$1 AND distributor_id=$2 AND status='pending' RETURNING attempts`,
+      [input.deliveryId, input.distributorId, now.toISOString(), input.responseStatus ?? null]
     );
-    return { status: "delivered", attempts, nextRetryAt: null };
+    if (!r.rows[0]) return null;
+    return { status: "delivered", attempts: Number(r.rows[0].attempts), nextRetryAt: null };
   }
-  const exhausted = attempts >= WEBHOOK_MAX_ATTEMPTS;
-  // Backoff: 1m, 2m, 4m, 8m … capped at 1h.
-  const nextRetryAt = exhausted
-    ? null
-    : new Date(now.getTime() + Math.min(3600, 60 * 2 ** (attempts - 1)) * 1000).toISOString();
-  await getPool().query(
-    `UPDATE webhook_deliveries SET status=$3,attempts=$4,last_attempt_at=$5,
-       next_retry_at=$6,response_status=$7,last_error=$8
-     WHERE id=$1 AND distributor_id=$2`,
-    [input.deliveryId, input.distributorId, exhausted ? "failed" : "pending",
-     attempts, now.toISOString(), nextRetryAt, input.responseStatus ?? null,
-     String(input.error ?? "").slice(0, 500)]
+  const r = await getPool().query(
+    `UPDATE webhook_deliveries SET
+       status=CASE WHEN attempts+1 >= $5 THEN 'failed' ELSE 'pending' END,
+       attempts=attempts+1,last_attempt_at=$3,
+       next_retry_at=CASE WHEN attempts+1 >= $5 THEN NULL
+         ELSE $3::timestamptz + (least(3600, 60 * power(2, attempts)) || ' seconds')::interval END,
+       response_status=$4,last_error=$6
+     WHERE id=$1 AND distributor_id=$2 AND status='pending'
+     RETURNING status,attempts,next_retry_at`,
+    [input.deliveryId, input.distributorId, now.toISOString(), input.responseStatus ?? null,
+     WEBHOOK_MAX_ATTEMPTS, String(input.error ?? "").slice(0, 500)]
   );
-  return { status: exhausted ? "failed" : "pending", attempts, nextRetryAt };
+  if (!r.rows[0]) return null;
+  return { status: r.rows[0].status, attempts: Number(r.rows[0].attempts),
+    nextRetryAt: r.rows[0].next_retry_at ? new Date(r.rows[0].next_retry_at).toISOString() : null };
 }
 
 /** A tenant's delivery records (retry status visibility). */

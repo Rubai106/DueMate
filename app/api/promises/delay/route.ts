@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { listPromises, listInvoices, getDeliveryById, applyDeliveryShift } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
+import { bookkeepingGate } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -31,6 +32,8 @@ export async function POST(req: Request) {
   if (session instanceof Response) return session;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
+  const bkGate = await bookkeepingGate(session.distributorId);
+  if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
   const promiseId = Number(body?.promiseId);
   const deliveryId = Number(body?.deliveryId);

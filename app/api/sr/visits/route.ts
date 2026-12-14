@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { recordFieldVisit, VISIT_OUTCOMES, type VisitOutcome } from "@/lib/db";
 import { notYourShop, requireSr } from "@/lib/sr";
 import { requireCsrf } from "@/lib/csrf";
+import { bookkeepingGate } from "@/lib/workspace";
 import { positiveInt, routeErrorResponse } from "@/lib/api-helpers";
 import { isRealCalendarDate } from "@/lib/importRows";
 import { recordContactEvent } from "@/lib/intelligence-db";
@@ -16,6 +17,8 @@ export async function POST(req: Request) {
   if (g instanceof Response) return g;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
+  const bkGate = await bookkeepingGate(g.session.distributorId);
+  if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
   const shopId = positiveInt(body?.shopId);
   if (!shopId || !g.shopIds.has(shopId)) return notYourShop();

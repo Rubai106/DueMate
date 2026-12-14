@@ -319,6 +319,11 @@ export function retailerStrings(lang: RetailerLang): RetailerStrings {
 // English text. DRAFT COPY — needs native-speaker review like the rest of
 // this file (see CONGRESS/rc3/bangla-review-checklist.md).
 const BN_ERRORS: Array<[RegExp, string]> = [
+  // Specific gate messages first (v0.23.5): the bKash approval-gate
+  // text contains "links", which the generic link-expired pattern
+  // below used to claim — misdiagnosing it as an expired link.
+  [/online payment links unlock|online payment is not available/i, "এই দোকানে এখন অনলাইনে টাকা দেওয়া যাচ্ছে না। অনুগ্রহ করে সরাসরি পরিবেশককে টাকা দিন।"],
+  [/workspace is suspended|suspended/i, "এই পরিবেশকের হিসাব এখন বন্ধ আছে। অনুগ্রহ করে সরাসরি পরিবেশকের সঙ্গে যোগাযোগ করুন।"],
   [/historical payment/i, "পুরোনো একটি পরিশোধ যাচাই হচ্ছে। এখন কিছু করতে হবে না — যাচাই শেষে আবার দেখুন।"],
   [/balance changed|current balance|latest proposal|proposal expired/i, "বকেয়ার হিসাব বদলেছে। পৃষ্ঠাটি আবার লোড করে নতুন হিসাব দেখুন, অথবা আপত্তি জানান।"],
   [/settled/i, "এই বিল পরিশোধ হয়ে গেছে। এতে আর কিছু করার দরকার নেই।"],

@@ -1,6 +1,7 @@
 import { peekStaffInvite } from "@/lib/invites";
 import { cardCls, goldBtn } from "@/lib/ui";
 import InviteForm from "./InviteForm";
+import { ROLE_LABEL, isRole } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,7 +29,7 @@ export default async function InvitePage({
             Join {peek.businessName}.
           </h1>
           <p className="mx-auto mt-4 max-w-sm text-sm leading-relaxed text-white/60">
-            You were invited as {peek.invite.role === "admin" ? "an admin" : "staff"}.
+            You were invited as {isRole(peek.invite.role) ? ROLE_LABEL[peek.invite.role] : peek.invite.role}.
             Your sign-in username will be your mobile number, {peek.invite.mobile}.
             Set your name and password to finish.
           </p>

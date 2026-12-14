@@ -150,7 +150,8 @@ test("retailer POST /api/retailer/consent: session without token 403, with token
   const ok = await consentRoute.POST(
     new Request("http://localhost/api/retailer/consent", withCsrf({
       method: "POST",
-      headers: { cookie: retailerCookie },
+      headers: { cookie: retailerCookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ allowed: true }),
     }))
   );
   assert.equal(ok.status, 200);

@@ -18,6 +18,7 @@ import {
 import { requireCsrf } from "@/lib/csrf";
 import { hashPassword } from "@/lib/auth";
 import { clientIpFromHeaders } from "@/lib/client-ip";
+import { canonicaliseBDPhone } from "@/lib/phones";
 
 // v0.21.2 (final audit B9): unknown and disabled usernames take the same
 // path as a wrong password — a scrypt check against a throwaway hash (same
@@ -48,7 +49,10 @@ export async function POST(req: Request) {
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
   const body = await req.json().catch(() => null);
-  const username = String(body?.username ?? "").trim();
+  // v0.23.5: mobile usernames canonicalise (+880/880/01 spellings are
+  // one account) before lookup AND lockout, so spelling variants
+  // neither miss the account nor split the failure counter.
+  const username = canonicaliseBDPhone(String(body?.username ?? "").trim());
   const password = String(body?.password ?? "");
   const generic = NextResponse.json(
     { error: "invalid username or password" },

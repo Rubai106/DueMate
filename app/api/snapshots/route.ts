@@ -3,9 +3,11 @@ import { requireStaffUser } from "@/lib/auth";
 import { canExport } from "@/lib/roles";
 import { captureSnapshot, listSnapshots } from "@/lib/intelligence-db";
 import { dhakaToday } from "@/lib/api-helpers";
+import { requireCsrf } from "@/lib/csrf";
 export const runtime = "nodejs";
 export async function POST(req: Request) {
   const s = await requireStaffUser(req); if (s instanceof Response) return s;
+  const csrf = requireCsrf(req); if (csrf) return csrf;
   if (!canExport(s.role)) return NextResponse.json({ error: "owner or accountant only" }, { status: 403 });
   return NextResponse.json({ snapshot: await captureSnapshot(s.distributorId, dhakaToday(), "manual") });
 }

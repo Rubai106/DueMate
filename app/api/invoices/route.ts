@@ -86,7 +86,7 @@ export async function POST(req: Request) {
     await recordFunnelEventSafe(session.distributorId, "first_invoice");
     await emitInvoiceCreatedSafe({
       distributorId: session.distributorId,
-      invoice: { id, number, shop_id: shopId, amount, due_date: dueDate, status: "OPEN" },
+      invoice: { id, number: number.trim().toUpperCase(), shop_id: shopId, amount, due_date: dueDate, status: "OPEN" },
     });
     // Opportunistic webhook delivery: fire-and-forget drain of this
     // workspace's due deliveries so the first attempt usually lands

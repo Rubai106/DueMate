@@ -41,12 +41,12 @@ trial (approval is the abuse gate) and override suspension.
 |---|---|
 | `max_shops` | `POST /api/shops`, import confirm (atomic, judged on shops the batch would create) |
 | `max_invoices` | `POST /api/invoices`, import confirm (atomic) |
-| `max_staff` | `POST /api/users`; `POST /api/invites` counting pending invites as held seats (acceptance is not re-gated — the seat was counted at invite time) |
+| `max_staff` | `POST /api/users` and `POST /api/invites`, both counting pending invites as held seats (acceptance is not re-gated — the seat was counted at invite time) |
 | `max_ai_per_month` | `callLimitGate` in manual call, auto-call tick (counts recorded calls in the Dhaka calendar month) |
 | `ai_negotiation` feature | `callingGate`: call respond/ASR/TTS routes, manual + auto call paths. Trial status still blocks first, with the approval message |
 | `bkash_links` feature | `bkashGate` in the retailer bKash create route; the refusal is retailer-safe and never names the plan |
 | `retailer_links` feature | Staff and SR link-mint routes, before the collection-policy evaluation |
-| `bookkeeping` feature | Recorded on the plan; **not** a kill-switch — bookkeeping, records and exports are never cut off by a plan (data preservation). Use suspension for a hard stop |
+| `bookkeeping` feature | `bookkeepingGate` at **every** ledger-mutation route (v0.23.5): shops, invoices, imports, cash record/confirm/allocate/reject/unreferenced, reversals/review, credit notes, promises close/delay, deliveries, disputes, historical decisions, routes/credit limits/delivery rules, SR cash/visits, visit review, adjustment policy, retailer agreement/confirm/cap/dispute/capacity-link, bKash reconcile/trx-note. Every seeded/status-derived plan has it on (trial included), so it only refuses on a plan with bookkeeping explicitly off, or suspension. Reads, exports, sign-in/password, staff/invite management, consent grant/withdrawal, transcript deletion, escalation hand-off and snapshot capture are never blocked; refusal never deletes or hides records. Suspension additionally revokes staff sessions, retailer sessions and unused retailer links, and pauses partner keys and webhook delivery until restored |
 
 Downgrading below current usage never deletes or hides data:
 existing shops/invoices/accounts keep working; only new creation
