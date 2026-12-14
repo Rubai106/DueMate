@@ -2,7 +2,7 @@
 
 *Congress 2026 · Team SCREWERS · FinSphere. Written 14 December 2026 against
 v0.23.0, since merged and live as v0.23.1 (`main` `c834740`, PR #23);
-current release v0.23.3 (hardening-audit pass; public demo
+current release v0.23.4 (final-hardening pass; public demo
 https://duemate-5gbr.onrender.com serves the last deployed release,
 free demo-grade hosting).
 Maps to: Impact + Ethics (20), Innovation (20).*
@@ -86,7 +86,7 @@ button. Contact history and AI decision traces are recorded.
 with consent version and timestamp (`lib/consent.ts`); revoked, unknown or
 unversioned consent blocks.
 
-**What actually leaves the server for AI (v0.23.3).** Three separate
+**What actually leaves the server for AI (v0.23.4).** Three separate
 flows, disclosed in the README and consent copy (consent version
 2026-12-12):
 

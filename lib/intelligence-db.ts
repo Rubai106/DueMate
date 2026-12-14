@@ -64,15 +64,34 @@ export async function promisePerformance(d: number) {
   return r ?? { kept: 0, broken: 0, expired: 0, open: 0, total: 0 };
 }
 export async function disputeAgeing(d: number) {
-  const rows = await q<any>(`SELECT ds.status, count(*)::int n, coalesce(avg(extract(epoch FROM now()-ds.created_at)/86400),0) avg_days,
-    max(extract(epoch FROM now()-ds.created_at)/86400) oldest_days FROM disputes ds JOIN invoices i ON i.id=ds.invoice_id JOIN shops s ON s.id=i.shop_id
+  // Duration semantics (v0.23.4 audit): open disputes age to now;
+  // resolved disputes stop ageing at resolved_at; a resolved
+  // dispute whose resolved_at is unknown (pre-0023 history) has
+  // unknown duration — excluded from avg/oldest and counted in
+  // unknown_duration, never silently aged to now.
+  const dur = `CASE WHEN ds.status='OPEN' THEN extract(epoch FROM now()-ds.created_at)/86400
+                     WHEN ds.resolved_at IS NOT NULL THEN extract(epoch FROM ds.resolved_at-ds.created_at)/86400
+                     ELSE NULL END`;
+  const rows = await q<any>(`SELECT ds.status, count(*)::int n,
+    avg(${dur}) avg_days, max(${dur}) oldest_days,
+    count(*) FILTER (WHERE ds.status<>'OPEN' AND ds.resolved_at IS NULL)::int unknown_duration
+    FROM disputes ds JOIN invoices i ON i.id=ds.invoice_id JOIN shops s ON s.id=i.shop_id
     WHERE s.distributor_id=$1 GROUP BY ds.status`, [d]);
-  return rows;
+  return rows.map((r: any) => ({ ...r,
+    avg_days: r.avg_days === null ? null : Number(r.avg_days),
+    oldest_days: r.oldest_days === null ? null : Number(r.oldest_days) }));
 }
+// Close-out period convention (v0.23.4 audit): every source is
+// bucketed by Asia/Dhaka business date in (from, to]. Invoices and
+// credits convert their timestamptz with AT TIME ZONE 'Asia/Dhaka';
+// allocations use paid_at, which is a DATE already recorded as the
+// Dhaka business date at insert (recordPaymentTx defaults it to
+// dhakaTodayISO()) — compared explicitly as ::date so no session
+// timezone can shift a midnight-boundary payment between periods.
 export async function periodSources(d: number, from: string, to: string) {
   const r = await one<any>(`SELECT
    (SELECT coalesce(sum(amount),0)::bigint FROM invoices WHERE distributor_id=$1 AND (created_at AT TIME ZONE 'Asia/Dhaka')::date>$2 AND (created_at AT TIME ZONE 'Asia/Dhaka')::date<=$3) new_invoices,
-   (SELECT coalesce(sum(a.amount),0)::bigint FROM allocated_payments a JOIN invoices i ON i.id=a.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1 AND a.paid_at>$2 AND a.paid_at<=$3) verified,
+   (SELECT coalesce(sum(a.amount),0)::bigint FROM allocated_payments a JOIN invoices i ON i.id=a.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1 AND a.paid_at>$2::date AND a.paid_at<=$3::date) verified,
    (SELECT coalesce(sum(amount),0)::bigint FROM invoice_adjustments WHERE distributor_id=$1 AND status='approved' AND (decided_at AT TIME ZONE 'Asia/Dhaka')::date>$2 AND (decided_at AT TIME ZONE 'Asia/Dhaka')::date<=$3) credits`, [d, from, to]);
   const extra = await one<any>(`SELECT
    (SELECT coalesce(sum(ar.original_amount),0)::bigint FROM allocation_reversals ar JOIN payments p ON p.id=ar.payment_id LEFT JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=COALESCE(i.shop_id,p.shop_id) WHERE s.distributor_id=$1 AND (ar.created_at AT TIME ZONE 'Asia/Dhaka')::date>$2 AND (ar.created_at AT TIME ZONE 'Asia/Dhaka')::date<=$3) reversals,
@@ -201,7 +220,7 @@ export async function exportWorkspace(d: number) {
     calls: `SELECT c.id,c.invoice_id,c.shop_id,c.twilio_sid,c.status,c.outcome,c.duration,c.history,c.no_input,c.source,c.created_at FROM calls c JOIN shops s ON s.id=c.shop_id WHERE s.distributor_id=$1 ORDER BY c.id`,
     contact_events: `SELECT * FROM contact_events WHERE distributor_id=$1 ORDER BY id`,
     ai_decision_traces: `SELECT t.* FROM ai_decision_traces t LEFT JOIN invoices i ON i.id=t.invoice_id LEFT JOIN shops s ON s.id=i.shop_id WHERE t.distributor_id=$1 OR s.distributor_id=$1 ORDER BY t.id`,
-    provider_usage_events: `SELECT id,distributor_id,provider,model,feature,request_type,success,input_tokens,output_tokens,audio_seconds,rate_card_id,created_at FROM provider_usage_events WHERE distributor_id=$1 ORDER BY id`,
+    provider_usage_events: `SELECT id,distributor_id,provider,model,feature,request_type,success,input_tokens,output_tokens,audio_seconds,rate_card_id,status,finalized_at,created_at FROM provider_usage_events WHERE distributor_id=$1 ORDER BY id`,
     snapshots: `SELECT * FROM receivables_snapshots WHERE distributor_id=$1 ORDER BY business_date`,
     field_visits: `SELECT * FROM field_visits WHERE distributor_id=$1 ORDER BY id`,
     routes: `SELECT * FROM routes WHERE distributor_id=$1 ORDER BY id`,

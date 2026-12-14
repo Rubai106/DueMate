@@ -85,8 +85,11 @@ export const AI_PROVIDER_PAYLOAD_DESCRIPTION =
   "Call-negotiation chat carries a generic system prompt (amount due, due date, latest date, " +
   "minimum installment, distributor rules) plus history turns scrubbed by " +
   "scrubProviderIdentifiers. ASR audio is the retailer's own speech and cannot be scrubbed " +
-  "before transcription; its filename is generic. TTS text is pattern-scrubbed for " +
-  "phone/invoice-like strings before synthesis.";
+  "before transcription; its filename is generic — the audio itself, with the " +
+  "retailer's voice and anything they say, does reach the ASR provider. TTS text " +
+  "is scrubbed of the workspace's exact shop names and phones plus phone/invoice-" +
+  "like patterns before synthesis. Amounts and dates reach chat/TTS providers: " +
+  "they are negotiation-necessary and are disclosed, not hidden.";
 export function aiPayload(input: Record<string, unknown>) {
   const out: Record<string, unknown> = {};
   for (const k of AI_PAYLOAD_ALLOWED_FIELDS) if (input[k] !== undefined) out[k] = input[k];
@@ -157,7 +160,16 @@ export function usageCost(u: { input_tokens: number | null; output_tokens: numbe
   rate: { input_per_million_minor: number | null; output_per_million_minor: number | null; audio_per_hour_minor: number | null } | null) {
   if (!rate) return { costMinor: null as number | null, label: "unknown — no rate card" };
   let total = 0, known = true;
-  const add = (v: number | null, per: number | null, div: number) => { if (v === null || per === null) { if (v !== null || per !== null) known = false; } else total += v * per / div; };
+  // Unknown stays unknown: a dimension whose usage AND rate are
+  // both null is NOT a known zero (v0.23.4 audit) — only an explicit
+  // rate of 0 (rate card says this dimension is free) makes an
+  // unmeasured dimension a known zero contribution, and only a
+  // measured usage of 0 makes an unpriced dimension zero.
+  const add = (v: number | null, per: number | null, div: number) => {
+    if (per === 0 || v === 0) return; // explicitly free, or nothing used
+    if (v === null || per === null) { known = false; return; }
+    total += v * per / div;
+  };
   add(u.input_tokens, rate.input_per_million_minor, 1e6); add(u.output_tokens, rate.output_per_million_minor, 1e6); add(u.audio_seconds, rate.audio_per_hour_minor, 3600);
   return { costMinor: known ? Math.round(total) : null, label: known ? "measured from provider usage × rate card" : "unknown — missing usage or rate, never shown as zero" };
 }

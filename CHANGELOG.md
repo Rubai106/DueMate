@@ -1,5 +1,15 @@
 # DueMate changelog
 
+## v0.23.4 — Final-hardening pass
+
+- Webhook SSRF: IPv4-mapped/compatible/NAT64/6to4/Teredo IPv6 literals (including URL-normalised hex form `::ffff:7f00:1`) rejected at registration and send time via one shared predicate (`lib/ip-safety.ts`). DNS-rebinding TOCTOU residual remains documented (pre-send resolution check + redirect refusal; egress-filter for stronger guarantee).
+- Atomic AI usage reservations (migration 0025): usage row inserted under the per-workspace lock before the provider call (chat/ASR/TTS/phone), finalized with actual outcome; concurrent requests at cap−1 admit exactly one; a failed finalize still counts; release only when the provider call provably never happened.
+- Close-out period sources bucketed by explicit Dhaka business date; dispute ageing stops at `resolved_at` (unknown stays unknown); AI cost unknown usage+rate stays unknown unless the rate card explicitly prices the dimension free.
+- gTTS exact-identity scrub: workspace shop names/phones scrubbed before synthesis (browser + phone); privacy docs disclose amounts/dates/audio reaching providers.
+- Real-interaction browser tests (`scripts/browser-check-interactions.mjs`, 390px + 1440px: login, shop/invoice creation, cash confirm, export, partner webhook rejection, plan assign/restore) wired into CI against a disposable demo database.
+- Verified: 1,070 tests, 1,069 passed / 0 failed / 1 skipped.
+
+
 ## v0.23.3 — Hardening-audit pass
 - Workspace export completed: every tenant financial/audit table is now exported tenant-scoped (cash assignments, allocation reversals/reviews, adjustment events, invoice events, confirmations, AI decision traces, escalations, consent/permission history, historical-review records, partner/webhook metadata and more), with secret-bearing columns excluded by construction and a data dictionary that documents how to reconstruct outstanding from the exported files; reconstruction + manifest-hash integrity covered by tests.
 - AI privacy: Groq chat receives amounts, dates and scrubbed conversation text only — never shop name, invoice number or phone; structured fields pass the `aiPayload` allowlist; retailer audio goes to Groq ASR and reply text to gTTS, as now documented in IMPACT-AND-ETHICAL-AI.

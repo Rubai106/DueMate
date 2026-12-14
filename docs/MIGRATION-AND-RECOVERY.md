@@ -10,6 +10,7 @@
 - `0002_seed_distributors` — `down()` **deletes** the seeded distributor rows and their auto-call settings.
 - `0003_consent` — `down()` **drops the consent columns** (`consent_version`, `consent_granted_at`).
 - `0004`–`0023` — every `down()` **throws/refuses**; the history they add must be preserved. (Some `up()` steps replace constraints/views, but none drop business data.)
+- `0025_ai_usage_reservations` — adds `status`/`finalized_at` to `provider_usage_events`; `down()` drops both columns (in-flight reservations become ordinary usage rows).
 - `0024_snapshot_immutability` — `down()` is narrow and truthful: it drops only the snapshot-immutability trigger/function (protection returns to convention-only); it changes no data.
 
 **Never run `down()` against production data.** Rollback means restoring a reviewed backup into a new database and repointing the app (see Restore below) — never a destructive migration. Never deploy or roll back the application below v0.22.5: v0.22.4 and earlier generate retailer links with the internal proxy host behind Render (fixed in PR #18), and v0.22.3 and earlier also reopen the legacy-allocation double-count hole. Once migration 0021–0023 data exists, never deploy below v0.23.2 either — the snapshot, policy, partner-key, webhook-delivery and funnel history those migrations add must be retained; rollback is restore-from-backup only.
@@ -27,7 +28,7 @@
 
 | 0023_dispute_resolved_at | Dispute `resolved_at` timestamp (provable-only backfill, else NULL = unknown). Additive; `down()` refuses. |
 
-Fresh install: all 24 migrations (0001–0024) apply to an empty database (run by every test file).
+Fresh install: all 25 migrations (0001–0025) apply to an empty database (run by every test file).
 Upgrade: proven from the v0.21.3 schema (0001–0014) with data. Every invoice's face value, verified payments, pending cash, collectible and status were unchanged afterwards (`scripts/backup-restore-drill.ts`, step 1).
 
 ## Backup

@@ -5,7 +5,7 @@
 **3-minute pitch demo** and a **5-minute extended demo** (for the build hour,
 Q&A, or video). Written 14 December 2026.*
 
-> **Read this first — version truth.** Current release is **v0.23.3**
+> **Read this first — version truth.** Current release is **v0.23.4**
 > (hardening-audit pass). The public demo
 > https://duemate-5gbr.onrender.com serves the last deployed release on
 > free, demo-grade hosting (sleeps after ~15 idle minutes, ~1 minute to
@@ -14,8 +14,8 @@ Q&A, or video). Written 14 December 2026.*
 > engine, plans/usage, close-out, workspace export, onboarding), v0.23.1
 > (evidence timeline, partner API + signed webhooks, funnel events) and
 > the v0.23.2/v0.23.3 audit and hardening passes; demo them from the
-> live site once deployed, otherwise from a local v0.23.3 build. Suite
-> at v0.23.3: 1,058 tests, 1,057 passed / 0 failed / 1 skipped; migrations through 0024. All demo data is synthetic. There is no pilot,
+> live site once deployed, otherwise from a local v0.23.4 build. Suite
+> at v0.23.4: 1,070 tests, 1,069 passed / 0 failed / 1 skipped; migrations through 0025. All demo data is synthetic. There is no pilot,
 > no customer, no live bKash (sandbox only), and no automated calling —
 > say so before a judge has to ask.
 
@@ -89,7 +89,7 @@ financial rules in `lib/`, pages/API routes in `app/`. PostgreSQL 16 holds
 everything; balances are **derived** from invoice/allocation records, never
 stored as editable totals; commitments and payments are serialised in
 database transactions so capacity can't be double-locked in a race;
-historical corrections are append-only. Versioned migrations 0001–0024;
+historical corrections are append-only. Versioned migrations 0001–0025;
 rollback means restoring a backup, never running `down()` on production
 data. Roles: owner, accountant, staff, SR (route-scoped phone workspace),
 platform admin (audited). Retailer links are signed, single-use, 24-hour.
@@ -115,7 +115,7 @@ evidence only, no real-conversation accuracy claim.
 
 ## 5. Likely judge Q&A — grounded answers
 
-- **"Is this live with customers?"** No. Live demo (current release v0.23.3, free hosting,
+- **"Is this live with customers?"** No. Live demo (current release v0.23.4, free hosting,
   synthetic data). No pilot,
   interviews, or willingness-to-pay evidence yet.
 - **"How is this different from KarbarX / Hishab / khata apps?"** They
@@ -152,7 +152,7 @@ evidence only, no real-conversation accuracy claim.
 - **"NRB / global?"** No NRB collaborator and no non-Bangladesh evidence.
   Design is portable, localisation is not; we claim inspectability and
   no-lock-in exports, not traction abroad.
-- **"Test evidence?"** Suite at v0.23.3: 1,058 tests, 1,057 passed / 0 failed / 1 skipped (1 skipped — Tesseract absent),
+- **"Test evidence?"** Suite at v0.23.4: 1,070 tests, 1,069 passed / 0 failed / 1 skipped (1 skipped — Tesseract absent),
   typecheck + production build clean, browser checks at 360/1280px, CI per
   push/PR. Synthetic fixtures only.
 - **"What do you do in the live-build hour?"** Whatever judges ask within
@@ -162,7 +162,7 @@ evidence only, no real-conversation accuracy claim.
 ## 6. Pre-flight checklist
 
 - [ ] Open https://duemate-5gbr.onrender.com early; confirm awake + health.
-- [ ] Live demo (current release v0.23.3) awake with seeded synthetic demo data
+- [ ] Live demo (current release v0.23.4) awake with seeded synthetic demo data
       (৳30,000 confirm / ৳25,000 refused / ৳20,000 accepted staged);
       local build + recorded walkthrough as fallback only.
 - [ ] Retailer link minted fresh (<24h, single-use — mint a spare).
