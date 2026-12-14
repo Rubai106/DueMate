@@ -1,10 +1,8 @@
 import { NextResponse } from "next/server";
 import { canPhoneCall } from "@/lib/call";
 import { groqTranscribeWithUsage } from "@/lib/groq";
-import { recordUsage } from "@/lib/intelligence-db";
-import { randomUUID } from "node:crypto";
 import { requireStaffUser } from "@/lib/auth";
-import { callingGate, callLimitGate } from "@/lib/workspace";
+import { callingGate, callLimitGate, reserveAiUsage, finalizeAiUsage } from "@/lib/workspace";
 import { listInvoices } from "@/lib/db";
 import {
   requireAiRateLimit,
@@ -47,13 +45,10 @@ export async function POST(req: Request) {
   if (!workspaceGate.ok) {
     return NextResponse.json({ error: workspaceGate.error }, { status: workspaceGate.status });
   }
-  // Monthly AI limit (lib/workspace.ts AI_USAGE_LIMIT_DEFINITION):
-  // each ASR request records one provider_usage_events row, so a
-  // capped workspace is refused before any audio is read or sent.
+  // Cheap pre-check so a capped workspace is refused before audio
+  // is read; reserveAiUsage below is the atomic authority.
   const aiLimit = await callLimitGate(session.distributorId);
-  if (!aiLimit.ok) {
-    return NextResponse.json({ error: aiLimit.error }, { status: aiLimit.status });
-  }
+  if (!aiLimit.ok) return NextResponse.json({ error: aiLimit.error }, { status: aiLimit.status });
   const limited = await requireAiRateLimit(req, "asr");
   if (limited) return limited;
   const declared = req.headers.get("content-length");
@@ -76,6 +71,15 @@ export async function POST(req: Request) {
   if (!gate.ok) {
     return NextResponse.json({ error: gate.error }, { status: gate.status });
   }
+  // Atomic AI usage reservation (v0.23.4): counts against the
+  // monthly cap before any audio is sent; refused = no provider
+  // call, audio never leaves.
+  const reservation = await reserveAiUsage(session.distributorId, {
+    provider: "groq", model: "whisper-large-v3", feature: "browser_negotiation", requestType: "asr",
+  });
+  if (!reservation.ok) {
+    return NextResponse.json({ error: reservation.error }, { status: reservation.status });
+  }
   try {
     // AI privacy: the client-supplied filename never leaves — it can
     // carry a shop or invoice name. Only a generic name with the
@@ -84,24 +88,17 @@ export async function POST(req: Request) {
     // before transcription; that residual is inherent to ASR.
     const ext = /\.(webm|wav|mp3|m4a|ogg|mp4|mpeg|mpga|flac)$/i.exec(audio.name ?? "")?.[1]?.toLowerCase() ?? "webm";
     const result = await groqTranscribeWithUsage(Buffer.from(await audio.arrayBuffer()), `audio.${ext}`);
-    // Usage metering with the provider-reported audio duration.
-    // Absent duration stays null (unknown) — never recorded as zero.
+    // Finalize with the provider-reported audio duration. Absent
+    // duration stays null (unknown) — never recorded as zero. A
+    // finalize failure leaves the reservation counting.
     try {
-      await recordUsage({
-        distributorId: session.distributorId, provider: "groq", model: result.model,
-        feature: "browser_negotiation", requestType: "asr", success: true,
-        audioSeconds: result.audioSeconds, idempotencyKey: randomUUID(),
+      await finalizeAiUsage(reservation.reservationId!, {
+        success: true, model: result.model, audioSeconds: result.audioSeconds,
       });
-    } catch { /* metering is best-effort; transcription stands */ }
+    } catch {}
     return NextResponse.json({ text: result.text, audioSeconds: result.audioSeconds });
   } catch {
-    try {
-      await recordUsage({
-        distributorId: session.distributorId, provider: "groq", model: "whisper-large-v3",
-        feature: "browser_negotiation", requestType: "asr", success: false,
-        audioSeconds: null, idempotencyKey: randomUUID(),
-      });
-    } catch { /* metering is best-effort */ }
+    try { await finalizeAiUsage(reservation.reservationId!, { success: false }); } catch {}
     return NextResponse.json({ error: "Could not hear that — try again." }, { status: 502 });
   }
 }

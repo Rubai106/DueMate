@@ -39,6 +39,8 @@ import {
   type DistributorRow,
 } from "./db.ts";
 import { effectivePlan, type EffectivePlan } from "./plans.ts";
+import { withPlanLock } from "./plan-locks.ts";
+import { randomUUID } from "node:crypto";
 
 export const TRIAL_DAYS = 30;
 export const TRIAL_MAX_SHOPS = 20;
@@ -137,9 +139,12 @@ export async function callingGate(distributorId: number): Promise<WorkspaceGate>
  *  one browser negotiation turn can spend a chat + ASR + TTS event,
  *  and a phone call's turns record chat events through runCallTurn,
  *  so the event count is the spend the cap exists to bound. The
- *  gate is a pre-check on prior events (phone/auto check it before
- *  dialling; respond/asr/tts check it before the provider call), so
- *  a workspace at the cap spends nothing further. */
+ *  Enforcement is reserve-before-provider (reserveAiUsage below,
+ *  v0.23.4): the usage row is inserted under the per-workspace lock
+ *  before the provider call and counts from that moment, so
+ *  concurrent requests near the cap cannot all pass, and a failed
+ *  finalize write still leaves the spend counted. callLimitGate
+ *  remains the cheap pre-check (phone/auto before dialling). */
 export const AI_USAGE_LIMIT_DEFINITION =
   "max_ai_per_month counts provider_usage_events for the workspace in the current " +
   "Asia/Dhaka calendar month; each chat/ASR/TTS provider request event counts 1.";
@@ -150,7 +155,7 @@ export async function countAiUsageThisMonth(distributorId: number): Promise<numb
   const row = (
     await getPool().query(
       `SELECT COUNT(*) AS n FROM provider_usage_events
-       WHERE distributor_id = $1
+       WHERE distributor_id = $1 AND status <> 'released'
          AND date_trunc('month', created_at AT TIME ZONE 'Asia/Dhaka')
            = date_trunc('month', now() AT TIME ZONE 'Asia/Dhaka')`,
       [distributorId]
@@ -179,6 +184,85 @@ export async function callLimitGate(distributorId: number): Promise<WorkspaceGat
     );
   }
   return OK;
+}
+
+export interface AiUsageReservation {
+  ok: boolean;
+  status: number;
+  error: string;
+  /** provider_usage_events id of the reservation row (ok only). */
+  reservationId: number | null;
+}
+
+/** Atomically reserve one AI provider request against the monthly
+ *  cap: under the per-workspace plan lock, count this Dhaka month's
+ *  non-released usage rows and, if under the cap (or uncapped),
+ *  insert the reservation row (status='reserved') BEFORE the
+ *  provider is called. The row counts immediately, so N concurrent
+ *  requests at cap-1 admit exactly one. Callers must then
+ *  finalizeAiUsage with the actual outcome — success or failure,
+ *  both count (the provider was called) — or releaseAiUsage only
+ *  when the provider call provably never happened. If the finalize
+ *  write fails, the reservation remains and still counts: a usage
+ *  write failure can never silently uncount provider spend. */
+export async function reserveAiUsage(
+  distributorId: number,
+  u: { provider: string; model: string; feature: string; requestType: string }
+): Promise<AiUsageReservation> {
+  const ep = await effectivePlan(distributorId);
+  const cap = ep.plan.max_ai_per_month;
+  return withPlanLock(distributorId, async () => {
+    if (cap !== null) {
+      const used = await countAiUsageThisMonth(distributorId);
+      if (used >= cap) {
+        const gate = refused(
+          ep.plan.code === "trial" && ep.source !== "assigned"
+            ? `Trial limit reached: ${cap} AI requests per month. Approval lifts the limit.`
+            : `Plan limit reached: ${cap} AI requests per month on the ${ep.plan.name} plan. ` +
+              "Ask DueMate support about a larger plan."
+        );
+        return { ...gate, reservationId: null };
+      }
+    }
+    const rate = (await getPool().query(
+      `SELECT id FROM provider_rate_cards WHERE provider=$1 AND model=$2 AND effective_from<=now() ORDER BY version DESC LIMIT 1`,
+      [u.provider, u.model])).rows[0] as { id: number } | undefined;
+    const row = (await getPool().query(
+      `INSERT INTO provider_usage_events(distributor_id,provider,model,feature,request_type,success,rate_card_id,idempotency_key,status)
+       VALUES($1,$2,$3,$4,$5,false,$6,$7,'reserved') RETURNING id`,
+      [distributorId, u.provider, u.model, u.feature, u.requestType, rate?.id ?? null, randomUUID()]
+    )).rows[0] as { id: number };
+    return { ok: true, status: 200, error: "", reservationId: Number(row.id) };
+  });
+}
+
+/** Finalize a reservation with the actual provider outcome and
+ *  measured usage (null = unknown, never zero). Idempotent: only a
+ *  still-reserved row transitions. Returns false when the row was
+ *  not reserved (already finalized/released) — the spend counted
+ *  either way. */
+export async function finalizeAiUsage(
+  reservationId: number,
+  u: { success: boolean; model?: string; inputTokens?: number | null; outputTokens?: number | null; audioSeconds?: number | null }
+): Promise<boolean> {
+  const r = await getPool().query(
+    `UPDATE provider_usage_events
+        SET status='finalized', finalized_at=now(), success=$2,
+            model=COALESCE($3,model), input_tokens=$4, output_tokens=$5, audio_seconds=$6
+      WHERE id=$1 AND status='reserved'`,
+    [reservationId, !!u.success, u.model ?? null, u.inputTokens ?? null, u.outputTokens ?? null, u.audioSeconds ?? null]);
+  return (r.rowCount ?? 0) > 0;
+}
+
+/** Release a reservation whose provider call provably never
+ *  happened (e.g. local validation failed after reserving).
+ *  Released rows do not count against the cap. Never use this for
+ *  a provider call that was attempted — finalize that as failure. */
+export async function releaseAiUsage(reservationId: number): Promise<boolean> {
+  const r = await getPool().query(
+    `UPDATE provider_usage_events SET status='released', finalized_at=now()
+      WHERE id=$1 AND status='reserved'`, [reservationId]);
+  return (r.rowCount ?? 0) > 0;
 }
 
 /** May this workspace do bookkeeping (create/edit shops, invoices,

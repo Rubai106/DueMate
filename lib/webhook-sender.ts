@@ -52,6 +52,8 @@
 
 import { lookup } from "node:dns/promises";
 import { getPool } from "./db.ts";
+import { isLoopbackHost, isPrivateOrReservedIp } from "./ip-safety.ts";
+export { isPrivateOrReservedIp } from "./ip-safety.ts";
 import {
   assertPartnerSecretKeyConfigured,
   buildDeliveryRequest,
@@ -90,54 +92,6 @@ export interface WebhookDeliverySummary {
 const EMPTY: WebhookDeliverySummary = {
   disabled: false, claimed: 0, delivered: 0, retryScheduled: 0, failed: 0, skipped: 0,
 };
-
-/** True for loopback hostnames/addresses (dev-only destinations). */
-function isLoopbackHost(host: string): boolean {
-  return host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
-}
-
-/** True when an IP literal is private, loopback, link-local,
- *  CGNAT, documentation, multicast, or otherwise reserved — never a
- *  legitimate public webhook destination. Handles IPv4, IPv6, and
- *  IPv4-mapped IPv6 (::ffff:a.b.c.d). Unparseable input is treated
- *  as unsafe (fail closed). */
-export function isPrivateOrReservedIp(address: string): boolean {
-  const addr = address.trim().toLowerCase().replace(/^\[|\]$/g, "");
-  const mapped = /^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(addr);
-  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(mapped ? mapped[1] : addr);
-  if (v4) {
-    const [a, b, c] = [Number(v4[1]), Number(v4[2]), Number(v4[3])];
-    if ([a, b, c, Number(v4[4])].some((n) => n > 255)) return true;
-    return (
-      a === 0 || // "this host" 0.0.0.0/8
-      a === 10 || // private
-      a === 127 || // loopback
-      (a === 100 && b >= 64 && b <= 127) || // CGNAT 100.64/10
-      (a === 169 && b === 254) || // link-local incl. cloud metadata
-      (a === 172 && b >= 16 && b <= 31) || // private
-      (a === 192 && b === 0 && c === 0) || // 192.0.0/24 special
-      (a === 192 && b === 0 && c === 2) || // TEST-NET-1
-      (a === 192 && b === 168) || // private
-      (a === 198 && (b === 18 || b === 19)) || // benchmarking 198.18/15
-      (a === 198 && b === 51 && c === 100) || // TEST-NET-2
-      (a === 203 && b === 0 && c === 113) || // TEST-NET-3
-      a >= 224 // multicast 224/4 + reserved 240/4 (incl. broadcast)
-    );
-  }
-  if (addr.includes(":")) {
-    if (addr === "::1" || addr === "::") return true; // loopback / unspecified
-    const first = addr.split(":")[0];
-    const head = first === "" ? 0 : parseInt(first, 16);
-    if (Number.isNaN(head)) return true;
-    return (
-      (head & 0xffc0) === 0xfe80 || // link-local fe80::/10
-      (head & 0xfe00) === 0xfc00 || // unique-local fc00::/7
-      (head & 0xff00) === 0xff00 || // multicast ff00::/8
-      addr.startsWith("2001:db8:") || addr === "2001:db8::" // documentation
-    );
-  }
-  return true; // not an IP literal at all — fail closed
-}
 
 /** Re-validate a stored endpoint URL at send time. Returns an error
  *  string, or null when the URL may be POSTed to. Literal checks

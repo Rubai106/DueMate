@@ -178,10 +178,17 @@ test("sender: tenant-scoped drain, disabled endpoint skipped, SSRF + redirect re
   assert.equal(skipped.skipped, 1);
   assert.equal((await deliveryRow(dis.deliveryId)).attempts, 0);
 
-  // Literal metadata/private address: refused before any HTTP call.
+  // Literal metadata/private address: refused at registration
+  // (v0.23.4) AND at send time for rows planted before the check.
   const d4 = await mkDistributor("SendSsrf");
-  await partner.registerWebhookEndpoint({
-    distributorId: d4, url: "https://169.254.169.254/latest/meta-data", createdBy: "test" });
+  await assert.rejects(
+    partner.registerWebhookEndpoint({
+      distributorId: d4, url: "https://169.254.169.254/latest/meta-data", createdBy: "test" }),
+    /private address/);
+  await pool().query(
+    `INSERT INTO webhook_endpoints(distributor_id,url,events,secret_prefix,secret_ciphertext,created_by)
+     SELECT $1,'https://169.254.169.254/latest/meta-data',events,secret_prefix,secret_ciphertext,'test'
+       FROM webhook_endpoints WHERE distributor_id=$2 LIMIT 1`, [d4, d1]);
   const ssrf = await emitOne(d4, "ssrf:1");
   const before = calls.length;
   const refused = await sender.deliverDueWebhooks({ distributorId: d4, fetchImpl: mockFetch(200, calls) });

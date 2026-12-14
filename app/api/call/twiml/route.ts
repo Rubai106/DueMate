@@ -19,6 +19,9 @@ import {
   bumpCallNoInput,
 } from "@/lib/db";
 import { synthesizeSpeechFile } from "@/lib/tts-audio";
+import { listShops } from "@/lib/db";
+import { scrubProviderIdentifiers } from "@/lib/intelligence";
+import { reserveAiUsage, finalizeAiUsage } from "@/lib/workspace";
 import {
   buildGreetingTwiml,
   buildTurnTwiml,
@@ -82,11 +85,31 @@ export async function POST(req: Request) {
   if (callStatus) await updateCallStatus(call.twilio_sid, callStatus);
 
   const actionUrl = `${base}/api/call/twiml?invoiceId=${invoiceId}`;
-  const audioUrlFor = async (text: string): Promise<string | null> => {
+  const audioUrlFor = async (rawText: string): Promise<string | null> => {
+    // AI privacy + cap (v0.23.4): phone TTS gets the same
+    // exact-identity scrub and atomic usage reservation as the
+    // browser TTS route. The shop's distributor scopes both; a
+    // refused reservation falls back to Twilio <Say> (null), never
+    // to an uncounted synthesis.
+    let text = rawText;
+    let reservationId: number | null = null;
     try {
+      const shops = await listShops();
+      const shop = shops.find((sh) => sh.id === call.shop_id);
+      if (shop) {
+        text = scrubProviderIdentifiers(text, { shopName: shop.name, phone: shop.phone });
+        const reservation = await reserveAiUsage(shop.distributor_id, {
+          provider: "gtts", model: "gtts", feature: "phone_call", requestType: "tts",
+        });
+        if (!reservation.ok) return null;
+        reservationId = reservation.reservationId;
+      }
+      text = scrubProviderIdentifiers(text);
       const id = await synthesizeSpeechFile(text);
+      if (reservationId !== null) { try { await finalizeAiUsage(reservationId, { success: true }); } catch {} }
       return `${base}/api/call/audio?id=${id}`;
     } catch {
+      if (reservationId !== null) { try { await finalizeAiUsage(reservationId, { success: false }); } catch {} }
       return null;
     }
   };

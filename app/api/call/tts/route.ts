@@ -2,12 +2,11 @@ import { NextResponse } from "next/server";
 import { readFile } from "node:fs/promises";
 import { synthesizeSpeechFile, speechFilePath } from "@/lib/tts-audio";
 import { requireStaffUser } from "@/lib/auth";
-import { callingGate, callLimitGate } from "@/lib/workspace";
+import { callingGate, callLimitGate, reserveAiUsage, finalizeAiUsage } from "@/lib/workspace";
+import { listShops } from "@/lib/db";
 import { scrubProviderIdentifiers } from "@/lib/intelligence";
 import { requireAiRateLimit, readJsonBodyWithLimit } from "@/lib/ai-rate-limit";
 import { requireCsrf } from "@/lib/csrf";
-import { recordUsage } from "@/lib/intelligence-db";
-import { randomUUID } from "node:crypto";
 
 export const runtime = "nodejs";
 
@@ -31,8 +30,6 @@ export async function POST(req: Request) {
   // an AI call — same approval gate as /api/call/respond.
   const gate = await callingGate(staff.distributorId);
   if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
-  // Monthly AI limit (lib/workspace.ts AI_USAGE_LIMIT_DEFINITION):
-  // each TTS request records one provider_usage_events row.
   const aiLimit = await callLimitGate(staff.distributorId);
   if (!aiLimit.ok) return NextResponse.json({ error: aiLimit.error }, { status: aiLimit.status });
   const limited = await requireAiRateLimit(req, "tts");
@@ -40,38 +37,37 @@ export async function POST(req: Request) {
   const parsed = await readJsonBodyWithLimit(req);
   if ("response" in parsed) return parsed.response;
   const body = parsed.body as { text?: unknown } | null;
-  // AI privacy: this route has no shop/invoice context, so the text
-  // is pattern-scrubbed (phone-like and invoice-like strings become
-  // generic references) before it leaves for synthesis. Amounts and
-  // dates survive. Exact shop-name scrubbing happens upstream in
-  // the chat path (lib/call.ts), which has the context.
-  const text = scrubProviderIdentifiers(String(body?.text ?? "").trim().slice(0, 400));
+  // AI privacy (v0.23.4): exact-identity scrubbing, not just
+  // patterns. Every shop name and phone in this workspace is
+  // scrubbed from the text before it leaves for synthesis, on top
+  // of the phone/invoice pattern safety net — a reply containing a
+  // retailer's exact shop name never reaches gTTS. Amounts and
+  // dates survive: they are negotiation-necessary.
+  let text = String(body?.text ?? "").trim().slice(0, 400);
   if (!text) return NextResponse.json({ error: "text is required" }, { status: 400 });
+  for (const shop of await listShops(staff.distributorId)) {
+    text = scrubProviderIdentifiers(text, { shopName: shop.name, phone: shop.phone });
+  }
+  text = scrubProviderIdentifiers(text);
+  // Atomic AI usage reservation: counts against the monthly cap
+  // before synthesis; refused = no provider call.
+  const reservation = await reserveAiUsage(staff.distributorId, {
+    provider: "gtts", model: "gtts", feature: "browser_negotiation", requestType: "tts",
+  });
+  if (!reservation.ok) return NextResponse.json({ error: reservation.error }, { status: reservation.status });
   try {
     const id = await synthesizeSpeechFile(text);
-    // Meter synthesis for AI-cost completeness: gTTS is a known-free
-    // provider (no key, no charge), recorded as such — never as an
-    // unknown-cost event. Best-effort; speech stands either way.
-    try {
-      await recordUsage({
-        distributorId: staff.distributorId, provider: "gtts", model: "gtts",
-        feature: "browser_negotiation", requestType: "tts", success: true,
-        idempotencyKey: randomUUID(),
-      });
-    } catch { /* metering is best-effort */ }
+    // Finalize the reservation (gTTS is known-free; the row exists
+    // for cap + cost completeness). A finalize failure leaves the
+    // reservation counting — speech stands either way.
+    try { await finalizeAiUsage(reservation.reservationId!, { success: true }); } catch {}
     const file = speechFilePath(id) as string;
     const mp3 = await readFile(file);
     return new NextResponse(new Uint8Array(mp3), {
       headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" },
     });
   } catch {
-    try {
-      await recordUsage({
-        distributorId: staff.distributorId, provider: "gtts", model: "gtts",
-        feature: "browser_negotiation", requestType: "tts", success: false,
-        idempotencyKey: randomUUID(),
-      });
-    } catch { /* metering is best-effort */ }
+    try { await finalizeAiUsage(reservation.reservationId!, { success: false }); } catch {}
     return NextResponse.json({ error: "Voice unavailable" }, { status: 502 });
   }
 }

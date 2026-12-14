@@ -29,6 +29,7 @@ import {
 } from "node:crypto";
 import { getPool } from "./db.ts";
 import { DEFAULT_MARKET, wholeMajorToMinor } from "./market.ts";
+import { isLoopbackHost, isPrivateOrReservedIp } from "./ip-safety.ts";
 
 export const PARTNER_SCOPES = ["invoices:read"] as const;
 export type PartnerScope = (typeof PARTNER_SCOPES)[number];
@@ -187,7 +188,8 @@ function decryptSecret(stored: string): string {
 function validateWebhookUrl(raw: string): string {
   let url: URL;
   try { url = new URL(String(raw ?? "").trim()); } catch { throw new Error("webhook url must be a valid URL"); }
-  const isLocal = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(url.hostname.toLowerCase());
+  const host = url.hostname.toLowerCase();
+  const isLocal = isLoopbackHost(host);
   // Loopback endpoints are a development convenience only: in
   // production they are refused at registration, and the sender
   // re-checks at send time (lib/webhook-sender.ts) for endpoints
@@ -199,6 +201,19 @@ function validateWebhookUrl(raw: string): string {
     throw new Error("webhook url must be https (http allowed only for localhost development)");
   }
   if (url.username || url.password) throw new Error("webhook url must not embed credentials");
+  // Same literal-address predicate as the sender (lib/ip-safety.ts):
+  // private/reserved IP literals — including IPv4-mapped IPv6 in
+  // hex form (::ffff:7f00:1), which URL parsing produces from the
+  // dotted spelling — are refused at registration, not just at send
+  // time. Dev loopback over http stays allowed outside production.
+  if (host === "metadata.google.internal" || host.endsWith(".internal")) {
+    throw new Error("webhook url points at an internal hostname");
+  }
+  const bare = host.replace(/^\[|\]$/g, "");
+  const isIpLiteral = /^\d{1,3}(\.\d{1,3}){3}$/.test(bare) || bare.includes(":");
+  if (isIpLiteral && !isLocal && isPrivateOrReservedIp(bare)) {
+    throw new Error("webhook url points at a private address");
+  }
   return url.toString();
 }
 

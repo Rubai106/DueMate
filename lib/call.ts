@@ -22,6 +22,7 @@ import { dhakaTodayISO } from "./dates.ts";
 import { groqChatWithUsage, GROQ_CHAT_MODEL } from "./groq.ts";
 import { recordUsage, recordTrace } from "./intelligence-db.ts";
 import { scrubProviderIdentifiers } from "./intelligence.ts";
+import { reserveAiUsage, finalizeAiUsage } from "./workspace.ts";
 
 // Re-exported so call-path code (and tests) find the provider-boundary
 // scrubber next to the prompt builder that relies on it. The
@@ -434,6 +435,19 @@ export async function runCallTurn(
         content: scrubProviderIdentifiers(h.content, identifiers),
       })),
   ];
+  // Atomic AI usage reservation (v0.23.4): the usage row counts
+  // against the monthly cap before Groq is called, so concurrent
+  // turns near the cap cannot all pass. A refused reservation means
+  // no provider call happens at all.
+  const distributorId = shop?.distributor_id ?? null;
+  let reservationId: number | null = null;
+  if (distributorId !== null) {
+    const reservation = await reserveAiUsage(distributorId, {
+      provider: "groq", model: GROQ_CHAT_MODEL, feature: "browser_negotiation", requestType: "chat",
+    });
+    if (!reservation.ok) return { ok: false, status: reservation.status, error: reservation.error };
+    reservationId = reservation.reservationId;
+  }
   try {
     // v0.19.0, item B5 — temperature 0.2 for the call: the negotiation
     // must be steady, not creative. A wandering model is what looped
@@ -443,8 +457,13 @@ export async function runCallTurn(
     const raw = usageRes.text;
     // Actual provider usage metering + decision trace (privacy: no
     // prompts/transcripts/names/phones stored). Best-effort only.
-    try { await recordUsage({ distributorId: shop?.distributor_id ?? null, provider: "groq", model: usageRes.model, feature: "browser_negotiation", requestType: "chat", success: true, inputTokens: usageRes.inputTokens, outputTokens: usageRes.outputTokens, idempotencyKey: randomUUID() });
-      await recordTrace({ distributorId: shop?.distributor_id ?? null, invoiceId: invoice.id, eventType: "negotiation_turn", intent: "clarification", provider: "groq", model: usageRes.model, actor: "system", sourceHash: createHash("sha256").update(raw).digest("hex") }); } catch {}
+    try {
+      if (reservationId !== null) {
+        await finalizeAiUsage(reservationId, { success: true, model: usageRes.model, inputTokens: usageRes.inputTokens, outputTokens: usageRes.outputTokens });
+      } else {
+        await recordUsage({ distributorId, provider: "groq", model: usageRes.model, feature: "browser_negotiation", requestType: "chat", success: true, inputTokens: usageRes.inputTokens, outputTokens: usageRes.outputTokens, idempotencyKey: randomUUID() });
+      }
+      await recordTrace({ distributorId, invoiceId: invoice.id, eventType: "negotiation_turn", intent: "clarification", provider: "groq", model: usageRes.model, actor: "system", sourceHash: createHash("sha256").update(raw).digest("hex") }); } catch {}
     const parsed = parseCallAction(raw, history);
     // Repeat-back gate (v0.11.16, review P1 item 5): a PROMISE marker
     // is only honoured when the transcript already holds the
@@ -463,7 +482,10 @@ export async function runCallTurn(
   } catch {
     // Meter the failed turn too: AI cost reporting must count it as
     // an unpriced event (token usage unknown), not miss it entirely.
-    try { await recordUsage({ distributorId: shop?.distributor_id ?? null, provider: "groq", model: GROQ_CHAT_MODEL, feature: "browser_negotiation", requestType: "chat", success: false, inputTokens: null, outputTokens: null, idempotencyKey: randomUUID() }); } catch {}
+    try {
+      if (reservationId !== null) await finalizeAiUsage(reservationId, { success: false });
+      else await recordUsage({ distributorId, provider: "groq", model: GROQ_CHAT_MODEL, feature: "browser_negotiation", requestType: "chat", success: false, inputTokens: null, outputTokens: null, idempotencyKey: randomUUID() });
+    } catch {}
     return { ok: false, status: 502, error: "The AI line is unavailable right now." };
   }
 }
