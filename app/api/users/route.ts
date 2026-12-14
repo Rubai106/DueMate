@@ -9,6 +9,7 @@ import {
 import { hashPassword, requireAdminUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
 import { staffLimitGate } from "@/lib/workspace";
+import { withPlanLock } from "@/lib/plan-locks";
 
 export const runtime = "nodejs";
 
@@ -57,17 +58,29 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  const staffLimit = await staffLimitGate(session.distributorId);
-  if (!staffLimit.ok) {
-    return NextResponse.json({ error: staffLimit.error }, { status: staffLimit.status });
-  }
-  if (await getUserByUsername(username)) {
+  // Hash before the lock (CPU work must not serialise other
+  // creates), then gate + username check + create under the
+  // per-workspace plan lock (lib/plan-locks.ts) so concurrent
+  // creates cannot both pass the staff count check and land over
+  // the cap.
+  const passwordHash = hashPassword(password);
+  const outcome = await withPlanLock(session.distributorId, async () => {
+    const staffLimit = await staffLimitGate(session.distributorId);
+    if (!staffLimit.ok) return { ok: false as const, staffLimit };
+    if (await getUserByUsername(username)) return { ok: false as const, duplicate: true as const };
+    const id = await createUser(username, passwordHash, role, session.distributorId);
+    return { ok: true as const, id };
+  });
+  if (!outcome.ok && "duplicate" in outcome) {
     return NextResponse.json(
       { error: "username already exists" },
       { status: 409 }
     );
   }
-  const id = await createUser(username, hashPassword(password), role, session.distributorId);
+  if (!outcome.ok) {
+    return NextResponse.json({ error: outcome.staffLimit.error }, { status: outcome.staffLimit.status });
+  }
+  const id = outcome.id;
   const created = (await listUsers(session.distributorId)).find((u) => u.id === id);
   return NextResponse.json(
     { user: created ? toPublicUser(created) : { id, username, role, active: true, passwordChanged: false } },

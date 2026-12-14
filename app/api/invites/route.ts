@@ -6,6 +6,7 @@ import { requireCsrf } from "@/lib/csrf";
 import { canonicaliseBDPhone, isUsableBDPhone } from "@/lib/phones";
 import { mintStaffInvite, toPublicInvite } from "@/lib/invites";
 import { staffLimitGate } from "@/lib/workspace";
+import { withPlanLock } from "@/lib/plan-locks";
 
 export const runtime = "nodejs";
 
@@ -43,24 +44,35 @@ export async function POST(req: Request) {
   // member of THIS workspace. Whether it has an account in another
   // workspace is not this owner's business (it was an open enumeration
   // oracle for any free signup); the invitee learns it on acceptance.
-  const existing = await getUserByUsername(mobile);
-  if (existing && (existing.distributor_id ?? 1) === session.distributorId) {
+  // Member check + gate + mint under the per-workspace plan lock
+  // (lib/plan-locks.ts) so concurrent invites cannot both pass the
+  // staff count check and hold more seats than the cap allows.
+  const created = await withPlanLock(session.distributorId, async () => {
+    const existing = await getUserByUsername(mobile);
+    if (existing && (existing.distributor_id ?? 1) === session.distributorId) {
+      return { ok: false as const, member: true as const };
+    }
+    // Plan staff cap, counting pending invites as held seats.
+    const staffLimit = await staffLimitGate(session.distributorId, { countPendingInvites: true });
+    if (!staffLimit.ok) return { ok: false as const, staffLimit };
+    const invite = await mintStaffInvite({
+      distributorId: session.distributorId,
+      mobile,
+      role,
+      createdBy: session.id,
+    });
+    return { ok: true as const, invite };
+  });
+  if (!created.ok && "member" in created) {
     return NextResponse.json(
       { error: "this mobile number is already a member of your workspace" },
       { status: 409 }
     );
   }
-  // Plan staff cap, counting pending invites as held seats.
-  const staffLimit = await staffLimitGate(session.distributorId, { countPendingInvites: true });
-  if (!staffLimit.ok) {
-    return NextResponse.json({ error: staffLimit.error }, { status: staffLimit.status });
+  if (!created.ok) {
+    return NextResponse.json({ error: created.staffLimit.error }, { status: created.staffLimit.status });
   }
-  const invite = await mintStaffInvite({
-    distributorId: session.distributorId,
-    mobile,
-    role,
-    createdBy: session.id,
-  });
+  const invite = created.invite;
   return NextResponse.json(
     {
       id: invite.id,

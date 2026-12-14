@@ -5,15 +5,17 @@
 **3-minute pitch demo** and a **5-minute extended demo** (for the build hour,
 Q&A, or video). Written 14 December 2026.*
 
-> **Read this first — version truth.** The public demo
-> https://duemate-5gbr.onrender.com runs **v0.23.1** (merged to `main`,
-> `c834740`, PR #23) on free, demo-grade hosting (sleeps after ~15 idle
-> minutes, ~1 minute to wake — **open it before the session starts**).
-> That includes the v0.23.0 surfaces (snapshots, policy engine,
-> plans/usage, close-out, workspace export, onboarding) and v0.23.1
-> (evidence timeline, partner API + signed webhooks, funnel events);
-> demo them from the live site. Suite at v0.23.1: 1033 tests,
-> 1032 pass / 0 fail / 1 skipped; migrations through 0023. All demo data is synthetic. There is no pilot,
+> **Read this first — version truth.** Current release is **v0.23.3**
+> (hardening-audit pass). The public demo
+> https://duemate-5gbr.onrender.com serves the last deployed release on
+> free, demo-grade hosting (sleeps after ~15 idle minutes, ~1 minute to
+> wake — **open it before the session starts** and confirm which release
+> it is serving). That includes the v0.23.0 surfaces (snapshots, policy
+> engine, plans/usage, close-out, workspace export, onboarding), v0.23.1
+> (evidence timeline, partner API + signed webhooks, funnel events) and
+> the v0.23.2/v0.23.3 audit and hardening passes; demo them from the
+> live site once deployed, otherwise from a local v0.23.3 build. Suite
+> at v0.23.3: 1,058 tests, 1,057 passed / 0 failed / 1 skipped; migrations through 0024. All demo data is synthetic. There is no pilot,
 > no customer, no live bKash (sandbox only), and no automated calling —
 > say so before a judge has to ask.
 
@@ -68,7 +70,7 @@ the wake minute is why you opened it early.
 2. **Import + khata OCR gate (45s).** Excel/CSV import with Bangla/English
    column mapping and per-row outcomes; handwritten khata photo OCR blocked
    until every uncertain row is human-checked.
-3. **Receivables intelligence, v0.23.0, live in v0.23.1 (45s).** Immutable daily
+3. **Receivables intelligence, v0.23.0, live since v0.23.1 (45s).** Immutable daily
    snapshots, trend + ageing movement, explained change with any remainder
    labelled unexplained, gaps shown as gaps. "Snapshot change is not
    collections — the page says so."
@@ -87,7 +89,7 @@ financial rules in `lib/`, pages/API routes in `app/`. PostgreSQL 16 holds
 everything; balances are **derived** from invoice/allocation records, never
 stored as editable totals; commitments and payments are serialised in
 database transactions so capacity can't be double-locked in a race;
-historical corrections are append-only. Versioned migrations 0001–0023;
+historical corrections are append-only. Versioned migrations 0001–0024;
 rollback means restoring a backup, never running `down()` on production
 data. Roles: owner, accountant, staff, SR (route-scoped phone workspace),
 platform admin (audited). Retailer links are signed, single-use, 24-hour.
@@ -104,13 +106,16 @@ shops / 50,000 invoices; not tested beyond that or multi-process.
 | **Process** | Deterministic rules (`lib/browser-turns.ts`) interpret intent and decide; policy engine (`collectionPolicy()`) gates contact; PostgreSQL serialises the commitment against capacity. Groq `whisper-large-v3` transcribes voice; Groq `gpt-oss-120b` phrases clarifying replies; Tesseract OCRs locally behind a human gate. External payload allowlist: intent, amount, date, language, clarification kind only | The model never decides an amount, date or authorisation; no credit scoring; no automated outbound calls (telephony frozen/off) |
 | **Output** | Read-back (whole taka, weekday + absolute date, "promise ≠ payment") → fresh confirmation → commitment/payment receipt verifiable by code; blocked actions explained with reason + reconsider time; AI decision traces + metered usage recorded | A promise is never reported as a collection; unknown AI cost/accuracy never shown as zero/claimed |
 
-Voice audio goes to Groq (US) — disclosed in consent copy (version
-2026-12-12). AI safety tests use an AI-written synthetic set: regression
+Retailer voice audio goes to Groq (US) for transcription; the chat model
+receives amounts, dates and scrubbed conversation text only (never shop
+name, invoice number or phone), structured fields pass the `aiPayload`
+allowlist, and reply text goes to gTTS — disclosed in consent copy
+(version 2026-12-12). AI safety tests use an AI-written synthetic set: regression
 evidence only, no real-conversation accuracy claim.
 
 ## 5. Likely judge Q&A — grounded answers
 
-- **"Is this live with customers?"** No. Live demo (v0.23.1, free hosting,
+- **"Is this live with customers?"** No. Live demo (current release v0.23.3, free hosting,
   synthetic data). No pilot,
   interviews, or willingness-to-pay evidence yet.
 - **"How is this different from KarbarX / Hishab / khata apps?"** They
@@ -147,7 +152,7 @@ evidence only, no real-conversation accuracy claim.
 - **"NRB / global?"** No NRB collaborator and no non-Bangladesh evidence.
   Design is portable, localisation is not; we claim inspectability and
   no-lock-in exports, not traction abroad.
-- **"Test evidence?"** 1033 tests at v0.23.2 (1032 pass, 0 fail, 1 skipped — Tesseract absent),
+- **"Test evidence?"** Suite at v0.23.3: 1,058 tests, 1,057 passed / 0 failed / 1 skipped (1 skipped — Tesseract absent),
   typecheck + production build clean, browser checks at 360/1280px, CI per
   push/PR. Synthetic fixtures only.
 - **"What do you do in the live-build hour?"** Whatever judges ask within
@@ -157,7 +162,7 @@ evidence only, no real-conversation accuracy claim.
 ## 6. Pre-flight checklist
 
 - [ ] Open https://duemate-5gbr.onrender.com early; confirm awake + health.
-- [ ] Live v0.23.1 demo awake with seeded synthetic demo data
+- [ ] Live demo (current release v0.23.3) awake with seeded synthetic demo data
       (৳30,000 confirm / ৳25,000 refused / ৳20,000 accepted staged);
       local build + recorded walkthrough as fallback only.
 - [ ] Retailer link minted fresh (<24h, single-use — mint a spare).

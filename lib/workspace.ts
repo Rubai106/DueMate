@@ -34,7 +34,7 @@ import {
   countShopsForDistributor,
   countInvoicesForDistributor,
   countUsersForDistributor,
-  countCallsThisMonth,
+  getPool,
   listStaffInvites,
   type DistributorRow,
 } from "./db.ts";
@@ -43,7 +43,11 @@ import { effectivePlan, type EffectivePlan } from "./plans.ts";
 export const TRIAL_DAYS = 30;
 export const TRIAL_MAX_SHOPS = 20;
 export const TRIAL_MAX_INVOICES = 100;
+/** Trial AI cap: 20 AI provider request events per Dhaka month
+ *  (AI_USAGE_LIMIT_DEFINITION below — events, not call rows). The
+ *  historical name is kept for existing callers/tests. */
 export const TRIAL_MAX_CALLS_PER_MONTH = 20;
+export const TRIAL_MAX_AI_REQUESTS_PER_MONTH = TRIAL_MAX_CALLS_PER_MONTH;
 
 /** The terms/privacy consent version recorded at signup. Bump when
  *  the signup copy's terms change; old rows keep the version the
@@ -125,8 +129,39 @@ export async function callingGate(distributorId: number): Promise<WorkspaceGate>
   return OK;
 }
 
-/** The monthly AI cap on its own: refused once the workspace has
- *  recorded max_ai_per_month calls this calendar month. Unlimited
+/** THE monthly AI limit definition — the only one. max_ai_per_month
+ *  counts provider_usage_events rows for the workspace in the
+ *  current Asia/Dhaka calendar month: each AI provider request
+ *  event (chat, ASR, or TTS — success or failure, since the provider
+ *  was still called) counts exactly 1. It does NOT count call rows:
+ *  one browser negotiation turn can spend a chat + ASR + TTS event,
+ *  and a phone call's turns record chat events through runCallTurn,
+ *  so the event count is the spend the cap exists to bound. The
+ *  gate is a pre-check on prior events (phone/auto check it before
+ *  dialling; respond/asr/tts check it before the provider call), so
+ *  a workspace at the cap spends nothing further. */
+export const AI_USAGE_LIMIT_DEFINITION =
+  "max_ai_per_month counts provider_usage_events for the workspace in the current " +
+  "Asia/Dhaka calendar month; each chat/ASR/TTS provider request event counts 1.";
+
+/** AI provider request events recorded for a workspace this Dhaka
+ *  calendar month — the counter behind AI_USAGE_LIMIT_DEFINITION. */
+export async function countAiUsageThisMonth(distributorId: number): Promise<number> {
+  const row = (
+    await getPool().query(
+      `SELECT COUNT(*) AS n FROM provider_usage_events
+       WHERE distributor_id = $1
+         AND date_trunc('month', created_at AT TIME ZONE 'Asia/Dhaka')
+           = date_trunc('month', now() AT TIME ZONE 'Asia/Dhaka')`,
+      [distributorId]
+    )
+  ).rows[0] as { n: number } | undefined;
+  return Number(row?.n ?? 0);
+}
+
+/** The monthly AI cap on its own (see AI_USAGE_LIMIT_DEFINITION):
+ *  refused once the workspace has recorded max_ai_per_month AI
+ *  provider request events this Dhaka calendar month. Unlimited
  *  (null) plans are never capped. Kept separate from callingGate
  *  so the tick can report the limit as its skip reason and tests
  *  can prove the counter. */
@@ -134,13 +169,35 @@ export async function callLimitGate(distributorId: number): Promise<WorkspaceGat
   const ep = await effectivePlan(distributorId);
   const cap = ep.plan.max_ai_per_month;
   if (cap === null) return OK;
-  const used = await countCallsThisMonth(distributorId);
+  const used = await countAiUsageThisMonth(distributorId);
   if (used >= cap) {
     return refused(
       ep.plan.code === "trial" && ep.source !== "assigned"
-        ? `Trial limit reached: ${cap} AI-assisted negotiations per month. Approval lifts the limit.`
-        : `Plan limit reached: ${cap} AI-assisted negotiations per month on the ${ep.plan.name} plan. ` +
+        ? `Trial limit reached: ${cap} AI requests per month. Approval lifts the limit.`
+        : `Plan limit reached: ${cap} AI requests per month on the ${ep.plan.name} plan. ` +
           "Ask DueMate support about a larger plan."
+    );
+  }
+  return OK;
+}
+
+/** May this workspace do bookkeeping (create/edit shops, invoices,
+ *  and the other ledger records)? The plan's bookkeeping feature
+ *  governs: every seeded/status-derived plan has it on (trial
+ *  included — bookkeeping is open from day one), so this only
+ *  refuses when a platform admin assigns a plan with bookkeeping
+ *  explicitly off, or the workspace is suspended. Refusal never
+ *  deletes or hides existing records; it blocks new bookkeeping
+ *  mutations at the routes that wire this gate in. */
+export async function bookkeepingGate(distributorId: number): Promise<WorkspaceGate> {
+  const ep = await effectivePlan(distributorId);
+  if (ep.status === "suspended") {
+    return refused("This workspace is suspended — bookkeeping changes are off. Contact DueMate support.");
+  }
+  if (ep.plan.features.bookkeeping === false) {
+    return refused(
+      `Bookkeeping is not included in this workspace's plan (${ep.plan.name}). ` +
+        "Existing records stay readable — contact DueMate support to change plans."
     );
   }
   return OK;

@@ -6,7 +6,7 @@ import {
   ImportRequestValidationError,
   parseImportConfirmRequest,
 } from "@/lib/importConfirmValidation";
-import { importPlanLimits } from "@/lib/workspace";
+import { importPlanLimits, bookkeepingGate } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -66,6 +66,8 @@ export async function POST(req: Request) {
     // Plan caps: imports run under the same shop/invoice caps as
     // manual entry (trial caps, or the assigned plan's), judged on
     // what would actually be created.
+    const bk = await bookkeepingGate(session.distributorId);
+    if (!bk.ok) return NextResponse.json({ error: bk.error }, { status: bk.status });
     const limits = await importPlanLimits(session.distributorId);
     // v0.22.0: every confirmed import is a recorded batch (who, when, file
     // name, content hash, per-row outcomes, totals). Identical content sent

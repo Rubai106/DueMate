@@ -1,4 +1,4 @@
-# Known limitations — v0.23.1
+# Known limitations — v0.23.3
 
 ## Not available in this release (do not promise)
 - **Automated phone calls**: the telephony code is frozen and off. Follow-up runs through the retailer link, staff-led browser negotiation and SR visits.
@@ -11,7 +11,7 @@
 - **Credit limits are advisory.** They are shown in ageing and route views and never block an invoice.
 - **Credit notes apply to one invoice.** A shop-level note spread across invoices is not supported; prepare one note per invoice.
 - **Opening balances** are entered as invoices. There is no separate opening-balance object.
-- **Reports**: ledger CSV export, ageing/snapshot views, period close-out and a workspace export with a SHA-256 manifest. No PDF statements and no scheduled reports.
+- **Reports**: ledger CSV export, ageing/snapshot views, period close-out and a complete workspace export (every tenant financial/audit table, secrets excluded) with a SHA-256 manifest and data dictionary. No PDF statements and no scheduled reports.
 - **Field visits** have no photo attachment; the supporting reference is a text field.
 - **The SR workspace** needs a connection. It has no offline mode, though retries are safe.
 
@@ -22,8 +22,8 @@ At 2,500 shops / 50,000 invoices, every page renders in under 1.9 s. Two pages a
 Pickers on Settlement, Promises and Disputes hold the 500 most overdue open invoices, with a search for the rest. Not tested beyond 50k invoices per workspace, or with more than one app process.
 
 ## Deployment and evidence
-- **Deployed only as a free demo.** Live at https://duemate-5gbr.onrender.com on a free Render web service (Singapore) with external Neon PostgreSQL; the instance sleeps after ~15 minutes idle (~1 minute wake), so this is staging/demo-grade, not dependable customer-facing production hosting. Health endpoint and the retailer one-time-link journey were verified live on 13 December 2026 (v0.22.5); the live demo now runs v0.23.1. Local results are from a local container (Node 22, PostgreSQL 16, Chrome).
+- **Deployed only as a free demo.** Live at https://duemate-5gbr.onrender.com on a free Render web service (Singapore) with external Neon PostgreSQL; the instance sleeps after ~15 minutes idle (~1 minute wake), so this is staging/demo-grade, not dependable customer-facing production hosting. Health endpoint and the retailer one-time-link journey were verified live on 13 December 2026 (v0.22.5); the live demo serves the last deployed release (current release v0.23.3). Local results are from a local container (Node 22, PostgreSQL 16, Chrome).
 - **No real customers, interviews or pilots** are behind these results. Personas A/B/C are synthetic data shaped by the brief.
-- **Merged and deployed (demo).** Current release: v0.23.1 on `main` (`c834740`, PR #23; suite at v0.23.2: 1033 tests, 1032 passed / 0 failed / 1 skipped; migrations through `0023_dispute_resolved_at`). Split cash allocation is migration `0020_cash_split_allocations` (v0.22.3, PR #13); v0.22.4 fixes the legacy-allocation double-count hole; v0.22.5 (PR #18) fixes retailer links behind Render's reverse proxy; v0.23.0 adds snapshots/policy engine/plans/close-out/export (migration 0021) and v0.23.1 the evidence timeline and partner API + signed webhooks (migration 0022, PR #23) — deploy v0.23.1, never below v0.22.5, and once 0021–0023 data exists never below v0.23.1. Dependable production hosting, a real-customer pilot and an external security assessment remain open.
+- **Current release v0.23.3** (hardening-audit pass on v0.23.2; suite 1,058 tests, 1,057 passed / 0 failed / 1 skipped; migrations through `0024_snapshot_immutability`); the demo serves the last deployed release. Split cash allocation is migration `0020_cash_split_allocations` (v0.22.3, PR #13); v0.22.4 fixes the legacy-allocation double-count hole; v0.22.5 (PR #18) fixes retailer links behind Render's reverse proxy; v0.23.0 adds snapshots/policy engine/plans/close-out/export (migration 0021), v0.23.1 the evidence timeline and partner API + signed webhooks (migration 0022, PR #23), v0.23.2 the audit fix pass (migration 0023) — deploy v0.23.3, never below v0.22.5, and once 0021–0023 data exists never below v0.23.2. Dependable production hosting, a real-customer pilot and an external security assessment remain open.
 - **Historical restricted-local note:** two preflight tests failed in the v0.22.0 restricted local environment (928 passed / 2 environment-dependent failures) because `api.groq.com` and `translate.google.com` were blocked there. The v0.22.1 base passed GitHub Actions run #109 (941 passed, 0 failed, 0 skipped).
 - **No external security test.**

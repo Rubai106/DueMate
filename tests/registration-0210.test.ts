@@ -333,16 +333,29 @@ test("trial limits: shops, invoices, import — clear refusals, nothing saved", 
   assert.equal((await workspace.invoiceLimitGate(ownerA.distributorId)).ok, true);
 });
 
-test("trial call limit counter refuses at 20 calls this month", async () => {
+test("trial AI limit counter refuses at 20 AI request events this month", async () => {
   const bShops = await db.listShops(ownerB.distributorId);
   const bInvoices = await db.listInvoices(ownerB.distributorId);
+  // The one definition (lib/workspace.ts AI_USAGE_LIMIT_DEFINITION):
+  // max_ai_per_month counts provider_usage_events, not call rows.
+  // 20 recorded call attempts with no provider spend do not trip it.
   for (let i = 0; i < workspace.TRIAL_MAX_CALLS_PER_MONTH; i++) {
     await db.recordCall(bInvoices[0].id, bShops[0].id, "", "failed", { source: "auto", outcome: "no_provider" });
   }
   assert.equal(await db.countCallsThisMonth(ownerB.distributorId), 20);
+  assert.equal((await workspace.callLimitGate(ownerB.distributorId)).ok, true);
+  // 20 AI provider request events (chat/ASR/TTS each count 1) do.
+  for (let i = 0; i < workspace.TRIAL_MAX_AI_REQUESTS_PER_MONTH; i++) {
+    await db.getPool().query(
+      `INSERT INTO provider_usage_events(distributor_id,provider,model,feature,request_type,success,idempotency_key)
+       VALUES($1,'groq','test-model','browser_negotiation',$2,true,$3)`,
+      [ownerB.distributorId, ["chat", "asr", "tts"][i % 3], `reg-ai-limit-${i}`]
+    );
+  }
+  assert.equal(await workspace.countAiUsageThisMonth(ownerB.distributorId), 20);
   const gate = await workspace.callLimitGate(ownerB.distributorId);
   assert.equal(gate.ok, false);
-  assert.match(gate.error, /20 AI-assisted negotiations per month/);
+  assert.match(gate.error, /20 AI requests per month/);
   // Approved workspaces are never capped.
   assert.equal((await workspace.callLimitGate(ownerA.distributorId)).ok, true);
 });

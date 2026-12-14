@@ -9,7 +9,8 @@ import {
 } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
-import { invoiceLimitGate } from "@/lib/workspace";
+import { invoiceLimitGate, bookkeepingGate } from "@/lib/workspace";
+import { withPlanLock } from "@/lib/plan-locks";
 import { recordFunnelEventSafe } from "@/lib/funnel";
 import { emitInvoiceCreatedSafe } from "@/lib/partner";
 import { triggerWebhookDeliverySafe } from "@/lib/webhook-sender";
@@ -60,11 +61,24 @@ export async function POST(req: Request) {
   if (!(await listShops(session.distributorId)).some((s) => s.id === shopId)) {
     return NextResponse.json({ error: "shop not found" }, { status: 404 });
   }
-  // v0.21.0: trial workspaces are capped at 100 invoices.
-  const limit = await invoiceLimitGate(session.distributorId);
-  if (!limit.ok) return NextResponse.json({ error: limit.error }, { status: limit.status });
+  // v0.21.0: trial workspaces are capped at 100 invoices. Gate +
+  // create run under the per-workspace plan lock
+  // (lib/plan-locks.ts) so concurrent creates cannot both pass the
+  // count check and land over the cap; the funnel/partner side
+  // effects below stay outside the lock.
   try {
-    const id = await createInvoice(shopId, number, amount, dueDate);
+    const created = await withPlanLock(session.distributorId, async () => {
+      const limit = await invoiceLimitGate(session.distributorId);
+      const bk = await bookkeepingGate(session.distributorId);
+      if (!bk.ok) return { ok: false as const, limit: bk };
+      if (!limit.ok) return { ok: false as const, limit };
+      const id = await createInvoice(shopId, number, amount, dueDate);
+      return { ok: true as const, id };
+    });
+    if (!created.ok) {
+      return NextResponse.json({ error: created.limit.error }, { status: created.limit.status });
+    }
+    const id = created.id;
     // v0.23.1: funnel milestone + partner invoice.created notification
     // record. Both are failure-safe wrappers — neither can fail the
     // invoice creation the user just completed, and the webhook is an

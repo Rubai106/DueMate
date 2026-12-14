@@ -11,7 +11,10 @@ export default async function BusinessPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams; const { distributorId, role } = await dashboardSession();
   const [plan, usage, impact, promises] = await Promise.all([currentPlan(distributorId), workspaceUsage(distributorId), impactReport(distributorId), promisePerformance(distributorId)]);
   const ent = plan ? entitlement({ ...plan, features: plan.features ?? {} }, { shops: usage.shops, invoices: usage.invoices, staff: usage.staff, ai: usage.ai }, plan.trial_ends_at) : null;
-  const sim = roi({ staff: Number(sp.staff) || 2, hoursPerMonth: Number(sp.hours) || 40, costPerHour: Number(sp.rate) || 200, reductionPct: Number(sp.reduction) || 25, subscription: sp.price ? Number(sp.price) : null, otherCost: Number(sp.other) || 0 });
+  // reductionPct: an explicit 0% assumption must stay 0 — only an
+  // absent/blank (or non-numeric) value falls back to the 25 default.
+  const reductionPct = sp.reduction !== undefined && sp.reduction !== "" && Number.isFinite(Number(sp.reduction)) ? Number(sp.reduction) : 25;
+  const sim = roi({ staff: Number(sp.staff) || 2, hoursPerMonth: Number(sp.hours) || 40, costPerHour: Number(sp.rate) || 200, reductionPct, subscription: sp.price ? Number(sp.price) : null, otherCost: Number(sp.other) || 0 });
   return (<><TopBar section="business" /><div className="px-5 pb-24 pt-6 min-[901px]:px-7">
     <section className={cardCls} aria-label="Plan and usage"><Kicker>Business readiness</Kicker>
       <h2 className="mt-2 text-[1.15rem] font-semibold">{plan?.name ?? "No plan"} · {ent?.priceLabel} · {ent?.phase}</h2>

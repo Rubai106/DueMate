@@ -280,7 +280,7 @@ test("Greeting fallback composes into valid TwiML without Groq or gTTS", async (
   if (!gate.ok) return;
   const greeting = await call.greetingFallback(gate.invoice, gate.shop);
   assert.match(greeting, /আসসালামু আলাইকুম/);
-  assert.match(greeting, /INV-T1/);
+  assert.doesNotMatch(greeting, /INV-T1/, "no invoice identifier leaves for speech synthesis");
   assert.match(greeting, /10,000/);
   const xml = twilio.buildGreetingTwiml(null, greeting, "https://example.com/api/call/twiml?invoiceId=1");
   assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?><Response>'));

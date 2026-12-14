@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { readFile } from "node:fs/promises";
 import { synthesizeSpeechFile, speechFilePath } from "@/lib/tts-audio";
 import { requireStaffUser } from "@/lib/auth";
-import { callingGate } from "@/lib/workspace";
+import { callingGate, callLimitGate } from "@/lib/workspace";
+import { scrubProviderIdentifiers } from "@/lib/intelligence";
 import { requireAiRateLimit, readJsonBodyWithLimit } from "@/lib/ai-rate-limit";
 import { requireCsrf } from "@/lib/csrf";
 import { recordUsage } from "@/lib/intelligence-db";
@@ -30,12 +31,21 @@ export async function POST(req: Request) {
   // an AI call — same approval gate as /api/call/respond.
   const gate = await callingGate(staff.distributorId);
   if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
+  // Monthly AI limit (lib/workspace.ts AI_USAGE_LIMIT_DEFINITION):
+  // each TTS request records one provider_usage_events row.
+  const aiLimit = await callLimitGate(staff.distributorId);
+  if (!aiLimit.ok) return NextResponse.json({ error: aiLimit.error }, { status: aiLimit.status });
   const limited = await requireAiRateLimit(req, "tts");
   if (limited) return limited;
   const parsed = await readJsonBodyWithLimit(req);
   if ("response" in parsed) return parsed.response;
   const body = parsed.body as { text?: unknown } | null;
-  const text = String(body?.text ?? "").trim().slice(0, 400);
+  // AI privacy: this route has no shop/invoice context, so the text
+  // is pattern-scrubbed (phone-like and invoice-like strings become
+  // generic references) before it leaves for synthesis. Amounts and
+  // dates survive. Exact shop-name scrubbing happens upstream in
+  // the chat path (lib/call.ts), which has the context.
+  const text = scrubProviderIdentifiers(String(body?.text ?? "").trim().slice(0, 400));
   if (!text) return NextResponse.json({ error: "text is required" }, { status: 400 });
   try {
     const id = await synthesizeSpeechFile(text);

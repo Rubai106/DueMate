@@ -1,8 +1,10 @@
 # DueMate — Impact and Ethical AI
 
 *Congress 2026 · Team SCREWERS · FinSphere. Written 14 December 2026 against
-v0.23.0, since merged and live as v0.23.1 (`main` `c834740`, PR #23;
-public demo https://duemate-5gbr.onrender.com, free demo-grade hosting).
+v0.23.0, since merged and live as v0.23.1 (`main` `c834740`, PR #23);
+current release v0.23.3 (hardening-audit pass; public demo
+https://duemate-5gbr.onrender.com serves the last deployed release,
+free demo-grade hosting).
 Maps to: Impact + Ethics (20), Innovation (20).*
 
 > **Honest limits, up front.** No real-customer pilot, no interviews, no
@@ -82,12 +84,32 @@ button. Contact history and AI decision traces are recorded.
 
 **Consent is versioned and recorded.** Contact requires a recorded grant
 with consent version and timestamp (`lib/consent.ts`); revoked, unknown or
-unversioned consent blocks. Voice audio, when used, is sent to Groq (US)
-for transcription and reply drafting — disclosed in the README and consent
-copy (consent version 2026-12-12). An **AI payload allowlist**
-(`aiPayload()`) restricts what may leave for an external provider to five
-fields — intent, amount, date, language, clarification kind. Names, phone
-numbers, balances history and capacity figures are not on it.
+unversioned consent blocks.
+
+**What actually leaves the server for AI (v0.23.3).** Three separate
+flows, disclosed in the README and consent copy (consent version
+2026-12-12):
+
+- **Speech-to-text (Groq Whisper, US):** when the retailer uses browser
+  voice, their **voice audio** is sent to Groq for transcription. Audio
+  is the one flow that necessarily carries the retailer's own voice.
+- **Reply drafting (Groq chat, US):** the chat model receives **amounts,
+  dates and scrubbed conversation text only**. The **shop name, invoice
+  number and phone number are never sent** to Groq chat, and neither are
+  the retailer's capacity figure or balance history. Structured fields
+  pass an **AI payload allowlist** (`aiPayload()` in
+  `lib/intelligence.ts`) that permits exactly five fields — intent,
+  amount, date, language, clarification kind — and drops everything else
+  by construction, so a new caller cannot widen the payload by accident.
+- **Text-to-speech (gTTS):** the **reply text** DueMate is about to speak
+  is sent to Google TTS to synthesise audio. It contains the same
+  amounts/dates the retailer is being read back, and no shop name,
+  invoice number or phone number.
+
+AI decision traces record the intent, policy result and a source hash —
+not the raw conversation — and provider usage is metered without storing
+prompt content. The deterministic interpreter, not any of these models,
+decides every amount, date and authorisation.
 
 **No credit scoring, no money holding.** DueMate does not score
 creditworthiness (a deliberate, permanent exclusion — the team files under
@@ -107,9 +129,13 @@ mobile numbers are unverified until the team confirms them (no SMS/OTP
 exists today — stated, not hidden).
 
 **Data dignity.** Expiry/downgrade never deletes data; the complete
-workspace export (v0.23.0) carries a SHA-256 manifest and explicitly
-excludes password hashes, session cookies, provider credentials and
-secrets. Receivables snapshots show gaps as gaps — "No earlier snapshot —
+workspace export (v0.23.0, completed in v0.23.3 to cover every tenant
+financial and audit table — allocations, reversals, credit-note events,
+confirmations, invoice events, AI decision traces, consent and contact
+history) carries a SHA-256 manifest, a data dictionary with the
+outstanding-reconstruction formula, and explicitly excludes password
+hashes, session/token hashes, partner key hashes, webhook secrets,
+provider credentials and other secrets. Receivables snapshots show gaps as gaps — "No earlier snapshot —
 gaps are shown, never fabricated" — and unexplained change is labelled
 unexplained rather than smoothed over.
 

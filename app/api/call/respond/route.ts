@@ -4,7 +4,7 @@ import { requireStaffUser } from "@/lib/auth";
 import { requireAiRateLimit, readJsonBodyWithLimit } from "@/lib/ai-rate-limit";
 import { listInvoices } from "@/lib/db";
 import { requireCsrf } from "@/lib/csrf";
-import { callingGate } from "@/lib/workspace";
+import { callingGate, callLimitGate } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -53,6 +53,11 @@ export async function POST(req: Request) {
   // like the phone paths. Approved workspaces pass untouched.
   const workspace=await callingGate(session.distributorId);
   if(!workspace.ok) return NextResponse.json({error:workspace.error},{status:workspace.status});
+  // Monthly AI limit (lib/workspace.ts AI_USAGE_LIMIT_DEFINITION):
+  // provider_usage_events this Dhaka month, chat+ASR+TTS each 1.
+  // Checked before the turn so a capped workspace spends nothing.
+  const aiLimit=await callLimitGate(session.distributorId);
+  if(!aiLimit.ok) return NextResponse.json({error:aiLimit.error},{status:aiLimit.status});
   const result=await browserTurn(session,invoiceId,String(body?.conversation??""),Number(body?.revision??0),text,body?.commit===true);
   return NextResponse.json(result,{status:result.status});
 }
