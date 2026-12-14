@@ -1,10 +1,11 @@
 # DueMate — Impact and Ethical AI
 
-*Congress 2026 · Team SCREWERS · FinSphere. Written 14 December 2026 against
-v0.23.0, since merged and live as v0.23.1 (`main` `c834740`, PR #23);
-current release v0.23.5 (whole-workflow fix pass; public demo
+*Congress 2026 · Team SCREWERS · FinSphere. Current release v0.23.6
+(cleanup pass on v0.23.5 whole-workflow fix pass; public demo
 https://duemate-5gbr.onrender.com serves the last deployed release,
-free demo-grade hosting).
+free demo-grade hosting). Originally written 14 December 2026
+against v0.23.0; privacy disclosures below reflect the current
+code (identifier scrubbing v0.23.3, exact-name TTS scrub v0.23.4).
 Maps to: Impact + Ethics (20), Innovation (20).*
 
 > **Honest limits, up front.** No real-customer pilot, no interviews, no

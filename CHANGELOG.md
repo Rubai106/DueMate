@@ -1,5 +1,12 @@
 # DueMate changelog
 
+## v0.23.6 — Cleanup pass
+
+- Webhook DNS-rebinding closed by address pinning: hostname resolved once, every answer validated, connection pinned to a validated address (lookup override; SNI/Host keep the original hostname). Strong SSRF mitigation, not a claim of complete SSRF-proofing; egress filtering still recommended.
+- Stale text fixed: browser-interactions script header (IPv6 rejection fixed in v0.23.4), impact/ethical-AI doc intro release truth, test-count reconciliation (PR #27 description said 1,093; merged suite was 1,094 — actual count wins).
+- Browser-interactions CI job prepared for `.github/workflows/ci.yml`; not yet committed (workflow files need a Chrome/VS Code commit) — do not claim it runs in CI until then.
+- Verified: 1,100 tests, 1,098 passed / 0 failed / 2 skipped
+
 ## v0.23.5 — Whole-workflow fix pass
 
 - Credit notes: a live bKash reservation caps the credit amount but is never counted as paid — settlement uses the accounting remainder (net face − verified paid − credit) only. Approving a credit moves locked promises that no longer fit to REVIEW; a full credit on a disputed invoice settles when the dispute resolves at zero remainder.

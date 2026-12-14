@@ -33,14 +33,13 @@
 // Exit 0 = every check passed; 1 = at least one check failed;
 // 2 = could not run (guard refused / browser launch failure).
 //
-// Known expected failure until webhook URL validation rejects
-// private addresses: registering https://[::ffff:7f00:1]/hook
-// (IPv4-mapped loopback) is asserted to be REJECTED with a
-// validation error. lib/partner.ts validateWebhookUrl currently
-// only blocks literal localhost/127.0.0.1/[::1], so on an unfixed
-// build this check FAILS (201) — that failure is the point of the
-// check, not a script bug. If the endpoint is created, the script
-// deletes the row again so no private endpoint is left behind.
+// Private-address webhook rejection: registering
+// https://[::ffff:7f00:1]/hook (IPv4-mapped loopback) is asserted
+// to be REJECTED with a validation error. This was fixed in
+// v0.23.4 (lib/ip-safety.ts group-based predicate, shared by
+// registration and send time); the check is a regression guard.
+// If the endpoint is ever created again, the script deletes the
+// row so no private endpoint is left behind.
 import { chromium } from "playwright-core";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
