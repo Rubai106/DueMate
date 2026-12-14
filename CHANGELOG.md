@@ -1,5 +1,13 @@
 # DueMate changelog
 
+## v0.23.10 — Simplification pass (15 Dec)
+
+- Register, login and invite are one screen each: wordmark, one heading, the form. Trial terms in one line; validation reasons appear after typing starts, not on load.
+- Homepage: repeated trial/staff explanations removed (hero, pricing, final call-to-action each say it once); who-uses, steps, trial terms and pricing shortened. Honest status table and trial disclosures kept.
+- Dashboard/onboarding: duplicate headings and hint+evidence double lines removed (one line per step); trial status one line; retailer-link panel one line.
+- Close-out API with no dates defaults to the last 30 days (was a 400); regression assertion added.
+- No functionality, consent, disclosure or financial rule removed. Verified: 1,109 tests (see README for pass/skip split)
+
 ## v0.23.9 — Retest residuals (15 Dec)
 
 - Two-way fairness panel no longer double-shifts: base is the original promised date, adjusted is the locked date (18 Dec promised, late delivery moved it to 22 Dec — panel now reads 18 PROMISED / 22 ADJUSTED, not 22/26).

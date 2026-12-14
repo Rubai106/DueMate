@@ -59,7 +59,7 @@ The live demo deploys from `render.yaml` (Render Blueprint, free web service) wi
 
 ## Testing
 
-`npm test` runs the Node test suite against a loopback PostgreSQL (`duemate_test`): 1,109 tests, 1,107 passed / 0 failed / 2 skipped (suite count at v0.23.9; 1 skipped where Tesseract is absent), plus a hosted browser journey for cash allocation. GitHub Actions runs install, tests, typecheck and production build on every push and pull request to `main`.
+`npm test` runs the Node test suite against a loopback PostgreSQL (`duemate_test`): 1,109 tests, 1,107 passed / 0 failed / 2 skipped (suite count at v0.23.10; 1 skipped where Tesseract is absent), plus a hosted browser journey for cash allocation. GitHub Actions runs install, tests, typecheck and production build on every push and pull request to `main`.
 
 ## Project structure
 
@@ -73,4 +73,4 @@ Honest current state, kept current in [known limitations](CONGRESS/production-re
 
 ## Status
 
-Current release: v0.23.9 (retest-residual fixes; migrations through 0027; suite 1,109 tests, 1,107 passed / 0 failed / 2 skipped). The demo at the URL above serves the last deployed release (demo live since 13 December 2026; free-tier, demo-grade hosting). Deploy v0.23.9; never below v0.22.5, and once migration 0021–0023 data exists never below v0.23.2 — rollback means restoring a backup. Release history: [CHANGELOG.md](CHANGELOG.md). Competition packet and evidence: [CONGRESS/](CONGRESS/one-page-summary.md). Private project — no license granted; all rights reserved.
+Current release: v0.23.10 (simplification pass; migrations through 0027; suite 1,109 tests, 1,107 passed / 0 failed / 2 skipped). The demo at the URL above serves the last deployed release (demo live since 13 December 2026; free-tier, demo-grade hosting). Deploy v0.23.10; never below v0.22.5, and once migration 0021–0023 data exists never below v0.23.2 — rollback means restoring a backup. Release history: [CHANGELOG.md](CHANGELOG.md). Competition packet and evidence: [CONGRESS/](CONGRESS/one-page-summary.md). Private project — no license granted; all rights reserved.

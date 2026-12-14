@@ -76,16 +76,12 @@ export default async function LandingPage() {
         {/* ---------- hero ---------- */}
         <div className="relative overflow-hidden pt-10 text-center max-[600px]:pt-6">
           <div className="relative z-[2] mx-auto max-w-[880px] px-6">
-            <span className="landing-mono inline-block rounded-full border border-accent/40 bg-accent-soft px-[18px] py-[9px] pl-[21px] text-[0.72rem] font-medium uppercase tracking-[0.28em] text-accent">
-              Distributor and retailer accounts
-            </span>
-            <h1 className="mx-auto mt-[30px] max-w-[760px] text-[clamp(2.35rem,6.2vw,3.9rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-ink">
+            <h1 className="mx-auto mt-[10px] max-w-[760px] text-[clamp(2.35rem,6.2vw,3.9rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-ink">
               Check the bill, agree a date, and track each payment.
             </h1>
             <p className="mx-auto mt-6 max-w-[660px] text-[1.05rem] leading-[1.65] text-[#454b42]">
-              DueMate is a receivables workspace for Bangladeshi distributors and the retailers they supply on credit.
-              The retailer checks the balance, says what they can pay and when — or disputes it, or declines — and
-              every taka that is actually received is recorded separately from what was only promised.
+              For Bangladeshi distributors selling on credit. Retailers confirm, dispute, or
+              propose a payment date — and promised money stays separate from money received.
             </p>
             {/* The taka coin, recoloured deep green / paper (design
                 apply) — 3D via LandingClient, static SVG fallback
@@ -117,12 +113,7 @@ export default async function LandingPage() {
               </a>
             </div>
             <p className="relative z-[2] mx-auto mt-5 max-w-[480px] text-[0.88rem] leading-[1.6] text-muted">
-              The proposed subscription is for distributors. Retailers use their controls free.
-              New workspaces start with a 30-day free trial.
-            </p>
-            <p className="relative z-[2] mx-auto mt-2 max-w-[480px] text-[0.88rem] leading-[1.6] text-muted">
-              Staff sign in with the account their distributor&apos;s admin created. New
-              distributor? Create your workspace above — your mobile number is your username.
+              30-day free trial for distributors. Retailers use their controls free, via a private link.
             </p>
           </div>
 
@@ -174,22 +165,19 @@ export default async function LandingPage() {
             <div className="rounded-xl border border-hairline bg-surface p-6">
               <h3 className="text-[1.02rem] font-bold text-ink">Distributor owner</h3>
               <p className="mt-2 text-[0.93rem] leading-[1.6] text-muted">
-                Sees every open invoice, what each retailer has confirmed, disputed or committed to, and which money
-                has really arrived. Approves cash, reviews old payment records and decides what happens to them.
+                Every open invoice, every dispute, and which money has really arrived. Approves cash.
               </p>
             </div>
             <div className="rounded-xl border border-hairline bg-surface p-6">
               <h3 className="text-[1.02rem] font-bold text-ink">Collection staff</h3>
               <p className="mt-2 text-[0.93rem] leading-[1.6] text-muted">
-                Work a ranked queue of overdue invoices, record cash with a receipt reference, log delivery problems and
-                hand disputes to the owner — from a phone, in Bangla or English.
+                A ranked queue of overdue invoices. Record cash, log problems, hand disputes to the owner.
               </p>
             </div>
             <div className="rounded-xl border border-hairline bg-surface p-6">
               <h3 className="text-[1.02rem] font-bold text-ink">Retailer</h3>
               <p className="mt-2 text-[0.93rem] leading-[1.6] text-muted">
-                Opens a private one-time link — no app, no account. Reads the invoice and remaining balance, then
-                confirms, disputes, proposes different terms, asks for a person, or says no to further contact.
+                Opens a private link — no app, no account. Confirms, disputes, or proposes a date.
               </p>
             </div>
           </div>
@@ -217,17 +205,15 @@ export default async function LandingPage() {
               <span className="landing-mono mb-4 block text-[0.72rem] tracking-[0.24em] text-accent">Step 02</span>
               <h3 className="text-[1.08rem] font-bold text-ink">Both sides confirm</h3>
               <p className="mt-[10px] text-[0.95rem] leading-[1.65] text-muted">
-                The retailer sees the same balance and confirms it, disputes it, or proposes an amount and date. A commitment
-                is accepted only if it fits the weekly limit the retailer set for themselves, and it is read back before it is
-                recorded.
+                The retailer confirms, disputes, or proposes an amount and date — within a weekly
+                limit they set themselves.
               </p>
             </div>
             <div className="rv border-t border-hairline pt-[26px]">
               <span className="landing-mono mb-4 block text-[0.72rem] tracking-[0.24em] text-accent">Step 03</span>
               <h3 className="text-[1.08rem] font-bold text-ink">Paid, matched, receipted</h3>
               <p className="mt-[10px] text-[0.95rem] leading-[1.65] text-muted">
-                A commitment is not a payment. Cash is recorded by staff and counts only after the owner confirms it; the
-                invoice settles only when verified money covers it. Both sides can check the receipt code.
+                A promise is not a payment. Cash counts only after the owner confirms it.
               </p>
             </div>
           </div>
@@ -296,11 +282,6 @@ export default async function LandingPage() {
               </ul>
             </div>
           </div>
-          <p className="mx-auto mt-10 max-w-[720px] text-center text-[0.88rem] leading-[1.6] text-muted">
-            Other Bangladeshi tools also offer Bangla reminders and promise-date tracking. DueMate&apos;s focus is the part
-            between a promise and a payment: retailer-set limits, consent-based sharing, and a ledger that keeps
-            commitments, pending cash and verified money apart.
-          </p>
         </section>
 
         {/* ---------- what you can use today (v0.21.1) ---------- */}
@@ -354,20 +335,18 @@ export default async function LandingPage() {
               <div><dt className="text-[0.8rem] text-muted">AI-assisted browser negotiation</dt><dd className="text-xl font-bold text-ink">After approval</dd></div>
             </dl>
             <ul className="mt-5 space-y-2 text-[0.92rem] leading-[1.6] text-[#454b42]">
-              <li>Limits are enforced by the server. An import that would pass a limit is refused whole — nothing is half-saved.</li>
-              <li>There is no code by SMS. The mobile number you register with is your sign-in name and is marked
-                unverified until the DueMate team confirms it with you (for example by calling you back) before approval.</li>
-              <li>Approval unlocks AI-assisted negotiation and bKash links and lifts the trial limits.</li>
-              <li>No card and no payment details are asked for at signup.</li>
+              <li>An import over a limit is refused whole — nothing half-saved.</li>
+              <li>No SMS code. Your mobile number is your sign-in name, unverified until we confirm it before approval.</li>
+              <li>Approval unlocks AI negotiation and bKash links, and lifts trial limits.</li>
+              <li>No card at signup.</li>
             </ul>
           </div>
         </section>
 
         {/* ---------- pricing ---------- */}
         <p className="rv mx-auto max-w-[640px] px-6 pt-16 text-center text-base leading-[1.7] text-muted max-[600px]:pt-12" id="pricing">
-          <b className="font-bold text-ink">Pricing:</b> not set yet. The model under discussion is a monthly
-          subscription for the ledger plus usage-based charges for AI-assisted browser negotiation, with no share of your payments. Prices will
-          be agreed with pilot distributors before anyone is charged.
+          <b className="font-bold text-ink">Pricing:</b> not set yet — a monthly subscription plus
+          usage-based AI negotiation, agreed with pilot distributors before anyone is charged.
         </p>
 
         {/* ---------- final CTA ---------- */}
@@ -376,8 +355,7 @@ export default async function LandingPage() {
             Start with the khata you already keep.
           </h2>
           <p className="mx-auto mt-5 max-w-[480px] text-muted">
-            Your ledger stays yours — nothing is shared with a retailer until you send it. Bring the khata, confirm the
-            entries, and the first call queue builds itself.
+            Nothing is shared with a retailer until you send it.
           </p>
           <div className="mt-9 flex flex-wrap justify-center gap-[14px]">
             <a
@@ -390,13 +368,9 @@ export default async function LandingPage() {
               href="/login"
               className="inline-flex items-center justify-center gap-2 rounded-md border border-hairline bg-surface px-8 py-[15px] text-base font-bold text-ink transition hover:border-accent"
             >
-              Start with your khata
+              Sign in
             </a>
           </div>
-          <p className="mx-auto mt-5 max-w-[480px] text-[0.88rem] leading-[1.6] text-muted">
-            Sign in with the staff account your distributor&apos;s admin created.
-            New distributor? Create your workspace first — 30-day free trial.
-          </p>
         </section>
       </main>
 

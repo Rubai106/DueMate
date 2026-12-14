@@ -23,38 +23,32 @@ export default async function InvitePage({
       <a href="/" className="text-[1.7rem] font-extrabold tracking-[-0.02em] text-ink">
         Due<span className="text-accent">Mate</span>
       </a>
-      <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.3em] text-accent">Staff invite</p>
       {peek ? (
         <>
-          <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">
+          <h1 className="mt-6 font-display text-4xl font-black">
             Join {peek.businessName}.
           </h1>
           <p className="mx-auto mt-4 max-w-sm text-sm leading-relaxed text-muted">
-            You were invited as {isRole(peek.invite.role) ? ROLE_LABEL[peek.invite.role] : peek.invite.role}.
-            Your sign-in username will be your mobile number, {peek.invite.mobile}.
-            Set your name and password to finish.
+            Role: {isRole(peek.invite.role) ? ROLE_LABEL[peek.invite.role] : peek.invite.role}.
+            Sign in with {peek.invite.mobile}.
           </p>
           <InviteForm token={token} />
         </>
       ) : (
         <>
-          <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">
-            This invite is not usable.
+          <h1 className="mt-6 font-display text-4xl font-black">
+            Invite not usable
           </h1>
           <div className={`${cardCls} mt-8 w-full text-left`}>
             <p className="text-sm leading-relaxed text-[#454b42]">
-              The link is invalid, expired or already used. Ask your workspace
-              owner to send a new invite.
+              Invalid, expired, or already used. Ask the owner for a new invite.
             </p>
             <a href="/login" className={`${goldBtn} mt-4 inline-block`}>
-              Go to sign in →
+              Sign in
             </a>
           </div>
         </>
       )}
-      <p className="mt-6 text-center text-sm text-muted">
-        Retailers never sign in — they use a private one-time link.
-      </p>
     </main>
   );
 }

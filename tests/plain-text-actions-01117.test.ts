@@ -97,7 +97,7 @@ test("v0.11.17: login page itself — every action is already a button", () => {
   assert(!src.includes("underline"), "login page has underlined text");
   assert(!src.includes("Back to the dashboard"), "removed dashboard link is back on the login page");
   assert(src.includes("Sign in"), "Sign in button is gone");
-  assert(src.includes("Go to the dashboard"), "Go to the dashboard button is gone");
+  assert(src.includes("Open dashboard"), "Open dashboard button is gone");
   assert(src.includes("goldBtn"), "login page has no gold button style");
 });
 

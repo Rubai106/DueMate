@@ -198,7 +198,7 @@ test("landing carries the proposition, the who-pays line, and no payout wording"
     src.includes("Check the bill, agree a date, and track each payment."),
     "the hero states the proposition in one sentence"
   );
-  assert.ok(src.includes("The proposed subscription is for distributors. Retailers use their controls free."), "the who-pays line sits under the call-to-action");
+  assert.ok(src.includes("Retailers use their controls free"), "the who-pays line sits under the call-to-action");
   assert.ok(src.includes("Verified receipts"), "the features card no longer says payouts");
   assert.ok(src.includes("getDemoHeroReceipt"), "the hero artefact is read from the database, not hardcoded");
   assert.ok(src.includes("/receipts/verify?code="), "the receipt code links to the public verifier");
