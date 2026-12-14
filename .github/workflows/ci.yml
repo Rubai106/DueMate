@@ -93,61 +93,61 @@ jobs:
         if: failure()
         run: cat cash-review-server.log || true
 
-    # Real-interaction browser check: scripts/browser-check-interactions.mjs
-    # against a disposable duemate_demo database and the production
-    # build. Drives the actual UI at 390px and 1440px (login, add
-    # shop/invoice, cash record + owner confirm, workspace export,
-    # partner page + private-webhook rejection, /admin plan
-    # assign + restore). The script itself refuses to run unless
-    # DUEMATE_BROWSER_TEST_DISPOSABLE=true and the DB is the local
-    # disposable duemate_demo.
-    browser-interactions:
-      runs-on: ubuntu-latest
-      services:
-        postgres:
-          image: postgres:16
-          env:
-            POSTGRES_USER: duemate
-            POSTGRES_PASSWORD: duemate
-            POSTGRES_DB: duemate_demo
-          ports:
-            - 5432:5432
-          options: >-
-            --health-cmd pg_isready
-            --health-interval 10s
-            --health-timeout 5s
-            --health-retries 5
-      env:
-        DATABASE_URL: postgres://duemate:duemate@127.0.0.1:5432/duemate_demo
-        DUEMATE_DEMO_DATASET: "true"
-        DUEMATE_BROWSER_TEST_DISPOSABLE: "true"
-        BASE_URL: http://127.0.0.1:3220
-        DUEMATE_PARTNER_SECRET_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-        RETAILER_LINK_SECRET: ci-cash-review-link-secret-0123456789
-        RECEIPT_HMAC_SECRET: ci-cash-review-receipt-secret-0123456789
-        CHROMIUM_PATH: /usr/bin/google-chrome
-      steps:
-        - uses: actions/checkout@v4
-        - uses: actions/setup-node@v4
-          with:
-            node-version: "22"
-            cache: npm
-        - run: npm ci
-        - run: npm run build
-        - name: Migrate and mark the demo dataset disposable
-          run: |
-            npm run migrate
-            psql "$DATABASE_URL" -c "UPDATE dataset_settings SET disposable=true"
-        - name: Start the production build on 127.0.0.1:3220
-          run: |
-            PORT=3220 nohup node server/start.mjs > browser-interactions-server.log 2>&1 &
-            for i in $(seq 1 60); do
-              if curl -sf http://127.0.0.1:3220/api/health/ready; then exit 0; fi
-              sleep 2
-            done
-            cat browser-interactions-server.log
-            exit 1
-        - run: node scripts/browser-check-interactions.mjs
-        - name: Server log on failure
-          if: failure()
-          run: cat browser-interactions-server.log || true
+  # Real-interaction browser check: scripts/browser-check-interactions.mjs
+  # against a disposable duemate_demo database and the production
+  # build. Drives the actual UI at 390px and 1440px (login, add
+  # shop/invoice, cash record + owner confirm, workspace export,
+  # partner page + private-webhook rejection, /admin plan
+  # assign + restore). The script itself refuses to run unless
+  # DUEMATE_BROWSER_TEST_DISPOSABLE=true and the DB is the local
+  # disposable duemate_demo.
+  browser-interactions:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: duemate
+          POSTGRES_PASSWORD: duemate
+          POSTGRES_DB: duemate_demo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://duemate:duemate@127.0.0.1:5432/duemate_demo
+      DUEMATE_DEMO_DATASET: "true"
+      DUEMATE_BROWSER_TEST_DISPOSABLE: "true"
+      BASE_URL: http://127.0.0.1:3220
+      DUEMATE_PARTNER_SECRET_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      RETAILER_LINK_SECRET: ci-cash-review-link-secret-0123456789
+      RECEIPT_HMAC_SECRET: ci-cash-review-receipt-secret-0123456789
+      CHROMIUM_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Migrate and mark the demo dataset disposable
+        run: |
+          npm run migrate
+          psql "$DATABASE_URL" -c "UPDATE dataset_settings SET disposable=true"
+      - name: Start the production build on 127.0.0.1:3220
+        run: |
+          PORT=3220 nohup node server/start.mjs > browser-interactions-server.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:3220/api/health/ready; then exit 0; fi
+            sleep 2
+          done
+          cat browser-interactions-server.log
+          exit 1
+      - run: node scripts/browser-check-interactions.mjs
+      - name: Server log on failure
+        if: failure()
+        run: cat browser-interactions-server.log || true
