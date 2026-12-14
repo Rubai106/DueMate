@@ -1,6 +1,6 @@
 import {
   listShops, listInvoices, listPayments, listPromises,
-  getWorkspace, countUsersForDistributor,
+  getWorkspace,
 } from "@/lib/db";
 import { trialDaysLeft, workspaceStatus } from "@/lib/workspace";
 import OnboardingChecklist from "./OnboardingChecklist";
@@ -8,7 +8,7 @@ import {addDaysISO} from "@/lib/rules";
 import { dhakaTodayISO } from "@/lib/dates";
 import { computeMoneyStrip } from "@/lib/money-strip";
 import { dashboardDistributorId, dashboardSession } from "./tenant";
-import { listRoutes } from "@/lib/db";
+import { onboardingProgress } from "@/lib/intelligence-db";
 import RetailerLinkPanel from "../RetailerLinkPanel";
 import { cardCls, Kicker, TopBar, VBarChart } from "./ui";
 import { formatTaka } from "@/lib/format";
@@ -37,34 +37,19 @@ export default async function Dashboard() {
   // the older First-step card below is suppressed — one ask, once.
   const workspace = distributorId > 0 ? await getWorkspace(distributorId) : null;
   const { role } = await dashboardSession();
-  const checklistItems = [
-    {
-      label: "Add your first shop",
-      hint: "Add it by hand, or photograph the khata and let DueMate read it.",
-      href: "/dashboard/add-records",
-      done: shops.length > 0,
-    },
-    {
-      label: "Add your first invoice",
-      hint: "The amount a shop owes and when it is due — or import your day's sales from the CSV template.",
-      href: "/dashboard/add-records",
-      done: invoices.length > 0,
-    },
-    {
-      // v0.22.0 — routes are optional for a one-person business, so this
-      // item never blocks; it explains the next step for teams with SRs.
-      label: "Put shops on a route (if you have SRs)",
-      hint: "Invite an SR, create a route, move shops onto it — the SR then sees only those shops on their phone.",
-      href: "/dashboard/routes",
-      done: distributorId > 0 && (await listRoutes(distributorId)).length > 0,
-    },
-    {
-      label: "Invite your staff",
-      hint: "They join with their mobile number and set their own password.",
-      href: "/admin",
-      done: distributorId > 0 && (await countUsersForDistributor(distributorId)) > 1,
-    },
-  ];
+  // Guided onboarding (§12): the same real-record steps as
+  // /dashboard/onboarding — workspace, shops/import, review,
+  // opening balances, staff/routes, first retailer link, first
+  // confirmed payment. Sample data never counts as progress.
+  const onboarding = distributorId > 0
+    ? await onboardingProgress(distributorId)
+    : { steps: [], warnings: [], demoData: false, doneCount: 0 };
+  const checklistItems = onboarding.steps.map((step) => ({
+    label: step.label,
+    hint: `${step.hint} ${step.evidence}`,
+    href: step.href,
+    done: step.done,
+  }));
   const showChecklist =
     !!workspace?.owner_mobile &&
     !workspace.onboarding_dismissed_at &&

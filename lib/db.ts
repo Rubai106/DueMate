@@ -177,10 +177,20 @@ function isUniqueViolation(e: unknown): boolean {
  *  so `fn` must not catch-and-continue after a query error: use
  *  ON CONFLICT ... DO NOTHING (and check the result) instead of
  *  catching 23505 inside a transaction. */
-export async function withTx<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+export async function withTx<T>(
+  fn: (client: pg.PoolClient) => Promise<T>,
+  opts?: { isolation?: "repeatable read" | "serializable" }
+): Promise<T> {
   const client = await getPool().connect();
   try {
-    await client.query("BEGIN");
+    // Isolation is a fixed allowlist, never caller text.
+    await client.query(
+      opts?.isolation === "repeatable read"
+        ? "BEGIN ISOLATION LEVEL REPEATABLE READ"
+        : opts?.isolation === "serializable"
+          ? "BEGIN ISOLATION LEVEL SERIALIZABLE"
+          : "BEGIN"
+    );
     const result = await fn(client);
     await client.query("COMMIT");
     return result;
@@ -4627,7 +4637,7 @@ export interface AgeingRow {
 /** Ageing by INVOICE DUE DATE (never creation date). Disputed and
  *  in-review balances are reported in their own columns and are not part
  *  of the undisputed outstanding figure. */
-export async function ageingReport(distributorId: number, filter: AgeingFilter): Promise<AgeingRow[]> {
+export async function ageingReport(distributorId: number, filter: AgeingFilter, client?: DbClient): Promise<AgeingRow[]> {
   const params: unknown[] = [distributorId, filter.asOf];
   const where = ageingWhere(filter, params);
   const rows = await q<AgeingRow>(
@@ -4641,7 +4651,8 @@ export async function ageingReport(distributorId: number, filter: AgeingFilter):
             coalesce(sum(f.pending_declarations), 0)::bigint AS pending_cash,
             coalesce(sum(f.pending_adjustments), 0)::bigint AS pending_credits
      ${AGEING_BASE}${where} GROUP BY 1`,
-    params
+    params,
+    client ?? getPool()
   );
   const byKey = new Map(rows.map((r) => [r.bucket, r]));
   return AGEING_BUCKETS.map(({ key }) => {

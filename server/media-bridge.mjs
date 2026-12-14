@@ -64,7 +64,10 @@ import {
   lockAgreedPromise,
   canPhoneCall,
 } from "../lib/call.ts";
-import { groqTranscribe } from "../lib/groq.ts";
+import { groqTranscribeWithUsage } from "../lib/groq.ts";
+import { recordUsage } from "../lib/intelligence-db.ts";
+import { getPool } from "../lib/db.ts";
+import { randomUUID } from "node:crypto";
 import { synthesizeSpeechFile, speechFilePath } from "../lib/tts-audio.ts";
 import {
   mulawDecode,
@@ -390,7 +393,17 @@ class StreamSession {
     let text = "";
     try {
       const wav = pcm16ToWav(resample8kTo16k(samples), 16000);
-      text = (await groqTranscribe(wav, "utterance.wav")).trim();
+      const transcription = await groqTranscribeWithUsage(wav, "utterance.wav");
+      text = transcription.text.trim();
+      // Meter ASR with provider duration (null = unknown, never 0).
+      try {
+        const shopRow = (await getPool().query("SELECT distributor_id FROM shops WHERE id=$1", [this.shopId])).rows[0];
+        await recordUsage({
+          distributorId: shopRow?.distributor_id ?? null, provider: "groq", model: transcription.model,
+          feature: "phone_call", requestType: "asr", success: true,
+          audioSeconds: transcription.audioSeconds, idempotencyKey: randomUUID(),
+        });
+      } catch { /* metering best-effort */ }
     } catch (err) {
       log(`stream ${this.streamSid}: transcription failed (${err.message})`);
       await setCallOutcome(this.callId, "failed");

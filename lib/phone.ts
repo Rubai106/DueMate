@@ -12,9 +12,12 @@ import {
   reserveManualCallLease,
   releaseManualCallLease,
   manualCallsToday,
+  invoiceById,
+  retailerShop,
 } from "./db.ts";
 import { twilioConfig, toE164BD, placeCall, appBaseUrl, mediaStreamUrl } from "./twilio.ts";
 import { callingGate, callLimitGate } from "./workspace.ts";
+import { evaluateCollectionPolicy, recordContactEvent, tagContactEventCall, markContactEventOutcome, markCallContactUnreached } from "./intelligence-db.ts";
 
 export interface PhoneCallResult {
   status: number;
@@ -56,7 +59,8 @@ export async function requestPhoneCall(
   req: Request,
   mode?: string,
   source?: "manual" | "auto",
-  distributorId?: number
+  distributorId?: number,
+  opts?: { now?: Date; actor?: string }
 ): Promise<PhoneCallResult> {
   const mediaMode = mode === "media-stream";
   if (!invoiceId) return { status: 400, body: { error: "invoiceId is required" } };
@@ -73,7 +77,19 @@ export async function requestPhoneCall(
   }
 
   const gate = await canPhoneCall(invoiceId);
-  if (!gate.ok) return { status: gate.status, body: { error: gate.error } };
+  if (!gate.ok) {
+    // Blocked attempts are recorded too (best-effort: the refusal
+    // itself never depends on the audit write succeeding).
+    try {
+      const inv = await invoiceById(invoiceId);
+      if (inv) {
+        const shopRow = await retailerShop(inv.shop_id);
+        if (shopRow) await recordContactEvent(shopRow.distributor_id, inv.shop_id, invoiceId,
+          source === "auto" ? "auto_call" : "phone_call", opts?.actor ?? source ?? "manual", "blocked", gate.error);
+      }
+    } catch { /* audit best-effort */ }
+    return { status: gate.status, body: { error: gate.error } };
+  }
   const { invoice, shop } = gate;
 
   // v0.21.0, approval gate: a trial (unapproved) or suspended
@@ -160,14 +176,38 @@ export async function requestPhoneCall(
       body: { error: "This invoice is already being called — the call is still in progress." },
     };
   }
+  // Central collection policy (dispute / no-contact / human-review /
+  // quiet hours / frequency / cooldown), evaluated server-side for
+  // manual and auto dials alike and recorded either way. After the
+  // lease (a simultaneous second tap gets the lease refusal, not a
+  // policy refusal caused by the first tap) and after configuration
+  // checks (a missing provider never consumes a contact attempt).
+  // A policy block releases the lease it just took.
+  const policyDistributorId = shop?.distributor_id ?? workspaceDistributorId;
+  if (!policyDistributorId) {
+    await releaseManualCallLease(invoiceId);
+    return { status: 500, body: { error: "Shop workspace could not be resolved for this call." } };
+  }
+  const policy = await evaluateCollectionPolicy({
+    distributorId: policyDistributorId,
+    shopId: invoice.shop_id, invoiceId,
+    actor: opts?.actor ?? source ?? "manual",
+    channel: source === "auto" ? "auto_call" : "phone_call",
+    now: opts?.now,
+  });
+  if (!policy.allowed) {
+    await releaseManualCallLease(invoiceId);
+    return { status: 409, body: { error: policy.reason, policy } };
+  }
   let dialled = false;
   try {
     const { sid, status } = await placeCall(cfg, to, twimlUrl, statusUrl);
     dialled = true;
+    if (policy.contactEventId) { try { await tagContactEventCall(policy.contactEventId, sid); } catch { /* audit best-effort */ } }
     const callId = await recordCall(invoiceId, invoice.shop_id, sid, status, { source: source ?? "manual" });
     return {
       status: 200,
-      body: { callId, sid, status, to, invoice: invoice.number, ...(mediaMode ? { mode: "media-stream" } : {}) },
+      body: { callId, sid, status, to, invoice: invoice.number, policy, ...(mediaMode ? { mode: "media-stream" } : {}) },
     };
   } catch (err) {
     // Only release when the dial never happened. If placeCall
@@ -175,7 +215,12 @@ export async function requestPhoneCall(
     // stays until the status callback (or stale cleanup) releases
     // it, so a second tap cannot double-dial a call already in
     // progress.
-    if (!dialled) await releaseManualCallLease(invoiceId);
+    if (!dialled) {
+      await releaseManualCallLease(invoiceId);
+      // The dial never happened: the attempt must not consume
+      // frequency/cooldown (same rule as the manual daily cap).
+      if (policy.contactEventId) { try { await markContactEventOutcome(policy.contactEventId, "failed"); } catch { /* audit best-effort */ } }
+    }
     return {
       status: 502,
       body: { error: err instanceof Error ? err.message : "The phone call could not be placed." },
@@ -208,6 +253,11 @@ export async function applyCallStatusUpdate(params: {
   // filled from the same telephony state, as before.
   const terminal = ["completed", "failed", "no-answer", "busy", "canceled"].includes(status);
   if (terminal) await releaseManualCallLease(call.invoice_id);
+  // A call that never reached the retailer does not consume policy
+  // frequency/cooldown — the retry stays allowed, as with the cap.
+  if (["failed", "no-answer", "busy", "canceled"].includes(status)) {
+    try { await markCallContactUnreached(sid); } catch { /* audit best-effort */ }
+  }
   if (!call.outcome) {
     const outcome =
       status === "completed"

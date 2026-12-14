@@ -1,5 +1,13 @@
 # DueMate changelog
 
+## v0.23.0 — Maximum defensible improvement (local branch, not deployed)
+- Historical Receivables Intelligence: immutable daily snapshots (opportunistic/API/CLI, gaps honest), trend, ageing movement, collection quality, promise/dispute ageing, searchable history on ageing page.
+- Commercial: configurable plans/entitlements (trial 30d/20/100/20 preserved, pricing not set), actual Groq usage metering + versioned rate cards (unknown cost never zero), unit-economics/ROI simulator (assumptions labelled), close-out logic, complete workspace export with SHA-256 manifest.
+- Responsible collections: central policy engine (no-contact/dispute/quiet-hours/frequency/cooldown) wired server-side into queue, retailer/SR link minting, browser negotiation and auto-call; queue explains allowed/blocked/reconsider/human-review; contact history, AI decision traces, provider payload allowlist.
+- ASR duration metering from provider verbose_json (unknown stays unknown, never zero); close-out page + CSV/JSON with discrepancy shown; guided onboarding from real records; snapshot capture in one REPEATABLE READ transaction; EN/BN parity tests.
+- Migration 0021 additive; down() refuses — rollback by restore from backup.
+- Verified: 999 tests, 997 pass, 0 fail, 2 skipped; tsc + production build clean; browser checks 93/93 existing + 72/72 new pages (360px/1280px).
+
 Current release: v0.22.5 (retailer-link proxy fix on top of v0.22.4). Deploy v0.22.5 or later, never v0.22.4 or earlier — v0.22.4 retailer links break behind a proxy. Live on Render free tier + Neon since 2026-12-13. Docs sync (2026-12-13, no version bump — documentation only, same audited build): deployment runbook, readiness, release notes, implementation, test results, security audit, DEPLOY, INSTALL, production-deployment, migration/recovery, known-limitations and README pointers synchronised to v0.22.4 / migrations through 0020; the runbook previously instructed deploying v0.22.2. Historical packets: [RC2 report](CONGRESS/rc2/README.md) · [RC2 deployment notes](CONGRESS/rc2/deployment.md)
 
 Version history, newest first. The full entry for each version records what changed, the tests added, and what was verified live. Older entries are kept verbatim.

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { canPhoneCall } from "@/lib/call";
-import { groqTranscribe } from "@/lib/groq";
+import { groqTranscribeWithUsage } from "@/lib/groq";
+import { recordUsage } from "@/lib/intelligence-db";
+import { randomUUID } from "node:crypto";
 import { requireStaffUser } from "@/lib/auth";
 import { callingGate } from "@/lib/workspace";
 import { listInvoices } from "@/lib/db";
@@ -68,9 +70,25 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: gate.error }, { status: gate.status });
   }
   try {
-    const text = await groqTranscribe(Buffer.from(await audio.arrayBuffer()), audio.name || "audio.webm");
-    return NextResponse.json({ text });
+    const result = await groqTranscribeWithUsage(Buffer.from(await audio.arrayBuffer()), audio.name || "audio.webm");
+    // Usage metering with the provider-reported audio duration.
+    // Absent duration stays null (unknown) — never recorded as zero.
+    try {
+      await recordUsage({
+        distributorId: session.distributorId, provider: "groq", model: result.model,
+        feature: "browser_negotiation", requestType: "asr", success: true,
+        audioSeconds: result.audioSeconds, idempotencyKey: randomUUID(),
+      });
+    } catch { /* metering is best-effort; transcription stands */ }
+    return NextResponse.json({ text: result.text, audioSeconds: result.audioSeconds });
   } catch {
+    try {
+      await recordUsage({
+        distributorId: session.distributorId, provider: "groq", model: "whisper-large-v3",
+        feature: "browser_negotiation", requestType: "asr", success: false,
+        audioSeconds: null, idempotencyKey: randomUUID(),
+      });
+    } catch { /* metering is best-effort */ }
     return NextResponse.json({ error: "Could not hear that — try again." }, { status: 502 });
   }
 }

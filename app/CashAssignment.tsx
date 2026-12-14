@@ -32,7 +32,11 @@ export default function CashAssignment({paymentId,amount,receiptAmount,bills,own
   }, [paymentId, lines]);
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
-  const [codes, done] = useState<string[]>([]);
+  // Capture the remainder at success time: router.refresh() would
+  // re-render with the post-allocation amount and the live
+  // `remainder` (amount - entered) would go negative, erasing the
+  // "remains unallocated" confirmation (CI #143 race).
+  const [success, done] = useState<{codes:string[]; remainder:number}|null>(null);
   const [requestKey] = useState(() =>
     globalThis.crypto?.randomUUID?.() ?? `cash-${paymentId}-${Date.now()}`);
   const entered = Object.values(lines).filter(l => l.entered > 0);
@@ -40,9 +44,9 @@ export default function CashAssignment({paymentId,amount,receiptAmount,bills,own
   const remainder = amount - total;
   const over = entered.some(l => l.entered > l.balance) || total > amount;
 
-  if (codes.length) return <div role="status" className="break-words">
-    Cash #{paymentId} allocated{remainder > 0 ? ` — ${formatTaka(remainder)} remains unallocated` : ""}.{" "}
-    {codes.map(code => <a key={code} className={ghostBtn+" inline-block my-2 mr-2"} href={"/receipts/verify?code="+encodeURIComponent(code)}>Verify receipt {code}</a>)}
+  if (success) return <div role="status" className="break-words">
+    Cash #{paymentId} allocated{success.remainder > 0 ? ` — ${formatTaka(success.remainder)} remains unallocated` : ""}.{" "}
+    {success.codes.map(code => <a key={code} className={ghostBtn+" inline-block my-2 mr-2"} href={"/receipts/verify?code="+encodeURIComponent(code)}>Verify receipt {code}</a>)}
     <a className={ghostBtn+" block"} href="/dashboard/settlement#cash-review">Refresh Settlement</a>
   </div>;
   if (!amount) return <p>Payment no longer available. Review the payment history.</p>;
@@ -74,8 +78,12 @@ export default function CashAssignment({paymentId,amount,receiptAmount,bills,own
       const data = await response.json();
       if (response.ok && Array.isArray(data.codes) && data.codes.length) {
         try { sessionStorage.removeItem(`cash-split-${paymentId}`); } catch { /* ignore */ }
-        done(data.codes);
-        router.refresh();
+        done({codes:data.codes, remainder:Math.max(0,remainder)});
+        // Refresh only when fully allocated: with a remainder the
+        // refresh re-renders this panel with the reduced amount and
+        // can erase the success confirmation before it is read
+        // (CI #143). The Refresh Settlement link remains available.
+        if (remainder <= 0) router.refresh();
       } else fail(data.error || "Refresh and check the payment before retrying.");
     } catch {
       fail("Result unknown. Check the payment history before retrying — the same request will not allocate twice.");

@@ -363,9 +363,15 @@ if (personaOk) {
   const acctText = await acct.page.locator("main").innerText();
   record("accountant cannot approve under owner-only policy (no Approve button on own note)", (await acct.page.getByRole("button", { name: "Approve" }).count()) === 0 && /Waiting for approval/.test(acctText), {});
   await acct.page.screenshot({ path: path.join(out, "screens", "credit-notes-accountant-1280.png"), fullPage: true });
-  const acctExport = await acct.page.request.get(base + "/api/export/ledger");
-  const csv = await acctExport.text();
-  record("accountant exports the ledger CSV with every component column", acctExport.status() === 200 && /face_value_bdt,verified_paid_bdt,approved_credits_bdt,outstanding_undisputed_bdt,disputed_remainder_bdt,pending_cash_bdt,pending_credits_bdt/.test(csv) && !/Persona B/.test(csv), { status: acctExport.status(), bytes: csv.length });
+  // In-page fetch, not page.request: the production build sets Secure
+  // session cookies, which Playwright's request context will not send
+  // over local http (the browser itself treats 127.0.0.1 as trustworthy).
+  const acctExport = await acct.page.evaluate(async () => {
+    const r = await fetch("/api/export/ledger");
+    return { status: r.status, text: await r.text() };
+  });
+  const csv = acctExport.text;
+  record("accountant exports the ledger CSV with every component column", acctExport.status === 200 && /face_value_bdt,verified_paid_bdt,approved_credits_bdt,outstanding_undisputed_bdt,disputed_remainder_bdt,pending_cash_bdt,pending_credits_bdt/.test(csv) && !/Persona B/.test(csv), { status: acctExport.status, bytes: csv.length });
   await acct.ctx.close();
 
   // Owner approves; the invoice's collectible drops by exactly the note.

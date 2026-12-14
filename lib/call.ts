@@ -19,7 +19,9 @@ import {
 import { hasCallConsent, consentKind } from "./consent.ts";
 import { canAskPayment, validatePromiseAmount, validatePromiseDate, addDaysISO } from "./rules.ts";
 import { dhakaTodayISO } from "./dates.ts";
-import { groqChat } from "./groq.ts";
+import { groqChatWithUsage } from "./groq.ts";
+import { recordUsage, recordTrace } from "./intelligence-db.ts";
+import { createHash, randomUUID } from "node:crypto";
 import { formatTaka } from "./format.ts";
 
 export interface CallTurn {
@@ -404,10 +406,12 @@ export async function runCallTurn(
     // must be steady, not creative. A wandering model is what looped
     // and mis-dated in the audit; the deterministic path above is the
     // backstop, and the lower temperature is the first line.
-    const raw = await groqChat(
-      messages,
-      { ...(opts?.groqTimeoutMs !== undefined ? { timeoutMs: opts.groqTimeoutMs } : {}), temperature: 0.2 }
-    );
+    const usageRes = await groqChatWithUsage(messages, { ...(opts?.groqTimeoutMs !== undefined ? { timeoutMs: opts.groqTimeoutMs } : {}), temperature: 0.2 });
+    const raw = usageRes.text;
+    // Actual provider usage metering + decision trace (privacy: no
+    // prompts/transcripts/names/phones stored). Best-effort only.
+    try { await recordUsage({ distributorId: shop?.distributor_id ?? null, provider: "groq", model: usageRes.model, feature: "browser_negotiation", requestType: "chat", success: true, inputTokens: usageRes.inputTokens, outputTokens: usageRes.outputTokens, idempotencyKey: randomUUID() });
+      await recordTrace({ distributorId: shop?.distributor_id ?? null, invoiceId: invoice.id, eventType: "negotiation_turn", intent: "clarification", provider: "groq", model: usageRes.model, actor: "system", sourceHash: createHash("sha256").update(raw).digest("hex") }); } catch {}
     const parsed = parseCallAction(raw, history);
     // Repeat-back gate (v0.11.16, review P1 item 5): a PROMISE marker
     // is only honoured when the transcript already holds the

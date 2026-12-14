@@ -5,6 +5,7 @@ import { dhakaTodayISO } from "./dates.ts";
 import { validatePromiseDate } from "./rules.ts";
 import { formatTaka } from "./format.ts";
 import { commitmentReadBack, commitmentRecorded } from "./readback.ts";
+import { evaluateCollectionPolicy, recordContactEvent } from "./intelligence-db.ts";
 
 type Proposal={amount:number;date:string};
 const none={type:"NONE"} as const;
@@ -67,6 +68,20 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
   if(!gate.ok) return {status:gate.status,error:gate.error};
   const pool=getPool();
   if(!id){
+    // Browser-negotiation START goes through the central collection
+    // policy like every other contact initiation. Later turns of an
+    // already-open conversation are not new initiations. Protective
+    // first messages (stop / dispute / human / decline) are never
+    // policy-blocked: recording the retailer's protection must not
+    // depend on the hour or the frequency count.
+    const firstIntent=interpretTurn(text,dhakaTodayISO()).intent;
+    if(!["stop","identity","dispute","human","decline"].includes(firstIntent)) {
+    const policy=await evaluateCollectionPolicy({
+      distributorId:staff.distributorId,shopId:invoice.shop_id,invoiceId,
+      actor:`staff:${staff.id}`,channel:"browser_negotiation",
+    });
+    if(!policy.allowed) return {status:409,error:policy.reason,policy};
+    }
     if(commit || revision!==0) return {status:409,error:"Restart the conversation"};
     id=randomUUID();
     await pool.query("INSERT INTO browser_negotiations(id,staff_id,invoice_id,balance_version,expires_at) VALUES($1,$2,$3,$4,now()+interval '10 minutes')",[id,staff.id,invoiceId,invoice.balance_version]);
@@ -97,7 +112,10 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
   let reply="আমি DueMate-এর স্বয়ংক্রিয় সহকারী। বিলটি নিয়ে কথা বলতে, আপত্তি জানাতে বা থামাতে পারেন।",action:{type:string;date?:string;amount?:number;detail?:string}=none;
   if(["stop","identity","decline","human","dispute"].includes(intent.intent)){
     stopped=true;
-    if(intent.intent==="stop" || intent.intent==="identity") await setPermission(invoice.shop_id,false,{capturedBy:"browser-retailer",channel:"retailer-phone"});
+    if(intent.intent==="stop" || intent.intent==="identity") {
+      await setPermission(invoice.shop_id,false,{capturedBy:"browser-retailer",channel:"retailer-phone"});
+      try { await recordContactEvent(staff.distributorId,invoice.shop_id,invoiceId,"contact_withdrawn",`staff:${staff.id}`,"blocked","Retailer asked to stop / wrong shop in browser negotiation"); } catch {}
+    }
     else {const applied=await withTx(async c=>{
       const change=await c.query("UPDATE invoices SET status=$3 WHERE id=$1 AND balance_version=$2 AND status='OPEN'",[invoiceId,invoice.balance_version,intent.intent==="dispute"?"DISPUTED":"RETAILER_HOLD"]);
       if(change.rowCount) {
@@ -106,6 +124,9 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
       }
       return Boolean(change.rowCount);
     });if(!applied) return {status:409,error:"Invoice changed before protection could be applied. Review its current state."};}
+    if(!["stop","identity"].includes(intent.intent)) {
+      try { await recordContactEvent(staff.distributorId,invoice.shop_id,invoiceId,"follow_up_blocked",`staff:${staff.id}`,"blocked",`Browser negotiation stopped: ${intent.intent}`); } catch {}
+    }
     reply="কথোপকথন বন্ধ করা হয়েছে।";action={type:"STOP",detail:intent.intent};
   }else if(intent.intent==="proposal"){
     proposal={amount:intent.amount,date:intent.date};

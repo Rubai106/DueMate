@@ -1,6 +1,9 @@
 import { ageingInvoices, ageingReport, AGEING_BUCKETS, listRoutes, listUsers, type AgeingBucket } from "@/lib/db";
 import { cardCls, Kicker, TopBar } from "../ui";
-import { dashboardDistributorId } from "../tenant";
+import { dashboardSession } from "../tenant";
+import { captureSnapshot, listSnapshots, promisePerformance, disputeAgeing, periodSources } from "@/lib/intelligence-db";
+import { trend, ageingMovement, explainChange } from "@/lib/intelligence";
+import { canExport } from "@/lib/roles";
 import { formatTaka } from "@/lib/format";
 import { inputCls, ghostBtn } from "@/lib/ui";
 import { dhakaToday } from "@/lib/api-helpers";
@@ -16,7 +19,11 @@ export const runtime = "nodejs";
 type SP = Promise<Record<string, string | undefined>>;
 export default async function AgeingPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const distributorId = await dashboardDistributorId();
+  const { distributorId, role } = await dashboardSession();
+  if (canExport(role)) { try { await captureSnapshot(distributorId, dhakaToday(), "opportunistic"); } catch {} }
+  const snapshots = await listSnapshots(distributorId, 50, 0, sp.hist ?? "");
+  const promisePerf = await promisePerformance(distributorId);
+  const disputeAge = await disputeAgeing(distributorId);
   const asOf = dhakaToday();
   const routeId = sp.route === "none" ? ("none" as const) : Number(sp.route) > 0 ? Number(sp.route) : undefined;
   const srUserId = Number(sp.sr) > 0 ? Number(sp.sr) : undefined;
@@ -106,9 +113,28 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
               </tr>
             </tbody>
           </table>
-          <p className="mt-3 text-xs text-vault-muted">Change against an earlier period is not shown: DueMate does not yet keep daily balance snapshots, so a past ageing cannot be reconstructed truthfully.</p>
+          <p className="mt-3 text-xs text-vault-muted">Daily snapshots are captured opportunistically (owner/accountant visit), by API, or CLI. Missed days stay gaps — never fabricated.</p>
         </section>
 
+
+        <section className={cardCls + " mt-6"} aria-label="Historical receivables intelligence">
+          <Kicker>Historical receivables intelligence</Kicker>
+          {snapshots.length === 0 ? <p className="mt-2 text-sm text-vault-muted">No snapshots yet. One is captured on owner/accountant visits; history builds from today, gaps shown honestly.</p> : (() => {
+            const cur = snapshots[0], prev = snapshots[1] ?? null;
+            const norm = (x:any)=>({business_date:String(x.business_date).slice(0,10),total_outstanding:Number(x.total_outstanding),buckets:x.buckets,disputed:Number(x.disputed),in_review:Number(x.in_review),pending_cash:Number(x.pending_cash),pending_credits:Number(x.pending_credits),verified_allocated:Number(x.verified_allocated)});
+            const t = trend(norm(cur), prev ? norm(prev) : null);
+            return <div className="mt-2 text-sm">
+              <p>Current outstanding <strong>{formatTaka(Number(cur.total_outstanding))}</strong> ({String(cur.business_date).slice(0,10)}){prev ? <> vs {formatTaka(Number(prev.total_outstanding))} ({String(prev.business_date).slice(0,10)}): change {formatTaka(t.change ?? 0)}{t.pct !== null ? ` (${t.pct}%)` : ""}</> : " — no earlier snapshot"}. {t.note}</p>
+              <p className="mt-1">Collection quality: verified allocated {formatTaka(Number(cur.verified_allocated))} · pending cash {formatTaka(Number(cur.pending_cash))} (not collected) · promised open {formatTaka(Number(cur.promised_open))} (not money) · approved credits {formatTaka(Number(cur.approved_credits))} (debt reduction, not payment) · disputed {formatTaka(Number(cur.disputed))}</p>
+              {prev && <p className="mt-1">Ageing movement: {ageingMovement(norm(cur), norm(prev)).map(m=>`${m.bucket} ${formatTaka(m.change)}`).join(" · ")}</p>}
+              <p className="mt-1">Promise performance: kept {promisePerf.kept}, broken {promisePerf.broken}, expired {promisePerf.expired}, open {promisePerf.open} (denominator {promisePerf.total}).</p>
+              <p className="mt-1">Disputes: {disputeAge.map((d:any)=>`${d.status} ${d.n}, oldest ${Math.round(Number(d.oldest_days??0))}d`).join(" · ") || "none"}</p>
+              <form method="get" className="mt-3"><label className="text-sm">Search history (date) <input name="hist" defaultValue={sp.hist ?? ""} className={inputCls} /></label> <button className={ghostBtn} type="submit">Search</button></form>
+              <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[640px] text-sm"><caption className="sr-only">Daily snapshot history</caption>
+              <thead className="text-left text-xs text-vault-muted"><tr><th className="py-2">Date</th><th>Outstanding</th><th>Disputed</th><th>Pending cash</th><th>Invoices</th><th>Shops</th></tr></thead>
+              <tbody>{snapshots.map((x:any)=><tr key={x.id} className="border-t border-white/10"><td className="py-1">{String(x.business_date).slice(0,10)}</td><td className="font-mono">{formatTaka(Number(x.total_outstanding))}</td><td className="font-mono">{formatTaka(Number(x.disputed))}</td><td className="font-mono">{formatTaka(Number(x.pending_cash))}</td><td>{x.outstanding_invoices}</td><td>{x.shops_with_debt}</td></tr>)}</tbody></table></div>
+            </div>; })()}
+        </section>
         <section className={cardCls + " mt-6"} aria-label="Invoices">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-vault text-[1.05rem] font-semibold">{bucket ? AGEING_BUCKETS.find((b) => b.key === bucket)!.label : "All unpaid invoices"} · {list.total}</h2>

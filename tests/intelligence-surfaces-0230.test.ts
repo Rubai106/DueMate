@@ -1,0 +1,118 @@
+// v0.23.0 follow-up surfaces, pure parts: EN/BN string parity,
+// ASR duration parsing (mocked provider), minute-precision quiet
+// hours, close-out export rows, and a11y basics on the new pages.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { INTELLIGENCE_STRINGS } from "../lib/intelligence-i18n.ts";
+import { RETAILER_STRINGS } from "../lib/retailer-i18n.ts";
+import { collectionPolicy } from "../lib/intelligence.ts";
+import { closeOutRows } from "../lib/close-out-export.ts";
+
+const src = (p: string) => readFileSync(path.join(process.cwd(), p), "utf8");
+
+test("i18n: EN/BN keys parity, non-empty, placeholders match", () => {
+  const en = INTELLIGENCE_STRINGS.en as unknown as Record<string, string>;
+  const bn = INTELLIGENCE_STRINGS.bn as unknown as Record<string, string>;
+  assert.deepEqual(Object.keys(bn).sort(), Object.keys(en).sort());
+  for (const k of Object.keys(en)) {
+    assert.ok(en[k].trim().length > 0, `en.${k} non-empty`);
+    assert.ok(bn[k].trim().length > 0, `bn.${k} non-empty`);
+    const slots = (s: string) => (s.match(/\{(\w+)\}/g) ?? []).sort();
+    assert.deepEqual(slots(bn[k]), slots(en[k]), `${k} placeholders match`);
+  }
+  // Existing retailer dictionary keeps the same parity discipline.
+  assert.deepEqual(
+    Object.keys(RETAILER_STRINGS.bn).sort(),
+    Object.keys(RETAILER_STRINGS.en).sort()
+  );
+});
+
+test("policy quiet hours at minute precision (23:59 end does not block 23:30)", () => {
+  const base = {
+    intent: "normal" as const, openDispute: false, historicalReview: false,
+    withdrawn: false, humanHelp: false, attempts7d: 0, hoursSinceLast: null,
+  };
+  // Call window 00:00-23:59 => quiet 23:59-00:00.
+  assert.equal(collectionPolicy({ ...base, dhakaHour: 23, dhakaMinutes: 23 * 60 + 30, quietStartMinutes: 1439, quietEndMinutes: 0 }).allowed, true);
+  assert.equal(collectionPolicy({ ...base, dhakaHour: 23, dhakaMinutes: 1439, quietStartMinutes: 1439, quietEndMinutes: 0 }).allowed, false);
+  // Default quiet 20:00-09:00 still blocks the night.
+  assert.equal(collectionPolicy({ ...base, dhakaHour: 21 }).allowed, false);
+  assert.equal(collectionPolicy({ ...base, dhakaHour: 10 }).allowed, true);
+});
+
+test("ASR duration: provider duration captured, absent stays unknown (null, never zero)", async () => {
+  process.env.GROQ_API_KEY = "test-key-not-real";
+  const groq = await import("../lib/groq.ts");
+  const realFetch = globalThis.fetch;
+  const stub = (body: unknown) => {
+    globalThis.fetch = (async (_url: unknown, init: { body: FormData }) => {
+      // verbose_json is what carries the duration.
+      assert.equal(init.body.get("response_format"), "verbose_json");
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    }) as typeof fetch;
+  };
+  try {
+    stub({ text: "হ্যালো", duration: 12.5 });
+    const withDuration = await groq.groqTranscribeWithUsage(Buffer.from("fake"), "a.webm");
+    assert.equal(withDuration.text, "হ্যালো");
+    assert.equal(withDuration.audioSeconds, 12.5);
+
+    stub({ text: "হ্যালো" });
+    const without = await groq.groqTranscribeWithUsage(Buffer.from("fake"), "a.webm");
+    assert.equal(without.audioSeconds, null, "absent duration is unknown, not zero");
+
+    stub({ text: "হ্যালো", duration: 0 });
+    assert.equal((await groq.groqTranscribeWithUsage(Buffer.from("fake"), "a.webm")).audioSeconds, null);
+
+    assert.equal(groq.parseTranscriptionResponse({ text: "x", usage: { audio_seconds: 3 } }).audioSeconds, 3);
+    assert.throws(() => groq.parseTranscriptionResponse({ duration: 3 }), /unexpected/);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.GROQ_API_KEY;
+  }
+});
+
+test("close-out export rows: unknown stays null, discrepancy shown", () => {
+  const rows = Object.fromEntries(closeOutRows({
+    from: "2026-11-01", to: "2026-12-01", opening: null, openingSnapshotDate: null,
+    newInvoices: 5000, verifiedAllocations: 3000, approvedCredits: 0, reversals: 0, writeOffs: 0,
+    pendingCash: null, pendingCredits: null, expectedClosing: null, actualClosing: 9000,
+    closingSnapshotDate: "2026-12-01", discrepancy: null, reconciles: null,
+    unallocated: 700, disputedOutstanding: 1000, openDisputes: 1,
+  } as never));
+  assert.equal(rows.opening_outstanding_bdt, null);
+  assert.equal(rows.pending_cash_bdt, null);
+  assert.equal(rows.discrepancy_bdt, null);
+  assert.equal(rows.unallocated_confirmed_cash_bdt, 700);
+});
+
+test("a11y basics on new pages: labels, focus, touch targets, no overflow", () => {
+  const closeOut = src("app/dashboard/close-out/page.tsx");
+  assert.match(closeOut, /htmlFor="close-from"/);
+  assert.match(closeOut, /htmlFor="close-to"/);
+  assert.doesNotMatch(closeOut, /type="date"/, "no native date picker (house rule)");
+  assert.match(closeOut, /placeholder="yyyy-mm-dd"/);
+  assert.match(closeOut, /min-h-11/, "44px touch targets");
+  assert.match(closeOut, /overflow-x-auto/, "table scrolls inside its card, page never overflows");
+  assert.match(closeOut, /<caption/, "table caption for screen readers");
+  assert.match(closeOut, /scope="row"/);
+  assert.match(closeOut, /focus-visible:ring-2/, "visible focus on download links");
+  assert.doesNotMatch(closeOut, /(?<!min-)w-\[\d{3,}px\]/, "no fixed wide widths outside the scroll container");
+
+  const onboarding = src("app/dashboard/onboarding/page.tsx");
+  assert.match(onboarding, /min-h-11/);
+  assert.match(onboarding, /aria-label=/);
+  assert.match(onboarding, /focus-visible:ring-2/);
+  assert.doesNotMatch(onboarding, /(?<!min-)w-\[\d{3,}px\]/);
+
+  const queue = src("app/PriorityQueue.tsx");
+  assert.match(queue, /Follow-up blocked/);
+  assert.match(queue, /Reconsider:/);
+  assert.match(queue, /Human review required/);
+
+  const sidebar = src("app/DashboardSidebar.tsx");
+  assert.match(sidebar, /\/dashboard\/close-out/);
+  assert.match(sidebar, /\/dashboard\/onboarding/);
+});
