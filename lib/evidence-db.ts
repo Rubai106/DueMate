@@ -106,6 +106,13 @@ export async function getInvoiceEvidence(
   );
   if (!inv) return null;
   const invoiceId = n(inv.id);
+  const origDue = await one<any>(
+    `SELECT d.decision->>'originalDueDate' AS original_due_date
+       FROM deliveries d JOIN promises p ON p.id = d.promise_id
+      WHERE p.invoice_id = $1 AND d.decision->>'originalDueDate' IS NOT NULL
+      ORDER BY d.id LIMIT 1`,
+    [invoiceId]
+  );
   const lim = EVIDENCE_ROW_LIMIT;
 
   const [
@@ -280,6 +287,7 @@ export async function getInvoiceEvidence(
       shopName: String(inv.shop_name),
       amount: n(inv.amount),
       dueDate: iso(inv.due_date).slice(0, 10),
+      originalDueDate: origDue?.original_due_date ? String(origDue.original_due_date).slice(0, 10) : null,
       status: String(inv.status),
       createdAt: iso(inv.created_at),
       creditedTotal: n(inv.credited_total),

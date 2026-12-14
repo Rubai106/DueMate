@@ -197,7 +197,7 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
         {result && s && inv && (
           <>
             <section className={cardCls + " mt-6"} aria-label="Balance explanation">
-              <Kicker>{inv.number} · {inv.shopName} · due {inv.dueDate} · {inv.status}</Kicker>
+              <Kicker>{inv.number} · {inv.shopName} · due {inv.dueDate}{inv.originalDueDate && inv.originalDueDate !== inv.dueDate ? ` (moved from ${inv.originalDueDate} because the delivery was late)` : ""} · {inv.status}</Kicker>
               <h2 className="mt-2 font-vault text-[1.15rem] font-semibold">Balance explanation</h2>
               <p className="mt-2 text-sm">{s.explanation}</p>
               <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
