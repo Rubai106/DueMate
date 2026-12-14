@@ -1,5 +1,12 @@
 # DueMate changelog
 
+## v0.23.1 — Congress score maximization, new work only (branch, not deployed)
+- Invoice Resolution Evidence Timeline over canonical records; impact measurement framework with definitions; resettable synthetic demo scenario (disposable-demo guard).
+- Market adapter (Bangladesh enabled, others disabled, no fake multi-currency); partner read-only API + signed webhooks + OpenAPI; onboarding funnel aggregate events. Migration 0022 additive, down() refuses.
+- Docs: business model/market case (sourced, no invented TAM), impact/ethical AI, innovation/differentiation, judge demo guide.
+- Fix: cash allocation success confirmation erased by refresh race (CI #143).
+- Verified: 1014 tests, 1013 pass, 0 fail, 1 skipped; tsc + build clean; cash-review 3/3 locally.
+
 ## v0.23.0 — Maximum defensible improvement (local branch, not deployed)
 - Historical Receivables Intelligence: immutable daily snapshots (opportunistic/API/CLI, gaps honest), trend, ageing movement, collection quality, promise/dispute ageing, searchable history on ageing page.
 - Commercial: configurable plans/entitlements (trial 30d/20/100/20 preserved, pricing not set), actual Groq usage metering + versioned rate cards (unknown cost never zero), unit-economics/ROI simulator (assumptions labelled), close-out logic, complete workspace export with SHA-256 manifest.

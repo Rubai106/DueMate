@@ -10,6 +10,8 @@ import {
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
 import { invoiceLimitGate } from "@/lib/workspace";
+import { recordFunnelEventSafe } from "@/lib/funnel";
+import { emitInvoiceCreatedSafe } from "@/lib/partner";
 
 export const runtime = "nodejs";
 
@@ -62,6 +64,15 @@ export async function POST(req: Request) {
   if (!limit.ok) return NextResponse.json({ error: limit.error }, { status: limit.status });
   try {
     const id = await createInvoice(shopId, number, amount, dueDate);
+    // v0.23.1: funnel milestone + partner invoice.created notification
+    // record. Both are failure-safe wrappers — neither can fail the
+    // invoice creation the user just completed, and the webhook is an
+    // outbound record only (it cannot control the ledger).
+    await recordFunnelEventSafe(session.distributorId, "first_invoice");
+    await emitInvoiceCreatedSafe({
+      distributorId: session.distributorId,
+      invoice: { id, number, shop_id: shopId, amount, due_date: dueDate, status: "OPEN" },
+    });
     return NextResponse.json({ id }, { status: 201 });
   } catch (e) {
     // v0.21.1: numbers are unique per workspace (migration 0013), so this

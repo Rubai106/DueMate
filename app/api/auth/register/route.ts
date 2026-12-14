@@ -16,6 +16,7 @@ import {
 import { requireCsrf } from "@/lib/csrf";
 import { canonicaliseBDPhone, isUsableBDPhone } from "@/lib/phones";
 import { SIGNUP_CONSENT_VERSION, TRIAL_DAYS } from "@/lib/workspace";
+import { recordFunnelEventSafe } from "@/lib/funnel";
 
 export const runtime = "nodejs";
 
@@ -125,6 +126,8 @@ export async function POST(req: Request) {
     throw e;
   }
 
+  // v0.23.1 onboarding funnel (aggregate, no PII; failure-safe).
+  await recordFunnelEventSafe(created.distributorId, "workspace_created");
   const token = newSessionToken();
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
   await createSession(created.userId, hashToken(token), expiresAt);
