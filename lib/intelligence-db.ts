@@ -93,7 +93,7 @@ export async function workspaceUsage(d: number) {
    (SELECT count(*)::int FROM users WHERE distributor_id=$1) staff,
    (SELECT count(*)::int FROM import_batches WHERE distributor_id=$1) imports,
    (SELECT count(*)::int FROM provider_usage_events WHERE distributor_id=$1) ai_requests,
-   (SELECT count(*)::int FROM provider_usage_events WHERE distributor_id=$1 AND created_at>=date_trunc('month',now())) ai_month,
+   (SELECT count(*)::int FROM provider_usage_events WHERE distributor_id=$1 AND date_trunc('month',created_at AT TIME ZONE 'Asia/Dhaka')=date_trunc('month',now() AT TIME ZONE 'Asia/Dhaka')) ai_month,
    (SELECT sum(audio_seconds) FROM provider_usage_events WHERE distributor_id=$1) audio_seconds,
    (SELECT count(*)::int FROM provider_usage_events WHERE distributor_id=$1 AND request_type='asr' AND audio_seconds IS NULL) audio_unknown`, [d]);
   // Audio duration is unknown (null), never zero, when any ASR event
@@ -148,20 +148,127 @@ export async function impactReport(d: number) {
   return { ...r, demoExcluded: false, demoNote: null };
 }
 export async function exportWorkspace(d: number) {
+  // Complete tenant-scoped financial + audit export (v0.23.3). Every
+  // table that carries this workspace's ledger or its audit trail is
+  // included, scoped by distributor_id directly or through the
+  // invoice/shop it belongs to. Secret-bearing columns are never
+  // selected: password hashes, session/link/invite token hashes,
+  // partner key hashes, webhook signing secrets (ciphertext or
+  // prefix), call stream tokens, receipt/agreement verification
+  // codes and idempotency keys are excluded column-by-column below.
+  // Ephemeral/global state (sessions, login attempts, rate limits,
+  // leases/reservations, browser-negotiation sessions, simulation
+  // previews, platform catalogue/rate cards, delivery photo bytes)
+  // is excluded entirely; DATA-DICTIONARY.md lists both sets.
+  const inv = (t: string) =>
+    `JOIN invoices i ON i.id=${t}.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1`;
+  const payCols = "id,invoice_id,shop_id,amount,source,reference,matched,attempt_id,paid_at,created_at,environment";
   const tables: Record<string, string> = {
-    shops: `SELECT * FROM shops WHERE distributor_id=$1`, invoices: `SELECT * FROM invoices WHERE distributor_id=$1`,
-    promises: `SELECT p.* FROM promises p JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1`,
-    disputes: `SELECT ds.* FROM disputes ds JOIN invoices i ON i.id=ds.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1`,
-    payments: `SELECT p.* FROM payments p LEFT JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=COALESCE(i.shop_id,p.shop_id) WHERE s.distributor_id=$1 ORDER BY p.id`,
-    credit_notes: `SELECT * FROM invoice_adjustments WHERE distributor_id=$1`,
-    snapshots: `SELECT * FROM receivables_snapshots WHERE distributor_id=$1`,
-    field_visits: `SELECT * FROM field_visits WHERE distributor_id=$1`, routes: `SELECT * FROM routes WHERE distributor_id=$1`,
-    import_batches: `SELECT * FROM import_batches WHERE distributor_id=$1`,
-    contact_events: `SELECT * FROM contact_events WHERE distributor_id=$1`,
+    workspace: `SELECT id,name,created_at,status,owner_name,owner_mobile,owner_mobile_verified_at,trial_ends_at,approved_at,suspended_at,onboarding_dismissed_at,adjustment_approval,owner_self_approval FROM distributors WHERE id=$1`,
+    users: `SELECT id,username,role,distributor_id,display_name,is_platform_admin,active,password_changed_at,created_at FROM users WHERE distributor_id=$1 ORDER BY id`,
+    shops: `SELECT * FROM shops WHERE distributor_id=$1 ORDER BY id`,
+    businesses: `SELECT DISTINCT b.* FROM businesses b JOIN shops s ON s.business_id=b.id WHERE s.distributor_id=$1 ORDER BY b.id`,
+    invoices: `SELECT * FROM invoices WHERE distributor_id=$1 ORDER BY id`,
+    promises: `SELECT p.* FROM promises p ${inv("p")} ORDER BY p.id`,
+    instalment_plans: `SELECT t.* FROM instalment_plans t ${inv("t")} ORDER BY t.id`,
+    disputes: `SELECT ds.* FROM disputes ds ${inv("ds")} ORDER BY ds.id`,
+    escalations: `SELECT e.* FROM escalations e ${inv("e")} ORDER BY e.id`,
+    confirmations: `SELECT c.* FROM confirmations c ${inv("c")} ORDER BY c.id`,
+    payments: `SELECT ${payCols.split(",").map((c) => "p." + c).join(",")} FROM payments p LEFT JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=COALESCE(i.shop_id,p.shop_id) WHERE s.distributor_id=$1 ORDER BY p.id`,
+    allocated_payments: `SELECT ${payCols.split(",").map((c) => "a." + c).join(",")} FROM allocated_payments a ${inv("a")} ORDER BY a.id`,
+    cash_assignments: `SELECT ca.* FROM cash_assignments ca JOIN shops s ON s.id=ca.shop_id WHERE s.distributor_id=$1 ORDER BY ca.id`,
+    allocation_reversals: `SELECT r.* FROM allocation_reversals r JOIN payments p ON p.id=r.payment_id LEFT JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=COALESCE(i.shop_id,p.shop_id) WHERE s.distributor_id=$1 ORDER BY r.payment_id`,
+    allocation_reviews: `SELECT ar.* FROM allocation_reviews ar JOIN payments p ON p.id=ar.original_payment LEFT JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=COALESCE(i.shop_id,p.shop_id) WHERE s.distributor_id=$1 ORDER BY ar.original_payment`,
+    credit_notes: `SELECT id,distributor_id,invoice_id,shop_id,reference,category,description,quantity,amount,reason,supporting_ref,status,created_by,created_at,submitted_at,submitted_balance_version,decided_by,decided_at,decision_note FROM invoice_adjustments WHERE distributor_id=$1 ORDER BY id`,
+    adjustment_events: `SELECT ae.* FROM adjustment_events ae JOIN invoice_adjustments a ON a.id=ae.adjustment_id WHERE a.distributor_id=$1 ORDER BY ae.id`,
+    invoice_events: `SELECT e.* FROM invoice_events e ${inv("e")} ORDER BY e.id`,
+    payment_attempts: `SELECT t.id,t.invoice_id,t.amount,t.bkash_payment_id,t.bkash_trx_id,t.status,t.reserved_until,t.created_at,t.environment FROM payment_attempts t ${inv("t")} ORDER BY t.id`,
+    payment_reconciliations: `SELECT t.* FROM payment_reconciliations t ${inv("t")} ORDER BY t.id`,
+    bkash_trx_notes: `SELECT t.* FROM bkash_trx_notes t ${inv("t")} ORDER BY t.id`,
+    provider_postings: `SELECT pp.* FROM provider_postings pp JOIN payment_attempts t ON t.id=pp.attempt_id ${inv("t")} ORDER BY pp.transaction_id`,
+    receipts: `SELECT r.id,r.promise_id,r.hash,r.issued_at FROM receipts r JOIN promises p ON p.id=r.promise_id ${inv("p")} ORDER BY r.id`,
+    agreement_evidence: `SELECT e.kind,e.invoice_id,e.promise_id,e.payment_id,e.amount,e.currency,e.effective_date,e.provenance,e.environment,e.fingerprint,e.issued_at FROM agreement_evidence e ${inv("e")} ORDER BY e.issued_at`,
+    deliveries: `SELECT dl.* FROM deliveries dl JOIN promises p ON p.id=dl.promise_id ${inv("p")} ORDER BY dl.id`,
+    historical_cases: `SELECT hc.* FROM historical_cases hc LEFT JOIN invoices i ON i.id=hc.invoice_id LEFT JOIN shops s ON s.id=i.shop_id WHERE hc.tenant_id=$1 OR s.distributor_id=$1 ORDER BY hc.id`,
+    historical_decisions: `SELECT hd.* FROM historical_decisions hd JOIN historical_cases hc ON hc.id=hd.case_id LEFT JOIN invoices i ON i.id=hc.invoice_id LEFT JOIN shops s ON s.id=i.shop_id WHERE hc.tenant_id=$1 OR s.distributor_id=$1 ORDER BY hd.id`,
+    historical_provider_claims: `SELECT hpc.* FROM historical_provider_claims hpc JOIN historical_cases hc ON hc.id=hpc.case_id LEFT JOIN invoices i ON i.id=hc.invoice_id LEFT JOIN shops s ON s.id=i.shop_id WHERE hc.tenant_id=$1 OR s.distributor_id=$1 ORDER BY hpc.transaction_id`,
+    historical_reconciliations: `SELECT hr.* FROM historical_reconciliations hr ${inv("hr")} ORDER BY hr.id`,
+    shop_permissions: `SELECT sp.* FROM shop_permissions sp JOIN shops s ON s.id=sp.shop_id WHERE s.distributor_id=$1 ORDER BY sp.shop_id`,
+    consent_events: `SELECT ce.* FROM consent_events ce JOIN shops s ON s.id=ce.shop_id WHERE s.distributor_id=$1 ORDER BY ce.id`,
+    capacity_events: `SELECT ce.* FROM capacity_events ce JOIN shops s ON s.id=ce.shop_id WHERE s.distributor_id=$1 ORDER BY ce.id`,
+    contact_assignments: `SELECT ca.* FROM contact_assignments ca JOIN shops s ON s.id=ca.shop_id WHERE s.distributor_id=$1 ORDER BY ca.id`,
+    contact_corrections: `SELECT cc.* FROM contact_corrections cc JOIN shops s ON s.id=cc.shop_id WHERE s.distributor_id=$1 ORDER BY cc.id`,
+    calls: `SELECT c.id,c.invoice_id,c.shop_id,c.twilio_sid,c.status,c.outcome,c.duration,c.history,c.no_input,c.source,c.created_at FROM calls c JOIN shops s ON s.id=c.shop_id WHERE s.distributor_id=$1 ORDER BY c.id`,
+    contact_events: `SELECT * FROM contact_events WHERE distributor_id=$1 ORDER BY id`,
+    ai_decision_traces: `SELECT t.* FROM ai_decision_traces t LEFT JOIN invoices i ON i.id=t.invoice_id LEFT JOIN shops s ON s.id=i.shop_id WHERE t.distributor_id=$1 OR s.distributor_id=$1 ORDER BY t.id`,
+    provider_usage_events: `SELECT id,distributor_id,provider,model,feature,request_type,success,input_tokens,output_tokens,audio_seconds,rate_card_id,created_at FROM provider_usage_events WHERE distributor_id=$1 ORDER BY id`,
+    snapshots: `SELECT * FROM receivables_snapshots WHERE distributor_id=$1 ORDER BY business_date`,
+    field_visits: `SELECT * FROM field_visits WHERE distributor_id=$1 ORDER BY id`,
+    routes: `SELECT * FROM routes WHERE distributor_id=$1 ORDER BY id`,
+    import_batches: `SELECT * FROM import_batches WHERE distributor_id=$1 ORDER BY id`,
+    auto_call_settings: `SELECT * FROM auto_call_settings WHERE distributor_id=$1`,
+    collection_policy_settings: `SELECT * FROM collection_policy_settings WHERE distributor_id=$1`,
+    workspace_plans: `SELECT * FROM workspace_plans WHERE distributor_id=$1`,
+    plans: `SELECT p.* FROM plans p JOIN workspace_plans wp ON wp.plan_id=p.id WHERE wp.distributor_id=$1 ORDER BY p.id`,
+    plan_assignment_audit: `SELECT * FROM plan_assignment_audit WHERE distributor_id=$1 ORDER BY id`,
+    workspace_consents: `SELECT * FROM workspace_consents WHERE distributor_id=$1 ORDER BY id`,
+    workspace_status_events: `SELECT * FROM workspace_status_events WHERE distributor_id=$1 ORDER BY id`,
+    workspace_verifications: `SELECT * FROM workspace_verifications WHERE distributor_id=$1 ORDER BY id`,
+    staff_invites: `SELECT id,distributor_id,mobile,role,expires_at,used_at,created_by,created_at FROM staff_invites WHERE distributor_id=$1 ORDER BY id`,
+    retailer_links: `SELECT rl.id,rl.shop_id,rl.expires_at,rl.used_at,rl.created_at FROM retailer_links rl JOIN shops s ON s.id=rl.shop_id WHERE s.distributor_id=$1 ORDER BY rl.id`,
+    partner_keys: `SELECT id,distributor_id,label,key_prefix,scopes,created_by,created_at,last_used_at,expires_at,revoked_at FROM partner_keys WHERE distributor_id=$1 ORDER BY id`,
+    webhook_endpoints: `SELECT id,distributor_id,url,events,active,created_by,created_at,disabled_at FROM webhook_endpoints WHERE distributor_id=$1 ORDER BY id`,
+    webhook_deliveries: `SELECT * FROM webhook_deliveries WHERE distributor_id=$1 ORDER BY id`,
+    funnel_events: `SELECT * FROM funnel_events WHERE distributor_id=$1 ORDER BY occurred_at`,
   };
   const out: Record<string, string> = {};
   for (const [k, sql] of Object.entries(tables)) out[k + ".json"] = JSON.stringify(await q(sql, [d]));
-  out["DATA-DICTIONARY.md"] = "# DueMate workspace export v1\nEach JSON file is tenant-scoped rows. Money is integer taka. Promises/pending cash are not payments; approved credits reduce debt, not cash received. Excluded: password hashes, sessions, secrets, provider credentials.\n";
+  const files = Object.keys(tables).map((k) => `- \`${k}.json\``).join("\n");
+  out["DATA-DICTIONARY.md"] = `# DueMate workspace export v1
+
+Each JSON file is tenant-scoped rows for this workspace only. Money is
+integer taka. Promises/pending cash are not payments; approved credits
+reduce debt, not cash received. \`credit_notes.json\` is the
+\`invoice_adjustments\` table; \`snapshots.json\` is
+\`receivables_snapshots\`; \`workspace.json\` is this workspace's
+\`distributors\` row; \`allocated_payments.json\` is the verified-allocation
+view over \`payments\` (matched, invoice-linked, operational — or
+demo/sandbox on a disposable demo dataset).
+
+## Reconstructing outstanding
+
+For each invoice in \`invoices.json\` whose status is not \`SETTLED\` and
+which has no unresolved historical-review hold (see
+\`historical_cases.json\`): outstanding += max(amount − allocated −
+credited_total, 0), where allocated is the sum of that invoice's rows in
+\`allocated_payments.json\`. A reversed allocation
+(\`allocation_reversals.json\`) has already been un-matched in
+\`payments.json\`, so it is absent from \`allocated_payments.json\` and
+needs no further subtraction. \`cash_assignments.json\` explains which
+confirmed cash receipt funded which allocation line;
+\`confirmations.json\` records retailer balance confirmations (evidence,
+not money).
+
+## Files
+
+${files}
+- \`DATA-DICTIONARY.md\` (this file)
+
+## Excluded
+
+Secret-bearing columns are never exported: password hashes,
+session/retailer-link/staff-invite/capacity-invitation token hashes,
+partner key hashes, webhook signing secrets (ciphertext and prefix),
+call stream tokens, receipt and agreement verification codes, and
+idempotency keys. Excluded tables: sessions and retailer sessions,
+login/signup attempts, AI rate limits, manual call leases and auto-call
+reservations, command windows, browser-negotiation sessions, retailer
+proposals, simulation previews, capacity invitations, delivery photo
+bytes (\`deliveries.json\` keeps the evidence metadata and path),
+platform admin audit, maintenance runs, dataset settings, and the
+global plan/rate-card catalogues (only this workspace's assigned plan
+is included, in \`plans.json\`).
+`;
   return out;
 }
 

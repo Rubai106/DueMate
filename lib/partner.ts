@@ -187,7 +187,14 @@ function decryptSecret(stored: string): string {
 function validateWebhookUrl(raw: string): string {
   let url: URL;
   try { url = new URL(String(raw ?? "").trim()); } catch { throw new Error("webhook url must be a valid URL"); }
-  const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  const isLocal = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(url.hostname.toLowerCase());
+  // Loopback endpoints are a development convenience only: in
+  // production they are refused at registration, and the sender
+  // re-checks at send time (lib/webhook-sender.ts) for endpoints
+  // registered before deployment.
+  if (isLocal && process.env.NODE_ENV === "production") {
+    throw new Error("webhook url must not point at loopback in production");
+  }
   if (url.protocol !== "https:" && !(url.protocol === "http:" && isLocal)) {
     throw new Error("webhook url must be https (http allowed only for localhost development)");
   }

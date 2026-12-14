@@ -1,8 +1,10 @@
 # DueMate — Business Model and Market Case
 
 *Congress 2026 · Team SCREWERS · FinSphere. Written 14 December 2026 against
-v0.23.0, since merged and live as v0.23.1 (`main` `c834740`, PR #23;
-public demo https://duemate-5gbr.onrender.com, free demo-grade hosting).
+v0.23.0, since merged and live as v0.23.1 (`main` `c834740`, PR #23);
+current release v0.23.3 (hardening-audit pass; public demo
+https://duemate-5gbr.onrender.com serves the last deployed release,
+free demo-grade hosting).
 Maps to: Business + Global (20), Scalability + NRB (10).*
 
 > **Honest limits, up front.** DueMate has **no real-customer pilot, no

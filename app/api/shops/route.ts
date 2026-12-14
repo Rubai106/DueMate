@@ -3,7 +3,8 @@ import { createShop, hasShopWithPhone, listShops, withTx } from "@/lib/db";
 import { requireStaffUser, requireAdminUser } from "@/lib/auth";
 import { canonicaliseBDPhone, isUsableBDPhone, DUPLICATE_PHONE_WARNING, PHONE_WARNING } from "@/lib/phones";
 import { requireCsrf } from "@/lib/csrf";
-import { shopLimitGate } from "@/lib/workspace";
+import { shopLimitGate, bookkeepingGate } from "@/lib/workspace";
+import { withPlanLock } from "@/lib/plan-locks";
 import { recordFunnelEventSafe } from "@/lib/funnel";
 
 export const runtime = "nodejs";
@@ -31,10 +32,21 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "weeklyCap must be a non-negative whole taka amount" }, { status: 400 });
   // v0.21.0: trial workspaces are capped at 20 shops (approved
   // workspaces are never capped) — refused with a clear message,
-  // never a silent failure.
-  const limit = await shopLimitGate(session.distributorId);
-  if (!limit.ok) return NextResponse.json({ error: limit.error }, { status: limit.status });
-  const id = await createShop(name, String(body?.phone ?? ""), weeklyCap, session.distributorId);
+  // never a silent failure. Gate + create run under the per-workspace
+  // plan lock (lib/plan-locks.ts) so concurrent creates cannot both
+  // pass the count check and land over the cap.
+  const created = await withPlanLock(session.distributorId, async () => {
+    const limit = await shopLimitGate(session.distributorId);
+    const bk = await bookkeepingGate(session.distributorId);
+    if (!bk.ok) return { ok: false as const, limit: bk };
+    if (!limit.ok) return { ok: false as const, limit };
+    const id = await createShop(name, String(body?.phone ?? ""), weeklyCap, session.distributorId);
+    return { ok: true as const, id };
+  });
+  if (!created.ok) {
+    return NextResponse.json({ error: created.limit.error }, { status: created.limit.status });
+  }
+  const id = created.id;
   await recordFunnelEventSafe(session.distributorId, "first_shop");
   // Warn at creation for an unusable phone (v0.14.0, Batch 3, audit
   // J-P1-14): the failure used to surface only at call time,

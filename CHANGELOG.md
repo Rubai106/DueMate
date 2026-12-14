@@ -1,5 +1,13 @@
 # DueMate changelog
 
+## v0.23.3 — Hardening-audit pass
+- Workspace export completed: every tenant financial/audit table is now exported tenant-scoped (cash assignments, allocation reversals/reviews, adjustment events, invoice events, confirmations, AI decision traces, escalations, consent/permission history, historical-review records, partner/webhook metadata and more), with secret-bearing columns excluded by construction and a data dictionary that documents how to reconstruct outstanding from the exported files; reconstruction + manifest-hash integrity covered by tests.
+- AI privacy: Groq chat receives amounts, dates and scrubbed conversation text only — never shop name, invoice number or phone; structured fields pass the `aiPayload` allowlist; retailer audio goes to Groq ASR and reply text to gTTS, as now documented in IMPACT-AND-ETHICAL-AI.
+- Partner webhooks: production loopback endpoints rejected and send-time DNS check refuses hostnames resolving to loopback/private/link-local/metadata addresses; PARTNER-INTEGRATION wording corrected.
+- Migration 0024 makes receivables snapshots immutable in the database (update/delete trigger).
+- Docs synchronised to one release truth (v0.23.3) across README, DEPLOY, production-deployment, install, known-limitations and the Congress docs; historical packets left labelled as history. Hardening browser check added (`scripts/browser-check-hardening.mjs`).
+- Verified: 1,058 tests, 1,057 passed / 0 failed / 1 skipped.
+
 ## v0.23.2 — Independent-audit fix pass
 - Impact KPIs corrected: balance-confirmation rate is same-cohort/same-period (never above 100%); policy-block rate denominator is policy-gated attempts only; dispute `resolved_at` added (migration 0023, provable-only backfill, else unknown) with honest median resolution-time metric; business dashboard suppresses demo data exactly like the impact page.
 - Partner webhooks now actually delivered: sender worker with HMAC signing, retry/backoff, atomic claiming, SSRF guards, fail-closed without secret, CLI (`npm run webhooks:deliver`) plus opportunistic trigger; mocked-HTTP tests.
@@ -22,7 +30,7 @@
 - Migration 0021 additive; down() refuses — rollback by restore from backup.
 - Verified: 999 tests, 997 pass, 0 fail, 2 skipped; tsc + production build clean; browser checks 93/93 existing + 72/72 new pages (360px/1280px).
 
-Current release: v0.23.2 (audit fix pass on v0.23.1 `main` `c834740`, PR #23), live at https://duemate-5gbr.onrender.com (Render free tier + Neon, demo live since 2026-12-13; migrations through 0023; suite at v0.23.2: 1033 tests, 1032 pass / 0 fail / 1 skipped). Deploy v0.23.2; never deploy below v0.22.5 (v0.22.4 retailer links break behind a proxy), and once migration 0021–0023 data exists never below v0.23.2 — rollback means restoring a backup. Historical note — docs sync (2026-12-13, no version bump — documentation only, same audited build): deployment runbook, readiness, release notes, implementation, test results, security audit, DEPLOY, INSTALL, production-deployment, migration/recovery, known-limitations and README pointers synchronised to v0.22.4 / migrations through 0020; the runbook previously instructed deploying v0.22.2. Historical packets: [RC2 report](CONGRESS/rc2/README.md) · [RC2 deployment notes](CONGRESS/rc2/deployment.md)
+Current release: v0.23.3 (hardening-audit pass on v0.23.2); the demo at https://duemate-5gbr.onrender.com serves the last deployed release (Render free tier + Neon, demo live since 2026-12-13; migrations through 0024; suite 1,058 tests, 1,057 passed / 0 failed / 1 skipped). Deploy v0.23.3; never deploy below v0.22.5 (v0.22.4 retailer links break behind a proxy), and once migration 0021–0023 data exists never below v0.23.2 — rollback means restoring a backup. Historical note — docs sync (2026-12-13, no version bump — documentation only, same audited build): deployment runbook, readiness, release notes, implementation, test results, security audit, DEPLOY, INSTALL, production-deployment, migration/recovery, known-limitations and README pointers synchronised to v0.22.4 / migrations through 0020; the runbook previously instructed deploying v0.22.2. Historical packets: [RC2 report](CONGRESS/rc2/README.md) · [RC2 deployment notes](CONGRESS/rc2/deployment.md)
 
 Version history, newest first. The full entry for each version records what changed, the tests added, and what was verified live. Older entries are kept verbatim.
 

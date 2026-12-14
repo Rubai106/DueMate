@@ -68,7 +68,7 @@ test("greetingFallback states the caller is an automated assistant, in Bangla", 
     const greeting = await call.greetingFallback(invoice, shop);
     assert.match(greeting, /স্বয়ংক্রিয় সহকারী/, "the greeting says automated assistant");
     assert.match(greeting, /আসসালামু আলাইকুম/);
-    assert.match(greeting, /INV-221/);
+    assert.doesNotMatch(greeting, /INV-221/, "no invoice identifier leaves for speech synthesis");
     assert.match(greeting, /30,000/);
     assert.match(greeting, /বাকি আছে/);
     assert.doesNotMatch(greeting, /আমি DueMate থেকে বলছি/, "the old greeting never said it was automated");

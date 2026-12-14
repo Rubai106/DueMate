@@ -60,8 +60,12 @@ storing a secret unencrypted — set it before enabling webhooks, and
 back it up: losing it means registered endpoints can no longer be
 signed for and must be re-registered. Rotating it has the same effect.
 
-URLs must be `https` (`http` only for localhost development) and must
-not embed credentials. Currently one event exists: `invoice.created`,
+URLs must be `https` and must not embed credentials. In production,
+loopback and private addresses are rejected outright — `http` and
+localhost/127.0.0.1/[::1] endpoints are accepted only for local
+development outside production. A public hostname is also
+DNS-checked: if it resolves to a loopback, private, link-local or
+metadata address, it is refused (see send-time SSRF posture below). Currently one event exists: `invoice.created`,
 emitted when an invoice is created through the staff API. The payload
 carries ids and money identity only — no shop name, no phone number.
 
@@ -102,8 +106,8 @@ deliveries:
   (`claimed/delivered/retryScheduled/failed/skipped`).
 - **Opportunistic:** after an invoice is created, the app
   fire-and-forget drains that workspace's due deliveries, so the
-  first attempt usually lands within seconds. On in production by
-  default; `DUEMATE_WEBHOOK_OPPORTUNISTIC=off` disables it, `=on`
+  first attempt usually lands within seconds. On by default in
+  production; `DUEMATE_WEBHOOK_OPPORTUNISTIC=off` disables it, `=on`
   enables it outside production. Retries still need the CLI (or a
   later invoice) once their backoff expires — schedule the CLI.
 
@@ -113,13 +117,17 @@ nothing, and burns no retry attempts (CLI exit `2`). If the key was
 rotated, stored secrets no longer decrypt; those attempts fail with
 a generic signing error and the endpoints must be re-registered.
 
-Send-time SSRF posture: the stored URL is re-validated (https, or
-http only for localhost development; no embedded credentials;
-literal private/link-local/metadata addresses refused), redirects
-are not followed, and each attempt times out (10s default). A
-public hostname resolving to a private address (DNS rebinding) is
-not pinned — endpoints are owner-registered; egress-filter the
-worker if you need that guarantee.
+Send-time SSRF posture: the stored URL is re-validated on every
+attempt, not just at registration — https only in production
+(http/localhost accepted only for local development outside
+production; loopback endpoints are rejected in production), no
+embedded credentials, and literal private/link-local/metadata
+addresses refused. The hostname is DNS-checked at send time: if
+resolution returns any loopback, private, link-local or metadata
+address, the delivery is refused rather than POSTed, which closes
+the DNS-rebinding route of registering a public name that later
+resolves inside the network. Redirects are not followed, and each
+attempt times out (10s default).
 
 ## Onboarding funnel (internal)
 

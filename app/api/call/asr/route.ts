@@ -4,7 +4,7 @@ import { groqTranscribeWithUsage } from "@/lib/groq";
 import { recordUsage } from "@/lib/intelligence-db";
 import { randomUUID } from "node:crypto";
 import { requireStaffUser } from "@/lib/auth";
-import { callingGate } from "@/lib/workspace";
+import { callingGate, callLimitGate } from "@/lib/workspace";
 import { listInvoices } from "@/lib/db";
 import {
   requireAiRateLimit,
@@ -47,6 +47,13 @@ export async function POST(req: Request) {
   if (!workspaceGate.ok) {
     return NextResponse.json({ error: workspaceGate.error }, { status: workspaceGate.status });
   }
+  // Monthly AI limit (lib/workspace.ts AI_USAGE_LIMIT_DEFINITION):
+  // each ASR request records one provider_usage_events row, so a
+  // capped workspace is refused before any audio is read or sent.
+  const aiLimit = await callLimitGate(session.distributorId);
+  if (!aiLimit.ok) {
+    return NextResponse.json({ error: aiLimit.error }, { status: aiLimit.status });
+  }
   const limited = await requireAiRateLimit(req, "asr");
   if (limited) return limited;
   const declared = req.headers.get("content-length");
@@ -70,7 +77,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: gate.error }, { status: gate.status });
   }
   try {
-    const result = await groqTranscribeWithUsage(Buffer.from(await audio.arrayBuffer()), audio.name || "audio.webm");
+    // AI privacy: the client-supplied filename never leaves — it can
+    // carry a shop or invoice name. Only a generic name with the
+    // audio extension (Whisper's format hint) is sent. The audio
+    // itself is the retailer's own speech and cannot be scrubbed
+    // before transcription; that residual is inherent to ASR.
+    const ext = /\.(webm|wav|mp3|m4a|ogg|mp4|mpeg|mpga|flac)$/i.exec(audio.name ?? "")?.[1]?.toLowerCase() ?? "webm";
+    const result = await groqTranscribeWithUsage(Buffer.from(await audio.arrayBuffer()), `audio.${ext}`);
     // Usage metering with the provider-reported audio duration.
     // Absent duration stays null (unknown) — never recorded as zero.
     try {

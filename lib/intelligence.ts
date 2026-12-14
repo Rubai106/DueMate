@@ -68,11 +68,81 @@ export function collectionPolicy(i: { intent: Intent; openDispute: boolean; hist
   if (i.hoursSinceLast !== null && i.hoursSinceLast < cool) return { allowed: false, reason: `Cooldown (${cool}h between attempts).`, reconsider: `In ${Math.ceil(cool - i.hoursSinceLast)}h`, humanReview: false };
   return { allowed: true, reason: i.intent === "cannot_pay_now" ? "Temporary inability noted; normal respectful follow-up allowed within limits." : i.intent === "declines_proposal" ? "Proposal declined — not consent withdrawal; follow-up allowed within limits." : "No blocking policy condition.", reconsider: "Now", humanReview: false };
 }
-/** Allowlist: only these fields may leave for an external AI provider. */
+/** Structured-field allowlist for external AI providers: only these
+ *  fields may leave, and only as structured values. aiPayload is for
+ *  structured fields ONLY — it does not sanitise free text. The call
+ *  negotiation's free-text turns are a separate provider payload:
+ *  lib/call.ts builds them from a system prompt with no shop name or
+ *  invoice number, and scrubs history turns through
+ *  scrubProviderIdentifiers below before any send. Amounts and dates
+ *  stay in both payloads: they are negotiation-necessary. Callers
+ *  must still pass enum-like values (e.g. an intent code) — a field
+ *  name being allowed does not make an arbitrary string in it safe. */
+export const AI_PAYLOAD_ALLOWED_FIELDS = ["intent", "amount", "date", "language", "clarification_kind"] as const;
+export const AI_PROVIDER_PAYLOAD_DESCRIPTION =
+  "External AI providers receive no shop name, invoice number, or phone number. " +
+  "Structured payloads carry only intent/amount/date/language/clarification_kind (aiPayload). " +
+  "Call-negotiation chat carries a generic system prompt (amount due, due date, latest date, " +
+  "minimum installment, distributor rules) plus history turns scrubbed by " +
+  "scrubProviderIdentifiers. ASR audio is the retailer's own speech and cannot be scrubbed " +
+  "before transcription; its filename is generic. TTS text is pattern-scrubbed for " +
+  "phone/invoice-like strings before synthesis.";
 export function aiPayload(input: Record<string, unknown>) {
-  const allowed = ["intent", "amount", "date", "language", "clarification_kind"] as const;
   const out: Record<string, unknown> = {};
-  for (const k of allowed) if (input[k] !== undefined) out[k] = input[k];
+  for (const k of AI_PAYLOAD_ALLOWED_FIELDS) if (input[k] !== undefined) out[k] = input[k];
+  return out;
+}
+
+export interface ProviderIdentifiers {
+  shopName?: string | null;
+  invoiceNumber?: string | null;
+  phone?: string | null;
+}
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Phone-like: Bangladeshi mobile in Latin or Bangla digits, with an
+// optional +880/880/0 prefix and space/dash separators, plus any
+// other bare run of 10+ digits (account/phone-like). Amounts (with
+// commas or under 10 digits) and ISO dates never match.
+const PHONE_LIKE_RE =
+  /(?<![\d০-৯])(?:\+?880|0)[\s-]?1[3-9](?:[\s-]?\d){8}(?![\d০-৯])|(?<![\d০-৯])(?:\+?৮৮০|০)[\s-]?১[৩-৯](?:[\s-]?[০-৯]){8}(?![\d০-৯])|(?<![\d০-৯])(?:\d{10,}|[০-৯]{10,})(?![\d০-৯])/g;
+// Invoice-like: a known invoice prefix with a number (INV-221,
+// invoice 221, chalan-9), or a letter-code-dash-number token
+// (DM-1042). The exact invoice number is scrubbed separately below,
+// so this pattern is only the safety net for other references.
+const INVOICE_LIKE_RE =
+  /\b(?:inv(?:oice)?|chalan|challan)[-\s#]*\d[\w-]*\b|\b[a-z]{2,}[-/]\d{2,}[\w-]*\b/gi;
+
+/** Scrub identifiers out of free text before it leaves for an
+ *  external AI provider (Groq chat history, TTS text). Exact known
+ *  values (shop name, invoice number, phone) are replaced with
+ *  generic Bangla references, then phone-like and invoice-like
+ *  patterns are scrubbed as a safety net for values the caller did
+ *  not supply. Amounts, dates, and the rest of the sentence survive:
+ *  the negotiation still works, the identifiers do not leave.
+ *  Limits, honestly: a partial shop name ("Karim" for "Karim
+ *  Traders") and a name spelled differently from the ledger are not
+ *  caught — only the exact ledger values and the patterns above. */
+export function scrubProviderIdentifiers(text: string, identifiers: ProviderIdentifiers = {}): string {
+  let out = String(text ?? "");
+  const exact: [string | null | undefined, string][] = [
+    [identifiers.shopName, "আপনার দোকান"],
+    [identifiers.invoiceNumber, "এই চালান"],
+    [identifiers.phone, "ফোন নম্বর"],
+  ];
+  for (const [value, replacement] of exact) {
+    const v = String(value ?? "").trim();
+    // A 1-character value would nuke ordinary text; ledger values
+    // that short carry no identifying power on their own.
+    if (v.length < 2) continue;
+    out = out.replace(
+      new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(v)}(?![\\p{L}\\p{N}])`, "giu"),
+      replacement
+    );
+  }
+  out = out.replace(INVOICE_LIKE_RE, "এই চালান");
+  out = out.replace(PHONE_LIKE_RE, "ফোন নম্বর");
   return out;
 }
 export function manifest(files: Record<string, string>) {
