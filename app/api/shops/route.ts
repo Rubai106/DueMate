@@ -4,6 +4,7 @@ import { requireStaffUser, requireAdminUser } from "@/lib/auth";
 import { canonicaliseBDPhone, isUsableBDPhone, DUPLICATE_PHONE_WARNING, PHONE_WARNING } from "@/lib/phones";
 import { requireCsrf } from "@/lib/csrf";
 import { shopLimitGate } from "@/lib/workspace";
+import { recordFunnelEventSafe } from "@/lib/funnel";
 
 export const runtime = "nodejs";
 
@@ -34,6 +35,7 @@ export async function POST(req: Request) {
   const limit = await shopLimitGate(session.distributorId);
   if (!limit.ok) return NextResponse.json({ error: limit.error }, { status: limit.status });
   const id = await createShop(name, String(body?.phone ?? ""), weeklyCap, session.distributorId);
+  await recordFunnelEventSafe(session.distributorId, "first_shop");
   // Warn at creation for an unusable phone (v0.14.0, Batch 3, audit
   // J-P1-14): the failure used to surface only at call time,
   // mid-queue. Never block creation — a shop with no phone is

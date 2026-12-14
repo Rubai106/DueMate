@@ -5,6 +5,7 @@ import { mintRetailerLink, retailerLinkSecretIsConfigured } from "@/lib/retailer
 import { requireCsrf } from "@/lib/csrf";
 import { requestAppBaseUrl } from "@/lib/urls";
 import { evaluateCollectionPolicy } from "@/lib/intelligence-db";
+import { recordFunnelEventSafe } from "@/lib/funnel";
 
 export const runtime = "nodejs";
 
@@ -44,6 +45,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: policy.reason, policy }, { status: 409 });
   }
   const { token, expiresAt } = await mintRetailerLink(shopId);
+  await recordFunnelEventSafe(session.distributorId, "first_retailer_link");
   const origin = requestAppBaseUrl(req);
   return NextResponse.json({
     shopId: shop.id,
