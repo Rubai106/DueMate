@@ -14,7 +14,7 @@
 - Staff cap: direct user creation counts pending invites (counted in SQL, not the 50-row list).
 - Impact pending-cash includes unreferenced cash; evidence still-owed subtracts write-offs (search + summary + explanation). Snapshot list limit/offset clamped.
 - Auth/retailer/negotiation hardening: co-admins cannot disable a platform admin; forced password change cannot reuse the temporary password; BD mobile usernames canonicalise (+880/880/01) before lookup and lockout; invite landing shows the real role label; snapshot capture requires CSRF; retailer consent requires a boolean (fail closed); an invalid agreement action no longer expires a valid proposal; negotiation proposals are validated against outstanding balance and weekly cap with a clarify reply (LiveCall lock button labels the action amount); conversation expiry slides on each turn; policy frequency cap evaluates+records under a per-shop advisory lock; an invalid negotiation start consumes no contact attempt; Bangla error mapping diagnoses the bKash approval gate correctly; OCR is per-session rate-limited like ASR/TTS.
-- Verified: 1,093 tests, 1,091 passed / 0 failed / 2 skipped
+- Verified: 1,094 tests, 1,092 passed / 0 failed / 2 skipped
 
 ## v0.23.4 — Final-hardening pass
 

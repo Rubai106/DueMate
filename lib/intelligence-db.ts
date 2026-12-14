@@ -590,9 +590,9 @@ export const markCallContactUnreached = (sid: string) =>
 // ---------------------------------------------------------------------------
 export async function closeOutReport(distributorId: number, from: string, to: string) {
   const [openingSnap, closingSnap, dateSources, unallocatedRow, disputeRow] = await Promise.all([
-    one<any>(`SELECT * FROM receivables_snapshots WHERE distributor_id=$1 AND business_date<=$2
+    one<any>(`SELECT *, captured_at::text AS captured_at_text FROM receivables_snapshots WHERE distributor_id=$1 AND business_date<=$2
       ORDER BY business_date DESC LIMIT 1`, [distributorId, from]),
-    one<any>(`SELECT * FROM receivables_snapshots WHERE distributor_id=$1 AND business_date<=$2
+    one<any>(`SELECT *, captured_at::text AS captured_at_text FROM receivables_snapshots WHERE distributor_id=$1 AND business_date<=$2
       ORDER BY business_date DESC LIMIT 1`, [distributorId, to]),
     periodSources(distributorId, from, to),
     // Confirmed cash receipts not yet allocated to an invoice, minus
@@ -613,6 +613,12 @@ export async function closeOutReport(distributorId: number, from: string, to: st
   ]);
   const snapDate = (s: any) => (s ? String(s.business_date).slice(0, 10) : null);
   const snapTs = (s: any) => (s?.captured_at ? new Date(s.captured_at).toISOString() : null);
+  // Movement window bounds must keep Postgres microsecond precision:
+  // JS Date truncates to milliseconds, so an invoice created in the
+  // same millisecond as (but before) the opening capture would fall
+  // after the truncated bound and be double-counted as a new invoice
+  // (CI failure: discrepancy = -invoice amount). Use the raw text.
+  const snapTsExact = (s: any) => (s?.captured_at_text ? String(s.captured_at_text) : snapTs(s));
   const opening = openingSnap && snapDate(openingSnap) === from ? Number(openingSnap.total_outstanding) : null;
   const actualClosing = closingSnap && snapDate(closingSnap) === to ? Number(closingSnap.total_outstanding) : null;
   // v0.23.5: when both snapshots are exact, movements are bounded by
@@ -620,7 +626,7 @@ export async function closeOutReport(distributorId: number, from: string, to: st
   // that reconciles against intraday captures. Date-bucketed sources
   // remain the display fallback when a snapshot is missing.
   const sources = opening !== null && actualClosing !== null && snapTs(openingSnap) && snapTs(closingSnap)
-    ? await periodSourcesBetween(distributorId, snapTs(openingSnap)!, snapTs(closingSnap)!)
+    ? await periodSourcesBetween(distributorId, snapTsExact(openingSnap)!, snapTsExact(closingSnap)!)
     : dateSources;
   const base = opening === null ? null : closeOut({
     opening, actualClosing: actualClosing ?? undefined, ...sources,

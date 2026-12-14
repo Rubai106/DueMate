@@ -15,7 +15,7 @@ Q&A, or video). Written 14 December 2026.*
 > (evidence timeline, partner API + signed webhooks, funnel events) and
 > the v0.23.2/v0.23.3 audit and hardening passes; demo them from the
 > live site once deployed, otherwise from a local v0.23.5 build. Suite
-> at v0.23.5: 1,093 tests, 1,091 passed / 0 failed / 2 skipped; migrations through 0026. All demo data is synthetic. There is no pilot,
+> at v0.23.5: 1,094 tests, 1,092 passed / 0 failed / 2 skipped; migrations through 0026. All demo data is synthetic. There is no pilot,
 > no customer, no live bKash (sandbox only), and no automated calling —
 > say so before a judge has to ask.
 
@@ -152,7 +152,7 @@ evidence only, no real-conversation accuracy claim.
 - **"NRB / global?"** No NRB collaborator and no non-Bangladesh evidence.
   Design is portable, localisation is not; we claim inspectability and
   no-lock-in exports, not traction abroad.
-- **"Test evidence?"** Suite at v0.23.5: 1,093 tests, 1,091 passed / 0 failed / 2 skipped (1 skipped — Tesseract absent),
+- **"Test evidence?"** Suite at v0.23.5: 1,094 tests, 1,092 passed / 0 failed / 2 skipped (1 skipped — Tesseract absent),
   typecheck + production build clean, browser checks at 360/1280px, CI per
   push/PR. Synthetic fixtures only.
 - **"What do you do in the live-build hour?"** Whatever judges ask within

@@ -329,6 +329,25 @@ dbTest("5: same-day payment after closing capture reconciles; dispute in period 
     /immutable|snapshot/i);
 });
 
+dbTest("5b: close-out window keeps microsecond capture precision (no double-count)", async () => {
+  // Invoice created 800us before the opening capture, same
+  // millisecond: a JS-Date-truncated bound would count it again as a
+  // new invoice (discrepancy = -9000 in CI run #155).
+  const dist = await makeWorkspace(); await makeUser(dist);
+  const shop = await makeShop(dist);
+  const inv = await makeInvoice(shop, 9000);
+  await pool().query(`UPDATE invoices SET created_at='2026-12-14T00:00:00.123100Z' WHERE id=$1`, [inv]);
+  const snap = (date: string, ts: string) => pool().query(
+    `INSERT INTO receivables_snapshots(distributor_id,business_date,captured_at,capture_source,definition_version,total_outstanding,current_debt,buckets,disputed,in_review,held,pending_cash,pending_credits,verified_allocated,approved_credits,outstanding_invoices,shops_with_debt)
+     VALUES($1,$2,$3,'test',2,9000,9000,'{}',0,0,0,0,0,0,0,1,1)`, [dist, date, ts]);
+  await snap("2026-12-10", "2026-12-14T00:00:00.123900Z");
+  await snap("2026-12-12", "2026-12-14T00:00:00.124900Z");
+  const r = await intel.closeOutReport(dist, "2026-12-10", "2026-12-12");
+  assert.equal(r.newInvoices, 0, JSON.stringify(r));
+  assert.equal(r.reconciles, true, JSON.stringify(r));
+  assert.equal(r.discrepancy, 0);
+});
+
 // --- 9: webhook per-row claim / conditional mark ----------------------
 dbTest("9: delivered delivery is never overwritten; concurrent senders send once", async () => {
   const dist = await makeWorkspace(); await makeUser(dist);
