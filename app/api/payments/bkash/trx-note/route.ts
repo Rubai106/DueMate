@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   const invoiceId = Number(body?.invoiceId);
   const trxNumber = typeof body?.trxNumber === "string" ? body.trxNumber.trim() : "";
   if (!invoiceId || !trxNumber) {
-    return NextResponse.json({ error: "invoiceId and a transaction number are required" }, { status: 400 });
+    return NextResponse.json({ error: "Choose the invoice and enter the bKash transaction number." }, { status: 400 });
   }
   if (trxNumber.length > 100) {
     return NextResponse.json({ error: "transaction number is too long" }, { status: 400 });

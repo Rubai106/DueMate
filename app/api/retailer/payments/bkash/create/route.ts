@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   const invoiceId = Number(body?.invoiceId);
   const amount = Number(body?.amount);
   if (!invoiceId || !Number.isFinite(amount)) {
-    return NextResponse.json({ error: "invoiceId and amount are required" }, { status: 400 });
+    return NextResponse.json({ error: "Choose the invoice and enter the amount." }, { status: 400 });
   }
   const invoice = await invoiceById(invoiceId,retailer.shopId);
   if (!invoice || invoice.shop_id !== retailer.shopId) {

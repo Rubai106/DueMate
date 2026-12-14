@@ -176,10 +176,13 @@ dbTest("3: owner rejects dead-end pending cash; split allocation then works", as
   const shop = await makeShop(dist);
   const invA = await makeInvoice(shop, 5000);
   const invB = await makeInvoice(shop, 5000);
-  // Pending cash bigger than invA's balance: can never confirm.
-  const pending = await lib.recordCashPaymentAtomic(invA, 9000, "CASH", "CASH · staff", uniq("cash"));
-  assert.equal(pending.ok, true, JSON.stringify(pending));
-  const pendingId = pending.paymentId ?? pending.id;
+  // Legacy pending cash bigger than invA's balance (recorded before
+  // v0.23.8 refused overpayments at record time): can never confirm,
+  // so the owner's reject is the exit. Seeded directly, like the
+  // stuck live record.
+  const pendingId = (await pool().query(
+    `INSERT INTO payments(invoice_id,amount,matched,source,environment,reference)
+     VALUES($1,9000,false,'CASH','operational','CASH · staff') RETURNING id`, [invA])).rows[0].id;
   // Confirmed unreferenced cash to split across A and B.
   const conf = (await pool().query(
     `INSERT INTO payments(shop_id,amount,matched,source,environment,reference)

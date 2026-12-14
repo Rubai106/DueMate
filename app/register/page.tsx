@@ -3,7 +3,8 @@
 // v0.21.3 (R4): rendered per request via layout.tsx in this folder,
 // so the CSP nonce minted in middleware matches the inline scripts
 // Next stamps (segment config is ignored in client components).
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { isUsableBDPhone } from "@/lib/phones";
 import { inputCls, goldBtn, cardCls } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
 
@@ -43,12 +44,24 @@ export default function RegisterPage() {
     window.location.href = "/dashboard";
   }
 
-  const ready =
-    businessName.trim().length >= 2 &&
-    ownerName.trim().length >= 2 &&
-    mobile.trim().length >= 11 &&
-    password.length >= 8 &&
-    consent;
+  // Already signed in? Registration is not for you - go to the
+  // dashboard instead of a form that would create a second workspace
+  // (v0.23.8 live test: /register was reachable while signed in).
+  useEffect(() => {
+    fetch("/api/auth/me").then((r) => r.json()).then((d) => {
+      if (d?.loggedIn) window.location.href = "/dashboard";
+    }).catch(() => {});
+  }, []);
+
+  // Inline reasons (v0.23.8): the button used to stay grey with no
+  // explanation for an invalid mobile or short password.
+  const problems: string[] = [];
+  if (businessName.trim().length < 2) problems.push("enter your business name");
+  if (ownerName.trim().length < 2) problems.push("enter your name");
+  if (!isUsableBDPhone(mobile)) problems.push("enter a valid Bangladeshi mobile number, like 01712345678");
+  if (password.length < 8) problems.push(`make the password at least 8 characters (currently ${password.length})`);
+  if (!consent) problems.push("tick the terms box");
+  const ready = problems.length === 0;
 
   return (
     <main className="relative z-10 mx-auto max-w-md px-5 pb-24 pt-16 text-center">
@@ -126,6 +139,11 @@ export default function RegisterPage() {
         <button onClick={register} disabled={busy || !ready} className={`${goldBtn} mt-5 w-full`}>
           {busy ? "Creating your workspace…" : "Create your workspace"}
         </button>
+        {!ready && !busy && (
+          <p role="status" className="mt-2 text-xs leading-relaxed text-vault-muted">
+            To continue: {problems.join("; ")}.
+          </p>
+        )}
         {msg && <p className="mt-3 text-sm text-vault-muted">{msg}</p>}
         <p className="mt-4 text-center text-sm text-vault-muted">
           Already have a workspace?{" "}

@@ -66,7 +66,7 @@ export function AddShopForm() {
  );
 }
 
-export function AddInvoiceForm({ shops }: { shops: { id: number; name: string }[] }) {
+export function AddInvoiceForm({ shops }: { shops: { id: number; name: string; phone?: string }[] }) {
  const router = useRouter();
  const [busy, setBusy] = useState(false);
  // v0.12.0, §16 item 17: see AddShopForm — same silent-reset fix.
@@ -113,11 +113,11 @@ export function AddInvoiceForm({ shops }: { shops: { id: number; name: string }[
  <select name="shopId" required className={`${inputCls} min-w-[120px] flex-1`} defaultValue="">
  <option value="" disabled>Choose shop…</option>
  {shops.map((s) => (
- <option key={s.id} value={s.id} className="text-black">{s.name}</option>
+ <option key={s.id} value={s.id} className="text-black">{s.name}{s.phone ? ` (${s.phone})` : ""}</option>
  ))}
  </select>
  <input name="number" required placeholder="INV-230" className={`${inputCls} min-w-[120px] flex-1`} />
- <input name="amount" type="number" min="1" required placeholder="Amount ৳" className={`${inputCls} min-w-[120px] flex-1`} />
+ <input name="amount" type="number" min="1" step="1" max="100000000" required placeholder="Amount ৳ (whole taka)" className={`${inputCls} min-w-[120px] flex-1`} />
  {/* Text date, not a native date picker (v0.11.11, review item 16):
      the picker rendered mm/dd/yyyy in some locales and was marked
      invalid before being touched, while the server only accepts

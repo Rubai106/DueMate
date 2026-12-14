@@ -20,7 +20,7 @@ type SP = Promise<Record<string, string | undefined>>;
 export default async function AgeingPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const { distributorId, role } = await dashboardSession();
-  if (canExport(role)) { try { await captureSnapshot(distributorId, dhakaToday(), "opportunistic"); } catch {} }
+  if (canExport(role)) { try { await captureSnapshot(distributorId, dhakaToday(), "opportunistic", { refresh: true }); } catch {} }
   const snapshots = await listSnapshots(distributorId, 50, 0, sp.hist ?? "");
   const promisePerf = await promisePerformance(distributorId);
   const disputeAge = await disputeAgeing(distributorId);
@@ -34,6 +34,8 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
   const page = Math.max(1, Number(sp.page) || 1);
   const dueFrom = isRealCalendarDate(sp.from ?? "") ? sp.from : undefined;
   const dueTo = isRealCalendarDate(sp.to ?? "") ? sp.to : undefined;
+  const dateError = dueFrom && dueTo && dueFrom > dueTo
+    ? `Due from (${dueFrom}) is after due to (${dueTo}) - swap the dates to see results.` : null;
   const filter = { asOf, routeId, srUserId, shopQuery, dueFrom, dueTo };
   const [summary, list, routes, users] = await Promise.all([
     ageingReport(distributorId, filter),
@@ -59,6 +61,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
         <section className={cardCls} aria-label="Ageing filters">
           <Kicker>Overdue ageing · as of {asOf} (Dhaka)</Kicker>
           <h2 className="mt-2 font-vault text-[1.15rem] font-semibold">How late is the money?</h2>
+          {dateError && <p role="alert" className="mt-2 rounded-lg border border-red-400/50 px-3 py-2 text-sm text-[#b3261e]">{dateError}</p>}
           <p className="mt-1 max-w-3xl text-sm text-vault-muted">Grouped by each invoice&apos;s due date. Disputed, held (allocation/delivery review, retailer hold) and historical-review balances are shown separately and are not counted as collectible — but they are included in the totals, never hidden. Cash and credit notes still waiting for a check are shown, not subtracted.</p>
           <form className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" method="get">
             <label className="text-sm">Shop or phone<input name="q" defaultValue={sp.q ?? ""} className={inputCls + " mt-1"} /></label>
@@ -113,7 +116,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
               </tr>
             </tbody>
           </table>
-          <p className="mt-3 text-xs text-vault-muted">Daily snapshots are captured opportunistically (owner/accountant visit), by API, or CLI. Missed days stay gaps — never fabricated.</p>
+          <p className="mt-3 text-xs text-vault-muted">Today&apos;s snapshot refreshes on every owner/accountant visit so it reconciles with the live ledger; past days never change. Missed days stay gaps — never fabricated.</p>
         </section>
 
 
@@ -124,7 +127,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
             const norm = (x:any)=>({business_date:String(x.business_date).slice(0,10),total_outstanding:Number(x.total_outstanding),buckets:x.buckets,disputed:Number(x.disputed),in_review:Number(x.in_review),pending_cash:Number(x.pending_cash),pending_credits:Number(x.pending_credits),verified_allocated:Number(x.verified_allocated)});
             const t = trend(norm(cur), prev ? norm(prev) : null);
             return <div className="mt-2 text-sm">
-              <p>Current outstanding <strong>{formatTaka(Number(cur.total_outstanding))}</strong> ({String(cur.business_date).slice(0,10)}){prev ? <> vs {formatTaka(Number(prev.total_outstanding))} ({String(prev.business_date).slice(0,10)}): change {formatTaka(t.change ?? 0)}{t.pct !== null ? ` (${t.pct}%)` : ""}</> : " — no earlier snapshot"}. {t.note}</p>
+              <p>Current outstanding <strong>{formatTaka(Number(cur.total_outstanding))}</strong> (snapshot {String(cur.business_date).slice(0,10)}, refreshed today){prev ? <> vs {formatTaka(Number(prev.total_outstanding))} ({String(prev.business_date).slice(0,10)}): change {formatTaka(t.change ?? 0)}{t.pct !== null ? ` (${t.pct}%)` : ""}</> : " — no earlier snapshot"}. {t.note}</p>
               <p className="mt-1">Collection quality: verified allocated {formatTaka(Number(cur.verified_allocated))} · pending cash {formatTaka(Number(cur.pending_cash))} (not collected) · promised open {formatTaka(Number(cur.promised_open))} (not money) · approved credits {formatTaka(Number(cur.approved_credits))} (debt reduction, not payment) · disputed {formatTaka(Number(cur.disputed))} · held {formatTaka(Number(cur.held ?? 0))} · in review {formatTaka(Number(cur.in_review))}</p>
               {prev && <p className="mt-1">Ageing movement: {ageingMovement(norm(cur), norm(prev)).map(m=>`${m.bucket} ${formatTaka(m.change)}`).join(" · ")}</p>}
               <p className="mt-1">Promise performance: kept {promisePerf.kept}, broken {promisePerf.broken}, expired {promisePerf.expired}, open {promisePerf.open} (denominator {promisePerf.total}).</p>

@@ -79,6 +79,7 @@ export default function SettlementBlocks({
  const [cashAmount, setCashAmount] = useState("");
  const [cashMsg, setCashMsg] = useState<{ ok: boolean; text: string } | null>(null);
  const [confirmMsg, setConfirmMsg] = useState<string | null>(null);
+ const [rejectReasons, setRejectReasons] = useState<Record<number, string>>({});
  const [trxInvId, setTrxInvId] = useState(openInvoices[0]?.id ?? 0);
  const [trxNumber, setTrxNumber] = useState("");
  const [trxMsg, setTrxMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -108,6 +109,10 @@ export default function SettlementBlocks({
  }
  async function cashRecord() {
  if (!cashSelId) return;
+ const sel = openInvoices.find((i) => i.id === cashSelId);
+ const amt = Number(cashAmount);
+ if (!Number.isInteger(amt) || amt <= 0) { setCashMsg({ ok: false, text: "Enter the cash amount in whole taka." }); return; }
+ if (sel && amt > sel.remaining) { setCashMsg({ ok: false, text: `That is more than the ${formatTaka(sel.remaining)} still owed on ${sel.number}. Record only what is owed here, or record the extra as cash received offline.` }); return; }
  setBusy("cash");
  setCashMsg(null);
  try {
@@ -147,15 +152,15 @@ export default function SettlementBlocks({
  }
 
  async function cashReject(paymentId: number) {
- const reason = window.prompt("Why is this pending cash being rejected? It will be recorded and can never be confirmed afterwards.");
- if (!reason || reason.trim().length < 4) { if (reason !== null) setConfirmMsg("✕ Enter a reason (at least 4 characters) to reject pending cash."); return; }
+ const reason = (rejectReasons[paymentId] ?? "").trim();
+ if (reason.length < 4) { setConfirmMsg("✕ Write why this pending cash is being rejected (at least 4 characters) in the box above the Reject button."); return; }
  setBusy(`reject-${paymentId}`);
  setConfirmMsg(null);
  try {
  const res = await fetch("/api/payments/cash/reject", {
  method: "POST",
  headers: { ...csrfHeaders(), "Content-Type": "application/json" },
- body: JSON.stringify({ paymentId, reason: reason.trim() }),
+ body: JSON.stringify({ paymentId, reason }),
  });
  const data = await res.json();
  setConfirmMsg(res.ok ? `✓ ${data.message}` : `✕ ${data.error ?? "Failed"}`);
@@ -294,7 +299,7 @@ export default function SettlementBlocks({
  >
  {openInvoices.map((i) => (
  <option key={i.id} value={i.id} className="text-black">
- {i.number} — {i.shopName} — {formatTaka(i.amount)}
+ {i.number} — {i.shopName} — {formatTaka(i.remaining)} still owed
  </option>
  ))}
  </select>
@@ -355,6 +360,15 @@ export default function SettlementBlocks({
  >
  {busy === `confirm-${p.id}` ? "Confirming…" : p.invoiceId === null ? "Confirm cash received" : "Confirm — count it as paid"}
  </button>
+ <label className="mt-3 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ Why reject this pending cash? (recorded; it can never be confirmed afterwards)
+ <input
+ className={inputCls + " mt-1"}
+ placeholder="e.g. wrong amount recorded"
+ value={rejectReasons[p.id] ?? ""}
+ onChange={(e) => setRejectReasons({ ...rejectReasons, [p.id]: e.target.value })}
+ />
+ </label>
  <button
  onClick={() => cashReject(p.id)}
  disabled={busy !== ""}

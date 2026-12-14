@@ -51,6 +51,8 @@ const NAV: { href: string; label: string; countKey?: keyof SidebarCounts }[] = [
   { href: "/dashboard/close-out", label: "Close-out" },
   { href: "/dashboard/evidence", label: "Evidence Timeline" },
   { href: "/dashboard/impact", label: "Impact" },
+  { href: "/dashboard/business", label: "Business" },
+  { href: "/dashboard/partner", label: "Partner API" },
   { href: "/dashboard/onboarding", label: "Getting Started" },
 ];
 
@@ -92,7 +94,7 @@ export default function DashboardSidebar({
               <span>{item.label}</span>
               {count !== null && (
                 <span className="rounded-full bg-[rgba(255,255,255,0.12)] px-2 py-0.5 font-mono text-[0.65rem] text-accent-soft">
-                  {item.countKey === "shops" ? `${count} shops` : item.countKey === "due" ? `${count} due` : `${count} open`}
+                  {item.countKey === "shops" ? `${count} shop${count === 1 ? "" : "s"}` : item.countKey === "due" ? `${count} due` : `${count} open`}
                 </span>
               )}
             </a>

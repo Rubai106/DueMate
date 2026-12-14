@@ -33,6 +33,7 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
 }) {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Found[]>([]);
+  const [searched, setSearched] = useState<string | null>(null);
   const [picked, setPicked] = useState<Found | null>(null);
   const [form, setForm] = useState({ category: "return", description: "", quantity: "", amount: "", reason: "", supportingRef: "" });
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
@@ -42,8 +43,10 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
 
   async function search() {
     setPicked(null);
-    const r = await fetch(`/api/invoices/lookup?q=${encodeURIComponent(query)}`);
+    const q = query.trim();
+    const r = await fetch(`/api/invoices/lookup?q=${encodeURIComponent(q)}`);
     setFound(r.ok ? (await r.json()).invoices : []);
+    setSearched(q);
   }
   async function create(submit: boolean) {
     if (!picked) return;
@@ -92,7 +95,11 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
               ))}
             </ul>
           )}
-          {query && found.length === 0 && <p className="mt-2 text-xs text-vault-muted">Search finds open and disputed invoices only — a settled invoice cannot take a credit note.</p>}
+          {searched !== null && found.length === 0 && !picked && (
+            <p role="status" className="mt-3 rounded-lg border border-hairline px-3 py-2 text-sm text-vault-muted">
+              No open or disputed invoice matches &ldquo;{searched}&rdquo;. Check the invoice number or shop name and search again — a settled invoice cannot take a credit note.
+            </p>
+          )}
           {picked && (
             <div className="mt-4 space-y-3">
               <p className="text-sm">

@@ -483,6 +483,21 @@ export async function createShop(name: string, phone: string, weeklyCap: number,
  *  cap. An empty phone never matches: shops with no phone are
  *  unlinked to any retailer. The caller only learns that a duplicate
  *  exists — never the other shop's name, distributor, or locks. */
+/** Exact duplicate shop in the same workspace (v0.23.8): same name
+ *  (case/space-insensitive) AND same canonical phone. Two identical
+ *  rows are indistinguishable in every picker, so creation is refused
+ *  with a plain message. Same phone with a different name stays a
+ *  warning only (shared contact is legitimate). */
+export async function findDuplicateShop(distributorId: number, name: string, phone: string): Promise<{ id: number; name: string } | null> {
+  const canonical = canonicaliseBDPhone(phone);
+  if (!canonical) return null;
+  const row = await qOne<{ id: number; name: string }>(
+    "SELECT id, name FROM shops WHERE distributor_id = $1 AND phone = $2 AND lower(regexp_replace(trim(name), '\\s+', ' ', 'g')) = lower(regexp_replace(trim($3), '\\s+', ' ', 'g')) LIMIT 1",
+    [distributorId, canonical, name]
+  );
+  return row ?? null;
+}
+
 export async function hasShopWithPhone(phone: string, excludeShopId?: number): Promise<boolean> {
   const canonical = canonicaliseBDPhone(phone);
   if (!canonical) return false;
@@ -968,13 +983,24 @@ export async function recordCashPaymentAtomic(
             remaining: Math.max(0, invoiceAmount - (paidRow?.total ?? 0)),
           } as CashAtomicResult;
         }
-        const invoice = await qOne<InvoiceRow>("SELECT * FROM invoices WHERE id = $1", [invoiceId], client);
+        const invoice = await qOne<InvoiceRow>("SELECT * FROM invoices WHERE id = $1 FOR UPDATE", [invoiceId], client);
         if (!invoice) {
           return { ok: false, reason: "invoice not found" } as CashAtomicResult;
         }
         if ((await client.query("SELECT historical_hold FROM invoice_financial_state WHERE id=$1",[invoiceId])).rows[0]?.historical_hold) return {ok:false,reason:"Historical review blocks collection"} as CashAtomicResult;
         if (invoice.status !== "OPEN") {
           return { ok: false, reason: `invoice is ${invoice.status.toLowerCase()}` } as CashAtomicResult;
+        }
+        // Overpayment is refused at RECORD time (v0.23.8, live test:
+        // 9999 recorded against a 300 invoice, then unconfirmable and
+        // stuck pending). Cash above what is still owed can never be
+        // confirmed, so it must never enter the pending list. Money
+        // above the balance belongs in unreferenced cash, where the
+        // owner assigns it deliberately.
+        const alreadyPaid = await paidTotalForInvoiceTx(client, invoiceId);
+        const stillOwed = Math.max(0, netFace(invoice) - alreadyPaid);
+        if (amount > stillOwed) {
+          return { ok: false, reason: `That is more than the ${formatTaka(stillOwed)} still owed on this invoice. Record only what is owed here, or record the extra as cash received offline.` } as CashAtomicResult;
         }
         // Pending by design (v0.11.7): matched = false, no settle — the
         // owner confirms it separately (confirmCashPaymentAtomic).

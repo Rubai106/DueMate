@@ -53,10 +53,10 @@ export async function POST(req: Request) {
   const invoiceId = Number(body?.invoiceId);
   const amount = Number(body?.amount);
   if (!invoiceId || !Number.isInteger(amount) || amount <= 0 || amount>2147483647) {
-    return NextResponse.json({ error: "invoiceId and a positive amount are required" }, { status: 400 });
+    return NextResponse.json({ error: "Choose the invoice and enter the cash amount in whole taka." }, { status: 400 });
   }
   const invoice = await tenantInvoice(invoiceId,sessionUser.distributorId);
-  if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
+  if (!invoice) return NextResponse.json({ error: "That invoice was not found in your workspace." }, { status: 404 });
   // No OPEN pre-check here on purpose: a retry with the same key must
   // return the ORIGINAL result even after the first payment was
   // confirmed and settled the invoice. recordCashPaymentAtomic looks

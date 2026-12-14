@@ -6,6 +6,7 @@ import { requireStaffUser } from "@/lib/auth";
 import { validateEvidenceNote, formatEvidenceNote } from "@/lib/delivery-evidence";
 import { requireCsrf } from "@/lib/csrf";
 import { bookkeepingGate } from "@/lib/workspace";
+import { dhakaToday } from "@/lib/api-helpers";
 
 export const runtime = "nodejs";
 
@@ -55,19 +56,19 @@ export async function POST(req: Request) {
   const evidenceType = body?.evidenceType === "photo" ? "photo" : "note";
   if (!promiseId || !/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate)) {
     return NextResponse.json(
-      { error: "promiseId and deliveryDate (yyyy-mm-dd) are required" },
+      { error: "Choose the promise and enter the delivery date as yyyy-mm-dd." },
       { status: 400 }
     );
   }
   if (expectedDeliveryDate && !/^\d{4}-\d{2}-\d{2}$/.test(expectedDeliveryDate)) {
     return NextResponse.json(
-      { error: "expectedDeliveryDate must be yyyy-mm-dd" },
+      { error: "Enter the agreed delivery date as yyyy-mm-dd." },
       { status: 400 }
     );
   }
   if (!products || !Number.isFinite(price) || price < 0) {
     return NextResponse.json(
-      { error: "products and a non-negative price are required" },
+      { error: "Enter what was delivered and its price in whole taka." },
       { status: 400 }
     );
   }
@@ -80,6 +81,8 @@ export async function POST(req: Request) {
     }
     evidence = formatEvidenceNote(checked.note);
   }
+  if (isRealCalendarDate(deliveryDate) && deliveryDate > dhakaToday())
+    return NextResponse.json({ error: "The delivery date is in the future. A delivery can only be recorded after it happens - check the date." }, { status: 400 });
   if(!isRealCalendarDate(deliveryDate) || (expectedDeliveryDate && !isRealCalendarDate(expectedDeliveryDate)) ||
     !Number.isSafeInteger(price) || price>2147483647 || products.length>500 || evidence.length>3000)
     return NextResponse.json({error:"Check the dates, whole taka price and evidence length"},{status:400});

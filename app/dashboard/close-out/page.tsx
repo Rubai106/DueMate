@@ -31,11 +31,13 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
   const today = dhakaToday();
   const to = isRealCalendarDate(sp.to ?? "") ? sp.to! : today;
   const from = isRealCalendarDate(sp.from ?? "") && sp.from! < to ? sp.from! : addDays(to, -30);
+  const dateError = (sp.from || sp.to) && (from !== sp.from || to !== sp.to)
+    ? "Those dates could not be used (from must be a real date before to) - showing the last 30 days instead." : null;
   // Closing on today: capture today's snapshot first (owner/
   // accountant visit, same as the ageing page) so actual closing
   // is a real dated figure, not a reconstruction.
   if (canExport(role) && to === today && distributorId > 0) {
-    try { await captureSnapshot(distributorId, today, "opportunistic"); } catch { /* report still renders, closing unknown */ }
+    try { await captureSnapshot(distributorId, today, "opportunistic", { refresh: true }); } catch { /* report still renders, closing unknown */ }
   }
   const r = await closeOutReport(distributorId, from, to);
   const money = (v: number | null) => (v === null ? t.unknown : formatTaka(v));
@@ -77,6 +79,7 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
         <section className={cardCls} aria-label={t.closeOutTitle}>
           <Kicker>{t.closeOutTitle} · {from} → {to} (Asia/Dhaka)</Kicker>
           <h2 className="mt-2 font-vault text-[1.15rem] font-semibold">{t.closeOutTitle}</h2>
+          {dateError && <p role="alert" className="mt-2 rounded-lg border border-red-400/50 px-3 py-2 text-sm text-[#b3261e]">{dateError}</p>}
           <p className="mt-1 max-w-3xl text-sm text-vault-muted">{t.closeOutIntro}</p>
           <form className="mt-4 flex flex-wrap items-end gap-3" method="get">
             <div>

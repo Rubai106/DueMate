@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
   const invoiceId = Number(new URL(req.url).searchParams.get("invoiceId"));
-  if (!invoiceId) return NextResponse.json({ error: "invoiceId is required" }, { status: 400 });
+  if (!invoiceId) return NextResponse.json({ error: "Choose the invoice first." }, { status: 400 });
   if (!(await listInvoices(session.distributorId)).some((i) => i.id === invoiceId)) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   }
