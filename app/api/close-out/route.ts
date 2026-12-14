@@ -20,7 +20,10 @@ export async function GET(req: Request) {
   }
   const url = new URL(req.url);
   const to = url.searchParams.get("to") ?? dhakaToday();
-  const from = url.searchParams.get("from") ?? to;
+  // Default period = last 30 days, same as the close-out page
+  // (was from=to=today, which the from<to check then rejected).
+  const from = url.searchParams.get("from")
+    ?? new Date(Date.parse(`${to}T00:00:00Z`) - 30 * 86400000).toISOString().slice(0, 10);
   if (!isRealCalendarDate(from) || !isRealCalendarDate(to) || from >= to) {
     return NextResponse.json({ error: "from and to must be real dates with from before to" }, { status: 400 });
   }

@@ -73,7 +73,7 @@ const en: IntelligenceStrings = {
     "Each step is checked against real records in this workspace. Nothing is marked done by hand, and sample data is labelled, never counted as your progress.",
   stepDone: "Done",
   stepTodo: "To do",
-  warningsTitle: "Missing configuration and warnings",
+  warningsTitle: "Warnings",
 };
 
 const bn: IntelligenceStrings = {

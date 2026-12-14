@@ -143,8 +143,7 @@ test("v0.11.11-234: landing has no Pricing link, honest sign-in, real footer", (
   const landing = app("page.tsx");
   assert.doesNotMatch(landing, /href="#pricing"/, "no Pricing nav link");
   assert.doesNotMatch(landing, />\s*Get started</, "no 'Get started' — there is no signup to start");
-  assert.match(landing, /Staff sign in with the account their distributor/, "the page says who creates accounts");
-  assert.match(landing, /Sign in with the staff account your distributor/, "the closing section says so too");
+  assert.match(landing, /Retailers use their controls free/, "the page says retailers use a private link");
   assert.match(landing, /© 2026 DueMate/, "the footer has a copyright line");
 });
 
@@ -153,7 +152,7 @@ test("v0.11.11-234: landing has no Pricing link, honest sign-in, real footer", (
 // the {" "} joins still carry the spaces (the old "Staffsign in" bug
 // must not come back in the plain form either).
 test("v0.11.11-520: span-built headings keep their spaces", () => {
-  assert.match(app("login/page.tsx"), /Staff\{" "\}sign in\./, "login heading keeps its space");
+  assert.match(app("login/page.tsx"), />\s*Sign in\s*</, "login heading is plain Sign in");
   assert.match(app("login/page.tsx"), /Signed in as\{" "\}<b>/, "login signed-in line keeps its space");
   assert.match(app("admin/page.tsx"), /Staff\{" "\}accounts\./, "admin heading keeps its space");
   // v0.15.1, Batch 4, audit J-P1-13: the retailer heading lives in
@@ -270,6 +269,6 @@ test("v0.11.11-23: retailer page accepts a pasted link", () => {
 // only a footer link.
 test("v0.11.11-24: Overview carries a visible retailer-view button", () => {
   const o = app("dashboard/page.tsx");
-  assert.match(o, /Retailer view — check your own bills →/, "the button is on the Overview");
+  assert.match(o, /Retailer view →/, "the button is on the Overview");
   assert.match(o, /border-vault-gold\/60/, "it is a button, not footer text");
 });

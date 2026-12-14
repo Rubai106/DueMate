@@ -38,7 +38,7 @@
     "webhooks:deliver": "node --env-file-if-exists=.env --experimental-strip-types scripts/webhook-deliver.ts",
     "drill:backup": "node --experimental-strip-types scripts/backup-restore-drill.ts"
   },
-  "version": "0.23.9",
+  "version": "0.23.10",
   "overrides": {
     "postcss": "$postcss"
   }

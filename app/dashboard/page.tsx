@@ -46,7 +46,7 @@ export default async function Dashboard() {
     : { steps: [], warnings: [], demoData: false, doneCount: 0 };
   const checklistItems = onboarding.steps.map((step) => ({
     label: step.label,
-    hint: `${step.hint} ${step.evidence}`,
+    hint: step.done ? step.evidence : step.hint,
     href: step.href,
     done: step.done,
   }));
@@ -57,9 +57,9 @@ export default async function Dashboard() {
   const checklistStatusLine =
     workspaceStatus(workspace) === "trial"
       ? trialDaysLeft(workspace) > 0
-        ? `Your 30-day trial has ${trialDaysLeft(workspace)} day(s) left. Bookkeeping is open now; AI-assisted browser negotiation and bKash payment links unlock after approval.`
-        : "Your trial period has ended. Bookkeeping stays open; AI-assisted browser negotiation and bKash payment links unlock after approval."
-      : "Your workspace is approved — AI-assisted browser negotiation and bKash payment links are unlocked.";
+        ? `Trial: ${trialDaysLeft(workspace)} day(s) left. AI negotiation and bKash links unlock after approval.`
+        : "Trial ended. AI negotiation and bKash links unlock after approval."
+      : "Approved — AI negotiation and bKash links are unlocked.";
   // v0.12.0, §16 item 5: "today" is the Dhaka date.
 
   const todayISO = dhakaTodayISO();
@@ -125,10 +125,10 @@ export default async function Dashboard() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-vault-muted">
-              {dayLabel} · Overview
+              {dayLabel}
             </p>
             <h1 className="mt-1 font-vault text-[1.85rem] font-semibold leading-tight tracking-[-0.01em]">
-              Every taka owed, accounted for.
+              Overview
             </h1>
           </div>
           <a
@@ -158,8 +158,7 @@ export default async function Dashboard() {
           <Kicker>First step</Kicker>
           <h2 className="mt-2 font-vault text-[1.25rem] font-semibold">Import a khata</h2>
           <p className="mt-1 max-w-xl text-[0.9rem] leading-relaxed text-vault-muted">
-            Bring in a shop&apos;s paper khata or a spreadsheet — DueMate reads it and the
-            queue, ledger and promises fill in from there.
+            Photograph a khata or upload a spreadsheet. You confirm every entry.
           </p>
           <p className="mt-4 flex flex-wrap gap-2.5">
             <a
@@ -250,9 +249,6 @@ export default async function Dashboard() {
             <div className="mt-5">
               <VBarChart bars={aging} />
             </div>
-            <p className="mt-4 text-[0.85rem] leading-relaxed text-vault-muted">
-              Non-settled invoices, by due date — the amount still left on each.
-            </p>
           </section>
         </div>
         </>)}
@@ -272,7 +268,7 @@ export default async function Dashboard() {
               href="/retailer"
               className="inline-block rounded-lg border border-vault-gold/60 px-5 py-2.5 text-sm font-bold text-vault-gold transition-colors hover:border-vault-gold hover:text-vault-goldsoft"
             >
-              Retailer view — check your own bills →
+              Retailer view →
             </a>
           </p>
         </section>

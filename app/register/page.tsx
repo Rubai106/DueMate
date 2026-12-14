@@ -58,26 +58,26 @@ export default function RegisterPage() {
   const problems: string[] = [];
   if (businessName.trim().length < 2) problems.push("enter your business name");
   if (ownerName.trim().length < 2) problems.push("enter your name");
-  if (!isUsableBDPhone(mobile)) problems.push("enter a valid Bangladeshi mobile number, like 01712345678");
-  if (password.length < 8) problems.push(`make the password at least 8 characters (currently ${password.length})`);
+  if (!isUsableBDPhone(mobile)) problems.push("enter a valid mobile number");
+  if (password.length < 8) problems.push("password needs 8+ characters");
   if (!consent) problems.push("tick the terms box");
   const ready = problems.length === 0;
+  const started = businessName || ownerName || mobile || password || consent;
 
   return (
-    <main className="relative z-10 mx-auto max-w-md px-5 pb-24 pt-16 text-center">
-      <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-vault-gold">
-        DueMate · Create your workspace
-      </p>
-      <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">
-        Start collecting, calmly.
+    <main className="relative z-10 mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 py-12 text-center">
+      <a href="/" className="text-[1.7rem] font-extrabold tracking-[-0.02em] text-ink">
+        Due<span className="text-accent">Mate</span>
+      </a>
+      <h1 className="mt-6 font-display text-4xl font-black">
+        Create your workspace
       </h1>
-      <p className="mx-auto mt-4 max-w-sm text-sm leading-relaxed text-vault-muted">
-        A 30-day free trial for your distribution business: up to 20 shops,
-        100 invoices and full bookkeeping from day one. AI-assisted browser negotiation and bKash
-        payment links unlock after we approve your workspace.
+      <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-vault-muted">
+        30-day free trial · up to 20 shops and 100 invoices.
+        AI negotiation and bKash links unlock after approval.
       </p>
 
-      <div className={`${cardCls} mt-8 text-left`}>
+      <div className={`${cardCls} mt-8 w-full text-left`}>
         <label className="block text-xs text-vault-muted">
           Business name
           <input
@@ -100,7 +100,7 @@ export default function RegisterPage() {
           />
         </label>
         <label className="mt-3 block text-xs text-vault-muted">
-          Mobile number (this is your sign-in username)
+          Mobile number — your sign-in name
           <input
             className={inputCls + " mt-1"}
             type="tel"
@@ -112,7 +112,7 @@ export default function RegisterPage() {
           />
         </label>
         <label className="mt-3 block text-xs text-vault-muted">
-          Password (at least 8 characters)
+          Password — 8+ characters
           <input
             className={inputCls + " mt-1"}
             type="password"
@@ -139,7 +139,7 @@ export default function RegisterPage() {
         <button onClick={register} disabled={busy || !ready} className={`${goldBtn} mt-5 w-full`}>
           {busy ? "Creating your workspace…" : "Create your workspace"}
         </button>
-        {!ready && !busy && (
+        {!ready && !busy && started && (
           <p role="status" className="mt-2 text-xs leading-relaxed text-vault-muted">
             To continue: {problems.join("; ")}.
           </p>

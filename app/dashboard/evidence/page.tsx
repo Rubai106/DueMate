@@ -133,7 +133,7 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
 
         {recent && (
           <div className="mt-6 grid gap-4 lg:grid-cols-2 lg:items-start">
-            <section className={cardCls} aria-label="Recent invoices">
+            <section className={cardCls + " min-w-0"} aria-label="Recent invoices">
               <Kicker>Recent invoices</Kicker>
               {recent.total === 0 ? (
                 <>
@@ -173,7 +173,7 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
                 </div>
               )}
             </section>
-            <section className={cardCls} aria-label="How to read a timeline">
+            <section className={cardCls + " min-w-0"} aria-label="How to read a timeline">
               <Kicker>How to read a timeline</Kicker>
               <ol className="mt-4 space-y-4">
                 {[

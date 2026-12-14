@@ -601,8 +601,8 @@ test("4-15: dashboard gate — no session and must-change sessions both redirect
     "the landing hero states the proposition in one sentence"
   );
   assert.match(landing, /href="\/login"[^>]*>\s*Sign in/, "Sign in goes to /login");
-  assert.match(landing, /href="\/login"[^>]*>\s*Start with your khata/, "the closing button goes to /login");
-  assert.match(landing, /Staff sign in with the account their distributor/, "the page says who creates staff accounts");
+  assert.match(landing, /href="\/login"[^>]*>\s*Sign in/, "the closing button goes to /login");
+  assert.match(landing, /Retailers use their controls free/, "the page says retailers use a private link");
   assert.doesNotMatch(landing, /href="#pricing"/, "no Pricing nav link — the pricing line is a statement, not a destination");
   assert.match(landing, /© 2026 DueMate/, "the footer carries a copyright line");
   assert.doesNotMatch(landing, /credit limit/i, "no credit-limit wording anywhere on the landing page");

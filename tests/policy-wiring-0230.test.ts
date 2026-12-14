@@ -353,6 +353,14 @@ test("close-out report + API: reconciles, discrepancy shown, unknown stays unkno
   assert.match(csv, /opening_outstanding_bdt/);
   assert.match(csv, /discrepancy_bdt/);
 
+  // No params: defaults to the last 30 days, not a 400 (live test).
+  const defaultRes = await closeOutRoute.GET(new Request(
+    "http://localhost/api/close-out",
+    withCsrf({ headers: { cookie: adminCookie } })));
+  assert.equal(defaultRes.status, 200, "close-out with no params uses the default range");
+  const defaultBody = await defaultRes.json();
+  assert.ok(defaultBody.closeOut.from < defaultBody.closeOut.to, "default from is before to");
+
   const staffCookie = await loginAs("pol-staff");
   const denied = await closeOutRoute.GET(new Request(
     "http://localhost/api/close-out?from=2026-11-01&to=2026-12-01",

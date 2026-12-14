@@ -116,9 +116,8 @@ export default function LoginPage() {
       <a href="/" className="text-[1.7rem] font-extrabold tracking-[-0.02em] text-ink">
         Due<span className="text-accent">Mate</span>
       </a>
-      <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.3em] text-accent">Staff sign in</p>
-      <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">
-        Staff{" "}sign in.
+      <h1 className="mt-6 font-display text-4xl font-black">
+        Sign in
       </h1>
 
       <div className={`${cardCls} mt-8 w-full text-left`}>
@@ -156,7 +155,7 @@ export default function LoginPage() {
               disabled={busy || !currentPassword || newPassword.length < 8}
               className={`${goldBtn} mt-4 w-full`}
             >
-              Change password and continue
+              Change password
             </button>
             <button onClick={logout} className={`${ghostBtn} mt-2 w-full`}>
               Sign out
@@ -169,11 +168,11 @@ export default function LoginPage() {
             </p>
             <div className="mt-4 flex flex-col gap-2">
               <a href="/dashboard" className={`${goldBtn} text-center`}>
-                Go to the dashboard
+                Open dashboard
               </a>
               {me.role === "admin" && (
                 <a href="/admin" className={`${ghostBtn} text-center`}>
-                  Staff admin — manage accounts
+                  Manage accounts
                 </a>
               )}
               <button onClick={logout} className={ghostBtn}>
@@ -190,13 +189,8 @@ export default function LoginPage() {
                 to create the first admin account.
               </p>
             )}
-            <p className="mt-4 text-sm leading-relaxed text-muted">
-              Workspace owners sign in with their mobile number. Staff sign in
-              with the account their distributor&apos;s admin created.
-              Retailers do not need to sign in.
-            </p>
             <label className="mt-4 block text-xs text-muted">
-              Username
+              Mobile number or username
               <input
                 className={inputCls + " mt-1"}
                 type="text"
@@ -227,8 +221,7 @@ export default function LoginPage() {
               New distributor?{" "}
               <a href="/register" className="font-semibold text-vault-gold hover:text-vault-goldsoft">
                 Create your workspace
-              </a>{" "}
-              — 30-day free trial.
+              </a>
             </p>
             {demo?.available && (
               <>
@@ -239,19 +232,13 @@ export default function LoginPage() {
                 >
                   Explore the demo as {demo.username ?? "demo-staff-d1"}
                 </button>
-                <p className="mt-2 text-xs leading-relaxed text-muted">
-                  Seeded demo shops only — no password needed. This button
-                  appears only on demo deploys.
-                </p>
+                <p className="mt-2 text-xs text-muted">Demo shops only.</p>
               </>
             )}
           </>
         )}
         {msg && <p className="mt-3 text-sm text-[#454b42]">{msg}</p>}
       </div>
-      <p className="mt-6 text-center text-sm text-muted">
-        Retailers never sign in — they use a private one-time link.
-      </p>
     </main>
   );
 }

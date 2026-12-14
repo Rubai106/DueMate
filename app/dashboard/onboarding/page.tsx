@@ -19,9 +19,8 @@ export default async function OnboardingPage() {
       <TopBar section="getting started" />
       <div className="px-5 pb-24 pt-6 min-[901px]:px-7 min-[901px]:pt-[26px]">
         <section className={cardCls} aria-label={t.onboardingTitle}>
-          <Kicker>{t.onboardingTitle} · {doneCount} of {steps.length} {t.stepDone.toLowerCase()}</Kicker>
+          <Kicker>{doneCount} of {steps.length} {t.stepDone.toLowerCase()}</Kicker>
           <h2 className="mt-2 font-vault text-[1.15rem] font-semibold">{t.onboardingTitle}</h2>
-          <p className="mt-1 max-w-3xl text-sm text-vault-muted">{t.onboardingIntro}</p>
 
           {warnings.length > 0 && (
             <div className="mt-4 rounded-xl border border-amber-300/30 px-4 py-3" role="note" aria-label={t.warningsTitle}>
@@ -44,8 +43,7 @@ export default async function OnboardingPage() {
                   <span className="ml-2 rounded-full border border-hairline px-2 py-[2px] text-[0.65rem] font-semibold">
                     {step.done ? t.stepDone : t.stepTodo}
                   </span>
-                  <span className="block text-xs leading-relaxed text-vault-muted">{step.hint}</span>
-                  <span className="block text-xs leading-relaxed text-vault-muted">{step.evidence}</span>
+                  <span className="block text-xs leading-relaxed text-vault-muted">{step.done ? step.evidence : step.hint}</span>
                 </div>
                 {!step.done && (
                   <a href={step.href}
@@ -59,7 +57,7 @@ export default async function OnboardingPage() {
           </ol>
           {doneCount === steps.length && (
             <p className="mt-4 text-sm text-accent" role="status">
-              Every step is backed by a real record. The queue, ledger and close-out now carry the work.
+              All steps done.
             </p>
           )}
         </section>

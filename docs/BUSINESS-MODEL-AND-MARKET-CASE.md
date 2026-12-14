@@ -2,7 +2,7 @@
 
 *Congress 2026 · Team SCREWERS · FinSphere. Written 14 December 2026 against
 v0.23.0, since merged and live as v0.23.1 (`main` `c834740`, PR #23);
-current release v0.23.9 (retest-residual fixes; public demo
+current release v0.23.10 (simplification pass; public demo
 https://duemate-5gbr.onrender.com serves the last deployed release,
 free demo-grade hosting).
 Maps to: Business + Global (20), Scalability + NRB (10).*

@@ -188,7 +188,7 @@ test("v0.11.16-4b: Overview footer block is gone; the gold Retailer view button 
   const o = dash("page.tsx");
   assert.doesNotMatch(o, /<footer/, "no footer block left on the Overview");
   assert.doesNotMatch(o, /real database build · seeded demo shops/, "the seeded-demo caption is gone with the footer");
-  assert.match(o, /Retailer view — check your own bills →/, "the Retailer view button is still on the Overview");
+  assert.match(o, /Retailer view →/, "the Retailer view button is still on the Overview");
   assert.match(o, /border-vault-gold\/60/, "it is still a button, not footer text");
 });
 

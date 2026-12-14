@@ -169,12 +169,7 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
 
  return (
  <div>
- <h3 className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-vault-gold">Send a shop its bills link</h3>
- <p className="mt-2 text-sm leading-relaxed text-vault-muted">
- One link per shop — the retailer taps once to open their bills, and the link lasts 24
- hours. Send it to the retailer; their phone number alone never opens
- their bills.
- </p>
+ <p className="mt-3 text-sm text-vault-muted">One private link per shop. Lasts 24 hours.</p>
  <select
  className={inputCls + " mt-4"}
  value={shopId}
