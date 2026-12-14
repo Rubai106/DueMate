@@ -1,0 +1,127 @@
+import { cardCls, Kicker, TopBar } from "../ui";
+import { dashboardSession } from "../tenant";
+import { captureSnapshot, closeOutReport } from "@/lib/intelligence-db";
+import { canExport } from "@/lib/roles";
+import { formatTaka } from "@/lib/format";
+import { inputCls, ghostBtn } from "@/lib/ui";
+import { dhakaToday } from "@/lib/api-helpers";
+import { isRealCalendarDate } from "@/lib/importRows";
+import { intelligenceStrings } from "@/lib/intelligence-i18n";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+// Period close-out (accountant view): opening -> movements -> closing
+// for a chosen period, with the discrepancy shown plainly. Opening
+// and actual closing come from dated snapshots; a missing snapshot
+// is unknown, never reconstructed. Pending cash/credits are shown,
+// not subtracted; write-offs are not collections.
+type SP = Promise<Record<string, string | undefined>>;
+
+function addDays(iso: string, days: number): string {
+  const d = new Date(iso + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+export default async function CloseOutPage({ searchParams }: { searchParams: SP }) {
+  const sp = await searchParams;
+  const t = intelligenceStrings("en");
+  const { distributorId, role } = await dashboardSession();
+  const today = dhakaToday();
+  const to = isRealCalendarDate(sp.to ?? "") ? sp.to! : today;
+  const from = isRealCalendarDate(sp.from ?? "") && sp.from! < to ? sp.from! : addDays(to, -30);
+  // Closing on today: capture today's snapshot first (owner/
+  // accountant visit, same as the ageing page) so actual closing
+  // is a real dated figure, not a reconstruction.
+  if (canExport(role) && to === today && distributorId > 0) {
+    try { await captureSnapshot(distributorId, today, "opportunistic"); } catch { /* report still renders, closing unknown */ }
+  }
+  const r = await closeOutReport(distributorId, from, to);
+  const money = (v: number | null) => (v === null ? t.unknown : formatTaka(v));
+  const rows: { label: string; value: string; note?: string }[] = [
+    { label: t.opening, value: money(r.opening),
+      note: r.opening === null
+        ? `No snapshot on ${from}${r.openingSnapshotDate ? ` (latest before: ${r.openingSnapshotDate})` : ""} — opening stays unknown.`
+        : `Snapshot ${r.openingSnapshotDate}` },
+    { label: t.newInvoices, value: money(r.newInvoices) },
+    { label: t.verifiedAllocations, value: money(r.verifiedAllocations) },
+    { label: t.approvedCredits, value: money(r.approvedCredits) },
+    { label: t.reversals, value: money(r.reversals) },
+    { label: t.writeOffs, value: money(r.writeOffs) },
+    { label: t.pendingCash, value: money(r.pendingCash), note: r.pendingCash === null ? `No snapshot on ${to}.` : undefined },
+    { label: t.pendingCredits, value: money(r.pendingCredits) },
+    { label: t.expectedClosing, value: money(r.expectedClosing),
+      note: r.expectedClosing === null ? "Needs a known opening." : undefined },
+    { label: t.actualClosing, value: money(r.actualClosing),
+      note: r.actualClosing === null
+        ? `No snapshot on ${to}${r.closingSnapshotDate ? ` (latest before: ${r.closingSnapshotDate})` : ""}.`
+        : `Snapshot ${r.closingSnapshotDate}` },
+    { label: t.discrepancy, value: money(r.discrepancy),
+      note: r.discrepancy === null ? "Shown only when opening and actual closing are both known."
+        : r.reconciles ? "Reconciles exactly." : "Does not reconcile — investigate before relying on this period." },
+    { label: t.unallocated, value: money(r.unallocated), note: "Current figure, as of today." },
+    { label: t.disputes, value: money(r.disputedOutstanding), note: `${r.openDisputes} open dispute(s) now.` },
+  ];
+  const download = (format: string) => `/api/close-out?from=${from}&to=${to}&format=${format}`;
+  return (
+    <>
+      <TopBar section="close-out" />
+      <div className="px-5 pb-24 pt-6 min-[901px]:px-7 min-[901px]:pt-[26px]">
+        <section className={cardCls} aria-label={t.closeOutTitle}>
+          <Kicker>{t.closeOutTitle} · {from} → {to} (Asia/Dhaka)</Kicker>
+          <h2 className="mt-2 font-vault text-[1.15rem] font-semibold">{t.closeOutTitle}</h2>
+          <p className="mt-1 max-w-3xl text-sm text-vault-muted">{t.closeOutIntro}</p>
+          <form className="mt-4 flex flex-wrap items-end gap-3" method="get">
+            <div>
+              <label htmlFor="close-from" className="text-sm">{t.periodFrom} (yyyy-mm-dd)</label>
+              <input id="close-from" name="from" type="text" inputMode="numeric" placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" defaultValue={from}
+                className={inputCls + " mt-1 min-h-11"} />
+            </div>
+            <div>
+              <label htmlFor="close-to" className="text-sm">{t.periodTo} (yyyy-mm-dd)</label>
+              <input id="close-to" name="to" type="text" inputMode="numeric" placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" defaultValue={to}
+                className={inputCls + " mt-1 min-h-11"} />
+            </div>
+            <button className={ghostBtn + " min-h-11"} type="submit">{t.applyPeriod}</button>
+            {canExport(role) && (
+              <>
+                <a className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-vault-gold hover:text-vault-goldsoft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold"
+                  href={download("csv")} download>{t.downloadCsv}</a>
+                <a className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-vault-gold hover:text-vault-goldsoft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold"
+                  href={download("json")} download>{t.downloadJson}</a>
+              </>
+            )}
+          </form>
+          {!canExport(role) && (
+            <p className="mt-3 text-sm text-vault-muted" role="note">
+              Downloads are for the owner or an accountant. The figures above are read-only for your role.
+            </p>
+          )}
+          <div className="mt-5 overflow-x-auto">
+            <table className="w-full min-w-[520px] text-sm">
+              <caption className="sr-only">{t.closeOutTitle}: {from} to {to}</caption>
+              <thead className="text-left text-xs text-vault-muted">
+                <tr><th scope="col" className="py-2">Figure</th><th scope="col">Amount</th><th scope="col">Note</th></tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.label} className="border-t border-white/10">
+                    <th scope="row" className="py-2 pr-3 text-left font-medium">{row.label}</th>
+                    <td className="py-2 pr-3 font-mono whitespace-nowrap">{row.value}</td>
+                    <td className="py-2 text-vault-muted">{row.note ?? ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 max-w-3xl text-xs leading-relaxed text-vault-muted">
+            Movements count records dated after {from} up to and including {to} (Dhaka dates).
+            Verified allocations are the only collections here — promises, pending cash and
+            write-offs are never counted as money received.
+          </p>
+        </section>
+      </div>
+    </>
+  );
+}

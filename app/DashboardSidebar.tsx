@@ -34,6 +34,8 @@ const NAV: { href: string; label: string; countKey?: keyof SidebarCounts }[] = [
   { href: "/dashboard/routes", label: "Routes & SRs" },
   { href: "/dashboard/promises", label: "Promises" },
   { href: "/dashboard/disputes", label: "Disputes", countKey: "disputes" },
+  { href: "/dashboard/close-out", label: "Close-out" },
+  { href: "/dashboard/onboarding", label: "Getting Started" },
 ];
 
 export default function DashboardSidebar({

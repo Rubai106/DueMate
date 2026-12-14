@@ -24,6 +24,7 @@ import { canPhoneCall } from "./call.ts";
 import { twilioConfigured, twilioConfig } from "./twilio.ts";
 import { requestPhoneCall } from "./phone.ts";
 import { callingGate, callLimitGate } from "./workspace.ts";
+import { evaluateCollectionPolicy } from "./intelligence-db.ts";
 
 export type { AutoCallSettings };
 export { DEFAULT_AUTO_CALL_SETTINGS } from "./db.ts";
@@ -144,6 +145,18 @@ export async function selectAutoCallCandidates(
     if (!gate.ok) {
       skipped.push({ invoice, shop, reason: gate.error });
       continue;
+    }
+    // Central collection policy, read-only here: selection/preview
+    // records nothing; the real dial re-evaluates and records.
+    if (shop) {
+      const policy = await evaluateCollectionPolicy({
+        distributorId: shop.distributor_id, shopId: shop.id, invoiceId: invoice.id,
+        actor: "auto", channel: "auto_call", now, record: false,
+      });
+      if (!policy.allowed) {
+        skipped.push({ invoice, shop, reason: `Policy: ${policy.reason} Reconsider: ${policy.reconsider}.` });
+        continue;
+      }
     }
     if (await hasActivePromise(invoice.id, today)) {
       skipped.push({ invoice, shop, reason: "active promise — retailer already agreed a date" });
@@ -292,7 +305,7 @@ export async function runAutoCallTick(
   const attempts: AutoCallTickResult["attempts"] = [];
   let placed = 0;
   let failed = 0;
-  const dialFn = dial ?? (async (invoiceId: number, req: Request) => await requestPhoneCall(invoiceId, req, undefined, "auto"));
+  const dialFn = dial ?? (async (invoiceId: number, req: Request) => await requestPhoneCall(invoiceId, req, undefined, "auto", undefined, { now, actor: "auto" }));
   const sel = await collectTickSelection(now, distributorId);
   if (!sel.ran) {
     return { ran: false, reason: sel.reason ?? "auto-call is disabled", attempted: 0, placed: 0, failed: 0, attempts: [] };

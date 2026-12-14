@@ -33,6 +33,10 @@ export interface QueueRow {
   // v0.14.0, Batch 3, audit J-P1-14: the shop has no usable phone —
   // the row flags it instead of failing at call time, mid-queue.
   noUsablePhone: boolean;
+  // Central collection-policy state for this row, computed
+  // server-side: allowed/blocked, why, when to reconsider, and
+  // whether a person must review it.
+  policy?: { allowed: boolean; reason: string; reconsider: string; humanReview: boolean };
 }
 
 type Mode = "rule" | "amount" | "due";
@@ -161,6 +165,17 @@ export default function PriorityQueue({ rows, dispatchEnabled = false, sortMode 
               <span className="mt-1 block text-xs leading-relaxed text-vault-muted">
                 Consent — {r.consentLabel}
               </span>
+              {r.policy && (
+                <span
+                  className={`mt-1 block text-xs leading-relaxed ${r.policy.allowed ? "text-emerald-300" : "text-amber-300"}`}
+                  role="note"
+                  aria-label={r.policy.allowed ? "Follow-up allowed" : "Follow-up blocked"}
+                >
+                  {r.policy.allowed ? "Follow-up allowed" : "Follow-up blocked"} — {r.policy.reason}{" "}
+                  Reconsider: {r.policy.reconsider}.
+                  {r.policy.humanReview ? " Human review required." : ""}
+                </span>
+              )}
               {/* v0.21.2 (final audit B7): the phone button only renders when
                   physical dispatch is enabled — otherwise the server refuses
                   every press. Follow-up today is the retailer link and the

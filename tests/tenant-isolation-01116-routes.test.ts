@@ -474,11 +474,16 @@ test("retailer links: minting a link for another distributor's shop is 404", asy
     shopId: shopB,
   });
   assert.equal(cross.res.status, 404);
+  // shopA is under an open dispute + human-review hold by this point
+  // in the file, and the central collection policy now blocks link
+  // minting around those holds — so the own-tenant mint uses a clean
+  // shop. The tenant assertion (own 200, cross 404) is unchanged.
+  const cleanShop = await db.createShop("Clean Link Store", "01710000044", 50000, 1);
   const own = await postJson(retailerLinksRoute.POST, "http://localhost/api/retailer/links", d1, {
-    shopId: shopA,
+    shopId: cleanShop,
   });
   assert.equal(own.res.status, 200);
-  assert.equal(own.body.shopName, "Karim Traders");
+  assert.equal(own.body.shopName, "Clean Link Store");
 });
 
 test("call outbound + respond: cross-tenant invoice is 404 before any gate or model", async () => {

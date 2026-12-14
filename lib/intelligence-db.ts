@@ -1,0 +1,487 @@
+import { ageingReport, getPool, isDemoSeedData, withTx } from "./db.ts";
+import { collectionPolicy, closeOut, type Intent } from "./intelligence.ts";
+const q = async <T>(sql: string, p: unknown[] = []) => (await getPool().query(sql, p)).rows as T[];
+const one = async <T>(sql: string, p: unknown[] = []) => (await q<T>(sql, p))[0] ?? null;
+const n = (v: unknown) => Number(v ?? 0);
+
+export async function captureSnapshot(
+  distributorId: number,
+  businessDate: string,
+  source = "opportunistic",
+  // Test seam for the consistency proof: runs after the ageing read,
+  // inside the transaction, so a test can mutate the ledger from a
+  // second connection and prove the snapshot still reads one view.
+  opts?: { afterConsistentRead?: () => Promise<void> }
+) {
+  try {
+    // ONE transaction at REPEATABLE READ: ageing buckets, shop /
+    // promise / write-off extras and the insert all see the same
+    // database view. A payment landing mid-capture can no longer
+    // split the snapshot (buckets from before, extras from after).
+    return await withTx(async (client) => {
+      const rows = await ageingReport(distributorId, { asOf: businessDate }, client);
+      if (opts?.afterConsistentRead) await opts.afterConsistentRead();
+      const buckets: Record<string, number> = {}; let tot = 0, disputed = 0, review = 0, pc = 0, pcr = 0, va = 0, ac = 0, inv = 0;
+      for (const r of rows) { buckets[r.bucket] = r.outstanding; tot += r.outstanding; disputed += r.disputed; review += r.in_review; pc += r.pending_cash; pcr += r.pending_credits; va += r.verified_paid; ac += r.approved_credits; inv += r.invoices; }
+      const extra = (await client.query(`SELECT
+        (SELECT count(DISTINCT shop_id)::int FROM invoice_financial_state f JOIN shops s ON s.id=f.shop_id WHERE s.distributor_id=$1 AND f.status IN('OPEN','DISPUTED','HISTORICAL_REVIEW')) shops,
+        (SELECT coalesce(sum(p.amount),0)::bigint FROM promises p JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1 AND p.status='LOCKED') promised,
+        (SELECT coalesce(sum(f.written_off),0)::bigint FROM invoice_financial_state f JOIN shops s ON s.id=f.shop_id WHERE s.distributor_id=$1) written`, [distributorId])).rows[0];
+      // Idempotent + concurrency-safe: unique (distributor,date), DO NOTHING.
+      const r = await client.query(`INSERT INTO receivables_snapshots(distributor_id,business_date,capture_source,total_outstanding,current_debt,buckets,disputed,in_review,pending_cash,pending_credits,verified_allocated,approved_credits,outstanding_invoices,shops_with_debt,promised_open,written_off)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) ON CONFLICT(distributor_id,business_date) DO NOTHING RETURNING *`,
+        [distributorId, businessDate, source, tot, buckets.not_due ?? 0, JSON.stringify(buckets), disputed, review, pc, pcr, va, ac, inv, n(extra?.shops), n(extra?.promised), n(extra?.written)]);
+      if (r.rows[0]) return r.rows[0];
+      // Already captured for this date: return the stored row. In
+      // REPEATABLE READ this read uses the transaction view, which
+      // is fine — the row existed before we started or we would
+      // have inserted it.
+      return (await client.query(`SELECT * FROM receivables_snapshots WHERE distributor_id=$1 AND business_date=$2`, [distributorId, businessDate])).rows[0] ?? null;
+    }, { isolation: "repeatable read" }).then(async (row) =>
+      // Concurrent winner inserted after our transaction view was
+      // taken: our in-transaction re-read cannot see it yet.
+      row ?? one(`SELECT * FROM receivables_snapshots WHERE distributor_id=$1 AND business_date=$2`, [distributorId, businessDate])
+    );
+  } catch (e) {
+    // A concurrent capture of the same date can surface as a
+    // serialization failure under REPEATABLE READ. The winner's row
+    // is the snapshot; return it instead of failing the page.
+    const code = (e as { code?: string })?.code;
+    if (code === "40001" || code === "23505") {
+      const existing = await one(`SELECT * FROM receivables_snapshots WHERE distributor_id=$1 AND business_date=$2`, [distributorId, businessDate]);
+      if (existing) return existing;
+    }
+    throw e;
+  }
+}
+export const listSnapshots = (d: number, limit = 50, offset = 0, search = "") =>
+  q<any>(`SELECT * FROM receivables_snapshots WHERE distributor_id=$1 AND ($4='' OR business_date::text LIKE '%'||$4||'%') ORDER BY business_date DESC LIMIT $2 OFFSET $3`, [d, Math.min(200, limit), offset, search]);
+export async function promisePerformance(d: number) {
+  const r = await one<any>(`SELECT count(*) FILTER(WHERE p.status='KEPT')::int kept, count(*) FILTER(WHERE p.status='BROKEN')::int broken,
+    count(*) FILTER(WHERE p.expired_at IS NOT NULL)::int expired, count(*) FILTER(WHERE p.status='LOCKED')::int open, count(*)::int total
+    FROM promises p JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1`, [d]);
+  return r ?? { kept: 0, broken: 0, expired: 0, open: 0, total: 0 };
+}
+export async function disputeAgeing(d: number) {
+  const rows = await q<any>(`SELECT ds.status, count(*)::int n, coalesce(avg(extract(epoch FROM now()-ds.created_at)/86400),0) avg_days,
+    max(extract(epoch FROM now()-ds.created_at)/86400) oldest_days FROM disputes ds JOIN invoices i ON i.id=ds.invoice_id JOIN shops s ON s.id=i.shop_id
+    WHERE s.distributor_id=$1 GROUP BY ds.status`, [d]);
+  return rows;
+}
+export async function periodSources(d: number, from: string, to: string) {
+  const r = await one<any>(`SELECT
+   (SELECT coalesce(sum(amount),0)::bigint FROM invoices WHERE distributor_id=$1 AND (created_at AT TIME ZONE 'Asia/Dhaka')::date>$2 AND (created_at AT TIME ZONE 'Asia/Dhaka')::date<=$3) new_invoices,
+   (SELECT coalesce(sum(a.amount),0)::bigint FROM allocated_payments a JOIN invoices i ON i.id=a.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1 AND a.paid_at>$2 AND a.paid_at<=$3) verified,
+   (SELECT coalesce(sum(amount),0)::bigint FROM invoice_adjustments WHERE distributor_id=$1 AND status='approved' AND (decided_at AT TIME ZONE 'Asia/Dhaka')::date>$2 AND (decided_at AT TIME ZONE 'Asia/Dhaka')::date<=$3) credits`, [d, from, to]);
+  const extra = await one<any>(`SELECT
+   (SELECT coalesce(sum(ar.original_amount),0)::bigint FROM allocation_reversals ar JOIN payments p ON p.id=ar.payment_id LEFT JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=COALESCE(i.shop_id,p.shop_id) WHERE s.distributor_id=$1 AND (ar.created_at AT TIME ZONE 'Asia/Dhaka')::date>$2 AND (ar.created_at AT TIME ZONE 'Asia/Dhaka')::date<=$3) reversals,
+   (SELECT coalesce(sum(hr.remainder),0)::bigint FROM historical_reconciliations hr JOIN invoices i ON i.id=hr.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1 AND hr.decision='write_off' AND (hr.created_at AT TIME ZONE 'Asia/Dhaka')::date>$2 AND (hr.created_at AT TIME ZONE 'Asia/Dhaka')::date<=$3) write_offs`, [d, from, to]);
+  return { newInvoices: n(r?.new_invoices), verifiedAllocations: n(r?.verified), approvedCredits: n(r?.credits), reversals: n(extra?.reversals), writeOffs: n(extra?.write_offs) };
+}
+export async function recordUsage(u: any) {
+  const rate = await one<any>(`SELECT id FROM provider_rate_cards WHERE provider=$1 AND model=$2 AND effective_from<=now() ORDER BY version DESC LIMIT 1`, [u.provider, u.model]);
+  const r = await getPool().query(`INSERT INTO provider_usage_events(distributor_id,provider,model,feature,request_type,success,input_tokens,output_tokens,audio_seconds,rate_card_id,idempotency_key)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT(idempotency_key) DO NOTHING RETURNING id`,
+   [u.distributorId ?? null, u.provider, u.model, u.feature, u.requestType, !!u.success, u.inputTokens ?? null, u.outputTokens ?? null, u.audioSeconds ?? null, rate?.id ?? null, u.idempotencyKey]);
+  return r.rows[0] ?? null;
+}
+export async function workspaceUsage(d: number) {
+  const r = await one<any>(`SELECT
+   (SELECT count(*)::int FROM shops WHERE distributor_id=$1) shops,
+   (SELECT count(*)::int FROM invoices WHERE distributor_id=$1) invoices,
+   (SELECT count(*)::int FROM users WHERE distributor_id=$1) staff,
+   (SELECT count(*)::int FROM import_batches WHERE distributor_id=$1) imports,
+   (SELECT count(*)::int FROM provider_usage_events WHERE distributor_id=$1) ai_requests,
+   (SELECT count(*)::int FROM provider_usage_events WHERE distributor_id=$1 AND created_at>=date_trunc('month',now())) ai_month,
+   (SELECT sum(audio_seconds) FROM provider_usage_events WHERE distributor_id=$1) audio_seconds,
+   (SELECT count(*)::int FROM provider_usage_events WHERE distributor_id=$1 AND request_type='asr' AND audio_seconds IS NULL) audio_unknown`, [d]);
+  // Audio duration is unknown (null), never zero, when any ASR event
+  // carried no provider duration: a partial sum presented as the
+  // total would understate usage. The known sum is kept separately.
+  const audioUnknown = n(r?.audio_unknown);
+  return { shops: n(r?.shops), invoices: n(r?.invoices), staff: n(r?.staff), imports: n(r?.imports), ai: n(r?.ai_month), aiRequests: n(r?.ai_requests),
+    audioSeconds: audioUnknown > 0 ? null : r?.audio_seconds === null || r?.audio_seconds === undefined ? null : Number(r.audio_seconds),
+    audioSecondsKnown: r?.audio_seconds === null || r?.audio_seconds === undefined ? null : Number(r.audio_seconds),
+    audioUnknownEvents: audioUnknown };
+}
+export async function currentPlan(d: number) {
+  return one<any>(`SELECT p.*, wp.trial_ends_at FROM workspace_plans wp JOIN plans p ON p.id=wp.plan_id WHERE wp.distributor_id=$1`, [d])
+    ?? one<any>(`SELECT p.*, NULL trial_ends_at FROM plans p WHERE code=(SELECT CASE WHEN status='trial' THEN 'trial' ELSE 'approved' END FROM distributors WHERE id=$1) ORDER BY version DESC LIMIT 1`, [d]);
+}
+export const recordContact = (d: number, shopId: number | null, invoiceId: number | null, type: string, actor: string, outcome = "attempted", policy = "") =>
+  getPool().query(`INSERT INTO contact_events(distributor_id,shop_id,invoice_id,event_type,actor,outcome,policy_result) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`, [d, shopId, invoiceId, type, actor, outcome, policy]);
+export const contactHistory = (d: number, limit = 50) => q<any>(`SELECT * FROM contact_events WHERE distributor_id=$1 ORDER BY created_at DESC LIMIT $2`, [d, Math.min(200, limit)]);
+export const recordTrace = (t: any) => getPool().query(`INSERT INTO ai_decision_traces(distributor_id,invoice_id,ruleset_version,event_type,intent,clarification,confirmed,financial_action,policy_result,provider,model,actor,source_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+  [t.distributorId ?? null, t.invoiceId ?? null, t.rulesetVersion ?? "v1", t.eventType, t.intent, !!t.clarification, !!t.confirmed, t.financialAction ?? "none", t.policyResult ?? "", t.provider ?? null, t.model ?? null, t.actor, t.sourceHash ?? ""]);
+export async function impactReport(d: number) {
+  const r = await one<any>(`SELECT
+   (SELECT count(*)::int FROM confirmations c JOIN invoices i ON i.id=c.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1) confirmed_balances,
+   (SELECT coalesce(sum(a.amount),0)::bigint FROM allocated_payments a JOIN invoices i ON i.id=a.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1) verified_received,
+   (SELECT count(*)::int FROM contact_events WHERE distributor_id=$1 AND (outcome='blocked' OR event_type='follow_up_blocked')) blocked,
+   (SELECT count(*)::int FROM contact_events WHERE distributor_id=$1 AND event_type='contact_withdrawn') withdrawals,
+   (SELECT count(*)::int FROM escalations e JOIN invoices i ON i.id=e.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1) human_help`, [d]);
+  return r;
+}
+export async function exportWorkspace(d: number) {
+  const tables: Record<string, string> = {
+    shops: `SELECT * FROM shops WHERE distributor_id=$1`, invoices: `SELECT * FROM invoices WHERE distributor_id=$1`,
+    promises: `SELECT p.* FROM promises p JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1`,
+    disputes: `SELECT ds.* FROM disputes ds JOIN invoices i ON i.id=ds.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1`,
+    payments: `SELECT p.* FROM payments p LEFT JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=COALESCE(i.shop_id,p.shop_id) WHERE s.distributor_id=$1 ORDER BY p.id`,
+    credit_notes: `SELECT * FROM invoice_adjustments WHERE distributor_id=$1`,
+    snapshots: `SELECT * FROM receivables_snapshots WHERE distributor_id=$1`,
+    field_visits: `SELECT * FROM field_visits WHERE distributor_id=$1`, routes: `SELECT * FROM routes WHERE distributor_id=$1`,
+    import_batches: `SELECT * FROM import_batches WHERE distributor_id=$1`,
+    contact_events: `SELECT * FROM contact_events WHERE distributor_id=$1`,
+  };
+  const out: Record<string, string> = {};
+  for (const [k, sql] of Object.entries(tables)) out[k + ".json"] = JSON.stringify(await q(sql, [d]));
+  out["DATA-DICTIONARY.md"] = "# DueMate workspace export v1\nEach JSON file is tenant-scoped rows. Money is integer taka. Promises/pending cash are not payments; approved credits reduce debt, not cash received. Excluded: password hashes, sessions, secrets, provider credentials.\n";
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Central collection policy gate (v0.23.0 follow-up wiring).
+//
+// EVERY retailer-contact initiation goes through evaluateCollectionPolicy
+// server-side: manual queue call, auto-call dial, retailer-link minting
+// (staff and SR), browser-negotiation start, and generic follow-up.
+// There is no alternate route around it — the entry points call this
+// before minting/dialling/starting, and every decision (allowed AND
+// blocked) is recorded in contact_events.
+//
+// Frequency counts allowed phone/auto calls, SR field visits and
+// follow-ups across channels (3 per 7 days by default). Cooldown
+// governs generic follow-up/visit cadence; calls keep their designed
+// daily caps (manual 1/day/shop, auto maxPerDay/invoice). Failed or
+// unreached calls are re-marked and consume neither. Two channels
+// are evaluated and recorded but do not themselves start a cooldown:
+//  - link minting (minting is not sending; a lost/expired link must be
+//    re-issuable without locking the retailer out for the cooldown).
+//    Link mints still have their own 7-day cap, so links cannot be
+//    spammed around the frequency limit.
+//  - browser-negotiation start (the retailer is present with staff;
+//    prior counted attempts can still block the start).
+// Recording an SR visit that already happened is evidence, not an
+// initiation, so it is recorded (and counts) but never blocked —
+// blocking the record would destroy the audit trail. Escalations are
+// the human-review path itself and are recorded, not blocked.
+// ---------------------------------------------------------------------------
+export type ContactChannel =
+  | "phone_call" | "auto_call" | "retailer_link" | "sr_retailer_link"
+  | "browser_negotiation" | "sr_visit" | "follow_up";
+const COUNTED_CHANNELS = ["phone_call", "auto_call", "sr_visit", "follow_up"];
+const LINK_CHANNELS = ["retailer_link", "sr_retailer_link"];
+export interface PolicyDecision {
+  allowed: boolean; reason: string; reconsider: string; humanReview: boolean; channel: ContactChannel;
+  contactEventId?: number;
+}
+
+function dhakaMinutes(now: Date): number {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit", hour12: false,
+  }).formatToParts(now);
+  const h = Number(parts.find((p) => p.type === "hour")?.value ?? 0) % 24;
+  const m = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
+  return h * 60 + m;
+}
+function parseHHMM(v: string | undefined): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec((v ?? "").trim());
+  if (!m) return null;
+  const mins = Number(m[1]) * 60 + Number(m[2]);
+  return mins >= 0 && mins < 1440 ? mins : null;
+}
+/** Quiet window: an explicit per-workspace policy row wins; otherwise
+ *  the operator's CALL_HOURS window (the same window manual calls
+ *  already obey, so the two gates can never disagree); otherwise the
+ *  responsible default 20:00–09:00 Asia/Dhaka. */
+function quietWindow(settings: any, channel?: ContactChannel): { start: number; end: number } {
+  if (settings) return { start: Number(settings.quiet_start_hour) * 60, end: Number(settings.quiet_end_hour) * 60 };
+  // Channels with their own timing rule are not re-blocked by the
+  // default quiet window: auto-calls follow the distributor's
+  // configured window (enforced at selection), link minting is
+  // preparation not sending (the retailer opens it when they
+  // choose), and browser negotiation has the retailer present.
+  // An explicit policy-settings row above still imposes quiet
+  // hours on every channel, including these.
+  if (channel === "auto_call" || channel === "retailer_link" ||
+      channel === "sr_retailer_link" || channel === "browser_negotiation") return { start: 0, end: 0 };
+  const start = parseHHMM(process.env.CALL_HOURS_START);
+  const end = parseHHMM(process.env.CALL_HOURS_END);
+  if (start !== null && end !== null) return { start: end, end: start };
+  return { start: 20 * 60, end: 9 * 60 };
+}
+
+export async function evaluateCollectionPolicy(input: {
+  distributorId: number; shopId: number; invoiceId?: number | null;
+  actor: string; channel: ContactChannel; intent?: Intent;
+  now?: Date; record?: boolean;
+}): Promise<PolicyDecision> {
+  const now = input.now ?? new Date();
+  const invoiceId = input.invoiceId ?? null;
+  const isLink = LINK_CHANNELS.includes(input.channel);
+  const attemptTypes = isLink ? LINK_CHANNELS : COUNTED_CHANNELS;
+  const row = await one<any>(`SELECT
+    (SELECT row_to_json(s) FROM collection_policy_settings s WHERE s.distributor_id=$1) settings,
+    (SELECT withdrawn_at IS NOT NULL OR calls_allowed=false FROM shop_permissions WHERE shop_id=$2) withdrawn,
+    EXISTS(SELECT 1 FROM disputes ds JOIN invoices i ON i.id=ds.invoice_id
+      WHERE i.shop_id=$2 AND ds.status='OPEN' AND ($3::int IS NULL OR ds.invoice_id=$3)) open_dispute,
+    EXISTS(SELECT 1 FROM invoices i WHERE i.shop_id=$2 AND i.status='DISPUTED'
+      AND ($3::int IS NULL OR i.id=$3)) invoice_disputed,
+    EXISTS(SELECT 1 FROM invoices i WHERE i.shop_id=$2 AND i.status='HISTORICAL_REVIEW'
+      AND ($3::int IS NULL OR i.id=$3)) historical_review,
+    EXISTS(SELECT 1 FROM escalations e JOIN invoices i ON i.id=e.invoice_id
+      WHERE i.shop_id=$2 AND e.status='OPEN' AND ($3::int IS NULL OR e.invoice_id=$3)) human_help,
+    (SELECT count(*)::int FROM contact_events
+      WHERE distributor_id=$1 AND shop_id=$2 AND outcome='allowed'
+        AND event_type = ANY($4::text[]) AND created_at > $5::timestamptz - interval '7 days'
+        AND created_at <= $5::timestamptz) attempts_7d,
+    (SELECT max(created_at) FROM contact_events
+      WHERE distributor_id=$1 AND shop_id=$2 AND outcome='allowed'
+        AND event_type = $6 AND created_at <= $5::timestamptz) last_counted_at`,
+    [input.distributorId, input.shopId, invoiceId, attemptTypes, now.toISOString(), input.channel]);
+  const settings = row?.settings ?? null;
+  const quiet = quietWindow(settings, input.channel);
+  const lastAt = row?.last_counted_at ? new Date(row.last_counted_at).getTime() : null;
+  const decision = collectionPolicy({
+    intent: input.intent ?? "normal",
+    openDispute: !!(row?.open_dispute || row?.invoice_disputed),
+    historicalReview: !!row?.historical_review,
+    withdrawn: !!row?.withdrawn,
+    humanHelp: !!row?.human_help,
+    dhakaHour: Math.floor(dhakaMinutes(now) / 60),
+    dhakaMinutes: dhakaMinutes(now),
+    quietStartMinutes: quiet.start, quietEndMinutes: quiet.end,
+    attempts7d: n(row?.attempts_7d),
+    // Cooldown governs generic follow-up / field-visit cadence.
+    // Calls keep their designed daily caps (manual 1/day/shop,
+    // auto maxPerDay/invoice) and link re-issue / retailer-present
+    // browser starts must not lock the retailer out; the 7-day
+    // frequency cap above still counts every counted channel, so
+    // no channel can be spammed around it. Failed/unreached calls
+    // are re-marked and never count.
+    hoursSinceLast: !["follow_up", "sr_visit"].includes(input.channel) || lastAt === null
+      ? null : (now.getTime() - lastAt) / 3600000,
+    maxAttempts7d: settings ? Number(settings.max_attempts_7d) : undefined,
+    cooldownHours: settings ? Number(settings.cooldown_hours) : undefined,
+  });
+  const out: PolicyDecision = { ...decision, channel: input.channel };
+  if (input.record !== false) {
+    const inserted = await recordContact(input.distributorId, input.shopId, invoiceId, input.channel, input.actor,
+      out.allowed ? "allowed" : "blocked", out.reason);
+    out.contactEventId = inserted.rows[0]?.id;
+  }
+  return out;
+}
+
+/** Queue-page policy states for many invoices in a fixed number of
+ *  queries (no per-row N+1). Read-only: rendering the queue records
+ *  nothing. Channel semantics match a follow-up attempt. */
+export async function policyStatesForInvoices(
+  distributorId: number,
+  items: { invoiceId: number; shopId: number }[],
+  now: Date = new Date()
+): Promise<Map<number, PolicyDecision>> {
+  const out = new Map<number, PolicyDecision>();
+  if (!items.length) return out;
+  const shopIds = [...new Set(items.map((i) => i.shopId))];
+  const invoiceIds = items.map((i) => i.invoiceId);
+  const [settings, perms, holds, attempts] = await Promise.all([
+    one<any>(`SELECT * FROM collection_policy_settings WHERE distributor_id=$1`, [distributorId]),
+    q<any>(`SELECT shop_id, (withdrawn_at IS NOT NULL OR calls_allowed=false) withdrawn
+      FROM shop_permissions WHERE shop_id = ANY($1::int[])`, [shopIds]),
+    q<any>(`SELECT i.id,
+        (i.status='DISPUTED' OR EXISTS(SELECT 1 FROM disputes ds WHERE ds.invoice_id=i.id AND ds.status='OPEN')) disputed,
+        (i.status='HISTORICAL_REVIEW') historical,
+        EXISTS(SELECT 1 FROM escalations e WHERE e.invoice_id=i.id AND e.status='OPEN') human
+      FROM invoices i WHERE i.id = ANY($1::int[])`, [invoiceIds]),
+    q<any>(`SELECT shop_id, count(*) FILTER (WHERE created_at > $3::timestamptz - interval '7 days')::int attempts_7d,
+        max(created_at) last_at
+      FROM contact_events WHERE distributor_id=$1 AND shop_id = ANY($2::int[])
+        AND outcome='allowed' AND event_type = ANY($4::text[]) AND created_at <= $3::timestamptz
+      GROUP BY shop_id`, [distributorId, shopIds, now.toISOString(), COUNTED_CHANNELS]),
+  ]);
+  const permBy = new Map(perms.map((r: any) => [r.shop_id, !!r.withdrawn]));
+  const holdBy = new Map(holds.map((r: any) => [r.id, r]));
+  const attBy = new Map(attempts.map((r: any) => [r.shop_id, r]));
+  const quiet = quietWindow(settings);
+  for (const item of items) {
+    const hold = holdBy.get(item.invoiceId);
+    const att = attBy.get(item.shopId);
+    out.set(item.invoiceId, {
+      ...collectionPolicy({
+        intent: "normal",
+        openDispute: !!hold?.disputed, historicalReview: !!hold?.historical,
+        withdrawn: !!permBy.get(item.shopId), humanHelp: !!hold?.human,
+        dhakaHour: Math.floor(dhakaMinutes(now) / 60), dhakaMinutes: dhakaMinutes(now),
+        quietStartMinutes: quiet.start, quietEndMinutes: quiet.end,
+        attempts7d: n(att?.attempts_7d),
+        // Queue rows are call follow-ups: daily caps + frequency
+        // govern, generic cooldown does not (see gate header).
+        hoursSinceLast: null,
+        maxAttempts7d: settings ? Number(settings.max_attempts_7d) : undefined,
+        cooldownHours: settings ? Number(settings.cooldown_hours) : undefined,
+      }),
+      channel: "phone_call",
+    });
+  }
+  return out;
+}
+
+/** Record a contact that already happened (SR visit) or a protective
+ *  event (withdrawal, human-help). Counted channels feed frequency. */
+export const recordContactEvent = (
+  distributorId: number, shopId: number | null, invoiceId: number | null,
+  type: string, actor: string, outcome: string, policy = ""
+) => recordContact(distributorId, shopId, invoiceId, type, actor, outcome, policy);
+
+/** Tag an allowed call attempt with its provider SID so the status
+ *  callback can re-mark it if the retailer was never reached. */
+export const tagContactEventCall = (eventId: number, sid: string) =>
+  getPool().query(
+    `UPDATE contact_events SET policy_result = policy_result || $2 WHERE id=$1`,
+    [eventId, ` [call:${sid}]`]
+  );
+/** A dial that never happened / never reached the retailer does not
+ *  consume frequency or cooldown — same rule as the manual daily cap. */
+export const markContactEventOutcome = (eventId: number, outcome: string) =>
+  getPool().query(`UPDATE contact_events SET outcome=$2 WHERE id=$1`, [eventId, outcome]);
+export const markCallContactUnreached = (sid: string) =>
+  getPool().query(
+    `UPDATE contact_events SET outcome='unreached'
+     WHERE outcome='allowed' AND position('[call:' || $1 || ']' in policy_result) > 0`,
+    [sid]
+  );
+
+// ---------------------------------------------------------------------------
+// Period close-out (accountant view). Opening/actual-closing come from
+// dated snapshots only — a missing snapshot is unknown (null), never
+// reconstructed or invented. Movements are the real period sources.
+// ---------------------------------------------------------------------------
+export async function closeOutReport(distributorId: number, from: string, to: string) {
+  const [openingSnap, closingSnap, sources, unallocatedRow, disputeRow] = await Promise.all([
+    one<any>(`SELECT * FROM receivables_snapshots WHERE distributor_id=$1 AND business_date<=$2
+      ORDER BY business_date DESC LIMIT 1`, [distributorId, from]),
+    one<any>(`SELECT * FROM receivables_snapshots WHERE distributor_id=$1 AND business_date<=$2
+      ORDER BY business_date DESC LIMIT 1`, [distributorId, to]),
+    periodSources(distributorId, from, to),
+    // Confirmed cash receipts not yet allocated to an invoice, minus
+    // split-allocation lines already placed. Current figure (the
+    // page labels it as of today); there is no dated history for it.
+    one<any>(`SELECT coalesce(sum(p.amount),0)::bigint
+        - coalesce((SELECT sum(child.amount) FROM cash_assignments ca
+            JOIN payments child ON child.id=ca.allocation_payment_id
+            JOIN payments parent ON parent.id=ca.payment_id
+            JOIN shops s2 ON s2.id=parent.shop_id
+            WHERE s2.distributor_id=$1 AND child.matched),0)::bigint AS unallocated
+      FROM payments p JOIN shops s ON s.id=p.shop_id CROSS JOIN dataset_settings d
+      WHERE s.distributor_id=$1 AND p.source='CASH' AND p.matched AND p.invoice_id IS NULL
+        AND (p.environment='operational' OR (p.environment='demo' AND d.disposable))`, [distributorId]),
+    one<any>(`SELECT count(*)::int open_disputes FROM disputes ds
+      JOIN invoices i ON i.id=ds.invoice_id JOIN shops s ON s.id=i.shop_id
+      WHERE s.distributor_id=$1 AND ds.status='OPEN'`, [distributorId]),
+  ]);
+  const snapDate = (s: any) => (s ? String(s.business_date).slice(0, 10) : null);
+  const opening = openingSnap && snapDate(openingSnap) === from ? Number(openingSnap.total_outstanding) : null;
+  const actualClosing = closingSnap && snapDate(closingSnap) === to ? Number(closingSnap.total_outstanding) : null;
+  const base = opening === null ? null : closeOut({
+    opening, actualClosing: actualClosing ?? undefined, ...sources,
+    pendingCash: closingSnap ? Number(closingSnap.pending_cash) : 0,
+    unallocated: n(unallocatedRow?.unallocated),
+    disputes: closingSnap ? Number(closingSnap.disputed) : 0,
+  });
+  return {
+    from, to,
+    opening, openingSnapshotDate: snapDate(openingSnap),
+    ...sources,
+    pendingCash: closingSnap && snapDate(closingSnap) === to ? Number(closingSnap.pending_cash) : null,
+    pendingCredits: closingSnap && snapDate(closingSnap) === to ? Number(closingSnap.pending_credits) : null,
+    expectedClosing: base ? base.closing : null,
+    actualClosing, closingSnapshotDate: snapDate(closingSnap),
+    discrepancy: base ? base.discrepancy : null,
+    reconciles: base && actualClosing !== null ? base.reconciles : null,
+    unallocated: n(unallocatedRow?.unallocated),
+    disputedOutstanding: closingSnap && snapDate(closingSnap) === to ? Number(closingSnap.disputed) : null,
+    openDisputes: n(disputeRow?.open_disputes),
+  };
+}
+export type CloseOutReport = Awaited<ReturnType<typeof closeOutReport>>;
+
+// ---------------------------------------------------------------------------
+// Guided onboarding (§12): workspace -> shops/import -> review ->
+// opening balances -> staff/routes -> first retailer link -> first
+// confirmed payment. Every step is derived from real records; demo
+// seed data is labelled and never counts as progress.
+// ---------------------------------------------------------------------------
+export interface OnboardingStep {
+  key: string; label: string; hint: string; href: string; done: boolean; evidence: string;
+}
+export async function onboardingProgress(distributorId: number) {
+  const r = await one<any>(`SELECT
+    (SELECT name FROM distributors WHERE id=$1) workspace_name,
+    (SELECT status FROM distributors WHERE id=$1) workspace_status,
+    (SELECT count(*)::int FROM shops WHERE distributor_id=$1) shops,
+    (SELECT count(*)::int FROM shops WHERE distributor_id=$1 AND phone='') shops_no_phone,
+    (SELECT count(*)::int FROM import_batches WHERE distributor_id=$1) imports,
+    (SELECT coalesce(sum(rows_skipped),0)::int FROM import_batches WHERE distributor_id=$1) import_skipped,
+    (SELECT count(*)::int FROM invoices WHERE distributor_id=$1) invoices,
+    (SELECT coalesce(sum(amount),0)::bigint FROM invoices WHERE distributor_id=$1) invoice_total,
+    (SELECT count(*)::int FROM invoices WHERE distributor_id=$1 AND status='HISTORICAL_REVIEW') in_review,
+    (SELECT count(*)::int FROM users WHERE distributor_id=$1 AND active) users,
+    (SELECT count(*)::int FROM routes WHERE distributor_id=$1) routes,
+    (SELECT count(*)::int FROM retailer_links rl JOIN shops s ON s.id=rl.shop_id
+      WHERE s.distributor_id=$1) retailer_links,
+    (SELECT count(*)::int FROM allocated_payments a JOIN invoices i ON i.id=a.invoice_id
+      JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1) confirmed_payments,
+    (SELECT coalesce(sum(a.amount),0)::bigint FROM allocated_payments a JOIN invoices i ON i.id=a.invoice_id
+      JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1) confirmed_total,
+    (SELECT count(*)::int FROM shops s WHERE s.distributor_id=$1 AND NOT EXISTS
+      (SELECT 1 FROM shop_permissions p WHERE p.shop_id=s.id)) shops_no_consent_record`, [distributorId]);
+  const demoData = distributorId > 0 ? await isDemoSeedData(distributorId) : false;
+  // Sample contamination guard: on the disposable demo dataset the
+  // seeded rows are not this workspace's progress.
+  const real = (v: number) => (demoData ? 0 : v);
+  const shops = real(n(r?.shops)), invoices = real(n(r?.invoices));
+  const steps: OnboardingStep[] = [
+    { key: "workspace", label: "Workspace created", href: "/admin",
+      hint: "Your distributor workspace and owner account.",
+      done: !!r?.workspace_name && !demoData,
+      evidence: demoData ? "Demo dataset — not a real workspace" : r?.workspace_name ? `${r.workspace_name} (${r.workspace_status ?? "approved"})` : "No workspace found" },
+    { key: "shops", label: "Add shops or import your khata", href: "/dashboard/add-records",
+      hint: "Add shops by hand, or import a spreadsheet / khata photo.",
+      done: shops > 0,
+      evidence: shops ? `${shops} shop(s), ${real(n(r?.imports))} import batch(es)` : "No shops yet" },
+    { key: "review", label: "Review imported rows", href: "/dashboard/settlement",
+      hint: "Check skipped import rows and clear anything held for historical review.",
+      done: invoices > 0 && n(r?.in_review) === 0,
+      evidence: invoices === 0 ? "Nothing to review yet"
+        : `${real(n(r?.import_skipped))} skipped import row(s), ${real(n(r?.in_review))} invoice(s) in historical review` },
+    { key: "opening", label: "Opening balances in place", href: "/dashboard/ledger",
+      hint: "Each invoice is an opening balance with an amount and a due date.",
+      done: invoices > 0,
+      evidence: invoices ? `${invoices} invoice(s), ${real(n(r?.invoice_total))} taka face value` : "No invoices yet" },
+    { key: "staff", label: "Staff and routes (if you have SRs)", href: "/dashboard/routes",
+      hint: "Invite staff, create a route, and put shops on it. Optional for a one-person business.",
+      done: real(n(r?.users)) > 1 || real(n(r?.routes)) > 0,
+      evidence: `${real(n(r?.users))} active user(s), ${real(n(r?.routes))} route(s)` },
+    { key: "link", label: "Send the first retailer link", href: "/dashboard#retailer-links",
+      hint: "A one-time signed link so the retailer can see their own bills.",
+      done: real(n(r?.retailer_links)) > 0,
+      evidence: real(n(r?.retailer_links)) ? `${real(n(r?.retailer_links))} link(s) minted` : "No retailer link minted yet" },
+    { key: "payment", label: "First confirmed payment", href: "/dashboard/settlement",
+      hint: "Cash confirmed by the owner, or a verified allocation — pending cash does not count.",
+      done: real(n(r?.confirmed_payments)) > 0,
+      evidence: real(n(r?.confirmed_payments))
+        ? `${real(n(r?.confirmed_payments))} confirmed allocation(s), ${real(n(r?.confirmed_total))} taka`
+        : "No confirmed payment yet" },
+  ];
+  const warnings: string[] = [];
+  if (demoData) warnings.push("This is the disposable demo dataset. Seeded shops and invoices are sample data and do not count as onboarding progress.");
+  if (r?.workspace_status === "trial") warnings.push("Workspace is on trial: bookkeeping is open, but AI-assisted browser negotiation and bKash payment links unlock after approval.");
+  if (r?.workspace_status === "suspended") warnings.push("Workspace is suspended: AI-assisted negotiation is off. Contact DueMate support.");
+  if (!process.env.RETAILER_LINK_SECRET?.trim()) warnings.push("RETAILER_LINK_SECRET is not set: retailer links use a per-process fallback secret and die on restart. Set it before sending real links.");
+  if (shops > 0 && n(r?.shops_no_phone) > 0) warnings.push(`${n(r.shops_no_phone)} shop(s) have no phone number — follow-up by phone is impossible until one is added.`);
+  if (shops > 0 && n(r?.shops_no_consent_record) > 0) warnings.push(`${n(r.shops_no_consent_record)} shop(s) have no call-permission record — calls stay blocked until the retailer grants permission.`);
+  if (invoices > 0 && n(r?.in_review) > 0) warnings.push(`${n(r.in_review)} invoice(s) are held for historical review — follow-up on them is blocked until the owner decides.`);
+  return { steps, warnings, demoData, doneCount: steps.filter((s) => s.done).length };
+}

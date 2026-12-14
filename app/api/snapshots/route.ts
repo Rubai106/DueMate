@@ -1,0 +1,16 @@
+import { NextResponse } from "next/server";
+import { requireStaffUser } from "@/lib/auth";
+import { canExport } from "@/lib/roles";
+import { captureSnapshot, listSnapshots } from "@/lib/intelligence-db";
+import { dhakaToday } from "@/lib/api-helpers";
+export const runtime = "nodejs";
+export async function POST(req: Request) {
+  const s = await requireStaffUser(req); if (s instanceof Response) return s;
+  if (!canExport(s.role)) return NextResponse.json({ error: "owner or accountant only" }, { status: 403 });
+  return NextResponse.json({ snapshot: await captureSnapshot(s.distributorId, dhakaToday(), "manual") });
+}
+export async function GET(req: Request) {
+  const s = await requireStaffUser(req); if (s instanceof Response) return s;
+  const u = new URL(req.url);
+  return NextResponse.json({ snapshots: await listSnapshots(s.distributorId, Number(u.searchParams.get("limit")) || 50, Number(u.searchParams.get("offset")) || 0, u.searchParams.get("q") ?? "") });
+}
