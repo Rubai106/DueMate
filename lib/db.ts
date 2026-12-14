@@ -362,7 +362,7 @@ export async function retailerInvoices(shopId:number, number?:string) {
       (SELECT resolution_note FROM disputes WHERE invoice_id=f.id AND status='RESOLVED' ORDER BY id DESC LIMIT 1) AS resolution_note
     FROM invoice_financial_state f LEFT JOIN LATERAL (
       SELECT amount,note,created_at FROM confirmations WHERE invoice_id=f.id AND balance_version=f.balance_version ORDER BY id DESC LIMIT 1
-    ) cf ON true WHERE shop_id=$1 AND ($2::text IS NULL OR number=$2) ORDER BY due_date,id`,[shopId,number||null]);
+    ) cf ON true WHERE shop_id=$1 AND ($2::text IS NULL OR upper(number)=upper($2)) ORDER BY due_date,id`,[shopId,number||null]);
 }
 export async function invoiceById(id:number,shopId?:number) {
   return qOne<InvoiceRow>("SELECT * FROM invoice_financial_state WHERE id=$1 AND ($2::int IS NULL OR shop_id=$2)",[id,shopId??null]);
@@ -493,10 +493,16 @@ export async function hasShopWithPhone(phone: string, excludeShopId?: number): P
   return !!row;
 }
 
+export function normaliseInvoiceNumber(number: string): string {
+  return String(number ?? "").trim().toUpperCase();
+}
 async function createInvoiceTx(client: Queryable, shopId: number, number: string, amount: number, dueDate: string): Promise<number> {
+  // v0.23.5: one canonical invoice-number form (trimmed, upper case) on
+  // every creation path — manual entry used to keep the typed case while
+  // import upper-cased, so INV-1 and inv-1 could coexist and lookups missed.
   const res = await client.query(
     "INSERT INTO invoices (shop_id, number, amount, due_date) VALUES ($1, $2, $3, $4) RETURNING id",
-    [shopId, number, amount, dueDate]
+    [shopId, normaliseInvoiceNumber(number), amount, dueDate]
   );
   return Number(res.rows[0].id);
 }
@@ -530,6 +536,9 @@ export interface ImportConfirmResult {
   // v0.22.0: per-row outcomes and the recorded batch (when batch info was given).
   outcomes?: ImportRowOutcome[];
   batchId?: number;
+  // v0.23.5: invoices this import actually created, so the route can
+  // emit invoice.created webhooks after the transaction commits.
+  createdInvoices?: { id: number; number: string; shop_id: number; amount: number; due_date: string; status: string }[];
   duplicateOf?: { batchId: number; createdAt: string; createdBy: string; rowsCreated: number };
 }
 
@@ -643,7 +652,14 @@ export async function confirmImportAtomic(
     }
     const shopRows = (await client.query("SELECT id, name FROM shops WHERE distributor_id = $1", [distributorId])).rows as { id: number; name: string }[];
     const norm = (n: string) => n.trim().replace(/\s+/g, " ").toLowerCase();
-    const shopByName = new Map(shopRows.map((s) => [norm(s.name), Number(s.id)]));
+    // v0.23.5: duplicate shop names are ambiguous — a name matching two
+    // shops must not silently land on whichever row the map kept last.
+    const shopIdsByName = new Map<string, number[]>();
+    for (const s of shopRows) {
+      const k = norm(s.name);
+      shopIdsByName.set(k, [...(shopIdsByName.get(k) ?? []), Number(s.id)]);
+    }
+    const shopByName = new Map([...shopIdsByName].filter(([, ids]) => ids.length === 1).map(([k, ids]) => [k, ids[0]]));
     const existing = new Map(
       ((await client.query("SELECT id, upper(number) AS number FROM invoices WHERE distributor_id = $1", [distributorId])).rows as { id: number; number: string }[])
         .map((r) => [r.number, Number(r.id)])
@@ -665,6 +681,8 @@ export async function confirmImportAtomic(
       let reason = "";
       let outcome: ImportRowOutcome["outcome"] = "invalid";
       if (!shopName) reason = "shop name is required";
+      else if ((shopIdsByName.get(norm(shopName))?.length ?? 0) > 1)
+        reason = `shop name "${shopName}" matches ${shopIdsByName.get(norm(shopName))!.length} shops in this workspace — rename or merge the duplicate shops, then import again`;
       else if (!number) reason = "invoice number is required";
       else if (!Number.isInteger(amount) || amount <= 0 || amount > IMPORT_CONFIRM_LIMITS.maxAmount) reason = "amount must be a whole number of taka above 0";
       else if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) reason = "due date must be a real date in yyyy-mm-dd form";
@@ -711,6 +729,7 @@ export async function confirmImportAtomic(
     let createdCount = 0;
     const warnings: string[] = [];
     const createdIds: number[] = [];
+    const createdInvoices: NonNullable<ImportConfirmResult["createdInvoices"]> = [];
     for (const r of valid) {
       let shopId = shopByName.get(norm(r.shopName));
       if (!shopId) {
@@ -721,6 +740,7 @@ export async function confirmImportAtomic(
       const invoiceId = await createInvoiceTx(client, shopId, r.number, r.amount, r.dueDate);
       outcomes[r.idx].invoiceId = invoiceId;
       createdIds.push(invoiceId);
+      createdInvoices.push({ id: invoiceId, number: r.number, shop_id: shopId, amount: r.amount, due_date: r.dueDate, status: "OPEN" });
       createdCount++;
     }
     let batchId: number | undefined;
@@ -740,7 +760,7 @@ export async function confirmImportAtomic(
     }
     const skipped = outcomes.filter((o) => o.outcome !== "created").map((o) => o.number || o.shopName || `row ${o.row}`);
     const errors = outcomes.filter((o) => o.outcome !== "created").map((o) => ({ row: o.number || o.shopName || `row ${o.row}`, error: o.reason }));
-    return { created: createdCount, skipped, errors, warnings, outcomes, batchId };
+    return { created: createdCount, skipped, errors, warnings, outcomes, batchId, createdInvoices };
   });
 }
 
@@ -2411,9 +2431,13 @@ export async function openDispute(
   // opens its own.
   const run = async (c: pg.PoolClient): Promise<number> => {
     const current=await qOne<InvoiceRow>("SELECT * FROM invoices WHERE id=$1 FOR UPDATE",[invoiceId],c);
-    if (!current || current.status==="SETTLED") throw Error("A settled invoice requires allocation review");
     const prior=await qOne<{id:number}>("SELECT id FROM disputes WHERE invoice_id=$1 AND status='OPEN' LIMIT 1",[invoiceId],c);
-    if(prior) return prior.id;
+    if(prior && current?.status==="DISPUTED") return prior.id;
+    // v0.23.5: re-check OPEN under the row lock. A route pre-check races
+    // with reversal/hold transitions; opening a dispute over an
+    // ALLOCATION_REVIEW/held/settled invoice used to overwrite that hold
+    // and strand the pending reversal review behind the dispute.
+    if (!current || current.status!=="OPEN") throw Error(`invoice is ${(current?.status ?? "unavailable").toLowerCase()} — a dispute can only open on an open invoice`);
     const res = await c.query(
       "INSERT INTO disputes (invoice_id, reason, category) VALUES ($1, $2, $3) RETURNING id",
       [invoiceId, reason, category]
@@ -2516,6 +2540,11 @@ export interface DeliveryShiftResult {
   shiftDays: number;
   effectiveDate: string;
   originalDate: string;
+  // v0.23.5: the invoice due date shifts by shiftDays from its OWN due
+  // date (originalDueDate -> effectiveDueDate), separately from the
+  // promise date above. Older stored decisions lack these fields.
+  originalDueDate?: string;
+  effectiveDueDate?: string;
   rule: DeliveryRule;
 }
 
@@ -2567,13 +2596,22 @@ export async function applyDeliveryShift(promiseId:number,deliveryId:number,clie
     const shiftDays=applyDeliveryRule(daysLate,rule);
     const originalDate=promise.original_promised_date||promise.promised_date;
     const effectiveDate=shiftDueDate(originalDate,shiftDays);
+    // v0.23.5: due date moves by shiftDays from the invoice's own
+    // original due date — never overwritten with the promised date.
+    // A correction delivery recomputes from the first decision's
+    // originalDueDate so shifts never compound.
+    const priorDecision=await qOne<{decision:DeliveryShiftResult|null}>(
+      "SELECT decision FROM deliveries WHERE promise_id=$1 AND decision IS NOT NULL ORDER BY id LIMIT 1",[promiseId],c);
+    const originalDueDate=priorDecision?.decision?.originalDueDate
+      || String(invoice.due_date).slice(0,10);
+    const effectiveDueDate=shiftDueDate(originalDueDate,shiftDays);
     const mustRecheck=isoWeekKey(promise.promised_date)!==isoWeekKey(effectiveDate)||promise.status==="REVIEW";
     const collectionHold=mustRecheck && (await lockedTotalForShopTx(c,target.shop_id,effectiveDate,undefined,promiseId))+promise.amount>policy.weekly_cap;
     const status=collectionHold?"REVIEW":"LOCKED";
     await c.query("UPDATE promises SET original_promised_date=$1,promised_date=$2,delivery_late_days=$3,status=$4 WHERE id=$5",[originalDate,effectiveDate,daysLate,status,promiseId]);
-    await c.query("UPDATE invoices SET due_date=$1,status=$2 WHERE id=$3",[effectiveDate,collectionHold?"DELIVERY_REVIEW":"OPEN",invoice.id]);
+    await c.query("UPDATE invoices SET due_date=$1,status=$2 WHERE id=$3",[effectiveDueDate,collectionHold?"DELIVERY_REVIEW":"OPEN",invoice.id]);
     await c.query("UPDATE instalment_plans SET due_date=$1,status=$2 WHERE promise_id=$3",[effectiveDate,status,promiseId]);
-    const result={daysLate,shiftDays,effectiveDate,originalDate,rule,collectionHold};
+    const result={daysLate,shiftDays,effectiveDate,originalDate,originalDueDate,effectiveDueDate,rule,collectionHold};
     await c.query("UPDATE deliveries SET decision=$1 WHERE id=$2",[JSON.stringify(result),deliveryId]);
     return result;
   };
@@ -2621,7 +2659,17 @@ export async function resolveDispute(invoiceId: number, note?: string, client?: 
       "UPDATE disputes SET status = 'RESOLVED', resolution_note = $1, resolved_at = now() WHERE invoice_id = $2 AND status = 'OPEN'",
       [clean, invoiceId]
     );
-    await c.query("UPDATE invoices SET status=$1 WHERE id=$2",[review?"DELIVERY_REVIEW":"OPEN",invoiceId]);
+    // v0.23.5: an unreviewed allocation reversal outranks reopening —
+    // land in ALLOCATION_REVIEW so the owner review is reachable. A
+    // zero accounting remainder (e.g. a full credit note approved
+    // while disputed) settles instead of reopening at ৳0.
+    const unreviewed=await c.query(`SELECT 1 FROM allocation_reversals r JOIN payments p ON p.id=r.payment_id
+      WHERE p.invoice_id=$1 AND p.source<>'HISTORICAL_ALLOCATION'
+        AND NOT EXISTS(SELECT FROM allocation_reviews a WHERE a.original_payment=r.payment_id) LIMIT 1`,[invoiceId]);
+    const remainder=netFace(locked)-await paidTotalForInvoiceTx(c,invoiceId);
+    if(unreviewed.rowCount) await c.query("UPDATE invoices SET status='ALLOCATION_REVIEW' WHERE id=$1",[invoiceId]);
+    else if(remainder<=0) await settleInvoiceTx(c,invoiceId);
+    else await c.query("UPDATE invoices SET status=$1 WHERE id=$2",[review?"DELIVERY_REVIEW":"OPEN",invoiceId]);
   };
   if (client) await run(client);
   else await withTx(run);
@@ -3627,16 +3675,22 @@ export async function reverseAllocation(tenant:number,owner:number,paymentId:num
 export async function reviewReversal(tenant:number,owner:number,paymentId:number,amount:number,reason:string) {
   if(!Number.isSafeInteger(amount)||amount<0||reason.trim().length<4||reason.length>500)return {status:400,error:"Enter a whole taka amount and a supporting reason"};
   return withTx(async c=>{
-    const row=(await c.query(`SELECT p.id,p.invoice_id,p.source,p.environment,r.original_amount
+    const row=(await c.query(`SELECT p.id,p.invoice_id,p.source,p.environment,p.matched_at,r.original_amount
       FROM allocation_reversals r JOIN payments p ON p.id=r.payment_id JOIN invoices i ON i.id=p.invoice_id
       JOIN shops s ON s.id=i.shop_id WHERE p.id=$1 AND s.distributor_id=$2 FOR UPDATE OF r`,[paymentId,tenant])).rows[0];
     if(!row)return {status:404,error:"Reversal unavailable"};
     if(row.source==="HISTORICAL_ALLOCATION")return {status:409,error:"Use the historical review case"};
+    if(!row.matched_at)return {status:409,error:"This cash was rejected while pending — it was never allocated, so there is no allocation to review"};
     const prior=(await c.query("SELECT applied,reason FROM allocation_reviews WHERE original_payment=$1",[paymentId])).rows[0];
     if(prior)return prior.applied===amount && prior.reason===reason?{status:200}:{status:409,error:"This reversal already has a final owner decision"};
     await c.query("SELECT id FROM invoices WHERE id=$1 FOR UPDATE",[row.invoice_id]);
     const state=(await c.query("SELECT * FROM invoice_financial_state WHERE id=$1",[row.invoice_id])).rows[0];
-    if(state.status!=="ALLOCATION_REVIEW")return {status:409,error:"Resolve the current invoice protection before completing this review"};
+    // v0.23.5: a pending reversal review is completable whatever hold
+    // the invoice is under (DISPUTED / DELIVERY_REVIEW / RETAILER_HOLD /
+    // historical). Requiring ALLOCATION_REVIEW stranded reviews forever
+    // when the reversal landed on an already-held invoice. The review
+    // only drives the status when the invoice is in ALLOCATION_REVIEW
+    // (or OPEN); other holds keep their status.
     if(amount>row.original_amount||amount>Number(state.accounting_remainder))return {status:409,error:"Amount exceeds the reversed payment or remaining invoice balance"};
     let posting=null;
     if(amount){
@@ -3646,12 +3700,35 @@ export async function reviewReversal(tenant:number,owner:number,paymentId:number
     await c.query("INSERT INTO allocation_reviews(original_payment,owner_id,reason,applied,new_payment) VALUES($1,$2,$3,$4,$5)",[paymentId,owner,reason,amount,posting]);
     const pending=await c.query(`SELECT 1 FROM allocation_reversals r JOIN payments p ON p.id=r.payment_id
       WHERE p.invoice_id=$1 AND p.source<>'HISTORICAL_ALLOCATION' AND NOT EXISTS(SELECT FROM allocation_reviews a WHERE a.original_payment=r.payment_id)`,[row.invoice_id]);
-    if(!pending.rowCount){
+    if(!pending.rowCount && ["ALLOCATION_REVIEW","OPEN"].includes(state.status)){
       if(Number(state.accounting_remainder)===amount)await settleInvoiceTx(c,row.invoice_id);
       else await c.query("UPDATE invoices SET status='OPEN',balance_version=balance_version+1 WHERE id=$1 AND status='ALLOCATION_REVIEW'",[row.invoice_id]);
     }
     await c.query("INSERT INTO invoice_events(invoice_id,actor,kind,details) VALUES($1,$2,'allocation reviewed',$3)",[row.invoice_id,String(owner),JSON.stringify({paymentId,amount,reason})]);
     return {status:200};
+  });
+}
+/** Owner reject/void of PENDING (unconfirmed) cash (v0.23.5). A pending
+ *  invoice-linked cash record larger than the balance — or on an invoice
+ *  since settled/held — could never be confirmed and blocked every
+ *  later allocation (pending_declarations gate) with no exit. Rejecting
+ *  records an audited allocation_reversals row (actor + reason): the
+ *  payment leaves every pending list/total, can never be confirmed,
+ *  and the record itself is preserved. Idempotent for the same reason. */
+export async function rejectPendingCash(tenant:number,owner:number,paymentId:number,reason:string) {
+  if(reason.trim().length<4||reason.length>500)return {status:400,error:"Enter a reason (4–500 characters) for rejecting this cash"};
+  return withTx(async c=>{
+    const payment=await qOne<PaymentRow>(`SELECT p.* FROM payments p
+      LEFT JOIN invoices i ON i.id=p.invoice_id LEFT JOIN shops s ON s.id=coalesce(i.shop_id,p.shop_id)
+      WHERE p.id=$1 AND s.distributor_id=$2 FOR UPDATE OF p`,[paymentId,tenant],c);
+    if(!payment) return {status:404,error:"Pending cash not found"};
+    const prior=(await c.query("SELECT reason FROM allocation_reversals WHERE payment_id=$1",[paymentId])).rows[0];
+    if(prior) return prior.reason===reason?{status:200,rejected:true,duplicate:true}:{status:409,error:"This cash was already rejected or reversed"};
+    if(payment.source!=="CASH"||payment.matched) return {status:409,error:"Only pending (unconfirmed) cash can be rejected — confirmed money is reversed through allocation review"};
+    await c.query("INSERT INTO allocation_reversals(payment_id,actor,reason,original_amount) VALUES($1,$2,$3,$4)",[paymentId,owner,reason,payment.amount]);
+    if(payment.invoice_id) await c.query("INSERT INTO invoice_events(invoice_id,actor,kind,details) VALUES($1,$2,'pending cash rejected',$3)",
+      [payment.invoice_id,String(owner),JSON.stringify({paymentId,amount:payment.amount,reason})]);
+    return {status:200,rejected:true};
   });
 }
 export async function recentEvidence(distributorId:number,shopId?:number) {
@@ -3684,6 +3761,14 @@ export async function permissionForShop(shopId:number) {return qOne<PermissionRo
 export async function getWorkspace(distributorId: number): Promise<DistributorRow | null> {
   const row = await qOne<DistributorRow>("SELECT * FROM distributors WHERE id = $1", [distributorId]);
   return row ?? null;
+}
+
+/** Workspace id + status for a shop (retailer-side gate checks). */
+export async function shopWorkspace(shopId: number): Promise<{ distributor_id: number; status: string } | null> {
+  return (await qOne<{ distributor_id: number; status: string }>(
+    `SELECT s.distributor_id, coalesce(d.status,'approved') AS status
+     FROM shops s LEFT JOIN distributors d ON d.id = s.distributor_id WHERE s.id = $1`,
+    [shopId])) ?? null;
 }
 
 /** Create a trial workspace + its owner account + the recorded
@@ -4012,6 +4097,19 @@ export async function setWorkspaceStatus(
         "DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE distributor_id = $1)",
         [distributorId]
       );
+      // v0.23.5: suspension reaches the retailer side too — live
+      // retailer sessions end and unused one-time links are revoked,
+      // so a suspended workspace's bills cannot be opened or acted on.
+      // Partner keys and webhook delivery pause via their own checks
+      // (lib/partner.ts, lib/webhook-sender.ts) and resume on restore.
+      await client.query(
+        "DELETE FROM retailer_sessions WHERE shop_id IN (SELECT id FROM shops WHERE distributor_id = $1)",
+        [distributorId]
+      );
+      await client.query(
+        "UPDATE retailer_links SET used_at = now() WHERE used_at IS NULL AND shop_id IN (SELECT id FROM shops WHERE distributor_id = $1)",
+        [distributorId]
+      );
     }
     return true;
   });
@@ -4153,7 +4251,13 @@ export interface AdjustmentRow {
 type AdjResult = { status: number; body: Record<string, unknown> };
 interface Actor { id: number; role: string }
 
-async function outstandingForAdjustmentTx(client: pg.PoolClient, invoice: InvoiceRow): Promise<number> {
+/** Credit-note cap vs accounting remainder (v0.23.5). A live bKash
+ *  reservation caps how large a credit may be (the reserved money may
+ *  still arrive), but a reservation is NOT paid money: settlement and
+ *  the reported remainder use the accounting remainder
+ *  (netFace - verified paid) only. Counting reserved-unpaid as paid
+ *  settled invoices that still owed the reserved amount. */
+async function outstandingForAdjustmentTx(client: pg.PoolClient, invoice: InvoiceRow): Promise<{ cap: number; accounting: number }> {
   const paid = await paidTotalForInvoiceTx(client, invoice.id);
   const reserved = await qOne<{ total: number }>(
     `SELECT COALESCE(SUM(amount),0) AS total FROM payment_attempts
@@ -4162,7 +4266,8 @@ async function outstandingForAdjustmentTx(client: pg.PoolClient, invoice: Invoic
     [invoice.id],
     client
   );
-  return netFace(invoice) - paid - Number(reserved?.total ?? 0);
+  const accounting = netFace(invoice) - paid;
+  return { cap: accounting - Number(reserved?.total ?? 0), accounting };
 }
 
 async function adjustmentEventTx(client: pg.PoolClient, adjId: number, actor: number, action: string, from: string | null, to: string, note = "", selfApproved = false) {
@@ -4207,7 +4312,7 @@ export async function createAdjustment(input: {
     );
     if (!invoice) return { status: 404, body: { error: "invoice not found" } };
     if (invoice.status === "SETTLED") return { status: 409, body: { error: "this invoice is already settled" } };
-    const outstanding = await outstandingForAdjustmentTx(client, invoice);
+    const { cap: outstanding } = await outstandingForAdjustmentTx(client, invoice);
     if (input.amount > outstanding) {
       return { status: 409, body: { error: `the credit (৳${input.amount}) is more than the outstanding balance (৳${Math.max(0, outstanding)})`, outstanding: Math.max(0, outstanding) } };
     }
@@ -4313,7 +4418,7 @@ export async function decideAdjustment(input: {
     if (state?.historical_hold) {
       return { status: 409, body: { error: "this invoice is in historical review — finish the review before crediting it" } };
     }
-    const outstanding = await outstandingForAdjustmentTx(client, invoice);
+    const { cap: outstanding, accounting } = await outstandingForAdjustmentTx(client, invoice);
     if (adj.amount > outstanding) {
       return {
         status: 409,
@@ -4329,7 +4434,18 @@ export async function decideAdjustment(input: {
     );
     await client.query("UPDATE invoices SET credited_total = credited_total + $2 WHERE id = $1", [invoice.id, adj.amount]);
     await adjustmentEventTx(client, adj.id, input.actor.id, "approved", "submitted", "approved", input.note.trim(), selfDecision);
-    const remaining = outstanding - adj.amount;
+    // Accounting remainder only: a reserved-but-unpaid bKash attempt
+    // never settles the invoice (v0.23.5).
+    const remaining = accounting - adj.amount;
+    // Locked promises larger than what is now owed go to REVIEW —
+    // approval must not leave a commitment standing over a balance
+    // that no longer exists (v0.23.5).
+    const overPromised = await client.query(
+      "UPDATE promises SET status='REVIEW' WHERE invoice_id=$1 AND status='LOCKED' AND amount>$2 RETURNING id",
+      [invoice.id, Math.max(0, remaining)]);
+    for (const row of overPromised.rows) {
+      await client.query("UPDATE instalment_plans SET status='REVIEW' WHERE promise_id=$1", [row.id]);
+    }
     let settled = false;
     if (remaining === 0 && invoice.status === "OPEN") {
       await settleInvoiceTx(client, invoice.id);
@@ -4512,10 +4628,11 @@ export async function setShopCreditLimit(distributorId: number, shopId: number, 
 }
 
 /** Outstanding (collectible + disputed remainder) and limit for one shop. */
-export async function shopExposure(distributorId: number, shopId: number): Promise<{ outstanding: number; overdue30: number; creditLimit: number | null } | undefined> {
+export async function shopExposure(distributorId: number, shopId: number): Promise<{ outstanding: number; held: number; overdue30: number; creditLimit: number | null } | undefined> {
   return qOne(
     `SELECT s.credit_limit::bigint AS "creditLimit",
-            coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)) FILTER (WHERE f.status IN ('OPEN','DISPUTED','HISTORICAL_REVIEW')), 0)::bigint AS outstanding,
+            coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)) FILTER (WHERE f.status IN ('OPEN','DISPUTED','HISTORICAL_REVIEW','ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD')), 0)::bigint AS outstanding,
+            coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)) FILTER (WHERE f.status IN ('ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD')), 0)::bigint AS held,
             coalesce(sum(f.collectible) FILTER (WHERE f.status = 'OPEN' AND f.due_date < (now() AT TIME ZONE 'Asia/Dhaka')::date - 30), 0)::bigint AS overdue30
      FROM shops s LEFT JOIN invoice_financial_state f ON f.shop_id = s.id
      WHERE s.id = $1 AND s.distributor_id = $2 GROUP BY s.id`,
@@ -4605,7 +4722,7 @@ export interface AgeingFilter { routeId?: number | "none"; srUserId?: number; sh
 
 const AGEING_BASE = `
   FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id LEFT JOIN routes r ON r.id = s.route_id
-  WHERE s.distributor_id = $1 AND $2::date IS NOT NULL AND f.status IN ('OPEN','DISPUTED','HISTORICAL_REVIEW')`;
+  WHERE s.distributor_id = $1 AND $2::date IS NOT NULL AND f.status IN ('OPEN','DISPUTED','HISTORICAL_REVIEW','ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD')`;
 
 function ageingWhere(filter: AgeingFilter, params: unknown[]): string {
   let w = "";
@@ -4633,6 +4750,8 @@ export interface AgeingRow {
   outstanding: number;       // collectible on OPEN invoices (undisputed)
   disputed: number;          // remainder on DISPUTED invoices — not in outstanding
   in_review: number;         // remainder on invoices in historical review
+  held: number;              // remainder on held invoices (allocation/delivery review, retailer hold)
+  total_remainder: number;   // every non-settled remainder in the bucket
   verified_paid: number;     // verified allocations already received on these invoices
   approved_credits: number;  // approved credit notes on these invoices
   pending_cash: number;      // cash reported, not yet confirmed
@@ -4651,6 +4770,8 @@ export async function ageingReport(distributorId: number, filter: AgeingFilter, 
             coalesce(sum(f.collectible) FILTER (WHERE f.status = 'OPEN'), 0)::bigint AS outstanding,
             coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)) FILTER (WHERE f.status = 'DISPUTED'), 0)::bigint AS disputed,
             coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)) FILTER (WHERE f.status = 'HISTORICAL_REVIEW'), 0)::bigint AS in_review,
+            coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)) FILTER (WHERE f.status IN ('ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD')), 0)::bigint AS held,
+            coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)), 0)::bigint AS total_remainder,
             coalesce(sum(f.allocated_total), 0)::bigint AS verified_paid,
             coalesce(sum(f.credited_total), 0)::bigint AS approved_credits,
             coalesce(sum(f.pending_declarations), 0)::bigint AS pending_cash,
@@ -4665,7 +4786,8 @@ export async function ageingReport(distributorId: number, filter: AgeingFilter, 
     const n = (v: unknown) => Number(v ?? 0);
     return {
       bucket: key, shops: n(r?.shops), invoices: n(r?.invoices), outstanding: n(r?.outstanding), disputed: n(r?.disputed),
-      in_review: n(r?.in_review), verified_paid: n(r?.verified_paid), approved_credits: n(r?.approved_credits),
+      in_review: n(r?.in_review), held: n(r?.held), total_remainder: n(r?.total_remainder),
+      verified_paid: n(r?.verified_paid), approved_credits: n(r?.approved_credits),
       pending_cash: n(r?.pending_cash), pending_credits: n(r?.pending_credits),
     };
   });
@@ -4746,13 +4868,15 @@ export async function routeSummaries(distributorId: number, asOf: string): Promi
 export async function exportLedgerRows(distributorId: number, asOf: string) {
   return q<{
     shop: string; route: string | null; invoice: string; due_date: string; days_overdue: number; status: string;
-    face_value: number; verified_paid: number; approved_credits: number; outstanding: number; disputed_remainder: number;
+    face_value: number; verified_paid: number; approved_credits: number; outstanding: number; disputed_remainder: number; held_remainder: number; remainder: number;
     pending_cash: number; pending_credits: number; written_off: number; credit_limit: number | null; import_batch_id: number | null;
   }>(
     `SELECT s.name AS shop, r.name AS route, f.number AS invoice, f.due_date,
             greatest($2::date - f.due_date, 0) AS days_overdue, f.status, f.amount AS face_value,
             f.allocated_total AS verified_paid, f.credited_total AS approved_credits, f.collectible AS outstanding,
             CASE WHEN f.status = 'DISPUTED' THEN greatest(f.amount - f.allocated_total - f.credited_total, 0) ELSE 0 END AS disputed_remainder,
+            CASE WHEN f.status IN ('ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD','HISTORICAL_REVIEW') THEN greatest(f.amount - f.allocated_total - f.credited_total, 0) ELSE 0 END AS held_remainder,
+            CASE WHEN f.status = 'SETTLED' THEN 0 ELSE greatest(f.amount - f.allocated_total - f.credited_total, 0) END AS remainder,
             f.pending_declarations AS pending_cash, f.pending_adjustments AS pending_credits, f.written_off,
             s.credit_limit, i.import_batch_id
      FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id JOIN invoices i ON i.id = f.id

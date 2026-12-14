@@ -4,6 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { listShops, recordUnreferencedCashAtomic } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
+import { bookkeepingGate } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -30,6 +31,8 @@ export async function POST(req: Request) {
   if (sessionUser instanceof Response) return sessionUser;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
+  const bkGate = await bookkeepingGate(sessionUser.distributorId);
+  if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
   const shopId = Number(body?.shopId);
   const amount = Number(body?.amount);

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { getPool, withTx, type DeliveryRow } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
+import { bookkeepingGate } from "@/lib/workspace";
 import {
   isPng,
   MAX_EVIDENCE_PHOTO_BYTES,
@@ -51,6 +52,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   // token check sits here, in POST only, after the guard passes.
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
+  const bkGate = await bookkeepingGate(owned.session.distributorId);
+  if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const reader=req.body?.getReader();
   if(!reader) return NextResponse.json({error:"Attach a PNG"},{status:400});
   const chunks:Uint8Array[]=[];let total=0;

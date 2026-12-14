@@ -193,42 +193,52 @@ export async function deliverDueWebhooks(opts: {
     return { ...EMPTY, disabled: true };
   }
   const now = opts.now ?? new Date();
+  // Send-time clock: an injected `now` is the run's base time and
+  // real elapsed time is added, so each send is signed when it is
+  // sent (never with a stale run-start timestamp), while tests that
+  // inject a future clock still verify against it.
+  const runStartReal = Date.now();
+  const sendNow = () => new Date(now.getTime() + (Date.now() - runStartReal));
   const limit = Math.min(500, Math.max(1, opts.limit ?? WEBHOOK_DEFAULT_LIMIT));
   const timeoutMs = Math.max(100, opts.timeoutMs ?? WEBHOOK_DEFAULT_TIMEOUT_MS);
   const fetchImpl: WebhookFetch = opts.fetchImpl ?? ((url, init) => fetch(url, init));
-  const leaseUntil = new Date(now.getTime() + WEBHOOK_CLAIM_LEASE_MS).toISOString();
-
-  // Atomic claim: one UPDATE leases due rows by pushing
-  // next_retry_at past the lease. A concurrent run re-evaluates the
-  // WHERE under row locks (READ COMMITTED) and cannot claim the
-  // same row; a crashed run's rows are due again after the lease.
-  const claimed = (await getPool().query(
-    `UPDATE webhook_deliveries SET next_retry_at=$1
-     WHERE id IN (
-       SELECT id FROM webhook_deliveries
-       WHERE status='pending'
-         AND (next_retry_at IS NULL OR next_retry_at <= $2)
-         AND ($3::int IS NULL OR distributor_id = $3)
-       ORDER BY created_at, id LIMIT $4)
-       AND status='pending'
-       AND (next_retry_at IS NULL OR next_retry_at <= $2)
-     RETURNING id, distributor_id`,
-    [leaseUntil, now.toISOString(), opts.distributorId ?? null, limit]
-  )).rows as { id: number; distributor_id: number }[];
-
-  const summary: WebhookDeliverySummary = { ...EMPTY, claimed: claimed.length };
-  for (const row of claimed) {
+  const summary: WebhookDeliverySummary = { ...EMPTY };
+  // Per-row claim (v0.23.5): each delivery is leased immediately
+  // before its own send, with a lease covering that one send
+  // (timeout + margin). Batch-claiming up to `limit` rows under one
+  // 120s lease let the lease expire mid-run (limit x timeout far
+  // exceeds it), so a second run re-claimed and duplicated sends.
+  // Suspended workspaces are paused: their rows are never claimed.
+  for (let sent = 0; sent < limit; sent++) {
+    const claimNow = sendNow();
+    const leaseUntil = new Date(claimNow.getTime() + Math.max(WEBHOOK_CLAIM_LEASE_MS, timeoutMs + 60_000)).toISOString();
+    const row = (await getPool().query(
+      `UPDATE webhook_deliveries d SET next_retry_at=$1
+       WHERE d.id = (
+         SELECT wd.id FROM webhook_deliveries wd
+         JOIN distributors dist ON dist.id = wd.distributor_id
+         WHERE wd.status='pending' AND coalesce(dist.status,'approved') <> 'suspended'
+           AND (wd.next_retry_at IS NULL OR wd.next_retry_at <= $2)
+           AND ($3::int IS NULL OR wd.distributor_id = $3)
+         ORDER BY wd.created_at, wd.id LIMIT 1)
+         AND d.status='pending'
+         AND (d.next_retry_at IS NULL OR d.next_retry_at <= $2)
+       RETURNING d.id, d.distributor_id`,
+      [leaseUntil, claimNow.toISOString(), opts.distributorId ?? null]
+    )).rows[0] as { id: number; distributor_id: number } | undefined;
+    if (!row) break;
+    summary.claimed++;
     const distributorId = Number(row.distributor_id);
     const deliveryId = Number(row.id);
     let req;
     try {
-      req = await buildDeliveryRequest(distributorId, deliveryId, Math.floor(now.getTime() / 1000));
+      req = await buildDeliveryRequest(distributorId, deliveryId, Math.floor(sendNow().getTime() / 1000));
     } catch {
       // Signing failed — almost always a rotated/lost
       // DUEMATE_PARTNER_SECRET_KEY. Count it as a failed attempt
       // with a generic reason; never leak secret material.
       const marked = await markDeliveryResult({
-        distributorId, deliveryId, ok: false, now,
+        distributorId, deliveryId, ok: false, now: sendNow(),
         error: "signing failed: endpoint secret cannot be decrypted (DUEMATE_PARTNER_SECRET_KEY changed?)",
       });
       if (marked?.status === "failed") summary.failed++; else summary.retryScheduled++;
@@ -241,7 +251,7 @@ export async function deliverDueWebhooks(opts: {
       await getPool().query(
         `UPDATE webhook_deliveries SET next_retry_at=$3
          WHERE id=$1 AND distributor_id=$2 AND status='pending'`,
-        [deliveryId, distributorId, new Date(now.getTime() + 3600_000).toISOString()]
+        [deliveryId, distributorId, new Date(sendNow().getTime() + 3600_000).toISOString()]
       );
       summary.skipped++;
       continue;
@@ -253,7 +263,7 @@ export async function deliverDueWebhooks(opts: {
         : null);
     if (urlError) {
       const marked = await markDeliveryResult({
-        distributorId, deliveryId, ok: false, now, error: urlError,
+        distributorId, deliveryId, ok: false, now: sendNow(), error: urlError,
       });
       if (marked?.status === "failed") summary.failed++; else summary.retryScheduled++;
       continue;
@@ -281,11 +291,12 @@ export async function deliverDueWebhooks(opts: {
     }
     const marked = await markDeliveryResult({
       distributorId, deliveryId, ok: error === "",
-      responseStatus: status, error, now,
+      responseStatus: status, error, now: sendNow(),
     });
     if (marked?.status === "delivered") summary.delivered++;
     else if (marked?.status === "failed") summary.failed++;
-    else summary.retryScheduled++;
+    else if (marked) summary.retryScheduled++;
+    else summary.skipped++; // another run resolved it first; never overwritten
   }
   return summary;
 }

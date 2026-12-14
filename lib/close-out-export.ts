@@ -22,6 +22,18 @@ export function closeOutRows(r: CloseOutReport): [string, number | string | null
     ["reconciles", r.reconciles === null ? null : String(r.reconciles)],
     ["unallocated_confirmed_cash_bdt", r.unallocated],
     ["disputed_outstanding_bdt", r.disputedOutstanding],
+    ["held_outstanding_bdt", r.heldOutstanding ?? 0],
+    ["opening_snapshot_captured_at", r.openingCapturedAt],
+    ["closing_snapshot_captured_at", r.closingCapturedAt],
+    ["status_transitions_net_bdt", r.statusTransitionNet ?? 0],
+    ["opening_undisputed_bdt", r.openingBreakdown?.undisputed ?? null],
+    ["opening_disputed_bdt", r.openingBreakdown?.disputed ?? null],
+    ["opening_held_bdt", r.openingBreakdown?.held ?? null],
+    ["opening_in_review_bdt", r.openingBreakdown?.inReview ?? null],
+    ["closing_undisputed_bdt", r.closingBreakdown?.undisputed ?? null],
+    ["closing_disputed_bdt", r.closingBreakdown?.disputed ?? null],
+    ["closing_held_bdt", r.closingBreakdown?.held ?? null],
+    ["closing_in_review_bdt", r.closingBreakdown?.inReview ?? null],
     ["open_disputes", r.openDisputes],
   ];
 }

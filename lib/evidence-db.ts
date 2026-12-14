@@ -56,7 +56,7 @@ export async function searchInvoicesForEvidence(
   if (!term) return [];
   const rows = await q<any>(
     `SELECT i.id, i.number, s.name AS shop_name, i.amount, i.due_date,
-            f.status, f.accounting_remainder, f.allocated_total,
+            f.status, f.accounting_remainder - coalesce(f.written_off,0) AS accounting_remainder, f.allocated_total,
             f.credited_total, f.pending_declarations
        FROM invoices i
        JOIN shops s ON s.id = i.shop_id
@@ -97,11 +97,11 @@ export async function getInvoiceEvidence(
   if (!number) return null;
   const inv = await one<any>(
     `SELECT i.id, i.number, i.amount, i.due_date, i.created_at,
-            i.credited_total, f.status, s.name AS shop_name
+            i.credited_total, f.status, f.written_off, s.name AS shop_name
        FROM invoices i
        JOIN shops s ON s.id = i.shop_id
        JOIN invoice_financial_state f ON f.id = i.id
-      WHERE i.distributor_id = $1 AND s.distributor_id = $1 AND i.number = $2`,
+      WHERE i.distributor_id = $1 AND s.distributor_id = $1 AND upper(i.number) = upper($2)`,
     [distributorId, number]
   );
   if (!inv) return null;
@@ -283,6 +283,7 @@ export async function getInvoiceEvidence(
       status: String(inv.status),
       createdAt: iso(inv.created_at),
       creditedTotal: n(inv.credited_total),
+      writtenOff: n(inv.written_off),
     },
     records
   );

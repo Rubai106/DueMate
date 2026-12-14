@@ -115,20 +115,23 @@ await grantSharedCapacity(s1,s2);
 
 // --- Item 4: Two-Way Promise date consistency --------------------------
 
-test("item 4: delivery shift moves the invoice due date AND the promise date together, and re-applying is idempotent", async () => {
+test("item 4: delivery shift moves due date from its own due date and promise separately (v0.23.5), idempotent", async () => {
   const { invoiceId, promiseId } = await fixture(10000, dates.dhakaTodayISO());
   const deliveryId = await db.recordDelivery(promiseId, "2026-12-03", "rice 10 bags", 10000, "photo", "2026-12-01");
   const first = await db.applyDeliveryShift(promiseId, deliveryId);
   assert.equal(first.daysLate, 2);
   assert.equal(first.shiftDays, 2);
   assert.equal(first.effectiveDate, datePlus(2));
-  assert.equal((await db.listInvoices()).find((i) => i.id === invoiceId)!.due_date, datePlus(2));
+  // v0.23.5: due date (fixture 2026-12-05) shifts by shiftDays from
+  // itself — it is NOT overwritten with the promised date.
+  assert.equal(first.effectiveDueDate, "2026-12-07");
+  assert.equal((await db.listInvoices()).find((i) => i.id === invoiceId)!.due_date, "2026-12-07");
   const promise = (await db.listPromises()).find((p) => p.id === promiseId)!;
   assert.equal(promise.promised_date, datePlus(2), "promise date must move with the due date");
   assert.equal(promise.original_promised_date, dates.dhakaTodayISO());
   const second = await db.applyDeliveryShift(promiseId, deliveryId);
   assert.equal(second.effectiveDate, datePlus(2), "re-applying must not shift twice");
-  assert.equal((await db.listInvoices()).find((i) => i.id === invoiceId)!.due_date, datePlus(2));
+  assert.equal((await db.listInvoices()).find((i) => i.id === invoiceId)!.due_date, "2026-12-07");
   assert.equal((await db.listPromises()).find((p) => p.id === promiseId)!.promised_date, datePlus(2));
 });
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { reviewFieldVisit } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
+import { bookkeepingGate } from "@/lib/workspace";
 import { canReviewFieldVisits } from "@/lib/roles";
 import { positiveInt } from "@/lib/api-helpers";
 
@@ -15,6 +16,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (session instanceof Response) return session;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
+  const bkGate = await bookkeepingGate(session.distributorId);
+  if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   if (!canReviewFieldVisits(session.role)) return NextResponse.json({ error: "only the owner or an accountant reviews field visits" }, { status: 403 });
   const id = positiveInt((await params).id);
   if (!id) return NextResponse.json({ error: "visit id is required" }, { status: 400 });

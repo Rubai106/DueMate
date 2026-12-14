@@ -134,10 +134,21 @@ test("A1: the retailer consent route records a retailer-link grant; no session i
   assert.equal(noSession.status, 401);
   assert.equal((await call.canPhoneCall(inv)).ok, false, "nothing granted yet");
   const sessionToken = await retailerLinks.createRetailerSessionToken(shop);
-  const res = await consentRoute.POST(
+  // v0.23.5 (R2): a malformed body fails closed — it must never read
+  // as a grant. The grant below sends the explicit boolean.
+  const malformed = await consentRoute.POST(
     new Request("http://localhost/api/retailer/consent", withCsrf( {
       method: "POST",
       headers: { cookie: `${retailerLinks.RETAILER_COOKIE}=${sessionToken}` },
+    }))
+  );
+  assert.equal(malformed.status, 400);
+  assert.equal((await call.canPhoneCall(inv)).ok, false, "malformed body granted nothing");
+  const res = await consentRoute.POST(
+    new Request("http://localhost/api/retailer/consent", withCsrf( {
+      method: "POST",
+      headers: { cookie: `${retailerLinks.RETAILER_COOKIE}=${sessionToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ allowed: true }),
     }))
   );
   assert.equal(res.status, 200);

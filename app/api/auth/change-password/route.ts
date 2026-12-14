@@ -43,6 +43,14 @@ export async function POST(req: Request) {
       { status: 401 }
     );
   }
+  // v0.23.5: a forced change (password never changed) must actually
+  // change it — re-entering the temporary password is refused.
+  if (user.password_changed_at === null && newPassword === currentPassword) {
+    return NextResponse.json(
+      { error: "choose a new password — it cannot be the temporary password you signed in with" },
+      { status: 400 }
+    );
+  }
   if (!verifyPassword(currentPassword, user.password_hash)) {
     return NextResponse.json(
       { error: "current password is incorrect" },

@@ -225,12 +225,12 @@ test("export: owner/accountant only, every component in its own column, formula-
   assert.match(r.headers.get("content-disposition") ?? "", /duemate-ledger-\d{4}-\d{2}-\d{2}\.csv/);
   const text = await r.text();
   const lines = text.replace(/^﻿/, "").trim().split("\r\n");
-  assert.match(lines[0], /face_value_bdt,verified_paid_bdt,approved_credits_bdt,outstanding_undisputed_bdt,disputed_remainder_bdt,pending_cash_bdt/);
+  assert.match(lines[0], /face_value_bdt,verified_paid_bdt,approved_credits_bdt,outstanding_undisputed_bdt,disputed_remainder_bdt,held_remainder_bdt,remainder_bdt,pending_cash_bdt/);
   assert.equal(lines.length, 7, "header + 6 invoices of this workspace only");
   assert.ok(!text.includes("9999"));
   assert.ok(text.includes("'=HYPERLINK"), "formula neutralised");
   const r10 = lines.find((l) => l.includes(",R-3,"))!;
-  assert.match(r10, /,3000,0,0,3000,0,1200,0,/);
+  assert.match(r10, /,3000,0,0,3000,0,0,3000,1200,0,/);
   const rD = lines.find((l) => l.includes(",R-6,"))!;
   assert.match(rD, /DISPUTED,6000,0,0,0,6000,/);
   await pool.query("UPDATE shops SET name='Unrouted Store' WHERE id=$1", [shopNone]);

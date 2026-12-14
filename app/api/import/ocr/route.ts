@@ -7,6 +7,7 @@ import { listShops } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { runTesseract } from "@/lib/ocr";
 import {
+  requireAiRateLimit,
   aiBodyTooLargeResponse,
   OCR_MAX_IMAGE_BYTES,
   OCR_CONTENT_LENGTH_SLACK,
@@ -37,6 +38,10 @@ export async function POST(req: Request) {
   if (session instanceof Response) return session;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
+  // Per-session rate limit like ASR/TTS (v0.23.5): OCR spawns a
+  // 60s Tesseract process, so it is the most expensive route to spam.
+  const limited = await requireAiRateLimit(req, "ocr");
+  if (limited) return limited;
   const declared = req.headers.get("content-length");
   if (declared !== null && Number(declared) > OCR_MAX_IMAGE_BYTES + OCR_CONTENT_LENGTH_SLACK) {
     return aiBodyTooLargeResponse();

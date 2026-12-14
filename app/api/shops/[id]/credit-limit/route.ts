@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { setShopCreditLimit, shopExposure } from "@/lib/db";
 import { requireAdminUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
+import { bookkeepingGate } from "@/lib/workspace";
 import { positiveInt } from "@/lib/api-helpers";
 
 export const runtime = "nodejs";
@@ -13,6 +14,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (session instanceof Response) return session;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
+  const bkGate = await bookkeepingGate(session.distributorId);
+  if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const shopId = positiveInt((await params).id);
   if (!shopId) return NextResponse.json({ error: "shop id is required" }, { status: 400 });
   const body = await req.json().catch(() => null);

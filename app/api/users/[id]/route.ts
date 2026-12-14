@@ -36,6 +36,15 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       { status: 400 }
     );
   }
+  // v0.23.5: a platform admin account can only be disabled by another
+  // platform admin — a co-admin of the workspace must not lock the
+  // platform operator out.
+  if (!active && user.is_platform_admin === 1 && session.isPlatformAdmin !== true) {
+    return NextResponse.json(
+      { error: "a platform admin account can only be disabled by a platform admin" },
+      { status: 403 }
+    );
+  }
   // v0.21.2 (final audit B12): the workspace owner (the account created
   // at signup) cannot be disabled by another admin of the workspace — an
   // invited admin could otherwise lock the owner out of their own business.

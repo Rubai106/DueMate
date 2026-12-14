@@ -7,6 +7,8 @@ import {
   parseImportConfirmRequest,
 } from "@/lib/importConfirmValidation";
 import { importPlanLimits, bookkeepingGate } from "@/lib/workspace";
+import { emitInvoiceCreatedSafe } from "@/lib/partner";
+import { triggerWebhookDeliverySafe } from "@/lib/webhook-sender";
 
 export const runtime = "nodejs";
 
@@ -77,6 +79,13 @@ export async function POST(req: Request) {
       sourceKind,
       sourceName,
     });
+    // v0.23.5: imported invoices emit invoice.created like manual
+    // ones — after the import transaction has committed, one event
+    // per created invoice, then one opportunistic drain.
+    for (const inv of result.createdInvoices ?? []) {
+      await emitInvoiceCreatedSafe({ distributorId: session.distributorId, invoice: inv });
+    }
+    if ((result.createdInvoices ?? []).length) void triggerWebhookDeliverySafe(session.distributorId);
     if (result.duplicateOf) {
       return NextResponse.json(
         {

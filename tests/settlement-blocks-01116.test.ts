@@ -16,13 +16,13 @@ function src(rel: string): string {
   return readFileSync(path.join(process.cwd(), ...rel.split("/")), "utf8").replace(/\r\n/g, "\n");
 }
 
-test("settlement blocks: all four fetch handlers clear busy in a finally and show a network error", () => {
+test("settlement blocks: all five fetch handlers clear busy in a finally and show a network error", () => {
   const blocks = src("app/SettlementBlocks.tsx");
-  for (const handler of ["cashRecord", "cashConfirm", "offlineRecord", "trxNoteSave"]) {
+  for (const handler of ["cashRecord", "cashConfirm", "cashReject", "offlineRecord", "trxNoteSave"]) {
     assert.match(blocks, new RegExp(`async function ${handler}\\(`), `${handler} exists`);
   }
   const finallyClears = blocks.match(/\} finally \{\n setBusy\(""\);\n \}/g) ?? [];
-  assert.equal(finallyClears.length, 4, "all four handlers clear busy in a finally");
+  assert.equal(finallyClears.length, 5, "all five handlers clear busy in a finally");
   const networkErrors = blocks.match(/Couldn't reach the server — check the connection and try again/g) ?? [];
-  assert.equal(networkErrors.length, 4, "all four handlers show a network error on failure");
+  assert.equal(networkErrors.length, 5, "all five handlers show a network error on failure");
 });

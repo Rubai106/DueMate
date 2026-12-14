@@ -65,7 +65,7 @@ export async function POST(req: Request) {
   // the cap.
   const passwordHash = hashPassword(password);
   const outcome = await withPlanLock(session.distributorId, async () => {
-    const staffLimit = await staffLimitGate(session.distributorId);
+    const staffLimit = await staffLimitGate(session.distributorId, { countPendingInvites: true });
     if (!staffLimit.ok) return { ok: false as const, staffLimit };
     if (await getUserByUsername(username)) return { ok: false as const, duplicate: true as const };
     const id = await createUser(username, passwordHash, role, session.distributorId);

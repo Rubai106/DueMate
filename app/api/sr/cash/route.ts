@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { recordCashPaymentAtomic, recordFieldVisit, tenantInvoice } from "@/lib/db";
 import { notYourShop, requireSr } from "@/lib/sr";
 import { requireCsrf } from "@/lib/csrf";
+import { bookkeepingGate } from "@/lib/workspace";
 import { positiveInt } from "@/lib/api-helpers";
 import { recordContactEvent } from "@/lib/intelligence-db";
 
@@ -17,6 +18,8 @@ export async function POST(req: Request) {
   if (g instanceof Response) return g;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
+  const bkGate = await bookkeepingGate(g.session.distributorId);
+  if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
   const invoiceId = positiveInt(body?.invoiceId);
   const amount = positiveInt(body?.amount);

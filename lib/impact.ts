@@ -389,13 +389,15 @@ export async function measuredImpact(
           WHERE i.distributor_id = $1 AND d.status = 'RESOLVED' AND d.resolved_at IS NOT NULL
             AND (d.created_at AT TIME ZONE 'Asia/Dhaka')::date BETWEEN $2::date AND $3::date) AS dispute_resolution_median_days,
         (SELECT coalesce(sum(p.amount),0)::bigint FROM payments p
-           JOIN invoices i ON i.id = p.invoice_id
-          WHERE i.distributor_id = $1 AND p.source = 'CASH' AND NOT p.matched
+           LEFT JOIN invoices i ON i.id = p.invoice_id
+           JOIN shops s ON s.id = coalesce(i.shop_id, p.shop_id)
+          WHERE s.distributor_id = $1 AND p.source = 'CASH' AND NOT p.matched
             AND p.environment = 'operational'
             AND NOT EXISTS (SELECT FROM allocation_reversals r WHERE r.payment_id = p.id)) AS pending_cash,
         (SELECT count(*)::int FROM payments p
-           JOIN invoices i ON i.id = p.invoice_id
-          WHERE i.distributor_id = $1 AND p.source = 'CASH' AND NOT p.matched
+           LEFT JOIN invoices i ON i.id = p.invoice_id
+           JOIN shops s ON s.id = coalesce(i.shop_id, p.shop_id)
+          WHERE s.distributor_id = $1 AND p.source = 'CASH' AND NOT p.matched
             AND p.environment = 'operational'
             AND NOT EXISTS (SELECT FROM allocation_reversals r WHERE r.payment_id = p.id)) AS pending_cash_count,
         (SELECT count(*)::int FROM invoice_adjustments

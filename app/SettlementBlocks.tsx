@@ -146,6 +146,27 @@ export default function SettlementBlocks({
  }
  }
 
+ async function cashReject(paymentId: number) {
+ const reason = window.prompt("Why is this pending cash being rejected? It will be recorded and can never be confirmed afterwards.");
+ if (!reason || reason.trim().length < 4) { if (reason !== null) setConfirmMsg("✕ Enter a reason (at least 4 characters) to reject pending cash."); return; }
+ setBusy(`reject-${paymentId}`);
+ setConfirmMsg(null);
+ try {
+ const res = await fetch("/api/payments/cash/reject", {
+ method: "POST",
+ headers: { ...csrfHeaders(), "Content-Type": "application/json" },
+ body: JSON.stringify({ paymentId, reason: reason.trim() }),
+ });
+ const data = await res.json();
+ setConfirmMsg(res.ok ? `✓ ${data.message}` : `✕ ${data.error ?? "Failed"}`);
+ router.refresh();
+ } catch {
+ setConfirmMsg("✕ Couldn't reach the server — check the connection and try again");
+ } finally {
+ setBusy("");
+ }
+ }
+
  // Cash received offline with no invoice to attach it to (v0.11.13):
  // same rule as the invoice Cash block — recorded unmatched, the
  // owner must confirm it before it counts.
@@ -326,6 +347,7 @@ export default function SettlementBlocks({
  <b className="font-vault text-lg font-black">{formatTaka(p.amount)}</b>
  </div>
  {isAdmin ? (
+ <>
  <button
  onClick={() => cashConfirm(p.id)}
  disabled={busy !== ""}
@@ -333,6 +355,14 @@ export default function SettlementBlocks({
  >
  {busy === `confirm-${p.id}` ? "Confirming…" : p.invoiceId === null ? "Confirm cash received" : "Confirm — count it as paid"}
  </button>
+ <button
+ onClick={() => cashReject(p.id)}
+ disabled={busy !== ""}
+ className="mt-2 w-full rounded-lg border border-red-300/40 px-4 py-2 text-sm font-semibold text-red-200"
+ >
+ {busy === `reject-${p.id}` ? "Rejecting…" : "Reject this pending cash"}
+ </button>
+ </>
  ) : (
  <p className="mt-2 text-xs text-vault-goldsoft">Recorded — waiting for owner confirmation.</p>
  )}

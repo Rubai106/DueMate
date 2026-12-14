@@ -22,16 +22,20 @@ export async function captureSnapshot(
     return await withTx(async (client) => {
       const rows = await ageingReport(distributorId, { asOf: businessDate }, client);
       if (opts?.afterConsistentRead) await opts.afterConsistentRead();
-      const buckets: Record<string, number> = {}; let tot = 0, disputed = 0, review = 0, pc = 0, pcr = 0, va = 0, ac = 0, inv = 0;
-      for (const r of rows) { buckets[r.bucket] = r.outstanding; tot += r.outstanding; disputed += r.disputed; review += r.in_review; pc += r.pending_cash; pcr += r.pending_credits; va += r.verified_paid; ac += r.approved_credits; inv += r.invoices; }
+      // Definition v2 (v0.23.5): total_outstanding and each bucket are
+      // EVERY non-settled remainder (undisputed + disputed + historical
+      // review + held); the components stay in their own columns, so
+      // total = outstanding + disputed + in_review + held exactly.
+      const buckets: Record<string, number> = {}; let tot = 0, disputed = 0, review = 0, held = 0, pc = 0, pcr = 0, va = 0, ac = 0, inv = 0;
+      for (const r of rows) { buckets[r.bucket] = r.total_remainder; tot += r.total_remainder; disputed += r.disputed; review += r.in_review; held += r.held; pc += r.pending_cash; pcr += r.pending_credits; va += r.verified_paid; ac += r.approved_credits; inv += r.invoices; }
       const extra = (await client.query(`SELECT
-        (SELECT count(DISTINCT shop_id)::int FROM invoice_financial_state f JOIN shops s ON s.id=f.shop_id WHERE s.distributor_id=$1 AND f.status IN('OPEN','DISPUTED','HISTORICAL_REVIEW')) shops,
+        (SELECT count(DISTINCT shop_id)::int FROM invoice_financial_state f JOIN shops s ON s.id=f.shop_id WHERE s.distributor_id=$1 AND f.status IN('OPEN','DISPUTED','HISTORICAL_REVIEW','ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD')) shops,
         (SELECT coalesce(sum(p.amount),0)::bigint FROM promises p JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1 AND p.status='LOCKED') promised,
         (SELECT coalesce(sum(f.written_off),0)::bigint FROM invoice_financial_state f JOIN shops s ON s.id=f.shop_id WHERE s.distributor_id=$1) written`, [distributorId])).rows[0];
       // Idempotent + concurrency-safe: unique (distributor,date), DO NOTHING.
-      const r = await client.query(`INSERT INTO receivables_snapshots(distributor_id,business_date,capture_source,total_outstanding,current_debt,buckets,disputed,in_review,pending_cash,pending_credits,verified_allocated,approved_credits,outstanding_invoices,shops_with_debt,promised_open,written_off)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) ON CONFLICT(distributor_id,business_date) DO NOTHING RETURNING *`,
-        [distributorId, businessDate, source, tot, buckets.not_due ?? 0, JSON.stringify(buckets), disputed, review, pc, pcr, va, ac, inv, n(extra?.shops), n(extra?.promised), n(extra?.written)]);
+      const r = await client.query(`INSERT INTO receivables_snapshots(distributor_id,business_date,capture_source,definition_version,total_outstanding,current_debt,buckets,disputed,in_review,held,pending_cash,pending_credits,verified_allocated,approved_credits,outstanding_invoices,shops_with_debt,promised_open,written_off)
+        VALUES($1,$2,$3,2,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) ON CONFLICT(distributor_id,business_date) DO NOTHING RETURNING *`,
+        [distributorId, businessDate, source, tot, buckets.not_due ?? 0, JSON.stringify(buckets), disputed, review, held, pc, pcr, va, ac, inv, n(extra?.shops), n(extra?.promised), n(extra?.written)]);
       if (r.rows[0]) return r.rows[0];
       // Already captured for this date: return the stored row. In
       // REPEATABLE READ this read uses the transaction view, which
@@ -56,7 +60,10 @@ export async function captureSnapshot(
   }
 }
 export const listSnapshots = (d: number, limit = 50, offset = 0, search = "") =>
-  q<any>(`SELECT * FROM receivables_snapshots WHERE distributor_id=$1 AND ($4='' OR business_date::text LIKE '%'||$4||'%') ORDER BY business_date DESC LIMIT $2 OFFSET $3`, [d, Math.min(200, limit), offset, search]);
+  // Clamped (v0.23.5): a negative limit/offset from the query string
+  // used to reach Postgres and 500 the route.
+  q<any>(`SELECT * FROM receivables_snapshots WHERE distributor_id=$1 AND ($4='' OR business_date::text LIKE '%'||$4||'%') ORDER BY business_date DESC LIMIT $2 OFFSET $3`,
+    [d, Math.min(200, Math.max(1, Math.floor(limit) || 50)), Math.max(0, Math.floor(offset) || 0), search]);
 export async function promisePerformance(d: number) {
   const r = await one<any>(`SELECT count(*) FILTER(WHERE p.status='KEPT')::int kept, count(*) FILTER(WHERE p.status='BROKEN')::int broken,
     count(*) FILTER(WHERE p.expired_at IS NOT NULL)::int expired, count(*) FILTER(WHERE p.status='LOCKED')::int open, count(*)::int total
@@ -98,6 +105,42 @@ export async function periodSources(d: number, from: string, to: string) {
    (SELECT coalesce(sum(hr.remainder),0)::bigint FROM historical_reconciliations hr JOIN invoices i ON i.id=hr.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1 AND hr.decision='write_off' AND (hr.created_at AT TIME ZONE 'Asia/Dhaka')::date>$2 AND (hr.created_at AT TIME ZONE 'Asia/Dhaka')::date<=$3) write_offs`, [d, from, to]);
   return { newInvoices: n(r?.new_invoices), verifiedAllocations: n(r?.verified), approvedCredits: n(r?.credits), reversals: n(extra?.reversals), writeOffs: n(extra?.write_offs) };
 }
+/** Movement sources between two snapshot capture timestamps
+ *  (v0.23.5): (fromTs, toTs]. A snapshot is an intraday point-in-time
+ *  capture, so date-bucketed movements could never reconcile against
+ *  it — a same-day payment after capture was counted as a movement
+ *  but absent from the closing snapshot. Bounding movements by the
+ *  captures' own timestamps makes opening + movements = closing hold
+ *  by construction, and status transitions (dispute/hold) net to zero
+ *  because opening/closing count every non-settled remainder.
+ *  Allocations are timed by when they became allocated (matched_at,
+ *  or the cash-assignment moment for assigned/split cash), including
+ *  allocations later reversed (the reversal is its own line). */
+export async function periodSourcesBetween(d: number, fromTs: string, toTs: string) {
+  const r = await one<any>(`SELECT
+   (SELECT coalesce(sum(amount),0)::bigint FROM invoices WHERE distributor_id=$1 AND created_at>$2::timestamptz AND created_at<=$3::timestamptz) new_invoices,
+   (SELECT coalesce(sum(p.amount),0)::bigint FROM payments p JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=i.shop_id
+      CROSS JOIN dataset_settings ds
+      WHERE s.distributor_id=$1 AND p.invoice_id IS NOT NULL AND p.matched_at IS NOT NULL
+        AND (p.environment='operational' OR (ds.disposable AND p.environment IN ('demo','sandbox')))
+        AND coalesce((SELECT max(ca.created_at) FROM cash_assignments ca
+                        WHERE ca.allocation_payment_id=p.id
+                           OR (ca.payment_id=p.id AND ca.allocation_payment_id IS NULL)),
+                     p.matched_at) > $2::timestamptz
+        AND coalesce((SELECT max(ca.created_at) FROM cash_assignments ca
+                        WHERE ca.allocation_payment_id=p.id
+                           OR (ca.payment_id=p.id AND ca.allocation_payment_id IS NULL)),
+                     p.matched_at) <= $3::timestamptz) verified,
+   (SELECT coalesce(sum(amount),0)::bigint FROM invoice_adjustments WHERE distributor_id=$1 AND status='approved' AND decided_at>$2::timestamptz AND decided_at<=$3::timestamptz) credits,
+   (SELECT coalesce(sum(ar.original_amount),0)::bigint FROM allocation_reversals ar JOIN payments p ON p.id=ar.payment_id
+      LEFT JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=COALESCE(i.shop_id,p.shop_id)
+      WHERE s.distributor_id=$1 AND p.matched_at IS NOT NULL
+        AND ar.created_at>$2::timestamptz AND ar.created_at<=$3::timestamptz) reversals,
+   (SELECT coalesce(sum(hr.remainder),0)::bigint FROM historical_reconciliations hr JOIN invoices i ON i.id=hr.invoice_id JOIN shops s ON s.id=i.shop_id
+      WHERE s.distributor_id=$1 AND hr.decision='write_off' AND hr.created_at>$2::timestamptz AND hr.created_at<=$3::timestamptz) write_offs`,
+    [d, fromTs, toTs]);
+  return { newInvoices: n(r?.new_invoices), verifiedAllocations: n(r?.verified), approvedCredits: n(r?.credits), reversals: n(r?.reversals), writeOffs: n(r?.write_offs) };
+}
 export async function recordUsage(u: any) {
   const rate = await one<any>(`SELECT id FROM provider_rate_cards WHERE provider=$1 AND model=$2 AND effective_from<=now() ORDER BY version DESC LIMIT 1`, [u.provider, u.model]);
   const r = await getPool().query(`INSERT INTO provider_usage_events(distributor_id,provider,model,feature,request_type,success,input_tokens,output_tokens,audio_seconds,rate_card_id,idempotency_key)
@@ -136,8 +179,8 @@ export async function currentPlan(d: number) {
       WHERE p.code=(CASE WHEN dist.status='trial' THEN 'trial' ELSE 'approved' END)
       ORDER BY p.version DESC LIMIT 1`, [d]);
 }
-export const recordContact = (d: number, shopId: number | null, invoiceId: number | null, type: string, actor: string, outcome = "attempted", policy = "") =>
-  getPool().query(`INSERT INTO contact_events(distributor_id,shop_id,invoice_id,event_type,actor,outcome,policy_result) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`, [d, shopId, invoiceId, type, actor, outcome, policy]);
+export const recordContact = (d: number, shopId: number | null, invoiceId: number | null, type: string, actor: string, outcome = "attempted", policy = "", client?: { query: (sql: string, p?: unknown[]) => Promise<any> }) =>
+  (client ?? getPool()).query(`INSERT INTO contact_events(distributor_id,shop_id,invoice_id,event_type,actor,outcome,policy_result) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`, [d, shopId, invoiceId, type, actor, outcome, policy]);
 export const contactHistory = (d: number, limit = 50) => q<any>(`SELECT * FROM contact_events WHERE distributor_id=$1 ORDER BY created_at DESC LIMIT $2`, [d, Math.min(200, limit)]);
 export const recordTrace = (t: any) => getPool().query(`INSERT INTO ai_decision_traces(distributor_id,invoice_id,ruleset_version,event_type,intent,clarification,confirmed,financial_action,policy_result,provider,model,actor,source_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
   [t.distributorId ?? null, t.invoiceId ?? null, t.rulesetVersion ?? "v1", t.eventType, t.intent, !!t.clarification, !!t.confirmed, t.financialAction ?? "none", t.policyResult ?? "", t.provider ?? null, t.model ?? null, t.actor, t.sourceHash ?? ""]);
@@ -368,11 +411,28 @@ export async function evaluateCollectionPolicy(input: {
   actor: string; channel: ContactChannel; intent?: Intent;
   now?: Date; record?: boolean;
 }): Promise<PolicyDecision> {
+  // v0.23.5: evaluate+record under a per-shop advisory lock — the
+  // frequency cap counted attempts and recorded the new one as
+  // separate statements, so concurrent initiations all saw the same
+  // count and all passed. Read-only evaluations (record:false) skip
+  // the lock; they record nothing and consume no attempt.
+  if (input.record === false) return evaluateCollectionPolicyInner(input);
+  return withTx(async (client) => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('duemate:policy:' || $1::text))", [input.shopId]);
+    return evaluateCollectionPolicyInner(input, client);
+  });
+}
+async function evaluateCollectionPolicyInner(input: {
+  distributorId: number; shopId: number; invoiceId?: number | null;
+  actor: string; channel: ContactChannel; intent?: Intent;
+  now?: Date; record?: boolean;
+}, client?: { query: (sql: string, p?: unknown[]) => Promise<any> }): Promise<PolicyDecision> {
   const now = input.now ?? new Date();
   const invoiceId = input.invoiceId ?? null;
   const isLink = LINK_CHANNELS.includes(input.channel);
   const attemptTypes = isLink ? LINK_CHANNELS : COUNTED_CHANNELS;
-  const row = await one<any>(`SELECT
+  const row = await (client
+    ? client.query(`SELECT
     (SELECT row_to_json(s) FROM collection_policy_settings s WHERE s.distributor_id=$1) settings,
     (SELECT withdrawn_at IS NOT NULL OR calls_allowed=false FROM shop_permissions WHERE shop_id=$2) withdrawn,
     EXISTS(SELECT 1 FROM disputes ds JOIN invoices i ON i.id=ds.invoice_id
@@ -390,7 +450,26 @@ export async function evaluateCollectionPolicy(input: {
     (SELECT max(created_at) FROM contact_events
       WHERE distributor_id=$1 AND shop_id=$2 AND outcome='allowed'
         AND event_type = $6 AND created_at <= $5::timestamptz) last_counted_at`,
-    [input.distributorId, input.shopId, invoiceId, attemptTypes, now.toISOString(), input.channel]);
+    [input.distributorId, input.shopId, invoiceId, attemptTypes, now.toISOString(), input.channel]).then((r: any) => r.rows[0] ?? null)
+    : one<any>(`SELECT
+    (SELECT row_to_json(s) FROM collection_policy_settings s WHERE s.distributor_id=$1) settings,
+    (SELECT withdrawn_at IS NOT NULL OR calls_allowed=false FROM shop_permissions WHERE shop_id=$2) withdrawn,
+    EXISTS(SELECT 1 FROM disputes ds JOIN invoices i ON i.id=ds.invoice_id
+      WHERE i.shop_id=$2 AND ds.status='OPEN' AND ($3::int IS NULL OR ds.invoice_id=$3)) open_dispute,
+    EXISTS(SELECT 1 FROM invoices i WHERE i.shop_id=$2 AND i.status='DISPUTED'
+      AND ($3::int IS NULL OR i.id=$3)) invoice_disputed,
+    EXISTS(SELECT 1 FROM invoices i WHERE i.shop_id=$2 AND i.status='HISTORICAL_REVIEW'
+      AND ($3::int IS NULL OR i.id=$3)) historical_review,
+    EXISTS(SELECT 1 FROM escalations e JOIN invoices i ON i.id=e.invoice_id
+      WHERE i.shop_id=$2 AND e.status='OPEN' AND ($3::int IS NULL OR e.invoice_id=$3)) human_help,
+    (SELECT count(*)::int FROM contact_events
+      WHERE distributor_id=$1 AND shop_id=$2 AND outcome='allowed'
+        AND event_type = ANY($4::text[]) AND created_at > $5::timestamptz - interval '7 days'
+        AND created_at <= $5::timestamptz) attempts_7d,
+    (SELECT max(created_at) FROM contact_events
+      WHERE distributor_id=$1 AND shop_id=$2 AND outcome='allowed'
+        AND event_type = $6 AND created_at <= $5::timestamptz) last_counted_at`,
+    [input.distributorId, input.shopId, invoiceId, attemptTypes, now.toISOString(), input.channel]));
   const settings = row?.settings ?? null;
   const quiet = quietWindow(settings, input.channel);
   const lastAt = row?.last_counted_at ? new Date(row.last_counted_at).getTime() : null;
@@ -419,7 +498,7 @@ export async function evaluateCollectionPolicy(input: {
   const out: PolicyDecision = { ...decision, channel: input.channel };
   if (input.record !== false) {
     const inserted = await recordContact(input.distributorId, input.shopId, invoiceId, input.channel, input.actor,
-      out.allowed ? "allowed" : "blocked", out.reason);
+      out.allowed ? "allowed" : "blocked", out.reason, client);
     out.contactEventId = inserted.rows[0]?.id;
   }
   return out;
@@ -510,10 +589,10 @@ export const markCallContactUnreached = (sid: string) =>
 // reconstructed or invented. Movements are the real period sources.
 // ---------------------------------------------------------------------------
 export async function closeOutReport(distributorId: number, from: string, to: string) {
-  const [openingSnap, closingSnap, sources, unallocatedRow, disputeRow] = await Promise.all([
-    one<any>(`SELECT * FROM receivables_snapshots WHERE distributor_id=$1 AND business_date<=$2
+  const [openingSnap, closingSnap, dateSources, unallocatedRow, disputeRow] = await Promise.all([
+    one<any>(`SELECT *, captured_at::text AS captured_at_text FROM receivables_snapshots WHERE distributor_id=$1 AND business_date<=$2
       ORDER BY business_date DESC LIMIT 1`, [distributorId, from]),
-    one<any>(`SELECT * FROM receivables_snapshots WHERE distributor_id=$1 AND business_date<=$2
+    one<any>(`SELECT *, captured_at::text AS captured_at_text FROM receivables_snapshots WHERE distributor_id=$1 AND business_date<=$2
       ORDER BY business_date DESC LIMIT 1`, [distributorId, to]),
     periodSources(distributorId, from, to),
     // Confirmed cash receipts not yet allocated to an invoice, minus
@@ -533,26 +612,51 @@ export async function closeOutReport(distributorId: number, from: string, to: st
       WHERE s.distributor_id=$1 AND ds.status='OPEN'`, [distributorId]),
   ]);
   const snapDate = (s: any) => (s ? String(s.business_date).slice(0, 10) : null);
+  const snapTs = (s: any) => (s?.captured_at ? new Date(s.captured_at).toISOString() : null);
+  // Movement window bounds must keep Postgres microsecond precision:
+  // JS Date truncates to milliseconds, so an invoice created in the
+  // same millisecond as (but before) the opening capture would fall
+  // after the truncated bound and be double-counted as a new invoice
+  // (CI failure: discrepancy = -invoice amount). Use the raw text.
+  const snapTsExact = (s: any) => (s?.captured_at_text ? String(s.captured_at_text) : snapTs(s));
   const opening = openingSnap && snapDate(openingSnap) === from ? Number(openingSnap.total_outstanding) : null;
   const actualClosing = closingSnap && snapDate(closingSnap) === to ? Number(closingSnap.total_outstanding) : null;
+  // v0.23.5: when both snapshots are exact, movements are bounded by
+  // the captures' timestamps (periodSourcesBetween) — the only window
+  // that reconciles against intraday captures. Date-bucketed sources
+  // remain the display fallback when a snapshot is missing.
+  const sources = opening !== null && actualClosing !== null && snapTs(openingSnap) && snapTs(closingSnap)
+    ? await periodSourcesBetween(distributorId, snapTsExact(openingSnap)!, snapTsExact(closingSnap)!)
+    : dateSources;
   const base = opening === null ? null : closeOut({
     opening, actualClosing: actualClosing ?? undefined, ...sources,
     pendingCash: closingSnap ? Number(closingSnap.pending_cash) : 0,
     unallocated: n(unallocatedRow?.unallocated),
     disputes: closingSnap ? Number(closingSnap.disputed) : 0,
   });
+  // Status breakdown of each snapshot (definition v2 totals count
+  // every non-settled remainder, so a dispute/hold transition moves
+  // money between these lines and nets to zero in the total).
+  const breakdown = (snap: any, total: number | null) => total === null || !snap ? null : {
+    undisputed: total - n(snap.disputed) - n(snap.in_review) - n(snap.held),
+    disputed: n(snap.disputed), inReview: n(snap.in_review), held: n(snap.held),
+  };
   return {
     from, to,
-    opening, openingSnapshotDate: snapDate(openingSnap),
+    opening, openingSnapshotDate: snapDate(openingSnap), openingCapturedAt: opening !== null ? snapTs(openingSnap) : null,
     ...sources,
     pendingCash: closingSnap && snapDate(closingSnap) === to ? Number(closingSnap.pending_cash) : null,
     pendingCredits: closingSnap && snapDate(closingSnap) === to ? Number(closingSnap.pending_credits) : null,
     expectedClosing: base ? base.closing : null,
-    actualClosing, closingSnapshotDate: snapDate(closingSnap),
+    actualClosing, closingSnapshotDate: snapDate(closingSnap), closingCapturedAt: actualClosing !== null ? snapTs(closingSnap) : null,
     discrepancy: base ? base.discrepancy : null,
     reconciles: base && actualClosing !== null ? base.reconciles : null,
     unallocated: n(unallocatedRow?.unallocated),
     disputedOutstanding: closingSnap && snapDate(closingSnap) === to ? Number(closingSnap.disputed) : null,
+    heldOutstanding: closingSnap && snapDate(closingSnap) === to ? n(closingSnap.held) : null,
+    openingBreakdown: breakdown(openingSnap, opening),
+    closingBreakdown: breakdown(closingSnap, actualClosing),
+    statusTransitionNet: 0,
     openDisputes: n(disputeRow?.open_disputes),
   };
 }

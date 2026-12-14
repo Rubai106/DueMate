@@ -44,6 +44,9 @@ export interface EvidenceInvoice {
   createdAt: string;
   /** invoices.credited_total — sum of approved credit notes. */
   creditedTotal: number;
+  /** Historical-reconciliation write-off remainder (v0.23.5): debt
+   *  formally written off — no longer owed, never counted as paid. */
+  writtenOff?: number;
 }
 
 export interface EvidenceInvoiceEvent {
@@ -209,8 +212,9 @@ export interface EvidenceSummary {
   promisedTotal: number;
   keptPromises: number;
   brokenPromises: number;
-  /** original − verifiedReceived − approvedCredits. May be negative
-   *  only if records over-cover the invoice; shown as recorded. */
+  /** Written-off remainder, shown separately (not a payment). */
+  writtenOff: number;
+  /** original − verifiedReceived − approvedCredits − writtenOff. */
   stillOwed: number;
   status: string;
   /** Plain-language arithmetic, one line, from the numbers above. */
@@ -502,7 +506,8 @@ export function buildInvoiceEvidence(
   const openPromises = records.promises.filter((p) => p.status === "LOCKED");
   const promisedOpen = openPromises.reduce((s, p) => s + p.amount, 0);
   const promisedTotal = records.promises.reduce((s, p) => s + p.amount, 0);
-  const stillOwed = invoice.amount - verifiedReceived - approvedCredits;
+  const writtenOff = Math.max(0, invoice.writtenOff ?? 0);
+  const stillOwed = invoice.amount - verifiedReceived - approvedCredits - writtenOff;
 
   const notCounted: string[] = [];
   if (pendingCash > 0)
@@ -538,13 +543,16 @@ export function buildInvoiceEvidence(
     promisedOpen,
     promisedOpenCount: openPromises.length,
     promisedTotal,
+    writtenOff,
     keptPromises: records.promises.filter((p) => p.status === "KEPT").length,
     brokenPromises: records.promises.filter((p) => p.status === "BROKEN").length,
     stillOwed,
     status: invoice.status,
     explanation:
       `${formatTaka(invoice.amount)} original − ${formatTaka(verifiedReceived)} verified payments` +
-      ` − ${formatTaka(approvedCredits)} approved credit notes = ${formatTaka(stillOwed)} still owed` +
+      ` − ${formatTaka(approvedCredits)} approved credit notes` +
+      (writtenOff > 0 ? ` − ${formatTaka(writtenOff)} written off` : "") +
+      ` = ${formatTaka(stillOwed)} still owed` +
       (invoice.status === "OPEN"
         ? "."
         : ` (invoice status ${invoice.status}; collection follows that status, not this arithmetic alone).`),

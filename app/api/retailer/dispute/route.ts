@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { retailerInvoices, openDispute, DISPUTE_CATEGORIES, type DisputeCategory } from "@/lib/db";
 import { requireRetailer } from "@/lib/retailer-links";
 import { requireCsrf } from "@/lib/csrf";
+import { bookkeepingGate } from "@/lib/workspace";
+import { shopWorkspace } from "@/lib/db";
 
 export const runtime = "nodejs";
 
@@ -20,6 +22,9 @@ export async function POST(req: Request) {
   if (retailer instanceof Response) return retailer;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
+  const bkWs = await shopWorkspace(retailer.shopId);
+  const bkGate = bkWs ? await bookkeepingGate(bkWs.distributor_id) : { ok: false, status: 404, error: "shop not found" };
+  if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
   const reason = String(body?.reason ?? "").trim();

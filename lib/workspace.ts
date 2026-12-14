@@ -35,7 +35,6 @@ import {
   countInvoicesForDistributor,
   countUsersForDistributor,
   getPool,
-  listStaffInvites,
   type DistributorRow,
 } from "./db.ts";
 import { effectivePlan, type EffectivePlan } from "./plans.ts";
@@ -265,14 +264,24 @@ export async function releaseAiUsage(reservationId: number): Promise<boolean> {
   return (r.rowCount ?? 0) > 0;
 }
 
-/** May this workspace do bookkeeping (create/edit shops, invoices,
- *  and the other ledger records)? The plan's bookkeeping feature
- *  governs: every seeded/status-derived plan has it on (trial
- *  included — bookkeeping is open from day one), so this only
- *  refuses when a platform admin assigns a plan with bookkeeping
- *  explicitly off, or the workspace is suspended. Refusal never
- *  deletes or hides existing records; it blocks new bookkeeping
- *  mutations at the routes that wire this gate in. */
+/** May this workspace do bookkeeping? Semantics (v0.23.5, wired at
+ *  every ledger-mutation route): bookkeeping = creating or changing
+ *  ledger records — shops, invoices, imports, cash record/confirm/
+ *  allocate/reject, reversals and their review, credit notes,
+ *  promises and their close/delay, deliveries, disputes open/resolve,
+ *  historical decisions, routes/credit limits/delivery rules, SR
+ *  cash/visits, retailer agreement/confirm/cap/dispute, adjustment
+ *  policy. NOT bookkeeping (never blocked by this gate): reading and
+ *  exports, sign-in/password, staff/invite management, consent
+ *  grant/withdrawal and transcript deletion (protective retailer
+ *  rights), escalation hand-off, snapshot capture. The plan's
+ *  bookkeeping feature governs: every seeded/status-derived plan has
+ *  it on (trial included — open from day one), so this only refuses
+ *  when a platform admin assigns a plan with bookkeeping explicitly
+ *  off, or the workspace is suspended. Refusal never deletes or
+ *  hides existing records. Suspension additionally revokes staff
+ *  sessions, retailer sessions/links (setWorkspaceStatus) and pauses
+ *  partner keys + webhook delivery until restored. */
 export async function bookkeepingGate(distributorId: number): Promise<WorkspaceGate> {
   const ep = await effectivePlan(distributorId);
   if (ep.status === "suspended") {
@@ -367,10 +376,13 @@ export async function staffLimitGate(
   if (cap === null) return OK;
   let used = await countUsersForDistributor(distributorId);
   if (opts.countPendingInvites) {
-    const now = Date.now();
-    used += (await listStaffInvites(distributorId)).filter(
-      (i) => !i.used_at && new Date(i.expires_at).getTime() > now
-    ).length;
+    // Counted in SQL, not from the owner's 50-row invite list, and
+    // counted for direct creation too (v0.23.5): pending invites hold
+    // seats, so direct creates cannot walk past the cap around them.
+    const row = (await getPool().query(
+      "SELECT count(*)::int AS n FROM staff_invites WHERE distributor_id=$1 AND used_at IS NULL AND expires_at > now()",
+      [distributorId])).rows[0] as { n: number };
+    used += Number(row?.n ?? 0);
   }
   if (used + (opts.adding ?? 1) > cap) {
     return refused(limitMessage(ep, cap, "staff accounts", used));

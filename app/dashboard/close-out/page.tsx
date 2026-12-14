@@ -62,6 +62,12 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
         : r.reconciles ? "Reconciles exactly." : "Does not reconcile — investigate before relying on this period." },
     { label: t.unallocated, value: money(r.unallocated), note: "Current figure, as of today." },
     { label: t.disputes, value: money(r.disputedOutstanding), note: `${r.openDisputes} open dispute(s) now.` },
+    { label: "Held at closing (allocation/delivery review, retailer hold)", value: money(r.heldOutstanding),
+      note: "Included in opening/closing totals — held money is shown, never hidden." },
+    { label: "Snapshot capture times", value: `${r.openingCapturedAt ?? "—"} → ${r.closingCapturedAt ?? "—"}`,
+      note: "Movements are counted between these exact capture times; a payment after the closing capture belongs to the next period." },
+    { label: "Status transitions (net)", value: money(r.statusTransitionNet),
+      note: r.closingBreakdown ? `Closing split — undisputed ${formatTaka(r.closingBreakdown.undisputed)}, disputed ${formatTaka(r.closingBreakdown.disputed)}, held ${formatTaka(r.closingBreakdown.held)}, in review ${formatTaka(r.closingBreakdown.inReview)}. Disputes/holds move money inside the total, not out of it.` : undefined },
   ];
   const download = (format: string) => `/api/close-out?from=${from}&to=${to}&format=${format}`;
   return (
