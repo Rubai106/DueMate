@@ -37,20 +37,24 @@
 //     address is private/reserved (fail-closed when resolution
 //     itself fails), redirects are never followed (a 3xx is a
 //     failed attempt, not a hop to somewhere internal), and each
-//     attempt has a hard timeout. Residual risk, stated plainly
-//     (TOCTOU): the resolution check and the fetch resolve
-//     separately, so a hostile DNS server could answer public for
-//     the check and private for the fetch (rebinding). Address
-//     pinning is NOT done — pinning through fetch would need a
-//     custom dispatcher that also preserves TLS SNI/certificate
-//     validation for the original hostname. The enforced
-//     mitigation is the pre-send resolution check above plus
-//     redirect refusal; operators who need the stronger guarantee
-//     should also egress-filter the worker.
+//     attempt has a hard timeout. DNS rebinding (TOCTOU) is closed
+//     on the real-network path by address pinning (v0.23.6): the
+//     hostname is resolved ONCE, every answer is validated, and
+//     the connection is then made with a lookup override that can
+//     only return those validated addresses — there is no second
+//     resolution for a hostile DNS server to answer differently.
+//     TLS SNI and certificate validation still use the original
+//     hostname (servername), and the Host header is the original
+//     host, so pinning does not weaken TLS. This is not a claim
+//     of complete SSRF-proofing: egress filtering remains good
+//     defence in depth, and a validated public address can still
+//     be an attacker-run server (that is what webhooks are).
 //   - A delivery result only updates the delivery row. Nothing here
 //     can create, settle, or control a ledger entry.
 
 import { lookup } from "node:dns/promises";
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { getPool } from "./db.ts";
 import { isLoopbackHost, isPrivateOrReservedIp } from "./ip-safety.ts";
 export { isPrivateOrReservedIp } from "./ip-safety.ts";
@@ -166,6 +170,75 @@ export async function webhookDnsSendError(
   return null;
 }
 
+
+/** Resolve + validate, returning the addresses the connection may
+ *  use. IP-literal hosts pin to themselves; dev-loopback pins to
+ *  loopback. Any private/reserved answer refuses the whole send. */
+export async function resolvePinnedAddresses(
+  raw: string,
+  resolveImpl: WebhookResolver = defaultResolver
+): Promise<{ addresses: { address: string; family: number }[] } | { error: string }> {
+  let url: URL;
+  try { url = new URL(raw); } catch { return { error: "endpoint url is not a valid URL" }; }
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return { addresses: [{ address: host, family: 4 }] };
+  if (host.includes(":")) return { addresses: [{ address: host, family: 6 }] };
+  if (isLoopbackHost(host)) return { addresses: [{ address: "127.0.0.1", family: 4 }] };
+  let addresses: { address: string; family: number }[];
+  try { addresses = await resolveImpl(host); } catch {
+    return { error: "endpoint hostname could not be resolved" };
+  }
+  if (!addresses || addresses.length === 0) {
+    return { error: "endpoint hostname could not be resolved" };
+  }
+  if (addresses.some((a) => isPrivateOrReservedIp(a.address))) {
+    return { error: "endpoint hostname resolves to a private address" };
+  }
+  return { addresses };
+}
+
+/** POST to `raw` connecting ONLY to a pre-validated address: the
+ *  lookup override ignores the hostname and returns the pinned
+ *  address, so no second DNS resolution happens. SNI/cert checks
+ *  and the Host header keep the original hostname. Redirects are
+ *  never followed (3xx returned as-is). Response body is drained
+ *  and discarded, capped by the timeout. */
+export function pinnedWebhookPost(
+  raw: string,
+  init: { headers: Record<string, string>; body: string; timeoutMs: number },
+  addresses: { address: string; family: number }[]
+): Promise<{ status: number }> {
+  const url = new URL(raw);
+  const pinned = addresses[0];
+  const isHttps = url.protocol === "https:";
+  return new Promise((resolve, reject) => {
+    const req = (isHttps ? httpsRequest : httpRequest)(url, {
+      method: "POST",
+      headers: { ...init.headers, "Content-Length": Buffer.byteLength(init.body) },
+      timeout: init.timeoutMs,
+      // Address pinning: whatever name Node asks about, it gets
+      // the one validated address back.
+      lookup: ((_hostname: string, options: any, callback: any) => {
+        if (options && options.all) callback(null, [pinned]);
+        else callback(null, pinned.address, pinned.family);
+      }) as any,
+      ...(isHttps && !/^\d{1,3}(\.\d{1,3}){3}$/.test(url.hostname) && !url.hostname.includes(":")
+        ? { servername: url.hostname }
+        : {}),
+    }, (res) => {
+      res.resume();
+      res.on("end", () => resolve({ status: res.statusCode ?? 0 }));
+      res.on("error", reject);
+    });
+    req.on("timeout", () => {
+      const e = new Error("timeout"); e.name = "TimeoutError";
+      req.destroy(e);
+    });
+    req.on("error", reject);
+    req.end(init.body);
+  });
+}
+
 /**
  * Claim and attempt due pending deliveries. Sequential by design —
  * one POST at a time, bounded by `limit` — so a run's worst-case
@@ -256,11 +329,17 @@ export async function deliverDueWebhooks(opts: {
       summary.skipped++;
       continue;
     }
-    const urlError =
-      webhookUrlSendError(req.url) ??
-      (opts.resolveImpl || !opts.fetchImpl
-        ? await webhookDnsSendError(req.url, opts.resolveImpl)
-        : null);
+    let urlError = webhookUrlSendError(req.url);
+    // Real-network path: resolve once, validate, pin. Mock-fetch
+    // path keeps the DNS check only when a resolver is injected.
+    let pinnedAddresses: { address: string; family: number }[] | null = null;
+    if (!urlError && !opts.fetchImpl) {
+      const pinned = await resolvePinnedAddresses(req.url, opts.resolveImpl);
+      if ("error" in pinned) urlError = pinned.error;
+      else pinnedAddresses = pinned.addresses;
+    } else if (!urlError && opts.resolveImpl) {
+      urlError = await webhookDnsSendError(req.url, opts.resolveImpl);
+    }
     if (urlError) {
       const marked = await markDeliveryResult({
         distributorId, deliveryId, ok: false, now: sendNow(), error: urlError,
@@ -271,17 +350,23 @@ export async function deliverDueWebhooks(opts: {
     let status: number | null = null;
     let error = "";
     try {
-      const res = await fetchImpl(req.url, {
-        method: "POST",
-        headers: req.headers,
-        body: req.body,
-        redirect: "manual",
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      status = res.status;
-      // The response body is never read or stored; cancel it so the
-      // socket is released instead of draining a hostile body.
-      try { await res.body?.cancel?.(); } catch { /* already closed */ }
+      if (pinnedAddresses) {
+        const res = await pinnedWebhookPost(req.url,
+          { headers: req.headers, body: req.body, timeoutMs }, pinnedAddresses);
+        status = res.status;
+      } else {
+        const res = await fetchImpl(req.url, {
+          method: "POST",
+          headers: req.headers,
+          body: req.body,
+          redirect: "manual",
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        status = res.status;
+        // The response body is never read or stored; cancel it so
+        // the socket is released instead of draining a hostile body.
+        try { await res.body?.cancel?.(); } catch { /* already closed */ }
+      }
       if (status < 200 || status >= 300) error = `HTTP ${status}`;
     } catch (e) {
       const name = e instanceof Error ? e.name : "";

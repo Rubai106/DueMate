@@ -122,12 +122,16 @@ attempt, not just at registration — https only in production
 (http/localhost accepted only for local development outside
 production; loopback endpoints are rejected in production), no
 embedded credentials, and literal private/link-local/metadata
-addresses refused. The hostname is DNS-checked at send time: if
-resolution returns any loopback, private, link-local or metadata
-address, the delivery is refused rather than POSTed, which closes
-the DNS-rebinding route of registering a public name that later
-resolves inside the network. Redirects are not followed, and each
-attempt times out (10s default).
+addresses refused. Since v0.23.6 the hostname is resolved once at
+send time, every answer is validated (any loopback, private,
+link-local or metadata answer refuses the delivery), and the
+connection is pinned to a validated address via a lookup override
+— there is no second resolution for DNS rebinding to exploit.
+TLS SNI/certificate validation and the Host header still use the
+original hostname. This is strong SSRF mitigation, not a claim of
+complete SSRF-proofing: egress-filtering the sender remains
+recommended defence in depth. Redirects are not followed, and
+each attempt times out (10s default).
 
 ## Onboarding funnel (internal)
 
