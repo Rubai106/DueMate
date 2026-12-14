@@ -25,7 +25,7 @@ export default async function OnboardingPage() {
 
           {warnings.length > 0 && (
             <div className="mt-4 rounded-xl border border-amber-300/30 px-4 py-3" role="note" aria-label={t.warningsTitle}>
-              <h3 className="text-sm font-semibold text-amber-200">{t.warningsTitle}</h3>
+              <h3 className="text-sm font-semibold text-[#7a5500]">{t.warningsTitle}</h3>
               <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-vault-ink/85">
                 {warnings.map((w) => <li key={w}>{w}</li>)}
               </ul>
@@ -35,13 +35,13 @@ export default async function OnboardingPage() {
           <ol className="mt-5 space-y-2">
             {steps.map((step, i) => (
               <li key={step.key}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[rgba(169,178,204,0.18)] px-4 py-3">
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline px-4 py-3">
                 <div className="min-w-0 text-sm">
-                  <span aria-hidden className={step.done ? "text-emerald-300" : "text-vault-gold"}>
+                  <span aria-hidden className={step.done ? "text-accent" : "text-vault-gold"}>
                     {step.done ? "✓ " : `${i + 1}. `}
                   </span>
-                  <b className={step.done ? "text-white/60" : ""}>{step.label}</b>
-                  <span className="ml-2 rounded-full border border-[rgba(169,178,204,0.28)] px-2 py-[2px] text-[0.65rem] font-semibold">
+                  <b className={step.done ? "text-vault-muted" : ""}>{step.label}</b>
+                  <span className="ml-2 rounded-full border border-hairline px-2 py-[2px] text-[0.65rem] font-semibold">
                     {step.done ? t.stepDone : t.stepTodo}
                   </span>
                   <span className="block text-xs leading-relaxed text-vault-muted">{step.hint}</span>
@@ -50,7 +50,7 @@ export default async function OnboardingPage() {
                 {!step.done && (
                   <a href={step.href}
                     aria-label={`${step.label} — do it now`}
-                    className="inline-flex min-h-11 shrink-0 items-center rounded-[10px] bg-vault-gold px-4 py-2 text-[0.85rem] font-bold text-[#241a02] transition-colors hover:bg-vault-goldsoft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold focus-visible:ring-offset-2 focus-visible:ring-offset-black">
+                    className="inline-flex min-h-11 shrink-0 items-center rounded-[10px] bg-vault-gold px-4 py-2 text-[0.85rem] font-bold text-white transition-colors hover:bg-vault-goldsoft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold focus-visible:ring-offset-2 focus-visible:ring-offset-[#f7f4ec]">
                     Do it →
                   </a>
                 )}
@@ -58,7 +58,7 @@ export default async function OnboardingPage() {
             ))}
           </ol>
           {doneCount === steps.length && (
-            <p className="mt-4 text-sm text-emerald-300" role="status">
+            <p className="mt-4 text-sm text-accent" role="status">
               Every step is backed by a real record. The queue, ledger and close-out now carry the work.
             </p>
           )}

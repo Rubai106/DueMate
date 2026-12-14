@@ -92,18 +92,18 @@ export default function PhoneCallButton({
  <button
  onClick={start}
  disabled={busy || !permission || live === true}
- className="rounded-full border border-vault-gold/50 px-4 py-2 text-xs font-bold text-vault-gold transition-colors hover:bg-vault-gold hover:text-[#231600] disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/10 disabled:text-white/40 inline-flex min-h-[44px] items-center"
+ className="rounded-full border border-vault-gold/50 px-4 py-2 text-xs font-bold text-vault-gold transition-colors hover:bg-vault-gold hover:text-vault-ink disabled:cursor-not-allowed disabled:border-hairline disabled:bg-black/[0.06] disabled:text-vault-muted/60 inline-flex min-h-[44px] items-center"
  >
  {busy ? "Placing the call…" : "📞 Call by phone"}
  </button>
- {!permission && <span className="text-[11px] text-amber-300">No permission — calls blocked</span>}
+ {!permission && <span className="text-[11px] text-[#7a5500]">No permission — calls blocked</span>}
  {live && <span className="text-[11px] text-vault-muted">On the phone — {call?.status}…</span>}
- {!live && outcomeLabel && <span className="text-[11px] text-emerald-300">{outcomeLabel}</span>}
+ {!live && outcomeLabel && <span className="text-[11px] text-accent">{outcomeLabel}</span>}
  {!live && call && !outcomeLabel && call.status === "queued" && (
  <span className="text-[11px] text-vault-muted">Call queued…</span>
  )}
  </div>
- {note && <p className="mt-1 text-[11px] leading-relaxed text-red-300">{note}</p>}
+ {note && <p className="mt-1 text-[11px] leading-relaxed text-[#b3261e]">{note}</p>}
  </div>
  );
 }

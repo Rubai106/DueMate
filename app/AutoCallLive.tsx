@@ -50,10 +50,10 @@ interface LiveData {
 
 function statusPill(status: string): string {
   const s = status.toLowerCase();
-  if (s === "completed" || s === "in-progress") return "bg-emerald-400/15 text-emerald-300 border-emerald-400/30";
+  if (s === "completed" || s === "in-progress") return "bg-emerald-400/15 text-accent border-emerald-400/30";
   if (s === "ringing" || s === "initiated" || s === "queued" || s === "dialing") return "bg-sky-400/15 text-sky-300 border-sky-400/30";
-  if (s === "failed" || s === "busy" || s === "no-answer" || s === "canceled") return "bg-red-400/15 text-red-300 border-red-400/30";
-  return "bg-white/5 text-vault-muted border-white/15";
+  if (s === "failed" || s === "busy" || s === "no-answer" || s === "canceled") return "bg-red-400/15 text-[#b3261e] border-red-400/30";
+  return "bg-black/[0.03] text-vault-muted border-hairline";
 }
 
 function outcomeLabel(outcome: string): string {
@@ -224,13 +224,13 @@ export default function AutoCallLive() {
   const live = data?.recent.find((r) => ["queued", "initiated", "ringing", "in-progress", "dialing"].includes(r.status.toLowerCase()));
 
   return (
-    <div className="rounded-2xl border border-[rgba(169,178,204,0.18)] bg-vault-panel p-5 text-left sm:p-6">
+    <div className="rounded-2xl border border-hairline bg-vault-panel p-5 text-left sm:p-6">
       <div className="flex flex-wrap items-center gap-3">
         <span
           className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
             settings?.enabled
-              ? "border-emerald-400/30 bg-emerald-400/15 text-emerald-300"
-              : "border-white/15 bg-white/5 text-vault-muted"
+              ? "border-emerald-400/30 bg-emerald-400/15 text-accent"
+              : "border-hairline bg-black/[0.03] text-vault-muted"
           }`}
         >
           {settings?.enabled ? "● Calling server on" : "○ Calling server paused"}
@@ -249,10 +249,10 @@ export default function AutoCallLive() {
       </div>
       {confirmRun && (
         <div className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm">
-          <p className="font-semibold text-amber-200">
+          <p className="font-semibold text-[#7a5500]">
             Run the tick now? This spends today&apos;s auto-call slot for the due invoices.
           </p>
-          <p className="mt-1 text-xs text-amber-200/80">
+          <p className="mt-1 text-xs text-[#7a5500]">
             Preview first if you have not checked what it would dial — the tick itself records
             nothing until it runs.
           </p>
@@ -268,7 +268,7 @@ export default function AutoCallLive() {
       )}
       {tickMsg && <p className="mt-3 text-sm text-vault-ink/80">{tickMsg}</p>}
       {preview && (
-        <div className="mt-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm">
+        <div className="mt-3 rounded-lg border border-hairline bg-black/[0.03] px-3 py-2 text-sm">
           <p className="font-semibold text-vault-ink">
             Preview — nothing was dialled, nothing was recorded.
           </p>
@@ -288,14 +288,14 @@ export default function AutoCallLive() {
         </div>
       )}
       {!data?.twilioConfigured && (
-        <p className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs leading-relaxed text-amber-200/90">
+        <p className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs leading-relaxed text-[#7a5500]">
           No calling provider is configured. A staff “Run now” dials nothing and records nothing —
           the day&apos;s slot stays free. The automatic ping still logs its attempts as failed with
           the reason “no calling provider configured” — never as completed. Set TWILIO_* (DEPLOY.md)
           and they dial real phones.
         </p>
       )}
-      {loadError && <p className="mt-3 text-sm text-red-300">{loadError}</p>}
+      {loadError && <p className="mt-3 text-sm text-[#b3261e]">{loadError}</p>}
 
       <h3 className="mt-6 text-sm font-semibold text-vault-ink">Up next — the worker&apos;s queue</h3>
       {!data ? (
@@ -305,7 +305,7 @@ export default function AutoCallLive() {
           Nothing due for an auto-call right now.
         </p>
       ) : (
-        <ul className="mt-2 divide-y divide-white/10">
+        <ul className="mt-2 divide-y divide-hairline">
           {data.queue.map((q) => (
             <li key={q.invoiceId} className="flex flex-wrap items-baseline gap-x-3 py-2 text-sm">
               <span className="font-semibold text-vault-ink">{q.shopName}</span>
@@ -345,7 +345,7 @@ export default function AutoCallLive() {
             </thead>
             <tbody>
               {data.recent.map((r) => (
-                <tr key={r.id} className="border-t border-white/10 align-top">
+                <tr key={r.id} className="border-t border-hairline align-top">
                   <td className="py-2 pr-3 font-semibold text-vault-ink">{r.shopName}</td>
                   <td className="py-2 pr-3 text-vault-muted">
                     {r.invoiceNumber}
@@ -356,7 +356,7 @@ export default function AutoCallLive() {
                       className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold ${
                         r.source === "auto"
                           ? "border-vault-gold/40 bg-vault-gold/10 text-vault-gold"
-                          : "border-white/15 bg-white/5 text-vault-muted"
+                          : "border-hairline bg-black/[0.03] text-vault-muted"
                       }`}
                     >
                       {r.source === "auto" ? "Auto" : "Manual"}
@@ -400,7 +400,7 @@ export default function AutoCallLive() {
       )}
 
       {role === "admin" && (
-        <div className="mt-8 border-t border-white/10 pt-6">
+        <div className="mt-8 border-t border-hairline pt-6">
           <h3 className="text-sm font-semibold text-vault-ink">Auto-call timing — admin only</h3>
           <p className="mt-1 text-xs leading-relaxed text-vault-muted">
             The calling server runs on its own; these settings only tune it. Turn it off and

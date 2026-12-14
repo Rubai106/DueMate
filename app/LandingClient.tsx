@@ -8,8 +8,9 @@ import { useEffect } from "react";
 // (app/CoinTower.tsx) is deleted; this single coin is the only 3D.
 const THREE_LOCAL = "/three.min.js";
 
-// Landing-page behaviour from the approved duemate-homepage artifact:
-// scroll reveals, the hero card's pointer tilt, and the 3D gold taka coin
+// Landing-page behaviour: scroll reveals, the hero card's pointer
+// tilt, and the 3D taka coin — deep green with a paper taka sign,
+// sitting in the hero flow between the intro and the buttons
 // (Three.js, with a static fallback coin when WebGL is unavailable).
 // The coin cannot be verified spinning in the sandbox — WebGL is only
 // exercised in a real browser.
@@ -84,13 +85,13 @@ export default function LandingClient() {
 
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
-      camera.position.set(0, 0, 7.2);
+      camera.position.set(0, 0, 4.9);
 
-      scene.add(new THREE.AmbientLight(0xffe9b0, 0.35));
-      const key = new THREE.DirectionalLight(0xfff2c8, 0.9);
+      scene.add(new THREE.AmbientLight(0xf7f4ec, 0.55));
+      const key = new THREE.DirectionalLight(0xffffff, 0.9);
       key.position.set(3, 4, 5);
       scene.add(key);
-      const rim = new THREE.DirectionalLight(0xd9a441, 0.7);
+      const rim = new THREE.DirectionalLight(0xdcebe0, 0.7);
       rim.position.set(-4, -2, 3);
       scene.add(rim);
 
@@ -107,14 +108,14 @@ export default function LandingClient() {
         const c = faceCanvas;
         const x = c.getContext("2d")!;
         const g = x.createRadialGradient(190, 170, 40, 256, 256, 260);
-        g.addColorStop(0, "#f7dd8e");
-        g.addColorStop(0.55, "#d9a92f");
-        g.addColorStop(1, "#9a7414");
+        g.addColorStop(0, "#2e7d52");
+        g.addColorStop(0.55, "#17603c");
+        g.addColorStop(1, "#123524");
         x.fillStyle = g;
         x.beginPath();
         x.arc(256, 256, 256, 0, 7);
         x.fill();
-        x.strokeStyle = "rgba(122,92,13,.65)";
+        x.strokeStyle = "rgba(220,235,224,.65)";
         x.lineWidth = 10;
         x.beginPath();
         x.arc(256, 256, 218, 0, 7);
@@ -123,7 +124,7 @@ export default function LandingClient() {
         x.beginPath();
         x.arc(256, 256, 196, 0, 7);
         x.stroke();
-        x.fillStyle = "rgba(90,66,8,.8)";
+        x.fillStyle = "#f7f4ec";
         x.font = `700 250px ${hindFamily}`;
         x.textAlign = "center";
         x.textBaseline = "middle";
@@ -148,8 +149,8 @@ export default function LandingClient() {
             /* keep the first draw */
           });
       }
-      const sideMat = new THREE.MeshStandardMaterial({ color: 0xb8860b, metalness: 0.9, roughness: 0.38 });
-      const faceMat = new THREE.MeshStandardMaterial({ map: face, metalness: 0.75, roughness: 0.34 });
+      const sideMat = new THREE.MeshStandardMaterial({ color: 0x123524, metalness: 0.35, roughness: 0.45 });
+      const faceMat = new THREE.MeshStandardMaterial({ map: face, metalness: 0.25, roughness: 0.42 });
       const coinGeo = new THREE.CylinderGeometry(1.55, 1.55, 0.22, 72);
       const coin = new THREE.Mesh(coinGeo, [sideMat, faceMat, faceMat]);
       coin.rotation.x = Math.PI / 2;
@@ -157,7 +158,7 @@ export default function LandingClient() {
       const group = new THREE.Group();
       group.add(coin);
       const ringGeo = new THREE.TorusGeometry(1.55, 0.045, 12, 90);
-      const ringMat = new THREE.MeshStandardMaterial({ color: 0xe9b949, metalness: 0.95, roughness: 0.25 });
+      const ringMat = new THREE.MeshStandardMaterial({ color: 0xb9d6c2, metalness: 0.6, roughness: 0.3 });
       const r1 = new THREE.Mesh(ringGeo, ringMat);
       r1.position.z = 0.11;
       const r2 = new THREE.Mesh(ringGeo, ringMat);
@@ -167,48 +168,25 @@ export default function LandingClient() {
       group.rotation.x = 0.42;
       scene.add(group);
 
-      // Coin height (v0.11.13): the canvas is the full viewport and the
-      // camera (42° FOV at z 7.2) sees 2.76 units of half-height at the
-      // coin plane. The tilted, spinning rim leans toward the camera,
-      // so perspective magnifies its top — hand math underestimates it.
-      // Proven with the real three r128 projection (desktop 1920x900,
-      // laptop, tablet, mobile, all spins and bob extremes): at the old
-      // y of 1.35 the top reached NDC 1.144, i.e. clipped ~65px; at 1.0
-      // it still reached 1.007, clipped ~3px. At 0.8 the worst case is
-      // NDC 0.929 — clear by ~32px on desktop and ~96px on mobile —
-      // while the coin centre still sits behind the headline.
-      const COIN_Y = 0.8;
+      // The coin sits in the hero flow in its own 140px canvas
+      // (design apply, Dec 2026) — it scrolls away with the hero,
+      // so there is no scroll fade and no viewport math. Camera at
+      // z 4.9 with a 42° FOV frames the tilted coin inside the
+      // square canvas at every spin angle.
+      const COIN_Y = 0;
 
       const layout = () => {
-        const w = window.innerWidth;
-        const h = window.innerHeight;
+        const w = canvas.clientWidth || 140;
+        const h = canvas.clientHeight || 140;
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         group.position.y = COIN_Y;
         group.position.x = 0;
-        const s = w < 640 ? 0.78 : 1;
-        group.scale.set(s, s, s);
+        group.scale.set(1, 1, 1);
       };
       layout();
       window.addEventListener("resize", layout);
-
-      let ticking = false;
-      const onScroll = () => {
-        if (ticking) return;
-        ticking = true;
-        requestAnimationFrame(() => {
-          const y = window.scrollY || 0;
-          // The coin belongs to the hero only (v0.11.11, review item 1):
-          // fade it out fully once the user scrolls past the hero so it
-          // never sits behind the section headings below.
-          const opacity = Math.max(0, 1 - y / 700);
-          canvas.style.opacity = String(opacity);
-          canvas.style.visibility = opacity === 0 ? "hidden" : "visible";
-          ticking = false;
-        });
-      };
-      window.addEventListener("scroll", onScroll, { passive: true });
 
       const clock = new THREE.Clock();
       // v0.12.0, §16 item 15(c): pause rendering when the coin is
@@ -241,7 +219,6 @@ export default function LandingClient() {
 
       coinCleanup = () => {
         window.removeEventListener("resize", layout);
-        window.removeEventListener("scroll", onScroll);
         io?.disconnect();
       };
     };
@@ -295,7 +272,7 @@ export default function LandingClient() {
     <canvas
       id="gl"
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 h-full w-full"
+      className="pointer-events-none mx-auto block h-[140px] w-[140px]"
     />
   );
 }

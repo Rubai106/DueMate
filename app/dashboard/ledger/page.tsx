@@ -15,9 +15,9 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const pillCls: Record<string, string> = {
-  OPEN: "bg-vault-gold/15 text-vault-goldsoft",
-  DISPUTED: "bg-red-400/15 text-red-300",
-  SETTLED: "bg-emerald-400/15 text-emerald-300",
+  OPEN: "bg-accent-soft text-accent",
+  DISPUTED: "bg-red-50 text-[#b3261e]",
+  SETTLED: "bg-accent-soft text-accent",
 };
 
 // Ledger (v0.11.11): this page shows only the ledger — the same rows the
@@ -34,14 +34,19 @@ export default async function LedgerPage({
   const params = (await searchParams) ?? {};
   const query = String(params.q ?? "").trim().slice(0, 80);
   const allShops = await listShops(distributorId);
-  // v0.21.2 (final audit B14): search by shop name or phone, 50 shops a page.
+  const invoices = await listInvoices(distributorId);
+  // One search (design apply): shop name, phone, or invoice number —
+  // the invoice-number match the old client-side filter provided is
+  // preserved here, across every page, 50 shops a page.
   const needle = query.toLowerCase();
+  const invoiceShopIds = needle
+    ? new Set(invoices.filter((i) => String(i.number).toLowerCase().includes(needle)).map((i) => i.shop_id))
+    : null;
   const shops = needle
-    ? allShops.filter((s) => s.name.toLowerCase().includes(needle) || String(s.phone ?? "").includes(needle))
+    ? allShops.filter((s) => s.name.toLowerCase().includes(needle) || String(s.phone ?? "").includes(needle) || invoiceShopIds!.has(s.id))
     : allShops;
   const resolutionNotes = await resolutionNotesForDistributor(distributorId);
   const allocations=await invoicePaidTotals(distributorId);
-  const invoices = await listInvoices(distributorId);
   const promises = await listPromises(distributorId);
   // v0.17.0, F-01: the Dhaka date, so an expired promise does not
   // read as "Promise locked" here.
@@ -139,12 +144,23 @@ export default async function LedgerPage({
 
       <div className="px-5 pb-24 pt-6 min-[901px]:px-7 min-[901px]:pt-[26px]">
         <section aria-label="Ledger" className={cardCls}>
-          <Kicker>Ledger</Kicker>
-          <h2 className="mt-2 font-vault text-[1.18rem] font-semibold">Collectible by shop</h2>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <Kicker>Ledger</Kicker>
+              <h2 className="mt-2 font-vault text-[1.18rem] font-semibold">Collectible by shop</h2>
+              <p className="mt-1 text-sm text-vault-muted">Every shop and what it owes, in one place.</p>
+            </div>
+            {owing.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                <a href="/dashboard/add-records" className="inline-flex min-h-[42px] items-center rounded-[10px] bg-accent px-4 py-2.5 text-[0.85rem] font-bold text-white transition-colors hover:bg-accent-deep">+ Add shop</a>
+                <a href="/dashboard/add-records" className={ghostBtn + " inline-flex min-h-[42px] items-center"}>Import khata</a>
+              </div>
+            )}
+          </div>
           <form method="get" action="/dashboard/ledger" role="search" className="mt-4 flex flex-wrap items-end gap-2">
             <label className="grid min-w-[14rem] flex-1 gap-1 text-xs text-vault-muted">
-              Search shops by name or phone
-              <input name="q" defaultValue={query} className={inputCls} placeholder="e.g. Karim or 0171" />
+              Search by shop, phone, or invoice number
+              <input name="q" defaultValue={query} className={inputCls} placeholder="e.g. Karim, 0171, or INV-1048" />
             </label>
             <button type="submit" className={ghostBtn}>Search</button>
             {query && <a href="/dashboard/ledger" className={ghostBtn}>Clear</a>}
@@ -156,9 +172,23 @@ export default async function LedgerPage({
                 : "No shop owes anything right now. Add a shop and an invoice, or import a khata, from Add Records."
               : `Showing ${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, owing.length)} of ${owing.length} shop${owing.length === 1 ? "" : "s"} with money owed.`}
           </p>
-          <div className="mt-4">
-            <LedgerCards cards={cards} />
-          </div>
+          {owing.length === 0 && !query ? (
+            <div className="mt-4 rounded-xl border border-hairline bg-paper px-5 py-8 text-center">
+              <h3 className="font-vault text-[1.05rem] font-semibold">No shops owing yet</h3>
+              <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-vault-muted">
+                Add a shop and its first invoice, or import a khata photo — its entries
+                wait for your confirm before they count.
+              </p>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <a href="/dashboard/add-records" className="inline-flex min-h-[42px] items-center rounded-[10px] bg-accent px-4 py-2.5 text-[0.85rem] font-bold text-white transition-colors hover:bg-accent-deep">+ Add shop</a>
+                <a href="/dashboard/add-records" className={ghostBtn + " inline-flex min-h-[42px] items-center bg-surface"}>Import khata</a>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-4">
+              <LedgerCards cards={cards} />
+            </div>
+          )}
           {pageCount > 1 && (
             <nav aria-label="Ledger pages" className="mt-4 flex items-center justify-between gap-2 text-sm">
               {page > 1 ? <a className={ghostBtn} href={pageHref(page - 1)}>← Previous</a> : <span />}
@@ -166,7 +196,7 @@ export default async function LedgerPage({
               {page < pageCount ? <a className={ghostBtn} href={pageHref(page + 1)}>Next →</a> : <span />}
             </nav>
           )}
-          <div className="my-4 border-t border-[rgba(169,178,204,0.18)]" />
+          <div className="my-4 border-t border-hairline" />
           <p className="text-[0.85rem] leading-relaxed text-vault-muted">
             Add records: a khata photo&apos;s entries wait for your confirm before they count.
           </p>

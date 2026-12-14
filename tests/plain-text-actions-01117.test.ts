@@ -50,7 +50,7 @@ test("v0.11.17: retailer back link is a ghost button in both states", () => {
   // v0.16.0, P2 batch, audit J-P2-02: the ghost-button hover border
   // is the Vault gold token now (hover:border-vault-gold) — same
   // ghost button, same strength; only the token name changed.
-  const ghost = 'inline-block rounded-lg border border-white/20 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:border-vault-gold hover:text-white';
+  const ghost = 'inline-block rounded-lg border border-hairline px-5 py-2.5 text-sm font-semibold text-vault-muted transition-colors hover:border-vault-gold hover:text-vault-ink';
   const count = src.split(ghost).length - 1;
   assert(count === 2, `expected the back link as a ghost button in both page states, found ${count}`);
 });
@@ -68,12 +68,12 @@ test("v0.11.17: dashboard settlement and receipt-check links are gold buttons", 
   assert(!settle.includes("underline"), "settlement page still has underlined text");
   assert(settle.includes('href="#settlement-full"'), "Open settlement lost its anchor");
   assert(settle.includes("Open settlement →"), "Open settlement action is gone");
-  assert(settle.includes("bg-vault-gold"), "Open settlement is not a gold button");
+  assert(settle.includes("bg-accent"), "Open settlement is not an accent button");
   const prom = app("dashboard/promises/page.tsx");
   assert(!prom.includes("underline"), "promises page still has underlined text");
   assert(prom.includes("Check this receipt — anyone can verify it"), "receipt-check action is gone");
   assert(prom.includes("receipts/verify?code="), "receipt-check lost its destination");
-  assert(prom.includes("bg-vault-gold"), "receipt-check is not a gold button");
+  assert(prom.includes("bg-accent"), "receipt-check is not an accent button");
 });
 
 test("v0.11.17: ledger card section link is a gold button", () => {
@@ -81,7 +81,7 @@ test("v0.11.17: ledger card section link is a gold button", () => {
   assert(!src.includes("underline"), "LedgerCards still has underlined text");
   assert(src.includes("Open in its section →"), "ledger section link is gone");
   assert(src.includes("href={c.href}"), "ledger section link lost its destination");
-  assert(src.includes("bg-vault-gold"), "ledger section link is not a gold button");
+  assert(src.includes("bg-accent"), "ledger section link is not an accent button");
 });
 
 test("v0.11.17: promise panel retry is a ghost button", () => {

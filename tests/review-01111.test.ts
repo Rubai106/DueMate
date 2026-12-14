@@ -129,11 +129,11 @@ test("v0.11.11-17: Latest matched is a single template string", () => {
 
 // (1) The coin fades out fully past the hero, and anchor jumps scroll
 // smoothly instead of landing dim and then fading in.
-test("v0.11.11-1: hero coin fades to nothing on scroll; smooth anchor jumps", () => {
+test("design apply: hero coin sits in flow, pauses offscreen; smooth anchor jumps", () => {
   const client = app("LandingClient.tsx");
-  assert.match(client, /1 - y \/ 700/, "the coin fades out by 700px of scroll");
-  assert.match(client, /visibility.*hidden/, "the faded coin is hidden, not painted at 0 opacity");
-  assert.doesNotMatch(client, /Math\.max\(0\.18/, "no 18% floor keeping the coin behind sections");
+  assert.match(client, /h-\[140px\] w-\[140px\]/, "the coin is an in-flow 140px canvas, not a fixed overlay");
+  assert.match(client, /IntersectionObserver/, "rendering pauses when the coin is offscreen");
+  assert.doesNotMatch(client, /1 - y \/ 700/, "no scroll-fade overlay math remains");
   assert.match(app("globals.css"), /scroll-behavior: smooth/, "anchor jumps scroll smoothly");
 });
 
@@ -181,7 +181,7 @@ test("v0.11.11-6: admin Disable confirms, warns on the lone admin", () => {
   // asserted there now, and AdminPanel must import it from there.
   // Same assertion, same strength; the strings moved, the facts did
   // not.
-  assert.match(readSrc("lib/ui.ts"), /disabled:bg-white\/10 disabled:text-white\/40/, "disabled buttons are grey, not faded gold");
+  assert.match(readSrc("lib/ui.ts"), /disabled:bg-black\/\[0\.06\] disabled:text-vault-muted\/60/, "disabled buttons are grey on paper");
   assert.match(a, /from "@\/lib\/ui"/, "AdminPanel uses the shared button atoms");
   assert.match(app("admin/page.tsx"), /max-w-2xl/, "the admin page is wider than a narrow centred column");
 });

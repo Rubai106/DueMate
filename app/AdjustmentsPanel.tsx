@@ -69,7 +69,7 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
 
   return (
     <div className="mt-6 space-y-6">
-      {msg && <p role={msg.kind === "err" ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-sm ${msg.kind === "err" ? "border-red-400/50 text-red-200" : "border-emerald-400/40 text-emerald-200"}`}>{msg.text}</p>}
+      {msg && <p role={msg.kind === "err" ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-sm ${msg.kind === "err" ? "border-red-400/50 text-[#b3261e]" : "border-emerald-400/40 text-accent"}`}>{msg.text}</p>}
 
       {canPrepare && (
         <section className={cardCls} aria-labelledby="new-note">
@@ -81,10 +81,10 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
             <button className={ghostBtn} type="submit">Find invoice</button>
           </form>
           {found.length > 0 && !picked && (
-            <ul className="mt-3 divide-y divide-white/10 rounded-lg border border-white/10" aria-label="Matching invoices">
+            <ul className="mt-3 divide-y divide-hairline rounded-lg border border-hairline" aria-label="Matching invoices">
               {found.map((f) => (
                 <li key={f.id}>
-                  <button type="button" className="flex w-full flex-wrap justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-white/5" onClick={() => setPicked(f)}>
+                  <button type="button" className="flex w-full flex-wrap justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-accent-soft/60" onClick={() => setPicked(f)}>
                     <span>{f.shop_name} · {f.number}{f.status === "DISPUTED" ? " · disputed" : ""}</span>
                     <span className="font-mono">owes {formatTaka(remainingOf(f))}{Number(f.pending_adjustments) > 0 ? ` · ${formatTaka(Number(f.pending_adjustments))} already waiting` : ""}</span>
                   </button>
@@ -147,7 +147,7 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
               const own = a.createdBy === meUsername;
               const mayDecide = canApprove && a.status === "submitted" && (!own || (isOwner && policy.ownerSelfApproval));
               return (
-                <li key={a.id} className="rounded-xl border border-white/10 p-3">
+                <li key={a.id} className="rounded-xl border border-hairline p-3">
                   <div className="flex flex-wrap justify-between gap-2 text-sm">
                     <span><strong>{a.reference}</strong> · {a.shopName} · {a.invoiceNumber} · {CATEGORY_LABEL[a.category] ?? a.category}</span>
                     <span className="font-mono">{formatTaka(a.amount)} · {STATUS_LABEL[a.status] ?? a.status}</span>

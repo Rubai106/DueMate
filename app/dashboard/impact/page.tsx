@@ -62,7 +62,7 @@ export default async function ImpactPage({ searchParams }: { searchParams: SP })
             </a>
           </form>
           {report.demoExcluded && (
-            <p className="mt-3 rounded-xl border border-white/15 p-3 text-sm">
+            <p className="mt-3 rounded-xl border border-hairline p-3 text-sm">
               {report.demoNote}
             </p>
           )}
@@ -96,7 +96,7 @@ export default async function ImpactPage({ searchParams }: { searchParams: SP })
                           ? `${m.value} day(s)`
                           : String(m.value);
                 return (
-                  <tr key={def.key} className="border-t border-white/10 align-top">
+                  <tr key={def.key} className="border-t border-hairline align-top">
                     <th scope="row" className="py-3 pr-3 text-left font-semibold">{def.label}</th>
                     <td className="py-3 pr-3">
                       <span className="font-mono font-semibold">{value}</span>

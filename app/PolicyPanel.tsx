@@ -180,19 +180,19 @@ export default function PolicyPanel({
  };
 
  return (
- <div className="rounded-2xl border border-[rgba(169,178,204,0.18)] bg-vault-panel p-5 text-left sm:p-6">
+ <div className="rounded-2xl border border-hairline bg-vault-panel p-5 text-left sm:p-6">
  <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">Staff access</p>
  {me === null ? (
  <p className="mt-3 text-sm text-vault-muted">Checking who is signed in…</p>
  ) : me.loggedIn ? (
- <div className="mt-3 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-2.5 text-sm text-emerald-200">
+ <div className="mt-3 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-2.5 text-sm text-accent">
  <p>
  ✓ Signed in as{" "}<b>{me.username}</b> ({me.role}) — dispute resolution, permissions
  and escalations are available.
  </p>
  {me.mustChangePassword && (
  <div className="mt-3">
- <p className="text-sm text-amber-200">
+ <p className="text-sm text-[#7a5500]">
  Change your password to continue — staff actions stay locked until then.
  </p>
  <a href="/login" className={`${goldBtn} mt-2 inline-flex`}>
@@ -205,7 +205,7 @@ export default function PolicyPanel({
  </button>
  </div>
  ) : (
- <div className="mt-3 rounded-xl border border-[rgba(169,178,204,0.18)] bg-vault-navy3 px-4 py-2.5">
+ <div className="mt-3 rounded-xl border border-hairline bg-vault-navy3 px-4 py-2.5">
  <p className="text-sm text-vault-ink/70">
  Staff actions need a staff account.
  </p>
@@ -232,7 +232,7 @@ export default function PolicyPanel({
  <span className="text-sm">
  {s.shopName}
  {s.hasOpenDispute && (
- <span className="block text-xs leading-relaxed text-red-300">Dispute open — never called</span>
+ <span className="block text-xs leading-relaxed text-[#b3261e]">Dispute open — never called</span>
  )}
  {s.provenance ? (
  <span className="mt-0.5 block text-xs leading-relaxed text-vault-muted">{provenanceLine(s.provenance)}</span>
@@ -243,7 +243,7 @@ export default function PolicyPanel({
  <button
  onClick={() => toggle(s.shopId)}
  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${
- on ? "bg-emerald-400/20 text-emerald-300" : "bg-red-400/20 text-red-300"
+ on ? "bg-emerald-400/20 text-accent" : "bg-red-400/20 text-[#b3261e]"
  }`}
  >
  {on ? "Calls allowed" : "Do not call"}
@@ -262,7 +262,7 @@ export default function PolicyPanel({
  {shops.map((s) => {
  const rule = rules.get(s.shopId) ?? s.deliveryRule;
  return (
- <div key={s.shopId} className="rounded-xl border border-[rgba(169,178,204,0.18)] p-3">
+ <div key={s.shopId} className="rounded-xl border border-hairline p-3">
  <p className="text-sm font-semibold">{s.shopName}</p>
  <div className="mt-3 grid grid-cols-2 gap-2">
  <label className="text-xs text-vault-muted">
@@ -336,7 +336,7 @@ export default function PolicyPanel({
  <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-vault-gold">With human review</p>
  <div className="mt-3 space-y-2">
  {escalations.map((e) => (
- <div key={e.id} className="rounded-xl border border-[rgba(169,178,204,0.18)] px-4 py-2.5">
+ <div key={e.id} className="rounded-xl border border-hairline px-4 py-2.5">
  <p className="text-sm leading-relaxed text-vault-ink/75">
  <b className="text-vault-ink">{e.shopName}</b> · {e.invoiceNumber} — {e.summary}
  </p>

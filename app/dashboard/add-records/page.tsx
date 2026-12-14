@@ -44,11 +44,34 @@ export default async function AddRecordsPage() {
               <h3 className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-vault-gold">Add a shop</h3>
               <div className="mt-3"><AddShopForm /></div>
             </div>
-            <div className="border-t border-[rgba(169,178,204,0.18)] pt-8 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
+            <div className="border-t border-vault-gold/20 pt-8 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
               <h3 className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-vault-gold">Add an invoice</h3>
               <div className="mt-3"><AddInvoiceForm shops={shops} /></div>
             </div>
           </div>
+        </section>
+
+        {/* WHAT HAPPENS NEXT (design audit item 8): the three steps
+            after records land, so the page does not end at the forms. */}
+        <section aria-label="What happens next" className={`mt-6 ${cardCls}`}>
+          <Kicker>What happens next</Kicker>
+          <ol className="mt-4 grid gap-5 sm:grid-cols-3">
+            {[
+              ["Confirm the rows", "Uncertain rows are held for your review — never guessed."],
+              ["Queue fills", "Invoices are ranked by amount and how late they are."],
+              ["Send retailer links", "Each shop gets a private Bangla link to check its bill."],
+            ].map(([title, body], i) => (
+              <li key={title} className="flex gap-3">
+                <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-vault-gold/15 text-sm font-bold text-vault-gold">
+                  {i + 1}
+                </span>
+                <span>
+                  <b className="block text-[0.95rem] font-semibold">{title}</b>
+                  <span className="mt-0.5 block text-sm leading-relaxed text-vault-muted">{body}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
         </section>
       </div>
     </>

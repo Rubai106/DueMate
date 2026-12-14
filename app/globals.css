@@ -10,65 +10,66 @@
    Tailwind tokens read; Bangla glyphs (incl. the ৳ taka sign U+09F3)
    fall through to Hind Siliguri, since Manrope has none. */
 
-/* v0.16.0, P2 batch, audit J-P2-02: the page background is flat
-   now — the gold radial wash above the hero is gone. The coin's own
-   glow (.landing-hero-glow) stays as the one glow on the page. */
+/* Green + warm paper palette (design apply, Dec 2026): paper page
+   background, ink text, one deep-green accent. The old gold hero
+   glow is gone — no glow anywhere. */
 body {
-  background: #060d1f;
+  background: #f7f4ec;
+  color: #1c1a15;
 }
 
-/* Native <select> popups: pin them to the light scheme so the option list
-   stays readable on Windows Chrome in both OS themes. The selects are
-   styled dark (white text on a translucent dark box) and their options
-   carry text-black with no background; with no color-scheme declared, a
-   dark OS theme draws the popup dark and the options render black-on-dark
-   (invisible) — that is the reported dropdown issue on the LiveCall shop
-   picker and the "Escalate to a person" picker, and every other select
-   here shares the same pattern. color-scheme: light pins the popup to a
-   white background, and the explicit option colours cover the one
-   placeholder option ("Choose shop…") that inherits white text. The
-   closed box keeps its dark Tailwind styling. */
-select {
+/* Light form controls: pin native popups (select options, date
+   pickers) to the light scheme and keep option text ink on paper,
+   so they stay readable in both OS themes. */
+input,
+select,
+textarea {
   color-scheme: light;
 }
 
 select option {
-  background-color: #ffffff;
-  color: #111827;
+  background-color: #fffdf8;
+  color: #1c1a15;
 }
 
-/* Landing page (v0.11.10) — Direction A "The Vault", from the approved
-   duemate-homepage artifact. The page itself is Tailwind; these are the
-   bits Tailwind cannot express: the hero glow, the CSS coin fallback,
-   the 3D-tilted figure card, and the scroll-reveal rise. */
+/* Focus + scrollbar in the accent, so keyboard focus is visible on
+   the light surface everywhere (components with their own ring keep
+   it; this is the floor, not a replacement). */
+:focus-visible {
+  outline: 2px solid #17603c;
+  outline-offset: 2px;
+}
+
+html {
+  scrollbar-color: #17603c #f7f4ec;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: #f7f4ec;
+}
+::-webkit-scrollbar-thumb {
+  background: #b9c4b4;
+  border-radius: 5px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #17603c;
+}
+
+/* Landing page: the bits Tailwind cannot express — the CSS coin
+   fallback (shown only when WebGL is unavailable, in place of the
+   canvas), the 3D-tilted figure card, and the scroll-reveal rise. */
 .landing-mono {
   font-family: var(--font-manrope), var(--font-hind-siliguri), sans-serif;
 }
-.landing-hero-glow {
-  position: absolute;
-  left: 50%;
-  top: 300px;
-  transform: translateX(-50%);
-  width: 900px;
-  height: 560px;
-  pointer-events: none;
-  background: radial-gradient(
-    ellipse 55% 50% at 50% 55%,
-    rgba(233, 185, 73, 0.3),
-    rgba(217, 164, 65, 0.08) 55%,
-    transparent 75%
-  );
-}
 .landing-coin-fallback {
   display: none;
-  position: absolute;
-  left: 50%;
-  top: 44px;
-  transform: translateX(-50%);
-  width: 300px;
-  height: 300px;
+  width: 140px;
+  height: 140px;
+  margin-inline: auto;
   pointer-events: none;
-  opacity: 0.9;
 }
 .landing-coin-fallback svg {
   display: block;
@@ -77,6 +78,9 @@ select option {
 }
 body.no-webgl .landing-coin-fallback {
   display: block;
+}
+body.no-webgl #gl {
+  display: none;
 }
 .landing-fig-card {
   transform: rotateX(7deg);

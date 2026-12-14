@@ -73,7 +73,7 @@ export default function DisputeResolveCard({
   if (resolved) {
     return (
       <div className="rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3">
-        <p className="text-sm leading-relaxed text-emerald-200">
+        <p className="text-sm leading-relaxed text-accent">
           ✓ Resolved by a person — invoice open again
           {resolved.note ? (
             <span className="mt-1 block text-vault-ink/80">Agreed: “{resolved.note}”</span>
@@ -86,12 +86,12 @@ export default function DisputeResolveCard({
 
   return (
     <div className="rounded-xl border border-red-400/40 bg-red-400/10 px-4 py-3">
-      <p className="text-sm font-bold text-red-200">Dispute open — no payment ask</p>
+      <p className="text-sm font-bold text-[#b3261e]">Dispute open — no payment ask</p>
       <p className="mt-2 break-words text-sm leading-relaxed text-vault-ink/85">
         <b>{shopName}</b> · {number} · {amount}
       </p>
       {reason && (
-        <p className="mt-1 break-words text-sm leading-relaxed text-red-200">“{reason}”</p>
+        <p className="mt-1 break-words text-sm leading-relaxed text-[#b3261e]">“{reason}”</p>
       )}
       {waHref ? (
         <a

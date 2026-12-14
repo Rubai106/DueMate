@@ -36,7 +36,7 @@ export default async function RoutesPage() {
             <thead className="text-left text-xs text-vault-muted"><tr><th className="py-2">Route</th><th>SR</th><th>Shops</th><th>Overdue invoices</th><th>Overdue amount</th><th>Disputed</th><th>Active commitments</th><th>Verified (30 days)</th><th>Visits today</th><th>Visits to review</th></tr></thead>
             <tbody>
               {summaries.filter((s) => s.route_id !== null || s.shops > 0).map((s) => (
-                <tr key={s.route_id ?? "none"} className="border-t border-white/10">
+                <tr key={s.route_id ?? "none"} className="border-t border-hairline">
                   <th scope="row" className="py-2 text-left font-medium"><a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href={`/dashboard/ageing?route=${s.route_id ?? "none"}`}>{s.route_name}</a></th>
                   <td>{s.sr_username ?? (s.route_id === null ? "—" : "Not assigned")}</td><td>{s.shops}</td><td>{s.overdue_invoices}</td>
                   <td className="font-mono">{formatTaka(Number(s.overdue_amount))}</td><td>{s.disputed_invoices}</td><td>{s.active_commitments}</td>

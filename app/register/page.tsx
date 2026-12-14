@@ -58,14 +58,14 @@ export default function RegisterPage() {
       <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">
         Start collecting, calmly.
       </h1>
-      <p className="mx-auto mt-4 max-w-sm text-sm leading-relaxed text-white/60">
+      <p className="mx-auto mt-4 max-w-sm text-sm leading-relaxed text-vault-muted">
         A 30-day free trial for your distribution business: up to 20 shops,
         100 invoices and full bookkeeping from day one. AI-assisted browser negotiation and bKash
         payment links unlock after we approve your workspace.
       </p>
 
       <div className={`${cardCls} mt-8 text-left`}>
-        <label className="block text-xs text-white/50">
+        <label className="block text-xs text-vault-muted">
           Business name
           <input
             className={inputCls + " mt-1"}
@@ -76,7 +76,7 @@ export default function RegisterPage() {
             onChange={(e) => setBusinessName(e.target.value)}
           />
         </label>
-        <label className="mt-3 block text-xs text-white/50">
+        <label className="mt-3 block text-xs text-vault-muted">
           Your name
           <input
             className={inputCls + " mt-1"}
@@ -86,7 +86,7 @@ export default function RegisterPage() {
             onChange={(e) => setOwnerName(e.target.value)}
           />
         </label>
-        <label className="mt-3 block text-xs text-white/50">
+        <label className="mt-3 block text-xs text-vault-muted">
           Mobile number (this is your sign-in username)
           <input
             className={inputCls + " mt-1"}
@@ -98,7 +98,7 @@ export default function RegisterPage() {
             onChange={(e) => setMobile(e.target.value)}
           />
         </label>
-        <label className="mt-3 block text-xs text-white/50">
+        <label className="mt-3 block text-xs text-vault-muted">
           Password (at least 8 characters)
           <input
             className={inputCls + " mt-1"}
@@ -109,10 +109,10 @@ export default function RegisterPage() {
             onKeyDown={(e) => e.key === "Enter" && ready && register()}
           />
         </label>
-        <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-sm leading-relaxed text-white/70">
+        <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-sm leading-relaxed text-vault-muted">
           <input
             type="checkbox"
-            className="mt-1 h-4 w-4 flex-none accent-[#e9b949]"
+            className="mt-1 h-4 w-4 flex-none accent-[#17603c]"
             checked={consent}
             onChange={(e) => setConsent(e.target.checked)}
           />
@@ -126,8 +126,8 @@ export default function RegisterPage() {
         <button onClick={register} disabled={busy || !ready} className={`${goldBtn} mt-5 w-full`}>
           {busy ? "Creating your workspace…" : "Create your workspace"}
         </button>
-        {msg && <p className="mt-3 text-sm text-white/70">{msg}</p>}
-        <p className="mt-4 text-center text-sm text-white/50">
+        {msg && <p className="mt-3 text-sm text-vault-muted">{msg}</p>}
+        <p className="mt-4 text-center text-sm text-vault-muted">
           Already have a workspace?{" "}
           <a href="/login" className="font-semibold text-vault-gold hover:text-vault-goldsoft">
             Sign in

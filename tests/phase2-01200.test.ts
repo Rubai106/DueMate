@@ -326,7 +326,7 @@ test("item 15: dead tower deleted, live coin loads vendored three.js once, pause
   assert.match(landing, /document\.hidden/, "rendering pauses when the tab is hidden");
   assert.match(landing, /IntersectionObserver/, "rendering pauses when the coin is offscreen");
   const page = src("app/page.tsx");
-  assert.doesNotMatch(page, /<LandingClient|coin-fallback/, "the public invoice workflow loads without a coin renderer");
+  assert.match(page, /<LandingClient/, "the recoloured coin renders in the hero (design apply)");
   assert.match(page, /Synthetic demo · commitment receipt/);
 });
 

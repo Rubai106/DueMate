@@ -184,7 +184,7 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  <button
  onClick={makeAndSend}
  disabled={busy || !shopId || !waUsable}
- className="mt-3 w-full rounded-lg bg-[#25D366] px-5 py-2.5 text-sm font-bold text-[#062b16] transition-colors hover:bg-[#1eb856] disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40"
+ className="mt-3 w-full rounded-lg bg-[#25D366] px-5 py-2.5 text-sm font-bold text-[#062b16] transition-colors hover:bg-[#1eb856] disabled:cursor-not-allowed disabled:bg-black/[0.06] disabled:text-vault-muted/60"
  >
  {busy ? "Making link…" : "Make a one-time link and send on WhatsApp"}
  </button>
@@ -194,7 +194,7 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  <button
  onClick={copy}
  disabled={busy || !shopId}
- className="mt-2 w-full rounded-lg border border-[rgba(169,178,204,0.28)] px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:cursor-not-allowed disabled:border-white/10 disabled:text-white/40"
+ className="mt-2 w-full rounded-lg border border-hairline px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:cursor-not-allowed disabled:border-hairline disabled:text-vault-muted/60"
  >
  {copied && link ? "✓ Copied — send it to the retailer" : "Copy link"}
  </button>
@@ -207,7 +207,7 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  alt="QR code — the retailer scans this at the shop to open their bills link"
  width={192}
  height={192}
- className="mx-auto rounded-lg border border-[rgba(169,178,204,0.28)] bg-white p-2"
+ className="mx-auto rounded-lg border border-hairline bg-white p-2"
  />
  <p className="mt-2 text-xs text-vault-muted">
  Or scan this QR at the shop — it opens the same one-time link.

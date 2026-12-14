@@ -32,8 +32,8 @@ export default function RetailerLanguageToggle({
       aria-pressed={lang === value}
       className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
         lang === value
-          ? "bg-vault-gold text-[#231600]"
-          : "text-white/70 hover:text-white"
+          ? "bg-vault-gold text-white"
+          : "text-vault-muted hover:text-vault-ink"
       }`}
     >
       {text}
@@ -42,8 +42,8 @@ export default function RetailerLanguageToggle({
 
   return (
     <div className="flex items-center justify-center gap-2">
-      <span className="text-xs text-white/50">{label}:</span>
-      <span className="inline-flex items-center gap-1 rounded-full border border-white/20 p-1">
+      <span className="text-xs text-vault-muted">{label}:</span>
+      <span className="inline-flex items-center gap-1 rounded-full border border-hairline p-1">
         {btn("bn", "বাংলা")}
         {btn("en", "English")}
       </span>

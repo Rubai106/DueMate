@@ -66,7 +66,7 @@ export default async function RetailerPage({
 
   if (!shop) {
     return (
-      <main lang={lang === "bn" ? "bn" : "en"} className="relative z-10 mx-auto max-w-2xl px-4 pb-20 pt-5 text-left">
+      <main lang={lang === "bn" ? "bn" : "en"} className="relative z-10 mx-auto flex min-h-screen w-full max-w-2xl flex-col justify-center px-4 py-12 text-left">
         <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-vault-gold">{t.eyebrow}</p>
         <h1 className="mt-2 font-display text-2xl font-bold">
           {t.hero}
@@ -75,13 +75,13 @@ export default async function RetailerPage({
           <RetailerLanguageToggle lang={lang} label={t.toggleLabel} />
         </div>
         <div className={`mx-auto mt-8 max-w-md ${cardCls} text-left`}>
-          <p className="text-sm leading-relaxed text-white/70">
+          <p className="text-sm leading-relaxed text-[#454b42]">
             {t.noShopIntro}
           </p>
-          <p className="mt-3 text-sm leading-relaxed text-white/70">
+          <p className="mt-3 text-sm leading-relaxed text-[#454b42]">
             {t.noShopPhone}
           </p>
-          <p className="mt-3 text-xs leading-relaxed text-white/50">
+          <p className="mt-3 text-xs leading-relaxed text-muted">
             {t.disclosureNoShop}
           </p>
         </div>
@@ -89,13 +89,13 @@ export default async function RetailerPage({
             the link in another app can paste it here instead of
             tapping it — it opens the same confirmation page. */}
         <PasteLinkForm t={t} />
-        <p className="mx-auto mt-6 max-w-md text-left text-xs leading-relaxed text-white/50">
+        <p className="mx-auto mt-6 max-w-md text-left text-xs leading-relaxed text-muted">
           {t.afterOpen}
         </p>
         {staffViewing && <p className="mt-10">
           <Link
             href="/dashboard"
-            className="inline-block rounded-lg border border-white/20 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:border-vault-gold hover:text-white"
+            className="inline-block rounded-lg border border-hairline px-5 py-2.5 text-sm font-semibold text-vault-muted transition-colors hover:border-vault-gold hover:text-vault-ink"
           >
             {t.backLink}
           </Link>
@@ -124,7 +124,7 @@ export default async function RetailerPage({
           <div className="flex items-start justify-between gap-3">
             <div>
               <b className="font-display text-xl font-black">{inv.number}</b>
-              <p className="mt-0.5 text-sm text-white/60">{fill(t.due, { date: formatDateBD(inv.due_date) })}</p>
+              <p className="mt-0.5 text-sm text-vault-muted">{fill(t.due, { date: formatDateBD(inv.due_date) })}</p>
             </div>
             <div className="text-right">
               <b className="block font-display text-2xl font-black">{formatTaka(remaining)}</b><small>{lang === "bn" ? "মূল চালান" : "Original invoice"} {formatTaka(inv.amount)}</small><small className="block">{lang==="bn"?"যাচাইকৃত পরিশোধ":"Verified payments"} {formatTaka(Number(inv.allocated_total ?? 0))}</small>
@@ -132,9 +132,9 @@ export default async function RetailerPage({
               <span
                 className={`text-[10px] font-semibold uppercase tracking-wider ${
                   inv.status === "SETTLED"
-                    ? "text-emerald-300"
+                    ? "text-accent"
                     : inv.status === "DISPUTED"
-                      ? "text-red-300"
+                      ? "text-[#b3261e]"
                       : "text-vault-goldsoft"
                 }`}
               >
@@ -147,24 +147,24 @@ export default async function RetailerPage({
             <AgreementActions invoiceId={inv.id} version={inv.balance_version!} bn={lang==="bn"} held={inv.status!=="OPEN"}/>}
           {proofs.filter(p=>p.invoice_number===inv.number).map(p=><p className="mt-2 text-sm" key={p.code}>{p.reversed?(lang==="bn"?"পরিশোধের বরাদ্দ প্রত্যাহার করা হয়েছে":"Payment allocation reversed"):p.kind==="payment"?(lang==="bn"?"বরাদ্দকৃত পরিশোধ":"Payment allocation"):(lang==="bn"?"প্রতিশ্রুতির প্রমাণ":"Agreement")} · {formatTaka(p.amount)} <a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-black" href={`/receipts/verify?code=${p.code}`}>{p.code}</a></p>)}
           {confirmations.length > 0 && (
-            <p className="mt-3 text-sm text-emerald-300">
+            <p className="mt-3 text-sm text-accent">
               ✓ {t.confirmed} {formatTaka(confirmations[0].amount)}
               {confirmations[0].note ? ` — “${confirmations[0].note}”` : ""} ({formatDateBD(confirmations[0].created_at.slice(0, 10))})
             </p>
           )}
           {dispute && (
-            <p className="mt-3 rounded-xl border border-red-400/40 bg-red-400/10 px-4 py-3 text-sm text-red-200">
+            <p className="mt-3 rounded-xl border border-red-400/40 bg-red-400/10 px-4 py-3 text-sm text-[#b3261e]">
               {fill(t.disputeOpen, { reason: dispute })}
             </p>
           )}
           {resolutionNote && (
-            <p className="mt-3 text-sm text-white/70">
+            <p className="mt-3 text-sm text-vault-muted">
               {fill(t.agreed, { note: resolutionNote })}
             </p>
           )}
 
           {Number(inv.pending_adjustments ?? 0) > 0 && (
-            <p className="mt-3 text-sm text-white/70" role="note">
+            <p className="mt-3 text-sm text-vault-muted" role="note">
               {lang==="bn"
                 ? `${formatTaka(Number(inv.pending_adjustments))} টাকার একটি ক্রেডিট নোট (ফেরত/নষ্ট/ছাড়) যাচাই হচ্ছে। অনুমোদনের আগে বাকি থেকে বাদ যাবে না।`
                 : `A credit note of ${formatTaka(Number(inv.pending_adjustments))} (return, damage or discount) is being checked. It is not deducted until it is approved.`}
@@ -197,7 +197,7 @@ export default async function RetailerPage({
       <div className="mt-6">
         <RetailerLanguageToggle lang={lang} label={t.toggleLabel} />
       </div>
-      <p className="mt-2 text-sm leading-relaxed text-white/80">
+      <p className="mt-2 text-sm leading-relaxed text-vault-muted">
         {fill(t.shopIntro, { shop: shop.name })} · {distributor}
       </p>
       <RetailerExplainer bn={lang==="bn"} distributor={distributor ?? ""} />
@@ -217,7 +217,7 @@ export default async function RetailerPage({
           disclosure copy only): where the retailer's voice and words
           go when DueMate calls. Disclosure only — no retention or
           deletion behaviour changes here. */}
-      <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-white/50">
+      <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-vault-muted">
         {t.disclosureShop}
       </p>
 
@@ -241,7 +241,7 @@ export default async function RetailerPage({
         method="get"
         className={`mx-auto mt-8 max-w-md ${cardCls} text-left`}
       >
-        <label className="block text-xs uppercase tracking-wider text-white/50">{t.invoiceLabel}</label>
+        <label className="block text-xs uppercase tracking-wider text-vault-muted">{t.invoiceLabel}</label>
         <input
           name="number"
           defaultValue={number}
@@ -254,7 +254,7 @@ export default async function RetailerPage({
       </form>
 
       {invoices.length === 0 && (
-        <p className="mx-auto mt-6 max-w-md rounded-2xl border border-[rgba(169,178,204,0.18)] bg-vault-panel px-4 py-3 text-sm text-white/70">
+        <p className="mx-auto mt-6 max-w-md rounded-2xl border border-hairline bg-vault-panel px-4 py-3 text-sm text-vault-muted">
           {number
             ? fill(t.noInvoiceNumber, { number, shop: shop.name })
             : fill(t.noInvoices, { shop: shop.name })}
@@ -264,7 +264,7 @@ export default async function RetailerPage({
       {staffViewing && <div className="mt-10">
         <Link
           href="/dashboard"
-          className="inline-block rounded-lg border border-white/20 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:border-vault-gold hover:text-white"
+          className="inline-block rounded-lg border border-hairline px-5 py-2.5 text-sm font-semibold text-vault-muted transition-colors hover:border-vault-gold hover:text-vault-ink"
         >
           {t.backLink}
         </Link>

@@ -5,24 +5,43 @@ export default {
   theme: {
     extend: {
       colors: {
-        navy: { 950: "#060d1f", 900: "#0a1430", 800: "#101d42" },
-        gold: { DEFAULT: "#d9a441", soft: "#e8bc62" },
-        // Design 1 "Vault Sidebar" (v0.11.8 dashboard rebuild) — Coin
-        // Vault tokens from the picked gold design. Additive on purpose:
-        // the existing navy/gold tokens stay untouched so the retailer
-        // and login pages keep their current look.
+        // Green + warm paper palette (design apply, Dec 2026). The
+        // legacy token NAMES stay (navy/gold/vault) so every existing
+        // class keeps working; only the values change, mapped by the
+        // role each token actually plays:
+        //   page background -> paper, card/panel -> surface,
+        //   primary text -> ink, secondary text -> muted,
+        //   accent buttons/links -> deep green, sidebar -> darkest green.
+        // vault-goldsoft is mostly TEXT (hover links, figures) and the
+        // hover background of accent buttons, so it maps to a mid
+        // green readable as text on paper (4.6:1) — NOT the pale
+        // accent-soft tint, which would vanish as text. Use
+        // accent-soft explicitly for soft tinted backgrounds.
+        paper: "#f7f4ec",
+        surface: "#fffdf8",
+        ink: "#1c1a15",
+        muted: "#5c665e",
+        hairline: "#e3ddcf",
+        accent: {
+          DEFAULT: "#17603c",
+          soft: "#dcebe0",
+          panel: "#1a4630",
+          deep: "#123524",
+        },
+        navy: { 950: "#f7f4ec", 900: "#fffdf8", 800: "#dcebe0" },
+        gold: { DEFAULT: "#17603c", soft: "#1a4630" },
         vault: {
-          navy: "#060b1f",
-          navy2: "#0a1330",
-          navy3: "#0d1738",
-          side: "#070e28",
-          panel: "#091028",
-          gold: "#e9b949",
-          gold2: "#c9962a",
-          goldsoft: "#f5d67b",
-          ink: "#f2ecdc",
-          muted: "#a9b2cc",
-          muted2: "#7f8aa8",
+          navy: "#f7f4ec",
+          navy2: "#fffdf8",
+          navy3: "#ffffff",
+          side: "#123524",
+          panel: "#fffdf8",
+          gold: "#17603c",
+          gold2: "#123524",
+          goldsoft: "#2e7d52",
+          ink: "#1c1a15",
+          muted: "#5c665e",
+          muted2: "#667065",
         },
       },
       fontFamily: {

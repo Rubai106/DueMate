@@ -33,12 +33,12 @@ export default function StaffBar({ initialMe }: { initialMe?: Me | null }) {
  if (me === null) return <div className="h-10" />;
 
  const ghostBtn =
- "rounded-full border border-[rgba(169,178,204,0.28)] px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink";
+ "rounded-full border border-hairline px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink";
 
  // Identity pill contents: avatar initial, name, role chip.
  const identity = (
  <>
- <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-vault-gold text-sm font-bold text-[#231600]">
+ <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-vault-gold text-sm font-bold text-white">
  {(me.username ?? "?").slice(0, 1).toUpperCase()}
  </span>
  <span className="min-w-0 truncate text-vault-ink/70">
@@ -47,7 +47,7 @@ export default function StaffBar({ initialMe }: { initialMe?: Me | null }) {
  <span
  className={
  me.role === "admin"
- ? "shrink-0 rounded-full bg-vault-gold px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#231600]"
+ ? "shrink-0 rounded-full bg-vault-gold px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white"
  : "shrink-0 rounded-full border border-[rgba(169,178,204,0.4)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-vault-ink/70"
  }
  >
@@ -63,7 +63,7 @@ export default function StaffBar({ initialMe }: { initialMe?: Me | null }) {
  {me.loggedIn ? (
  <span className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2.5">
  {me.mustChangePassword ? (
- <span className="text-sm text-amber-200">Change your password to unlock staff features</span>
+ <span className="text-sm text-[#7a5500]">Change your password to unlock staff features</span>
  ) : null}
  {me.role === "admin" ? (
  <a href="/admin" title="Staff admin" className={pillCls + " transition-colors hover:border-vault-gold hover:bg-vault-gold/20"}>
@@ -73,7 +73,7 @@ export default function StaffBar({ initialMe }: { initialMe?: Me | null }) {
  <span className={pillCls}>{identity}</span>
  )}
  {me.role === "admin" && (
- <a href="/admin" className="rounded-full bg-vault-gold px-4 py-2 text-sm font-bold text-[#231600] transition-colors hover:bg-vault-goldsoft">
+ <a href="/admin" className="rounded-full bg-vault-gold px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-vault-goldsoft">
  Staff admin
  </a>
  )}

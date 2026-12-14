@@ -72,12 +72,12 @@ export default function InvitePanel({ initialInvites }: { initialInvites: AdminI
 
   return (
     <div className={`${cardCls} text-left`}>
-      <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-white/60">Invite staff</p>
-      <p className="mt-2 text-xs leading-relaxed text-white/45">
+      <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">Invite staff</p>
+      <p className="mt-2 text-xs leading-relaxed text-vault-muted">
         Invite by mobile number and share the link. They set their own name and
         password — their username is their mobile number.
       </p>
-      <label className="mt-4 block text-xs text-white/50">
+      <label className="mt-4 block text-xs text-vault-muted">
         Mobile number
         <input
           className={inputCls + " mt-1"}
@@ -89,7 +89,7 @@ export default function InvitePanel({ initialInvites }: { initialInvites: AdminI
           onChange={(e) => setMobile(e.target.value)}
         />
       </label>
-      <label className="mt-3 block text-xs text-white/50">
+      <label className="mt-3 block text-xs text-vault-muted">
         Role
         <select
           className={inputCls + " mt-1"}
@@ -110,7 +110,7 @@ export default function InvitePanel({ initialInvites }: { initialInvites: AdminI
         Create invite link
       </button>
       {link && (
-        <p className="mt-3 break-all rounded-xl border border-[rgba(233,185,73,0.4)] bg-[rgba(233,185,73,0.08)] px-4 py-3 text-sm text-white/85">
+        <p className="mt-3 break-all rounded-xl border border-accent/40 bg-accent-soft/60 px-4 py-3 text-sm text-vault-muted">
           {link}
         </p>
       )}
@@ -119,12 +119,12 @@ export default function InvitePanel({ initialInvites }: { initialInvites: AdminI
           {pending.map((invite) => (
             <div
               key={invite.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[rgba(169,178,204,0.18)] px-4 py-3"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline px-4 py-3"
             >
               <div className="text-sm">
                 <b>{invite.mobile}</b>{" "}
-                <span className="text-white/50">· {invite.role} · pending</span>{" "}
-                <span className="text-white/50">
+                <span className="text-vault-muted">· {invite.role} · pending</span>{" "}
+                <span className="text-vault-muted">
                   · expires {new Date(invite.expiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
                 </span>
               </div>
@@ -135,7 +135,7 @@ export default function InvitePanel({ initialInvites }: { initialInvites: AdminI
           ))}
         </div>
       )}
-      {msg && <p className="mt-3 text-sm text-white/70">{msg}</p>}
+      {msg && <p className="mt-3 text-sm text-vault-muted">{msg}</p>}
     </div>
   );
 }

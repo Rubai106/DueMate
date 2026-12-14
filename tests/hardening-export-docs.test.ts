@@ -160,14 +160,14 @@ test("outstanding reconstructed from exported files equals the database", async 
   assert.equal(reconstructed, await db.outstandingTotal(dist));
 });
 
-test("docs carry one release truth (v0.23.6)", () => {
+test("docs carry one release truth (v0.23.7)", () => {
   const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
   for (const p of ["README.md", "DEPLOY.md", "docs/PRODUCTION-DEPLOYMENT.md", "docs/INSTALL.md"]) {
-    assert.match(read(p), /v0\.23\.6/, `${p} not on v0.23.6`);
+    assert.match(read(p), /v0\.23\.7/, `${p} not on v0.23.7`);
     assert.doesNotMatch(read(p), /[Dd]eploy v0\.23\.[123]\b|[Ii]nstall v0\.23\.[123]\b/,
       `${p} still instructs deploying an old release`);
   }
-  assert.match(read("CHANGELOG.md"), /## v0\.23\.6/);
+  assert.match(read("CHANGELOG.md"), /## v0\.23\.7/);
   assert.match(read("docs/PARTNER-INTEGRATION.md"), /On by default in\s+production/);
   assert.doesNotMatch(read("docs/PARTNER-INTEGRATION.md"), /On in production by default/);
 });

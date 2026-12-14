@@ -87,6 +87,33 @@ export default function PriorityQueue({ rows, dispatchEnabled = false, sortMode 
     return si + 1 - sorted.slice(0, si).filter((x) => x.disputed).length;
   };
 
+  // Empty queue (design audit item 9): no sort pills or search over
+  // zero rows — say so and give the next step instead.
+  if (sorted.length === 0) {
+    return (
+      <div className="py-2">
+        <p className="text-sm text-vault-muted">
+          Nothing outstanding. Import a khata or add records and the queue
+          fills in from there.
+        </p>
+        <p className="mt-4 flex flex-wrap gap-2.5">
+          <a
+            href="/dashboard/add-records"
+            className="inline-flex min-h-[44px] items-center rounded-[10px] bg-vault-gold px-5 py-2.5 text-[0.9rem] font-bold text-white transition-colors hover:bg-vault-goldsoft"
+          >
+            Import a khata →
+          </a>
+          <a
+            href="/dashboard/add-records"
+            className="inline-flex min-h-[44px] items-center rounded-[10px] border border-vault-gold/50 px-5 py-2.5 text-[0.9rem] font-semibold text-vault-ink transition-colors hover:border-vault-gold"
+          >
+            Add Records
+          </a>
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div>
       <div className="flex flex-wrap gap-2">
@@ -102,8 +129,8 @@ export default function PriorityQueue({ rows, dispatchEnabled = false, sortMode 
             onClick={() => setMode(m)}
             className={`inline-flex min-h-[44px] items-center rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
               mode === m
-                ? "bg-vault-gold text-[#241a02]"
-                : "border border-[rgba(169,178,204,0.28)] text-vault-muted hover:border-vault-gold"
+                ? "bg-vault-gold text-white"
+                : "border border-hairline text-vault-muted hover:border-vault-gold"
             }`}
           >
             {label}
@@ -150,14 +177,14 @@ export default function PriorityQueue({ rows, dispatchEnabled = false, sortMode 
             <div className="min-w-0 flex-1">
               <b className="block truncate text-[0.92rem] font-semibold text-vault-ink">{r.shopName}</b>
               <span
-                className={`mt-1 inline-block rounded-full border border-[rgba(169,178,204,0.28)] px-2 py-[3px] font-mono text-[0.62rem] leading-relaxed ${
-                  r.disputed ? "text-red-300" : "text-vault-muted"
+                className={`mt-1 inline-block rounded-full border border-hairline px-2 py-[3px] font-mono text-[0.62rem] leading-relaxed ${
+                  r.disputed ? "text-[#b3261e]" : "text-vault-muted"
                 }`}
               >
                 {r.reason}
               </span>
               {r.noUsablePhone && (
-                <span className="mt-1 block text-xs font-semibold text-amber-300">{PHONE_WARNING}</span>
+                <span className="mt-1 block text-xs font-semibold text-[#7a5500]">{PHONE_WARNING}</span>
               )}
               {/* v0.15.1, Batch 4, audit J-P1-07: the consent line sits
                   directly above the call button — the grant is read
@@ -167,7 +194,7 @@ export default function PriorityQueue({ rows, dispatchEnabled = false, sortMode 
               </span>
               {r.policy && (
                 <span
-                  className={`mt-1 block text-xs leading-relaxed ${r.policy.allowed ? "text-emerald-300" : "text-amber-300"}`}
+                  className={`mt-1 block text-xs leading-relaxed ${r.policy.allowed ? "text-accent" : "text-[#7a5500]"}`}
                   role="note"
                   aria-label={r.policy.allowed ? "Follow-up allowed" : "Follow-up blocked"}
                 >
@@ -199,7 +226,6 @@ export default function PriorityQueue({ rows, dispatchEnabled = false, sortMode 
         {visible.length === 0 && sorted.length > 0 && (
           <p className="py-3 text-sm text-vault-muted">No rows match the search — clear it to see the full queue.</p>
         )}
-        {sorted.length === 0 && <p className="py-3 text-sm text-vault-muted">Nothing outstanding.</p>}
       </div>
     </div>
   );

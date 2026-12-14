@@ -133,7 +133,7 @@ export default async function Dashboard() {
           </div>
           <a
             href="/dashboard/add-records"
-            className="inline-flex min-h-[42px] items-center rounded-[10px] bg-vault-gold px-4 py-2.5 text-[0.85rem] font-bold text-[#241a02] transition-colors hover:bg-vault-goldsoft"
+            className="inline-flex min-h-[42px] items-center rounded-[10px] bg-vault-gold px-4 py-2.5 text-[0.85rem] font-bold text-white transition-colors hover:bg-vault-goldsoft"
           >
             + Add Records
           </a>
@@ -153,22 +153,63 @@ export default async function Dashboard() {
           canDismiss={role === "admin"}
         />
         ) : invoices.length === 0 ? (
-        <section aria-label="First step" className="mt-5 rounded-[14px] border border-[rgba(233,185,73,0.4)] bg-[rgba(233,185,73,0.08)] p-5">
+        <div className="mt-5 grid gap-3.5 lg:grid-cols-2">
+        <section aria-label="First step" className="rounded-[14px] border border-vault-gold/40 bg-vault-gold/10 p-5">
           <Kicker>First step</Kicker>
           <h2 className="mt-2 font-vault text-[1.25rem] font-semibold">Import a khata</h2>
           <p className="mt-1 max-w-xl text-[0.9rem] leading-relaxed text-vault-muted">
             Bring in a shop&apos;s paper khata or a spreadsheet — DueMate reads it and the
             queue, ledger and promises fill in from there.
           </p>
-          <p className="mt-4">
+          <p className="mt-4 flex flex-wrap gap-2.5">
             <a
               href="/dashboard/add-records"
-              className="inline-flex min-h-[44px] items-center rounded-[10px] bg-vault-gold px-5 py-2.5 text-[0.9rem] font-bold text-[#241a02] transition-colors hover:bg-vault-goldsoft"
+              className="inline-flex min-h-[44px] items-center rounded-[10px] bg-vault-gold px-5 py-2.5 text-[0.9rem] font-bold text-white transition-colors hover:bg-vault-goldsoft"
             >
               Import a khata →
             </a>
+            <a
+              href="/dashboard/add-records"
+              className="inline-flex min-h-[44px] items-center rounded-[10px] border border-vault-gold/50 px-5 py-2.5 text-[0.9rem] font-semibold text-vault-ink transition-colors hover:border-vault-gold"
+            >
+              Add one invoice
+            </a>
           </p>
         </section>
+        {/* Getting Started preview (design audit item 6): the same
+            real onboarding steps as /dashboard/onboarding, compact.
+            When the full checklist above is showing this preview is
+            not rendered — one ask, once. */}
+        {checklistItems.length > 0 && (
+        <section aria-label="Getting started" className={cardCls}>
+          <Kicker>
+            Getting started · {checklistItems.filter((i) => i.done).length} of {checklistItems.length} done
+          </Kicker>
+          <ul className="mt-3 divide-y divide-vault-gold/15">
+            {checklistItems.slice(0, 5).map((item) => (
+              <li key={item.label} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                <span>
+                  <span aria-hidden className={item.done ? "text-vault-gold" : "text-vault-muted"}>
+                    {item.done ? "✓ " : "○ "}
+                  </span>
+                  <span className={item.done ? "text-vault-muted line-through" : "font-medium"}>{item.label}</span>
+                </span>
+                {!item.done && (
+                  <a href={item.href} className="shrink-0 font-semibold text-vault-gold hover:text-vault-goldsoft">
+                    Do it →
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-sm">
+            <a href="/dashboard/onboarding" className="font-semibold text-vault-gold hover:text-vault-goldsoft">
+              See all steps →
+            </a>
+          </p>
+        </section>
+        )}
+        </div>
         ) : (
         <p className="mt-3 text-sm text-vault-muted">
           <a href="/dashboard/add-records" className="font-semibold text-vault-gold hover:text-vault-goldsoft">
@@ -182,11 +223,12 @@ export default async function Dashboard() {
             lib/money-strip.ts. Promised carries its earliest date. */}
         {/* v0.21.2 (final audit B15): two tiles a row even on phones — the
             seven figures used to take ~900 px of scrolling one per row. */}
+        {invoices.length > 0 && (<>
         <div className="mt-[22px] grid grid-cols-2 gap-2.5 min-[481px]:gap-3 min-[901px]:grid-cols-3">
           {stats.map((s) => (
             <a href={s.href}
               key={s.label}
-              className="min-w-0 rounded-[14px] border border-[rgba(169,178,204,0.18)] bg-vault-panel p-3 min-[481px]:p-4"
+              className="min-w-0 rounded-[14px] border border-hairline bg-vault-panel p-3 min-[481px]:p-4"
             >
               <b className="block break-words font-vault text-[1.3rem] font-semibold leading-none text-vault-goldsoft min-[481px]:text-[1.7rem]">{s.value}</b>
               <span className="mt-1 block font-mono text-[0.68rem] uppercase tracking-[0.12em] text-vault-muted">{s.label}</span>
@@ -213,6 +255,7 @@ export default async function Dashboard() {
             </p>
           </section>
         </div>
+        </>)}
 
         {/* RETAILER LINKS — with a visible button to the retailer
             view (v0.11.11, review item 24): the link used to sit only

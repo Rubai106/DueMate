@@ -35,23 +35,26 @@ export default async function VerifyReceiptPage({
   const code = (rawCode ?? "").trim();
   if(code){
     const limit=checkReceiptVerifyRateLimit(receiptVerifyClientKey(new Request("http://localhost/receipts/verify",{headers:await headers()})));
-    if(!limit.allowed)return <main className="mx-auto max-w-xl p-6" role="alert">অনেকবার যাচাই করা হয়েছে। একটু পরে আবার চেষ্টা করুন। / Too many checks. Please retry later.</main>;
+    if(!limit.allowed)return <main className="mx-auto flex min-h-screen max-w-xl flex-col items-center justify-center p-6 text-center" role="alert">অনেকবার যাচাই করা হয়েছে। একটু পরে আবার চেষ্টা করুন। / Too many checks. Please retry later.</main>;
   }
   const result = code ? await verifyReceipt(code) : null;
 
   return (
-    <main className="relative z-10 mx-auto max-w-xl px-5 py-16 text-center">
-      <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-vault-gold">DueMate · PromiseProof</p>
+    <main className="relative z-10 mx-auto flex min-h-screen w-full max-w-xl flex-col items-center justify-center px-5 py-12 text-center">
+      <a href="/" className="text-[1.7rem] font-extrabold tracking-[-0.02em] text-ink">
+        Due<span className="text-accent">Mate</span>
+      </a>
+      <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.3em] text-accent">PromiseProof</p>
       <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">Check a receipt</h1>
 
       {/* Programmatic label (v0.11.16, review item 10): the input used
           to have a placeholder but no label. The focus ring is a real
           visible ring, not just a border change — the default outline
           is removed, so focus must not rely on the border alone. */}
-      <label htmlFor="receipt-code" className="mx-auto mt-8 block max-w-md text-left text-sm font-semibold text-white/80">
+      <label htmlFor="receipt-code" className="mx-auto mt-8 block w-full max-w-md text-left text-sm font-semibold text-ink">
         Receipt code
       </label>
-      <form method="get" className="mx-auto mt-2 flex max-w-md gap-2">
+      <form method="get" className="mx-auto mt-2 flex w-full max-w-md gap-2">
         <input
           id="receipt-code"
           name="code"
@@ -69,15 +72,15 @@ export default async function VerifyReceiptPage({
       </form>
 
       {!code && (
-        <p className="mt-8 text-sm leading-relaxed text-white/60">
+        <p className="mt-8 text-sm leading-relaxed text-muted">
           Enter a PromiseProof receipt code above, or scan the QR on a receipt. No login needed.
         </p>
       )}
 
       {code && !result && (
-        <div className="mx-auto mt-8 max-w-md rounded-2xl border border-red-400/40 bg-red-400/10 p-6 text-left">
-          <b className="font-display text-xl font-black text-red-300">Not a valid receipt ✕</b>
-          <p className="mt-2 text-sm leading-relaxed text-white/75">
+        <div className="mx-auto mt-8 max-w-md rounded-2xl border border-[#b3261e]/40 bg-[#b3261e]/5 p-6 text-left">
+          <b className="font-display text-xl font-black text-[#b3261e]">Not a valid receipt ✕</b>
+          <p className="mt-2 text-sm leading-relaxed text-[#454b42]">
             No receipt with code <span className="font-mono font-bold">{code}</span> exists.
             Check the code for a typo, or ask the distributor for the correct one.
           </p>
@@ -88,26 +91,26 @@ export default async function VerifyReceiptPage({
         <div
           className={`mx-auto mt-8 max-w-md rounded-2xl border p-6 text-left ${
             result.valid
-              ? "border-emerald-400/40 bg-emerald-400/10"
-              : "border-red-400/40 bg-red-400/10"
+              ? "border-accent/40 bg-accent-soft"
+              : "border-[#b3261e]/40 bg-[#b3261e]/5"
           }`}
         >
-          <b className={`font-display text-xl font-black ${result.valid ? "text-emerald-300" : "text-red-300"}`}>
+          <b className={`font-display text-xl font-black ${result.valid ? "text-accent" : "text-[#b3261e]"}`}>
             {result.valid ? "Valid receipt ✓" : "Receipt does not check out ✕"}
           </b>
-          <p className="mt-2 text-sm leading-relaxed text-white/75">
+          <p className="mt-2 text-sm leading-relaxed text-[#454b42]">
             {result.valid
               ? "The stored event matches the displayed fingerprint."
               : "This receipt's facts do not match its fingerprint — it may have been altered. Ask a person to review it."}
           </p>
-          <div className="mt-4 space-y-1.5 border-t border-dashed border-white/20 pt-4 font-mono text-[13px]">
-            <p className="flex justify-between"><span className="text-white/50">Receipt</span><b>#{result.code}</b></p>
+          <div className="mt-4 space-y-1.5 border-t border-dashed border-hairline pt-4 font-mono text-[13px]">
+            <p className="flex justify-between"><span className="text-muted">Receipt</span><b>#{result.code}</b></p>
             <p>Evidence: {result.kind} · {result.provenance} · {result.environment}</p>
             {result.kind !== "payment" && <p>Payment requires a separate verified allocation.</p>}
             {result.amended && <p>{result.kind==="payment"?"Payment allocation reversed. The original amount remains in history.":"Agreement changed. The original terms remain below."}</p>}
-            <p className="flex justify-between"><span className="text-white/50">Amount</span><b>{formatTaka(result.amount)}</b></p>
-            <p className="flex justify-between"><span className="text-white/50">Event date</span><b>{formatDateBD(result.promised_date)}</b></p>
-            <p className="flex justify-between"><span className="text-white/50">Hash</span><b>{result.hashKind === "hmac" ? "HMAC-SHA256" : result.hashKind === "legacy" ? "SHA-256 (legacy)" : "unknown"} {result.hashPrefix}…</b></p>
+            <p className="flex justify-between"><span className="text-muted">Amount</span><b>{formatTaka(result.amount)}</b></p>
+            <p className="flex justify-between"><span className="text-muted">Event date</span><b>{formatDateBD(result.promised_date)}</b></p>
+            <p className="flex justify-between"><span className="text-muted">Hash</span><b>{result.hashKind === "hmac" ? "HMAC-SHA256" : result.hashKind === "legacy" ? "SHA-256 (legacy)" : "unknown"} {result.hashPrefix}…</b></p>
           </div>
         </div>
       )}
@@ -115,7 +118,7 @@ export default async function VerifyReceiptPage({
       <p className="mt-8 text-sm">
         <Link href="/" className={`${ghostBtn} inline-flex`}>Back to DueMate</Link>
       </p>
-      <p className="mt-3 text-xs leading-relaxed text-white/40">
+      <p className="mt-3 text-xs leading-relaxed text-muted">
         A receipt code works like the receipt itself: anyone holding it can check it.
         The check proves the receipt wasn't altered — not who is holding it.
       </p>

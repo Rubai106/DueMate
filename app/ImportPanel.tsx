@@ -198,7 +198,7 @@ export default function ImportPanel() {
  }
 
  return (
- <div className="rounded-2xl border border-[rgba(169,178,204,0.18)] bg-vault-panel p-5 text-left sm:p-6">
+ <div className="rounded-2xl border border-hairline bg-vault-panel p-5 text-left sm:p-6">
  <div className="flex flex-wrap items-center gap-3">
  <label className={`${goldBtn} cursor-pointer`}>
  {busy === "ocr" ? "Reading…" : busy === "csv" ? "Reading CSV…" : busy === "xlsx" ? "Reading spreadsheet…" : "Photograph the khata or upload a CSV / spreadsheet"}
@@ -222,10 +222,10 @@ export default function ImportPanel() {
  {rows && rows.length > 0 && (
  <>
  <div className="mt-5 grid grid-cols-2 gap-2 text-sm min-[700px]:grid-cols-4" role="status" aria-live="polite">
- <div className="rounded-lg border border-[rgba(169,178,204,0.18)] px-3 py-2"><span className="block text-xs text-vault-muted">Rows read</span><b>{rows.length}</b></div>
- <div className="rounded-lg border border-[rgba(169,178,204,0.18)] px-3 py-2"><span className="block text-xs text-vault-muted">Need checking</span><b className={uncertainCount ? "text-amber-300" : ""}>{uncertainCount}</b></div>
- <div className="rounded-lg border border-[rgba(169,178,204,0.18)] px-3 py-2"><span className="block text-xs text-vault-muted">Total in file</span><b>{formatTaka(rows.reduce((a, r) => a + (Number(r.amount) || 0), 0))}</b></div>
- <div className="rounded-lg border border-[rgba(169,178,204,0.18)] px-3 py-2"><span className="block text-xs text-vault-muted">Source</span><b className="block truncate">{source.name || source.kind}</b></div>
+ <div className="rounded-lg border border-hairline px-3 py-2"><span className="block text-xs text-vault-muted">Rows read</span><b>{rows.length}</b></div>
+ <div className="rounded-lg border border-hairline px-3 py-2"><span className="block text-xs text-vault-muted">Need checking</span><b className={uncertainCount ? "text-[#7a5500]" : ""}>{uncertainCount}</b></div>
+ <div className="rounded-lg border border-hairline px-3 py-2"><span className="block text-xs text-vault-muted">Total in file</span><b>{formatTaka(rows.reduce((a, r) => a + (Number(r.amount) || 0), 0))}</b></div>
+ <div className="rounded-lg border border-hairline px-3 py-2"><span className="block text-xs text-vault-muted">Source</span><b className="block truncate">{source.name || source.kind}</b></div>
  </div>
  {map && raw && (
  <fieldset className="mt-4 grid grid-cols-2 gap-2 min-[700px]:grid-cols-4">
@@ -246,7 +246,7 @@ export default function ImportPanel() {
  <div
  key={i}
  className={`grid grid-cols-2 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_92px_96px_128px] rounded-xl border p-2 ${
- r.uncertain ? "border-amber-400/60 bg-amber-400/5" : "border-[rgba(169,178,204,0.18)]"
+ r.uncertain ? "border-amber-400/60 bg-amber-400/5" : "border-hairline"
  }`}
  >
  <input className={inputCls} value={r.shopName} onChange={(e) => edit(i, "shopName", e.target.value)} aria-label="Shop" />
@@ -256,7 +256,7 @@ export default function ImportPanel() {
  <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-4">
  {r.uncertain && (
  <>
- <p className="text-xs text-amber-300">
+ <p className="text-xs text-[#7a5500]">
  Check this row against the khata
  {rowProblems(r).length ? `: ${rowProblems(r).join(", ")}.` : " — the reading may be wrong."}
  </p>
@@ -275,7 +275,7 @@ export default function ImportPanel() {
  {rows.some((r) => !r.flagged) && (
  <>
  <h3 className="mt-5 text-sm font-semibold">Rows read cleanly ({rows.filter((r) => !r.flagged).length})</h3>
- <div className="mt-2 max-h-[22rem] overflow-auto rounded-lg border border-[rgba(169,178,204,0.18)]">
+ <div className="mt-2 max-h-[22rem] overflow-auto rounded-lg border border-hairline">
  <table className="w-full min-w-[520px] text-left text-sm">
  <thead className="sticky top-0 bg-vault-panel text-xs text-vault-muted">
  <tr><th scope="col" className="px-3 py-2">Shop</th><th scope="col" className="px-3 py-2">Invoice</th><th scope="col" className="px-3 py-2 text-right">Amount</th><th scope="col" className="px-3 py-2">Due</th><th scope="col" className="px-3 py-2"><span className="sr-only">Remove</span></th></tr>
@@ -297,7 +297,7 @@ export default function ImportPanel() {
  )}
  <p className="mt-3 text-xs text-vault-muted">Only confirmed rows count. Nothing above is in the ledger yet. Invoice numbers already in your ledger are reported and never overwritten.</p>
  {uncertainCount > 0 && (
- <p className="mt-2 text-sm text-amber-300" role="status">
+ <p className="mt-2 text-sm text-[#7a5500]" role="status">
  {uncertainCount} row{uncertainCount === 1 ? " needs" : "s need"} checking before you can save. Edit the row, tap &ldquo;I checked it&rdquo;, or remove it.
  </p>
  )}
@@ -320,7 +320,7 @@ export default function ImportPanel() {
  <ul className="mt-2 max-h-[16rem] space-y-1 overflow-auto text-sm">
  {result.outcomes.filter((o) => o.outcome !== "created").map((o) => (
  <li key={o.row} className="rounded border border-[rgba(169,178,204,0.12)] px-3 py-1.5">
- <b>Row {o.row}</b>{o.number ? ` · ${o.number}` : ""}{o.shopName ? ` · ${o.shopName}` : ""} — <span className={o.outcome === "invalid" ? "text-amber-300" : "text-vault-muted"}>{o.reason}</span>
+ <b>Row {o.row}</b>{o.number ? ` · ${o.number}` : ""}{o.shopName ? ` · ${o.shopName}` : ""} — <span className={o.outcome === "invalid" ? "text-[#7a5500]" : "text-vault-muted"}>{o.reason}</span>
  </li>
  ))}
  </ul>

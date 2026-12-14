@@ -37,7 +37,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${manrope.variable} ${hindSiliguri.variable}`}>
-      <body className="bg-navy-950 text-[#e9eef7] font-body antialiased">{children}</body>
+      <body className="bg-paper text-ink font-body antialiased">{children}</body>
     </html>
   );
 }

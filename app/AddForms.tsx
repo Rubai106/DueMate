@@ -8,7 +8,7 @@ import { inputCls } from "@/lib/ui";
 import DateInput from "./DateInput";
 import { csrfHeaders } from "@/lib/csrf-client";
 const btnCls =
- "shrink-0 whitespace-nowrap rounded-lg bg-vault-gold px-4 py-2 text-sm font-bold text-[#231600] hover:bg-vault-goldsoft transition-colors";
+ "shrink-0 whitespace-nowrap rounded-lg bg-vault-gold px-4 py-2 text-sm font-bold text-white hover:bg-vault-goldsoft transition-colors";
 
 export function AddShopForm() {
  const router = useRouter();
@@ -60,8 +60,8 @@ export function AddShopForm() {
  <input name="phone" placeholder="Phone" className={`${inputCls} min-w-[120px] flex-1`} />
  <input name="weeklyCap" type="number" min="0" step="500" placeholder="Weekly cap ৳" className={`${inputCls} min-w-[120px] flex-1`} />
  <button disabled={busy} className={btnCls}>{busy ? "Adding…" : "Add shop"}</button>
- {error && <p className="w-full text-sm text-red-300">{error}</p>}
- {warning && <p className="w-full text-sm text-amber-300">{warning}</p>}
+ {error && <p className="w-full text-sm text-[#b3261e]">{error}</p>}
+ {warning && <p className="w-full text-sm text-[#7a5500]">{warning}</p>}
  </form>
  );
 }
@@ -124,7 +124,7 @@ export function AddInvoiceForm({ shops }: { shops: { id: number; name: string }[
      yyyy-mm-dd — so the field now shows the format it must be. */}
  <DateInput name="dueDate" required className={`${inputCls} min-w-[150px] flex-1`} value={dueDate} onChange={setDueDate} ariaLabel="Due date" />
  <button disabled={busy} className={btnCls}>{busy ? "Adding…" : "Add invoice"}</button>
- {error && <p className="w-full text-sm text-red-300">{error}</p>}
+ {error && <p className="w-full text-sm text-[#b3261e]">{error}</p>}
  </form>
  );
 }
