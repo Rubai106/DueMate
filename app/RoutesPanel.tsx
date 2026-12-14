@@ -38,7 +38,7 @@ export default function RoutesPanel({ isOwner, canReview, routes, srs, shops, vi
 
   return (
     <div className="mt-6 space-y-6">
-      {msg && <p role={msg.kind === "err" ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-sm ${msg.kind === "err" ? "border-red-400/50 text-red-200" : "border-emerald-400/40 text-emerald-200"}`}>{msg.text}</p>}
+      {msg && <p role={msg.kind === "err" ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-sm ${msg.kind === "err" ? "border-red-400/50 text-[#b3261e]" : "border-emerald-400/40 text-accent"}`}>{msg.text}</p>}
       {isOwner && (
         <section className={cardCls} aria-labelledby="manage-routes">
           <h2 id="manage-routes" className="font-vault text-[1.05rem] font-semibold">Routes</h2>
@@ -52,7 +52,7 @@ export default function RoutesPanel({ isOwner, canReview, routes, srs, shops, vi
             <button className={goldBtn} type="submit">Create route</button>
           </form>
           {routes.length > 0 && (
-            <ul className="mt-4 divide-y divide-white/10">
+            <ul className="mt-4 divide-y divide-hairline">
               {routes.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                   <span><strong>{r.name}</strong> · {r.shopCount} shops</span>
@@ -81,12 +81,12 @@ export default function RoutesPanel({ isOwner, canReview, routes, srs, shops, vi
             </label>
             <button className={goldBtn} disabled={sel.size === 0 || target === ""} onClick={async () => done(await send("/api/routes/assign", { routeId: target === "none" ? null : Number(target), shopIds: [...sel] }), `${sel.size} shops moved`)}>Move {sel.size} shops</button>
           </div>
-          <div className="mt-3 max-h-[420px] overflow-y-auto rounded-lg border border-white/10">
+          <div className="mt-3 max-h-[420px] overflow-y-auto rounded-lg border border-hairline">
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-vault-panel text-left text-xs text-vault-muted"><tr><th className="p-2"><span className="sr-only">Select</span></th><th>Shop</th><th>Route</th><th>Credit limit (৳)</th></tr></thead>
               <tbody>
                 {visible.map((s) => (
-                  <tr key={s.id} className="border-t border-white/10">
+                  <tr key={s.id} className="border-t border-hairline">
                     <td className="p-2"><input className="accent-vault-gold" type="checkbox" aria-label={`Select ${s.name}`} checked={sel.has(s.id)} onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(s.id); else n.delete(s.id); setSel(n); }} /></td>
                     <td>{s.name}</td><td>{routeName(s.routeId)}</td>
                     <td>
@@ -109,14 +109,14 @@ export default function RoutesPanel({ isOwner, canReview, routes, srs, shops, vi
         {visits.length === 0 ? <p className="mt-3 text-sm text-vault-muted">No visits recorded yet.</p> : (
           <ul className="mt-3 space-y-2">
             {visits.map((v) => (
-              <li key={v.id} className="rounded-lg border border-white/10 p-3 text-sm">
+              <li key={v.id} className="rounded-lg border border-hairline p-3 text-sm">
                 <div className="flex flex-wrap justify-between gap-2">
                   <span><strong>{v.shopName}</strong>{v.invoiceNumber ? ` · ${v.invoiceNumber}` : ""} · {OUTCOME_LABEL[v.outcome] ?? v.outcome}</span>
                   <span className="text-xs text-vault-muted">by {v.recordedBy} · {new Date(v.createdAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" })}</span>
                 </div>
                 {(v.proposedAmount || v.proposedDate) && <p className="mt-1">Staff-entered: {v.proposedAmount ? formatTaka(v.proposedAmount) : ""}{v.proposedDate ? ` on ${v.proposedDate}` : ""}</p>}
                 {v.note && <p className="mt-1 text-vault-muted">{v.note}</p>}
-                {v.reviewedBy ? <p className="mt-1 text-xs text-emerald-200">Reviewed by {v.reviewedBy}{v.reviewNote ? ` — ${v.reviewNote}` : ""}</p> : canReview && (
+                {v.reviewedBy ? <p className="mt-1 text-xs text-accent">Reviewed by {v.reviewedBy}{v.reviewNote ? ` — ${v.reviewNote}` : ""}</p> : canReview && (
                   <form className="mt-2 flex flex-wrap gap-2" onSubmit={async (e) => { e.preventDefault(); done(await send(`/api/visits/${v.id}/review`, { note: reviewNotes[v.id] ?? "" }), "Marked reviewed"); }}>
                     <input aria-label="Review note" className={inputCls + " max-w-sm"} placeholder="What you did (optional)" value={reviewNotes[v.id] ?? ""} onChange={(e) => setReviewNotes({ ...reviewNotes, [v.id]: e.target.value })} />
                     <button className={ghostBtn} type="submit">Mark reviewed</button>

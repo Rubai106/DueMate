@@ -130,13 +130,13 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  }
 
  return (
- <div className="rounded-2xl border border-[rgba(169,178,204,0.18)] bg-vault-panel p-5 text-left sm:p-6">
+ <div className="rounded-2xl border border-hairline bg-vault-panel p-5 text-left sm:p-6">
  {/* v0.12.0, §16 item 13 — TRAINING MATERIAL ONLY: this panel is a
      fixed, scripted preview of the call wording. It is not a call,
      not the demo, and nothing it plays locks anything. The dispute
      card below it is the live dispute workflow, not part of the
      script — it stays because staff resolve real disputes here. */}
- <p className="mb-4 inline-block rounded-full border border-amber-400/50 bg-amber-400/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-200">
+ <p className="mb-4 inline-block rounded-full border border-amber-400/50 bg-amber-400/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#7a5500]">
   Training material only — scripted sample, not a real call
  </p>
  <label className="block text-xs font-semibold uppercase tracking-wider text-vault-muted">
@@ -165,12 +165,12 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
 
  {shop?.disputed && (
  <div className="mt-4 rounded-2xl border border-red-400/40 bg-red-400/10 p-4 text-left">
- <p className="text-sm font-bold text-red-200">Dispute open — no payment ask</p>
+ <p className="text-sm font-bold text-[#b3261e]">Dispute open — no payment ask</p>
  <p className="mt-2 break-words text-sm leading-relaxed text-vault-ink/85">
  <b>{shop.shopName}</b> · {shop.number} · {formatTaka(shop.remaining)}
  </p>
  {shop.disputeReason && (
- <p className="mt-1 break-words text-sm leading-relaxed text-red-200">“{shop.disputeReason}”</p>
+ <p className="mt-1 break-words text-sm leading-relaxed text-[#b3261e]">“{shop.disputeReason}”</p>
  )}
  {waHref ? (
  <a
@@ -209,7 +209,7 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  </div>
  )}
  {resolved && !shop?.disputed && (
- <p className="mt-4 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm leading-relaxed text-emerald-200">
+ <p className="mt-4 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm leading-relaxed text-accent">
  ✓ Resolved by a person — invoice open again
  {resolved.note ? (
  <span className="block mt-1 text-vault-ink/80">Agreed: “{resolved.note}”</span>
@@ -217,7 +217,7 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  </p>
  )}
  {shop && !shop.permission && !shop.disputed && (
- <p className="mt-4 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm leading-relaxed text-amber-200">
+ <p className="mt-4 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm leading-relaxed text-[#7a5500]">
  No permission — calls blocked for this shop.
  </p>
  )}
@@ -241,7 +241,7 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  <div key={i} className={l.who === "ai" ? "pr-8" : "pl-8 text-right"}>
  <p
  className={`inline-block rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed ${
- l.who === "ai" ? "bg-vault-gold/15 text-left" : "bg-white/8 text-left"
+ l.who === "ai" ? "bg-vault-gold/15 text-left" : "bg-black/[0.03] text-left"
  }`}
  >
  {l.bn}
@@ -250,12 +250,12 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  </div>
  ))}
  {step >= script.length - 1 && (
- <p className="text-sm text-amber-200">Sample ends here — no promise was locked and no call was made.</p>
+ <p className="text-sm text-[#7a5500]">Sample ends here — no promise was locked and no call was made.</p>
  )}
  </div>
  )}
 
- <div className="mt-4 border-t border-dashed border-[rgba(169,178,204,0.18)] pt-4">
+ <div className="mt-4 border-t border-dashed border-hairline pt-4">
  {!shop?.disputed && (
  <div>
  <div className="flex gap-2">

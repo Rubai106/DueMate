@@ -47,7 +47,7 @@ export interface TrxNoteItem {
 }
 
 const blockCls =
- "rounded-2xl border border-[rgba(169,178,204,0.18)] bg-vault-panel p-5 text-left sm:p-6";
+ "rounded-2xl border border-hairline bg-surface p-5 text-left sm:p-6";
 const blockTitle =
  "font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted";
 
@@ -274,7 +274,7 @@ export default function SettlementBlocks({
  </p>
  )}
  {offlineMsg && (
- <p className={`mt-3 text-sm leading-relaxed ${offlineMsg.ok ? "text-emerald-300" : "text-red-300"}`}>{offlineMsg.text}</p>
+ <p className={`mt-3 text-sm leading-relaxed ${offlineMsg.ok ? "text-accent" : "text-[#b3261e]"}`}>{offlineMsg.text}</p>
  )}
  </div>
 
@@ -324,7 +324,7 @@ export default function SettlementBlocks({
  )}
  <p className="mt-3 text-xs text-vault-muted">Recorded under your signed-in staff account — no name to type.</p>
  {cashMsg && (
- <p role="status" className={`mt-3 text-sm leading-relaxed ${cashMsg.ok ? "text-emerald-300" : "text-red-300"}`}>{cashMsg.text}</p>
+ <p role="status" className={`mt-3 text-sm leading-relaxed ${cashMsg.ok ? "text-accent" : "text-[#b3261e]"}`}>{cashMsg.text}</p>
  )}
  </div>
  )}
@@ -336,7 +336,7 @@ export default function SettlementBlocks({
  ) : (
  <div className="mt-4 space-y-3">
  {visiblePending.map((p) => (
- <div key={p.id} className="rounded-xl border border-[rgba(169,178,204,0.18)] bg-vault-navy3 px-4 py-3">
+ <div key={p.id} className="rounded-xl border border-hairline bg-paper px-4 py-3">
  <div className="flex items-start justify-between gap-3">
  <div>
  <b className="text-sm">{p.shopName} · {p.invoiceNumber ?? "Unreferenced cash"}</b>
@@ -358,7 +358,7 @@ export default function SettlementBlocks({
  <button
  onClick={() => cashReject(p.id)}
  disabled={busy !== ""}
- className="mt-2 w-full rounded-lg border border-red-300/40 px-4 py-2 text-sm font-semibold text-red-200"
+ className="mt-2 w-full rounded-lg border border-[#b3261e]/40 px-4 py-2 text-sm font-semibold text-[#b3261e]"
  >
  {busy === `reject-${p.id}` ? "Rejecting…" : "Reject this pending cash"}
  </button>
@@ -384,7 +384,7 @@ export default function SettlementBlocks({
  bKash statement.
  </p>
  {/* bKash sandbox vs live, unmistakable (v0.11.16). */}
- <p className="mt-2 text-xs font-semibold leading-relaxed text-amber-200">
+ <p className="mt-2 text-xs font-semibold leading-relaxed text-[#9a6a00]">
  {bkashSandbox
  ? "bKash: Sandbox — test payments only, no real money moves."
  : "bKash: Live — real payments."}
@@ -425,10 +425,10 @@ export default function SettlementBlocks({
  </p>
  )}
  {trxMsg && (
- <p className={`mt-3 text-sm leading-relaxed ${trxMsg.ok ? "text-emerald-300" : "text-red-300"}`}>{trxMsg.text}</p>
+ <p className={`mt-3 text-sm leading-relaxed ${trxMsg.ok ? "text-accent" : "text-[#b3261e]"}`}>{trxMsg.text}</p>
  )}
  {trxNotes.length > 0 && (
- <div className="mt-4 space-y-2 border-t border-dashed border-[rgba(169,178,204,0.18)] pt-3">
+ <div className="mt-4 space-y-2 border-t border-dashed border-hairline pt-3">
  <p className="text-xs uppercase tracking-wider text-vault-muted">Noted transaction numbers</p>
  {trxNotes.map((n) => (
  <p key={n.id} className="text-sm text-vault-ink/75">

@@ -86,7 +86,7 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
   return (
     <div className="space-y-6">
       <div className={`${cardCls} text-left`}>
-        <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-white/60">Staff accounts</p>
+        <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">Staff accounts</p>
         <div className="mt-3 space-y-2">
           {users.map((u) => {
             const soleAdmin =
@@ -95,15 +95,15 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
               users.filter((x) => x.active && x.role === "admin").length === 1;
             const confirming = confirmingId === u.id;
             return (
-              <div key={u.id} className="rounded-xl border border-[rgba(169,178,204,0.18)] px-4 py-3">
+              <div key={u.id} className="rounded-xl border border-hairline px-4 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="text-sm">
                     <b>{u.username}</b>{" "}
-                    <span className="text-white/50">· {u.role}</span>{" "}
-                    <span className={u.active ? "text-emerald-300" : "text-red-300"}>
+                    <span className="text-vault-muted">· {u.role}</span>{" "}
+                    <span className={u.active ? "text-accent" : "text-[#b3261e]"}>
                       · {u.active ? "enabled" : "disabled"}
                     </span>{" "}
-                    <span className="text-white/50">
+                    <span className="text-vault-muted">
                       · {u.passwordChanged ? "password set" : "must change password"}
                     </span>
                   </div>
@@ -112,7 +112,7 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
                   </button>
                 </div>
                 {confirming && (
-                  <p className="mt-2 text-xs leading-relaxed text-amber-200">
+                  <p className="mt-2 text-xs leading-relaxed text-[#7a5500]">
                     {soleAdmin
                       ? "This is the only active admin — disabling it leaves nobody able to manage accounts. Tap “Confirm disable” again to do it anyway."
                       : "Disabling signs this account out everywhere. Tap “Confirm disable” again to do it."}
@@ -122,18 +122,18 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
             );
           })}
           {users.length === 0 && (
-            <p className="text-sm text-white/60">No staff accounts yet.</p>
+            <p className="text-sm text-vault-muted">No staff accounts yet.</p>
           )}
         </div>
-        {msg && <p className="mt-3 text-sm text-white/70">{msg}</p>}
+        {msg && <p className="mt-3 text-sm text-vault-muted">{msg}</p>}
       </div>
 
       <div className={`${cardCls} text-left`}>
-        <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-white/60">Create an account</p>
-        <p className="mt-2 text-xs leading-relaxed text-white/45">
+        <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">Create an account</p>
+        <p className="mt-2 text-xs leading-relaxed text-vault-muted">
           New accounts must change their password on first sign-in before any staff feature works.
         </p>
-        <label className="mt-4 block text-xs text-white/50">
+        <label className="mt-4 block text-xs text-vault-muted">
           Username
           <input
             className={inputCls + " mt-1"}
@@ -143,7 +143,7 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
             onChange={(e) => setUsername(e.target.value)}
           />
         </label>
-        <label className="mt-3 block text-xs text-white/50">
+        <label className="mt-3 block text-xs text-vault-muted">
           Password (at least 8 characters)
           <input
             className={inputCls + " mt-1"}
@@ -153,7 +153,7 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
             onChange={(e) => setPassword(e.target.value)}
           />
         </label>
-        <label className="mt-3 block text-xs text-white/50">
+        <label className="mt-3 block text-xs text-vault-muted">
           Role
           <select
             className={inputCls + " mt-1"}
@@ -174,7 +174,7 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
           Create account
         </button>
         {(!username || password.length < 8) && (
-          <p className="mt-2 text-xs leading-relaxed text-white/50">
+          <p className="mt-2 text-xs leading-relaxed text-vault-muted">
             Enter a username and a password of at least 8 characters to create the account.
           </p>
         )}

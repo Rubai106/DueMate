@@ -40,7 +40,7 @@ export function ConfirmForm({ invoiceId, amount, balanceVersion, t }: { invoiceI
 
   return (
     <div className="mt-3">
-      <p className="text-xs uppercase tracking-wider text-white/50">{t.confirmHeading}</p>
+      <p className="text-xs uppercase tracking-wider text-vault-muted">{t.confirmHeading}</p>
       <div className="mt-2 grid grid-cols-2 gap-2">
         <input className={inputCls} type="number" min="1" max={amount} value={value} onChange={(e) => setValue(e.target.value)} aria-label={t.amountLabel} />
         <input className={inputCls} placeholder={t.notePlaceholder} value={note} onChange={(e) => setNote(e.target.value)} />
@@ -49,10 +49,10 @@ export function ConfirmForm({ invoiceId, amount, balanceVersion, t }: { invoiceI
         {busy ? t.confirming : fill(t.confirmButton, { amount: formatTaka(Number(value) || 0) })}
       </button>
       {!Number(value) && !busy && (
-        <p className="mt-2 text-xs text-white/40">{t.amountHint}</p>
+        <p className="mt-2 text-xs text-vault-muted">{t.amountHint}</p>
       )}
-      <p className="mt-2 text-xs text-white/40">{t.confirmFootnote}</p>
-      {msg && <p className="mt-2 text-sm leading-relaxed text-white/75">{msg}</p>}
+      <p className="mt-2 text-xs text-vault-muted">{t.confirmFootnote}</p>
+      {msg && <p className="mt-2 text-sm leading-relaxed text-vault-muted">{msg}</p>}
     </div>
   );
 }
@@ -82,8 +82,8 @@ export function DeleteCallHistoryForm({ t }: { t: RetailerStrings }) {
 
   return (
     <div className="mt-3">
-      <p className="text-xs uppercase tracking-wider text-white/50">{t.deleteHeading}</p>
-      <p className="mt-2 text-sm leading-relaxed text-white/70">
+      <p className="text-xs uppercase tracking-wider text-vault-muted">{t.deleteHeading}</p>
+      <p className="mt-2 text-sm leading-relaxed text-vault-muted">
         {t.deleteBody}
       </p>
       {!armed ? (
@@ -95,7 +95,7 @@ export function DeleteCallHistoryForm({ t }: { t: RetailerStrings }) {
           {busy ? t.deleting : t.deleteConfirmButton}
         </button>
       )}
-      {msg && <p className="mt-2 text-sm leading-relaxed text-white/75">{msg}</p>}
+      {msg && <p className="mt-2 text-sm leading-relaxed text-vault-muted">{msg}</p>}
     </div>
   );
 }
@@ -126,8 +126,8 @@ export function ConsentGrantForm({ t, alreadyGranted }: { t: RetailerStrings; al
 
   return (
     <div className="mt-3">
-      <p className="text-xs uppercase tracking-wider text-white/50">{t.consentHeading}</p>
-      <p className="mt-2 text-sm leading-relaxed text-white/70">
+      <p className="text-xs uppercase tracking-wider text-vault-muted">{t.consentHeading}</p>
+      <p className="mt-2 text-sm leading-relaxed text-vault-muted">
         {granted ? t.consentGranted : t.consentBody}
       </p>
       {(
@@ -135,7 +135,7 @@ export function ConsentGrantForm({ t, alreadyGranted }: { t: RetailerStrings; al
           {busy ? t.consenting : granted ? "কলের অনুমতি প্রত্যাহার / Withdraw call permission" : t.consentButton}
         </button>
       )}
-      {msg && <p className="mt-2 text-sm leading-relaxed text-white/75">{msg}</p>}
+      {msg && <p className="mt-2 text-sm leading-relaxed text-vault-muted">{msg}</p>}
     </div>
   );
 }
@@ -170,13 +170,13 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
 
   return (
     <div className="mt-3">
-      <p className="text-xs uppercase tracking-wider text-white/50">{t.payHeading}</p>
+      <p className="text-xs uppercase tracking-wider text-vault-muted">{t.payHeading}</p>
       {sandbox && (
         <p className="mt-2 rounded-xl border border-pink-400/40 bg-pink-400/10 px-4 py-3 text-sm text-pink-200">
           {t.paySandbox}
         </p>
       )}
-      <p className="mt-2 text-sm leading-relaxed text-white/70">
+      <p className="mt-2 text-sm leading-relaxed text-vault-muted">
         {fill(t.payBody, { remaining: formatTaka(remaining) })}
       </p>
       <div className="mt-2 grid grid-cols-2 gap-2">
@@ -189,7 +189,7 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
           onChange={(e) => setValue(e.target.value)}
           aria-label={t.payAmountLabel}
         />
-        <span className="self-center text-sm text-white/50">{fill(t.ofTotal, { amount: formatTaka(amount) })}</span>
+        <span className="self-center text-sm text-vault-muted">{fill(t.ofTotal, { amount: formatTaka(amount) })}</span>
       </div>
       <button
         onClick={pay}
@@ -200,17 +200,17 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
             return !Number.isFinite(payAmount) || payAmount < 1 || payAmount > remaining;
           })()
         }
-        className="mt-2 w-full rounded-lg bg-[#e2136e] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#c0105e] disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40"
+        className="mt-2 w-full rounded-lg bg-[#e2136e] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#c0105e] disabled:cursor-not-allowed disabled:bg-black/[0.06] disabled:text-vault-muted/60"
       >
         {busy ? t.openingBkash : fill(t.payButton, { amount: formatTaka(Number(value) || 0) })}
       </button>
       {(() => {
         const payAmount = Number(value);
         return (!Number.isFinite(payAmount) || payAmount < 1 || payAmount > remaining) && !busy ? (
-          <p className="mt-2 text-xs text-white/40">{fill(t.payAmountHint, { remaining: formatTaka(remaining) })}</p>
+          <p className="mt-2 text-xs text-vault-muted">{fill(t.payAmountHint, { remaining: formatTaka(remaining) })}</p>
         ) : null;
       })()}
-      {msg && <p className="mt-2 text-sm leading-relaxed text-white/75">{msg}</p>}
+      {msg && <p className="mt-2 text-sm leading-relaxed text-vault-muted">{msg}</p>}
     </div>
   );
 }
@@ -239,7 +239,7 @@ export function DisputeForm({ invoiceId, t }: { invoiceId: number; t: RetailerSt
 
   return (
     <div className="mt-3">
-      <p className="text-xs uppercase tracking-wider text-white/50">{t.disputeHeading}</p>
+      <p className="text-xs uppercase tracking-wider text-vault-muted">{t.disputeHeading}</p>
       <select className={inputCls + " mt-2"} value={category} onChange={(e) => setCategory(e.target.value)}>
         {Object.entries(t.disputeLabels).map(([v, l]) => (
           <option key={v} value={v} className="text-black">{l}</option>
@@ -249,7 +249,7 @@ export function DisputeForm({ invoiceId, t }: { invoiceId: number; t: RetailerSt
       <button onClick={report} disabled={busy} className={`${ghostBtn} mt-2 w-full`}>
         {busy ? t.reporting : t.reportButton}
       </button>
-      {msg && <p className="mt-2 text-sm leading-relaxed text-white/75">{msg}</p>}
+      {msg && <p className="mt-2 text-sm leading-relaxed text-vault-muted">{msg}</p>}
     </div>
   );
 }
@@ -280,8 +280,8 @@ export function WeeklyCapForm({ currentCap, t }: { currentCap: number; t: Retail
 
   return (
     <div className="mt-3">
-      <p className="text-xs uppercase tracking-wider text-white/50">{t.capHeading}</p>
-      <p className="mt-2 text-sm leading-relaxed text-white/70">
+      <p className="text-xs uppercase tracking-wider text-vault-muted">{t.capHeading}</p>
+      <p className="mt-2 text-sm leading-relaxed text-vault-muted">
         {fill(t.capBody, { cap: formatTaka(currentCap) })}
       </p>
       <div className="mt-2 grid grid-cols-2 gap-2">
@@ -294,7 +294,7 @@ export function WeeklyCapForm({ currentCap, t }: { currentCap: number; t: Retail
           onChange={(e) => setValue(e.target.value)}
           aria-label={t.capLabel}
         />
-        <span className="self-center text-sm text-white/50">{t.perWeek}</span>
+        <span className="self-center text-sm text-vault-muted">{t.perWeek}</span>
       </div>
       <button
         onClick={save}
@@ -304,9 +304,9 @@ export function WeeklyCapForm({ currentCap, t }: { currentCap: number; t: Retail
         {busy ? t.savingCap : t.saveCapButton}
       </button>
       {(!Number.isFinite(Number(value)) || Number(value) < 0) && !busy && (
-        <p className="mt-2 text-xs text-white/40">{t.capHint}</p>
+        <p className="mt-2 text-xs text-vault-muted">{t.capHint}</p>
       )}
-      {msg && <p className="mt-2 text-sm leading-relaxed text-white/75">{msg}</p>}
+      {msg && <p className="mt-2 text-sm leading-relaxed text-vault-muted">{msg}</p>}
     </div>
   );
 }

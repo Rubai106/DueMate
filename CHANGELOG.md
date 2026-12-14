@@ -1,5 +1,12 @@
 # DueMate changelog
 
+## v0.23.7 — Design apply (colour + empty pages)
+
+- Colour only identity change, layout/workflows unchanged: deep green `#123524` sidebar, warm paper `#f7f4ec`, cards `#fffdf8`, ink `#1c1a15`, accent `#17603c`, hairline borders; gold hero glow removed, homepage coin kept and recoloured green/paper, light form controls.
+- Empty/sloppy page fixes: Evidence recent invoices + how-to-read, Partner status/next-step cards, Ledger one search (shop/phone/invoice number, server-side) + Add shop/Import, centred login/invite/receipt-verify/retailer-invalid/404, Promises 3-column row, Dashboard empty-state collapse to first step + checklist, Settlement single empty panel, Add Records what-happens-next strip, Queue empty-state actions, Business "No plan yet" + simulator defaults shown, sidebar workspace/trial/Getting Started foot.
+- No feature, workflow, or financial-logic change.
+- Verified: 1,100 tests, 1,098 passed / 0 failed / 2 skipped (CI environment; 1,099/1 skipped locally where Tesseract is present)
+
 ## v0.23.6 — Cleanup pass
 
 - Webhook DNS-rebinding closed by address pinning: hostname resolved once, every answer validated, connection pinned to a validated address (lookup override; SNI/Host keep the original hostname). Strong SSRF mitigation, not a claim of complete SSRF-proofing; egress filtering still recommended.

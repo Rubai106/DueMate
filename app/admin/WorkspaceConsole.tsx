@@ -206,10 +206,10 @@ export default function WorkspaceConsole({
 
   return (
     <div className={`${cardCls} text-left`}>
-      <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-white/60">
+      <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">
         Workspaces · platform admin
       </p>
-      <p className="mt-2 text-xs leading-relaxed text-white/45">
+      <p className="mt-2 text-xs leading-relaxed text-vault-muted">
         Every registered workspace. Trial workspaces can do bookkeeping;
         AI-assisted browser negotiation and bKash payment links unlock on approval.
       </p>
@@ -218,24 +218,24 @@ export default function WorkspaceConsole({
           const confirming = confirmingId === ws.id;
           const own = ws.id === ownDistributorId;
           return (
-            <div key={ws.id} className="rounded-xl border border-[rgba(169,178,204,0.18)] px-4 py-3">
+            <div key={ws.id} className="rounded-xl border border-hairline px-4 py-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="text-sm">
                   <b>{ws.name}</b>{" "}
                   <span
                     className={
                       ws.status === "approved"
-                        ? "text-emerald-300"
+                        ? "text-accent"
                         : ws.status === "suspended"
-                          ? "text-red-300"
-                          : "text-amber-200"
+                          ? "text-[#b3261e]"
+                          : "text-[#7a5500]"
                     }
                   >
                     · {ws.status}
                     {ws.status === "trial" &&
                       (ws.trialDaysLeft > 0 ? ` (${ws.trialDaysLeft}d left)` : " (trial ended)")}
                   </span>
-                  <span className="block text-xs text-white/50">
+                  <span className="block text-xs text-vault-muted">
                     {ws.ownerName || "—"}
                     {ws.ownerMobile ? ` · ${ws.ownerMobile}` : ""}
                     {ws.ownerMobile ? (ws.ownerContactVerified ? " (verified)" : " (not verified)") : ""} · joined{" "}
@@ -248,7 +248,7 @@ export default function WorkspaceConsole({
                     {own ? " · your workspace" : ""}
                   </span>
                   {ws.plan && (
-                    <span className="block text-xs text-white/50">
+                    <span className="block text-xs text-vault-muted">
                       Plan: {ws.plan.name} v{ws.plan.version} ({ws.plan.source}) · {ws.plan.priceLabel}
                     </span>
                   )}
@@ -320,12 +320,12 @@ export default function WorkspaceConsole({
                 >
                   {formFor.kind === "approve" ? (
                     <>
-                      <p className="leading-relaxed text-white/60">
+                      <p className="leading-relaxed text-vault-muted">
                         Record how you confirmed that {ws.ownerName || "the owner"} runs this business and
                         holds {ws.ownerMobile || "this number"}. Signup never verified the number.
                       </p>
                       <label className="grid gap-1">
-                        <span className="text-white/70">Verification method</span>
+                        <span className="text-vault-muted">Verification method</span>
                         <select
                           value={method}
                           onChange={(e) => setMethod(e.target.value as typeof method)}
@@ -338,13 +338,13 @@ export default function WorkspaceConsole({
                       </label>
                     </>
                   ) : (
-                    <p className="leading-relaxed text-amber-200">
+                    <p className="leading-relaxed text-[#7a5500]">
                       Releasing moves this workspace&apos;s sign-in name aside and suspends it, so the real
                       holder of {ws.ownerMobile} can register. Nothing is deleted.
                     </p>
                   )}
                   <label className="grid gap-1">
-                    <span className="text-white/70">
+                    <span className="text-vault-muted">
                       {formFor.kind === "approve" ? "Note (what you checked)" : "Reason (who contested it, how you checked)"}
                     </span>
                     <input
@@ -367,7 +367,7 @@ export default function WorkspaceConsole({
                 </form>
               )}
               {confirming && (
-                <p className="mt-2 text-xs leading-relaxed text-amber-200">
+                <p className="mt-2 text-xs leading-relaxed text-[#7a5500]">
                   Suspending signs every user of {ws.name} out and blocks sign-in
                   until you unsuspend. Tap “Confirm suspend” again to do it.
                 </p>
@@ -375,23 +375,23 @@ export default function WorkspaceConsole({
             </div>
           );
         })}
-        {workspaces.length === 0 && <p className="text-sm text-white/60">No workspaces yet.</p>}
+        {workspaces.length === 0 && <p className="text-sm text-vault-muted">No workspaces yet.</p>}
       </div>
-      <div className="mt-5 border-t border-white/10 pt-4">
-        <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-white/60">
+      <div className="mt-5 border-t border-hairline pt-4">
+        <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">
           Plans &amp; pricing · platform admin
         </p>
-        <p className="mt-2 text-xs leading-relaxed text-white/45">
+        <p className="mt-2 text-xs leading-relaxed text-vault-muted">
           A price/limit change is a new plan version; workspaces keep
           the version they were assigned. Pricing may stay unset —
           there is no billing, and assigning a plan never charges
           anyone. A plan cannot unlock AI calling or bKash links for
           an unapproved trial, and suspension overrides every plan.
         </p>
-        <ul className="mt-3 space-y-1 text-xs text-white/60">
+        <ul className="mt-3 space-y-1 text-xs text-vault-muted">
           {plans.map((pl) => (
             <li key={pl.id}>
-              <b className="text-white/80">{pl.name}</b> ({pl.code} v{pl.version}) · {pl.priceLabel} ·
+              <b className="text-vault-muted">{pl.name}</b> ({pl.code} v{pl.version}) · {pl.priceLabel} ·
               shops {pl.max_shops ?? "∞"} · invoices {pl.max_invoices ?? "∞"} ·
               staff {pl.max_staff ?? "∞"} · AI/month {pl.max_ai_per_month ?? "∞"} ·
               AI {pl.features.ai_negotiation ? "on" : "off"} · bKash {pl.features.bkash_links ? "on" : "off"} ·
@@ -401,21 +401,21 @@ export default function WorkspaceConsole({
           {plans.length === 0 && <li>No plans yet.</li>}
         </ul>
         <form onSubmit={createPlan} className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
-          <label className="grid gap-1"><span className="text-white/70">Plan code (new or existing)</span>
+          <label className="grid gap-1"><span className="text-vault-muted">Plan code (new or existing)</span>
             <input required value={planForm.code} onChange={(e) => setPlanForm({ ...planForm, code: e.target.value })} className={inputCls} placeholder="growth" /></label>
-          <label className="grid gap-1"><span className="text-white/70">Name</span>
+          <label className="grid gap-1"><span className="text-vault-muted">Name</span>
             <input required value={planForm.name} onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })} className={inputCls} placeholder="Growth" /></label>
-          <label className="grid gap-1"><span className="text-white/70">Price ৳/month (blank = not set)</span>
+          <label className="grid gap-1"><span className="text-vault-muted">Price ৳/month (blank = not set)</span>
             <input inputMode="numeric" value={planForm.priceTaka} onChange={(e) => setPlanForm({ ...planForm, priceTaka: e.target.value })} className={inputCls} /></label>
-          <label className="grid gap-1"><span className="text-white/70">Max shops (blank = ∞)</span>
+          <label className="grid gap-1"><span className="text-vault-muted">Max shops (blank = ∞)</span>
             <input inputMode="numeric" value={planForm.maxShops} onChange={(e) => setPlanForm({ ...planForm, maxShops: e.target.value })} className={inputCls} /></label>
-          <label className="grid gap-1"><span className="text-white/70">Max invoices (blank = ∞)</span>
+          <label className="grid gap-1"><span className="text-vault-muted">Max invoices (blank = ∞)</span>
             <input inputMode="numeric" value={planForm.maxInvoices} onChange={(e) => setPlanForm({ ...planForm, maxInvoices: e.target.value })} className={inputCls} /></label>
-          <label className="grid gap-1"><span className="text-white/70">Max staff (blank = ∞)</span>
+          <label className="grid gap-1"><span className="text-vault-muted">Max staff (blank = ∞)</span>
             <input inputMode="numeric" value={planForm.maxStaff} onChange={(e) => setPlanForm({ ...planForm, maxStaff: e.target.value })} className={inputCls} /></label>
-          <label className="grid gap-1"><span className="text-white/70">Max AI calls/month (blank = ∞)</span>
+          <label className="grid gap-1"><span className="text-vault-muted">Max AI calls/month (blank = ∞)</span>
             <input inputMode="numeric" value={planForm.maxAiPerMonth} onChange={(e) => setPlanForm({ ...planForm, maxAiPerMonth: e.target.value })} className={inputCls} /></label>
-          <div className="flex flex-wrap items-center gap-3 text-white/70">
+          <div className="flex flex-wrap items-center gap-3 text-vault-muted">
             <label><input type="checkbox" className="accent-vault-gold" checked={planForm.ai} onChange={(e) => setPlanForm({ ...planForm, ai: e.target.checked })} /> AI negotiation</label>
             <label><input type="checkbox" className="accent-vault-gold" checked={planForm.bkash} onChange={(e) => setPlanForm({ ...planForm, bkash: e.target.checked })} /> bKash links</label>
             <label><input type="checkbox" className="accent-vault-gold" checked={planForm.links} onChange={(e) => setPlanForm({ ...planForm, links: e.target.checked })} /> Retailer links</label>
@@ -423,12 +423,12 @@ export default function WorkspaceConsole({
           <div><button type="submit" className={ghostBtn}>Create plan version</button></div>
         </form>
       </div>
-      <div className="mt-5 border-t border-white/10 pt-4">
-        <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-white/60">
+      <div className="mt-5 border-t border-hairline pt-4">
+        <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">
           AI provider cost · platform admin
         </p>
         {aiCost ? (
-          <p className="mt-2 text-xs leading-relaxed text-white/60">
+          <p className="mt-2 text-xs leading-relaxed text-vault-muted">
             {aiCost.totalEvents} metered event(s): {aiCost.pricedEvents} priced,{" "}
             {aiCost.unpricedEvents} unpriced, {aiCost.knownFreeEvents} known-free (gTTS).
             {aiCost.totalsByCurrency.length > 0
@@ -437,33 +437,33 @@ export default function WorkspaceConsole({
             {aiCost.complete ? "Reporting is complete for metered AI usage." : aiCost.note}
           </p>
         ) : (
-          <p className="mt-2 text-xs text-white/45">No AI cost report loaded.</p>
+          <p className="mt-2 text-xs text-vault-muted">No AI cost report loaded.</p>
         )}
-        <ul className="mt-2 space-y-1 text-xs text-white/50">
+        <ul className="mt-2 space-y-1 text-xs text-vault-muted">
           {rateCards.map((rc) => (
             <li key={rc.id}>{rc.provider}/{rc.model} v{rc.version} ({rc.currency}) — {rc.source}</li>
           ))}
           {rateCards.length === 0 && <li>No rate cards configured — AI usage is metered but unpriced.</li>}
         </ul>
         <form onSubmit={createRateCard} className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
-          <label className="grid gap-1"><span className="text-white/70">Provider</span>
+          <label className="grid gap-1"><span className="text-vault-muted">Provider</span>
             <input required value={rateForm.provider} onChange={(e) => setRateForm({ ...rateForm, provider: e.target.value })} className={inputCls} /></label>
-          <label className="grid gap-1"><span className="text-white/70">Model</span>
+          <label className="grid gap-1"><span className="text-vault-muted">Model</span>
             <input required value={rateForm.model} onChange={(e) => setRateForm({ ...rateForm, model: e.target.value })} className={inputCls} placeholder="openai/gpt-oss-120b" /></label>
-          <label className="grid gap-1"><span className="text-white/70">Currency</span>
+          <label className="grid gap-1"><span className="text-vault-muted">Currency</span>
             <input required value={rateForm.currency} onChange={(e) => setRateForm({ ...rateForm, currency: e.target.value })} className={inputCls} /></label>
-          <label className="grid gap-1"><span className="text-white/70">Source (where the rates came from)</span>
+          <label className="grid gap-1"><span className="text-vault-muted">Source (where the rates came from)</span>
             <input required minLength={5} value={rateForm.source} onChange={(e) => setRateForm({ ...rateForm, source: e.target.value })} className={inputCls} placeholder="Provider pricing page, checked 2026-12-14" /></label>
-          <label className="grid gap-1"><span className="text-white/70">Input, minor units / 1M tokens</span>
+          <label className="grid gap-1"><span className="text-vault-muted">Input, minor units / 1M tokens</span>
             <input inputMode="numeric" value={rateForm.inputPerMillionMinor} onChange={(e) => setRateForm({ ...rateForm, inputPerMillionMinor: e.target.value })} className={inputCls} /></label>
-          <label className="grid gap-1"><span className="text-white/70">Output, minor units / 1M tokens</span>
+          <label className="grid gap-1"><span className="text-vault-muted">Output, minor units / 1M tokens</span>
             <input inputMode="numeric" value={rateForm.outputPerMillionMinor} onChange={(e) => setRateForm({ ...rateForm, outputPerMillionMinor: e.target.value })} className={inputCls} /></label>
-          <label className="grid gap-1"><span className="text-white/70">Audio, minor units / hour</span>
+          <label className="grid gap-1"><span className="text-vault-muted">Audio, minor units / hour</span>
             <input inputMode="numeric" value={rateForm.audioPerHourMinor} onChange={(e) => setRateForm({ ...rateForm, audioPerHourMinor: e.target.value })} className={inputCls} /></label>
           <div className="self-end"><button type="submit" className={ghostBtn}>Save rate card version</button></div>
         </form>
       </div>
-      {msg && <p className="mt-3 text-sm text-white/70">{msg}</p>}
+      {msg && <p className="mt-3 text-sm text-vault-muted">{msg}</p>}
     </div>
   );
 }

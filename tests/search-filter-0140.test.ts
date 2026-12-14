@@ -34,13 +34,13 @@ test("matchesQuery: no match, and stray whitespace is forgiven", () => {
   assert.equal(matchesQuery("Alam Store  INV-223", "alam store"), true);
 });
 
-test("LedgerCards filters by shop name and invoice line", () => {
-  const src = readFileSync(new URL("../app/LedgerCards.tsx", import.meta.url), "utf8");
-  assert.match(src, /type="search"/, "a search input exists");
-  assert.match(src, /matchesQuery\(`\$\{c\.shopName\} \$\{c\.meta\}`/, "the filter covers shop name + the invoice line in meta");
-  assert.match(src, /visible\.map/, "the list renders the filtered rows");
-  assert.match(src, /setSel\(0\)/, "changing the query resets the expanded row");
-  assert.match(src, /Clear search/, "the filter can be cleared");
+test("Ledger has one search: shop, phone, or invoice number (server-side)", () => {
+  const page = readFileSync(new URL("../app/dashboard/ledger/page.tsx", import.meta.url), "utf8");
+  const cards = readFileSync(new URL("../app/LedgerCards.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(cards, /type="search"/, "no duplicate client-side search box");
+  assert.match(page, /invoiceShopIds/, "invoice-number matching is preserved server-side");
+  assert.match(page, /Search by shop, phone, or invoice number/, "the one search says what it covers");
+  assert.match(page, /name="q"/, "the search input exists");
 });
 
 test("PriorityQueue filters after the sort, ranks from the full queue", () => {

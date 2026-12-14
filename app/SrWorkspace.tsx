@@ -65,7 +65,7 @@ export default function SrWorkspace() {
   if (!data) return <p className="mt-6 text-sm text-vault-muted" role="status">Loading…</p>;
   return (
     <div className="mt-5 space-y-3">
-      {msg && <p role={msg.kind === "err" ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-sm ${msg.kind === "err" ? "border-red-400/50 text-red-200" : "border-emerald-400/40 text-emerald-200"}`}>{msg.text}</p>}
+      {msg && <p role={msg.kind === "err" ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-sm ${msg.kind === "err" ? "border-red-400/50 text-[#b3261e]" : "border-emerald-400/40 text-accent"}`}>{msg.text}</p>}
       {data.note && <p className={cardCls + " text-sm"}>{data.note}</p>}
       {shops.length === 0 && !data.note && <p className={cardCls + " text-sm"}>No unpaid invoices on your routes.</p>}
       {shops.map((s) => (
@@ -78,7 +78,7 @@ export default function SrWorkspace() {
             <div className="mt-3 space-y-3">
               <ul className="space-y-1 text-sm">
                 {s.invoices.map((i) => (
-                  <li key={i.id} className="flex flex-wrap justify-between gap-2 border-t border-white/10 pt-1">
+                  <li key={i.id} className="flex flex-wrap justify-between gap-2 border-t border-hairline pt-1">
                     <span>{i.number} · due {String(i.due_date).slice(0, 10)}</span>
                     <span className="font-mono">{i.status === "DISPUTED" ? "disputed — do not collect" : `owes ${formatTaka(Number(i.amount) - Number(i.allocated_total) - Number(i.credited_total))}`}{Number(i.pending_declarations) > 0 ? ` · ${formatTaka(Number(i.pending_declarations))} cash waiting check` : ""}</span>
                   </li>
@@ -90,7 +90,7 @@ export default function SrWorkspace() {
                 <button className={ghostBtn} disabled={busy} onClick={() => makeLink(s.id)}>Bills link for the retailer</button>
               </div>
               {link && (
-                <div className="rounded-lg border border-white/10 p-2 text-sm">
+                <div className="rounded-lg border border-hairline p-2 text-sm">
                   <p>Share through your usual channel. The retailer can see their bills and reply; using it is optional. One-time link, expires in 24 hours.</p>
                   <input readOnly aria-label="Retailer link" className={inputCls + " mt-1 font-mono text-xs"} value={link} onFocus={(e) => e.target.select()} />
                   <button className={ghostBtn + " mt-2"} onClick={() => navigator.clipboard?.writeText(link)}>Copy</button>

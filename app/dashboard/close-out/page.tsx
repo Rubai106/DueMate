@@ -112,7 +112,7 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
               </thead>
               <tbody>
                 {rows.map((row) => (
-                  <tr key={row.label} className="border-t border-white/10">
+                  <tr key={row.label} className="border-t border-hairline">
                     <th scope="row" className="py-2 pr-3 text-left font-medium">{row.label}</th>
                     <td className="py-2 pr-3 font-mono whitespace-nowrap">{row.value}</td>
                     <td className="py-2 text-vault-muted">{row.note ?? ""}</td>

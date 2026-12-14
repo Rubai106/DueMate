@@ -69,7 +69,7 @@ export async function TopBar({ section }: { section: string }) {
       ? await countAssignedOpenEscalations(me.distributorId, me.username)
       : 0;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[rgba(169,178,204,0.18)] px-5 py-3">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-5 py-3">
       <p className="font-mono text-[0.68rem] tracking-[0.08em] text-vault-muted2">
         duemate · dashboard / {section}
       </p>
@@ -84,7 +84,7 @@ export async function TopBar({ section }: { section: string }) {
             shop or invoice exists, isDemoSeedData goes false and the
             badge goes away. */}
         {served && me.loggedIn && me.distributorId !== undefined && await isDemoSeedData(me.distributorId) && (
-          <span className="inline-block rounded-full border border-[rgba(169,178,204,0.28)] px-3 py-1 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-vault-muted">
+          <span className="inline-block rounded-full border border-hairline px-3 py-1 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-vault-muted">
             Demo data — seeded shops · Sandbox payments
           </span>
         )}
@@ -93,8 +93,8 @@ export async function TopBar({ section }: { section: string }) {
             href="/dashboard/disputes"
             className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
               assigned > 0
-                ? "bg-vault-gold text-[#241a02] hover:bg-vault-goldsoft"
-                : "border border-[rgba(169,178,204,0.28)] text-vault-muted hover:border-vault-gold"
+                ? "bg-vault-gold text-white hover:bg-vault-goldsoft"
+                : "border border-hairline text-vault-muted hover:border-vault-gold"
             }`}
           >
             Assigned to you ({assigned})

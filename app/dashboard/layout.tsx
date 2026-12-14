@@ -1,7 +1,10 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getMePayload } from "@/lib/auth";
-import { sidebarCounts } from "@/lib/db";
+import { getWorkspace, sidebarCounts } from "@/lib/db";
+import { onboardingProgress } from "@/lib/intelligence-db";
+import { trialDaysLeft, workspaceStatus } from "@/lib/workspace";
+import type { SidebarFoot } from "../DashboardSidebar";
 import DashboardSidebar from "../DashboardSidebar";
 
 export const dynamic = "force-dynamic";
@@ -35,12 +38,40 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // v0.22.0: counted in SQL — loading every invoice for two numbers was
   // the slowest part of every dashboard page at 50,000 invoices.
   const counts = await sidebarCounts(distributorId);
+  // Sidebar foot (design apply): workspace/trial status + Getting
+  // Started progress from the existing workspace row and the same
+  // onboardingProgress steps the Getting Started page shows. A failed
+  // read omits the foot — it must never block the dashboard.
+  let foot: SidebarFoot | null = null;
+  try {
+    const [workspace, onboarding] = await Promise.all([
+      getWorkspace(distributorId),
+      onboardingProgress(distributorId),
+    ]);
+    const status = workspaceStatus(workspace);
+    const days = trialDaysLeft(workspace);
+    const next = onboarding.steps.find((step) => !step.done);
+    foot = {
+      workspaceName: workspace?.name ?? "Workspace",
+      statusLine:
+        status === "trial"
+          ? days > 0
+            ? `Trial · ${days} day${days === 1 ? "" : "s"} left`
+            : "Trial ended — bookkeeping stays open"
+          : status === "suspended"
+            ? "Suspended"
+            : "Approved workspace",
+      doneCount: onboarding.doneCount,
+      totalSteps: onboarding.steps.length,
+      nextStep: next ? { label: next.label, href: next.href } : null,
+    };
+  } catch {
+    foot = null;
+  }
 
   return (
     <div className="min-h-screen bg-vault-navy font-vaultbody text-vault-ink antialiased min-[901px]:grid min-[901px]:grid-cols-[216px_1fr]">
-      <DashboardSidebar
-        counts={counts}
-      />
+      <DashboardSidebar counts={counts} foot={foot} />
       <main className="min-w-0">{children}</main>
     </div>
   );

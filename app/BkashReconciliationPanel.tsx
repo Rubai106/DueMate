@@ -83,7 +83,7 @@ export default function BkashReconciliationPanel({ items }: { items: Reconciliat
   return (
     <div className="mt-3 space-y-3">
       {items.map((item) => (
-        <div key={item.id} className="rounded-xl border border-[rgba(169,178,204,0.18)] bg-vault-panel p-4">
+        <div key={item.id} className="rounded-xl border border-hairline bg-vault-panel p-4">
           <p className="text-sm text-vault-ink">
             <b>{formatTaka(item.amount)}</b> · {item.invoiceNumber}
             {item.trxId ? <span className="font-mono text-xs text-vault-muted"> · {item.trxId}</span> : null}

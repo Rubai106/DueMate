@@ -46,7 +46,7 @@ export default function OnboardingChecklist({
   return (
     <section
       aria-label="Getting started"
-      className="mt-5 rounded-[14px] border border-[rgba(233,185,73,0.4)] bg-[rgba(233,185,73,0.08)] p-5"
+      className="mt-5 rounded-[14px] border border-accent/40 bg-accent-soft/60 p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -64,7 +64,7 @@ export default function OnboardingChecklist({
           <button
             onClick={dismiss}
             disabled={busy}
-            className="rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold text-white/70 transition-colors hover:border-vault-gold hover:text-white"
+            className="rounded-lg border border-hairline px-3 py-1.5 text-xs font-semibold text-vault-muted transition-colors hover:border-vault-gold hover:text-vault-ink"
           >
             Dismiss
           </button>
@@ -74,19 +74,19 @@ export default function OnboardingChecklist({
         {items.map((item) => (
           <li
             key={item.label}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[rgba(169,178,204,0.18)] bg-[rgba(10,14,26,0.35)] px-4 py-3"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-[rgba(10,14,26,0.35)] px-4 py-3"
           >
             <div className="text-sm">
-              <span aria-hidden className={item.done ? "text-emerald-300" : "text-vault-gold"}>
+              <span aria-hidden className={item.done ? "text-accent" : "text-vault-gold"}>
                 {item.done ? "✓ " : "○ "}
               </span>
-              <b className={item.done ? "text-white/50 line-through" : ""}>{item.label}</b>
-              <span className="block text-xs text-white/50">{item.hint}</span>
+              <b className={item.done ? "text-vault-muted line-through" : ""}>{item.label}</b>
+              <span className="block text-xs text-vault-muted">{item.hint}</span>
             </div>
             {!item.done && (
               <a
                 href={item.href}
-                className="inline-flex min-h-[38px] items-center rounded-[10px] bg-vault-gold px-4 py-2 text-[0.85rem] font-bold text-[#241a02] transition-colors hover:bg-vault-goldsoft"
+                className="inline-flex min-h-[38px] items-center rounded-[10px] bg-vault-gold px-4 py-2 text-[0.85rem] font-bold text-white transition-colors hover:bg-vault-goldsoft"
               >
                 Do it →
               </a>

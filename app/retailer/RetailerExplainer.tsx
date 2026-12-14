@@ -25,11 +25,11 @@ const EN: [string, string][] = [
 export default function RetailerExplainer({ bn, distributor }: { bn: boolean; distributor: string }) {
   const items = bn ? BN : EN;
   return (
-    <details className="mt-4 rounded-2xl border border-[rgba(169,178,204,0.18)] bg-vault-panel px-4 py-3 text-sm">
+    <details className="mt-4 rounded-2xl border border-hairline bg-vault-panel px-4 py-3 text-sm">
       <summary className="min-h-11 cursor-pointer py-2 font-semibold">{bn ? "এই পাতা কীভাবে পড়বেন" : "How to read this page"}{distributor ? ` · ${distributor}` : ""}</summary>
       <dl className="mt-2 space-y-3">
         {items.map(([q, a]) => (
-          <div key={q}><dt className="font-semibold">{q}</dt><dd className="mt-0.5 text-white/75">{a}</dd></div>
+          <div key={q}><dt className="font-semibold">{q}</dt><dd className="mt-0.5 text-vault-muted">{a}</dd></div>
         ))}
       </dl>
     </details>

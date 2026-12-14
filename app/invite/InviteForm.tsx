@@ -36,8 +36,8 @@ export default function InviteForm({ token }: { token: string }) {
   const ready = name.trim().length >= 2 && password.length >= 8;
 
   return (
-    <div className={`${cardCls} mt-8 text-left`}>
-      <label className="block text-xs text-white/50">
+    <div className={`${cardCls} mt-8 w-full text-left`}>
+      <label className="block text-xs text-muted">
         Your name
         <input
           className={inputCls + " mt-1"}
@@ -47,7 +47,7 @@ export default function InviteForm({ token }: { token: string }) {
           onChange={(e) => setName(e.target.value)}
         />
       </label>
-      <label className="mt-3 block text-xs text-white/50">
+      <label className="mt-3 block text-xs text-muted">
         Password (at least 8 characters)
         <input
           className={inputCls + " mt-1"}
@@ -61,7 +61,7 @@ export default function InviteForm({ token }: { token: string }) {
       <button onClick={accept} disabled={busy || !ready} className={`${goldBtn} mt-5 w-full`}>
         {busy ? "Joining…" : "Join the workspace"}
       </button>
-      {msg && <p className="mt-3 text-sm text-white/70">{msg}</p>}
+      {msg && <p className="mt-3 text-sm text-[#454b42]">{msg}</p>}
     </div>
   );
 }

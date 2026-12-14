@@ -57,7 +57,7 @@ test("J-P2-02: the shared atoms module carries the Vault values", () => {
   assert.match(inputCls, /focus:border-vault-gold/, "input focus is Vault gold");
   assert.match(goldBtn, /bg-vault-gold/, "gold button is Vault gold");
   assert.match(goldBtn, /hover:bg-vault-goldsoft/, "gold button hover is Vault gold-soft");
-  assert.match(goldBtn, /disabled:bg-white\/10 disabled:text-white\/40/, "disabled gold button is grey");
+  assert.match(goldBtn, /disabled:bg-black\/\[0\.06\] disabled:text-vault-muted\/60/, "disabled button is grey on paper");
   assert.match(ghostBtn, /hover:border-vault-gold/, "ghost button hover is Vault gold");
   assert.match(cardCls, /rounded-2xl/, "the Vault card is 16px radius, not 24px");
   assert.match(cardCls, /bg-vault-panel/, "the Vault card is the panel colour");
@@ -128,19 +128,19 @@ test("J-P2-02: no local atom definitions remain (except the StaffBar pill)", () 
   }
 });
 
-test("J-P2-02: the landing is flat — the coin glow is the one glow", () => {
+test("design apply: the landing is flat paper — no glow anywhere, coin recoloured", () => {
   const css = app("globals.css");
   // The page-wide gold wash above the hero is gone.
   assert.doesNotMatch(css, /radial-gradient\(60% 50% at 50% 0%/, "the body gold wash is gone");
-  assert.match(css, /body \{\n  background: #060d1f;\n\}/, "the body background is flat");
-  // The coin's own glow stays: the class exists and the landing uses it.
-  assert.match(css, /\.landing-hero-glow \{/, "the coin glow class still exists");
-  assert.doesNotMatch(app("page.tsx"), /landing-hero-glow|<LandingClient/, "the landing keeps focus on invoice evidence");
+  assert.match(css, /body \{\n  background: #f7f4ec;/, "the body background is warm paper");
+  // The gold hero glow is gone; the coin itself stays, recoloured.
+  assert.doesNotMatch(css, /landing-hero-glow/, "the hero glow class is gone");
+  assert.match(app("page.tsx"), /<LandingClient/, "the recoloured coin renders in the hero");
   // No blur, no old gold, no glow-shadow on the landing itself.
   const landing = app("page.tsx");
   assert.doesNotMatch(landing, /backdrop-blur/, "the landing header is not blurred");
   assert.doesNotMatch(landing, /#d9a441/, "the landing carries no old-gold hex");
   assert.doesNotMatch(landing, /217,164,65/, "the landing carries no old-gold rgba");
   assert.doesNotMatch(landing, /shadow-\[0_8px_24px_rgba/, "the hero buttons carry no gold glow shadow");
-  assert.match(landing, /text-vault-gold/, "the landing wordmark is Vault gold");
+  assert.match(landing, /text-accent/, "the landing wordmark accent is deep green");
 });

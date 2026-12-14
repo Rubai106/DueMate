@@ -35,7 +35,7 @@ export default async function AdminPage() {
       <div className="mt-8">
         {!session || session.role !== "admin" ? (
           <div className={`${cardCls} text-left`}>
-            <p className="text-sm leading-relaxed text-white/70">
+            <p className="text-sm leading-relaxed text-vault-muted">
               This page is for admins only. Sign in as admin first.
             </p>
             <a
@@ -47,7 +47,7 @@ export default async function AdminPage() {
           </div>
         ) : me.mustChangePassword ? (
           <div className={`${cardCls} text-left`}>
-            <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-sm text-amber-200">
+            <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-sm text-[#7a5500]">
               Change your password to continue — staff features stay locked until then.
             </p>
             <a
@@ -107,7 +107,7 @@ export default async function AdminPage() {
       <div className="mt-6">
         <a
           href="/dashboard"
-          className="inline-block rounded-lg border border-white/20 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:border-vault-gold hover:text-white"
+          className="inline-block rounded-lg border border-hairline px-5 py-2.5 text-sm font-semibold text-vault-muted transition-colors hover:border-vault-gold hover:text-vault-ink"
         >
           ← Back to the dashboard
         </a>

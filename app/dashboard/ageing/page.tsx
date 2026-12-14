@@ -98,7 +98,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
               {AGEING_BUCKETS.map((b) => {
                 const r = summary.find((x) => x.bucket === b.key)!;
                 return (
-                  <tr key={b.key} className={`border-t border-white/10 ${bucket === b.key ? "bg-white/5" : ""}`}>
+                  <tr key={b.key} className={`border-t border-hairline ${bucket === b.key ? "bg-black/[0.03]" : ""}`}>
                     <th scope="row" className="py-2 text-left font-medium"><a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href={qs({ bucket: b.key, page: undefined })}>{b.label}</a></th>
                     <td>{r.shops}</td><td>{r.invoices}</td><td className="font-mono">{formatTaka(r.outstanding)}</td>
                     <td className="font-mono">{formatTaka(r.verified_paid)}</td><td className="font-mono">{formatTaka(r.disputed)}</td><td className="font-mono">{formatTaka(r.held)}</td><td className="font-mono">{formatTaka(r.in_review)}</td>
@@ -106,7 +106,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
                   </tr>
                 );
               })}
-              <tr className="border-t border-white/30 font-semibold">
+              <tr className="border-t border-hairline font-semibold">
                 <th scope="row" className="py-2 text-left">Total</th><td>—</td><td>{total.invoices}</td><td className="font-mono">{formatTaka(total.outstanding)}</td>
                 <td className="font-mono">{formatTaka(total.verified_paid)}</td><td className="font-mono">{formatTaka(total.disputed)}</td><td className="font-mono">{formatTaka(total.held)}</td><td className="font-mono">{formatTaka(total.in_review)}</td>
                 <td className="font-mono">{formatTaka(total.pending_cash)}</td><td className="font-mono">{formatTaka(total.pending_credits)}</td>
@@ -132,7 +132,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
               <form method="get" className="mt-3"><label className="text-sm">Search history (date) <input name="hist" defaultValue={sp.hist ?? ""} className={inputCls} /></label> <button className={ghostBtn} type="submit">Search</button></form>
               <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[640px] text-sm"><caption className="sr-only">Daily snapshot history</caption>
               <thead className="text-left text-xs text-vault-muted"><tr><th className="py-2">Date</th><th>Outstanding (all non-settled)</th><th>Disputed</th><th>Held</th><th>Pending cash</th><th>Invoices</th><th>Shops</th></tr></thead>
-              <tbody>{snapshots.map((x:any)=><tr key={x.id} className="border-t border-white/10"><td className="py-1">{String(x.business_date).slice(0,10)}</td><td className="font-mono">{formatTaka(Number(x.total_outstanding))}</td><td className="font-mono">{formatTaka(Number(x.disputed))}</td><td className="font-mono">{formatTaka(Number(x.held ?? 0))}</td><td className="font-mono">{formatTaka(Number(x.pending_cash))}</td><td>{x.outstanding_invoices}</td><td>{x.shops_with_debt}</td></tr>)}</tbody></table></div>
+              <tbody>{snapshots.map((x:any)=><tr key={x.id} className="border-t border-hairline"><td className="py-1">{String(x.business_date).slice(0,10)}</td><td className="font-mono">{formatTaka(Number(x.total_outstanding))}</td><td className="font-mono">{formatTaka(Number(x.disputed))}</td><td className="font-mono">{formatTaka(Number(x.held ?? 0))}</td><td className="font-mono">{formatTaka(Number(x.pending_cash))}</td><td>{x.outstanding_invoices}</td><td>{x.shops_with_debt}</td></tr>)}</tbody></table></div>
             </div>; })()}
         </section>
         <section className={cardCls + " mt-6"} aria-label="Invoices">
@@ -153,7 +153,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
                   {list.rows.map((r) => {
                     const owed = Number(r.amount) - Number(r.allocated_total) - Number(r.credited_total);
                     return (
-                      <tr key={r.id} className="border-t border-white/10">
+                      <tr key={r.id} className="border-t border-hairline">
                         <td className="py-2">{r.shop_name}{r.credit_limit !== null && Number(r.credit_limit) > 0 ? <span className="block text-xs text-vault-muted">limit {formatTaka(Number(r.credit_limit))}</span> : null}</td>
                         <td>{r.number}</td><td>{r.route_name ?? "—"}{r.sr_username ? ` · ${r.sr_username}` : ""}</td>
                         <td>{String(r.due_date).slice(0, 10)}</td><td>{Number(r.days_overdue)}</td>

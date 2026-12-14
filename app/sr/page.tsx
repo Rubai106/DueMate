@@ -15,7 +15,7 @@ export default async function SrPage() {
   if (me.role !== "sr") redirect("/dashboard");
   return (
     <div className="min-h-screen bg-vault-navy font-vaultbody text-vault-ink antialiased">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[rgba(169,178,204,0.18)] px-4 py-3">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-4 py-3">
         <p className="font-vault text-[1.25rem] font-bold">Due<span className="text-vault-gold">Mate</span> <span className="text-sm font-normal text-vault-muted">· field</span></p>
         <StaffBar initialMe={me} />
       </header>

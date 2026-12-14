@@ -48,7 +48,7 @@ export default function InstalmentPlanLock({
       <button
         onClick={lock}
         disabled={busy}
-        className="rounded-lg bg-vault-gold px-3 py-1.5 text-xs font-bold text-[#231600] transition-colors hover:bg-vault-goldsoft disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40"
+        className="rounded-lg bg-vault-gold px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-vault-goldsoft disabled:cursor-not-allowed disabled:bg-black/[0.06] disabled:text-vault-muted/60"
       >
         {busy ? "Checking the Lock…" : "Lock this instalment"}
       </button>

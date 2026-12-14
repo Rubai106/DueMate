@@ -8,7 +8,7 @@ import InstalmentPlanLock from "../../InstalmentPlanLock";
 import CopyHashButton from "./CopyHashButton";
 import { resolveAppBaseUrl } from "@/lib/urls";
 import QRCode from "qrcode";
-import { Kicker, SectionHeading, TopBar } from "../ui";
+import { cardCls, Kicker, SectionHeading, TopBar } from "../ui";
 import { dashboardDistributorId } from "../tenant";
 import { inputCls } from "@/lib/ui";
 import { formatDateBD, dhakaTodayISO, isPromiseExpired } from "@/lib/dates";
@@ -164,13 +164,13 @@ export default async function PromisesPage({ searchParams }: { searchParams?: Pr
             and never how much room is left. If a promise is blocked, the answer is just yes
             or no, plus other ways to pay that fit.
           </p>
-          <div className="mt-6 grid gap-4 xl:grid-cols-[1.55fr_1fr] xl:items-start">
+          <div className={`mt-6 grid gap-4 xl:items-start ${receipt ? "xl:grid-cols-[1.55fr_1fr]" : ""}`}>
             {(lockMatching.length > LOCK_PICKER_LIMIT || pickerQuery) && (
               <form method="get" className="flex flex-wrap items-end gap-2 text-sm">
                 <label>Find an open invoice (number or shop)
                   <input name="q" defaultValue={pickerQuery} className={inputCls + " mt-1"} />
                 </label>
-                <button className="rounded-lg border border-[rgba(169,178,204,0.28)] px-3 py-2" type="submit">Search</button>
+                <button className="rounded-lg border border-hairline px-3 py-2" type="submit">Search</button>
                 <span className="text-xs text-vault-muted">
                   {lockMatching.length > LOCK_PICKER_LIMIT ? `The picker holds the ${LOCK_PICKER_LIMIT} most overdue of ${lockMatching.length} matching open invoices.` : `${lockMatching.length} matching open invoices.`}
                 </span>
@@ -212,7 +212,7 @@ export default async function PromisesPage({ searchParams }: { searchParams?: Pr
               <div className="mt-3 text-center">
                 <a
                   href={`/receipts/verify?code=${receipt.code}`}
-                  className="inline-flex min-h-[42px] items-center rounded-[10px] bg-vault-gold px-4 py-2.5 text-[0.85rem] font-bold text-[#241a02] transition-colors hover:bg-vault-goldsoft"
+                  className="inline-flex min-h-[42px] items-center rounded-[10px] bg-accent px-4 py-2.5 text-[0.85rem] font-bold text-white transition-colors hover:bg-accent-deep"
                 >
                   Check this receipt — anyone can verify it
                 </a>
@@ -234,9 +234,11 @@ export default async function PromisesPage({ searchParams }: { searchParams?: Pr
         {/* Locked promises — the exact promise against what is actually
             still owed (v0.11.16): the promise amount, the invoice's
             outstanding balance, and the promised date, per promise. */}
-        <section aria-label="Locked promises" className="mt-12">
+        <div className="mt-12 grid gap-4 lg:grid-cols-3 lg:items-start">
+        <section aria-label="Locked promises" className={cardCls}>
           <Kicker>Locked promises</Kicker>
           <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">What is promised, and what is still owed</h2>
+          <p className="mt-1 text-sm leading-relaxed text-vault-muted">Next: when the date comes, confirm the payment in Settlement — a promise counts only once cash or bKash is verified.</p>
           {lockedPromises.length === 0 ? (
             <p className="mt-3 text-[0.9rem] leading-relaxed text-vault-muted">
               No locked promises yet — lock one above and it shows here with its amount, its date, and what is still owed on the invoice.
@@ -244,7 +246,7 @@ export default async function PromisesPage({ searchParams }: { searchParams?: Pr
           ) : (
             <div className="mt-4 space-y-2">
               {lockedPromises.map((p) => (
-                <div key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-dashed border-white/10 pt-3 text-sm">
+                <div key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-dashed border-hairline pt-3 text-sm">
                   <b>{p.shopName} · {p.invoiceNumber}</b>
                   <span>Promised <b>{formatTaka(p.amount)}</b></span>
                   <span>Still owed on the invoice <b>{formatTaka(p.outstanding)}</b></span>
@@ -260,7 +262,7 @@ export default async function PromisesPage({ searchParams }: { searchParams?: Pr
                         )}
                       </span>
                     ) : (
-                      <span className="font-semibold text-amber-300">No evidence recorded for this delivery</span>
+                      <span className="font-semibold text-[#9a6a00]">No evidence recorded for this delivery</span>
                     )
                   )}
                 </div>
@@ -275,9 +277,10 @@ export default async function PromisesPage({ searchParams }: { searchParams?: Pr
             queue trust, and a new promise can be locked in its
             place. A promise paid after its date closes through
             settlement as KEPT, not here. */}
-        <section aria-label="Broken promises" className="mt-12">
+        <section aria-label="Broken promises" className={cardCls}>
           <Kicker>Broken promises</Kicker>
           <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">What did not get kept</h2>
+          <p className="mt-1 text-sm leading-relaxed text-vault-muted">Next: expired promises return to the follow-up queue — lock a new promise above when the retailer is ready.</p>
           {brokenPromises.length === 0 ? (
             <p className="mt-3 text-[0.9rem] leading-relaxed text-vault-muted">
               No broken promises — every promise so far was kept, or is still locked.
@@ -285,11 +288,11 @@ export default async function PromisesPage({ searchParams }: { searchParams?: Pr
           ) : (
             <div className="mt-4 space-y-2">
               {brokenPromises.map((p) => (
-                <div key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-dashed border-white/10 pt-3 text-sm">
+                <div key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-dashed border-hairline pt-3 text-sm">
                   <b>{p.shop_name} · {p.invoice_number}</b>
                   <span><b>{formatTaka(p.amount)}</b></span>
                   <span>Promised for <b>{formatDateBD(p.promised_date)}</b></span>
-                  <span className="font-semibold text-amber-300">
+                  <span className="font-semibold text-[#9a6a00]">
                     {(p.expired_at && p.expired_at !== "") || isPromiseExpired(p.status, p.promised_date, todayISO)
                       ? "Expired — date passed, unpaid"
                       : "Broken"}
@@ -300,19 +303,16 @@ export default async function PromisesPage({ searchParams }: { searchParams?: Pr
           )}
         </section>
 
-        <section className="mt-8" aria-label="Agreement and payment evidence">
-          <h2 className="font-vault text-lg">Agreement and payment evidence</h2>
-          {evidence.map(e=><p key={e.code} className="mt-2">{e.invoice_number} · {e.kind} · {formatTaka(e.amount)} · {e.provenance} · {e.environment} <a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-black" href={`/receipts/verify?code=${e.code}`}>{e.code}</a></p>)}
-        </section>
         {/* Receipt history (v0.14.0, Batch 3, audit J-P1-09): every
             kept promise's receipt, not just the latest — the latest
             stays the featured card above. One receipt is an anecdote;
             the list is the record. Each row carries the code, shop,
             invoice, amount, promised date, and a verify link anyone
             can open. */}
-        <section aria-label="Receipt history" className="mt-12">
+        <section aria-label="Receipt history" className={cardCls}>
           <Kicker>Receipt history</Kicker>
           <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">Every kept promise, verifiable</h2>
+          <p className="mt-1 text-sm leading-relaxed text-vault-muted">Next: share the verify link — anyone can check a kept promise without signing in.</p>
           {receipts.length === 0 ? (
             <p className="mt-3 text-[0.9rem] leading-relaxed text-vault-muted">
               No kept promises yet — keep one above and its receipt shows here with a link anyone can verify.
@@ -320,7 +320,7 @@ export default async function PromisesPage({ searchParams }: { searchParams?: Pr
           ) : (
             <div className="mt-4 space-y-2">
               {receipts.map((r) => (
-                <div key={r.code} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-dashed border-white/10 pt-3 text-sm">
+                <div key={r.code} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-dashed border-hairline pt-3 text-sm">
                   <b>#{r.code}</b>
                   <span>{r.shop_name} · {r.invoice_number}</span>
                   <span><b>{formatTaka(r.amount)}</b></span>
@@ -334,6 +334,12 @@ export default async function PromisesPage({ searchParams }: { searchParams?: Pr
           )}
         </section>
 
+        </div>
+
+        <section className="mt-8" aria-label="Agreement and payment evidence">
+          <h2 className="font-vault text-lg">Agreement and payment evidence</h2>
+          {evidence.map(e=><p key={e.code} className="mt-2">{e.invoice_number} · {e.kind} · {formatTaka(e.amount)} · {e.provenance} · {e.environment} <a className="inline-flex min-h-11 items-center rounded-lg bg-accent px-3 text-sm font-semibold text-white" href={`/receipts/verify?code=${e.code}`}>{e.code}</a></p>)}
+        </section>
         {/* Instalment plans (v0.14.0, Batch 3, audit J-P1-02): the
             full schedule, stored when the first instalment locked.
             Only the LOCKED row is a promise; the TO_ARRANGE rows
@@ -351,7 +357,7 @@ export default async function PromisesPage({ searchParams }: { searchParams?: Pr
                 const hasLocked = promises.some((p) => p.invoice_id === invoiceId && p.status === "LOCKED" && !isPromiseExpired(p.status, p.promised_date, todayISO));
                 const next = rows.find((r) => r.status === "TO_ARRANGE");
                 return (
-                  <div key={invoiceId} className="border-t border-dashed border-white/10 pt-3">
+                  <div key={invoiceId} className="border-t border-dashed border-hairline pt-3">
                     <b className="text-sm">{first.shop_name} · {first.invoice_number} — plan of {total}</b>
                     <div className="mt-2 space-y-2">
                       {rows.map((r) => (

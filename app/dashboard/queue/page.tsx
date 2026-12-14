@@ -258,7 +258,7 @@ export default async function QueuePage({
             your browser below with the retailer present.
           </p>
           {!dispatchEnabled && (
-            <p role="note" className="mt-4 max-w-2xl rounded-xl border border-[rgba(169,178,204,0.18)] px-4 py-3 text-sm leading-relaxed text-vault-ink/80">
+            <p role="note" className="mt-4 max-w-2xl rounded-xl border border-hairline px-4 py-3 text-sm leading-relaxed text-vault-ink/80">
               <b>Automated phone calls are off on this release.</b> No phone call is placed by DueMate,
               and no call button is shown. Turning phone dispatch on needs the platform operator,
               a verified calling provider and each retailer&apos;s recorded permission.
@@ -320,7 +320,7 @@ export default async function QueuePage({
               still carries the dispute card (reason, WhatsApp, what
               we agreed, resolve) until the Disputes page carries
               resolution itself. */}
-          <details id="call" className="mt-12 scroll-mt-4 rounded-2xl border border-[rgba(169,178,204,0.18)] bg-vault-panel p-5 sm:p-6">
+          <details id="call" className="mt-12 scroll-mt-4 rounded-2xl border border-hairline bg-vault-panel p-5 sm:p-6">
             <summary className="cursor-pointer text-sm font-semibold text-vault-ink">
               Sample script — training material only
             </summary>

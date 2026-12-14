@@ -112,22 +112,25 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="relative z-10 mx-auto max-w-md px-5 pb-24 pt-16 text-center">
-      <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-vault-gold">DueMate · Staff sign in</p>
+    <main className="relative z-10 mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 py-12 text-center">
+      <a href="/" className="text-[1.7rem] font-extrabold tracking-[-0.02em] text-ink">
+        Due<span className="text-accent">Mate</span>
+      </a>
+      <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.3em] text-accent">Staff sign in</p>
       <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">
         Staff{" "}sign in.
       </h1>
 
-      <div className={`${cardCls} mt-8 text-left`}>
+      <div className={`${cardCls} mt-8 w-full text-left`}>
         {me === null ? (
-          <p className="text-sm text-white/60">Checking who is signed in…</p>
+          <p className="text-sm text-muted">Checking who is signed in…</p>
         ) : me.loggedIn && me.mustChangePassword ? (
           <>
-            <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-sm text-amber-200">
+            <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-sm text-[#7a5500]">
               Signed in as{" "}<b>{me.username}</b> — change your password to continue.
               Staff features stay locked until then.
             </p>
-            <label className="mt-4 block text-xs text-white/50">
+            <label className="mt-4 block text-xs text-muted">
               Current password
               <input
                 className={inputCls + " mt-1"}
@@ -137,7 +140,7 @@ export default function LoginPage() {
                 onChange={(e) => setCurrentPassword(e.target.value)}
               />
             </label>
-            <label className="mt-3 block text-xs text-white/50">
+            <label className="mt-3 block text-xs text-muted">
               New password (at least 8 characters)
               <input
                 className={inputCls + " mt-1"}
@@ -161,7 +164,7 @@ export default function LoginPage() {
           </>
         ) : me.loggedIn ? (
           <>
-            <p className="rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-2.5 text-sm text-emerald-200">
+            <p className="rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-2.5 text-sm text-accent">
               ✓ Signed in as{" "}<b>{me.username}</b> ({me.role}).
             </p>
             <div className="mt-4 flex flex-col gap-2">
@@ -181,18 +184,18 @@ export default function LoginPage() {
         ) : (
           <>
             {me.usersExist === false && (
-              <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-sm text-amber-200">
+              <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-sm text-[#7a5500]">
                 No administrator exists yet — nobody can sign in. The deployer
                 must set <b>DUEMATE_ADMIN_PASSWORD</b> and re-run the seed
                 to create the first admin account.
               </p>
             )}
-            <p className="mt-4 text-sm leading-relaxed text-white/60">
+            <p className="mt-4 text-sm leading-relaxed text-muted">
               Workspace owners sign in with their mobile number. Staff sign in
               with the account their distributor&apos;s admin created.
               Retailers do not need to sign in.
             </p>
-            <label className="mt-4 block text-xs text-white/50">
+            <label className="mt-4 block text-xs text-muted">
               Username
               <input
                 className={inputCls + " mt-1"}
@@ -202,7 +205,7 @@ export default function LoginPage() {
                 onChange={(e) => setUsername(e.target.value)}
               />
             </label>
-            <label className="mt-3 block text-xs text-white/50">
+            <label className="mt-3 block text-xs text-muted">
               Password
               <input
                 className={inputCls + " mt-1"}
@@ -220,7 +223,7 @@ export default function LoginPage() {
             >
               Sign in
             </button>
-            <p className="mt-4 text-center text-sm text-white/50">
+            <p className="mt-4 text-center text-sm text-muted">
               New distributor?{" "}
               <a href="/register" className="font-semibold text-vault-gold hover:text-vault-goldsoft">
                 Create your workspace
@@ -236,7 +239,7 @@ export default function LoginPage() {
                 >
                   Explore the demo as {demo.username ?? "demo-staff-d1"}
                 </button>
-                <p className="mt-2 text-xs leading-relaxed text-white/50">
+                <p className="mt-2 text-xs leading-relaxed text-muted">
                   Seeded demo shops only — no password needed. This button
                   appears only on demo deploys.
                 </p>
@@ -244,8 +247,11 @@ export default function LoginPage() {
             )}
           </>
         )}
-        {msg && <p className="mt-3 text-sm text-white/70">{msg}</p>}
+        {msg && <p className="mt-3 text-sm text-[#454b42]">{msg}</p>}
       </div>
+      <p className="mt-6 text-center text-sm text-muted">
+        Retailers never sign in — they use a private one-time link.
+      </p>
     </main>
   );
 }

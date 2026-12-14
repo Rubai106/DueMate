@@ -40,7 +40,7 @@ export default function DateInput({
         (preview ? (
           <p className="mt-1 text-xs text-vault-muted">{preview}</p>
         ) : (
-          <p className="mt-1 text-xs text-red-300">Not a real date — use yyyy-mm-dd.</p>
+          <p className="mt-1 text-xs text-[#b3261e]">Not a real date — use yyyy-mm-dd.</p>
         ))}
     </div>
   );

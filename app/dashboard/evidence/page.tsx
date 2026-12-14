@@ -4,6 +4,7 @@ import { getInvoiceEvidence, searchInvoicesForEvidence } from "@/lib/evidence-db
 import type { BalanceEffect } from "@/lib/evidence";
 import { formatTaka } from "@/lib/format";
 import { inputCls, ghostBtn } from "@/lib/ui";
+import { listInvoicesPage, listShops } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -34,6 +35,30 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
   const matches = !result && q ? await searchInvoicesForEvidence(distributorId, q) : [];
   const s = result?.evidence.summary;
   const inv = result?.evidence.invoice;
+  // Landing state (no search yet): the most recent invoices in this
+  // workspace, so the page is useful before anyone types — the same
+  // existing rows the search reads, bounded to one small page. The
+  // page query orders by due date, so the last page is the most
+  // recent; an empty workspace gets the guided state below instead.
+  const recent = !q && !invoiceNumber
+    ? await (async () => {
+        const first = await listInvoicesPage(distributorId, 6, 0);
+        const page = first.total > 6
+          ? await listInvoicesPage(distributorId, 6, first.total - 6)
+          : first;
+        const shopName = new Map((await listShops(distributorId)).map((sh) => [sh.id, sh.name]));
+        return {
+          total: first.total,
+          rows: [...page.rows].reverse().map((i) => ({
+            id: i.id,
+            number: i.number,
+            shopName: shopName.get(i.shop_id) ?? "",
+            status: i.status,
+            stillOwed: Math.max(0, Number(i.accounting_remainder ?? i.collectible ?? i.amount) - Number(i.written_off ?? 0)),
+          })),
+        };
+      })()
+    : null;
 
   return (
     <>
@@ -78,7 +103,7 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
                   </thead>
                   <tbody>
                     {matches.map((m) => (
-                      <tr key={m.id} className="border-t border-white/10">
+                      <tr key={m.id} className="border-t border-hairline">
                         <td className="py-2">
                           <a className="font-semibold text-vault-gold hover:text-vault-goldsoft"
                              href={`/dashboard/evidence?invoice=${encodeURIComponent(m.number)}`}>
@@ -106,6 +131,69 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
           )}
         </section>
 
+        {recent && (
+          <div className="mt-6 grid gap-4 lg:grid-cols-2 lg:items-start">
+            <section className={cardCls} aria-label="Recent invoices">
+              <Kicker>Recent invoices</Kicker>
+              {recent.total === 0 ? (
+                <>
+                  <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">No invoices yet</h2>
+                  <p className="mt-1 text-sm leading-relaxed text-vault-muted">
+                    Once a shop and an invoice exist, every payment, promise and
+                    dispute behind the balance shows here as one timeline.
+                  </p>
+                  <p className="mt-4">
+                    <a href="/dashboard/add-records" className="inline-flex min-h-[42px] items-center rounded-[10px] bg-accent px-4 py-2.5 text-[0.85rem] font-bold text-white transition-colors hover:bg-accent-deep">
+                      Add Records →
+                    </a>
+                  </p>
+                </>
+              ) : (
+                <div className="mt-3 overflow-x-auto">
+                  <table className="w-full min-w-[420px] text-sm">
+                    <thead className="text-left text-xs text-vault-muted">
+                      <tr><th className="py-2">Invoice</th><th>Shop</th><th>Still owed</th><th>Status</th></tr>
+                    </thead>
+                    <tbody>
+                      {recent.rows.map((r) => (
+                        <tr key={r.id} className="border-t border-hairline">
+                          <td className="py-2.5">
+                            <a className="font-semibold text-vault-gold hover:text-vault-goldsoft"
+                               href={`/dashboard/evidence?invoice=${encodeURIComponent(r.number)}`}>
+                              {r.number}
+                            </a>
+                          </td>
+                          <td>{r.shopName}</td>
+                          <td className="font-mono font-semibold">{formatTaka(r.stillOwed)}</td>
+                          <td>{r.status}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+            <section className={cardCls} aria-label="How to read a timeline">
+              <Kicker>How to read a timeline</Kicker>
+              <ol className="mt-4 space-y-4">
+                {[
+                  ["Issued → confirmed", "Invoice created, retailer opened the link and confirmed the balance."],
+                  ["Promised vs received", "Promise Lock date beside every verified payment — a promise counts only once the money is verified."],
+                  ["Disputes stay visible", "A disputed amount is never asked for until it is resolved."],
+                ].map(([title, body], i) => (
+                  <li key={title} className="flex gap-3">
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent-soft text-sm font-bold text-accent" aria-hidden="true">{i + 1}</span>
+                    <span>
+                      <b className="block text-sm">{title}</b>
+                      <span className="mt-0.5 block text-sm leading-relaxed text-vault-muted">{body}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          </div>
+        )}
+
         {result && s && inv && (
           <>
             <section className={cardCls + " mt-6"} aria-label="Balance explanation">
@@ -123,7 +211,7 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
                   ["Pending cash / credits", `${formatTaka(s.pendingCash)} / ${formatTaka(s.pendingCredits)}`],
                   ["Reversed", `${formatTaka(s.reversedTotal)} (${s.reversedCount})`],
                 ].map(([label, value]) => (
-                  <div key={label} className="rounded-xl border border-white/10 p-3">
+                  <div key={label} className="rounded-xl border border-hairline p-3">
                     <p className="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-vault-muted">{label}</p>
                     <p className="mt-1 font-mono text-sm font-semibold">{value}</p>
                   </div>
@@ -151,7 +239,7 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
               <Kicker>Timeline · oldest first</Kicker>
               <ol className="mt-4 space-y-0">
                 {result.evidence.timeline.map((e) => (
-                  <li key={e.key} className="relative border-l border-white/15 pb-5 pl-5 last:pb-0">
+                  <li key={e.key} className="relative border-l border-hairline pb-5 pl-5 last:pb-0">
                     <span className="absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full bg-vault-gold" aria-hidden="true" />
                     <p className="font-mono text-[0.65rem] uppercase tracking-[0.12em] text-vault-muted">
                       {e.at.slice(0, 10)} · {e.source} · {EFFECT_LABEL[e.effect]}

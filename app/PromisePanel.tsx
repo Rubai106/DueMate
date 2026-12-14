@@ -28,7 +28,7 @@ export interface LockedPromise {
 }
 
 const blockCls =
- "rounded-2xl border border-[rgba(169,178,204,0.18)] bg-vault-panel p-5 text-left sm:p-6";
+ "rounded-2xl border border-hairline bg-vault-panel p-5 text-left sm:p-6";
 const blockTitle = "font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted";
 
 
@@ -267,7 +267,7 @@ export default function PromisePanel({
  }
 
  return (
- <div className="grid gap-4 sm:gap-5 lg:grid-cols-2">
+ <div className="grid gap-4 sm:gap-5 lg:grid-cols-3">
  <div className={blockCls}>
  <span className={blockTitle}>Promise Lock</span>
  {lockOptions.length === 0 ? (
@@ -301,7 +301,7 @@ export default function PromisePanel({
  )}
  {optionsError && (
  <div className="mt-4 rounded-lg border border-red-300/40 bg-red-400/10 px-3 py-2">
- <p className="text-sm text-red-300">{optionsError}</p>
+ <p className="text-sm text-[#b3261e]">{optionsError}</p>
  <button
  onClick={() => { setOptionsError(null); setOptions([]); router.refresh(); }}
  className={`${ghostBtn} mt-1`}
@@ -332,7 +332,7 @@ export default function PromisePanel({
               }
             }}
  disabled={busy}
- className="w-full rounded-lg border border-vault-gold/40 bg-vault-gold/10 px-3 py-2 text-left text-sm font-semibold text-vault-goldsoft transition-colors hover:border-vault-gold hover:bg-vault-gold/20 disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/10 disabled:text-white/40"
+ className="w-full rounded-lg border border-vault-gold/40 bg-vault-gold/10 px-3 py-2 text-left text-sm font-semibold text-vault-goldsoft transition-colors hover:border-vault-gold hover:bg-vault-gold/20 disabled:cursor-not-allowed disabled:border-hairline disabled:bg-black/[0.06] disabled:text-vault-muted/60"
  >
  <span className="block">{o.label}</span>
             {o.needsAmount && (
@@ -353,13 +353,13 @@ export default function PromisePanel({
  </div>
  )}
  {verdict && (
- <p className={`mt-3 text-sm leading-relaxed ${verdict.ok ? "text-emerald-300" : "text-red-300"}`}>{verdict.text}</p>
+ <p className={`mt-3 text-sm leading-relaxed ${verdict.ok ? "text-accent" : "text-[#b3261e]"}`}>{verdict.text}</p>
  )}
  </>
  )}
  </div>
 
- <div className={blockCls + " lg:col-span-2"}>
+ <div className={blockCls}>
  <span className={blockTitle}>Two-way promise</span>
  {lockedPromises.length === 0 ? (
  <p className="mt-3 text-sm text-vault-muted">No locked promises yet.</p>
@@ -464,7 +464,7 @@ export default function PromisePanel({
  </button>
  <button
  onClick={() => closeOut("BROKEN")}
- className="rounded-lg border border-[rgba(169,178,204,0.28)] px-5 py-2.5 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-red-300 hover:text-red-200"
+ className="rounded-lg border border-hairline px-5 py-2.5 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-red-300 hover:text-[#b3261e]"
  >
  Broken
  </button>

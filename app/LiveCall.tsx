@@ -205,7 +205,7 @@ type Action =
  <div className="rounded-2xl border border-vault-gold/40 bg-vault-panel p-5 text-left sm:p-6">
  <div className="flex items-center justify-between">
  <span className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-gold">Demo voice call</span>
- <span className="rounded-full bg-red-400/15 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-red-300">
+ <span className="rounded-full bg-red-400/15 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#b3261e]">
  Bangla browser conversation
  </span>
  </div>
@@ -247,12 +247,12 @@ type Action =
  )}
 
  {shop?.disputed && (
- <p className="mt-4 rounded-xl border border-red-400/40 bg-red-400/10 px-4 py-3 text-sm text-red-200">
+ <p className="mt-4 rounded-xl border border-red-400/40 bg-red-400/10 px-4 py-3 text-sm text-[#b3261e]">
  Dispute open — the Gate blocks this call.
  </p>
  )}
  {shop && !shop.permission && !shop.disputed && (
- <p className="mt-4 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-200">
+ <p className="mt-4 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-[#7a5500]">
  No permission — calls blocked for this shop.
  </p>
  )}
@@ -278,7 +278,7 @@ type Action =
  {turns.map((t, i) => (
  <div key={i} className={t.role === "assistant" ? "pr-8" : "pl-8 text-right"}>
  <p className={`inline-block rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed ${
- t.role === "assistant" ? "bg-vault-gold/15 text-left" : "bg-white/8 text-left"
+ t.role === "assistant" ? "bg-vault-gold/15 text-left" : "bg-black/[0.03] text-left"
  }`}>
  {t.content}
  </p>
@@ -288,7 +288,7 @@ type Action =
  </div>
 
  {voiceUnavailable && (
- <p className="mt-2 text-xs font-semibold text-amber-200/90">
+ <p className="mt-2 text-xs font-semibold text-[#7a5500]">
  Voice unavailable — text continues.
  </p>
  )}
@@ -296,8 +296,8 @@ type Action =
  <button
  onClick={toggleMic}
  disabled={busy !== ""}
- className={`mt-4 w-full rounded-lg px-5 py-3 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40 ${
- recording ? "bg-red-400 text-[#2b0603]" : "bg-vault-gold text-[#231600] hover:bg-vault-goldsoft"
+ className={`mt-4 w-full rounded-lg px-5 py-3 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:bg-black/[0.06] disabled:text-vault-muted/60 ${
+ recording ? "bg-red-400 text-[#2b0603]" : "bg-vault-gold text-white hover:bg-vault-goldsoft"
  }`}
  >
  {recording ? "● Recording — tap to send" : "🎤 Tap and speak (Bangla or English)"}
@@ -337,7 +337,7 @@ type Action =
  )}
  <button
  onClick={() => { setLive(false); setTurns([]); setAction({ type: "NONE" }); }}
- className="mt-3 w-full rounded-lg border border-[rgba(169,178,204,0.28)] px-5 py-2 text-sm font-semibold text-vault-ink/70"
+ className="mt-3 w-full rounded-lg border border-hairline px-5 py-2 text-sm font-semibold text-vault-ink/70"
  >
  End call
  </button>
