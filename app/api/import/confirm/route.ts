@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { confirmImportAtomic, getWorkspace, TrialLimitError } from "@/lib/db";
+import { confirmImportAtomic, TrialLimitError } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
 import {
   ImportRequestValidationError,
   parseImportConfirmRequest,
 } from "@/lib/importConfirmValidation";
-import { TRIAL_MAX_INVOICES, TRIAL_MAX_SHOPS, workspaceStatus } from "@/lib/workspace";
+import { importPlanLimits } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -63,13 +63,10 @@ export async function POST(req: Request) {
     );
   }
   try {
-    // v0.21.0: trial workspaces import under the same shop/invoice
-    // caps as manual entry, judged on what would actually be created.
-    const ws = await getWorkspace(session.distributorId);
-    const limits =
-      workspaceStatus(ws) === "trial"
-        ? { maxShops: TRIAL_MAX_SHOPS, maxInvoices: TRIAL_MAX_INVOICES }
-        : undefined;
+    // Plan caps: imports run under the same shop/invoice caps as
+    // manual entry (trial caps, or the assigned plan's), judged on
+    // what would actually be created.
+    const limits = await importPlanLimits(session.distributorId);
     // v0.22.0: every confirmed import is a recorded batch (who, when, file
     // name, content hash, per-row outcomes, totals). Identical content sent
     // again returns the earlier batch and writes nothing (409).

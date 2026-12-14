@@ -6,6 +6,7 @@ import { requireCsrf } from "@/lib/csrf";
 import { requestAppBaseUrl } from "@/lib/urls";
 import { evaluateCollectionPolicy } from "@/lib/intelligence-db";
 import { recordFunnelEventSafe } from "@/lib/funnel";
+import { retailerLinkGate } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -35,6 +36,8 @@ export async function POST(req: Request) {
   }
   const shop = (await listShops(session.distributorId)).find((s) => s.id === shopId);
   if (!shop) return NextResponse.json({ error: "shop not found" }, { status: 404 });
+  const planGate = await retailerLinkGate(session.distributorId);
+  if (!planGate.ok) return NextResponse.json({ error: planGate.error }, { status: planGate.status });
   // Central collection policy: no link minting around a dispute,
   // no-contact, human-review, quiet-hours or frequency hold. The
   // decision (allowed or blocked) is recorded in contact_events.

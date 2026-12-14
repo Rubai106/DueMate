@@ -4,6 +4,7 @@ import ContactCorrection from "./ContactCorrection";
 import { listShops, listUsers, toPublicUser, listStaffInvites, listWorkspacesForPlatform } from "@/lib/db";
 import { toPublicInvite } from "@/lib/invites";
 import { trialDaysLeft, workspaceStatus } from "@/lib/workspace";
+import { aiCostReport, effectivePlanSummaries, listPlans, listRateCards, planPriceLabel } from "@/lib/plans";
 import AdminPanel from "./AdminPanel";
 import InvitePanel from "./InvitePanel";
 import WorkspaceConsole from "./WorkspaceConsole";
@@ -72,7 +73,14 @@ export default async function AdminPage() {
             {session.isPlatformAdmin && (
               <WorkspaceConsole
                 ownDistributorId={session.distributorId}
-                initialWorkspaces={(await listWorkspacesForPlatform()).map((w) => ({
+                initialPlans={(await listPlans()).map((p) => ({ ...p, priceLabel: planPriceLabel(p) }))}
+                initialRateCards={await listRateCards()}
+                initialAiCost={await aiCostReport()}
+                initialWorkspaces={await (async () => {
+                  const rows = await listWorkspacesForPlatform();
+                  const plans = await effectivePlanSummaries(rows.map((w) => w.id));
+                  return rows.map((w) => ({
+                  plan: plans.get(w.id) ?? null,
                   id: w.id,
                   name: w.name,
                   status: workspaceStatus(w),
@@ -87,7 +95,8 @@ export default async function AdminPage() {
                   shops: Number(w.shop_count),
                   invoices: Number(w.invoice_count),
                   users: Number(w.user_count),
-                }))}
+                  }));
+                })()}
               />
             )}
             <ContactCorrection shops={(await listShops(session.distributorId)).map(({id,name,phone})=>({id,name,phone}))}/>

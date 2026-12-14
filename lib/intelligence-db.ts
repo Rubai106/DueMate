@@ -1,4 +1,5 @@
-import { ageingReport, getPool, isDemoSeedData, withTx } from "./db.ts";
+import { ageingReport, getPool, isDemoSeedData, isDisposableDemo, withTx } from "./db.ts";
+import { POLICY_GATED_EVENT_TYPES } from "./impact.ts";
 import { collectionPolicy, closeOut, type Intent } from "./intelligence.ts";
 const q = async <T>(sql: string, p: unknown[] = []) => (await getPool().query(sql, p)).rows as T[];
 const one = async <T>(sql: string, p: unknown[] = []) => (await q<T>(sql, p))[0] ?? null;
@@ -105,8 +106,16 @@ export async function workspaceUsage(d: number) {
     audioUnknownEvents: audioUnknown };
 }
 export async function currentPlan(d: number) {
-  return one<any>(`SELECT p.*, wp.trial_ends_at FROM workspace_plans wp JOIN plans p ON p.id=wp.plan_id WHERE wp.distributor_id=$1`, [d])
-    ?? one<any>(`SELECT p.*, NULL trial_ends_at FROM plans p WHERE code=(SELECT CASE WHEN status='trial' THEN 'trial' ELSE 'approved' END FROM distributors WHERE id=$1) ORDER BY version DESC LIMIT 1`, [d]);
+  // Assigned plan wins; otherwise the status-derived plan. The
+  // trial end falls back to the workspace's own trial_ends_at so
+  // the entitlement phase is honest for unassigned trials too.
+  return one<any>(`SELECT p.*, coalesce(wp.trial_ends_at, dist.trial_ends_at) trial_ends_at
+    FROM workspace_plans wp JOIN plans p ON p.id=wp.plan_id
+    JOIN distributors dist ON dist.id=wp.distributor_id WHERE wp.distributor_id=$1`, [d])
+    ?? one<any>(`SELECT p.*, dist.trial_ends_at FROM plans p
+      JOIN distributors dist ON dist.id=$1
+      WHERE p.code=(CASE WHEN dist.status='trial' THEN 'trial' ELSE 'approved' END)
+      ORDER BY p.version DESC LIMIT 1`, [d]);
 }
 export const recordContact = (d: number, shopId: number | null, invoiceId: number | null, type: string, actor: string, outcome = "attempted", policy = "") =>
   getPool().query(`INSERT INTO contact_events(distributor_id,shop_id,invoice_id,event_type,actor,outcome,policy_result) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`, [d, shopId, invoiceId, type, actor, outcome, policy]);
@@ -114,13 +123,29 @@ export const contactHistory = (d: number, limit = 50) => q<any>(`SELECT * FROM c
 export const recordTrace = (t: any) => getPool().query(`INSERT INTO ai_decision_traces(distributor_id,invoice_id,ruleset_version,event_type,intent,clarification,confirmed,financial_action,policy_result,provider,model,actor,source_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
   [t.distributorId ?? null, t.invoiceId ?? null, t.rulesetVersion ?? "v1", t.eventType, t.intent, !!t.clarification, !!t.confirmed, t.financialAction ?? "none", t.policyResult ?? "", t.provider ?? null, t.model ?? null, t.actor, t.sourceHash ?? ""]);
 export async function impactReport(d: number) {
+  // Same demo-data suppression as the impact page (lib/impact.ts
+  // measuredImpact): on a disposable demo dataset, or when the
+  // workspace is exactly the demo seed, measured values are withheld
+  // (null, never zero) — synthetic records must not be presented as
+  // operational performance on the business dashboard either.
+  if ((await isDisposableDemo()) || (await isDemoSeedData(d))) {
+    return {
+      confirmed_balances: null, verified_received: null, blocked: null,
+      withdrawals: null, human_help: null,
+      demoExcluded: true,
+      demoNote:
+        "This workspace's records are demo/synthetic data, so measured impact values are excluded. " +
+        "See the impact framework for the definitions that will be measured on operational records.",
+    };
+  }
   const r = await one<any>(`SELECT
    (SELECT count(*)::int FROM confirmations c JOIN invoices i ON i.id=c.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1) confirmed_balances,
-   (SELECT coalesce(sum(a.amount),0)::bigint FROM allocated_payments a JOIN invoices i ON i.id=a.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1) verified_received,
-   (SELECT count(*)::int FROM contact_events WHERE distributor_id=$1 AND (outcome='blocked' OR event_type='follow_up_blocked')) blocked,
+   (SELECT coalesce(sum(a.amount),0)::bigint FROM allocated_payments a JOIN invoices i ON i.id=a.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1 AND a.environment='operational') verified_received,
+   (SELECT count(*)::int FROM contact_events WHERE distributor_id=$1 AND event_type=ANY($2::text[]) AND outcome='blocked') blocked,
    (SELECT count(*)::int FROM contact_events WHERE distributor_id=$1 AND event_type='contact_withdrawn') withdrawals,
-   (SELECT count(*)::int FROM escalations e JOIN invoices i ON i.id=e.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1) human_help`, [d]);
-  return r;
+   (SELECT count(*)::int FROM escalations e JOIN invoices i ON i.id=e.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1) human_help`,
+    [d, [...POLICY_GATED_EVENT_TYPES]]);
+  return { ...r, demoExcluded: false, demoNote: null };
 }
 export async function exportWorkspace(d: number) {
   const tables: Record<string, string> = {

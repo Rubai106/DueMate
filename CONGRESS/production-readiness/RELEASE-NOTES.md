@@ -1,5 +1,7 @@
 # DueMate v0.22.5 — release notes
 
+> **Historical packet — v0.22.5, 13 December 2026.** Current release is v0.23.1 on `main` (`c834740`, PR #23), merged and live at https://duemate-5gbr.onrender.com (free, demo-grade hosting; migrations through 0022; suite at v0.23.1: 1014 tests, 1013 passed / 0 failed / 1 skipped). Version, test-count and migration statements below describe v0.22.5 and are kept as dated evidence; for current instructions see `README.md`, `DEPLOY.md`, `docs/PRODUCTION-DEPLOYMENT.md` and `CHANGELOG.md`. Never deploy below v0.22.5, and once migration 0021/0022 data exists never below v0.23.1.
+
 - **Current release:** v0.22.5 — retailer-link reverse-proxy fix (PR #18) on top of v0.22.4 legacy-allocation double-count fix and v0.22.3 split cash allocation. **Deploy v0.22.5 or later, never earlier** (v0.22.4 and earlier mint retailer links with the internal proxy host; v0.22.3 and earlier reopen the double-count hole). See `CHANGELOG.md`.
 - **On `main`:** `e2ba1b5` via **PR #18**.
 - **CI:** GitHub Actions run **#137** — **970 tests, 969 passed, 0 failed, 1 skipped**, hosted cash-allocation browser journey passed.

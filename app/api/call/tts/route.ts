@@ -5,6 +5,8 @@ import { requireStaffUser } from "@/lib/auth";
 import { callingGate } from "@/lib/workspace";
 import { requireAiRateLimit, readJsonBodyWithLimit } from "@/lib/ai-rate-limit";
 import { requireCsrf } from "@/lib/csrf";
+import { recordUsage } from "@/lib/intelligence-db";
+import { randomUUID } from "node:crypto";
 
 export const runtime = "nodejs";
 
@@ -37,12 +39,29 @@ export async function POST(req: Request) {
   if (!text) return NextResponse.json({ error: "text is required" }, { status: 400 });
   try {
     const id = await synthesizeSpeechFile(text);
+    // Meter synthesis for AI-cost completeness: gTTS is a known-free
+    // provider (no key, no charge), recorded as such — never as an
+    // unknown-cost event. Best-effort; speech stands either way.
+    try {
+      await recordUsage({
+        distributorId: staff.distributorId, provider: "gtts", model: "gtts",
+        feature: "browser_negotiation", requestType: "tts", success: true,
+        idempotencyKey: randomUUID(),
+      });
+    } catch { /* metering is best-effort */ }
     const file = speechFilePath(id) as string;
     const mp3 = await readFile(file);
     return new NextResponse(new Uint8Array(mp3), {
       headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" },
     });
   } catch {
+    try {
+      await recordUsage({
+        distributorId: staff.distributorId, provider: "gtts", model: "gtts",
+        feature: "browser_negotiation", requestType: "tts", success: false,
+        idempotencyKey: randomUUID(),
+      });
+    } catch { /* metering is best-effort */ }
     return NextResponse.json({ error: "Voice unavailable" }, { status: 502 });
   }
 }

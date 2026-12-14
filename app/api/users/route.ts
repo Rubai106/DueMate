@@ -8,6 +8,7 @@ import {
 } from "@/lib/db";
 import { hashPassword, requireAdminUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
+import { staffLimitGate } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -55,6 +56,10 @@ export async function POST(req: Request) {
       { error: "role must be admin (owner), accountant, staff or sr" },
       { status: 400 }
     );
+  }
+  const staffLimit = await staffLimitGate(session.distributorId);
+  if (!staffLimit.ok) {
+    return NextResponse.json({ error: staffLimit.error }, { status: staffLimit.status });
   }
   if (await getUserByUsername(username)) {
     return NextResponse.json(

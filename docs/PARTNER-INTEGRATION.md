@@ -3,7 +3,7 @@
 Read-only partner access to one DueMate workspace, plus outbound
 webhook notifications. Machine-readable contract:
 [`openapi-partner.yaml`](./openapi-partner.yaml). Implementation:
-`lib/partner.ts`, `app/api/partner/v1/`, migration `0022`.
+`lib/partner.ts`, `lib/webhook-sender.ts`, `app/api/partner/v1/`, migration `0022`.
 
 ## What exists, and what deliberately does not
 
@@ -76,17 +76,50 @@ window). `verifyWebhookSignature` in `lib/partner.ts` is the reference
 implementation. Deduplicate on `Idempotency-Key`
 (`invoice.created:<distributor_id>:<invoice_id>`).
 
-### Delivery status — honest current state
+### Delivery — sender worker
 
 Emitting records one **pending delivery row** per subscribed endpoint
-(`webhook_deliveries`), idempotently per idempotency key. **No HTTP
-sender worker runs yet**: deliveries are recorded and retry-tracked
-(`buildDeliveryRequest` builds the exact signed request with a fresh
-signature per attempt; `markDeliveryResult` records the outcome with
-exponential backoff, 1m→1h, max 5 attempts, then `failed`), but
-nothing POSTs them until a sender is wired to that seam. Do not build
-a partner launch on webhook arrival until that sender exists; poll
-the read-only invoices API instead.
+(`webhook_deliveries`), idempotently per idempotency key. The sender
+(`lib/webhook-sender.ts`) POSTs due deliveries with the signed
+request above and records each outcome on the delivery row:
+2xx → `delivered`; anything else (non-2xx, timeout, network error,
+redirect — redirects are never followed) → retry with exponential
+backoff (1m, 2m, 4m, 8m, capped 1h), max 5 attempts, then `failed`.
+Every attempt carries the **same `Idempotency-Key`** (deduplicate on
+it) and a **fresh signature timestamp**, so retries stay inside the
+300s replay window. Concurrent sender runs claim rows atomically
+and never POST the same delivery twice.
+
+There is **no mandatory worker process**. Two triggers drain due
+deliveries:
+
+- **CLI (reliable path):** `npm run webhooks:deliver`
+  (`scripts/webhook-deliver.ts`; `--limit`, `--distributor`,
+  `--timeout-ms`). Schedule it every minute or few minutes with
+  cron / a systemd timer / Render cron. Exit `0` = run completed
+  (retries rescheduled is normal), `2` = disabled (see below),
+  `1` = failure. Each run prints a JSON summary
+  (`claimed/delivered/retryScheduled/failed/skipped`).
+- **Opportunistic:** after an invoice is created, the app
+  fire-and-forget drains that workspace's due deliveries, so the
+  first attempt usually lands within seconds. On in production by
+  default; `DUEMATE_WEBHOOK_OPPORTUNISTIC=off` disables it, `=on`
+  enables it outside production. Retries still need the CLI (or a
+  later invoice) once their backoff expires — schedule the CLI.
+
+The sender **fails closed without `DUEMATE_PARTNER_SECRET_KEY`**:
+with the key unset or malformed, a run claims nothing, sends
+nothing, and burns no retry attempts (CLI exit `2`). If the key was
+rotated, stored secrets no longer decrypt; those attempts fail with
+a generic signing error and the endpoints must be re-registered.
+
+Send-time SSRF posture: the stored URL is re-validated (https, or
+http only for localhost development; no embedded credentials;
+literal private/link-local/metadata addresses refused), redirects
+are not followed, and each attempt times out (10s default). A
+public hostname resolving to a private address (DNS rebinding) is
+not pinned — endpoints are owner-registered; egress-filter the
+worker if you need that guarantee.
 
 ## Onboarding funnel (internal)
 

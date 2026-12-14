@@ -19,7 +19,7 @@ import {
 import { hasCallConsent, consentKind } from "./consent.ts";
 import { canAskPayment, validatePromiseAmount, validatePromiseDate, addDaysISO } from "./rules.ts";
 import { dhakaTodayISO } from "./dates.ts";
-import { groqChatWithUsage } from "./groq.ts";
+import { groqChatWithUsage, GROQ_CHAT_MODEL } from "./groq.ts";
 import { recordUsage, recordTrace } from "./intelligence-db.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { formatTaka } from "./format.ts";
@@ -428,6 +428,9 @@ export async function runCallTurn(
     }
     return { ok: true, ...parsed };
   } catch {
+    // Meter the failed turn too: AI cost reporting must count it as
+    // an unpriced event (token usage unknown), not miss it entirely.
+    try { await recordUsage({ distributorId: shop?.distributor_id ?? null, provider: "groq", model: GROQ_CHAT_MODEL, feature: "browser_negotiation", requestType: "chat", success: false, inputTokens: null, outputTokens: null, idempotencyKey: randomUUID() }); } catch {}
     return { ok: false, status: 502, error: "The AI line is unavailable right now." };
   }
 }

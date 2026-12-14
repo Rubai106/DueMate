@@ -23,6 +23,7 @@ DueMate is a record and agreement tool. It does not hold money, does not score c
 - **Import** — daily Excel/CSV import with English/Bangla column mapping, per-row outcomes and batch records; handwritten khata photo OCR with an uncertain-row review gate.
 - **Roles** — owner, accountant, staff, and sales representatives (SRs) who see only their route shops in a phone workspace at `/sr`.
 - **AI-assisted browser negotiation** — staff-led, in-browser Bangla negotiation. Voice audio is sent to Groq (US) for transcription and reply drafting. Automated outbound phone calls are **not** offered.
+- **Receivables intelligence & responsible collections** — immutable daily snapshots with trend/ageing movement (gaps shown as gaps), a central collection-policy engine (dispute/no-contact/quiet-hours gates enforced server-side), period close-out, workspace export with a SHA-256 manifest, and a read-only partner API with signed webhooks.
 - **Self-service registration & platform console** — 30-day trial workspace (20 shops, 100 invoices, enforced server-side); AI negotiation and payment links unlock only after platform-admin approval with a recorded verification; workspace approval/suspension and audited platform-admin grants.
 
 ## How it works
@@ -54,15 +55,15 @@ Notes: `npm ci` downloads the spreadsheet parser (SheetJS CE 0.20.3) from the of
 
 ## Deployment
 
-The live demo deploys from `render.yaml` (Render Blueprint, free web service) with an external Neon PostgreSQL database supplied through Render environment variables. Set `NEXT_PUBLIC_APP_URL` to the public HTTPS address — retailer links are generated from it. Migrations run at boot; `/api/health/ready` reports database and migration state. Guides: [DEPLOY.md](DEPLOY.md) · [Production deployment](docs/PRODUCTION-DEPLOYMENT.md) · [Install](docs/INSTALL.md) · [Migration and recovery](docs/MIGRATION-AND-RECOVERY.md) — read the rollback section first: rollback means restoring a backup, never running migration `down()` against production data, and never deploying below v0.22.5.
+The live demo deploys from `render.yaml` (Render Blueprint, free web service) with an external Neon PostgreSQL database supplied through Render environment variables. Set `NEXT_PUBLIC_APP_URL` to the public HTTPS address — retailer links are generated from it. Migrations run at boot; `/api/health/ready` reports database and migration state. Guides: [DEPLOY.md](DEPLOY.md) · [Production deployment](docs/PRODUCTION-DEPLOYMENT.md) · [Install](docs/INSTALL.md) · [Migration and recovery](docs/MIGRATION-AND-RECOVERY.md) — read the rollback section first: rollback means restoring a backup, never running migration `down()` against production data, and never deploying below v0.22.5 — and once migration 0021–0023 data exists, never below v0.23.1; restore a backup instead.
 
 ## Testing
 
-`npm test` runs the Node test suite against a loopback PostgreSQL (`duemate_test`): 970 tests (969 passing, 1 skipped where Tesseract is absent), plus a hosted browser journey for cash allocation. GitHub Actions runs install, tests, typecheck and production build on every push and pull request to `main`.
+`npm test` runs the Node test suite against a loopback PostgreSQL (`duemate_test`): 1033 tests (1032 passing, 0 failing, 1 skipped where Tesseract is absent; count at v0.23.2), plus a hosted browser journey for cash allocation. GitHub Actions runs install, tests, typecheck and production build on every push and pull request to `main`.
 
 ## Project structure
 
-`app/` Next.js routes and UI (dashboard, retailer, admin, sr, api) · `lib/` domain logic (ledger, promises, allocation, auth, AI, import) · `migrations/` versioned PostgreSQL migrations (0001–0020) · `scripts/` bootstrap, seed, drills, reviews · `tests/` unit + database-backed suite · `docs/` install, environment, deployment, security and role guides · `CONGRESS/` competition submission packet and dated release records.
+`app/` Next.js routes and UI (dashboard, retailer, admin, sr, api) · `lib/` domain logic (ledger, promises, allocation, auth, AI, import) · `migrations/` versioned PostgreSQL migrations (0001–0023) · `scripts/` bootstrap, seed, drills, reviews · `tests/` unit + database-backed suite · `docs/` install, environment, deployment, security and role guides · `CONGRESS/` competition submission packet and dated release records.
 
 Role guides: [Distributor onboarding](docs/guides/DISTRIBUTOR-ONBOARDING.md) · [Accountant](docs/guides/ACCOUNTANT.md) · [SR](docs/guides/SR.md) · [Retailer (বাংলা)](docs/guides/RETAILER.md) · [Payment verification](docs/guides/PAYMENT-VERIFICATION.md) · [Credit notes](docs/guides/CREDIT-NOTES.md) · [CSV import](docs/guides/CSV-IMPORT.md) · [Trial](docs/guides/TRIAL.md) · [Security and privacy](docs/guides/SECURITY-AND-PRIVACY.md)
 
@@ -72,4 +73,4 @@ Honest current state, kept current in [known limitations](CONGRESS/production-re
 
 ## Status
 
-v0.22.5, live since 13 December 2026. Release history: [CHANGELOG.md](CHANGELOG.md). Competition packet and evidence: [CONGRESS/](CONGRESS/one-page-summary.md). Private project — no license granted; all rights reserved.
+v0.23.1 on `main` (`c834740`, PR #23), live at the demo URL above (demo live since 13 December 2026; free-tier, demo-grade hosting). Release history: [CHANGELOG.md](CHANGELOG.md). Competition packet and evidence: [CONGRESS/](CONGRESS/one-page-summary.md). Private project — no license granted; all rights reserved.

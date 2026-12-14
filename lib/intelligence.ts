@@ -31,13 +31,14 @@ export function closeOut(o: { opening: number; actualClosing?: number } & Period
   const discrepancy = o.actualClosing === undefined ? null : o.actualClosing - closing;
   return { ...o, closing, reconciles: discrepancy === 0, discrepancy };
 }
-export interface Plan { max_shops: number | null; max_invoices: number | null; max_staff: number | null; max_ai_per_month: number | null; price_minor: number | null; grace_days: number; features: Record<string, boolean>; }
+export interface Plan { max_shops: number | null; max_invoices: number | null; max_staff: number | null; max_ai_per_month: number | null; price_minor: number | null; currency?: string; grace_days: number; features: Record<string, boolean>; }
 export function entitlement(plan: Plan, usage: Record<string, number>, trialEndsAt: string | null, now = new Date()) {
   const limits: [string, number | null][] = [["shops", plan.max_shops], ["invoices", plan.max_invoices], ["staff", plan.max_staff], ["ai", plan.max_ai_per_month]];
   const rows = limits.map(([k, max]) => ({ key: k, used: usage[k] ?? 0, max, state: max === null ? "unlimited" : (usage[k] ?? 0) >= max ? "reached" : (usage[k] ?? 0) >= max * 0.8 ? "warning" : "ok" }));
   const expired = trialEndsAt ? new Date(trialEndsAt) < now : false;
   const graceEnd = trialEndsAt ? new Date(new Date(trialEndsAt).getTime() + plan.grace_days * 864e5) : null;
-  return { rows, priceLabel: plan.price_minor === null ? "Pricing not yet set" : String(plan.price_minor),
+  return { rows, priceLabel: plan.price_minor === null || plan.price_minor === undefined ? "Pricing not yet set"
+      : `${(plan.currency ?? "BDT") === "BDT" ? "৳" : ""}${(plan.price_minor / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}${(plan.currency ?? "BDT") === "BDT" ? "" : ` ${plan.currency}`}/month`,
     phase: !expired ? "active" : graceEnd && now <= graceEnd ? "grace" : "expired-read-preserved",
     note: "Expiry/downgrade never deletes data; historical records and exports stay accessible." };
 }

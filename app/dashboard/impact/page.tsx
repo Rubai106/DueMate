@@ -85,12 +85,16 @@ export default async function ImpactPage({ searchParams }: { searchParams: SP })
                 const value = !m
                   ? "Excluded (demo data)"
                   : m.value === null
-                    ? "Not measured (no denominator records)"
+                    ? def.unit === "days"
+                      ? "Unknown (no recorded resolution time)"
+                      : "Not measured (no denominator records)"
                     : def.unit === "percent"
                       ? `${m.value}%`
                       : def.unit === "taka"
                         ? formatTaka(m.value)
-                        : String(m.value);
+                        : def.unit === "days"
+                          ? `${m.value} day(s)`
+                          : String(m.value);
                 return (
                   <tr key={def.key} className="border-t border-white/10 align-top">
                     <th scope="row" className="py-3 pr-3 text-left font-semibold">{def.label}</th>
