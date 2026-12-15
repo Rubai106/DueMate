@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.23.16 — Live /docs module (15 Dec)
+
+- Public `/docs`: YC-style pitch (problem → vision), product overview, feature matrix with live/partial/planned status, SVG architecture + data-flow diagrams, stack, API, data/AI layers, roadmap, performance, security, KPI definitions, honest limitations, team SCREWERS (initials avatars, no invented emails/photos), recent changelog. Search + section anchors, responsive, deep green/paper.
+- Live status from app state: package version, database check, Groq configured flag, release test count. No invented traction — pilot/interviews/WTP stated as not yet existing.
+- Admin control: platform-admin visibility toggle + optional schedule window in the admin console, persisted (migration 0029 `docs_settings`), CSRF-protected platform API. Default ON with no window — the brief's June 10–14 default would hide /docs during Congress judging, so public-now is the deliberate override. OFF/outside window shows "Not available".
+- Tests: 8 new (`tests/docs-module-02316.test.ts`); suite 1,143 tests. No financial-rule or consent change.
+
 ## v0.23.15 — Voice hardening (15 Dec)
 
 - Live voice test (gTTS → Whisper → logic) found Whisper garbles defeating exact matching: "আর ফোন কর্বেন্না" (stop) was not read as a stop, "শোম্বার/শম্বার" (Monday) and "পন্ছিশ/পোছিশ" (25) / "একুষ" (21) read as clarify, "হ্যে, তিকাছে, নিশ্জিত" was not a confirmation, and the model inferred Wed 16 Dec from a garbled Monday — a lock landed on a date never repeat-back confirmed.
