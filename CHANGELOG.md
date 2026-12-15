@@ -1,15 +1,23 @@
 # DueMate changelog
 
+## v0.23.13 — Load-test evidence fix (15 Dec)
+
+- `scripts/load-20-users.mjs` rewritten: the v0.23.12 script signed half its users in as `owner-demo` (an account the seed never creates; the seed creates `demo-staff-d1`/`demo-staff-d2`), never failed on a 401 login, and counted only 5xx responses as read errors — its "20 concurrent users, 500/500 OK" was not evidence of 20 authenticated users and is withdrawn.
+- The new script provisions 20 distinct users in the disposable demo database (10 per seeded distributor), fails the run on any non-200 login, asserts 20 distinct usernames and session tokens, verifies each session via `/api/auth/me` plus seeded shops/invoices, runs 480 reads + 20 shop-create writes mixed concurrent counting every non-expected status as an error (redirects not followed), and verifies each created shop afterwards. Disposable-demo + loopback guards refuse unsafe targets.
+- Measured rerun (local production build, shared-CPU sandbox): 20/20 logins HTTP 200, 480 reads all 200, 20 writes all 201 and verified, 0 errors, read p50 720 ms / p95 1,249 ms / p99 1,428 ms, write p95 891 ms, health green after. Local evidence only — no load test against the live free instance, and no live-tier capacity claim.
+- Docs claim updated to the measured profile only (README, known limitations). No product behaviour, financial rule, consent or disclosure wording changed.
+- Verified: suite 1,121 tests (5 new load-script pins), typecheck and production build clean, browser interactions and hardening checks and cash-review re-run (see PR).
+
 ## v0.23.12 — Final polish (15 Dec)
 
 - Ledger balances now use the collectible amount (approved credit notes subtracted) for outstanding, primary-remaining and per-invoice remaining figures; searching a settled invoice shows it with a Settled state instead of hiding the shop or labelling it "Collection paused".
 - Close-out API validates `from`/`to` as real calendar dates before deriving the default 30-day range, so an invalid date returns 400 instead of a 500.
 - Refreshing today's receivables snapshot also updates `captured_at` and `definition_version` (past days remain immutable).
 - Demo-data badge is visible on narrow screens too, not only above 901px.
-- Docs synchronised to v0.23.12 (known limitations, README, judge demo guide, innovation/business/impact headers, Congress one-page summary and evidence register); the duplicate v0.23.11 changelog heading below is corrected — simplification was v0.23.10, the UI/UX alignment audit v0.23.11.
-- Scalability: migration 0028 hot-path indexes (incl. sessions token_hash), scoped permission queries, auth existence check; 20-concurrent-user load profile clean locally.
+- Docs synchronised to v0.23.12 (known limitations, README, judge demo guide, innovation/business/impact headers, Congress one-page summary); the duplicate v0.23.11 changelog heading below is corrected — simplification was v0.23.10, the UI/UX alignment audit v0.23.11.
+- Scalability: migration 0028 hot-path indexes (incl. sessions token_hash), scoped permission queries, auth existence check; 20-concurrent-user load profile reported clean locally — later found invalid (phantom `owner-demo` login, 5xx-only error counting) and withdrawn; corrected rerun in v0.23.13.
 - Congress evidence-closure pack added: distributor discovery/WTP, permissioned pilot, independent Bangla evaluation, external application-security assessment and NRB contribution protocols. These are collection instruments, not completed validation.
-- No financial rule, consent or disclosure wording changed. Latest verified GitHub Actions run #176: 1,116 tests passed, 0 failed and 0 skipped; build/typecheck, browser-interactions and cash-review jobs all passed.
+- No financial rule, consent or disclosure wording changed. Latest verified GitHub Actions run #176: 1,116 tests passed, 0 failed and 0 skipped; build/typecheck, browser-interactions and cash-review jobs all passed. Verified locally: suite 1,116 tests, 1,116 passed / 0 failed / 0 skipped locally (CI skips 2 where Tesseract/network fixtures are absent).
 
 ## v0.23.11 — UI/UX alignment audit (15 Dec)
 
