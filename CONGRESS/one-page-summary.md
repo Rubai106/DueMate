@@ -1,6 +1,6 @@
 # DueMate · Team SCREWERS · FinSphere
 
-**Current build: v0.23.12** (final polish on v0.23.11 UI/UX alignment audit / v0.23.10 simplification pass; migrations through 0027). suite 1,114 tests, 1,114 passed / 0 failed / 0 skipped locally (CI skips 2 where Tesseract/network fixtures are absent). The public demo serves the last deployed release, which may lag v0.23.12 until deployed and verified. The dated evidence paragraph below describes the earlier build it names and is kept as history.
+**Current build: v0.23.12** (final polish on v0.23.11 UI/UX alignment audit / v0.23.10 simplification pass; migrations through 0028). suite 1,116 tests, 1,116 passed / 0 failed / 0 skipped locally (CI skips 2 where Tesseract/network fixtures are absent). The public demo serves the last deployed release, which may lag v0.23.12 until deployed and verified. The dated evidence paragraph below describes the earlier build it names and is kept as history.
 
 **Problem and users.** Bangladeshi distributors supply shops on credit and chase overdue invoices by phone, paper khata and spreadsheets. Shopkeeper and distributor often end the same call remembering different amounts, and part-payments go unrecorded. DueMate has three users. The **distributor owner** sees every open invoice and what has really been paid. **Collection staff** work a ranked queue. The **retailer** needs no app and no account, only a private one-time link.
 

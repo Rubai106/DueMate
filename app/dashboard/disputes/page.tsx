@@ -18,8 +18,7 @@ export const runtime = "nodejs";
 // and escalations — nothing else.
 export default async function DisputesPage() {
   // v0.11.16, tenant isolation (review P0): this distributor's rows
-  // only. await getPermissions() stays global — it is looked up by these
-  // scoped shop ids only. The staff list for escalation assignment is
+  // only, permissions included (scoped query, v0.23.12 scalability). The staff list for escalation assignment is
   // this distributor's active accounts only.
   const distributorId = await dashboardDistributorId();
   const shops = await listShops(distributorId);
@@ -27,7 +26,7 @@ export default async function DisputesPage() {
 
   // Default-deny (v0.11.0, Phase 2 item 2d): a shop with no permission
   // record is NOT callable, so the fallback here is false, not true.
-  const permissions = await getPermissions();
+  const permissions = await getPermissions(distributorId);
   const permissionRecords = await getPermissionRecords(distributorId);
   const policyShops = await Promise.all(shops.map(async (s2) => {
     const rec = permissionRecords.get(s2.id);
