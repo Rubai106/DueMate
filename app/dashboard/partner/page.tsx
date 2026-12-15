@@ -1,6 +1,7 @@
 import { cardCls, Kicker, TopBar } from "../ui";
 import { dashboardSession } from "../tenant";
 import { listPartnerKeys, listWebhookEndpoints, listDeliveries } from "@/lib/partner";
+import { webhookDeliveryCounts } from "@/lib/webhook-sender";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -15,8 +16,9 @@ const DOCS_URL = "https://github.com/Rubai106/DueMate/blob/main/docs/PARTNER-INT
 
 export default async function PartnerPage() {
   const { distributorId } = await dashboardSession();
-  const [keys, endpoints, deliveries] = await Promise.all([
+  const [keys, endpoints, deliveries, backlog] = await Promise.all([
     listPartnerKeys(distributorId), listWebhookEndpoints(distributorId), listDeliveries(distributorId, 20),
+    webhookDeliveryCounts(distributorId).catch(() => ({ pending: 0, failed: 0, delivered: 0 })),
   ]);
   const rows = (items: any[], render: (r: any) => string) => (
     items.length === 0
@@ -50,7 +52,7 @@ export default async function PartnerPage() {
         ? "No deliveries yet"
         : `${deliveries.length} recent deliver${deliveries.length === 1 ? "y" : "ies"}`,
       empty: "No webhook deliveries yet.",
-      next: "Deliveries appear here after the first event. Each one is signed and retried automatically — nothing to set up on this page.",
+      next: `Backlog: ${backlog.pending} pending · ${backlog.failed} exhausted (failed) · ${backlog.delivered} delivered. Retries run on the scheduled tick ping; on the free host they wait while the instance sleeps.`,
       list: rows(deliveries as any[], (d) => `${d.event_type} · ${d.status} · attempts ${d.attempts}${d.response_status ? ` · HTTP ${d.response_status}` : ""}`),
     },
   ];

@@ -424,3 +424,13 @@ export function triggerWebhookDeliverySafe(
   inFlight.set(distributorId, run);
   return run;
 }
+
+/** Delivery backlog counts for monitoring (pending / exhausted-failed / delivered). */
+export async function webhookDeliveryCounts(distributorId?: number): Promise<{ pending: number; failed: number; delivered: number }> {
+  const rows = (await getPool().query<{ status: string; n: number }>(
+    `SELECT status, COUNT(*)::int AS n FROM webhook_deliveries ${distributorId ? "WHERE distributor_id = $1" : ""} GROUP BY status`,
+    distributorId ? [distributorId] : []
+  )).rows;
+  const by = Object.fromEntries(rows.map((r) => [r.status, Number(r.n)]));
+  return { pending: by.pending ?? 0, failed: by.failed ?? 0, delivered: by.delivered ?? 0 };
+}

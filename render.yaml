@@ -22,6 +22,11 @@
 # retired; do not leave it set. Migrations + admin bootstrap run at
 # start (idempotent).
 #
+# WEBHOOK RETRIES: Render cron jobs are paid, so none is declared.
+# Retries ride the existing external tick ping (AUTO_CALL_TICK_SECRET,
+# cron-job.org/UptimeRobot free) which also wakes the instance; while
+# it sleeps, retries wait. Backlog counts show on Partner page + tick.
+#
 # FREE PLAN (staging/demo-grade): the web service is on Render's free
 # plan (Singapore) and the Neon database is on Neon's free tier. The
 # free instance sleeps after ~15 minutes of inactivity and takes

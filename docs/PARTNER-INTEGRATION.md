@@ -108,8 +108,12 @@ deliveries:
   fire-and-forget drains that workspace's due deliveries, so the
   first attempt usually lands within seconds. On by default in
   production; `DUEMATE_WEBHOOK_OPPORTUNISTIC=off` disables it, `=on`
-  enables it outside production. Retries still need the CLI (or a
-  later invoice) once their backoff expires — schedule the CLI.
+  enables it outside production. Retries run on the scheduled tick
+  ping (`/api/calls/auto/tick`, same free external scheduler that wakes
+  the instance; Render cron is paid and not declared in render.yaml),
+  or the CLI. While the free instance sleeps, retries wait. Pending /
+  exhausted / delivered backlog counts show on the Partner page and in
+  the tick response (`webhookBacklog`).
 
 The sender **fails closed without `DUEMATE_PARTNER_SECRET_KEY`**:
 with the key unset or malformed, a run claims nothing, sends

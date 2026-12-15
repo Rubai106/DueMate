@@ -1,5 +1,12 @@
-# DueMate changelog
+# Changelog
 
+## v0.23.14 — Step 4 issues (15 Dec)
+
+- Cash idempotency: retry response now reports current allocated total/remaining (was as-of original payment, stale after later confirmed payments) + regression test.
+- Webhook retries ride the scheduled tick ping (Render cron is paid, not declared); pending/exhausted/delivered backlog on Partner page + tick response. Free host sleep delays retries — stated plainly.
+- `/api/health/ready` reports package `version` for live reconciliation.
+- Bangla positioning precise: Bangla-enabled retailer negotiation; staff dashboard primarily English, Bangla draft unreviewed.
+- Step 4 evidence pack assessed: workstreams duplicate evidence-closure protocols; new judge Q&A/safeguards integrated, baseline synced. No evidence fabricated.
 ## v0.23.13 — Load-test evidence fix (15 Dec)
 
 - `scripts/load-20-users.mjs` rewritten: the v0.23.12 script signed half its users in as `owner-demo` (an account the seed never creates; the seed creates `demo-staff-d1`/`demo-staff-d2`), never failed on a 401 login, and counted only 5xx responses as read errors — its "20 concurrent users, 500/500 OK" was not evidence of 20 authenticated users and is withdrawn.
