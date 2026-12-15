@@ -2,6 +2,8 @@
 
 Current release v0.23.12 (final polish on the v0.23.11 UI/UX alignment audit; the live demo serves the last deployed release). The dependency set has not changed since the v0.22.2 audit below — `package-lock.json` is unchanged through v0.23.2 and only the version field in `package.json` moved (checked 14 December 2026) — so its findings stand for that lockfile; if v0.23.12 (or any later release) changes any dependency, re-run the audit before relying on it. the OSV check itself was last run for v0.22.2/v0.22.5, so re-run it before any dependency change. A free demo deployment is live (Render + external Neon); no external security assessment has been done.
 
+**Important scope note:** this is a dependency advisory review, not an independent application penetration test. The external application-security assessment remains outstanding; its proposed [scope and acceptance criteria](../CONGRESS/evidence-closure/EXTERNAL-SECURITY-ASSESSMENT.md) are documented separately.
+
 Scope: every package in `package-lock.json` (production and dev), checked
 by exact name+version against the [OSV database](https://osv.dev)
 (`POST https://api.osv.dev/v1/querybatch`, re-run 13 Dec 2026 for v0.22.2). `npm audit`
