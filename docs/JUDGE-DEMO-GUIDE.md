@@ -17,10 +17,11 @@ Q&A, or video). Written 14 December 2026.*
 > the v0.23.2/v0.23.3 audit and hardening passes; demo them from the
 > live site once deployed, otherwise from a local v0.23.12 build — do
 > not claim the live demo is v0.23.12 until its deployed release is
-> confirmed. Suite 1,116 tests, 1,116 passed / 0 failed / 0 skipped locally
-> (CI skips 2 where Tesseract/network fixtures are absent); migrations through 0028. All demo data is synthetic. There is no pilot,
+> confirmed. Latest verified GitHub Actions run #176: 1,116 tests passed, 0 failed and 0 skipped; build/typecheck, browser-interactions and cash-review jobs all passed. Migrations through 0028. All demo data is synthetic. There is no pilot,
 > no customer, no live bKash (sandbox only), and no automated calling —
-> say so before a judge has to ask.
+> say so before a judge has to ask. The five human-evidence protocols are
+> in the [evidence-closure pack](../CONGRESS/evidence-closure/README.md);
+> none of those activities is being presented as completed.
 
 ## 1. The 3-minute pitch demo (timed)
 
@@ -54,8 +55,7 @@ frequency caps, no-contact never bypassed — enforced server-side on every
 surface, including link minting."
 
 **2:45–3:00 — Honest close.** "No pilot yet, price not set, bKash sandbox,
-no auto-calling by decision. Next: distributor interviews with price
-questions and one permissioned pilot against a two-week baseline. The code,
+no auto-calling by decision. Next: follow the [evidence-closure plan](../CONGRESS/evidence-closure/README.md): distributor interviews with numeric price questions, a permissioned pilot, independent Bangla review, external security assessment and an attributable NRB contribution. The code,
 tests and limitations are all inspectable." *(Screen: README limitations /
 known-limitations.)*
 
@@ -157,8 +157,7 @@ evidence only, no real-conversation accuracy claim.
   Design is portable, localisation is not; we claim inspectability and
   no-lock-in exports, not traction abroad.
 - **"Test evidence?"** Suite 1,116 tests, 1,116 passed / 0 failed / 0 skipped
-  locally (CI skips 2 where Tesseract/network fixtures are absent),
-  typecheck + production build clean, browser checks at 360/1280px, CI per
+  in GitHub Actions run #176, typecheck + production build clean, and browser-interactions/cash-review workflows passed; browser checks at 360/1280px; CI per
   push/PR. Synthetic fixtures only.
 - **"What do you do in the live-build hour?"** Whatever judges ask within
   the codebase — e.g. a policy parameter, an export field, a Bangla string

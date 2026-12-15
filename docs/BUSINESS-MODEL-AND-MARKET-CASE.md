@@ -109,7 +109,7 @@ plans from ৳1,500/month plus a ৳10,000 onboarding package
 launch pricing from ৳4,990/year (https://www.hishab.com.bd/traders/). These
 show Bangladeshi traders are already asked to pay four-figure taka amounts
 for dues software; they say nothing about whether anyone will pay *us*.
-Our price will be set with pilot distributors, or not at all.
+Our price will be set with pilot distributors, or not at all. Current interview, price-discovery and permissioned-pilot instruments are in the [evidence-closure pack](../CONGRESS/evidence-closure/README.md); no responses or price commitments have been collected yet.
 
 ## 4. Unit economics — what we can and cannot compute
 
