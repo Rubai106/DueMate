@@ -2842,8 +2842,13 @@ export async function closePromise(promiseId: number, outcome: "KEPT" | "BROKEN"
   });
 }
 
-export async function getPermissions(): Promise<Map<number, boolean>> {
-  const rows = await q<{ shop_id: number; calls_allowed: number }>("SELECT * FROM shop_permissions");
+export async function getPermissions(distributorId?: number): Promise<Map<number, boolean>> {
+  const rows = distributorId === undefined
+    ? await q<{ shop_id: number; calls_allowed: number }>("SELECT shop_id, calls_allowed FROM shop_permissions")
+    : await q<{ shop_id: number; calls_allowed: number }>(
+        "SELECT p.shop_id, p.calls_allowed FROM shop_permissions p JOIN shops s ON s.id=p.shop_id WHERE s.distributor_id=$1",
+        [distributorId]
+      );
   return new Map(rows.map((r) => [r.shop_id, r.calls_allowed === 1]));
 }
 
@@ -5140,4 +5145,10 @@ export async function assignConfirmedCashSplit(tenant: number, actor: number, in
     }
     return {codes, duplicate:false, allocated:total, remainder:remainderBefore-total};
   });
+}
+
+/** Existence check without loading every user row (auth hot path). */
+export async function anyUsersExist(): Promise<boolean> {
+  const row = await qOne<{ exists: boolean }>("SELECT EXISTS(SELECT 1 FROM users) AS exists");
+  return row?.exists === true;
 }

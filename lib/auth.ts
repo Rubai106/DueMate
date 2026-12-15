@@ -4,7 +4,7 @@ import {
   getUserById,
   getSessionByTokenHash,
   deleteSession,
-  listUsers,
+  anyUsersExist,
   type UserRow,
 } from "./db.ts";
 
@@ -168,7 +168,7 @@ export async function getMePayload(req: Request): Promise<{
   mustChangePassword?: boolean;
   usersExist: boolean;
 }> {
-  const usersExist = (await listUsers()).length > 0;
+  const usersExist = await anyUsersExist();
   const s = await resolveSession(req);
   if (!s) return { loggedIn: false, usersExist };
   return {

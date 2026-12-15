@@ -54,9 +54,7 @@ export default async function QueuePage({
     params.sort === "amount" || params.sort === "due" ? params.sort : "rule";
   const dispatchEnabled = physicalDispatchEnabled();
   // v0.11.16, tenant isolation (review P0): this distributor's rows
-  // only. await getPermissions() stays global — it is looked up by these
-  // scoped shop ids only, so no other distributor's shop is ever
-  // named here.
+  // only, permissions included (scoped query, v0.23.12 scalability).
   const distributorId = await dashboardDistributorId();
   const shops = await listShops(distributorId);
   const invoices = await listInvoices(distributorId);
@@ -66,7 +64,7 @@ export default async function QueuePage({
 
   // Default-deny (v0.11.0, Phase 2 item 2d): a shop with no permission
   // record is NOT callable, so the fallback here is false, not true.
-  const permissions = await getPermissions();
+  const permissions = await getPermissions(distributorId);
   // v0.15.1, Batch 4, audit J-P1-07 (honest labelling): the full
   // permission records, so every row and every call control can say
   // HOW the permission was granted — staff-attested or retailer

@@ -4,10 +4,11 @@
 
 - Ledger balances now use the collectible amount (approved credit notes subtracted) for outstanding, primary-remaining and per-invoice remaining figures; searching a settled invoice shows it with a Settled state instead of hiding the shop or labelling it "Collection paused".
 - Close-out API validates `from`/`to` as real calendar dates before deriving the default 30-day range, so an invalid date returns 400 instead of a 500.
-- Refreshing today's receivables snapshot also updates `captured_at` and `definition_version` (past days remain immutable; migrations unchanged, through 0027).
+- Refreshing today's receivables snapshot also updates `captured_at` and `definition_version` (past days remain immutable).
 - Demo-data badge is visible on narrow screens too, not only above 901px.
 - Docs synchronised to v0.23.12 (known limitations, README, judge demo guide, innovation/business/impact headers, Congress one-page summary); the duplicate v0.23.11 changelog heading below is corrected — simplification was v0.23.10, the UI/UX alignment audit v0.23.11.
-- No financial rule, consent or disclosure wording changed. Verified: suite 1,114 tests, 1,114 passed / 0 failed / 0 skipped locally (CI skips 2 where Tesseract/network fixtures are absent).
+- Scalability: migration 0028 hot-path indexes (incl. sessions token_hash), scoped permission queries, auth existence check; 20-concurrent-user load profile clean locally.
+- No financial rule, consent or disclosure wording changed. Verified: suite 1,116 tests, 1,116 passed / 0 failed / 0 skipped locally (CI skips 2 where Tesseract/network fixtures are absent).
 
 ## v0.23.11 — UI/UX alignment audit (15 Dec)
 
