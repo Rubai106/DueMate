@@ -195,3 +195,8 @@ pilot evidence on whether capacity-sharing across distributors helps
 retailers or quietly becomes a de facto shared blacklist — if the latter,
 it gets removed. That last risk is real and we name it here so judges can
 hold us to it.
+
+Execution protocols for the independent Bangla evaluation, permissioned
+pilot and external application-security assessment are in the
+[evidence-closure pack](../CONGRESS/evidence-closure/README.md). None has
+been completed; the existing synthetic set remains regression evidence only.
