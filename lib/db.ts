@@ -960,10 +960,15 @@ export async function recordCashPaymentAtomic(
           if (existing.invoice_id !== invoiceId || existing.amount !== amount) {
             return { ok: false, reason: "idempotency key already used for a different payment" } as CashAtomicResult;
           }
-          const paidRow = await qOne<{ total: number }>(
+          // Current allocated total, not as-of the original payment:
+          // a retry after later confirmed payments must report today's
+          // paid total / remaining, not a stale snapshot.
+          const paidRow = { total: await paidTotalForInvoiceTx(client, invoiceId) };
+          // Outcome stays as-of THIS payment (installment vs settled
+          // when it confirmed); paidTotal/remaining are current.
+          const asOfRow = await qOne<{ total: number }>(
             "SELECT COALESCE(SUM(amount),0) AS total FROM allocated_payments WHERE invoice_id = $1 AND id <= $2",
-            [invoiceId, existing.id],
-            client
+            [invoiceId, existing.id], client
           );
           const invoice = await qOne<InvoiceRow>("SELECT * FROM invoices WHERE id = $1", [invoiceId], client);
           const invoiceAmount = invoice ? netFace(invoice) : paidRow?.total ?? 0;
@@ -971,7 +976,7 @@ export async function recordCashPaymentAtomic(
           // confirmed reports its confirmed outcome.
           const { outcome, excess } =
             existing.matched === 1
-              ? cashOutcome(paidRow?.total ?? 0, invoiceAmount)
+              ? cashOutcome(asOfRow?.total ?? 0, invoiceAmount)
               : { outcome: "pending" as const, excess: 0 };
           return {
             ok: true,

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
 import { runAutoCallTick, previewAutoCallTick, tickTokenValid, tickSecret } from "@/lib/auto-call";
+import { deliverDueWebhooks, webhookDeliveryCounts } from "@/lib/webhook-sender";
 
 export const runtime = "nodejs";
 
@@ -90,14 +91,18 @@ async function tick(req: Request) {
     // the external ping — say so plainly in the response so the
     // deployer knows the automatic trigger is not set up yet.
     const result = await runAutoCallTick(new Date(), undefined, auth.distributorId);
+    const webhooks = await deliverDueWebhooks({ distributorId: auth.distributorId }).catch(() => null);
     return NextResponse.json({
-      ...result,
+      ...result, webhooks, webhookBacklog: await webhookDeliveryCounts(auth.distributorId).catch(() => null),
       tickSecretConfigured: false,
       note: "AUTO_CALL_TICK_SECRET is not set — the external ping cannot authenticate. Set it (DEPLOY.md) for automatic ticks.",
     });
   }
   const result = await runAutoCallTick(new Date(), undefined, auth.distributorId);
-  return NextResponse.json({ ...result, tickSecretConfigured: true });
+  // Webhook retries ride the same external ping that wakes the free
+  // instance (Render cron is paid; no in-app timer survives sleep).
+  const webhooks = await deliverDueWebhooks({ distributorId: auth.distributorId }).catch(() => null);
+  return NextResponse.json({ ...result, tickSecretConfigured: true, webhooks, webhookBacklog: await webhookDeliveryCounts(auth.distributorId).catch(() => null) });
 }
 
 export async function GET(req: Request) {

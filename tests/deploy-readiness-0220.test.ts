@@ -72,8 +72,9 @@ test("readiness: 200 with every migration applied; 503 when one is missing; no d
   let r = await ready.GET();
   let body = await r.json();
   assert.equal(r.status, 200, JSON.stringify(body));
-  assert.deepEqual(Object.keys(body).sort(), ["checkedInMs", "database", "pendingMigrations", "status"]);
+  assert.deepEqual(Object.keys(body).sort(), ["checkedInMs", "database", "pendingMigrations", "status", "version"]);
   assert.equal(body.pendingMigrations, 0);
+  assert.match(body.version, /^\d+\.\d+\.\d+$/);
   assert.equal(r.headers.get("cache-control"), "no-store");
   const pool = db.getPool();
   const last = (await pool.query("SELECT name FROM pgmigrations ORDER BY id DESC LIMIT 1")).rows[0].name;

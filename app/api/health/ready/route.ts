@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { getPool } from "@/lib/db";
+import { readFileSync } from "node:fs";
+const version = (() => { try { return JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")).version as string; } catch { return "unknown"; } })();
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,7 +32,7 @@ export async function GET() {
   }
   const ready = database && pendingMigrations === 0;
   return NextResponse.json(
-    { status: ready ? "ready" : "not_ready", database: database ? "ok" : "unreachable", pendingMigrations, checkedInMs: Date.now() - started },
+    { status: ready ? "ready" : "not_ready", version, database: database ? "ok" : "unreachable", pendingMigrations, checkedInMs: Date.now() - started },
     { status: ready ? 200 : 503, headers: { "Cache-Control": "no-store" } }
   );
 }

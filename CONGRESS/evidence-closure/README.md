@@ -1,12 +1,12 @@
 # DueMate — evidence-closure plan
 
 **Prepared:** 15 December 2026  
-**Code baseline:** `main` v0.23.12, commit `900ac1d`  
+**Code baseline:** `main` v0.23.13, commit `3d95c64` (Step 4 pack integrated; see JUDGE-QA-AND-SAFEGUARDS.md)  
 **Purpose:** close the five human-evidence gaps that limit the Congress case. This is an execution plan, not evidence that the work has happened.
 
 ## Current position — stated plainly
 
-The repository has a substantial automated engineering record. The latest GitHub Actions run checked for this baseline is [run #176](https://github.com/Rubai106/DueMate/actions/runs/49524926067): 1,116 tests passed, 0 failed, 0 skipped; build/typecheck, browser-interactions and cash-review jobs all passed.
+The repository has a substantial automated engineering record. The latest GitHub Actions run checked for this baseline is [run #180](https://github.com/Rubai106/DueMate/actions/runs/49534894004): 1,121 tests passed, 0 failed, 0 skipped; build/typecheck, browser-interactions and cash-review jobs all passed.
 
 That does **not** establish product-market fit or real-world safety. As of this plan's preparation, the following have **not** been completed:
 
