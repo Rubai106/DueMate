@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getPool,tenantInvoice,withTx,lockPromiseAtomic,setPermission,retailerShop,lockedTotalForShop,netFace } from "./db.ts";
-import { canPhoneCall,isStopRequest,isCantPay,agreedAmountFromText,agreedDateFromText,runCallTurn,type CallTurn } from "./call.ts";
+import { canPhoneCall,isStopRequest,isCantPay,agreedAmountFromText,agreedDateFromText,isConfirmOnlyTurn,weekdayFromText,runCallTurn,type CallTurn } from "./call.ts";
 import { dhakaTodayISO } from "./dates.ts";
 import { validatePromiseDate } from "./rules.ts";
 import { formatTaka } from "./format.ts";
@@ -45,14 +45,18 @@ export function interpretTurn(text:string,today:string) {
   if(isCantPay(value)||/^(?:এখন দিতে পারব না|পারব না|parbo na|dite parbo na|cannot pay|can't pay)$/i.test(value)||(WILL_NOT_PAY.test(value)&&!DENIED_OR_QUOTED.test(value))) return {intent:"decline"} as const;
   if(/wrong (?:person|number)|ভুল (?:নম্বর|মানুষ)|amar dokan na/i.test(value) || NOT_MY_SHOP.test(value)) return {intent:"identity"} as const;
   if(/dispute|ভুল (?:বিল|হিসাব)|বিল ভুল|টাকাটা ভুল|bill bhul/i.test(value) || PAYMENT_CLAIM.test(value) || GOODS_NOT_RECEIVED.test(value)) return {intent:"dispute"} as const;
+  // v0.23.15: Whisper dispute garbles — "মাল নাস্ট এশেছে আর বিল্টা ভুল
+  // আছে" / "মাল নাশ্টো" (নষ্ট heard as নাস্ট/নাশ্টো), "বিলটা ভুল".
+  if(/(?:মাল|পণ্য)\s*(?:নষ্ট|নাস্ট|নাশ্ট)|বিল(?:টা|টি)?\s*ভুল|ভুল\s*আছে/.test(value)) return {intent:"dispute"} as const;
   if(/human|মানুষের|একজনের সাহায্য|manush/i.test(value) || ASK_FOR_PERSON.test(value)) return {intent:"human"} as const;
-  if(/^(?:হ্যাঁ|জি|হ্যাঁ নিশ্চিত|নিশ্চিত করছি|yes|yes i confirm|ji|haan)[।.! ]*$/i.test(value)) return {intent:"yes"} as const;
+  if(/^(?:হ্যাঁ|জি|হ্যাঁ নিশ্চিত|নিশ্চিত করছি|yes|yes i confirm|ji|haan)[।.! ]*$/i.test(value) || isConfirmOnlyTurn(value)) return {intent:"yes"} as const;
   const digits=value.replace(/[০-৯]/g,c=>String(c.charCodeAt(0)-2534));
   if ((digits.match(/\d{4}-\d{2}-\d{2}/g)||[]).length>1 || /[.\d]\.\d|[-−]\s*\d|(?:^|\s)(?:no|না|নয়)(?:$|[\s।,!])|\b(?:or|instead|actually)\b|অথবা|নাকি/i.test(digits.replace(/\d{4}-\d{2}-\d{2}/g," "))) return {intent:"clarify"} as const;
   if(MAGNITUDE_SUFFIX.test(digits)) return {intent:"clarify"} as const;
   // A weekday named on that same weekday could mean today or next week.
   const todayDow=new Date(today+"T00:00:00Z").getUTCDay();
-  if(WEEKDAYS.some(([re,dow])=>dow===todayDow && re.test(value)) && !/\d{4}-\d{2}-\d{2}/.test(digits)) return {intent:"clarify"} as const;
+  const namedWeekday=weekdayFromText(value);
+  if(namedWeekday && namedWeekday.weekday===todayDow && !/আগামী|আগামি/.test(value) && !/\d{4}-\d{2}-\d{2}/.test(digits) && !/\d{1,2}\s+(?:জানুয়ারি|ফেব্রুয়ারি|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্টেম্বর|অক্টোবর|নভেম্বর|ডিসেম্বর)/.test(digits)) return {intent:"clarify"} as const;
   const amount=agreedAmountFromText(value);
   // "আগামীকাল"/"tomorrow" is unambiguous; Bangla "কাল"/"kal" alone can mean
   // yesterday or tomorrow and is left to the clarifying question.

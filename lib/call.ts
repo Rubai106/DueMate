@@ -184,6 +184,8 @@ export async function buildCallSystem(invoice: InvoiceRow, shop: ShopRow | undef
     // lose an agreement the retailer already made.
     `REPEAT-BACK (v0.11.16, review P1 item 5): before you mark a promise, repeat the agreed amount and date back in Bangla and ask them to confirm — for example: "আপনি কি নিশ্চিত, শুক্রবার ১১ ডিসেম্বর ৫,০০০ টাকা দেবেন?" — the amount in digits (৫,০০০), the date as weekday + day + month. Always include the amount in digits, even when the retailer said it in words ("পাঁচ হাজার টাকা" is repeated back as ৫,০০০ টাকা). If they do not confirm, or they change the amount or date, repeat the new amount and date back and ask again. Never mark a promise on the same turn you first state the amount and date. If the retailer has already confirmed the amount and date once, do NOT ask again and do NOT repeat the question — end that reply with the [PROMISE:...] marker at once.`,
     `If they say the goods were damaged, short, or the bill is wrong, apologise, say a person will review it, and do not press for payment.`,
+    // v0.23.15: garbled weekday/amount — clarify, never infer a date.
+    `If the retailer's weekday or amount is unclear or garbled in transcription, do NOT guess a date or amount — ask them to say the amount and the date again. Only repeat back terms the retailer clearly stated, with the amount and the day and month in digits.`,
     // v0.13.0, Batch 2 (audit J-P1-08): accept no and close. Before
     // this, the script had no exit for "I can't pay" except looping
     // to the turn cap — the goals pushed toward agreement, so the
@@ -414,6 +416,33 @@ export async function runCallTurn(
       action: { type: "PROMISE", date: confirmed.date, amount: confirmed.amount },
     };
   }
+  // v0.23.15 — garbled speech is read in code, never guessed by the
+  // model. The live test: "আমি আগামি শোম্বার বিশ হাজার টাকা দেবো"
+  // (next Monday, 20,000) went to the model, which invented Wed
+  // 16 Dec. Now a garbled turn that fuzzy-parses to a complete
+  // proposal gets the deterministic digit repeat-back of THOSE
+  // terms; a garbled turn that does not parse completely clarifies.
+  // Either way the model never invents a date or amount from a
+  // garble, and nothing locks until the retailer confirms digits.
+  if (lastUser && hasGarbledTerm(lastUser.content)) {
+    const amount = agreedAmountFromText(lastUser.content);
+    const date = agreedDateFromText(lastUser.content, todayISO);
+    if (amount !== null && date !== null && amount > 0 && amount <= outstanding && date >= todayISO && date <= latestDate) {
+      return { ok: true, reply: repeatBackReply(amount, date), action: { type: "NONE" } };
+    }
+    if (amount !== null && date !== null) {
+      return {
+        ok: true,
+        reply: "দুঃখিত, এই পরিমাণ বা তারিখটা মিলছে না। একজন মানুষ যাচাই করে জানাবেন, অথবা কম পরিমাণে কাছের একটি তারিখ বলুন।",
+        action: { type: "NONE" },
+      };
+    }
+    return {
+      ok: true,
+      reply: "দুঃখিত, ঠিক বুঝিনি। কত টাকা, কোন তারিখে দেবেন — পরিমাণ আর তারিখটা আবার বলুন।",
+      action: { type: "NONE" },
+    };
+  }
   // AI privacy (P0): history turns are scrubbed before they leave
   // for Groq — the exact shop name, invoice number, and shop phone,
   // plus phone/invoice-like patterns, become generic references.
@@ -465,6 +494,44 @@ export async function runCallTurn(
       }
       await recordTrace({ distributorId, invoiceId: invoice.id, eventType: "negotiation_turn", intent: "clarification", provider: "groq", model: usageRes.model, actor: "system", sourceHash: createHash("sha256").update(raw).digest("hex") }); } catch {}
     const parsed = parseCallAction(raw, history);
+    // v0.23.15 — a model repeat-back (or marker) whose amount/date
+    // differs from the retailer's own last proposal is the model
+    // inferring, not the retailer agreeing. Replace it with the
+    // deterministic digit repeat-back of the retailer's terms and
+    // ask again; the inferred terms never reach a lock. A repeat-
+    // back with no digits (weekday/words only) is likewise replaced
+    // by the digit form, so a correct agreement stays lockable.
+    {
+      const proposal = lastUserProposal(history, todayISO);
+      const replyAmount = digitAmountFromText(parsed.reply) ?? agreedAmountFromText(parsed.reply);
+      const replyDate = digitDateFromText(parsed.reply, todayISO) ?? agreedDateFromText(parsed.reply, todayISO);
+      // Weekday-only proposals compare by weekday (proposalMatchesTerms),
+      // never by a date resolved from today — "শুক্রবার" said on Friday
+      // is the Friday in the digit repeat-back, not next Friday.
+      const dateMismatch = (date: string | null) =>
+        date !== null && !proposalMatchesTerms(history, proposal?.amount ?? 0, date);
+      const markerMismatch =
+        parsed.action.type === "PROMISE" && proposal !== null &&
+        ((proposal.amount !== null && (parsed.action.amount ?? outstanding) !== proposal.amount) ||
+          dateMismatch(parsed.action.date));
+      const replyMismatch =
+        parsed.reply.includes("নিশ্চিত") && proposal !== null &&
+        ((proposal.amount !== null && replyAmount !== null && replyAmount !== proposal.amount) ||
+          dateMismatch(replyDate));
+      const replyNoDigits =
+        parsed.reply.includes("নিশ্চিত") && proposal !== null && proposal.amount !== null && proposal.date !== null &&
+        (digitAmountFromText(parsed.reply) === null || digitDateFromText(parsed.reply, todayISO) === null);
+      if ((markerMismatch || replyMismatch || replyNoDigits) && proposal && proposal.amount !== null && proposal.date !== null) {
+        return { ok: true, reply: repeatBackReply(proposal.amount, proposal.date), action: { type: "NONE" } };
+      }
+      if (markerMismatch || replyMismatch) {
+        return {
+          ok: true,
+          reply: "দুঃখিত, তারিখটা ঠিক বুঝিনি। কত টাকা, কোন তারিখে দেবেন — পরিমাণ আর তারিখটা আবার বলুন।",
+          action: { type: "NONE" },
+        };
+      }
+    }
     // Repeat-back gate (v0.11.16, review P1 item 5): a PROMISE marker
     // is only honoured when the transcript already holds the
     // repeat-back + unambiguous confirmation for that amount and date.
@@ -516,6 +583,69 @@ const EN_MONTHS = ["january", "february", "march", "april", "may", "june", "july
 const CONFIRM_RE = /হ্যাঁ|হ্যা|জি|ঠিক আছে|নিশ্চিত|yes|okay|\bok\b|confirm/i;
 const NO_TOKEN_RE = /(^|[\s,।])না([\s,।]|$)/;
 
+// ---------------------------------------------------------------------------
+// Fuzzy Bangla matching for Whisper garbles (v0.23.15, live voice test
+// 15 Dec). Whisper returns near-miss spellings — "আর ফোন কর্বেন্না" for
+// "আর ফোন করবেন না", "শোম্বার/শম্বার/সম্বার" for সোমবার, "পন্ছিশ/পোছিশ"
+// for পঁচিশ, "হ্যে, তিকাছে, নিশ্জিত" for "হ্যাঁ, ঠিক আছে, নিশ্চিত" — and
+// exact-string matching read every one of them as "clarify". The fix is
+// a consonant skeleton: strip punctuation, virama and vowel signs, fold
+// শ/ষ→স, ঠ→ত, ছ→চ, ণ→ন, and collapse doubled consonants. Garbles and
+// their clean forms share a skeleton ("কর্বেন্না" and "করবেন না" both
+// reduce to করবন; শোম্বার/শম্বার/সম্বার and সোমবার all to সমবর), and a
+// unique edit-distance-1 skeleton match covers the rest (নিশ্জিত→নিশ্চিত,
+// পন্ছিশ→পঁচিশ). Fuzzy matching only ever *reads* the retailer's words —
+// a lock still needs the digit repeat-back below, so a fuzzy read can
+// propose terms for confirmation but can never lock them by itself.
+// ---------------------------------------------------------------------------
+
+export function banglaSkeleton(text: string): string {
+  return text
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/শ|ষ/g, "স")
+    .replace(/ঠ/g, "ত")
+    .replace(/ছ/g, "চ")
+    .replace(/ণ/g, "ন")
+    .replace(/[্‌‍]/g, "") // virama + ZWNJ/ZWJ
+    .replace(/[ািীুূৃেৈোৌঁংঃ়]/g, "") // vowel signs, anusvara, nukta
+    .replace(/[^\p{L}\p{N}]/gu, "")
+    .replace(/(.)\1+/g, "$1"); // collapse doubled consonants
+}
+
+/** Tokens with punctuation stripped (Bangla marks stay attached). */
+export function speechTokens(text: string): string[] {
+  return text
+    .normalize("NFC")
+    .toLowerCase()
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
+    .filter((t) => t.length > 0);
+}
+
+function editDistance(a: string, b: string): number {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/** Token equals a vocabulary word exactly, by skeleton, or by a
+ *  distance-1 skeleton (only for skeletons of 3+ chars, so short
+ *  words like কল/না never fuzzy-match something else). */
+function fuzzyTokenEq(token: string, word: string): boolean {
+  if (token === word) return true;
+  const a = banglaSkeleton(token);
+  const b = banglaSkeleton(word);
+  if (a === b) return a.length > 0;
+  return a.length >= 3 && b.length >= 3 && a[0] === b[0] && editDistance(a, b) <= 1;
+}
+
 function digitGroups(text: string): number[] {
   const latin = text.replace(/[০-৯]/g, (d) => String(BN_DIGITS.indexOf(d)));
   return (latin.match(/\d[\d,]*/g) ?? [])
@@ -557,6 +687,9 @@ const BN_WORD_VALUES: Record<string, number> = {
   // not a value — it is a prefix modifier handled in wordAmounts
   // ("সাড়ে পাঁচ হাজার" = 5,500).
   আড়াই: 2.5, দেড়: 1.5, আড়াইশো: 250, দেড়শো: 150,
+  // v0.23.15 — Whisper garbles from the 15 Dec live voice test:
+  // পন্ছিশ/পোছিশ heard for পঁচিশ (25), একুষ for একুশ (21).
+  পন্ছিশ: 25, পোছিশ: 25, পছিশ: 25, একুষ: 21,
 };
 const BN_SCALES: Record<string, number> = { শত: 100, হাজার: 1000, লাখ: 100000, লক্ষ: 100000, কোটি: 10000000 };
 const EN_WORD_VALUES: Record<string, number> = {
@@ -579,6 +712,26 @@ function classifyNumberToken(token: string): NumberToken | null {
   // v0.17.0, F-06: সাড়ে prefixes a number word ("সাড়ে পাঁচ হাজার").
   if (token === "সাড়ে") return { kind: "half" };
   if (BN_WORD_VALUES[token] !== undefined) return { kind: "value", n: BN_WORD_VALUES[token] };
+  // v0.23.15: a garbled number word reads as its clean form only when
+  // the skeleton match is unambiguous — exactly one distinct value at
+  // the best distance (0 = same skeleton, e.g. একুষ/একুশ; 1 = one edit,
+  // e.g. পন্ছিশ/পঁচিশ). Two values tied is a guess, so it fails closed.
+  if (/[\u0980-\u09FF]/.test(token)) {
+    const sk = banglaSkeleton(token);
+    if (sk.length >= 3) { // 2-char skeletons (আছে, দেবো) are ordinary words, never fuzzy numbers
+      let best = 3;
+      const values = new Set<number>();
+      for (const [word, n] of Object.entries(BN_WORD_VALUES)) {
+        const wsk = banglaSkeleton(word);
+        // Distance-1 only for 4+ char skeletons: তারিখে (তরখ) is one
+        // edit from ত্রিশ (তরস) and must never read as 30.
+        const d = sk === wsk ? 0 : sk[0] === wsk[0] && sk.length >= 4 && wsk.length >= 3 ? editDistance(sk, wsk) : 3;
+        if (d < best) { best = d; values.clear(); values.add(n); }
+        else if (d === best) values.add(n);
+      }
+      if (best <= 1 && values.size === 1) return { kind: "value", n: [...values][0] };
+    }
+  }
   if (BN_SCALES[token] !== undefined) return { kind: "scale", n: BN_SCALES[token] };
   const lower = token.toLowerCase();
   if (EN_WORD_VALUES[lower] !== undefined) return { kind: "value", n: EN_WORD_VALUES[lower] };
@@ -699,55 +852,96 @@ function wordAmountFromReply(reply: string): number | undefined {
  *  (an assistant turn with "নিশ্চিত" + the amount's digits + the ISO
  *  date or its weekday name) followed by an unambiguous user
  *  confirmation. */
+/** The explicit date a repeat-back states in DIGITS: an ISO date or a
+ *  day + month in Bangla/Latin digits ("২১ ডিসেম্বর", "21 December",
+ *  "2026-12-21"). A weekday name alone is NOT a date here (v0.23.15):
+ *  the model inferred "বুধবার ১৬ ডিসেম্বর" from a garbled "শোম্বার" the
+ *  retailer meant as Monday 21 Dec, so a lock now needs the day-month
+ *  digits the retailer actually heard and confirmed. Null when the
+ *  turn states no digit date. */
+export function digitDateFromText(text: string, todayISO: string): string | null {
+  const folded = text.replace(/[০-৯]/g, (ch) => String(BN_DIGITS.indexOf(ch)));
+  const iso = folded.match(/\d{4}-\d{2}-\d{2}/);
+  if (iso) {
+    const [y, m, d] = iso[0].split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d ? iso[0] : null;
+  }
+  const dm = folded.match(new RegExp(`(^|[^\\d])(\\d{1,2})\\s+(${MONTH_PATTERN})`, "i"));
+  if (!dm) return null;
+  const day = Number(dm[2]);
+  const month =
+    BN_MONTHS.findIndex((m) => m === dm[3]) !== -1
+      ? BN_MONTHS.findIndex((m) => m === dm[3])
+      : EN_MONTHS.findIndex((m) => m.toLowerCase() === dm[3].toLowerCase());
+  if (month < 0 || day < 1 || day > 31) return null;
+  let year = Number(todayISO.slice(0, 4));
+  let candidate = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  if (candidate < todayISO) {
+    year += 1;
+    candidate = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  }
+  const dt = new Date(candidate + "T00:00:00Z");
+  return dt.getUTCDate() === day && dt.getUTCMonth() === month ? candidate : null;
+}
+
+/** The amount a repeat-back states in DIGITS (Bangla or Latin),
+ *  unambiguous: exactly one distinct digit amount once the date
+ *  digits are stripped. An amount in words alone ("পাঁচ হাজার টাকা")
+ *  is not enough to lock on (v0.23.15) — the retailer confirms the
+ *  digits, so the digits are what must be in the repeat-back. */
+export function digitAmountFromText(text: string): number | null {
+  const folded = text.replace(/[০-৯]/g, (ch) => String(BN_DIGITS.indexOf(ch)));
+  const stripped = folded
+    .replace(/\d{4}-\d{2}-\d{2}/g, " ")
+    .replace(new RegExp(`\\d{1,2}\\s+(?:${MONTH_PATTERN})`, "gi"), " ");
+  const all = [...new Set(digitGroups(stripped))];
+  return all.length === 1 ? all[0] : null;
+}
+
+/** True when the transcript holds an explicit repeat-back of this
+ *  amount and date — an assistant turn with "নিশ্চিত" + the amount in
+ *  digits + the date in digits (ISO or day-month, Bangla or Latin) —
+ *  followed by an unambiguous user confirmation, with no later
+ *  contradiction. v0.23.15 (live voice test): a weekday-only or
+ *  word-amount repeat-back no longer counts, and a repeat-back whose
+ *  terms differ from the retailer's own last stated proposal never
+ *  counts — the model inferred Wed 16 Dec from a garbled Monday, and
+ *  that inferred date must not lock over the retailer's Monday. */
 export function hasRepeatBackConfirmation(history: CallTurn[], amount: number, dateISO: string): boolean {
   const d = new Date(dateISO + "T00:00:00Z");
   if (Number.isNaN(d.getTime())) return false;
-  const weekday = d.getUTCDay();
-  const bnDay = BN_WEEKDAYS[weekday];
-  const enDay = EN_WEEKDAYS[weekday];
-  // Day + month in Bangla or English ("২০ ডিসেম্বর", "20 December") —
-  // the form the model actually uses when it repeats a date back
-  // (Batch 2, v0.13.0, audit J-P0-03). The prompt only lists the next
-  // 7 days' weekdays, so for a date further out the model can state
-  // the WRONG weekday (2026-12-20 is a Sunday; the model said
-  // মঙ্গলবার) — the day-month form is what saves the match. The day
-  // must not be the tail of a longer number (15 December is not
-  // 5 December), so the match requires a non-digit before it.
-  const day = d.getUTCDate();
-  const bnMonth = BN_MONTHS[d.getUTCMonth()];
-  const enMonth = EN_MONTHS[d.getUTCMonth()];
-  const dayMonthRe = new RegExp(`(^|[^\\d])${day} (${bnMonth}|${enMonth})`, "i");
-  for (let i = 0; i < history.length; i++) {
+  for (let i = history.length - 1; i >= 0; i--) {
     const turn = history[i];
     if (turn.role !== "assistant" || typeof turn.content !== "string") continue;
-    const text = turn.content;
-    if (!text.includes("নিশ্চিত")) continue;
-    // Digits first, words second — a word parse never overrides a
-    // digit parse (v0.14.0, Batch 3, audit J-P1-04). The word match
-    // counts only when the turn holds exactly ONE distinct word
-    // amount: two different word amounts is ambiguous and fails
-    // closed (the digit check above is unchanged).
-    if (!digitGroups(text).includes(amount)) {
-      const words = wordAmounts(text);
-      if (!(words.length > 0 && new Set(words).size === 1 && words[0] === amount)) continue;
+    if (!turn.content.includes("নিশ্চিত")) continue;
+    const rbAmount = digitAmountFromText(turn.content);
+    const rbDate = digitDateFromText(turn.content, dateISO);
+    // A bare "নিশ্চিত" with no digit terms is not a repeat-back at
+    // all — keep looking. A repeat-back stating digit terms that
+    // differ supersedes any older one: it is the last word on terms.
+    if (rbAmount === null && rbDate === null) continue;
+    if (rbAmount !== amount || rbDate !== dateISO) return false;
+    // The repeat-back must match the retailer's own last proposal
+    // (fuzzy-read, so a garbled শোম্বার/পন্ছিশ still counts as the
+    // Monday/25,000 they said). A model-inferred date or amount that
+    // differs from it is a clarify, never a lock.
+    // Weekday-only proposals compare by weekday: this gate has no
+    // "today", and resolving "শোম্বার" from the lock date itself
+    // would roll it a week past the Monday the retailer meant.
+    if (!proposalMatchesTerms(history.slice(0, i), amount, dateISO)) return false;
+    const after = history.slice(i + 1).filter((t) => t.role === "user" && typeof t.content === "string");
+    if (after.length === 0 || !isConfirmationTurn(after[0].content as string)) return false;
+    for (const u of after) {
+      const c = u.content as string;
+      if (isCantPay(c) || isStopRequest(c) || NO_TOKEN_RE.test(c)) return false;
+      if (DISPUTE_WORDS.some((w) => c.toLowerCase().includes(w))) return false;
+      const amt = agreedAmountFromText(c);
+      if (amt !== null && amt !== amount) return false;
+      const dt = agreedDateFromText(c, dateISO);
+      if (dt !== null && dt !== dateISO) return false;
     }
-    // Fold Bangla digits so "২০ ডিসেম্বর" reads as "20 ডিসেম্বর".
-    const folded = text.replace(/[০-৯]/g, (ch) => String(BN_DIGITS.indexOf(ch)));
-    if (
-      !(
-        text.includes(dateISO) ||
-        text.includes(bnDay) ||
-        text.toLowerCase().includes(enDay) ||
-        dayMonthRe.test(folded.toLowerCase())
-      )
-    ) {
-      continue;
-    }
-    for (let j = i + 1; j < history.length; j++) {
-      const later = history[j];
-      if (later.role !== "user" || typeof later.content !== "string") continue;
-      if (CONFIRM_RE.test(later.content) && !NO_TOKEN_RE.test(later.content)) return true;
-    }
+    return true;
   }
   return false;
 }
@@ -802,42 +996,65 @@ const MONTH_PATTERN = [...BN_MONTHS, ...EN_MONTHS].join("|");
  *  the 7 days from today. All three are computed in code; the model
  *  never supplies a weekday. Null when the turn states no usable
  *  date, or the date is not a real calendar day. */
-export function agreedDateFromText(text: string, todayISO: string): string | null {
-  const iso = text.replace(/[০-৯]/g, ch => String(BN_DIGITS.indexOf(ch))).match(/\d{4}-\d{2}-\d{2}/);
-  if (iso) {
-    const [y, m, d] = iso[0].split("-").map(Number);
-    const dt = new Date(Date.UTC(y, m - 1, d));
-    if (dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d) return iso[0];
-    return null;
-  }
-  const folded = text.replace(/[০-৯]/g, (ch) => String(BN_DIGITS.indexOf(ch)));
-  const dm = folded.match(new RegExp(`(^|[^\\d])(\\d{1,2})\\s+(${MONTH_PATTERN})`, "i"));
-  if (dm) {
-    const day = Number(dm[2]);
-    const monthName = dm[3].toLowerCase();
-    const month =
-      BN_MONTHS.findIndex((m) => m === dm[3]) !== -1
-        ? BN_MONTHS.findIndex((m) => m === dm[3])
-        : EN_MONTHS.findIndex((m) => m.toLowerCase() === monthName);
-    if (month < 0 || day < 1 || day > 31) return null;
-    let year = Number(todayISO.slice(0, 4));
-    let candidate = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    if (candidate < todayISO) {
-      year += 1;
-      candidate = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    }
-    const dt = new Date(candidate + "T00:00:00Z");
-    if (dt.getUTCDate() !== day || dt.getUTCMonth() !== month) return null;
-    return candidate;
-  }
+/** The weekday a turn names, fuzzy-read: শোম্বার/শম্বার/সম্বার all
+ *  read as সোমবার (Monday) by skeleton. Exact names win; a garble
+ *  counts only when its skeleton is within one edit of exactly one
+ *  weekday — an equidistant garble is ambiguous and reads as no
+ *  weekday, so the turn clarifies instead of guessing. */
+export function weekdayFromText(text: string): { weekday: number; garbled: boolean } | null {
   const lower = text.toLowerCase();
   for (let w = 0; w < 7; w++) {
-    if (text.includes(BN_WEEKDAYS[w]) || lower.includes(EN_WEEKDAYS[w])) {
-      for (let i = 1; i <= 7; i++) {
-        const candidate = addDaysISO(todayISO, i);
-        if (new Date(candidate + "T00:00:00Z").getUTCDay() === w) return candidate;
+    if (text.includes(BN_WEEKDAYS[w]) || lower.includes(EN_WEEKDAYS[w])) return { weekday: w, garbled: false };
+  }
+  let best: { weekday: number; dist: number } | null = null;
+  let tied = false;
+  for (const token of speechTokens(text)) {
+    const sk = banglaSkeleton(token);
+    if (sk.length < 4) continue;
+    for (let w = 0; w < 7; w++) {
+      const wsk = banglaSkeleton(BN_WEEKDAYS[w]);
+      const dist = sk === wsk ? 0 : sk[0] === wsk[0] ? editDistance(sk, wsk) : 3;
+      if (dist > 1) continue;
+      if (!best || dist < best.dist) { best = { weekday: w, dist }; tied = false; }
+      else if (dist === best.dist && best.weekday !== w) tied = true;
+    }
+  }
+  return best && !tied ? { weekday: best.weekday, garbled: true } : null;
+}
+
+export function agreedDateFromText(text: string, todayISO: string): string | null {
+  const digitDate = digitDateFromText(text, todayISO);
+  if (digitDate) return digitDate;
+  // A day in number words + month ("একুষ ডিসেম্বর" = 21 December,
+  // garble included) — the form Whisper returns when the retailer
+  // speaks the date. The day word must sit right next to the month.
+  const tokens = speechTokens(text);
+  for (let i = 0; i < tokens.length; i++) {
+    const month =
+      BN_MONTHS.findIndex((m) => m === tokens[i]) !== -1
+        ? BN_MONTHS.findIndex((m) => m === tokens[i])
+        : EN_MONTHS.findIndex((m) => m === tokens[i]);
+    if (month < 0) continue;
+    for (const j of [i - 1, i + 1]) {
+      if (j < 0 || j >= tokens.length) continue;
+      const t = classifyNumberToken(tokens[j]);
+      const day = t && (t.kind === "value" || t.kind === "digit") ? t.n : null;
+      if (day === null || !Number.isInteger(day) || day < 1 || day > 31) continue;
+      let year = Number(todayISO.slice(0, 4));
+      let candidate = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      if (candidate < todayISO) {
+        year += 1;
+        candidate = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
       }
-      return null;
+      const dt = new Date(candidate + "T00:00:00Z");
+      if (dt.getUTCDate() === day && dt.getUTCMonth() === month) return candidate;
+    }
+  }
+  const named = weekdayFromText(text);
+  if (named) {
+    for (let i = 1; i <= 7; i++) {
+      const candidate = addDaysISO(todayISO, i);
+      if (new Date(candidate + "T00:00:00Z").getUTCDay() === named.weekday) return candidate;
     }
   }
   return null;
@@ -855,16 +1072,101 @@ export function agreedAmountFromText(text: string): number | null {
   const folded = text.replace(/[০-৯]/g, (ch) => String(BN_DIGITS.indexOf(ch)));
   const stripped = folded
     .replace(/\d{4}-\d{2}-\d{2}/g, " ")
-    .replace(new RegExp(`\\d{1,2}\\s+(?:${MONTH_PATTERN})`, "gi"), " ");
+    .replace(new RegExp(`\\d{1,2}\\s+(?:${MONTH_PATTERN})`, "gi"), " ")
+    // A day in words before a month ("একুষ ডিসেম্বর") is a date, not
+    // an amount — strip it before reading amounts (v0.23.15).
+    .replace(new RegExp(`\\S+\\s+(?:${MONTH_PATTERN})`, "gi"), (m) => {
+      const first = m.split(/\s+/)[0];
+      const t = classifyNumberToken(first);
+      return t && (t.kind === "value" || t.kind === "digit") ? " " : m;
+    });
   const all = [...new Set([...digitGroups(stripped), ...wordAmounts(stripped)])];
   if (all.length !== 1) return null;
   return all[0];
 }
 
 /** A user turn that confirms unambiguously: a yes-word with no "না"
- *  standing on its own. */
-function isConfirmationTurn(text: string): boolean {
-  return CONFIRM_RE.test(text) && !NO_TOKEN_RE.test(text);
+ *  standing on its own. v0.23.15: Whisper garbles count too — হ্যে
+ *  (হ্যাঁ), তিকাছে (ঠিক আছে joined), নিশ্জিত (নিশ্চিত) — matched by
+ *  skeleton/edit distance, token by token, so an ordinary word that
+ *  merely contains a yes-substring never confirms. */
+export function isConfirmationTurn(text: string): boolean {
+  if (NO_TOKEN_RE.test(text)) return false;
+  if (CONFIRM_RE.test(text)) return true;
+  const tokens = speechTokens(text);
+  for (let i = 0; i < tokens.length; i++) {
+    if (fuzzyTokenEq(tokens[i], "হ্যাঁ") || fuzzyTokenEq(tokens[i], "নিশ্চিত")) return true;
+    if (fuzzyTokenEq(tokens[i], "ঠিকআছে")) return true; // তিকাছে / ঠিকাছে, joined
+    if (i + 1 < tokens.length && fuzzyTokenEq(tokens[i], "ঠিক") && fuzzyTokenEq(tokens[i + 1], "আছে")) return true;
+  }
+  return false;
+}
+
+/** The whole turn is only a confirmation ("হ্যে, তিকাছে, নিশ্জিত") —
+ *  every token is a yes-word, nothing else is being said. Used by
+ *  the browser negotiation's yes intent, where a proposal read-back
+ *  is already on the table. */
+export function isConfirmOnlyTurn(text: string): boolean {
+  if (NO_TOKEN_RE.test(text)) return false;
+  const tokens = speechTokens(text);
+  if (tokens.length === 0) return false;
+  const yesWords = ["হ্যাঁ", "হ্যা", "জি", "জী", "নিশ্চিত", "ঠিকআছে", "ঠিক", "আছে", "yes", "ok", "okay", "confirm", "confirmed", "haan", "ji"];
+  return tokens.every((t) => yesWords.some((w) => fuzzyTokenEq(t, w)));
+}
+
+/** The retailer's own last stated terms before a repeat-back: the
+ *  most recent user turn that states an amount and/or a date,
+ *  fuzzy-read. A repeat-back that differs from these terms is the
+ *  model inferring, not the retailer agreeing (v0.23.15). */
+export function lastUserProposal(
+  history: CallTurn[],
+  todayISO: string
+): { amount: number | null; date: string | null } | null {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const turn = history[i];
+    if (turn.role !== "user" || typeof turn.content !== "string") continue;
+    const amount = agreedAmountFromText(turn.content);
+    const date = agreedDateFromText(turn.content, todayISO);
+    if (amount !== null || date !== null) return { amount, date };
+  }
+  return null;
+}
+
+/** True when the retailer's last stated terms match (amount, date):
+ *  amount must equal when stated; an absolute date (digits or
+ *  day-word + month) must equal; a weekday-only proposal must name
+ *  the same weekday as the date. No stated terms = nothing to
+ *  contradict. */
+export function proposalMatchesTerms(history: CallTurn[], amount: number, dateISO: string): boolean {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const turn = history[i];
+    if (turn.role !== "user" || typeof turn.content !== "string") continue;
+    const amt = agreedAmountFromText(turn.content);
+    const absolute = digitDateFromText(turn.content, dateISO);
+    const named = weekdayFromText(turn.content);
+    // A day-word + month date is absolute too ("একুষ ডিসেম্বর").
+    const wordDate = absolute === null && named === null ? agreedDateFromText(turn.content, dateISO) : null;
+    if (amt === null && absolute === null && wordDate === null && named === null) continue;
+    if (amt !== null && amt !== amount) return false;
+    if (absolute !== null) return absolute === dateISO;
+    if (wordDate !== null) return wordDate === dateISO;
+    if (named !== null) return named.weekday === new Date(dateISO + "T00:00:00Z").getUTCDay();
+    return true;
+  }
+  return true;
+}
+
+/** Known Whisper garble tokens from the live voice test, plus any
+ *  token that only fuzzy-matches a weekday/number word. A turn
+ *  carrying one is read deterministically (proposal → digit
+ *  repeat-back, or clarify) — never handed to the model to guess. */
+const GARBLE_TOKENS = new Set(["শোম্বার", "শম্বার", "সম্বার", "পন্ছিশ", "পোছিশ", "পছিশ", "একুষ", "কর্বেন্না", "হ্যে", "তিকাছে", "নিশ্জিত"]);
+export function hasGarbledTerm(text: string): boolean {
+  if (speechTokens(text).some((t) => GARBLE_TOKENS.has(t))) return true;
+  if (weekdayFromText(text)?.garbled) return true;
+  return speechTokens(text).some(
+    (t) => /[\u0980-\u09FF]/.test(t) && BN_WORD_VALUES[t] === undefined && classifyNumberToken(t)?.kind === "value"
+  );
 }
 
 // Words that raise a problem with the goods or the bill — a dispute
@@ -882,8 +1184,13 @@ export function deterministicConfirmation(
     const turn = history[i];
     if (turn.role !== "assistant" || typeof turn.content !== "string") continue;
     if (!turn.content.includes("নিশ্চিত")) continue;
-    const amount = agreedAmountFromText(turn.content);
-    const date = agreedDateFromText(turn.content, todayISO);
+    // v0.23.15: the repeat-back must carry the amount AND the date in
+    // digits (Bangla or Latin). A weekday-only or word-amount
+    // repeat-back is not lockable — the model inferred Wed 16 Dec
+    // from a garbled Monday and the old path locked a date the
+    // retailer never confirmed.
+    const amount = digitAmountFromText(turn.content);
+    const date = digitDateFromText(turn.content, todayISO);
     // Not a repeat-back at all (a bare "নিশ্চিত?" with no amount or
     // date) — keep looking at older turns.
     if (amount === null || date === null) continue;
@@ -891,6 +1198,10 @@ export function deterministicConfirmation(
     // so the deal is not confirmed, full stop.
     if (amount <= 0 || amount > outstanding) return null;
     if (date < todayISO || date > latestDateISO) return null;
+    // The repeat-back must match the retailer's own last proposal
+    // (fuzzy-read). A model-inferred amount/date that differs from
+    // what the retailer said never locks — it clarifies instead.
+    if (!proposalMatchesTerms(history.slice(0, i), amount, date)) return null;
     const after = history
       .slice(i + 1)
       .filter((t) => t.role === "user" && typeof t.content === "string");
@@ -918,6 +1229,18 @@ export function deterministicConfirmation(
  *  weekday and month computed from the ISO date in code. Wording
  *  UNVERIFIED by a native speaker, like the rest of the Bangla copy
  *  in this file. */
+/** The deterministic digit repeat-back: weekday + day-month digits +
+ *  amount digits + নিশ্চিত — exactly the shape the lock gate accepts,
+ *  built from code-parsed terms, never from the model's inference. */
+export function repeatBackReply(amount: number, dateISO: string): string {
+  const d = new Date(dateISO + "T00:00:00Z");
+  const weekday = BN_WEEKDAYS[d.getUTCDay()];
+  const day = toBanglaDigits(String(d.getUTCDate()));
+  const month = BN_MONTHS[d.getUTCMonth()];
+  const amt = toBanglaDigits(amount.toLocaleString("en-US"));
+  return `আপনি কি নিশ্চিত, ${weekday} ${day} ${month} ${amt} টাকা দেবেন?`;
+}
+
 export function confirmationClosingReply(amount: number, dateISO: string): string {
   const d = new Date(dateISO + "T00:00:00Z");
   const weekday = BN_WEEKDAYS[d.getUTCDay()];
@@ -1007,7 +1330,67 @@ const DENIAL_AFTER_RE = /^\s*বলি\s*(নি|নাই)/;
 const DENIAL_BEFORE_RE = /\b(didn'?t|did\s+not|never)\s+(say|tell|said|told)\s*["'“”]*\s*$/i;
 const WORD_BOUNDARY_RE = /[\s,।?!.]/;
 
+// v0.23.15 — fuzzy stop detection (live voice test 15 Dec): Whisper
+// heard "আর ফোন কর্বেন্না" for "আর ফোন করবেন না" and exact matching
+// read it as an ordinary turn, so the model saved the refusal
+// instead of revoking permission. Token patterns on skeletons:
+//   (আর)? (ফোন|কল) (করবেন|করেন|করিস|কইরেন|দিবেন|দেবেন) না
+//   (আর)? (ফোন|কল) করা? বন্ধ (করুন)?   — "ফোন করা বন্ধ করুন"
+//   (আর) (ফোন|কল) না                  — "আর কল না"
+//   বিরক্ত (করবেন|…) না, ডাকবেন না
+// A negation (না, a joined …ন্না, or বন্ধ) is ALWAYS required, so
+// "ফোন করুন" / "আর ফোন করবেন?" / promise speech never match. A
+// quoted-and-denied refusal ("কল করবেন না বলিনি") still does not
+// revoke: a denial right after the pattern vetoes that occurrence.
+const STOP_CALL_WORDS = ["ফোন", "কল"];
+const STOP_VERBS = ["করবেন", "করেন", "করিস", "কইরেন", "কইরো", "দিবেন", "দেবেন", "দিয়েন"];
+function isFuzzyStopRequest(text: string): boolean {
+  const tokens = speechTokens(text);
+  const isCall = (t: string) => STOP_CALL_WORDS.some((w) => fuzzyTokenEq(t, w));
+  const isVerb = (t: string) => STOP_VERBS.some((w) => fuzzyTokenEq(t, w));
+  // A verb with the negation joined on: কর্বেন্না / করবেন্না / করেন্না.
+  const isJoinedNegVerb = (t: string) =>
+    /(ন্না|বেন্না|রেন্না)$/.test(t) && STOP_VERBS.some((w) => banglaSkeleton(t) === banglaSkeleton(w + "না") || fuzzyTokenEq(t.replace(/না$/, ""), w));
+  const isNa = (t: string) => t === "না";
+  const isBondho = (t: string) => fuzzyTokenEq(t, "বন্ধ");
+  const deniedAfter = (idx: number) =>
+    idx < tokens.length && (fuzzyTokenEq(tokens[idx], "বলিনি") || fuzzyTokenEq(tokens[idx], "বলিনাই") ||
+      (fuzzyTokenEq(tokens[idx], "বলি") && idx + 1 < tokens.length && (tokens[idx + 1] === "নি" || tokens[idx + 1] === "নাই")));
+  // Bare refusals in call context: the whole turn is just
+  // "করবেন না" / "কর্বেন্না" / "বন্ধ করুন" (optionally with আর).
+  const bare = tokens[0] && fuzzyTokenEq(tokens[0], "আর") ? tokens.slice(1) : tokens;
+  if (bare.length === 1 && isJoinedNegVerb(bare[0])) return true;
+  if (bare.length === 2 && isVerb(bare[0]) && isNa(bare[1])) return true;
+  if (bare.length === 2 && isBondho(bare[0]) && fuzzyTokenEq(bare[1], "করুন")) return true;
+  for (let i = 0; i < tokens.length; i++) {
+    // (ফোন|কল) … patterns
+    if (isCall(tokens[i])) {
+      const a = tokens[i + 1], b = tokens[i + 2], c = tokens[i + 3];
+      if (a && isJoinedNegVerb(a) && !deniedAfter(i + 2)) return true;
+      if (a && isVerb(a) && b && isNa(b) && !deniedAfter(i + 3)) return true;
+      if (a && isNa(a) && i > 0 && fuzzyTokenEq(tokens[i - 1], "আর") && !deniedAfter(i + 2)) return true; // আর কল না
+      // Bare "ফোন বন্ধ" is NOT a stop — "আমার ফোন বন্ধ ছিল" means the
+      // phone was off. Only "ফোন করা বন্ধ" / "বন্ধ করুন" refuse calls.
+      if (a && fuzzyTokenEq(a, "করা") && b && isBondho(b) && !deniedAfter(i + 3)) return true; // ফোন করা বন্ধ (করুন)
+      if (a && fuzzyTokenEq(a, "করা") && b && isBondho(b) && c && fuzzyTokenEq(c, "করুন")) return true;
+    }
+    // বিরক্ত/ডাকবেন … না without a call word
+    if ((fuzzyTokenEq(tokens[i], "বিরক্ত") || fuzzyTokenEq(tokens[i], "ডাকবেন")) ) {
+      const a = tokens[i + 1], b = tokens[i + 2];
+      if (fuzzyTokenEq(tokens[i], "ডাকবেন") && a && isNa(a) && !deniedAfter(i + 2)) return true;
+      if (a && isVerb(a) && b && isNa(b) && !deniedAfter(i + 3)) return true;
+      if (a && isJoinedNegVerb(a) && !deniedAfter(i + 2)) return true;
+    }
+    // বন্ধ করুন with a call word anywhere before it ("কল করা বন্ধো করুন"
+    // is covered above; "আর ফোন, বন্ধ করুন" lands here).
+    if (isBondho(tokens[i]) && tokens[i + 1] && fuzzyTokenEq(tokens[i + 1], "করুন") &&
+        tokens.slice(0, i).some(isCall) && !deniedAfter(i + 2)) return true;
+  }
+  return false;
+}
+
 export function isStopRequest(text: string): boolean {
+  if (isFuzzyStopRequest(text)) return true;
   const lower = normaliseStopText(text.toLowerCase());
   return STOP_PHRASES.some((p) => {
     let from = 0;

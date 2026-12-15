@@ -71,18 +71,26 @@ test("wordAmounts: digit multiplier, date words, and the marker rule", () => {
   );
 });
 
-test("gate: 'পাঁচ হাজার' repeat-back + 'হ্যাঁ' counts (2026-12-11 is a Friday)", () => {
-  const history = [
+test("gate: word/weekday-only repeat-back no longer counts — digits required (v0.23.15)", () => {
+  // Superseded rule: the 15 Dec live voice test showed the model
+  // inferring a date from garbled speech, so a lock now needs the
+  // amount AND day-month in digits in the repeat-back.
+  const words = [
     { role: "assistant", content: "আপনি কি নিশ্চিত, শুক্রবার পাঁচ হাজার টাকা দেবেন?" },
     { role: "user", content: "হ্যাঁ, ঠিক আছে" },
   ] as { role: "assistant" | "user"; content: string }[];
-  assert.equal(call.hasRepeatBackConfirmation(history, 5000, "2026-12-11"), true);
-  assert.equal(call.hasRepeatBackConfirmation(history, 10000, "2026-12-11"), false, "the wrong amount still fails");
+  assert.equal(call.hasRepeatBackConfirmation(words, 5000, "2026-12-11"), false, "word amount + weekday alone never locks");
+  const digits = [
+    { role: "assistant", content: "আপনি কি নিশ্চিত, শুক্রবার ১১ ডিসেম্বর ৫,০০০ টাকা দেবেন?" },
+    { role: "user", content: "হ্যাঁ, ঠিক আছে" },
+  ] as { role: "assistant" | "user"; content: string }[];
+  assert.equal(call.hasRepeatBackConfirmation(digits, 5000, "2026-12-11"), true);
+  assert.equal(call.hasRepeatBackConfirmation(digits, 10000, "2026-12-11"), false, "the wrong amount still fails");
 });
 
 test("gate: a date word in the same turn does not confuse the amount", () => {
   const history = [
-    { role: "assistant", content: "আপনি কি নিশ্চিত, শুক্রবার তেরো তারিখে পাঁচ হাজার টাকা দেবেন?" },
+    { role: "assistant", content: "আপনি কি নিশ্চিত, শুক্রবার ১১ ডিসেম্বর ৫,০০০ টাকা দেবেন?" },
     { role: "user", content: "হ্যাঁ" },
   ] as { role: "assistant" | "user"; content: string }[];
   assert.equal(call.hasRepeatBackConfirmation(history, 5000, "2026-12-11"), true);
@@ -102,16 +110,16 @@ test("gate: ambiguous word amounts fail closed", () => {
   assert.equal(call.hasRepeatBackConfirmation(vague, 5000, "2026-12-11"), false);
 });
 
-test("gate: a word repeat-back locks ৳5,000 through lockAgreedPromise", async () => {
+test("gate: a digit repeat-back locks ৳5,000 through lockAgreedPromise (v0.23.15)", async () => {
   const shop = await db.createShop("Word Shop", "01710000085", 50000);
   const inv = await db.createInvoice(shop, "INV-NW1", 10000, "2026-12-20");
   await db.setPermission(shop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // retailer channel: v0.19.0 strict consent
   const history = [
-    { role: "assistant", content: "আপনি কি নিশ্চিত, শুক্রবার পাঁচ হাজার টাকা দেবেন?" },
+    { role: "assistant", content: "আপনি কি নিশ্চিত, শুক্রবার ১১ ডিসেম্বর ৫,০০০ টাকা দেবেন?" },
     { role: "user", content: "হ্যাঁ, ঠিক আছে" },
   ] as { role: "assistant" | "user"; content: string }[];
   const result = await call.lockAgreedPromise(inv, "2026-12-11", 5000, history);
-  assert.equal(result.ok, true, "the word repeat-back must lock like the digit one");
+  assert.equal(result.ok, true, "the digit repeat-back locks");
   const promises = (await db.listPromises(1)).filter((p) => p.invoice_id === inv);
   assert.equal(promises.length, 1);
   assert.equal(promises[0].amount, 5000);

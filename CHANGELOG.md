@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.23.15 — Voice hardening (15 Dec)
+
+- Live voice test (gTTS → Whisper → logic) found Whisper garbles defeating exact matching: "আর ফোন কর্বেন্না" (stop) was not read as a stop, "শোম্বার/শম্বার" (Monday) and "পন্ছিশ/পোছিশ" (25) / "একুষ" (21) read as clarify, "হ্যে, তিকাছে, নিশ্জিত" was not a confirmation, and the model inferred Wed 16 Dec from a garbled Monday — a lock landed on a date never repeat-back confirmed.
+- Fuzzy Bangla matching in code (consonant skeleton: punctuation/virama/vowel-sign stripping, doubled-consonant collapse, শ/ষ→স folding, unique edit-distance-1): stop variants (করবেন না/কর্বেন্না/করেন না/কল করবেন না/ফোন করা বন্ধ/বন্ধ করুন/আর কল না, negation always required — "ফোন করুন" and promise speech never match), weekday garbles (শোম্বার/শম্বার/সম্বার → সোমবার), amount garbles (পন্ছিশ/পোছিশ → 25, একুষ ডিসেম্বর → 21 Dec as a date word, বিশ → 20), confirm garbles (হ্যে/তিকাছে/নিশ্জিত), dispute garbles (মাল নাস্ট/নাশ্টো, বিলটা ভুল).
+- Lock safety: a promise locks only on an explicit repeat-back carrying the amount AND day-month in digits (Bangla or Latin) that the retailer confirms, and only when those terms match the retailer's own last stated proposal (fuzzy-read). A model-inferred date/amount differing from the retailer's terms is replaced with the deterministic digit repeat-back of the retailer's terms (or a clarify) — never locked. Weekday-only and word-amount repeat-backs no longer lock (supersedes the v0.14.0 word-amount gate). Garbled proposals are read in code and answered with the digit repeat-back or a clarify; the model is never asked to guess a garbled weekday/amount, and the prompt now says so.
+- Regression tests for every garble string from the live test (`tests/voice-hardening-02315.test.ts`, 11 tests); suite 1,135 tests. No migration, no financial-rule or consent change.
+
 ## v0.23.14 — Step 4 issues (15 Dec)
 
 - Cash idempotency: retry response now reports current allocated total/remaining (was as-of original payment, stale after later confirmed payments) + regression test.

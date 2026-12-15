@@ -87,11 +87,23 @@ test("B5: deterministicConfirmation closes on digits + weekday + one yes", () =>
   );
 });
 
-test("B5: deterministicConfirmation reads day-month and word amounts too", () => {
-  // Day-month form, amount in words: "২০ ডিসেম্বর পাঁচ হাজার টাকা".
-  assert.deepEqual(
+test("B5: deterministicConfirmation needs digit amount + digit date (v0.23.15)", () => {
+  // Day-month digits, amount in words: no longer lockable — the
+  // retailer must confirm the amount in digits too.
+  assert.equal(
     call.deterministicConfirmation(
       confirmedHistory("পাঁচ হাজার", "২০ ডিসেম্বর"),
+      TODAY, LATEST, OUTSTANDING
+    ),
+    null
+  );
+  assert.deepEqual(
+    call.deterministicConfirmation(
+      [
+        { role: "user" as const, content: "২০ ডিসেম্বর পাঁচ হাজার টাকা দিতে পারব।" },
+        { role: "assistant" as const, content: repeatBack("৫,০০০", "২০ ডিসেম্বর") },
+        { role: "user" as const, content: "হ্যাঁ, ঠিক আছে।" },
+      ],
       TODAY, LATEST, OUTSTANDING
     ),
     { amount: 5000, date: "2026-12-20" }
@@ -104,13 +116,14 @@ test("B5: deterministicConfirmation reads day-month and word amounts too", () =>
     ),
     { amount: 5000, date: "2026-12-11" }
   );
-  // Weekday alone maps to its next occurrence from today (Monday → 14 Dec).
-  assert.deepEqual(
+  // Weekday alone (no day-month digits) never locks (v0.23.15): a
+  // weekday is exactly what the model mis-inferred from a garble.
+  assert.equal(
     call.deterministicConfirmation(
       confirmedHistory("৫,০০০", "সোমবার"),
       TODAY, LATEST, OUTSTANDING
     ),
-    { amount: 5000, date: "2026-12-14" }
+    null
   );
 });
 
