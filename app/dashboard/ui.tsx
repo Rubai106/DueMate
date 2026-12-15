@@ -84,7 +84,7 @@ export async function TopBar({ section }: { section: string }) {
             shop or invoice exists, isDemoSeedData goes false and the
             badge goes away. */}
         {served && me.loggedIn && me.distributorId !== undefined && await isDemoSeedData(me.distributorId) && (
-          <span className="hidden rounded-full border border-hairline px-3 py-1 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-vault-muted min-[901px]:inline-block">
+          <span className="inline-block rounded-full border border-hairline px-3 py-1 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-vault-muted">
             Demo data — seeded shops · Sandbox payments
           </span>
         )}

@@ -1,11 +1,20 @@
 # DueMate changelog
 
+## v0.23.12 — Final polish (15 Dec)
+
+- Ledger balances now use the collectible amount (approved credit notes subtracted) for outstanding, primary-remaining and per-invoice remaining figures; searching a settled invoice shows it with a Settled state instead of hiding the shop or labelling it "Collection paused".
+- Close-out API validates `from`/`to` as real calendar dates before deriving the default 30-day range, so an invalid date returns 400 instead of a 500.
+- Refreshing today's receivables snapshot also updates `captured_at` and `definition_version` (past days remain immutable; migrations unchanged, through 0027).
+- Demo-data badge is visible on narrow screens too, not only above 901px.
+- Docs synchronised to v0.23.12 (known limitations, README, judge demo guide, innovation/business/impact headers, Congress one-page summary); the duplicate v0.23.11 changelog heading below is corrected — simplification was v0.23.10, the UI/UX alignment audit v0.23.11.
+- No financial rule, consent or disclosure wording changed. Verified: suite 1,114 tests, 1,114 passed / 0 failed / 0 skipped locally (CI skips 2 where Tesseract/network fixtures are absent).
+
 ## v0.23.11 — UI/UX alignment audit (15 Dec)
 
 - Every page screenshotted desktop + mobile; alignment drift fixed: one control height, tables scroll inside cards and right-align numbers, Bangla never letter-spaced, retailer page one column, promises panel full width with receipt below (no cramped 4-column squeeze or tilted overlap), dashboard KPI row completed, ledger amount no longer clipped, queue sections share one width, add-records forms labelled in a grid, settlement cards top-aligned, impact definitions collapsed, mobile top bar compact.
 - No functionality, wording of disclosures, or financial rule changed.
 
-## v0.23.11 — Simplification pass (15 Dec)
+## v0.23.10 — Simplification pass (15 Dec)
 
 - Register, login and invite are one screen each: wordmark, one heading, the form. Trial terms in one line; validation reasons appear after typing starts, not on load.
 - Homepage: repeated trial/staff explanations removed (hero, pricing, final call-to-action each say it once); who-uses, steps, trial terms and pricing shortened. Honest status table and trial disclosures kept.
