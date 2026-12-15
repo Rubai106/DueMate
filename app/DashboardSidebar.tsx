@@ -103,7 +103,7 @@ export default function DashboardSidebar({
       </nav>
       {foot && (
         <div className="mt-auto hidden border-t border-[rgba(220,235,224,0.18)] px-2.5 pb-1 pt-4 min-[901px]:block">
-          <p className="truncate text-sm font-bold text-white">{foot.workspaceName}</p>
+          <p className="break-words text-sm font-bold leading-snug text-white">{foot.workspaceName}</p>
           <p className="mt-0.5 text-xs text-[rgba(247,244,236,0.7)]">{foot.statusLine}</p>
           <div
             className="mt-3 h-1.5 overflow-hidden rounded-full bg-[rgba(255,255,255,0.15)]"

@@ -252,13 +252,13 @@ export default async function QueuePage({
           <SectionHeading>
             How follow-up happens.
           </SectionHeading>
-          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-vault-muted">
+          <p className="mt-3 max-w-3xl text-sm leading-relaxed text-vault-muted">
             The order above is who to follow up first. Send the retailer their
             one-time link from the Overview, or run the Bangla negotiation in
             your browser below with the retailer present.
           </p>
           {!dispatchEnabled && (
-            <p role="note" className="mt-4 max-w-2xl rounded-xl border border-hairline px-4 py-3 text-sm leading-relaxed text-vault-ink/80">
+            <p role="note" className="mt-4 max-w-3xl rounded-xl border border-hairline px-4 py-3 text-sm leading-relaxed text-vault-ink/80">
               <b>Automated phone calls are off on this release.</b> No phone call is placed by DueMate,
               and no call button is shown. Turning phone dispatch on needs the platform operator,
               a verified calling provider and each retailer&apos;s recorded permission.
@@ -275,7 +275,7 @@ export default async function QueuePage({
             <div className="mt-6">
               <AutoCallLive />
             </div>
-            <p className="mx-auto mt-6 max-w-md text-xs leading-relaxed text-vault-muted/70">
+            <p className="mt-6 max-w-3xl text-xs leading-relaxed text-vault-muted/70">
               Physical dispatch requires owner activation and retailer permission. The local rehearsal uses the browser. Completed attempts appear here with their recorded outcome.
             </p>
           </section>}
@@ -288,10 +288,10 @@ export default async function QueuePage({
             <SectionHeading>
               Try the Bangla call{" "}in your browser.
             </SectionHeading>
-            <div className="mt-6 max-w-2xl">
+            <div className="mt-6 max-w-3xl">
               <LiveCall shops={callShops} />
             </div>
-            <p className="mx-auto mt-6 max-w-md text-xs leading-relaxed text-vault-muted/70">
+            <p className="mt-6 max-w-3xl text-xs leading-relaxed text-vault-muted/70">
               Demo — browser only, not a phone call. Read each step to the retailer or let
               them type. Amounts, dates, refusals and disputes are decided by fixed
               rules, not by the AI; nothing is recorded until the retailer confirms

@@ -117,3 +117,39 @@ html {
     transition: none;
   }
 }
+
+/* UI audit (Dec 2026): one spacing/control system everywhere.
+   Same control height, same radius floor, tables scroll inside
+   their card on small screens instead of clipping, numbers in
+   tables align right with tabular figures. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+select,
+textarea {
+  min-height: 44px;
+}
+button {
+  min-height: 40px;
+}
+table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+th,
+td {
+  vertical-align: top;
+}
+td {
+  font-variant-numeric: tabular-nums;
+}
+/* Bangla must never be letter-spaced: tracking breaks conjuncts. */
+[lang="bn"],
+[lang="bn"] * {
+  letter-spacing: normal !important;
+}
+table[data-numeric="true"] th:not(:first-child),
+table[data-numeric="true"] td:not(:first-child) {
+  text-align: right;
+  padding-left: 1rem;
+}

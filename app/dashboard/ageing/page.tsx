@@ -92,7 +92,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
         </section>
 
         <section className={cardCls + " mt-6 overflow-x-auto"} aria-label="Ageing buckets">
-          <table className="w-full min-w-[860px] text-sm">
+          <table data-numeric="true" className="w-full min-w-[860px] text-sm">
             <caption className="sr-only">Outstanding by days overdue</caption>
             <thead className="text-left text-xs text-vault-muted">
               <tr><th className="py-2">Bucket</th><th>Shops</th><th>Invoices</th><th>Outstanding (undisputed)</th><th>Verified paid</th><th>Disputed</th><th>Held</th><th>In review</th><th>Cash waiting check</th><th>Credit notes waiting</th></tr>
@@ -133,7 +133,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
               <p className="mt-1">Promise performance: kept {promisePerf.kept}, broken {promisePerf.broken}, expired {promisePerf.expired}, open {promisePerf.open} (denominator {promisePerf.total}).</p>
               <p className="mt-1">Disputes: {disputeAge.map((d:any)=>`${d.status} ${d.n}, ${d.oldest_days===null||d.oldest_days===undefined?"duration unknown":`oldest ${Math.round(Number(d.oldest_days))}d`}${Number(d.unknown_duration)>0?` (${d.unknown_duration} unknown duration)`:""}`).join(" · ") || "none"}</p>
               <form method="get" className="mt-3"><label className="text-sm">Search history (date) <input name="hist" defaultValue={sp.hist ?? ""} className={inputCls} /></label> <button className={ghostBtn} type="submit">Search</button></form>
-              <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[640px] text-sm"><caption className="sr-only">Daily snapshot history</caption>
+              <div className="mt-2 overflow-x-auto"><table data-numeric="true" className="w-full min-w-[640px] text-sm"><caption className="sr-only">Daily snapshot history</caption>
               <thead className="text-left text-xs text-vault-muted"><tr><th className="py-2">Date</th><th>Outstanding (all non-settled)</th><th>Disputed</th><th>Held</th><th>Pending cash</th><th>Invoices</th><th>Shops</th></tr></thead>
               <tbody>{snapshots.map((x:any)=><tr key={x.id} className="border-t border-hairline"><td className="py-1">{String(x.business_date).slice(0,10)}</td><td className="font-mono">{formatTaka(Number(x.total_outstanding))}</td><td className="font-mono">{formatTaka(Number(x.disputed))}</td><td className="font-mono">{formatTaka(Number(x.held ?? 0))}</td><td className="font-mono">{formatTaka(Number(x.pending_cash))}</td><td>{x.outstanding_invoices}</td><td>{x.shops_with_debt}</td></tr>)}</tbody></table></div>
             </div>; })()}
@@ -150,7 +150,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
           </div>
           {list.rows.length === 0 ? <p className="mt-3 text-sm text-vault-muted">No unpaid invoices match.</p> : (
             <div className="mt-3 overflow-x-auto">
-              <table className="w-full min-w-[820px] text-sm">
+              <table data-numeric="true" className="w-full min-w-[820px] text-sm">
                 <thead className="text-left text-xs text-vault-muted"><tr><th className="py-2">Shop</th><th>Invoice</th><th>Route / SR</th><th>Due</th><th>Days late</th><th>Invoice amount</th><th>Paid (verified)</th><th>Credits</th><th>Still owed</th><th>Status</th></tr></thead>
                 <tbody>
                   {list.rows.map((r) => {

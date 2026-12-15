@@ -108,7 +108,7 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
             </p>
           )}
           <div className="mt-5 overflow-x-auto">
-            <table className="w-full min-w-[520px] text-sm">
+            <table data-numeric="true" className="w-full min-w-[520px] text-sm">
               <caption className="sr-only">{t.closeOutTitle}: {from} to {to}</caption>
               <thead className="text-left text-xs text-vault-muted">
                 <tr><th scope="col" className="py-2">Figure</th><th scope="col">Amount</th><th scope="col">Note</th></tr>

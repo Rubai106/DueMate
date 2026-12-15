@@ -31,7 +31,7 @@ export default async function BusinessPage({ searchParams }: { searchParams: Pro
       <form method="get" className="mt-3 grid gap-3 sm:grid-cols-3">
         {[["staff","Collection staff"],["hours","Follow-up hours / month"],["rate","Staff cost / hour (৳)"],["reduction","Assumed time reduction %"],["price","Proposed subscription (৳, optional)"],["other","Other monthly cost (৳)"]].map(([n,l]) =>
           <label key={n} className="text-sm">{l}<input name={n} defaultValue={simInputs[n as keyof typeof simInputs]} inputMode="numeric" className={inputCls + " mt-1"} /></label>)}
-        <button className="rounded bg-vault-gold px-4 py-2 font-semibold text-white" type="submit">Calculate</button>
+        <button className="rounded-lg bg-vault-gold px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-vault-goldsoft" type="submit">Calculate</button>
       </form>
       <p className="mt-3 text-sm">Labour cost {formatTaka(sim.labour)} · potential saving {formatTaka(sim.potentialSaving)} · break-even subscription {formatTaka(sim.breakEvenSubscription)}{sim.netAtSubscription !== null ? ` · net ${formatTaka(sim.netAtSubscription)}` : ""}</p>
       <p className="text-xs text-vault-muted">{sim.label} Sensitivity: {sim.sensitivity.map(s => `${s.reductionPct}% → ${formatTaka(s.potentialSaving)}`).join(" · ")}</p>

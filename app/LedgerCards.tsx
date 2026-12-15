@@ -46,7 +46,7 @@ export default function LedgerCards({ cards }: { cards: LedgerCard[] }) {
               onClick={() => setSel(i)}
               aria-expanded={sel === i}
               aria-controls={`ledger-detail-${i}`}
-              className={`flex w-full cursor-pointer items-center gap-3 border-b border-hairline py-[13px] text-left last:border-b-0 ${
+              className={`flex w-full cursor-pointer items-center gap-3 border-b border-hairline px-2 py-[13px] text-left last:border-b-0 ${
                 sel === i ? "bg-accent-soft/50" : ""
               }`}
             >
@@ -57,7 +57,7 @@ export default function LedgerCards({ cards }: { cards: LedgerCard[] }) {
                   <span className="mt-0.5 block text-[0.8rem] font-semibold text-[#9a6a00]">{PHONE_WARNING}</span>
                 )}
               </span>
-              <span className={`shrink-0 rounded-full border border-hairline px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] ${c.pillCls}`}>
+              <span className={`hidden shrink-0 rounded-full border border-hairline px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] min-[641px]:inline-block ${c.pillCls}`}>
                 {c.pill}
               </span>
               <b className="shrink-0 whitespace-nowrap font-vault text-[1.15rem] font-semibold text-vault-ink">

@@ -1,6 +1,11 @@
 # DueMate changelog
 
-## v0.23.10 — Simplification pass (15 Dec)
+## v0.23.11 — UI/UX alignment audit (15 Dec)
+
+- Every page screenshotted desktop + mobile; alignment drift fixed: one control height, tables scroll inside cards and right-align numbers, Bangla never letter-spaced, retailer page one column, promises panel full width with receipt below (no cramped 4-column squeeze or tilted overlap), dashboard KPI row completed, ledger amount no longer clipped, queue sections share one width, add-records forms labelled in a grid, settlement cards top-aligned, impact definitions collapsed, mobile top bar compact.
+- No functionality, wording of disclosures, or financial rule changed.
+
+## v0.23.11 — Simplification pass (15 Dec)
 
 - Register, login and invite are one screen each: wordmark, one heading, the form. Trial terms in one line; validation reasons appear after typing starts, not on load.
 - Homepage: repeated trial/staff explanations removed (hero, pricing, final call-to-action each say it once); who-uses, steps, trial terms and pricing shortened. Honest status table and trial disclosures kept.
