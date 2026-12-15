@@ -83,6 +83,9 @@ export default async function LedgerPage({
         invs.find((i) => i.status === "DISPUTED") ??
         invs.find((i) => i.status === "OPEN") ??
         invs.find(i=>i.status!=="SETTLED") ?? invs[0];
+      // A search that matches a settled invoice must show it (with a
+      // settled state), not hide the shop or call it paused.
+      if (needle && invs.some((i) => String(i.number).toLowerCase().includes(needle))) return true;
       return primary?.status !== "SETTLED";
     });
   const pageCount = Math.max(1, Math.ceil(owing.length / PAGE_SIZE));
@@ -99,7 +102,7 @@ export default async function LedgerPage({
       invs.find((i) => i.status === "DISPUTED") ??
       invs.find((i) => i.status === "OPEN") ??
       invs.find(i=>i.status!=="SETTLED") ?? invs[0];
-    const outstanding=invs.filter(i=>i.status!=="SETTLED").reduce((sum,i)=>sum+Math.max(0,i.amount-(allocations.get(i.id)??0)),0);
+    const outstanding=invs.filter(i=>i.status!=="SETTLED").reduce((sum,i)=>sum+Math.max(0,Number(i.accounting_remainder??i.collectible??0)),0);
     // v0.14.0, Batch 3, audit J-P1-14: flag the row when the shop has
     // no usable phone — the failure used to surface only at call time.
     const phoneWarning = !isUsableBDPhone(shop.phone);
@@ -111,7 +114,7 @@ export default async function LedgerPage({
     // A partially-paid invoice shows what is left, not just its total
     // (v0.11.1: bKash installments leave it OPEN until fully covered).
     const primaryPaid = allocations.get(primary.id)??0;
-    const primaryRemaining = Math.max(0, primary.amount - primaryPaid);
+    const primaryRemaining = Math.max(0, Number(primary.accounting_remainder ?? primary.collectible ?? primary.amount - primaryPaid));
     const meta =
       primary.status === "OPEN" && primaryPaid > 0
         ? `Invoice ${primary.number} · ${formatTaka(primary.amount)} · ${formatTaka(primaryPaid)} paid, ${formatTaka(primaryRemaining)} left · ${dueLabel(primary)}`
@@ -130,6 +133,10 @@ export default async function LedgerPage({
     }
     // v0.17.0, F-01: an expired promise is broken, not locked — it
     // reads as "In the call queue" below, not "Promise locked".
+    if (primary.status==="SETTLED") return {
+      shopName:shop.name,amount,pill:"Settled",pillCls:pillCls.SETTLED,meta:metaWithNote,
+      detail:"This invoice is settled — nothing is owed on it.",
+      href:"/dashboard/settlement",hrefLabel:"View settlement records →",phoneWarning};
     if (primary.status!=="OPEN" && primary.status!=="DISPUTED") return {
       shopName:shop.name,amount,pill:"Collection paused",pillCls:pillCls.DISPUTED,meta:metaWithNote,
       detail:primary.status==="HISTORICAL_REVIEW"?(primary.historical_stage==="reconciliation"?"Historical review complete — the owner must reconcile the unverified remainder.":"Historical payment evidence requires owner review."):"Review the invoice hold before follow-up.",
@@ -153,7 +160,7 @@ export default async function LedgerPage({
     card.shopId = shop.id;
     card.invoices = (byShop.get(shop.id) ?? []).map((i) => ({
       number: i.number, amount: i.amount,
-      remaining: Math.max(0, i.amount - (allocations.get(i.id) ?? 0)),
+      remaining: Math.max(0, Number(i.accounting_remainder ?? i.collectible ?? i.amount - (allocations.get(i.id) ?? 0))),
       status: i.status, dueDate: dueLabel(i).replace(/^due /, ""),
     }));
     // Duplicate shop names stay distinguishable by phone.

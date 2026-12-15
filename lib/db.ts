@@ -83,7 +83,7 @@ export function getPool(): pg.Pool {
     connectionString: url,
     max: Number(process.env.DUEMATE_PG_POOL_MAX || 10),
     idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 5_000,
+    connectionTimeoutMillis: 10_000, // burst queueing: 20 concurrent users share 10 clients; wait, don't error
     // v0.21.2 (final audit B20): jit=off. The ledger views use correlated
     // sub-queries whose cost estimates cross PostgreSQL's JIT threshold once
     // a workspace has a few thousand invoices; JIT then spent ~490 ms
