@@ -66,7 +66,7 @@ export default async function RetailerPage({
 
   if (!shop) {
     return (
-      <main lang={lang === "bn" ? "bn" : "en"} className="relative z-10 mx-auto flex min-h-screen w-full max-w-2xl flex-col justify-center px-4 py-12 text-left">
+      <main lang={lang === "bn" ? "bn" : "en"} className="relative z-10 mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-4 py-12 text-left">
         <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-vault-gold">{t.eyebrow}</p>
         <h1 className="mt-2 font-display text-2xl font-bold">
           {t.hero}
@@ -74,7 +74,7 @@ export default async function RetailerPage({
         <div className="mt-6">
           <RetailerLanguageToggle lang={lang} label={t.toggleLabel} />
         </div>
-        <div className={`mx-auto mt-8 max-w-md ${cardCls} text-left`}>
+        <div className={`mt-8 w-full ${cardCls} text-left`}>
           <p className="text-sm leading-relaxed text-[#454b42]">
             {t.noShopIntro}
           </p>
@@ -89,7 +89,7 @@ export default async function RetailerPage({
             the link in another app can paste it here instead of
             tapping it — it opens the same confirmation page. */}
         <PasteLinkForm t={t} />
-        <p className="mx-auto mt-6 max-w-md text-left text-xs leading-relaxed text-muted">
+        <p className="mt-6 w-full text-left text-xs leading-relaxed text-muted">
           {t.afterOpen}
         </p>
         {staffViewing && <p className="mt-10">
@@ -207,7 +207,7 @@ export default async function RetailerPage({
         </div>
       )}
 
-      <div className={`mx-auto mt-8 max-w-md ${cardCls} text-left`}>
+      <div className={`mt-8 w-full ${cardCls} text-left`}>
         <p className="mb-2 text-sm">{(scope?.members??1)>1 ? (lang==="bn"?"অনুমোদিত যৌথ সীমা":"Verified shared limit") : (lang==="bn"?"শুধু এই দোকানের সীমা। যৌথ সীমা যাচাই হয়নি।":"This shop only. Shared capacity unverified.")}</p>
         <WeeklyCapForm currentCap={shop.weekly_cap} t={t} />
         <CapacityLink bn={lang==="bn"} members={scope?.members??1}/>
@@ -226,14 +226,14 @@ export default async function RetailerPage({
           bills. The grant (version + timestamp) is what the call
           gate requires; a staff toggle alone no longer authorises
           a call. */}
-      <div className={`mx-auto mt-8 max-w-md ${cardCls} text-left`}>
+      <div className={`mt-8 w-full ${cardCls} text-left`}>
         <ConsentGrantForm
           t={t}
           alreadyGranted={hasCallConsent(await permissionForShop(shop.id))}
         />
       </div>
 
-      <div className={`mx-auto mt-8 max-w-md ${cardCls} text-left`}>
+      <div className={`mt-8 w-full ${cardCls} text-left`}>
         <DeleteCallHistoryForm t={t} />
       </div>
 

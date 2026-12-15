@@ -305,11 +305,11 @@ export default async function LandingPage() {
                 </tr>
                 <tr className="border-b border-hairline">
                   <td className="py-3 pr-4">Bangla AI negotiation in the browser (staff-led, retailer present)</td>
-                  <td className="py-3 text-[#9a6a00]">Unlocks after workspace approval</td>
+                  <td className="py-3 text-[#7a5500] font-semibold">Unlocks after workspace approval</td>
                 </tr>
                 <tr className="border-b border-hairline">
                   <td className="py-3 pr-4">bKash payment links</td>
-                  <td className="py-3 text-[#9a6a00]">After approval; tested against the bKash sandbox only</td>
+                  <td className="py-3 text-[#7a5500] font-semibold">After approval; tested against the bKash sandbox only</td>
                 </tr>
                 <tr className="border-b border-hairline">
                   <td className="py-3 pr-4">Automated outbound phone calls</td>
@@ -325,7 +325,7 @@ export default async function LandingPage() {
         </section>
 
         {/* ---------- trial terms (v0.21.1) ---------- */}
-        <section className="mx-auto max-w-[880px] px-6 pt-16 max-[600px]:pt-12" id="trial" aria-labelledby="trial-heading">
+        <section className="mx-auto max-w-[1120px] px-6 pt-16 max-[600px]:pt-12" id="trial" aria-labelledby="trial-heading">
           <div className="rounded-xl border border-accent/40 bg-surface p-6 text-left min-[601px]:p-8">
             <h2 id="trial-heading" className="text-[1.35rem] font-extrabold text-ink">Free trial terms</h2>
             <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 min-[601px]:grid-cols-4">

@@ -55,11 +55,11 @@ export function AddShopForm() {
  router.refresh();
  }
  return (
- <form onSubmit={onSubmit} className="flex flex-wrap gap-2 sm:gap-3">
- <input name="name" required placeholder="Shop name" className={`${inputCls} min-w-[120px] flex-1`} />
- <input name="phone" placeholder="Phone" className={`${inputCls} min-w-[120px] flex-1`} />
- <input name="weeklyCap" type="number" min="0" step="500" placeholder="Weekly cap ৳" className={`${inputCls} min-w-[120px] flex-1`} />
- <button disabled={busy} className={btnCls}>{busy ? "Adding…" : "Add shop"}</button>
+ <form onSubmit={onSubmit} className="grid grid-cols-2 gap-3">
+ <label className="col-span-2 text-sm font-medium">Shop name<input name="name" required placeholder="e.g. Karim Traders" className={`${inputCls} mt-1`} /></label>
+ <label className="text-sm font-medium">Phone<input name="phone" placeholder="01712345678" className={`${inputCls} mt-1`} /></label>
+ <label className="text-sm font-medium">Weekly cap ৳<input name="weeklyCap" type="number" min="0" step="500" placeholder="50000" className={`${inputCls} mt-1`} /></label>
+ <button disabled={busy} className={`${btnCls} col-span-2`}>{busy ? "Adding…" : "Add shop"}</button>
  {error && <p className="w-full text-sm text-[#b3261e]">{error}</p>}
  {warning && <p className="w-full text-sm text-[#7a5500]">{warning}</p>}
  </form>
@@ -109,21 +109,21 @@ export function AddInvoiceForm({ shops }: { shops: { id: number; name: string; p
  router.refresh();
  }
  return (
- <form onSubmit={onSubmit} className="flex flex-wrap gap-2 sm:gap-3">
- <select name="shopId" required className={`${inputCls} min-w-[120px] flex-1`} defaultValue="">
+ <form onSubmit={onSubmit} className="grid grid-cols-2 gap-3">
+ <label className="col-span-2 text-sm font-medium">Shop<select name="shopId" required className={`${inputCls} mt-1`} defaultValue="">
  <option value="" disabled>Choose shop…</option>
  {shops.map((s) => (
  <option key={s.id} value={s.id} className="text-black">{s.name}{s.phone ? ` (${s.phone})` : ""}</option>
  ))}
- </select>
- <input name="number" required placeholder="INV-230" className={`${inputCls} min-w-[120px] flex-1`} />
- <input name="amount" type="number" min="1" step="1" max="100000000" required placeholder="Amount ৳ (whole taka)" className={`${inputCls} min-w-[120px] flex-1`} />
+ </select></label>
+ <label className="text-sm font-medium">Invoice number<input name="number" required placeholder="INV-230" className={`${inputCls} mt-1`} /></label>
+ <label className="text-sm font-medium">Amount ৳<input name="amount" type="number" min="1" step="1" max="100000000" required placeholder="Whole taka" className={`${inputCls} mt-1`} /></label>
  {/* Text date, not a native date picker (v0.11.11, review item 16):
      the picker rendered mm/dd/yyyy in some locales and was marked
      invalid before being touched, while the server only accepts
      yyyy-mm-dd — so the field now shows the format it must be. */}
- <DateInput name="dueDate" required className={`${inputCls} min-w-[150px] flex-1`} value={dueDate} onChange={setDueDate} ariaLabel="Due date" />
- <button disabled={busy} className={btnCls}>{busy ? "Adding…" : "Add invoice"}</button>
+ <label className="col-span-2 text-sm font-medium">Due date<DateInput name="dueDate" required className={`${inputCls} mt-1`} value={dueDate} onChange={setDueDate} ariaLabel="Due date" /></label>
+ <button disabled={busy} className={`${btnCls} col-span-2`}>{busy ? "Adding…" : "Add invoice"}</button>
  {error && <p className="w-full text-sm text-[#b3261e]">{error}</p>}
  </form>
  );

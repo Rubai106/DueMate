@@ -214,11 +214,12 @@ test("v0.11.11-910: Promise Lock foot is gone (v0.12.0 §16 item 12)", () => {
   assert.doesNotMatch(s, /SidebarLock/, "no Lock totals prop on the sidebar");
 });
 
-// (18) Promises: panel and receipt side by side on wide screens.
-test("v0.11.11-18: promises page lays the panel and receipt side by side", () => {
+// (18) Promises: panel full width, receipt below it (v0.23.11 UI
+// audit — side-by-side squeezed the panel's three columns).
+test("v0.11.11-18: promises panel full width, receipt below", () => {
   const p = app("dashboard/promises/page.tsx");
-  assert.match(p, /xl:grid-cols-\[1\.55fr_1fr\]/, "panel and receipt share the wide row");
-  assert.doesNotMatch(p, /mx-auto mt-6 max-w-md -rotate-1/, "the receipt is no longer a narrow centred column");
+  assert.match(p, /mt-6 grid gap-4/, "panel and receipt stack in one column");
+  assert.doesNotMatch(p, /-rotate-1/, "the receipt is not tilted");
 });
 
 // (19) Disputes leads with the open disputes, each carrying its

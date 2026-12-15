@@ -227,7 +227,7 @@ export default async function Dashboard() {
           {stats.map((s) => (
             <a href={s.href}
               key={s.label}
-              className="min-w-0 rounded-[14px] border border-hairline bg-vault-panel p-3 min-[481px]:p-4"
+              className={`min-w-0 rounded-[14px] border border-hairline bg-vault-panel p-3 min-[481px]:p-4 ${s.label==="Historical review" ? "col-span-2 min-[901px]:col-span-3" : ""}`}
             >
               <b className="block break-words font-vault text-[1.3rem] font-semibold leading-none text-vault-goldsoft min-[481px]:text-[1.7rem]">{s.value}</b>
               <span className="mt-1 block font-mono text-[0.68rem] uppercase tracking-[0.12em] text-vault-muted">{s.label}</span>
@@ -258,7 +258,7 @@ export default async function Dashboard() {
             in the footer at the very bottom of the page. The footer
             is gone (v0.11.16): this button is the way to the retailer
             view now. */}
-        <section id="retailer-links" className={`mt-12 ${cardCls}`}>
+        <section id="retailer-links" className={`mt-3.5 ${cardCls}`}>
           <div className="text-left">
             <Kicker>Retailer links</Kicker>
           </div>

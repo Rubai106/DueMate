@@ -225,7 +225,7 @@ export default function SettlementBlocks({
  }
 
  return (
- <div className="grid gap-4 sm:gap-5 lg:grid-cols-2">
+ <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-2">
  {/* v0.11.13: cash received offline with no invoice to attach it
      to. Same rule as the invoice Cash block — the owner must confirm
      it before it counts, and it stays listed as unreferenced cash

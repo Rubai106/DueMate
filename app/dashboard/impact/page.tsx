@@ -109,7 +109,7 @@ export default async function ImpactPage({ searchParams }: { searchParams: SP })
                           : `${m.numerator} / ${m.denominator}`
                         : "—"}
                     </td>
-                    <td className="max-w-md py-3 text-xs text-vault-muted">
+                    <td className="max-w-md py-3 text-xs text-vault-muted"><details><summary className="cursor-pointer text-sm font-semibold text-accent">How it is measured</summary><div className="mt-2 space-y-1">
                       <span className="block"><strong className="text-vault-ink">Formula:</strong> {def.formula}</span>
                       <span className="block"><strong className="text-vault-ink">Numerator:</strong> {def.numerator}</span>
                       {def.denominator && (
@@ -118,8 +118,7 @@ export default async function ImpactPage({ searchParams }: { searchParams: SP })
                       <span className="block"><strong className="text-vault-ink">Period:</strong> {def.period}</span>
                       <span className="block"><strong className="text-vault-ink">Source:</strong> {def.source}</span>
                       <span className="block"><strong className="text-vault-ink">Exclusions:</strong> {def.exclusions}</span>
-                      <span className="block"><strong className="text-vault-ink">Limitations:</strong> {def.limitations}</span>
-                    </td>
+                      <span className="block"><strong className="text-vault-ink">Limitations:</strong> {def.limitations}</span></div></details></td>
                   </tr>
                 );
               })}

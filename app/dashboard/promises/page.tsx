@@ -165,7 +165,7 @@ export default async function PromisesPage({ searchParams }: { searchParams?: Pr
             and never how much room is left. If a promise is blocked, the answer is just yes
             or no, plus other ways to pay that fit.
           </p>
-          <div className={`mt-6 grid gap-4 xl:items-start ${receipt ? "xl:grid-cols-[1.55fr_1fr]" : ""}`}>
+          <div className="mt-6 grid gap-4">
             {(lockMatching.length > LOCK_PICKER_LIMIT || pickerQuery) && (
               <form method="get" className="flex flex-wrap items-end gap-2 text-sm">
                 <label>Find an open invoice (number or shop)
@@ -179,7 +179,7 @@ export default async function PromisesPage({ searchParams }: { searchParams?: Pr
             )}
             <PromisePanel lockOptions={lockOptions} lockedPromises={lockedPromises} />
           {receipt && (
-            <div className="w-full -rotate-1 rounded-md bg-[#f6f1e5] p-7 text-left text-[#1c1a15] shadow-[0_30px_60px_-20px_rgba(0,0,0,0.7)]">
+            <div className="w-full max-w-xl rounded-[14px] border border-hairline bg-[#f6f1e5] p-6 text-left text-[#1c1a15]">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <b className="font-vault text-xl font-bold">PromiseProof Receipt</b>

@@ -70,7 +70,7 @@ export async function TopBar({ section }: { section: string }) {
       : 0;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-5 py-3">
-      <p className="font-mono text-[0.68rem] tracking-[0.08em] text-vault-muted2">
+      <p className="hidden font-mono text-[0.68rem] tracking-[0.08em] text-vault-muted2 min-[901px]:block">
         duemate · dashboard / {section}
       </p>
       {/* v0.21.0 a11y: every dashboard page exposes one h1 (the overview
@@ -84,7 +84,7 @@ export async function TopBar({ section }: { section: string }) {
             shop or invoice exists, isDemoSeedData goes false and the
             badge goes away. */}
         {served && me.loggedIn && me.distributorId !== undefined && await isDemoSeedData(me.distributorId) && (
-          <span className="inline-block rounded-full border border-hairline px-3 py-1 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-vault-muted">
+          <span className="hidden rounded-full border border-hairline px-3 py-1 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-vault-muted min-[901px]:inline-block">
             Demo data — seeded shops · Sandbox payments
           </span>
         )}

@@ -258,7 +258,7 @@ export default function PolicyPanel({
  Each late delivery day moves the payment date by the days below, up to the maximum.
  Lateness comes from the confirmed delivery record — never typed in.
  </p>
- <div className="mt-3 space-y-3">
+ <div className="mt-3 grid gap-3 lg:grid-cols-2">
  {shops.map((s) => {
  const rule = rules.get(s.shopId) ?? s.deliveryRule;
  return (

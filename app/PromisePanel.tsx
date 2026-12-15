@@ -274,7 +274,7 @@ export default function PromisePanel({
  }
 
  return (
- <div className="grid gap-4 sm:gap-5 lg:grid-cols-3">
+ <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-3">
  <div className={blockCls}>
  <span className={blockTitle}>Promise Lock</span>
  {lockOptions.length === 0 ? (

@@ -97,7 +97,7 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
               </p>
             ) : (
               <div className="mt-3 overflow-x-auto">
-                <table className="w-full min-w-[720px] text-sm">
+                <table data-numeric="true" className="w-full min-w-[720px] text-sm">
                   <thead className="text-left text-xs text-vault-muted">
                     <tr><th className="py-2">Invoice</th><th>Shop</th><th>Due</th><th>Original</th><th>Verified</th><th>Credits</th><th>Still owed</th><th>Status</th></tr>
                   </thead>
@@ -150,7 +150,7 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
                 </>
               ) : (
                 <div className="mt-3 overflow-x-auto">
-                  <table className="w-full min-w-[420px] text-sm">
+                  <table data-numeric="true" className="w-full min-w-[420px] text-sm">
                     <thead className="text-left text-xs text-vault-muted">
                       <tr><th className="py-2">Invoice</th><th>Shop</th><th>Still owed</th><th>Status</th></tr>
                     </thead>
