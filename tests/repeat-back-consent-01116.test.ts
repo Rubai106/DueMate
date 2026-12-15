@@ -40,7 +40,7 @@ const inv2 = await db.createInvoice(shop, "INV-R2", 10000, "2026-12-20");
 const CONFIRMED: { role: "assistant" | "user"; content: string }[] = [
   { role: "assistant", content: "আসসালামু আলাইকুম, আমি DueMate থেকে বলছি।" },
   { role: "user", content: "হ্যাঁ, হিসাবটা ঠিক আছে। শুক্রবার দিতে পারব।" },
-  { role: "assistant", content: "আপনি কি নিশ্চিত, শুক্রবার ৫,০০০ টাকা দেবেন?" },
+  { role: "assistant", content: "আপনি কি নিশ্চিত, শুক্রবার ১১ ডিসেম্বর ৫,০০০ টাকা দেবেন?" },
   { role: "user", content: "হ্যাঁ, ঠিক আছে।" },
 ];
 
@@ -75,7 +75,7 @@ test("hasRepeatBackConfirmation: no repeat-back, wrong amount, wrong date, or a 
   assert.equal(
     call.hasRepeatBackConfirmation(
       [
-        { role: "assistant" as const, content: "আপনি কি নিশ্চিত, শুক্রবার ৫,০০০ টাকা দেবেন?" },
+        { role: "assistant" as const, content: "আপনি কি নিশ্চিত, শুক্রবার ১১ ডিসেম্বর ৫,০০০ টাকা দেবেন?" },
         { role: "user" as const, content: "না, শনিবার দেব।" },
       ],
       5000,
@@ -88,7 +88,7 @@ test("hasRepeatBackConfirmation: no repeat-back, wrong amount, wrong date, or a 
     call.hasRepeatBackConfirmation(
       [
         { role: "user" as const, content: "হ্যাঁ, ঠিক আছে।" },
-        { role: "assistant" as const, content: "আপনি কি নিশ্চিত, শুক্রবার ৫,০০০ টাকা দেবেন?" },
+        { role: "assistant" as const, content: "আপনি কি নিশ্চিত, শুক্রবার ১১ ডিসেম্বর ৫,০০০ টাকা দেবেন?" },
       ],
       5000,
       "2026-12-11"
@@ -137,7 +137,7 @@ test("runCallTurn: a PROMISE marker after a confirmed repeat-back is honoured", 
     const result = await call.runCallTurn(inv, CONFIRMED);
     assert.equal(result.ok, true);
     if (!result.ok) return;
-    assert.deepEqual(result.action, { type: "PROMISE", date: call.agreedDateFromText("শুক্রবার",dhakaTodayISO()), amount: 5000 });
+    assert.deepEqual(result.action, { type: "PROMISE", date: "2026-12-11", amount: 5000 });
   } finally {
     restore();
   }
