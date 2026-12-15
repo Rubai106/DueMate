@@ -8,6 +8,7 @@ import { aiCostReport, effectivePlanSummaries, listPlans, listRateCards, planPri
 import AdminPanel from "./AdminPanel";
 import InvitePanel from "./InvitePanel";
 import WorkspaceConsole from "./WorkspaceConsole";
+import DocsSettingsPanel from "./DocsSettingsPanel";
 // v0.16.0, P2 batch, audit J-P2-02: shared Vault atoms — the cards
 // and buttons used to be the old navy/gold versions inline here.
 import { goldBtn, cardCls } from "@/lib/ui";
@@ -70,6 +71,7 @@ export default async function AdminPage() {
             <InvitePanel
               initialInvites={(await listStaffInvites(session.distributorId)).map(toPublicInvite)}
             />
+            {session.isPlatformAdmin && <DocsSettingsPanel />}
             {session.isPlatformAdmin && (
               <WorkspaceConsole
                 ownDistributorId={session.distributorId}

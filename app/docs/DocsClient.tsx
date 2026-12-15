@@ -1,0 +1,147 @@
+"use client";
+import { inputCls } from "@/lib/ui";
+import { useMemo, useState } from "react";
+
+export interface LiveState {
+  version: string;
+  database: string;
+  groqConfigured: boolean;
+  testCount: string;
+}
+
+const S = (id: string, title: string, body: React.ReactNode, kw = "") => ({ id, title, body, kw });
+const P = ({ children }: { children: React.ReactNode }) => (
+  <p className="mt-2 text-[15px] leading-relaxed text-[#3d382e]">{children}</p>
+);
+const UL = ({ items }: { items: string[] }) => (
+  <ul className="mt-2 list-disc space-y-1 pl-5 text-[15px] leading-relaxed text-[#3d382e]">
+    {items.map((i) => <li key={i}>{i}</li>)}
+  </ul>
+);
+const Badge = ({ t, c }: { t: string; c: string }) => (
+  <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${c}`}>{t}</span>
+);
+const LIVE = <Badge t="LIVE" c="bg-[#dcefe2] text-[#17603c]" />;
+const PART = <Badge t="PARTIAL" c="bg-[#f3e5c3] text-[#7a5500]" />;
+const PLAN = <Badge t="PLANNED" c="bg-[#e8e2d2] text-[#5c5546]" />;
+
+function Diagram({ title, boxes }: { title: string; boxes: string[] }) {
+  const w = 720, bw = 118, gap = (w - boxes.length * bw) / (boxes.length - 1 || 1);
+  return (
+    <figure className="mt-3 overflow-x-auto">
+      <svg viewBox={`0 0 ${w} 92`} className="min-w-[560px] w-full" role="img" aria-label={title}>
+        {boxes.map((b, i) => {
+          const x = i * (bw + gap);
+          const [head, ...rest] = b.split("|");
+          return (
+            <g key={b}>
+              <rect x={x} y={14} width={bw} height={60} rx={10} fill={i === boxes.length - 1 ? "#123524" : "#fffdf8"} stroke="#17603c" />
+              <text x={x + bw / 2} y={40} textAnchor="middle" fontSize="13" fontWeight="700" fill={i === boxes.length - 1 ? "#f7f4ec" : "#123524"}>{head}</text>
+              <text x={x + bw / 2} y={58} textAnchor="middle" fontSize="10.5" fill={i === boxes.length - 1 ? "#cfe3d4" : "#5c5546"}>{rest.join(" ")}</text>
+              {i < boxes.length - 1 && <text x={x + bw + gap / 2} y={50} textAnchor="middle" fontSize="16" fill="#17603c">→</text>}
+            </g>
+          );
+        })}
+      </svg>
+      <figcaption className="text-center text-xs text-[#5c5546]">{title}</figcaption>
+    </figure>
+  );
+}
+
+export default function DocsClient({ live }: { live: LiveState }) {
+  const [q, setQ] = useState("");
+  const sections = useMemo(() => [
+    S("problem", "Problem", <><P>Small FMCG distributors in Bangladesh sell to retailers on <b>baki</b> (khata credit). Dues live in paper notebooks and memory. Collection is pressure-based: the retailer who is chased hardest pays first, disputes poison relationships, and a promise extracted under pressure is a promise broken.</P><UL items={["No shared, trusted record of what is owed, promised, or disputed.", "Retailers over-promise to end the conversation, then default.", "Late delivery by the distributor still counts against the retailer.", "Cash collection has no verifiable receipt trail."]} /></>, "baki khata dues"),
+    S("solution", "Solution — Promise Lock", <><P>DueMate turns pressure into a <b>kept promise</b>. The retailer sets a weekly payment cap; the system refuses promises above it and locks promises inside it, with a verifiable receipt.</P><P><b>Worked example:</b> ৳30,000 already promised of a ৳50,000 cap → a ৳25,000 promise is <b>refused</b> → ৳20,000 is <b>locked</b> with receipt. Disputes pause collection (Dispute-First). Late delivery moves the promise date fairly (Two-Way Promises). Staff record cash; only the owner confirms payment. Never a credit score.</P></>, "cap refused locked receipt"),
+    S("why-now", "Why now", <P>Retailers already carry smartphones and WhatsApp; distributors already feel working-capital pain from slow baki recovery. Bangla voice AI is now good enough for a guarded negotiation — with deterministic rules, not model discretion, deciding every lock. No app install is needed: the retailer opens a private 24-hour Bangla link.</P>),
+    S("demo", "Product demo", <><P>Live product: <a className="font-semibold text-[#17603c]" href="/">duemate-5gbr.onrender.com</a> — register a workspace, add a shop and invoice, mint a retailer link, and run the Promise Lock example above. Demo data is labelled synthetic. Free-tier hosting sleeps after ~15 minutes idle; first load can take about a minute.</P><UL items={["Owner / staff dashboard: queue, ledger, settlement, disputes, promises, routes, ageing, evidence, impact.", "Retailer: no account, private Bangla link, dispute + promise + receipt.", "Platform admin: workspaces, plans, approvals, /docs visibility control."]} /></>),
+    S("market", "Market opportunity", <P>Every distributor–retailer pair trading on baki is the market: FMCG distribution is built on retailer credit, and the khata is still the system of record. We state no invented market size — sizing from distributor interviews is part of the evidence-closure plan, not a claim today.</P>),
+    S("business", "Business model", <><P>Subscription per distributor workspace plus usage pricing for AI negotiation, with plan limits enforced in code (trial: 30 days, 20 shops, 100 invoices, 20 AI calls/month). New workspaces are approval-gated; AI calling and payment links stay locked until approved.</P><P>Cash recording is the settlement flow today. bKash is sandbox-only — a merchant account needs NID/TIN/bank onboarding we have not done, and we do not pretend otherwise.</P></>, "pricing subscription trial"),
+    S("traction", "Traction — honest status", <><P><b>No pilot, no paying customers, no interviews yet.</b> What exists is a working, tested product and a written evidence-closure plan (discovery/WTP interviews, permissioned pilot, native Bangla review, external security assessment, NRB collaborator). Instruments are ready; results are not claimed.</P><UL items={[`Release v${live.version} live; ${live.testCount} automated tests.`, "20 concurrent authenticated users profiled locally: 480 reads + 20 writes, 0 errors (local evidence, not a live capacity claim).", "Congress finalist — FinSphere, SME Capital Engine, team SCREWERS."]} /></>, "pilot users revenue"),
+    S("competition", "Competition", <P>Paper khata, spreadsheets, generic accounting/ERP, and collection-pressure tools. Accounting records dues; none of them negotiate a promise inside a retailer-set cap, pause on dispute, or move dates when delivery is late. That negotiation layer is DueMate.</P>),
+    S("advantage", "Unique advantage", <UL items={["Promise Lock: cap enforced in deterministic code — the AI can never lock above it.", "Dispute-First: a disputed bill stops every payment ask until a human resolves it.", "Two-Way Promises: distributor lateness moves the retailer's date, visibly and fairly.", "PromiseProof receipts: verifiable without an account.", "Bangla-enabled retailer negotiation; staff dashboard primarily English, Bangla draft unreviewed."]} />),
+    S("gtm", "Go-to-market", <P>Start with one distributor pilot (permissioned, measured promise-keep rate), then distributor associations and SR/DSR networks. Retailers need no onboarding — the link is the product. NRB angle: diaspora-backed SME finance partners as channel, once a collaborator is real — not before.</P>),
+    S("team", "Team — SCREWERS", (
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {[{ n: "Samin Yeasar Rubai", r: "Product & engineering — BRAC University CSE", i: "SR" },
+          { n: "Simanta Das", r: "Video, portal & presentation", i: "SD" }].map((m) => (
+          <div key={m.n} className="flex items-center gap-3 rounded-xl border border-[#e3ddcf] bg-[#fffdf8] p-4">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#123524] font-bold text-[#f7f4ec]">{m.i}</span>
+            <span><b className="block text-[#1c1a15]">{m.n}</b><span className="text-sm text-[#5c5546]">{m.r}</span></span>
+          </div>
+        ))}
+      </div>
+    ), "rubai simanta screwers"),
+    S("vision", "Vision", <P>A trade-credit system where a small retailer's word is bankable because it is kept — measured by promises kept, not pressure applied. DueMate becomes the promise layer between every distributor and retailer trading on baki.</P>),
+    S("features", "Feature matrix", (
+      <div className="mt-2 overflow-x-auto"><table className="w-full text-left text-sm">
+        <tbody>{[
+          ["Promise Lock (cap refusal + lock + receipt)", LIVE], ["Dispute-First pause + human resolution", LIVE],
+          ["Two-Way Promises (late-delivery date shift)", LIVE], ["Retailer Bangla link (24h, single-shop, signed)", LIVE],
+          ["Bangla voice negotiation in browser (Groq Whisper + gpt-oss-120b + gTTS)", live.groqConfigured ? LIVE : PART],
+          ["Cash recording, owner-only confirmation, idempotent retries", LIVE],
+          ["Ledger, queue, routes, ageing, close-out, evidence, impact", LIVE],
+          ["Partner API + webhooks with retry backlog", LIVE],
+          ["Plans, trial limits, approval gate, platform admin", LIVE],
+          ["This /docs module with admin visibility + schedule", LIVE],
+          ["bKash settlement", PART], ["Real phone call (PSTN / WhatsApp calling)", PLAN],
+          ["Gateway-phone calling proof of concept", PLAN], ["Native Bangla review of all retailer copy", PLAN],
+        ].map(([f, b]) => <tr key={f as string} className="border-b border-[#e3ddcf]"><td className="py-2 pr-3 text-[#3d382e]">{f}</td><td className="py-2 text-right">{b}</td></tr>)}
+        </tbody></table></div>
+    ), "status live planned"),
+    S("architecture", "Architecture", <><Diagram title="UI → API → services → database" boxes={["Web UI|Next.js / React", "API routes|auth + CSRF", "Domain services|promise rules", "PostgreSQL|Neon"]} /><P>One Next.js application (TypeScript) on Render; PostgreSQL on Neon; migrations run on boot. Financial rules live in deterministic domain code with regression tests — the AI layer proposes words, never amounts.</P></>, "diagram stack"),
+    S("dataflow", "Data flow", <><Diagram title="Retailer input → processing → AI → output → feedback" boxes={["Retailer link|Bangla", "Guardrails|cap/dispute/consent", "AI voice|Whisper + LLM", "Lock / clarify|receipt", "Owner view|queue"]} /><P>Every turn passes consent, dispute, do-not-call and quiet-hours gates before any payment ask. A promise locks only on an explicit amount+date repeat-back the retailer confirms, matching their own stated terms.</P></>),
+    S("stack", "Technology stack", <UL items={["Frontend/backend: Next.js 15, React 19, TypeScript, Tailwind.", "Database: PostgreSQL (Neon), node-pg-migrate, migrations through 0029.", "AI: Groq whisper-large-v3 (speech), openai/gpt-oss-120b (negotiation), gTTS (voice-out, text fallback).", "Infra: Render (free tier, Singapore) + Neon; GitHub Actions CI (build, cash-review, browser-interactions).", "Homepage 3D coin: vendored three.js r149, recoloured to palette."]} />),
+    S("api", "API documentation", <><P>Staff/owner APIs are session-authenticated with CSRF double-submit; platform APIs require the platform-admin flag. Retailer access is a signed, single-shop, expiring link — no account, no password.</P><UL items={["GET /api/health — liveness + provider configured/reachable.", "GET /api/health/ready — version, database, pending migrations.", "Partner API + signed webhooks with retry/backlog visibility.", "Platform: workspaces, plans, rate cards, docs-settings (this page's toggle)."]} /></>, "endpoints auth"),
+    S("data", "Data layer & privacy", <P>Workspace data is tenant-isolated by distributor. Retailer audio is sent to Groq (US) for transcription — we never claim all retailer data stays on our servers. Identifiers are scrubbed from AI payloads; a partial shop name in speech may slip the scrubber, and that residual is documented. No credit score is computed, ever.</P>),
+    S("ai", "AI layer", <P>Whisper transcribes Bangla; gpt-oss-120b negotiates inside a system prompt encoding cap, dispute and consent rules; deterministic code parses amounts/dates/stop-phrases (fuzzy for known Whisper garbles) and alone decides locks. Tested: cap refusal, lock after repeat-back, dispute pause, stop detection. Weak spot, stated plainly: ASR garbles some Bangla words, so garbled terms are clarified, never guessed. Human-microphone accuracy is still unproven.</P>, "groq whisper llm"),
+    S("roadmap", "Roadmap", <UL items={["Short: distributor pilot + interviews, native Bangla review, video/portal consistency for Congress final.", "Mid: bKash merchant settlement, WhatsApp invite + call screen, uptime ping monitor.", "Long: gateway/WhatsApp calling, NRB channel partners, paid-tier scaling."]} />),
+    S("performance", "Performance & scalability", <P>Measured locally: 20 distinct authenticated users, 480 reads + 20 writes, 0 errors, read p95 about 1.1–1.25s on shared CPU. Hot-path indexes (migration 0028). Honest limits: free Render instance sleeps, single instance, no live-tier load claim; large tenants load whole tables per page — a known limitation with an upgrade path.</P>, "load test"),
+    S("security", "Security", <UL items={["Scrypt password hashes, hashed session tokens, CSRF on mutations, security headers/CSP.", "Tenant isolation on every staff read; retailer links signed, scoped, expiring, single-use where required.", "Consent gates: never call do-not-call / disputed / settled / active-promise; max 1 auto-call per invoice per day; 10:00–18:00 Dhaka auto window.", "Secrets live in host env / secure vault, never in repo or chat."]} />),
+    S("analytics", "Analytics & KPIs", <P>KPIs are defined, not yet populated by real usage: promise-keep rate, days-to-pay vs promise, dispute rate and resolution time, cap-refusal rate, AI cost per negotiation (priced from operator rate cards). Demo numbers are labelled synthetic; no traction is invented.</P>, "metrics kpi"),
+    S("limitations", "Known limitations", <UL items={["No real phone call yet — in-browser voice negotiation only; WhatsApp/PSTN calling needs a payment method we do not have.", "bKash sandbox only; cash recording is the settlement flow.", "Bangla dashboard copy is draft and unreviewed; retailer negotiation is Bangla-enabled.", "Free-tier hosting sleeps; demo-grade, not production SLA.", "No pilot, interviews, WTP evidence, or NRB collaborator yet."]} />),
+    S("changelog", "Changelog (recent)", <UL items={[`v${live.version} — /docs module: pitch + technical docs, live status, admin visibility/schedule.`, "v0.23.15 — voice hardening: fuzzy Bangla stop/amount/weekday parsing, no lock on inferred dates; 1,135 tests.", "v0.23.14 — cash idempotency totals, webhook retry backlog, health version, precise Bangla positioning.", "v0.23.13 — honest 20-user load evidence (withdrawn claim rerun properly).", "Full history in the repo CHANGELOG."]} />),
+  ], [live]);
+
+  const shown = sections.filter((s) =>
+    !q || (s.title + " " + s.kw).toLowerCase().includes(q.toLowerCase()));
+
+  return (
+    <main className="mx-auto max-w-6xl px-5 pb-24 pt-10">
+      <header className="rounded-2xl bg-[#123524] p-6 text-[#f7f4ec] sm:p-8">
+        <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#9fc7ab]">DueMate · Live documentation</p>
+        <h1 className="mt-2 text-3xl font-black sm:text-4xl">Baki dues. Promises kept.</h1>
+        <p className="mt-2 max-w-2xl text-[15px] text-[#d8e6dc]">Pitch deck, technical documentation and live system status in one page. Understand it in 2 minutes; evaluate it in 10.</p>
+        <div className="mt-5 flex flex-wrap gap-2 text-sm">
+          {[`Version v${live.version}`, `Database ${live.database}`, `Groq voice ${live.groqConfigured ? "configured" : "not configured"}`, `${live.testCount} automated tests`].map((t) => (
+            <span key={t} className="rounded-full bg-[#1d4a32] px-3 py-1 font-semibold">{t}</span>
+          ))}
+        </div>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sections…"
+          className={`${inputCls} mt-5 w-full max-w-md`} />
+      </header>
+      <div className="mt-6 grid gap-6 lg:grid-cols-[220px_1fr]">
+        <nav className="min-w-0 lg:sticky lg:top-6 lg:self-start">
+          <ul className="flex flex-wrap gap-1 lg:flex-col">
+            {shown.map((s) => (
+              <li key={s.id}><a href={`#${s.id}`} className="block rounded-lg px-3 py-1.5 text-sm font-semibold text-[#17603c] hover:bg-[#efe9d8]">{s.title}</a></li>
+            ))}
+          </ul>
+        </nav>
+        <div className="min-w-0 space-y-4">
+          {shown.length === 0 && <p className="rounded-xl border border-[#e3ddcf] bg-[#fffdf8] p-5 text-sm">No section matches “{q}”.</p>}
+          {shown.map((s) => (
+            <section key={s.id} id={s.id} className="min-w-0 scroll-mt-6 rounded-2xl border border-[#e3ddcf] bg-[#fffdf8] p-5 sm:p-6">
+              <h2 className="text-xl font-black text-[#123524]">{s.title}</h2>
+              {s.body}
+            </section>
+          ))}
+          <footer className="p-2 text-sm text-[#5c5546]">
+            Team SCREWERS · FinSphere (SME Capital Engine) · NRB Global Innovation Congress.
+            Repo: github.com/Rubai106/DueMate · <a className="font-semibold text-[#17603c]" href="/">Live product</a>
+          </footer>
+        </div>
+      </div>
+    </main>
+  );
+}
