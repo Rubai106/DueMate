@@ -6,8 +6,7 @@ current release v0.23.12 (final polish on the v0.23.11 UI/UX alignment
 audit / v0.23.10 simplification pass; public demo
 https://duemate-5gbr.onrender.com serves the last deployed release,
 which may lag v0.23.12 until deployed and verified, free demo-grade
-hosting; suite 1,116 tests, 1,116 passed / 0 failed / 0 skipped locally
-(CI skips 2 where Tesseract/network fixtures are absent)).
+hosting; latest GitHub Actions run #176: 1,116 tests passed, 0 failed and 0 skipped; build/typecheck, browser-interactions and cash-review jobs passed).
 Maps to: Innovation (20), Technical (20).*
 
 > **Honest limits, up front.** No pilot, no interviews, no measured
@@ -103,7 +102,7 @@ and did verified money actually arrive?** Five mechanisms, each in code:
   CSV/JSON. Guided onboarding derives its checklist from real records, not
   a scripted tour.
 - **Verification:** suite 1,116 tests, 1,116 passed / 0 failed / 0 skipped
-  locally (CI skips 2 where Tesseract/network fixtures are absent), typecheck + production build clean, browser checks on real
+  in GitHub Actions run #176; typecheck + production build clean, browser-interactions and cash-review workflows passed; browser checks on real
   pages at 360px/1280px, CI on every push/PR. Locally measured: pages
   render <1.9s at 2,500 shops / 50,000 invoices (single host; disputes and
   queue pages are the heavy ones, ~1.8s/9.5MB and ~1.2s/1.2MB — named in
@@ -128,7 +127,7 @@ and did verified money actually arrive?** Five mechanisms, each in code:
 The stack is conventional; ageing bands, CSV import, QR links and OCR are
 table stakes. There is no novel model, no proprietary dataset, and no
 measured accuracy claim — the AI safety set is synthetic and AI-written.
-The open debts are the ones that would turn mechanism into evidence: a
+The open debts are the ones that would turn mechanism into evidence; the current interview, pilot, Bangla, security and NRB protocols are linked in the [evidence-closure pack](../CONGRESS/evidence-closure/README.md): a
 permissioned pilot, native-speaker Bangla review with a held-out
 evaluation, external security audit, live bKash merchant settlement
 (today sandbox), dependable paid hosting (today free demo-grade), and an
