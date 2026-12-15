@@ -1,3 +1,21 @@
+# Current evidence position — v0.23.12 · 15 December 2026
+
+**Code baseline:** `main` at `900ac1df46db2075174f2830b210cd46833a6457`. [GitHub Actions run #176](https://github.com/Rubai106/DueMate/actions/runs/49524926067) passed all 1,116 tests (0 failures, 0 skips); build/typecheck, browser-interactions and cash-review jobs passed.
+
+**Human evidence remains open:** no distributor interviews or numeric willingness-to-pay responses; no written pilot or measured customer outcomes; no independent native-speaker Bangla evaluation; no independent external application-security assessment; and no NRB collaborator. The [evidence-closure plan](evidence-closure/README.md) contains the execution protocol for each gap. Creating those protocols does not count as completing the activities.
+
+| Evidence gate | Current state | Required proof |
+|---|---|---|
+| Distributor discovery / WTP | Not started | At least five dated interviews, target 8–12; numeric answers, buyer role, source and limitations |
+| Real-world pilot | Not started | Written approval, participant consent, baseline + pilot data, payment reconciliation, safety-event disclosure |
+| Bangla evaluation | Not started | Independent reviewers, frozen held-out consented human speech set, adjudicated labels and metrics |
+| External security | Not started | Independent scoped report, exact build/environment, remediation and retest |
+| NRB contribution | Not started | Permissioned expert contribution linked to a real decision/change and attribution consent |
+
+**Evidence integrity:** raw participant, retailer, invoice, audio, consent and security data must remain in a controlled private location, not this repository. Publish only reviewed, minimised, consented summaries. Do not treat synthetic tests, a demo, an informal conversation or a prepared document as field validation.
+
+---
+
 # Final audit / v0.21.2 · 12 December 2026 (newest)
 
 Branch `claude/duemate-85plus-audit`, based on `main` `f2bdd77` (v0.21.1). Findings B1–B20, fixes, verification and the 90-point score: [final-audit/README.md](final-audit/README.md).
