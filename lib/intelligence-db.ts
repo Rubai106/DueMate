@@ -442,6 +442,9 @@ async function evaluateCollectionPolicyInner(input: {
   const row = await (client
     ? client.query(`SELECT
     (SELECT row_to_json(s) FROM collection_policy_settings s WHERE s.distributor_id=$1) settings,
+    EXISTS(SELECT 1 FROM follow_up_reviews f WHERE f.distributor_id=$1 AND f.invoice_id=$3
+      AND f.review_on > ($5::timestamptz AT TIME ZONE 'Asia/Dhaka')::date
+      AND f.id=(SELECT max(id) FROM follow_up_reviews WHERE distributor_id=$1 AND invoice_id=$3)) awaiting_review,
     (SELECT withdrawn_at IS NOT NULL OR calls_allowed=false FROM shop_permissions WHERE shop_id=$2) withdrawn,
     EXISTS(SELECT 1 FROM disputes ds JOIN invoices i ON i.id=ds.invoice_id
       WHERE i.shop_id=$2 AND ds.status='OPEN' AND ($3::int IS NULL OR ds.invoice_id=$3)) open_dispute,
@@ -452,15 +455,18 @@ async function evaluateCollectionPolicyInner(input: {
     EXISTS(SELECT 1 FROM escalations e JOIN invoices i ON i.id=e.invoice_id
       WHERE i.shop_id=$2 AND e.status='OPEN' AND ($3::int IS NULL OR e.invoice_id=$3)) human_help,
     (SELECT count(*)::int FROM contact_events
-      WHERE distributor_id=$1 AND shop_id=$2 AND outcome='allowed'
+      WHERE distributor_id=$1 AND shop_id=$2 AND outcome IN ('allowed','reported')
         AND event_type = ANY($4::text[]) AND created_at > $5::timestamptz - interval '7 days'
         AND created_at <= $5::timestamptz) attempts_7d,
     (SELECT max(created_at) FROM contact_events
-      WHERE distributor_id=$1 AND shop_id=$2 AND outcome='allowed'
+      WHERE distributor_id=$1 AND shop_id=$2 AND outcome IN ('allowed','reported')
         AND event_type = $6 AND created_at <= $5::timestamptz) last_counted_at`,
     [input.distributorId, input.shopId, invoiceId, attemptTypes, now.toISOString(), input.channel]).then((r: any) => r.rows[0] ?? null)
     : one<any>(`SELECT
     (SELECT row_to_json(s) FROM collection_policy_settings s WHERE s.distributor_id=$1) settings,
+    EXISTS(SELECT 1 FROM follow_up_reviews f WHERE f.distributor_id=$1 AND f.invoice_id=$3
+      AND f.review_on > ($5::timestamptz AT TIME ZONE 'Asia/Dhaka')::date
+      AND f.id=(SELECT max(id) FROM follow_up_reviews WHERE distributor_id=$1 AND invoice_id=$3)) awaiting_review,
     (SELECT withdrawn_at IS NOT NULL OR calls_allowed=false FROM shop_permissions WHERE shop_id=$2) withdrawn,
     EXISTS(SELECT 1 FROM disputes ds JOIN invoices i ON i.id=ds.invoice_id
       WHERE i.shop_id=$2 AND ds.status='OPEN' AND ($3::int IS NULL OR ds.invoice_id=$3)) open_dispute,
@@ -471,11 +477,11 @@ async function evaluateCollectionPolicyInner(input: {
     EXISTS(SELECT 1 FROM escalations e JOIN invoices i ON i.id=e.invoice_id
       WHERE i.shop_id=$2 AND e.status='OPEN' AND ($3::int IS NULL OR e.invoice_id=$3)) human_help,
     (SELECT count(*)::int FROM contact_events
-      WHERE distributor_id=$1 AND shop_id=$2 AND outcome='allowed'
+      WHERE distributor_id=$1 AND shop_id=$2 AND outcome IN ('allowed','reported')
         AND event_type = ANY($4::text[]) AND created_at > $5::timestamptz - interval '7 days'
         AND created_at <= $5::timestamptz) attempts_7d,
     (SELECT max(created_at) FROM contact_events
-      WHERE distributor_id=$1 AND shop_id=$2 AND outcome='allowed'
+      WHERE distributor_id=$1 AND shop_id=$2 AND outcome IN ('allowed','reported')
         AND event_type = $6 AND created_at <= $5::timestamptz) last_counted_at`,
     [input.distributorId, input.shopId, invoiceId, attemptTypes, now.toISOString(), input.channel]));
   const settings = row?.settings ?? null;
@@ -504,6 +510,11 @@ async function evaluateCollectionPolicyInner(input: {
     cooldownHours: settings ? Number(settings.cooldown_hours) : undefined,
   });
   const out: PolicyDecision = { ...decision, channel: input.channel };
+  if (out.allowed && row?.awaiting_review && attemptTypes === COUNTED_CHANNELS && (input.intent ?? "normal")==="normal") {
+    out.allowed=false;
+    out.reason="Staff review scheduled";
+    out.reconsider="on the agreed review date";
+  }
   if (input.record !== false) {
     const inserted = await recordContact(input.distributorId, input.shopId, invoiceId, input.channel, input.actor,
       out.allowed ? "allowed" : "blocked", out.reason, client);
@@ -536,7 +547,7 @@ export async function policyStatesForInvoices(
     q<any>(`SELECT shop_id, count(*) FILTER (WHERE created_at > $3::timestamptz - interval '7 days')::int attempts_7d,
         max(created_at) last_at
       FROM contact_events WHERE distributor_id=$1 AND shop_id = ANY($2::int[])
-        AND outcome='allowed' AND event_type = ANY($4::text[]) AND created_at <= $3::timestamptz
+        AND outcome IN ('allowed','reported') AND event_type = ANY($4::text[]) AND created_at <= $3::timestamptz
       GROUP BY shop_id`, [distributorId, shopIds, now.toISOString(), COUNTED_CHANNELS]),
   ]);
   const permBy = new Map(perms.map((r: any) => [r.shop_id, !!r.withdrawn]));

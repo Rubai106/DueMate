@@ -13,7 +13,7 @@ const src = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "ut
 test("A: snapshot refresh updates captured_at and definition_version", async () => {
   const intel = await import("../lib/intelligence-db.ts");
   const dist = (await db.getPool().query("SELECT id FROM distributors ORDER BY id LIMIT 1")).rows[0].id;
-  const day = "2026-12-15";
+  const day = (await db.getPool().query("SELECT (now() AT TIME ZONE 'Asia/Dhaka')::date::text AS day")).rows[0].day;
   const s1: any = await intel.captureSnapshot(dist, day, "test");
   // Simulate a stale row captured under an old definition long ago.
   await db.getPool().query(

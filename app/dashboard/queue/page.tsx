@@ -1,3 +1,6 @@
+import { latestReviews } from "@/lib/follow-up";
+import { matchesQuery } from "@/lib/search-filter";
+import { inputCls, ghostBtn } from "@/lib/ui";
 import {
   listShops, listInvoices, listPromises, getPermissions, getPermissionRecords,
   paymentHistoryByShop, latestCallByInvoice, openDisputeReasons,
@@ -43,7 +46,7 @@ const QUEUE_LIMIT = 100;
 export default async function QueuePage({
   searchParams,
 }: {
-  searchParams?: Promise<{ sort?: string }>;
+  searchParams?: Promise<{ sort?: string; find?: string; page?: string }>;
 }) {
   const params = (await searchParams) ?? {};
   // v0.21.3 (R3): the sort mode is read here so ordering runs over the
@@ -118,19 +121,38 @@ export default async function QueuePage({
         inv: i,
       };
     }));
-  // Only the first QUEUE_LIMIT rows are rendered: the queue is a work list,
+  // Render one QUEUE_LIMIT page at a time. The queue is a work list,
   // not a ledger (the Ledger has search and paging). Ordering for the
   // chosen sort mode runs over the full candidate set first (R3).
   const prioritised = prioritise(queueInput, todayISO);
-  const ordered = orderQueue(queueInput, prioritised, sortMode);
+  const find = String(params.find ?? "").trim().slice(0,80);
+  const ordered = orderQueue(queueInput, prioritised, sortMode).filter(r=>{
+    const i=queueInput[r.index].inv;
+    return matchesQuery((shopById.get(i.shop_id)?.name ?? "")+" "+i.number,find);
+  });
   const queueTotal = ordered.length;
+  const pages=Math.max(1,Math.ceil(queueTotal/QUEUE_LIMIT));
+  const page=Math.min(pages,Math.max(1,Math.trunc(Number(params.page)||1)));
+  const offset=(page-1)*QUEUE_LIMIT;
+  const windowRows=offset ? ordered.slice(offset,offset+QUEUE_LIMIT) : ordered.slice(0, QUEUE_LIMIT);
+  const pageLink=(n:number)=>"?"+new URLSearchParams({sort:sortMode,find,page:String(n)});
+  const reports=await latestReviews(distributorId,windowRows.map(r=>queueInput[r.index].inv.id));
+  const latestPromise=new Map(promises.map(p=>[p.invoice_id,p] as const).reverse());
   const policyByInvoice = await policyStatesForInvoices(
     distributorId,
-    ordered.slice(0, QUEUE_LIMIT).map((r) => ({ invoiceId: queueInput[r.index].inv.id, shopId: queueInput[r.index].inv.shop_id }))
+    windowRows.map((r) => ({ invoiceId: queueInput[r.index].inv.id, shopId: queueInput[r.index].inv.shop_id }))
   ).catch(() => new Map());
-  const queueRows = await Promise.all(ordered.slice(0, QUEUE_LIMIT).map(async (r) => {
+  const queueRows = await Promise.all(windowRows.map(async (r) => {
     const q = queueInput[r.index];
     const latest = latestCalls.get(q.inv.id);
+    const promise=latestPromise.get(q.inv.id);
+    const review=reports.get(q.inv.id);
+    const pending=Boolean(Number(q.inv.pending_declarations)||Number(q.inv.pending_adjustments));
+    const permission=hasCallConsent(permissionRecords.get(q.inv.shop_id));
+    const policy=policyByInvoice.get(q.inv.id);
+    const block=q.disputeOpen ? "Invoice on hold" : pending ? "Pending financial review" :
+      !permission ? "No active call consent" : !isUsableBDPhone(shopById.get(q.inv.shop_id)?.phone??"") ? "Check phone number" :
+      review?.date && review.date>todayISO ? "Review scheduled for "+review.date : !policy ? "Policy unavailable" : "";
     // Instalment plan (v0.14.0, Batch 3, audit J-P1-02): the next
     // instalment still to arrange for this invoice, if the retailer
     // picked a plan — shown as a plan, never as a locked promise.
@@ -142,7 +164,9 @@ export default async function QueuePage({
       shopName: shopById.get(q.inv.shop_id)?.name ?? "",
       number: q.inv.number, amount: q.amount, dueDate: q.inv.due_date,
       score: r.score, reason: q.disputeOpen ? "Collection paused · " + q.inv.status.toLowerCase().replaceAll("_", " ") : r.reason, disputed: q.disputeOpen,
-      invoiceId: q.inv.id,
+      invoiceId: q.inv.id, shopId:q.inv.shop_id, demoReview:demo && consentKind(permissionRecords.get(q.inv.shop_id))==="demo" && !!policy?.allowed, version:q.inv.balance_version, today:todayISO, pending, review,
+      daysLate:Math.max(0,(Date.parse(todayISO)-Date.parse(q.inv.due_date))/86400000),
+      lastPromise:promise ? formatTaka(promise.amount)+" · "+promise.promised_date+" · "+promise.status : undefined,
       // v0.19.0, item B5 extra: the "Call by phone" button greys out
       // on the recorded-grant rule (hasCallConsent), not the old
       // boolean permission — a staff-toggle shop shows the button
@@ -166,7 +190,7 @@ export default async function QueuePage({
       // has no usable phone — the failure used to surface only at
       // call time, mid-queue.
       noUsablePhone: !isUsableBDPhone(shopById.get(q.inv.shop_id)?.phone ?? ""),
-      policy: policyByInvoice.get(q.inv.id),
+      policy: block ? {allowed:false,reason:block,reconsider:"check before contact",humanReview:true} : policy,
     };
   }));
 
@@ -194,7 +218,7 @@ export default async function QueuePage({
         // granted — shown where the call is placed (LiveCall, the
         // sample script) as well as on the queue row.
         consentLabel: consentVerdict(permissionRecords.get(shop.id)),
-        phone: shop.phone,
+        phone: permissionRecords.get(shop.id)?.withdrawn_at ? "" : shop.phone,
       };
     })))
     .filter((x) => x !== null)
@@ -225,18 +249,25 @@ export default async function QueuePage({
           </section>
         )}
         <section aria-label="Prioritisation" className={cardCls}>
-          <Kicker>Prioritisation · Call first</Kicker>
-          <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">In this order</h2>
+          <Kicker>Collection review</Kicker>
+          <h2 className="mt-2 font-vault text-lg font-semibold">In this order · {queueTotal} cases</h2>
+          <p className="my-2 text-sm">Check holds and permission first. Open a conversation brief to record a result.</p>
+          <form className="flex flex-wrap items-end gap-2">
+            <input type="hidden" className="hidden" name="sort" value={sortMode}/>
+            <label className="min-w-0 flex-1 text-sm">Search all cases
+              <input className={inputCls} name="find" defaultValue={find} maxLength={80} placeholder="Shop or invoice"/>
+            </label>
+            <button className={ghostBtn}>Search</button>
+            {find && <a className={ghostBtn} href="/dashboard/queue">Reset</a>}
+          </form>
           <div className="mt-4">
-            <PriorityQueue rows={queueRows} dispatchEnabled={dispatchEnabled} sortMode={sortMode} />
-            {queueTotal > queueRows.length && (
-              <p className="mt-3 text-xs leading-relaxed text-vault-muted">
-                Showing the first {queueRows.length} of {queueTotal} open invoices
-                {sortMode === "amount" ? " by amount" : sortMode === "due" ? " by due date" : " in priority order"}.
-                Work these
-                first; find any shop in the <a href="/dashboard/ledger" className="font-semibold text-vault-gold">Ledger search</a>.
-              </p>
-            )}
+            {!queueTotal && find ? <p role="status">No matching cases. Check spelling or reset the search.</p> :
+              <PriorityQueue key={pageLink(page)} rows={queueRows} dispatchEnabled={dispatchEnabled} sortMode={sortMode} offset={offset}/>}
+            {pages>1 && <nav aria-label="Case pages" className="mt-4 flex flex-wrap items-center gap-3">
+              {page>1 && <a className={ghostBtn} href={pageLink(page-1)}>Previous</a>}
+              Page {page} of {pages}
+              {page<pages && <a className={ghostBtn} href={pageLink(page+1)}>Next</a>}
+            </nav>}
           </div>
         </section>
 

@@ -2,7 +2,7 @@ import { consentVerdict } from "@/lib/consent";
 import {
   listShops, listInvoices, getPermissions, getPermissionRecords,
   isRetailerVerifiedConsent, 
-  listEscalations, listUsers, openDisputeReason,
+  listEscalations, listUsers, openDisputeReasons,
 } from "@/lib/db";
 import { parseDeliveryRule } from "@/lib/rules";
 import PolicyPanel from "../../PolicyPanel";
@@ -53,19 +53,21 @@ export default async function DisputesPage() {
         : null,
     };
   }));
-  const openDisputes = await Promise.all(invoices
+  const reasons=await openDisputeReasons(distributorId);
+  const shopsById=new Map(shops.map(s=>[s.id,s]));
+  const openDisputes = invoices
     .filter((i) => i.status === "DISPUTED")
-    .map(async (i) => {
-      const shop = shops.find((s) => s.id === i.shop_id);
+    .map((i) => {
+      const shop = shopsById.get(i.shop_id);
       return {
         invoiceId: i.id,
         shopName: shop?.name ?? "",
         number: i.number,
-        amount: i.amount,
-        reason: await openDisputeReason(i.id),
-        phone: shop?.phone ?? null,
+        amount: Number(i.accounting_remainder ?? i.amount),
+        reason: reasons.get(i.id) ?? null,
+        phone: shop?.phone && !permissionRecords.get(i.shop_id)?.withdrawn_at ? shop.phone : null,
       };
-    }));
+    });
   // v0.22.0 (performance): the escalation picker carries every disputed
   // invoice plus the 500 most overdue others — not every unsettled invoice
   // (48,000 options at 50k invoices).
@@ -73,7 +75,7 @@ export default async function DisputesPage() {
     .filter((i) => i.status !== "SETTLED")
     .sort((a, b) => Number(b.status === "DISPUTED") - Number(a.status === "DISPUTED") || String(a.due_date).localeCompare(String(b.due_date)))
     .slice(0, 500 + invoices.filter((i) => i.status === "DISPUTED").length)
-    .map((i) => ({ invoiceId: i.id, label: `${shops.find((s) => s.id === i.shop_id)?.name ?? ""} · ${i.number} · ${formatTaka(i.amount)}` }));
+    .map((i) => ({ invoiceId: i.id, label: `${shopsById.get(i.shop_id)?.name ?? ""} · ${i.number} · ${formatTaka(Number(i.accounting_remainder ?? i.amount))}` }));
   const allEscalations = await listEscalations(distributorId);
   const humanReviewCount = allEscalations.filter((e) => e.status === "OPEN").length;
   const escalationRows = allEscalations.filter((e) => e.status === "OPEN").map((e) => ({

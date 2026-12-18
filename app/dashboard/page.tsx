@@ -223,6 +223,11 @@ export default async function Dashboard() {
         {/* v0.21.2 (final audit B15): two tiles a row even on phones — the
             seven figures used to take ~900 px of scrolling one per row. */}
         {invoices.length > 0 && (<>
+        <nav aria-label="Daily tasks" className="mt-4 flex flex-wrap gap-2 text-sm font-semibold">
+          {invoices.some(i=>i.status==="DISPUTED") && <a className="inline-flex min-h-11 items-center rounded-lg border border-hairline px-3" href="/dashboard/disputes">Resolve disputed bills</a>}
+          <a className="inline-flex min-h-11 items-center rounded-lg border border-hairline px-3" href="/dashboard/settlement">Check payments</a>
+          <a className="inline-flex min-h-11 items-center rounded-lg border border-hairline px-3" href="/dashboard/queue">Review follow-ups</a>
+        </nav>
         <div className="mt-[22px] grid grid-cols-2 gap-2.5 min-[481px]:gap-3 min-[901px]:grid-cols-3">
           {stats.map((s) => (
             <a href={s.href}

@@ -4,13 +4,18 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { inputCls, goldBtn } from "@/lib/ui";
+import { formatTaka } from "@/lib/format";
 import DateInput from "../DateInput";
 
-export function AgreementActions({invoiceId,version,bn,held}:{invoiceId:number;version:number;bn:boolean;held:boolean}) {
+export function AgreementActions({invoiceId,version,bn,held,bill,remaining}:{bill:string;remaining:number;invoiceId:number;version:number;bn:boolean;held:boolean}) {
   const router=useRouter();
   const [amount,setAmount]=useState(""),[date,setDate]=useState(""),[reference,setReference]=useState("");
   const [message,setMessage]=useState(""),[receipt,setReceipt]=useState(""),[busy,setBusy]=useState(false);
   async function submit(action:string) {
+    if(action==="propose" && !/^[0-9০-৯]+$/.test(amount.trim())){
+      setMessage(bn?"শুধু পূর্ণ সংখ্যায় টাকা লিখুন।":"Use whole taka in digits only.");
+      return;
+    }
     setBusy(true);setMessage("");
     try {
       const r=await fetch("/api/retailer/agreement",{method:"POST",headers:{...csrfHeaders(),"Content-Type":"application/json"},
@@ -27,6 +32,12 @@ export function AgreementActions({invoiceId,version,bn,held}:{invoiceId:number;v
   return <fieldset className="mt-4 space-y-3" disabled={busy}><legend>{bn?"আমি কীভাবে পরিশোধ করতে পারি":"My repayment proposal"}</legend>
     <label className="block">{bn?"টাকার পরিমাণ":"Whole taka"}<input className={inputCls} inputMode="numeric" value={amount} onChange={e=>{setAmount(e.target.value);setReference("");setMessage("");}}/></label>
     <label className="block">{bn?"পরিশোধের তারিখ":"Payment date"}<DateInput className={inputCls} ariaLabel={bn?"পরিশোধের তারিখ":"Payment date"} value={date} onChange={v=>{setDate(v);setReference("");setMessage("");}}/></label>
+    {reference && <div className="rounded-lg border border-hairline p-3">
+      <b>{bn?"নিশ্চিত করার আগে মিলিয়ে নিন":"Check before confirming"}</b>
+      <p>{bill} · {bn?"এখন বাকি":"Still owed"} {formatTaka(remaining)}</p>
+      <p>{bn?"পরিমাণ বা তারিখ বদলাতে উপরে লিখুন। এতে টাকা কাটা হবে না।":"Edit above to change the terms. No money will move."}</p>
+      {held && <p>{bn?"নিশ্চিত করলে এই বিলের বিরতি শেষ হবে।":"Confirming will reopen this paused bill."}</p>}
+    </div>}
     <p role="status">{message}</p>{receipt&&<a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-black" href={`/receipts/verify?code=${encodeURIComponent(receipt)}`}>{receipt}</a>}
     <button className={goldBtn} onClick={()=>submit(reference?"confirm":"propose")}>{reference?(bn?"হ্যাঁ, নিশ্চিত করছি":"Confirm these terms"):(bn?"প্রস্তাবটি দেখুন":"Review my proposal")}</button>
     {!held&&<div className="flex flex-wrap gap-2"><button className={inputCls} onClick={()=>submit("decline")}>{bn?"এখন দিতে পারব না":"I cannot pay now"}</button>

@@ -187,7 +187,7 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  💬 Talk to them on WhatsApp
  </button>
  <p className="mt-2 text-xs leading-relaxed text-vault-muted">
- No usable phone saved for this shop — ask for their WhatsApp number.
+ Contact unavailable. Check permission before outreach.
  </p>
  </>
  )}
@@ -210,7 +210,7 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  )}
  {resolved && !shop?.disputed && (
  <p className="mt-4 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm leading-relaxed text-accent">
- ✓ Resolved by a person — invoice open again
+ ✓ Decision recorded. Check the ledger for the current balance.
  {resolved.note ? (
  <span className="block mt-1 text-vault-ink/80">Agreed: “{resolved.note}”</span>
  ) : null}

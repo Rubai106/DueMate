@@ -1,0 +1,58 @@
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { register } from "node:module";
+import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+register("./auth-hooks.mjs", import.meta.url);
+const {schema, db}=await setupTestSchema("followup");
+after(()=>teardownTestSchema(schema,db));
+const {saveReview, latestReviews}=await import("../lib/follow-up.ts");
+const {POST}=await import("../app/api/follow-up/route.ts");
+const actor=await db.createUser("observer","unused","staff");
+const shop=await db.createShop("Synthetic","01710000091",50000);
+const invoiceId=await db.createInvoice(shop,"TEST-A",2000,"2026-12-20");
+const report={invoiceId,version:1,result:"proposal",key:randomUUID()};
+const send=(fields={})=>saveReview(1,actor,{...report,...fields});
+test("reject anonymous, wrong tenant, stale balance and invalid date",async()=>{
+  assert.equal((await POST(new Request("http://localhost/api/follow-up",{method:"POST"}))).status,401);
+  assert.equal((await saveReview(2,actor,report)).status,404);
+  assert.equal((await send({version:8})).status,409);
+  assert.equal((await send({result:"callback",date:"2027-02-30"})).status,400);
+});
+test("concurrent retries leave one immutable report and no promise",async()=>{
+  const results=await Promise.all([send(),send()]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,201]);
+  assert.equal((await send({result:"stop"})).status,409);
+  assert.equal((await latestReviews(1,[invoiceId])).get(invoiceId)?.result,"proposal");
+  assert.equal((await latestReviews(2,[invoiceId])).size,0);
+  assert.equal((await db.listPromises(1)).length,0);
+  await assert.rejects(db.getPool().query("DELETE FROM follow_up_reviews"));
+});
+test("dispute pauses reports but cannot block withdrawal",async()=>{
+  await db.setPermission(shop,true,{channel:"retailer-link"});
+  assert.equal((await send({key:randomUUID(),result:"dispute",category:"RETURN",detail:"Missing goods"})).status,201);
+  assert.equal((await send({key:randomUUID()})).status,409);
+  assert.equal((await send({version:9,key:randomUUID(),result:"stop"})).status,201);
+  assert.equal((await db.getPermissions(1)).get(shop),false);
+});
+test("request for assistance creates a hold",async()=>{
+  const id=await db.createInvoice(shop,"TEST-B",1200,"2026-12-21");
+  assert.equal((await send({invoiceId:id,result:"help",key:randomUUID()})).status,201);
+  assert.equal((await db.getPool().query("SELECT status FROM invoices WHERE id=$1",[id])).rows[0].status,"RETAILER_HOLD");
+});
+test("decisions retain reviewer, note and actual financial result",async()=>{
+  assert.equal(await db.resolveDispute(invoiceId,"checked",undefined,{actor,tenant:1}),"OPEN");
+  const row=(await db.getPool().query("SELECT actor_id,decision,resulting_status,remaining FROM dispute_decisions")).rows[0];
+  assert.deepEqual(row,{actor_id:actor,decision:"checked",resulting_status:"OPEN",remaining:2000});
+  await assert.rejects(db.getPool().query("DELETE FROM dispute_decisions"));
+});
+test("a dated callback defers ordinary outbound review",async()=>{
+  const id=await db.createInvoice(shop,"TEST-C",2200,"2026-12-22");
+  const date=(await db.getPool().query("SELECT ((now() AT TIME ZONE 'Asia/Dhaka')::date+1)::text AS day")).rows[0].day;
+  await db.setPermission(shop,true,{channel:"retailer-link"});
+  assert.equal((await send({invoiceId:id,result:"callback",key:randomUUID(),date})).status,201);
+  const {evaluateCollectionPolicy}=await import("../lib/intelligence-db.ts");
+  const decision=await evaluateCollectionPolicy({distributorId:1,shopId:shop,invoiceId:id,channel:"phone_call",actor:"staff",record:false});
+  assert.equal(decision.allowed,false);
+  assert.equal((await latestReviews(1,[id])).get(id)?.date,date);
+});

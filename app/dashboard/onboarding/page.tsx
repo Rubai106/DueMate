@@ -14,6 +14,7 @@ export default async function OnboardingPage() {
   const t = intelligenceStrings("en");
   const { distributorId } = await dashboardSession();
   const { steps, warnings, doneCount } = await onboardingProgress(distributorId);
+  const next = steps.find(step => !step.done);
   return (
     <>
       <TopBar section="getting started" />
@@ -22,6 +23,10 @@ export default async function OnboardingPage() {
           <Kicker>{doneCount} of {steps.length} {t.stepDone.toLowerCase()}</Kicker>
           <h2 className="mt-2 font-vault text-[1.15rem] font-semibold">{t.onboardingTitle}</h2>
 
+          <p className="mt-2 text-sm">Start with one shop. Check the bill against your khata before sharing a link. Verify who holds the phone and share the one-time link privately from Overview.</p>
+          <a className="mt-2 inline-flex min-h-11 items-center font-semibold text-vault-gold" href={next?.href ?? "/dashboard/queue"}>
+            {next ? "Next → "+next.label : "Review outstanding bills →"}
+          </a>
           {warnings.length > 0 && (
             <div className="mt-4 rounded-xl border border-amber-300/30 px-4 py-3" role="note" aria-label={t.warningsTitle}>
               <h3 className="text-sm font-semibold text-[#7a5500]">{t.warningsTitle}</h3>
