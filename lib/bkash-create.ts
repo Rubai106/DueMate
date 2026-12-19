@@ -2,7 +2,7 @@ import {
   invoiceById,
   paidTotalForInvoice,
   reservedTotalForInvoice,
-  createReservedPaymentAttempt, isDemoScopeForInvoice,
+  createReservedPaymentAttempt, isDemoScopeForInvoice, openBkashAttemptForInvoice,
   updatePaymentAttempt,
 } from "./db.ts";
 import { netFace } from "./db.ts";
@@ -57,13 +57,30 @@ export async function startBkashCheckout(
   // Available balance, net of what is already paid AND what open
   // checkouts have reserved. The error names only this available
   // balance — no internal reservation numbers leak to the caller.
-  const available =
-    netFace(invoice) - (await paidTotalForInvoice(invoiceId)) - (await reservedTotalForInvoice(invoiceId));
+  const reserved = await reservedTotalForInvoice(invoiceId);
+  const balance = netFace(invoice) - (await paidTotalForInvoice(invoiceId));
+  const available = balance - reserved;
   if (amount > available) {
+    // The common case is the retailer's OWN open checkout holding
+    // the reservation (double tap / interrupted redirect). An
+    // identical retry returns that same hosted checkout; a
+    // different amount is told a checkout is already open — never
+    // a misleading amount-format error (v0.25.2).
+    const open = await openBkashAttemptForInvoice(invoiceId);
+    if (open && open.amount === amount && open.bkash_url) {
+      return { ok: true, attemptId: open.id, bkashURL: open.bkash_url, sandbox: bkashSandbox() };
+    }
+    if (reserved > 0 && amount <= balance) {
+      return {
+        ok: false,
+        status: 409,
+        error: "A bKash checkout is already open for this bill — finish that payment, or wait for it to expire and try again.",
+      };
+    }
     return {
       ok: false,
       status: 400,
-      error: `amount exceeds the invoice balance of ${formatTaka(available)}`,
+      error: `amount exceeds the invoice balance of ${formatTaka(Math.max(available, 0))}`,
     };
   }
   if (!bkashConfigured()) {
@@ -88,9 +105,9 @@ export async function startBkashCheckout(
   // balance. On failure the same available-balance error is returned.
   // (If the invoice stopped being OPEN in between — a concurrent
   // settle — the helper throws; that is a 409, not a crash.)
-  let reserved: Awaited<ReturnType<typeof createReservedPaymentAttempt>>;
+  let reservation: Awaited<ReturnType<typeof createReservedPaymentAttempt>>;
   try {
-    reserved = await createReservedPaymentAttempt(invoiceId, amount);
+    reservation = await createReservedPaymentAttempt(invoiceId, amount);
   } catch (e) {
     return {
       ok: false,
@@ -98,14 +115,14 @@ export async function startBkashCheckout(
       error: e instanceof Error ? e.message : "could not reserve the payment",
     };
   }
-  if (!("attempt" in reserved)) {
+  if (!("attempt" in reservation)) {
     return {
       ok: false,
       status: 400,
-      error: `amount exceeds the invoice balance of ${formatTaka(reserved.available)}`,
+      error: `amount exceeds the invoice balance of ${formatTaka(reservation.available)}`,
     };
   }
-  const attempt = reserved.attempt;
+  const attempt = reservation.attempt;
   const callbackURL =
     process.env.BKASH_CALLBACK_URL ??
     (process.env.NEXT_PUBLIC_APP_URL
@@ -119,7 +136,7 @@ export async function startBkashCheckout(
       callbackURL,
       payerReference: invoice.number,
     });
-    await updatePaymentAttempt(attempt.id, { bkash_payment_id: paymentID, status: "created" });
+    await updatePaymentAttempt(attempt.id, { bkash_payment_id: paymentID, bkash_url: bkashURL, status: "created" });
     return { ok: true, attemptId: attempt.id, bkashURL, sandbox: bkashSandbox() };
   } catch (e) {
     await updatePaymentAttempt(attempt.id, { status: "failed" });

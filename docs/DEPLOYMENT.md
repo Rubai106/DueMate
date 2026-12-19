@@ -26,9 +26,9 @@ npm run build && npm start              # http://localhost:3000
 
 **SheetJS.** `package.json` pins the spreadsheet parser to the official SheetJS CDN tarball (0.20.3, integrity-pinned) because the npm-registry `xlsx` is frozen at a vulnerable version. The install host must reach `cdn.sheetjs.com`. (The sandbox used to build v0.24.0 and v0.25.0 could not reach it. Its local runs used registry `xlsx@0.18.5` as a stand-in without changing the committed manifests, so the one test that pins 0.20.3 fails there. CI installs 0.20.3.)
 
-## Upgrading to v0.25.1
+## Upgrading to v0.25.2
 
-Deploy v0.25.1; migration `0034_demo_workspace_bkash` applies at start (additive: `distributors.is_demo` for the seeded demo workspaces, sandbox bKash scoping). Never below v0.25.1 once 0034 data exists.
+Deploy v0.25.2; migration `0035_bkash_checkout_reuse` applies at start (additive: `payment_attempts.bkash_url`, so a Pay retry returns the same open checkout). Never below v0.25.2 once 0035 data exists.
 
 ## Upgrading to v0.25.0
 

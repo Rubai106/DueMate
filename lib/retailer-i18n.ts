@@ -354,7 +354,9 @@ const BN_ERRORS: Array<[RegExp, string]> = [
   [/reason/i, "অনুগ্রহ করে কারণটি লিখুন।"],
   [/choose the invoice/i, "অনুগ্রহ করে বিলটি বেছে নিন।"],
   [/weekly limit/i, "সাপ্তাহিক সীমাটি পূর্ণ টাকায় লিখুন (০ বা তার বেশি)।"],
-  [/whole taka|amount|weeklycap|non-negative/i, "টাকার পরিমাণটি পূর্ণ সংখ্যায় লিখুন (যেমন ৫০০০)।"],
+  [/checkout is already open/i, "এই বিলের জন্য বিকাশ পরিশোধ ইতিমধ্যে শুরু হয়েছে। সেই পরিশোধটি শেষ করুন, অথবা কিছুক্ষণ পরে আবার চেষ্টা করুন।"],
+  [/exceeds the invoice balance/i, "টাকার পরিমাণ বকেয়ার চেয়ে বেশি। বকেয়া পরিমাণ বা তার কম লিখুন।"],
+  [/whole number of taka|whole taka|weeklycap|non-negative/i, "টাকার পরিমাণটি পূর্ণ সংখ্যায় লিখুন (যেমন ৫০০০)।"],
   [/too many|rate|wait/i, "অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।"],
   [/csrf|session|sign in|expired|link/i, "লিংকের মেয়াদ শেষ হয়েছে। পরিবেশকের কাছ থেকে নতুন লিংক চেয়ে নিন।"],
 ];

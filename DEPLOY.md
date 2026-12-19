@@ -1,8 +1,8 @@
-# DueMate local release and operations · v0.25.1
+# DueMate local release and operations · v0.25.2
 
 Current deployment instructions: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [docs/CONFIGURATION.md](docs/CONFIGURATION.md) and the [evidence-closure plan](CONGRESS/evidence-closure/README.md) for human validation (protocols only; not completed evidence), plus the [deployment runbook](CONGRESS/production-readiness/DEPLOYMENT-RUNBOOK.md). Historical packets: [RC2 report](CONGRESS/rc2/README.md) · [RC2 deployment notes](CONGRESS/rc2/deployment.md)
 
-**Status on 20 December 2026.** Current release: v0.25.1 (bKash sandbox checkout in the seeded demo workspace; migrations through `0034_demo_workspace_bkash`). Never install below v0.22.5; once migration 0021–0023 data exists never below v0.23.2; once 0032 data exists never below v0.24.0; once 0033 data exists never below v0.25.0.
+**Status on 20 December 2026.** Current release: v0.25.2 (bKash sandbox checkout in the seeded demo workspace; migrations through `0035_bkash_checkout_reuse`). Never install below v0.22.5; once migration 0021–0023 data exists never below v0.23.2; once 0032 data exists never below v0.24.0; once 0033 data exists never below v0.25.0.
 
 ### Separate the three databases
 

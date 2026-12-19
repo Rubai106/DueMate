@@ -4,6 +4,7 @@ import { requireRetailer } from "@/lib/retailer-links";
 import { startBkashCheckout } from "@/lib/bkash-create";
 import { requireCsrf } from "@/lib/csrf";
 import { bkashGate } from "@/lib/workspace";
+import { parseTakaInput } from "@/lib/format";
 
 export const runtime = "nodejs";
 
@@ -28,9 +29,15 @@ export async function POST(req: Request) {
   if (csrf) return csrf;
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
-  const amount = Number(body?.amount);
-  if (!invoiceId || !Number.isFinite(amount)) {
+  // Accept every amount shape a retailer can type — 100, "100",
+  // "100.00", "১০০", "৳১০০", "1,000" — and refuse only a genuinely
+  // non-whole amount, with that exact reason (v0.25.2).
+  const amount = parseTakaInput(body?.amount);
+  if (!invoiceId) {
     return NextResponse.json({ error: "Choose the invoice and enter the amount." }, { status: 400 });
+  }
+  if (!Number.isInteger(amount) || amount < 1) {
+    return NextResponse.json({ error: "amount must be a whole number of taka above 0" }, { status: 400 });
   }
   const invoice = await invoiceById(invoiceId,retailer.shopId);
   if (!invoice || invoice.shop_id !== retailer.shopId) {
