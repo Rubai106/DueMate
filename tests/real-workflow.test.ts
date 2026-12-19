@@ -254,10 +254,15 @@ test("2: retailer create refuses an amount over the balance with 400", async () 
   const cookie = await retailerCookieForShop(shopA);
   const restore = await stubBkashFetch();
   try {
-    // 5000 is already reserved on invPay from the happy-path test.
+    // 5000 is already reserved on invPay from the happy-path test:
+    // a different amount is told a checkout is already open (409),
+    // and only an amount over the full balance is exceeds-balance.
     const { res, body } = await retailerCreate(cookie, invPay, 20000);
-    assert.equal(res.status, 400);
-    assert.match(String(body.error), /exceeds the invoice balance of ৳15,000/);
+    assert.equal(res.status, 409);
+    assert.match(String(body.error), /already open/);
+    const over = await retailerCreate(cookie, invPay, 25000);
+    assert.equal(over.res.status, 400);
+    assert.match(String(over.body.error), /exceeds the invoice balance of ৳15,000/);
     const zero = await retailerCreate(cookie, invPay, 0);
     assert.equal(zero.res.status, 400);
   } finally {

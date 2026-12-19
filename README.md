@@ -2,7 +2,7 @@
 
 **Trade-credit follow-up for FMCG distributors in Bangladesh, with Bangla-enabled retailer negotiation.** A distributor records retailers and unpaid invoices, sees who needs attention, phones or visits them, and records what happened. The retailer confirms any agreed terms on a private Bangla/English link — or, on a visit, staff record the retailer's answer in person with the retailer present (staff-attested), and every payment is verified before it counts. The retailer journey is Bangla with an English toggle. The staff dashboard is primarily English, and its Bangla copy is a draft that has not been independently reviewed.
 
-**Release v0.25.1, 20 December 2026.** Migrations 0001–0034. bKash sandbox checkout runs in the seeded demo workspace on the operational database; operational workspaces refuse test payments with a clear reason, and live payments never run in the demo workspace. History: [CHANGELOG.md](CHANGELOG.md).
+**Release v0.25.2, 20 December 2026.** Migrations 0001–0035. bKash sandbox checkout runs in the seeded demo workspace on the operational database; operational workspaces refuse test payments with a clear reason, and live payments never run in the demo workspace. History: [CHANGELOG.md](CHANGELOG.md).
 
 [![CI](https://github.com/Rubai106/DueMate/actions/workflows/ci.yml/badge.svg)](https://github.com/Rubai106/DueMate/actions/workflows/ci.yml)
 
@@ -67,7 +67,7 @@ npm run build && npm start   # http://localhost:3000, sign in as "admin"
 ## Tech stack
 
 - Next.js 15 (App Router), React 19, TypeScript and Tailwind CSS, as a modular monolith. Financial rules live in `lib/`, routes in `app/`.
-- PostgreSQL 16 via `pg`, with versioned additive migrations in `migrations/` (0001–0034).
+- PostgreSQL 16 via `pg`, with versioned additive migrations in `migrations/` (0001–0035).
 - Optional Groq for speech-to-text and the practice conversation; Tesseract for khata photo OCR.
 - The landing coin uses vendored three.js r149 (`public/three.min.js`), served locally, never a CDN.
 - Docker; a Render Blueprint (`render.yaml`); health at `/api/health/ready`.

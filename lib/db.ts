@@ -1478,6 +1478,7 @@ export interface PaymentAttemptRow {
   invoice_id: number;
   amount: number;
   bkash_payment_id: string | null;
+  bkash_url?: string | null;
   bkash_trx_id: string | null;
   // created | executed | pending_verification | verified | failed.
   // pending_verification (v0.11.2) is the retryable state: a transient
@@ -1544,6 +1545,21 @@ export async function reservedTotalForInvoice(invoiceId: number): Promise<number
  *  surfaces `available` in its error (no other internal numbers). The
  *  invoice must exist and be OPEN; anything else is a caller error,
  *  not a reservation failure. */
+/** The still-open bKash checkout for an invoice, if any: created at
+ *  bKash, not yet executed, reservation unexpired, hosted URL known.
+ *  An identical retry returns this checkout instead of refusing on
+ *  its own reservation (v0.25.2). */
+export async function openBkashAttemptForInvoice(invoiceId: number): Promise<PaymentAttemptRow | null> {
+  const row = await qOne<PaymentAttemptRow>(
+    `SELECT * FROM payment_attempts
+     WHERE invoice_id = $1 AND status = 'created' AND bkash_url IS NOT NULL
+       AND reserved_until IS NOT NULL AND reserved_until > now()
+     ORDER BY id DESC LIMIT 1`,
+    [invoiceId]
+  );
+  return row ?? null;
+}
+
 export async function createReservedPaymentAttempt(
   invoiceId: number,
   amount: number
@@ -1598,7 +1614,7 @@ export async function getPaymentAttemptByBkashId(paymentID: string): Promise<Pay
 
 export async function updatePaymentAttempt(
   id: number,
-  fields: Partial<Pick<PaymentAttemptRow, "bkash_payment_id" | "bkash_trx_id" | "status">>
+  fields: Partial<Pick<PaymentAttemptRow, "bkash_payment_id" | "bkash_trx_id" | "status" | "bkash_url">>
 ): Promise<void> {
   const sets: string[] = [];
   const values: (string | number | null)[] = [];
@@ -1609,6 +1625,10 @@ export async function updatePaymentAttempt(
   if (fields.bkash_trx_id !== undefined) {
     sets.push(`bkash_trx_id = $${sets.length + 1}`);
     values.push(fields.bkash_trx_id);
+  }
+  if (fields.bkash_url !== undefined) {
+    sets.push(`bkash_url = $${sets.length + 1}`);
+    values.push(fields.bkash_url);
   }
   if (fields.status !== undefined) {
     sets.push(`status = $${sets.length + 1}`);

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.25.2 — bKash Pay retry returns the open checkout (20 Dec)
+
+Retailer Pay with bKash no longer rejects a correct whole amount on retry: the first tap reserves the balance, so later taps hit "amount exceeds the invoice balance", which the Bangla error map mistranslated as "write the amount as a whole number". An identical retry now returns the same hosted checkout (migration `0035_bkash_checkout_reuse` stores its URL on the attempt); a different amount is told a checkout is already open; balance refusals translate as balance refusals. The create route accepts every typed amount shape (100, "100.00", ১০০, ৳১০০, 1,000) and refuses only genuinely non-whole amounts. Regression tests `tests/bkash-amount-retry-0252.test.ts` (5).
+
 ## v0.25.1 — bKash sandbox checkout in the demo workspace (20 Dec)
 
 Migration `0034_demo_workspace_bkash` is additive: `distributors.is_demo` marks the seeded demo workspaces, so sandbox bKash checkout can create, settle and count there on the operational live database. Operational workspaces refuse sandbox payments with a clear reason; live payments never run in the demo workspace. Regression tests `tests/bkash-demo-workspace-0251.test.ts` (6).

@@ -148,7 +148,11 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
 
   async function pay() {
     const payAmount = parseTakaInput(value);
-    if (!Number.isFinite(payAmount) || payAmount < 1 || payAmount > remaining) return;
+    if (!Number.isInteger(payAmount) || payAmount < 1) {
+      setMsg(`✕ ${retailerError(t, "amount must be a whole number of taka above 0", "bKash payment could not be started.")}`);
+      return;
+    }
+    if (payAmount > remaining) return;
     setBusy(true);
     setMsg(null);
     const res = await fetch("/api/retailer/payments/bkash/create", {
@@ -182,9 +186,8 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
       <div className="mt-2 grid grid-cols-2 gap-2">
         <input
           className={inputCls}
-          type="number"
-          min="1"
-          max={remaining}
+          type="text"
+          inputMode="numeric"
           value={value}
           onChange={(e) => setValue(e.target.value)}
           aria-label={t.payAmountLabel}

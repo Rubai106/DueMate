@@ -220,13 +220,17 @@ test("1a two concurrent checkouts exceeding the balance: exactly one is created,
       createBkashAttempt(invRace, 10000),
     ]);
     const statuses = [first.res.status, second.res.status].sort();
-    assert.deepEqual(statuses, [200, 400], "one create succeeds, the other is refused");
-    const refused = first.res.status === 400 ? first : second;
+    // Refusal is 409 already-open when the loser reads after the
+    // winner reserved, 400 exceeds-balance when both passed the
+    // read check and the atomic reserve decides (v0.25.2).
+    assert.equal(statuses[0], 200, "one create succeeds");
+    assert.ok(statuses[1] === 400 || statuses[1] === 409, "the other is refused");
+    const refused = first.res.status === 200 ? second : first;
     const winner = first.res.status === 200 ? first : second;
     assert.match(
       String(refused.body.error),
-      /exceeds the invoice balance of ৳(5,000|10,000)/,
-      "the refusal names the available balance — the balance left after the winner's reservation"
+      /exceeds the invoice balance of ৳(5,000|10,000)|already open/,
+      "the refusal names the available balance or the open checkout"
     );
     const winnerAmount = (winner.body.attemptId as number) !== undefined
       ? (await db.getPaymentAttempt(winner.body.attemptId as number))?.amount
