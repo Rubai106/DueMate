@@ -8,6 +8,7 @@ import type { CallShop } from "./CallPanel";
 import { inputCls, goldBtn } from "@/lib/ui";
 import { formatTaka } from "@/lib/format";
 import { csrfHeaders } from "@/lib/csrf-client";
+import ConsentUnblockHint from "./ConsentUnblock";
 
 
 interface Turn { role: "assistant" | "user"; content: string }
@@ -286,9 +287,10 @@ type Action =
  </p>
  )}
  {shop && !shop.permission && !shop.disputed && (
- <p className="mt-4 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-[#7a5500]">
- No permission — calls blocked for this shop.
- </p>
+ <div className="mt-4 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-[#7a5500]">
+ <p>No permission — calls blocked for this shop.</p>
+ <ConsentUnblockHint state={shop.consentBlockedState} withdrawnAt={shop.consentWithdrawnAt} className="mt-1" />
+ </div>
  )}
 
  {!live ? (

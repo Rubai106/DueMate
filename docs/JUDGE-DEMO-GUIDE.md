@@ -5,9 +5,9 @@
 **3-minute pitch demo** and a **5-minute extended demo** (for the build hour,
 Q&A, or video). Written 14 December 2026.*
 
-> **Read this first — version truth.** Current release is **v0.23.16**
-> (final polish on the v0.23.11 UI/UX alignment audit and the
-> v0.23.10 simplification pass). The public demo
+> **Read this first — version truth.** Current release is **v0.24.0**
+> (product overhaul on v0.23.17: retailer-confirmed commitments,
+> Call Companion, dispute cases, two-way commitments, retailer profile). The public demo
 > https://duemate-5gbr.onrender.com serves the last deployed release on
 > free, demo-grade hosting (sleeps after ~15 idle minutes, ~1 minute to
 > wake — **open it before the session starts** and confirm which release
@@ -15,10 +15,10 @@ Q&A, or video). Written 14 December 2026.*
 > engine, plans/usage, close-out, workspace export, onboarding), v0.23.1
 > (evidence timeline, partner API + signed webhooks, funnel events) and
 > the v0.23.2/v0.23.3 audit and hardening passes; demo them from the
-> live site once deployed, otherwise from a local v0.23.16 build — do
-> not claim the live demo is v0.23.16 until its deployed release is
-> confirmed. Suite 1,143 tests, 1,143 passed / 0 failed / 0 skipped locally
-> (CI skips 2 where Tesseract/network fixtures are absent); migrations through 0028. All demo data is synthetic. There is no pilot,
+> live site once deployed, otherwise from a local v0.24.0 build — do
+> not claim the live demo is v0.24.0 until its deployed release is
+> confirmed. Suite 1,180 tests, 1,180 passed / 0 failed / 0 skipped;
+> migrations through 0032. All demo data is synthetic. There is no pilot,
 > no customer, no live bKash (sandbox only), and no automated calling —
 > say so before a judge has to ask. The five human-evidence protocols are
 > in the [evidence-closure pack](../CONGRESS/evidence-closure/README.md);
@@ -119,7 +119,7 @@ evidence only, no real-conversation accuracy claim.
 
 ## 5. Likely judge Q&A — grounded answers
 
-- **"Is this live with customers?"** No. Live demo (current release v0.23.16;
+- **"Is this live with customers?"** No. Live demo (current release v0.24.0;
   the demo serves the last deployed release, free hosting,
   synthetic data). No pilot,
   interviews, or willingness-to-pay evidence yet.
@@ -157,10 +157,9 @@ evidence only, no real-conversation accuracy claim.
 - **"NRB / global?"** No NRB collaborator and no non-Bangladesh evidence.
   Design is portable, localisation is not; we claim inspectability and
   no-lock-in exports, not traction abroad.
-- **"Test evidence?"** Suite 1,143 tests, 1,143 passed / 0 failed / 0 skipped
-  locally (CI skips 2 where Tesseract/network fixtures are absent),
-  typecheck + production build clean, browser checks at 360/1280px, CI per
-  push/PR. Synthetic fixtures only.
+- **"Test evidence?"** Suite 1,180 tests, 1,180 passed / 0 failed / 0 skipped,
+  typecheck + production build clean, browser checks at 360/1280px, CI on
+  pull requests to `main` and pushes to `main`. Synthetic fixtures only.
 - **"What do you do in the live-build hour?"** Whatever judges ask within
   the codebase — e.g. a policy parameter, an export field, a Bangla string
   fix — then run the suite and show the result, including failures.
@@ -169,7 +168,7 @@ evidence only, no real-conversation accuracy claim.
 
 - [ ] Open https://duemate-5gbr.onrender.com early; confirm awake + health.
 - [ ] Live demo awake with seeded synthetic demo data (current release
-      v0.23.16; confirm which release the demo is actually serving)
+      v0.24.0; confirm which release the demo is actually serving)
       (৳30,000 confirm / ৳25,000 refused / ৳20,000 accepted staged);
       local build + recorded walkthrough as fallback only.
 - [ ] Retailer link minted fresh (<24h, single-use — mint a spare).

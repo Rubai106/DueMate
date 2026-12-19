@@ -76,6 +76,7 @@ export interface RetailerStrings {
   // Dispute
   disputeHeading: string;
   disputeLabels: Record<string, string>;
+  disputeAmountLabel: string;
   disputePlaceholder: string;
   reportButton: string;
   reporting: string;
@@ -167,8 +168,13 @@ const en: RetailerStrings = {
     MISSING_PAYMENT: "Missing payment — I paid, it is not showing",
     RETURN: "Return — goods were returned",
     WRONG_CHARGE: "Wrong charge — the bill is wrong",
+    DAMAGED_OR_MISSING: "Goods missing or damaged",
+    DELIVERY: "Delivery problem — not delivered as billed",
+    DUPLICATE_INVOICE: "Billed twice for the same goods",
+    PAYMENT_ALLOCATION: "My payment was put on the wrong bill",
     OTHER: "Something else",
   },
+  disputeAmountLabel: "Amount you disagree with (৳) — leave empty if it is the whole bill",
   disputePlaceholder: "What happened? (e.g. paid ৳5,000 on 2 Dec, not showing)",
   reportButton: "Report it — a person reviews, no calls until then",
   reporting: "Reporting…",
@@ -258,8 +264,13 @@ const bn: RetailerStrings = {
     MISSING_PAYMENT: "হারিয়ে যাওয়া পরিশোধ — আমি টাকা দিয়েছি, দেখাচ্ছে না",
     RETURN: "ফেরত — পণ্য ফেরত দেওয়া হয়েছে",
     WRONG_CHARGE: "ভুল বিল — বিলটি ভুল",
+    DAMAGED_OR_MISSING: "মাল কম বা নষ্ট এসেছে",
+    DELIVERY: "ডেলিভারিতে সমস্যা — বিল অনুযায়ী মাল আসেনি",
+    DUPLICATE_INVOICE: "একই মালের জন্য দুইবার বিল",
+    PAYMENT_ALLOCATION: "আমার পরিশোধ অন্য বিলে বসানো হয়েছে",
     OTHER: "অন্য কিছু",
   },
+  disputeAmountLabel: "যত টাকা নিয়ে আপত্তি (৳) — পুরো বিল হলে খালি রাখুন",
   disputePlaceholder: "কী হয়েছে? (যেমন: 2 Dec-এ ৳5,000 দিয়েছি, দেখাচ্ছে না)",
   reportButton: "জানান — একজন মানুষ দেখবেন, ততক্ষণ কোনো ফোন নয়",
   reporting: "জানানো হচ্ছে…",

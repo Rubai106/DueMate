@@ -1,0 +1,16 @@
+{"persona":"c","path":"/dashboard","A":{"median":99,"p90":115,"status":200,"kb":97,"n":14},"B":{"median":93,"p90":106,"status":200,"kb":97,"n":14}}
+{"persona":"c","path":"/dashboard/queue","A":{"median":128,"p90":147,"status":200,"kb":563,"n":14},"B":{"median":136,"p90":144,"status":200,"kb":546,"n":14}}
+{"persona":"c","path":"/dashboard/ledger","A":{"median":90,"p90":100,"status":200,"kb":130,"n":14},"B":{"median":90,"p90":101,"status":200,"kb":131,"n":14}}
+{"persona":"c","path":"/dashboard/ageing","A":{"median":118,"p90":143,"status":200,"kb":104,"n":14},"B":{"median":125,"p90":143,"status":200,"kb":118,"n":14}}
+{"persona":"c","path":"/dashboard/settlement","A":{"median":163,"p90":190,"status":200,"kb":916,"n":14},"B":{"median":167,"p90":196,"status":200,"kb":916,"n":14}}
+{"persona":"c","path":"/dashboard/promises","A":{"median":64,"p90":71,"status":200,"kb":119,"n":14},"B":{"median":61,"p90":70,"status":200,"kb":122,"n":14}}
+{"persona":"c","path":"/dashboard/disputes","A":{"median":111,"p90":120,"status":200,"kb":1369,"n":14},"B":{"median":97,"p90":102,"status":200,"kb":380,"n":14}}
+{"persona":"c","path":"/api/export/ledger","A":{"median":38,"p90":43,"status":200,"kb":165,"n":14},"B":{"median":38,"p90":44,"status":200,"kb":165,"n":14}}
+{"persona":"s2500","path":"/dashboard","A":{"median":256,"p90":296,"status":200,"kb":382,"n":14},"B":{"median":256,"p90":284,"status":200,"kb":382,"n":14}}
+{"persona":"s2500","path":"/dashboard/queue","A":{"median":334,"p90":374,"status":200,"kb":1365,"n":14},"B":{"median":327,"p90":358,"status":200,"kb":1349,"n":14}}
+{"persona":"s2500","path":"/dashboard/ledger","A":{"median":183,"p90":201,"status":200,"kb":132,"n":14},"B":{"median":178,"p90":189,"status":200,"kb":132,"n":14}}
+{"persona":"s2500","path":"/dashboard/ageing","A":{"median":333,"p90":360,"status":200,"kb":112,"n":14},"B":{"median":348,"p90":367,"status":200,"kb":126,"n":14}}
+{"persona":"s2500","path":"/dashboard/settlement","A":{"median":337,"p90":369,"status":200,"kb":1640,"n":14},"B":{"median":342,"p90":369,"status":200,"kb":1640,"n":14}}
+{"persona":"s2500","path":"/dashboard/promises","A":{"median":145,"p90":157,"status":200,"kb":127,"n":14},"B":{"median":153,"p90":163,"status":200,"kb":130,"n":14}}
+{"persona":"s2500","path":"/dashboard/disputes","A":{"median":438,"p90":484,"status":200,"kb":6758,"n":14},"B":{"median":231,"p90":247,"status":200,"kb":547,"n":14}}
+{"persona":"s2500","path":"/api/export/ledger","A":{"median":139,"p90":145,"status":200,"kb":973,"n":14},"B":{"median":144,"p90":161,"status":200,"kb":973,"n":14}}

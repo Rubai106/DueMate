@@ -115,10 +115,14 @@ test("2b: promise creation rejects invalid and far-future dates with 400, accept
   assert.equal(far.res.status, 400);
   assert.match(String(far.body.error), /90 days/);
   const ok = await createPromise(cookie, addDaysISO(today, 10));
-  assert.equal(ok.res.status, 201, `a date 10 days out must lock: ${JSON.stringify(ok.body)}`);
+  assert.equal(ok.res.status, 201, `a date 10 days out must be accepted as a proposal: ${JSON.stringify(ok.body)}`);
   assert.equal(ok.body.allowed, true);
-  // Nothing was locked by the rejected attempts.
-  assert.equal((await db.listPromises()).filter((p) => p.invoice_id === invoice).length, 1);
+  // v0.24.0: a staff entry is a proposal awaiting the retailer, not a
+  // commitment; nothing was recorded by the rejected attempts.
+  assert.equal(ok.body.state, "awaiting_retailer");
+  assert.equal((await db.listPromises()).filter((p) => p.invoice_id === invoice).length, 0);
+  const proposals = (await db.getPool().query("SELECT promised_date::text AS d FROM commitment_proposals WHERE invoice_id=$1", [invoice])).rows;
+  assert.deepEqual(proposals.map((r) => r.d), [addDaysISO(today, 10)], "exactly the valid proposal was recorded");
 });
 
 // --- Default promise date, Dhaka-local (v0.11.18, review small item) ---

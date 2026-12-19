@@ -91,7 +91,8 @@ test("v0.11.11-14: settlement and promise dropdowns are labelled", () => {
   assert.match(s, /Invoice — Cash/, "Cash dropdown is labelled");
   assert.match(s, /Invoice — bKash note/, "bKash dropdown is labelled");
   const p = app("PromisePanel.tsx");
-  assert.match(p, /Invoice to lock/, "lock dropdown is labelled");
+  // v0.24.0: staff no longer lock — they propose terms for the retailer to confirm.
+  assert.match(p, /Invoice to propose terms for/, "proposal dropdown is labelled");
   assert.match(p, /Locked promise/, "two-way dropdown is labelled");
   assert.match(p, /Promise to close out/, "close-out dropdown is labelled");
 });

@@ -359,31 +359,33 @@ test("Dispute resolve without a note still works and stores nothing", async () =
   assert.equal((await db.listInvoices()).find((i) => i.id === invBlank)?.status, "OPEN");
 });
 
-test("Resolve route stores the note; non-string notes are ignored", async () => {
+test("Resolve route requires an outcome and reason; the decision note is stored", async () => {
   const cookie = await bossSession();
   const { inv } = await disputedFixture("INV-D6");
   const res = await resolveRoute.POST(
     reqWithCookie("http://localhost/api/disputes/resolve", cookie, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceId: inv, note: "2 cartons damaged — deduct ৳400" }),
+      body: JSON.stringify({ invoiceId: inv, outcome: "partly_upheld", note: "2 cartons damaged — deduct ৳400" }),
     })
   );
   assert.equal(res.status, 200);
-  assert.equal(await db.getResolutionNote(inv), "2 cartons damaged — deduct ৳400");
+  assert.match(await db.getResolutionNote(inv), /2 cartons damaged — deduct ৳400$/);
   assert.equal((await db.listInvoices()).find((i) => i.id === inv)?.status, "OPEN");
 
-  // A non-string note is ignored, not stored — resolve still succeeds.
+  // A non-string note is no reason at all — the decision is refused
+  // and the dispute stays open (no outcome/reason bypass).
   const { inv: invNum } = await disputedFixture("INV-D7");
   const resNum = await resolveRoute.POST(
     reqWithCookie("http://localhost/api/disputes/resolve", cookie, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceId: invNum, note: 123 }),
+      body: JSON.stringify({ invoiceId: invNum, outcome: "upheld", note: 123 }),
     })
   );
-  assert.equal(resNum.status, 200);
+  assert.equal(resNum.status, 400);
   assert.equal(await db.getResolutionNote(invNum), null);
+  assert.equal((await db.listInvoices()).find((i) => i.id === invNum)?.status, "DISPUTED");
 });
 
 test("Resolve route still 409s on a non-disputed invoice and 404s on an unknown one", async () => {
@@ -404,7 +406,7 @@ test("Resolve route still 409s on a non-disputed invoice and 404s on an unknown 
     reqWithCookie("http://localhost/api/disputes/resolve", cookie, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceId: inv }),
+      body: JSON.stringify({ invoiceId: inv, outcome: "not_upheld", note: "Checked the delivery note — balance stands" }),
     })
   );
   assert.equal(first.status, 200);

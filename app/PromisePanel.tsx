@@ -103,7 +103,10 @@ export default function PromisePanel({
  const shiftDays = fairness?.shiftDays ?? 0;
  const shifted = fairness?.adjusted ?? "";
 
- const [requestSession]=useState(()=>globalThis.crypto.randomUUID());
+ // v0.24.0: one request key per (invoice, amount, date) in this session,
+ // so a double-click or retry records the proposal once.
+ const [requestKeys]=useState(()=>new Map<string,string>());
+ const keyFor=(k:string)=>{ if(!requestKeys.has(k)) requestKeys.set(k,globalThis.crypto.randomUUID()); return requestKeys.get(k)!; };
  async function lockWith(lockAmount: number, lockDate: string) {
  setBusy(true);
  setVerdict(null);
@@ -111,14 +114,14 @@ export default function PromisePanel({
  const res = await fetch("/api/promises", {
  method: "POST",
  headers: { ...csrfHeaders(), "Content-Type": "application/json" },
- body: JSON.stringify({ invoiceId: selInvId, amount: lockAmount, promisedDate: lockDate,idempotencyKey: `staff-${selInvId}-${lockAmount}-${lockDate}-${requestSession}` }),
+ body: JSON.stringify({ invoiceId: selInvId, amount: lockAmount, promisedDate: lockDate,idempotencyKey: keyFor(`${selInvId}-${lockAmount}-${lockDate}`) }),
  });
  const data = await res.json().catch(() => ({}));
  if (Array.isArray(data.options)) setOptions(data.options);
  setVerdict(
  res.ok
- ? { ok: true, text: `✓ Locked — promise accepted.` }
- : { ok: false, text: `✕ Blocked — ${data.error ?? "the Lock refused this promise"}. Try a smaller amount or a later date.` }
+ ? { ok: true, text: `✓ Proposal recorded — it passes every Lock check. It becomes a commitment only when the retailer confirms it on their bill link or reads it back in person.` }
+ : { ok: false, text: `✕ Blocked — ${data.error ?? "the Lock refused these terms"}. Try a smaller amount or a later date.` }
  );
  if (res.ok) setAmount("");
  } catch {
@@ -276,7 +279,7 @@ export default function PromisePanel({
  return (
  <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-3">
  <div className={blockCls}>
- <span className={blockTitle}>Promise Lock</span>
+ <span className={blockTitle}>Propose terms (Promise Lock)</span>
  {lockOptions.length === 0 ? (
  <p className="mt-3 text-sm text-vault-muted">No open invoices.</p>
  ) : (
@@ -285,7 +288,7 @@ export default function PromisePanel({
      lives once, in the Promises page intro above this panel — this
      paragraph repeated it. */}
  <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
- Invoice to lock
+ Invoice to propose terms for
  <select className={inputCls + " mt-2"} value={selInvId} onChange={(e) => { setInvId(Number(e.target.value)); setVerdict(null); }}>
  {lockOptions.map((o) => (
  <option key={o.invoiceId} value={o.invoiceId} className="text-black">
@@ -299,7 +302,7 @@ export default function PromisePanel({
  <DateInput className={inputCls} value={date} onChange={setDate} ariaLabel="Promise date" />
  </div>
  <button onClick={lock} disabled={busy || !amount} className={`${goldBtn} mt-3 w-full`}>
- {busy ? "Checking the Lock…" : "Lock this promise"}
+ {busy ? "Checking the Lock…" : "Record proposal for the retailer to confirm"}
  </button>
  {!amount && !busy && (
  <p className="mt-2 text-xs leading-relaxed text-vault-muted">
@@ -332,7 +335,7 @@ export default function PromisePanel({
                 setAmount("");
                 setVerdict({
                   ok: true,
-                  text: "Enter an amount for this partial payment, then tap Lock this promise.",
+                  text: "Enter an amount for this partial payment, then record the proposal.",
                 });
               } else {
                 void lockWith(o.amount, o.date);
@@ -344,7 +347,7 @@ export default function PromisePanel({
  <span className="block">{o.label}</span>
             {o.needsAmount && (
               <span className="mt-1 block text-xs font-normal leading-relaxed text-vault-ink/70">
-                You choose the amount - enter it above, then tap Lock this promise.
+                You choose the amount - enter it above, then tap Record proposal for the retailer to confirm.
               </span>
             )}
  {inst && (

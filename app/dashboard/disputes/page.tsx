@@ -8,19 +8,31 @@ import { parseDeliveryRule } from "@/lib/rules";
 import PolicyPanel from "../../PolicyPanel";
 import DisputeResolveCard from "../../DisputeResolveCard";
 import { cardCls, Kicker, SectionHeading, TopBar } from "../ui";
-import { dashboardDistributorId } from "../tenant";
+import { dashboardSession } from "../tenant";
+import { disputeDetails, canDecideDisputes } from "@/lib/disputes";
+import { getPool } from "@/lib/db";
 import { formatTaka } from "@/lib/format";
+import { inputCls } from "@/lib/ui";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 // Disputes (v0.11.11): this page shows only Responsible AI — disputes
 // and escalations — nothing else.
-export default async function DisputesPage() {
+// v0.24.0 (measured): at 2,500 shops the page sent 6.7 MB and every open
+// dispute's full history. Open disputes are paged (oldest first, 25 a
+// page) and the consent panel lists shops with an open dispute plus the
+// ?shop= search, at most 100 — the full list lives on each retailer profile.
+const DISPUTES_PAGE = 25;
+const POLICY_SHOPS = 100;
+export default async function DisputesPage({ searchParams }: { searchParams?: Promise<{ page?: string; shop?: string }> }) {
+  const sp = (await searchParams) ?? {};
+  const page = Math.max(1, Number(sp.page) || 1);
+  const shopQuery = (sp.shop ?? "").trim().toLowerCase().slice(0, 80);
   // v0.11.16, tenant isolation (review P0): this distributor's rows
   // only, permissions included (scoped query, v0.23.12 scalability). The staff list for escalation assignment is
   // this distributor's active accounts only.
-  const distributorId = await dashboardDistributorId();
+  const { distributorId, role, userId: meId } = await dashboardSession({ userId: true });
   const shops = await listShops(distributorId);
   const invoices = await listInvoices(distributorId);
 
@@ -28,13 +40,16 @@ export default async function DisputesPage() {
   // record is NOT callable, so the fallback here is false, not true.
   const permissions = await getPermissions(distributorId);
   const permissionRecords = await getPermissionRecords(distributorId);
-  const policyShops = await Promise.all(shops.map(async (s2) => {
+  const disputedShopIds = new Set(invoices.filter((i) => i.status === "DISPUTED").map((i) => i.shop_id));
+  const policyCandidates = shops.filter((s2) => shopQuery ? s2.name.toLowerCase().includes(shopQuery) || s2.phone.includes(shopQuery) : disputedShopIds.has(s2.id));
+  const policyTotal = policyCandidates.length;
+  const policyShops = await Promise.all(policyCandidates.slice(0, POLICY_SHOPS).map(async (s2) => {
     const rec = permissionRecords.get(s2.id);
     return {
       shopId: s2.id, shopName: s2.name, permission: permissions.get(s2.id) ?? false,
       // v0.22.0: parsed from the row already loaded (was one query per shop).
       deliveryRule: parseDeliveryRule(s2.delivery_rule),
-      hasOpenDispute: invoices.some((i) => i.shop_id === s2.id && i.status === "DISPUTED"),
+      hasOpenDispute: disputedShopIds.has(s2.id),
       // Consent provenance (v0.11.16, review item 8): who granted it,
       // when, through what channel, for what scope, whether withdrawn
       // — and whether it counts as verified retailer consent, decided
@@ -53,21 +68,34 @@ export default async function DisputesPage() {
         : null,
     };
   }));
-  const reasons=await openDisputeReasons(distributorId);
+  // v0.24.0 — disputes as cases: open ones first, then the 30 most
+  // recently decided (decisions stay visible after a bill reopens).
   const shopsById=new Map(shops.map(s=>[s.id,s]));
-  const openDisputes = invoices
-    .filter((i) => i.status === "DISPUTED")
-    .map((i) => {
-      const shop = shopsById.get(i.shop_id);
-      return {
-        invoiceId: i.id,
-        shopName: shop?.name ?? "",
-        number: i.number,
-        amount: Number(i.accounting_remainder ?? i.amount),
-        reason: reasons.get(i.id) ?? null,
-        phone: shop?.phone && !permissionRecords.get(i.shop_id)?.withdrawn_at ? shop.phone : null,
-      };
-    });
+  const openCount = Number((await getPool().query(
+    "SELECT count(*) FROM disputes d JOIN invoices i ON i.id=d.invoice_id WHERE i.distributor_id=$1 AND d.status='OPEN'", [distributorId])).rows[0].count);
+  const [openCaseRows, decidedRows] = await Promise.all([
+    disputeDetails(distributorId, { open: true, oldestFirst: true, limit: DISPUTES_PAGE, offset: (page - 1) * DISPUTES_PAGE }),
+    disputeDetails(distributorId, { decided: true, limit: 15 }),
+  ]);
+  const pages = Math.max(1, Math.ceil(openCount / DISPUTES_PAGE));
+  const caseInvoiceIds = [...new Set([...openCaseRows, ...decidedRows].map((d) => d.invoice_id))];
+  const adjRows = caseInvoiceIds.length ? (await getPool().query(
+    "SELECT id, invoice_id, reference, amount, status FROM invoice_adjustments WHERE distributor_id=$1 AND invoice_id=ANY($2::int[]) AND status IN ('submitted','approved') ORDER BY id DESC",
+    [distributorId, caseInvoiceIds])).rows : [];
+  const toCase = (d: (typeof openCaseRows)[number]) => {
+    const shop = shopsById.get(d.shop_id);
+    return {
+      id: d.id, reference: d.reference, invoiceId: d.invoice_id, shopId: d.shop_id, shopName: d.shop_name, number: d.invoice_number,
+      categoryLabel: d.category_label, reason: d.reason, status: d.status, disputedAmount: d.disputed_amount, remaining: Number(d.remaining),
+      assignedTo: d.assigned_to, assignedName: d.assigned_name, openedBy: d.opened_by, reopensReference: d.reopens_reference, createdAt: String(d.created_at),
+      phone: shop?.phone && !permissionRecords.get(d.shop_id)?.withdrawn_at ? shop.phone : null,
+      events: d.events.map((e) => ({ ...e, created_at: String(e.created_at) })),
+      evidence: d.evidence.map((e) => ({ ...e, created_at: String(e.created_at) })),
+      decision: d.decision ? { ...d.decision, decided_at: String(d.decision.decided_at), remaining: Number(d.decision.remaining) } : null,
+      adjustments: adjRows.filter((a) => a.invoice_id === d.invoice_id).map((a) => ({ id: a.id, reference: a.reference, amount: Number(a.amount), status: a.status })),
+    };
+  };
+  const reviewers = (await listUsers(distributorId)).filter((u) => u.active === 1 && canDecideDisputes(u.role)).map((u) => ({ id: u.id, username: u.username }));
   // v0.22.0 (performance): the escalation picker carries every disputed
   // invoice plus the 500 most overdue others — not every unsettled invoice
   // (48,000 options at 50k invoices).
@@ -102,7 +130,8 @@ export default async function DisputesPage() {
         <section aria-label="Open disputes" className={cardCls}>
           <Kicker>Open disputes</Kicker>
           <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">What needs a person</h2>
-          {openDisputes.length === 0 ? (
+          {openCount > 0 && <p className="mt-1 text-sm text-vault-muted">{openCount} open · oldest first{pages > 1 ? ` · page ${page} of ${pages}` : ""}</p>}
+          {openCaseRows.length === 0 ? (
             <p className="mt-3 text-sm text-vault-muted">
               {humanReviewCount > 0
                 ? `No open disputes — but ${humanReviewCount} case${humanReviewCount === 1 ? " is" : "s are"} with human review below, still waiting on a person.`
@@ -110,20 +139,30 @@ export default async function DisputesPage() {
             </p>
           ) : (
             <div className="mt-4 space-y-3">
-              {openDisputes.map((d) => (
-                <DisputeResolveCard
-                  key={d.invoiceId}
-                  invoiceId={d.invoiceId}
-                  shopName={d.shopName}
-                  number={d.number}
-                  amount={formatTaka(d.amount)}
-                  reason={d.reason}
-                  phone={d.phone}
-                />
+              {openCaseRows.map((d) => (
+                <DisputeResolveCard key={d.id} d={toCase(d)} reviewers={reviewers} canDecide={canDecideDisputes(role)} meId={meId} isOwner={role === "admin"} />
               ))}
             </div>
           )}
         </section>
+
+        {pages > 1 && (
+          <nav aria-label="Dispute pages" className="mt-3 flex gap-4 text-sm">
+            {page > 1 && <a className="font-semibold text-vault-gold" href={`?page=${page - 1}`}>Previous</a>}
+            {page < pages && <a className="font-semibold text-vault-gold" href={`?page=${page + 1}`}>Next</a>}
+          </nav>
+        )}
+        {decidedRows.length > 0 && (
+          <section aria-label="Decided disputes" className={cardCls + " mt-6"}>
+            <Kicker>Decided — kept on record</Kicker>
+            <p className="mt-1 text-sm text-vault-muted">Decisions are permanent. A later dispute on the same bill reopens the matter as a new case linked to this one.</p>
+            <div className="mt-3 space-y-3">
+              {decidedRows.map((d) => (
+                <DisputeResolveCard key={d.id} d={toCase(d)} reviewers={reviewers} canDecide={false} meId={meId} isOwner={false} />
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* RESPONSIBLE AI — disputes + escalations live here */}
         <section className="mt-12">
@@ -132,6 +171,11 @@ export default async function DisputesPage() {
             A person can{" "}always step in.
           </SectionHeading>
           <div className="mt-6">
+            <form method="get" className="mb-3 flex flex-wrap items-end gap-2 text-sm">
+              <label>Find a shop (name or phone)<input name="shop" defaultValue={shopQuery} className={inputCls + " mt-1"} /></label>
+              <button className="min-h-11 rounded-lg border border-hairline px-3" type="submit">Search</button>
+              <span className="text-xs text-vault-muted">{shopQuery ? `${policyTotal} matching shops` : `Shops with an open dispute (${policyTotal})`}{policyTotal > POLICY_SHOPS ? ` — first ${POLICY_SHOPS} shown` : ""}. Every shop's settings are on its retailer profile.</span>
+            </form>
             <PolicyPanel shops={policyShops} openCases={openCases} escalations={escalationRows} staffNames={staffNames} />
           </div>
         </section>

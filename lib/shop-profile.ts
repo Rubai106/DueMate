@@ -1,0 +1,122 @@
+// v0.24.0 — the retailer relationship profile: one shop's money by
+// verification state, its invoices, a chronological record of what
+// happened on both sides, and the next steps. Staff of the same
+// workspace only (the page reads its tenant through dashboard/tenant.ts).
+import { getPool } from "./db.ts";
+
+export interface ShopProfile {
+  shop: { id: number; name: string; phone: string; created_at: string; route: string | null; sr: string | null; credit_limit: number | null;
+    preferred_contact: string | null; contact_note: string | null; weekly_cap: number;
+    contact: { allowed: boolean; withdrawn: boolean; granted_by: string | null; granted_at: string | null } };
+  money: { face: number; verified: number; credited: number; outstanding: number; disputed: number; pending_cash: number; pending_credits: number;
+    overdue: number; open_invoices: number; committed: number };
+  invoices: { id: number; number: string; amount: number; due_date: string; status: string; allocated: number; credited: number; remaining: number;
+    days_overdue: number; dispute_reference: string | null; disputed_amount: number | null }[];
+  timeline: { at: string; kind: string; title: string; detail: string; state: "verified" | "reported" | "disputed" | "agreed" | "proposed" | "unknown" | "ours" | "info" }[];
+  next: { text: string; href: string }[];
+}
+
+export async function shopProfile(tenant: number, shopId: number): Promise<ShopProfile | null> {
+  const pool = getPool();
+  const shop = (await pool.query(
+    `SELECT s.id, s.name, s.phone, s.created_at, r.name AS route, u.username AS sr, s.credit_limit, s.preferred_contact, s.contact_note, s.weekly_cap,
+            p.calls_allowed, p.withdrawn_at, p.captured_by, coalesce(p.consent_granted_at, p.captured_at) AS granted_at
+     FROM shops s LEFT JOIN routes r ON r.id=s.route_id LEFT JOIN users u ON u.id=r.sr_user_id LEFT JOIN shop_permissions p ON p.shop_id=s.id
+     WHERE s.id=$1 AND s.distributor_id=$2`, [shopId, tenant])).rows[0];
+  if (!shop) return null;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
+  const [inv, timeline, proposals, ours, decisions, promises] = await Promise.all([
+    pool.query(
+      `SELECT f.id, f.number, f.amount, f.due_date::text AS due_date, f.status, f.allocated_total AS allocated, f.credited_total AS credited,
+              greatest(f.amount-f.allocated_total-f.credited_total,0) AS remaining, f.collectible, f.pending_declarations, f.pending_adjustments,
+              greatest($3::date - f.due_date, 0) AS days_overdue, d.reference AS dispute_reference, d.disputed_amount
+       FROM invoice_financial_state f JOIN invoices i ON i.id=f.id
+       LEFT JOIN LATERAL (SELECT reference, disputed_amount FROM disputes WHERE invoice_id=f.id AND status='OPEN' ORDER BY id DESC LIMIT 1) d ON true
+       WHERE f.shop_id=$1 AND i.distributor_id=$2 ORDER BY (f.status IN ('OPEN','DISPUTED','HISTORICAL_REVIEW','RETAILER_HOLD','DELIVERY_REVIEW','ALLOCATION_REVIEW')) DESC, f.due_date DESC, f.id DESC LIMIT 300`,
+      [shopId, tenant, today]),
+    pool.query(
+      `WITH inv AS (SELECT id, number FROM invoices WHERE shop_id=$1 AND distributor_id=$2)
+       SELECT * FROM (
+         SELECT i.created_at AS at, 'invoice' AS kind, 'Invoice ' || i.number || ' issued' AS title, '৳' || to_char(i.amount, 'FM999,999,999,990') || ' · due ' || i.due_date::text AS detail, 'info' AS state
+           FROM invoices i WHERE i.shop_id=$1 AND i.distributor_id=$2
+         UNION ALL
+         SELECT p.created_at, 'payment', CASE WHEN p.matched THEN 'Payment verified' ELSE 'Payment reported — not verified' END,
+                inv.number || ' · ' || '৳' || to_char(p.amount, 'FM999,999,999,990') || ' · ' || p.source, CASE WHEN p.matched THEN 'verified' ELSE 'reported' END
+           FROM payments p JOIN inv ON inv.id=p.invoice_id WHERE p.environment='operational' OR p.environment IS NULL
+         UNION ALL
+         SELECT r.created_at, 'reversal', 'Payment allocation reversed', inv.number || ' · ' || '৳' || to_char(r.original_amount, 'FM999,999,999,990') || ' · ' || left(r.reason, 120), 'info'
+           FROM allocation_reversals r JOIN payments p ON p.id=r.payment_id JOIN inv ON inv.id=p.invoice_id
+         UNION ALL
+         SELECT c.created_at, 'proposal', CASE c.status WHEN 'confirmed' THEN 'Proposal confirmed by the retailer' WHEN 'declined' THEN 'Proposal declined by the retailer'
+                  WHEN 'awaiting_retailer' THEN 'Proposal awaiting the retailer' ELSE 'Proposal ' || c.status END,
+                inv.number || ' · ' || '৳' || to_char(c.amount, 'FM999,999,999,990') || ' by ' || c.promised_date::text || ' · proposed by ' || c.proposed_by || ' · via ' || c.channel
+                  || CASE WHEN c.retailer_said_yes THEN ' · said yes in conversation' ELSE '' END,
+                CASE c.status WHEN 'confirmed' THEN 'agreed' ELSE 'proposed' END
+           FROM commitment_proposals c JOIN inv ON inv.id=c.invoice_id
+         UNION ALL
+         SELECT pr.created_at, 'commitment', 'Commitment ' || lower(pr.status), inv.number || ' · ' || '৳' || to_char(pr.amount, 'FM999,999,999,990') || ' by ' || pr.promised_date::text
+                || ' · confirmed via ' || replace(pr.confirmation_source, '-', ' '), 'agreed'
+           FROM promises pr JOIN inv ON inv.id=pr.invoice_id
+         UNION ALL
+         SELECT fr.created_at, 'follow_up', 'Follow-up: ' || fr.result, inv.number || coalesce(' · ' || fr.channel, '') || coalesce(' · identity ' || fr.identity, '')
+                || coalesce(' · ' || fr.note, ''), 'info'
+           FROM follow_up_reviews fr JOIN inv ON inv.id=fr.invoice_id
+         UNION ALL
+         SELECT e.created_at, 'dispute', 'Dispute ' || d.reference || ' · ' || e.event, inv.number || ' · ' || left(e.detail, 200), 'disputed'
+           FROM dispute_events e JOIN disputes d ON d.id=e.dispute_id JOIN inv ON inv.id=d.invoice_id
+         UNION ALL
+         SELECT coalesce(a.decided_at, a.submitted_at, a.created_at), 'credit_note', 'Credit note ' || a.reference || ' · ' || a.status,
+                inv.number || ' · ' || '৳' || to_char(a.amount, 'FM999,999,999,990') || ' · ' || a.category || ' · ' || left(a.reason, 120), CASE a.status WHEN 'approved' THEN 'verified' ELSE 'reported' END
+           FROM invoice_adjustments a JOIN inv ON inv.id=a.invoice_id
+         UNION ALL
+         SELECT ev.created_at, 'our_commitment', 'Our commitment · ' || ev.event, dc.kind || ' · ' || left(dc.description, 120) || ' · due ' || dc.due_date::text, 'ours'
+           FROM distributor_commitment_events ev JOIN distributor_commitments dc ON dc.id=ev.commitment_id WHERE dc.shop_id=$1 AND dc.distributor_id=$2
+         UNION ALL
+         SELECT v.created_at, 'visit', 'Field visit · ' || replace(v.outcome, '_', ' '),
+                coalesce('৳' || to_char(v.proposed_amount, 'FM999,999,999,990') || ' by ' || v.proposed_date::text || ' (staff-entered) · ', '') || left(v.note, 120), 'info'
+           FROM field_visits v WHERE v.shop_id=$1 AND v.distributor_id=$2
+       ) t ORDER BY at DESC LIMIT 150`, [shopId, tenant]),
+    pool.query(`SELECT count(*)::int AS n FROM commitment_proposals WHERE shop_id=$1 AND distributor_id=$2 AND status='awaiting_retailer'`, [shopId, tenant]),
+    pool.query(`SELECT count(*) FILTER (WHERE due_date < $3::date)::int AS overdue, count(*)::int AS open FROM distributor_commitments
+                WHERE shop_id=$1 AND distributor_id=$2 AND status='open'`, [shopId, tenant, today]),
+    pool.query(`SELECT count(*)::int AS n FROM disputes d JOIN invoices i ON i.id=d.invoice_id WHERE i.shop_id=$1 AND i.distributor_id=$2 AND d.status='OPEN'`, [shopId, tenant]),
+    pool.query(`SELECT coalesce(sum(p.amount),0)::int AS committed, count(*) FILTER (WHERE p.promised_date < $3::date)::int AS past_due
+                FROM promises p JOIN invoices i ON i.id=p.invoice_id WHERE i.shop_id=$1 AND i.distributor_id=$2 AND p.status='LOCKED'`, [shopId, tenant, today]),
+  ]);
+  const rows = inv.rows;
+  const n = (v: unknown) => Number(v ?? 0);
+  const openish = rows.filter((r) => r.status !== "SETTLED" && r.status !== "WRITTEN_OFF");
+  const money = {
+    face: rows.reduce((a, r) => a + n(r.amount), 0),
+    verified: rows.reduce((a, r) => a + n(r.allocated), 0),
+    credited: rows.reduce((a, r) => a + n(r.credited), 0),
+    outstanding: rows.filter((r) => r.status === "OPEN").reduce((a, r) => a + n(r.collectible), 0),
+    disputed: rows.filter((r) => r.status === "DISPUTED").reduce((a, r) => a + (r.disputed_amount ? Math.min(n(r.disputed_amount), n(r.remaining)) : n(r.remaining)), 0),
+    pending_cash: rows.reduce((a, r) => a + n(r.pending_declarations), 0),
+    pending_credits: rows.reduce((a, r) => a + n(r.pending_adjustments), 0),
+    overdue: rows.filter((r) => r.status === "OPEN" && n(r.days_overdue) > 0).reduce((a, r) => a + n(r.collectible), 0),
+    open_invoices: openish.length,
+    committed: n(promises.rows[0]?.committed),
+  };
+  const next: { text: string; href: string }[] = [];
+  if (n(decisions.rows[0]?.n) > 0) next.push({ text: `${decisions.rows[0].n} dispute(s) waiting for a decision — no payment requests on those bills until decided`, href: "/dashboard/disputes" });
+  if (money.pending_cash > 0) next.push({ text: `Verify reported cash before asking for more money`, href: "/dashboard/settlement" });
+  if (money.pending_credits > 0) next.push({ text: `A credit note is waiting for approval`, href: "/dashboard/adjustments" });
+  if (n(ours.rows[0]?.overdue) > 0) next.push({ text: `${ours.rows[0].overdue} of our own commitments to this shop are overdue`, href: `#our-commitments` });
+  if (n(proposals.rows[0]?.n) > 0) next.push({ text: `A proposal is waiting for the retailer's confirmation — share their bill link or review it in person`, href: `#timeline` });
+  if (n(promises.rows[0]?.past_due) > 0) next.push({ text: `A commitment's date has passed — check whether it was kept`, href: "/dashboard/promises" });
+  if (money.overdue > 0 && next.length === 0) next.push({ text: `Overdue balance with nothing pending — open the Call Companion from the queue`, href: `/dashboard/queue?q=${encodeURIComponent(shop.name)}` });
+  return {
+    shop: { id: shop.id, name: shop.name, phone: shop.phone, created_at: new Date(shop.created_at).toISOString(), route: shop.route, sr: shop.sr,
+      credit_limit: shop.credit_limit === null ? null : n(shop.credit_limit), preferred_contact: shop.preferred_contact, contact_note: shop.contact_note,
+      weekly_cap: n(shop.weekly_cap),
+      contact: { allowed: Boolean(shop.calls_allowed) && !shop.withdrawn_at, withdrawn: Boolean(shop.withdrawn_at), granted_by: shop.captured_by ?? null,
+        granted_at: shop.granted_at ? String(shop.granted_at) : null } },
+    money,
+    invoices: rows.map((r) => ({ id: r.id, number: r.number, amount: n(r.amount), due_date: r.due_date, status: r.status, allocated: n(r.allocated),
+      credited: n(r.credited), remaining: n(r.remaining), days_overdue: n(r.days_overdue), dispute_reference: r.dispute_reference,
+      disputed_amount: r.disputed_amount === null ? null : n(r.disputed_amount) })),
+    timeline: timeline.rows.map((t) => ({ at: String(t.at instanceof Date ? t.at.toISOString() : t.at), kind: t.kind, title: t.title, detail: t.detail, state: t.state })),
+    next,
+  };
+}

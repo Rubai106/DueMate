@@ -324,7 +324,9 @@ test("promises GET: no suggestedAmount when the room is larger than the invoice"
   assert.deepEqual(body.options, []);
 });
 
-test("promises POST 201: locks, returns options, no suggestedAmount", async () => {
+test("promises POST 201: records a proposal awaiting the retailer, returns options, no suggestedAmount", async () => {
+  // v0.24.0 (Promise Lock): staff record a proposal; the commitment is
+  // locked only by the retailer's own confirmation.
   const cookie = await bossSession();
   const { res, body } = await postJson(
     promisesRoute.POST as (req: Request) => Promise<Response>,
@@ -334,15 +336,19 @@ test("promises POST 201: locks, returns options, no suggestedAmount", async () =
   );
   assert.equal(res.status, 201);
   assert.equal(body.allowed, true);
-  assert.equal(typeof body.id, "number");
+  assert.equal(body.state, "awaiting_retailer");
+  assert.equal(typeof body.proposalId, "number");
   assert.equal("suggestedAmount" in body, false, "no suggestedAmount in the response");
   assert.deepEqual(body.options, []);
-  assert.equal(await db.lockedTotalForShop(shopS, D(8)), 5000, "the promise is locked");
+  assert.equal(await db.lockedTotalForShop(shopS, D(8)), 0, "nothing is locked by staff");
+  const { decideProposalAsRetailer } = await import("../lib/commitments.ts");
+  const confirmed = await decideProposalAsRetailer(shopS, Number(body.proposalId), "confirm", "retailer-link");
+  assert.equal(confirmed.status, 201);
+  assert.equal(await db.lockedTotalForShop(shopS, D(8)), 5000, "the retailer's confirmation locks it");
   assert.ok(
-    (await db.listPromises()).some((p) => p.id === body.id && p.invoice_id === invS && p.amount === 5000)
+    (await db.listPromises()).some((p) => p.id === confirmed.promiseId && p.invoice_id === invS && p.amount === 5000)
   );
 });
-
 test("promises POST 409: over the shared cap, generic next step, no numbers", async () => {
   const cookie = await boss2Session();
   const { res, body } = await postJson(

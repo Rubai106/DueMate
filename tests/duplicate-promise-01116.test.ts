@@ -69,7 +69,9 @@ test("lockPromiseAtomic: closing the promise frees the invoice for a new lock", 
   assert.equal(again.ok, true, "a KEPT promise does not block a new lock");
 });
 
-test("promises POST: the second lock on one invoice is 409 with a plain message", async () => {
+test("promises POST: staff record a proposal; once the retailer confirms, a second proposal is 409 with a plain message", async () => {
+  // v0.24.0 (Promise Lock): a staff POST is a proposal awaiting the
+  // retailer — it never locks a commitment by itself.
   const cookie = await bossSession();
   const first = await promisesRoute.POST(
     new Request("http://localhost/api/promises", withCsrf( {
@@ -79,6 +81,12 @@ test("promises POST: the second lock on one invoice is 409 with a plain message"
     }))
   );
   assert.equal(first.status, 201);
+  const firstBody = (await first.json()) as Record<string, unknown>;
+  assert.equal(firstBody.state, "awaiting_retailer");
+  assert.equal((await db.listPromises()).filter((p) => p.invoice_id === inv2 && p.status === "LOCKED").length, 0, "no commitment from a staff click");
+  const { decideProposalAsRetailer } = await import("../lib/commitments.ts");
+  const shopId = (await db.getPool().query("SELECT shop_id FROM invoices WHERE id=$1", [inv2])).rows[0].shop_id;
+  assert.equal((await decideProposalAsRetailer(shopId, Number(firstBody.proposalId), "confirm", "retailer-link")).status, 201);
   const second = await promisesRoute.POST(
     new Request("http://localhost/api/promises", withCsrf( {
       method: "POST",

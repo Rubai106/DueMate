@@ -157,7 +157,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
                     const owed = Number(r.amount) - Number(r.allocated_total) - Number(r.credited_total);
                     return (
                       <tr key={r.id} className="border-t border-hairline">
-                        <td className="py-2">{r.shop_name}{r.credit_limit !== null && Number(r.credit_limit) > 0 ? <span className="block text-xs text-vault-muted">limit {formatTaka(Number(r.credit_limit))}</span> : null}</td>
+                        <td className="py-2"><a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href={`/dashboard/shops/${r.shop_id}`}>{r.shop_name}</a>{r.credit_limit !== null && Number(r.credit_limit) > 0 ? <span className="block text-xs text-vault-muted">limit {formatTaka(Number(r.credit_limit))}</span> : null}</td>
                         <td>{r.number}</td><td>{r.route_name ?? "—"}{r.sr_username ? ` · ${r.sr_username}` : ""}</td>
                         <td>{String(r.due_date).slice(0, 10)}</td><td>{Number(r.days_overdue)}</td>
                         <td className="font-mono">{formatTaka(Number(r.amount))}</td><td className="font-mono">{formatTaka(Number(r.allocated_total))}</td>

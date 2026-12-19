@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { listShops, setPermission } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
+import { bookkeepingGate } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -35,6 +36,24 @@ export async function POST(req: Request) {
   // shop answers 404, the same as a missing shop.
   if (!(await listShops(session.distributorId)).some((s) => s.id === shopId)) {
     return NextResponse.json({ error: "shop not found" }, { status: 404 });
+  }
+  // Staff-attested retailer consent: the retailer agreed in person or on
+  // a call they started, and staff record that fact with evidence. This
+  // is the actionable unblock besides the retailer-link grant. It is
+  // labelled attested, never verified retailer consent.
+  const attested = body?.attestedChannel;
+  if (attested !== undefined) {
+    if (!allowed || (attested !== "retailer-phone" && attested !== "retailer-in-person")) {
+      return NextResponse.json({ error: "Attested consent needs allowed=true and channel retailer-phone or retailer-in-person." }, { status: 400 });
+    }
+    const evidence = typeof body?.evidence === "string" ? body.evidence.trim() : "";
+    if (evidence.length < 8 || evidence.length > 500) {
+      return NextResponse.json({ error: "Record how the retailer agreed (8-500 characters)." }, { status: 400 });
+    }
+    const gate = await bookkeepingGate(session.distributorId);
+    if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
+    await setPermission(shopId, true, { capturedBy: session.username, channel: attested });
+    return NextResponse.json({ shopId, allowed: true, capturedBy: session.username, channel: attested, scope: "ai-calls", attested: true });
   }
   await setPermission(shopId, allowed, { capturedBy: session.username, channel: "staff-toggle" });
   return NextResponse.json({ shopId, allowed, capturedBy: session.username, channel: "staff-toggle", scope: "ai-calls" });

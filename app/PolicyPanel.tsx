@@ -7,6 +7,7 @@ import { formatDateBD } from "@/lib/dates";
 // own copies.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
+import ConsentUnblockHint, { type ConsentBlockedState } from "./ConsentUnblock";
 
 
 // Consent provenance (v0.11.16, review item 8): who granted calling
@@ -121,6 +122,16 @@ export default function PolicyPanel({
  router.refresh();
  }
 
+ async function attestConsent(shopId: number) {
+ const evidence = window.prompt("How did the retailer agree to calls? (e.g. agreed in person at the shop today)");
+ if (!evidence || evidence.trim().length < 8) { setMsg("Attested consent needs a short note on how the retailer agreed."); return; }
+ const inPerson = window.confirm("OK = agreed in person. Cancel = agreed on a call they started.");
+ const res = await fetch("/api/permissions", { method: "POST", headers: { ...csrfHeaders(), "Content-Type": "application/json" },
+ body: JSON.stringify({ shopId, allowed: true, attestedChannel: inPerson ? "retailer-in-person" : "retailer-phone", evidence: evidence.trim() }) }).catch(() => null);
+ if (!res?.ok) { const d = await res?.json().catch(() => null); setMsg(d?.error ?? "Could not record attested consent."); return; }
+ setPerms(new Map(perms).set(shopId, true)); setMsg("Staff-attested consent recorded."); router.refresh();
+ }
+
  async function escalate() {
  if (!selCaseId || !summary.trim()) return;
  const res = await fetch("/api/escalations", {
@@ -171,6 +182,21 @@ export default function PolicyPanel({
  channel === "retailer-in-person" ? "in person" :
  channel === "staff-toggle" ? "staff toggle" :
  channel === "seed-demo" ? "demo seed" : channel;
+
+ // Why calls are blocked for consent, from the provenance already on
+ // the row — so the switch below is never mistaken for the unblock.
+ // Granted (verified or staff-attested) and demo shops: no hint.
+ const blockedState = (s: PolicyShop): ConsentBlockedState | null => {
+ const p = s.provenance;
+ if (!p) return "never-granted";
+ if (p.verdict === "Verified retailer consent" ||
+     p.verdict === "Staff-attested retailer consent" ||
+     p.verdict.startsWith("Demo seed")) return null;
+ if (p.withdrawnAt)
+   return p.channel.startsWith("retailer") ? "withdrawn" : "switched-off";
+ if (p.verdict.startsWith("Incomplete")) return "incomplete";
+ return "switched-off";
+ };
 
  const provenanceLine = (p: ConsentProvenance): string => {
  const verdict = p.verdict;
@@ -239,6 +265,8 @@ export default function PolicyPanel({
  ) : (
  <span className="mt-0.5 block text-xs leading-relaxed text-vault-muted">No permission record — calls blocked by default.</span>
  )}
+ <ConsentUnblockHint state={blockedState(s)} withdrawnAt={s.provenance?.withdrawnAt} className="mt-0.5" />
+ {blockedState(s) && <button onClick={() => attestConsent(s.shopId)} className={`${ghostBtn} mt-1`}>Record retailer agreed (attested)</button>}
  </span>
  <button
  onClick={() => toggle(s.shopId)}

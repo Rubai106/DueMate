@@ -8,6 +8,7 @@ import { whatsappUrl } from "../lib/phones.ts";
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { formatTaka } from "@/lib/format";
 import { csrfHeaders } from "@/lib/csrf-client";
+import ConsentUnblockHint, { type ConsentBlockedState } from "./ConsentUnblock";
 
 
 export interface CallShop {
@@ -26,6 +27,10 @@ export interface CallShop {
   *  Batch 4, audit J-P1-07 — honest labelling): staff-attested or
   *  verified retailer consent. Shown where the call is placed. */
  consentLabel: string;
+ /** Why calls are blocked for consent, or null when consent (or a
+  *  demo grant) is in place — drives the unblock hint. */
+ consentBlockedState?: ConsentBlockedState | null;
+ consentWithdrawnAt?: string | null;
  phone: string | null;
 }
 
@@ -55,6 +60,7 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  // shown after a resolve lands (the card itself unmounts once the
  // invoice is OPEN again, so the confirmation lives outside it).
  const [note, setNote] = useState("");
+ const [disputeOutcome, setDisputeOutcome] = useState("not_upheld");
  const [resolved, setResolved] = useState<{ note: string | null } | null>(null);
  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -116,7 +122,7 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  const res = await fetch("/api/disputes/resolve", {
  method: "POST",
  headers: { ...csrfHeaders(), "Content-Type": "application/json" },
- body: JSON.stringify({ invoiceId: shop.invoiceId, note: agreed }),
+ body: JSON.stringify({ invoiceId: shop.invoiceId, note: agreed, outcome: disputeOutcome, reason: agreed }),
  });
  const data = await res.json();
  setMsg(res.ok ? data.message : data.error);
@@ -195,7 +201,15 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  A person-to-person chat about the dispute — never a payment ask.
  </p>
  <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
- What we agreed
+ Decision
+ </label>
+ <select className={`${inputCls} mt-2`} value={disputeOutcome} onChange={(e) => setDisputeOutcome(e.target.value)}>
+ <option value="upheld" className="text-black">Retailer is right — correct the balance</option>
+ <option value="partly_upheld" className="text-black">Partly right — correct part of it</option>
+ <option value="not_upheld" className="text-black">Balance stands — explain why</option>
+ </select>
+ <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ What we agreed (reason, at least 8 characters)
  </label>
  <input
  className={`${inputCls} mt-2`}
@@ -203,7 +217,7 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  value={note}
  onChange={(e) => setNote(e.target.value)}
  />
- <button onClick={resolveDispute} className={`${goldBtn} mt-3 w-full`}>
+ <button onClick={resolveDispute} disabled={note.trim().length < 8} className={`${goldBtn} mt-3 w-full`}>
  Resolve &amp; reopen
  </button>
  </div>
@@ -217,9 +231,10 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  </p>
  )}
  {shop && !shop.permission && !shop.disputed && (
- <p className="mt-4 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm leading-relaxed text-[#7a5500]">
- No permission — calls blocked for this shop.
- </p>
+ <div className="mt-4 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm leading-relaxed text-[#7a5500]">
+ <p>No permission — calls blocked for this shop.</p>
+ <ConsentUnblockHint state={shop.consentBlockedState} withdrawnAt={shop.consentWithdrawnAt} className="mt-1" />
+ </div>
  )}
 
  <button onClick={play} disabled={blocked || (step >= 0 && step < script.length - 1)} className={`${goldBtn} mt-4 w-full`}>

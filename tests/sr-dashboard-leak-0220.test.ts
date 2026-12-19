@@ -31,8 +31,13 @@ test("no dashboard page reads the session itself — all go through tenant.ts", 
   for (const p of pages) {
     const src = readFileSync(p, "utf8");
     assert.doesNotMatch(src, /getMePayload|getSessionUser|resolveSession/, `${path.relative(process.cwd(), p)} must use dashboardSession/dashboardDistributorId`);
-    assert.match(src, /dashboardSession\(\)|dashboardDistributorId\(\)/, `${path.relative(process.cwd(), p)} takes its tenant from tenant.ts`);
+    assert.match(src, /dashboardSession\((\{ ?userId: true ?\})?\)|dashboardDistributorId\(\)/, `${path.relative(process.cwd(), p)} takes its tenant from tenant.ts`);
   }
+});
+
+test("v0.24.0: the opt-in user id is resolved only for a session the dashboard serves", () => {
+  const src = readFileSync(path.join(root, "tenant.ts"), "utf8");
+  assert.match(src, /const userId = allowed && opts\.userId \?/);
 });
 
 test("the TopBar shows counts only for a session the dashboard serves", () => {

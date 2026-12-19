@@ -64,7 +64,10 @@ test("J-P2-04: the Lock privacy explanation appears once", () => {
   // longer carries the privacy line.
   assert.doesNotMatch(panel, /This screen never sees the cap/, "the panel intro repeat is gone");
   assert.doesNotMatch(panel, /This screen never sees the retailer's cap/, "the verdict no longer carries the privacy line");
-  assert.match(panel, /✓ Locked — promise accepted\./, "the verdict is just the acceptance");
+  // v0.24.0: the staff verdict says a PROPOSAL was recorded, never that
+  // a promise was locked — only the retailer confirms.
+  assert.match(panel, /✓ Proposal recorded — it passes every Lock check\./, "the verdict is the proposal, not a lock");
+  assert.doesNotMatch(panel, /✓ Locked — promise accepted/, "staff never see a lock acceptance");
 });
 
 test("J-P2-04: landing section padding is cut to the dashboard rhythm", () => {

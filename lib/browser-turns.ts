@@ -100,9 +100,19 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
     const current=(await c.query("SELECT * FROM browser_negotiations WHERE "+check+" FOR UPDATE",args)).rows[0];
     if(!current?.confirmed || !current.proposal) return {status:409,error:"Confirm the latest exact terms first"};
     const prop=current.proposal as Proposal;
-    const lock=await lockPromiseAtomic(invoiceId,prop.amount,prop.date,{distributorId:staff.distributorId,expectedVersion:current.balance_version,key:id,source:"staff"},c);
+    // v0.24.0: the retailer read the exact terms back and typed their own
+    // assent with staff present — recorded as the retailer's in-person
+    // confirmation, not as a staff decision. A matching proposal that was
+    // awaiting the retailer is confirmed by the same act.
+    const lock=await lockPromiseAtomic(invoiceId,prop.amount,prop.date,{distributorId:staff.distributorId,expectedVersion:current.balance_version,key:id,source:"retailer-in-person"},c);
     if(!lock.ok) return {status:409,error:lock.error};
-    return {status:201,reference:lock.reference,message:`Staff recorded ${formatTaka(prop.amount)} on ${prop.date}. ${lock.reference}`};
+    const open=(await c.query(`SELECT id FROM commitment_proposals WHERE invoice_id=$1 AND distributor_id=$2 AND status='awaiting_retailer'
+      AND amount=$3 AND promised_date=$4 ORDER BY id DESC LIMIT 1 FOR UPDATE`,[invoiceId,staff.distributorId,prop.amount,prop.date])).rows[0];
+    if(open){
+      await c.query("UPDATE promises SET proposal_id=$1 WHERE id=$2",[open.id,lock.promiseId]);
+      await c.query("UPDATE commitment_proposals SET status='confirmed',decided_via='retailer-in-person',decided_at=now(),promise_id=$2 WHERE id=$1",[open.id,lock.promiseId]);
+    }
+    return {status:201,reference:lock.reference,message:`The retailer confirmed ${formatTaka(prop.amount)} by ${prop.date} in person. ${lock.reference}`};
   });
   const claimed=await withTx(async c=>{
     const old=(await c.query("SELECT * FROM browser_negotiations WHERE "+check+" FOR UPDATE",args)).rows[0];

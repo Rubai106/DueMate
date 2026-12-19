@@ -1,8 +1,8 @@
 # DueMate
 
-**Current release v0.23.17, December 2026.** Start with the [transformation report and demo](CONGRESS/PRODUCT-TRANSFORMATION-REPORT.md), [role walkthrough](AUDIT/WORKFLOW-MAP.md), [test results](AUDIT/QA-AND-PERFORMANCE.md), [research](RESEARCH/ACADEMIC-LITERATURE-MATRIX.md) and [pricing assumptions](BUSINESS/PRICING-AND-UNIT-ECONOMICS.md). This release extends v0.23.16 through migration 0031.
+**Current release v0.24.0, December 2026.** Start with the [product overview](docs/PRODUCT-OVERVIEW.md), [user guide](docs/USER-GUIDE.md), [test results](docs/TESTING.md), [research and validation](docs/RESEARCH-AND-VALIDATION.md) and [known limitations](docs/KNOWN-LIMITATIONS.md). Migrations 0001–0032.
 
-Open Call Queue → Conversation brief & outcome. Search all cases or filter a page. Log a missed call, schedule an internal review, withdraw permission, request a person or open a dispute. For eligible bills, review terms with the retailer present. A report never records a payment. The browser conversation can change real records. Use synthetic data to practise.
+v0.24.0 makes the retailer the only one who can confirm a commitment: staff record *proposals*, and the retailer confirms or declines them on their link or in person. Calls use the **Call Companion** (identity → willingness → disclosure → recorded outcome; your own phone dials, DueMate places no calls). Disputes are cases with a reference, partial amount, evidence from both sides, an assigned reviewer and a permanent decision. The distributor's own commitments to retailers are tracked too. Each retailer has a profile page with every record on both sides. Use synthetic data to practise.
 
 **Trade-credit resolution for FMCG distributors in Bangladesh, with Bangla-enabled retailer negotiation.** The retailer journey (link, bills, promise, dispute, consent) is Bangla with an English toggle; the staff dashboard is primarily English and its Bangla copy is draft, not independently reviewed. DueMate helps a distributor and a retailer agree what is owed, what can be paid, and when — with every commitment and payment carrying its own evidence.
 
@@ -20,8 +20,11 @@ DueMate is a record and agreement tool. It does not hold money, does not score c
 
 - **Ledger, invoices & overdue ageing** — per-shop balances; not due / 1–7 / 8–15 / 16–30 / >30 days, disputed and pending amounts kept separate; ledger export.
 - **Retailer one-time links** — signed, single-use, 24-hour links (copy, QR, WhatsApp share). The retailer's phone number alone never opens their bills.
-- **Promise Lock & promise board** — capacity-checked commitments with kept/broken/expired tracking and verifiable commitment receipts.
-- **Disputes** — retailer-raised; collection paused until resolved.
+- **Promise Lock & commitment lifecycle** — discussion → proposal → retailer confirmation → confirmed → due → kept/missed. Only the retailer's own act confirms (database-enforced); capacity, balance, dispute and date checks; verifiable commitment receipts.
+- **Two-way commitments** — the distributor's own promises (corrected bill, credit note, replacement, call-back) with owner, due date and retailer visibility.
+- **Call Companion** — identity check before any account detail, `tel:` handoff to the user's own phone, in-person and visit modes without a phone number, 13 structured outcomes.
+- **Retailer profile** — money split by certainty, invoices, next steps and a full two-sided record.
+- **Disputes** — retailer- or staff-raised cases with reference, type, full or partial amount, evidence (notes and photos) from both sides, assigned reviewer, outcome and retailer-visible reason, linked credit note, permanent history and reopen; collection paused until decided.
 - **Settlement desk** — owner-confirmed cash, single and split allocation across invoices with append-only audit and per-line reversal; bKash reconciliation view (sandbox only).
 - **Credit notes** — returns, damage, expiry, schemes, discounts; approval workflow, no self-approval, never counted as money received.
 - **Import** — daily Excel/CSV import with English/Bangla column mapping, per-row outcomes and batch records; handwritten khata photo OCR with an uncertain-row review gate.
@@ -34,7 +37,7 @@ DueMate is a record and agreement tool. It does not hold money, does not score c
 
 1. **Owner/staff** add shops and invoices (manually or by import).
 2. **Staff** send the retailer a one-time link for their shop.
-3. **Retailer** opens the link, checks the bill, and confirms, disputes, or proposes a repayment within their weekly capacity.
+3. **Retailer** opens the link, checks the bill, and confirms, disputes (all or part), proposes a repayment within their weekly capacity, or confirms/declines terms staff recorded after talking with them.
 4. **Owner** verifies every payment — cash recorded by staff counts only after owner confirmation; allocations are audited and reversible.
 5. **Everyone** sees the same balance: outstanding, promised, disputed and collected amounts are separate, and receipts can be verified by code.
 
@@ -63,11 +66,11 @@ The live demo deploys from `render.yaml` (Render Blueprint, free web service) wi
 
 ## Testing
 
-`npm test` uses a loopback PostgreSQL test database. See [QA and performance](AUDIT/QA-AND-PERFORMANCE.md) for branch results, limitations and browser fixtures. CI runs on pushes to main and release branches and pull requests targeting main.
+`npm test` uses a loopback PostgreSQL test database. See [QA and performance](AUDIT/QA-AND-PERFORMANCE.md) for branch results, limitations and browser fixtures. Lint: `npm run lint` (ESLint 9). CI (`.github/workflows/ci.yml`) runs on pull requests to `main` and on pushes to `main`: lint, typecheck, migrations applied twice to a fresh database, tests and build, with no secrets. Results: [docs/TESTING.md](docs/TESTING.md).
 
 ## Project structure
 
-`app/` Next.js routes and UI (dashboard, retailer, admin, sr, api) · `lib/` domain logic (ledger, promises, allocation, auth, AI, import) · `migrations/` versioned PostgreSQL migrations (0001–0031) · `scripts/` bootstrap, seed, drills, reviews · `tests/` unit + database-backed suite · `docs/` install, environment, deployment, security and role guides · `CONGRESS/` competition submission packet and dated release records.
+`app/` Next.js routes and UI (dashboard, retailer, admin, sr, api) · `lib/` domain logic (ledger, promises, allocation, auth, AI, import) · `migrations/` versioned PostgreSQL migrations (0001–0032) · `scripts/` bootstrap, seed, drills, reviews · `tests/` unit + database-backed suite · `docs/` install, environment, deployment, security and role guides · `CONGRESS/` competition submission packet and dated release records.
 
 Role guides: [Distributor onboarding](docs/guides/DISTRIBUTOR-ONBOARDING.md) · [Accountant](docs/guides/ACCOUNTANT.md) · [SR](docs/guides/SR.md) · [Retailer (বাংলা)](docs/guides/RETAILER.md) · [Payment verification](docs/guides/PAYMENT-VERIFICATION.md) · [Credit notes](docs/guides/CREDIT-NOTES.md) · [CSV import](docs/guides/CSV-IMPORT.md) · [Trial](docs/guides/TRIAL.md) · [Security and privacy](docs/guides/SECURITY-AND-PRIVACY.md)
 
@@ -77,8 +80,8 @@ The five remaining human-evidence gaps have current, actionable protocols: [dist
 
 ## Limitations
 
-Honest current state, kept current in [known limitations](CONGRESS/production-readiness/KNOWN-LIMITATIONS.md): **no real-customer pilot yet** and no independent external application-security assessment (internal reviews and automated testing are not a substitute); **hosting is demo-grade** (free-tier sleep/wake, not dependable customer-facing production hosting); **bKash is sandbox-only** — live merchant settlement has not been demonstrated, and owner-confirmed cash recording is the settlement flow; **no automated outbound calls, no SMS/OTP** (a signup mobile number is unverified until the team confirms it before approval); Bangla copy has not yet had a full native-speaker review and AI accuracy figures are not claimed.
+Honest current state, kept current in [known limitations](docs/KNOWN-LIMITATIONS.md): **no real-customer pilot yet** and no independent external application-security assessment (internal reviews and automated testing are not a substitute); **hosting is demo-grade** (free-tier sleep/wake, not dependable customer-facing production hosting); **bKash is sandbox-only** — live merchant settlement has not been demonstrated, and owner-confirmed cash recording is the settlement flow; **no automated outbound calls, no SMS/OTP** (a signup mobile number is unverified until the team confirms it before approval); Bangla copy has not yet had a full native-speaker review and AI accuracy figures are not claimed.
 
 ## Status
 
-Current release: v0.23.17 (guided follow-ups, typed-commitment protection and dispute-decision audit on v0.23.16; migrations through 0031; suite 1,149 tests, 1,149 passed / 0 failed / 0 skipped locally (CI skips 2 where Tesseract/network fixtures are absent). The demo at the URL above serves the last deployed release, which may lag v0.23.17 until it is deployed and verified (demo live since 13 December 2026; free-tier, demo-grade hosting). Deploy v0.23.17 once verified; never below v0.22.5, and once migration 0021–0023 data exists never below v0.23.2 — rollback means restoring a backup. Release history: [CHANGELOG.md](CHANGELOG.md). Competition packet and evidence: [CONGRESS/](CONGRESS/one-page-summary.md). Private project — no license granted; all rights reserved.
+Current release: v0.24.0 (product overhaul on v0.23.17: retailer-confirmed commitment lifecycle, two-way commitments, Call Companion, dispute cases, retailer profile; migrations through 0032; suite 1,180 tests locally — see [docs/TESTING.md](docs/TESTING.md) for the exact results, 1,179 pass, 0 fail, 1 skipped in the defect-fix re-run). Not yet deployed: the demo at the URL above serves the last release the owner deployed (free-tier, demo-grade hosting). Deploy v0.24.0 once verified ([upgrade notes](docs/DEPLOYMENT.md#upgrading-to-v0240)); never below v0.22.5, once migration 0021–0023 data exists never below v0.23.2, and once 0032 data exists never below v0.24.0 — rollback means restoring a backup. Release history: [CHANGELOG.md](CHANGELOG.md). Competition packet and evidence: [CONGRESS/](CONGRESS/one-page-summary.md). Private project — no license granted; all rights reserved.

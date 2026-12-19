@@ -9,15 +9,17 @@ import {
 import { netFace, pendingChecks } from "@/lib/db";
 import { formatTaka } from "@/lib/format";
 import { isDisposableDemo } from "@/lib/db";
-import { consentVerdict, hasCallConsent,consentKind } from "@/lib/consent";
+import { consentVerdict, hasCallConsent,consentKind, type ConsentRecord } from "@/lib/consent";
 import { dhakaTodayISO } from "@/lib/dates";
 import PriorityQueue from "../../PriorityQueue";
+import type { ConsentBlockedState } from "../../ConsentUnblock";
 import CallPanel from "../../CallPanel";
 import LiveCall from "../../LiveCall";
 import AutoCallLive from "../../AutoCallLive";
 import { physicalDispatchEnabled } from "@/lib/dispatch";
 import { prioritise, orderQueue, type QueueSortMode } from "@/lib/rules";
-import { isUsableBDPhone } from "@/lib/phones";
+import { isUsableBDPhone, canonicaliseBDPhone } from "@/lib/phones";
+import { getPool } from "@/lib/db";
 import { cardCls, Kicker, SectionHeading, TopBar } from "../ui";
 import { dashboardDistributorId } from "../tenant";
 import { policyStatesForInvoices } from "@/lib/intelligence-db";
@@ -42,6 +44,26 @@ export const runtime = "nodejs";
 // the real browser AI conversation (LiveCall), expanded and on its
 // own. Nothing here is a live phone call.
 const QUEUE_LIMIT = 100;
+
+// Why calls are blocked for consent, for the unblock hint wherever a
+// call control is disabled. consentVerdict() alone collapses these
+// into one "calls blocked" line; the record itself separates them:
+// no record = never granted; a withdrawn_at on a retailer channel =
+// the retailer withdrew; a withdrawn_at on any other channel = calls
+// switched off, with no evidence the retailer withdrew; anything else
+// still blocked = a staff-only / incomplete grant. Granted, attested
+// and demo shops return null (no hint).
+function consentBlockedState(
+  rec: ConsentRecord | undefined
+): ConsentBlockedState | null {
+  if (!rec) return "never-granted";
+  const kind = consentKind(rec);
+  if (kind === "retailer" || kind === "attested" || kind === "demo") return null;
+  if (rec.withdrawn_at)
+    return rec.channel.startsWith("retailer") ? "withdrawn" : "switched-off";
+  if (rec.calls_allowed !== 1) return "switched-off";
+  return "incomplete";
+}
 
 export default async function QueuePage({
   searchParams,
@@ -137,6 +159,20 @@ export default async function QueuePage({
   const windowRows=offset ? ordered.slice(offset,offset+QUEUE_LIMIT) : ordered.slice(0, QUEUE_LIMIT);
   const pageLink=(n:number)=>"?"+new URLSearchParams({sort:sortMode,find,page:String(n)});
   const reports=await latestReviews(distributorId,windowRows.map(r=>queueInput[r.index].inv.id));
+  // v0.24.0 — Call Companion context for the visible window only.
+  const windowIds=windowRows.map(r=>queueInput[r.index].inv.id);
+  const windowShops=[...new Set(windowRows.map(r=>queueInput[r.index].inv.shop_id))];
+  const [prefRows,propRows,decRows]=await Promise.all([
+    getPool().query("SELECT id, preferred_contact FROM shops WHERE id=ANY($1::int[]) AND distributor_id=$2",[windowShops,distributorId]),
+    getPool().query(`SELECT DISTINCT ON(invoice_id) invoice_id, amount, promised_date::text AS d, retailer_said_yes FROM commitment_proposals
+      WHERE invoice_id=ANY($1::int[]) AND distributor_id=$2 AND status='awaiting_retailer' AND created_at > now() - interval '14 days' ORDER BY invoice_id, id DESC`,[windowIds,distributorId]),
+    getPool().query(`SELECT DISTINCT ON(d.invoice_id) d.invoice_id, coalesce(x.outcome,'resolved') AS outcome, x.decided_at::date::text AS day
+      FROM disputes d JOIN dispute_decisions x ON x.dispute_id=d.id JOIN invoices i ON i.id=d.invoice_id
+      WHERE d.invoice_id=ANY($1::int[]) AND i.distributor_id=$2 ORDER BY d.invoice_id, d.id DESC`,[windowIds,distributorId]),
+  ]);
+  const contactPrefs=new Map<number,string>(prefRows.rows.filter(r=>r.preferred_contact).map(r=>[Number(r.id),String(r.preferred_contact)]));
+  const openProposals=new Map(propRows.rows.map(r=>[Number(r.invoice_id),{amount:Number(r.amount),date:String(r.d),retailerSaidYes:Boolean(r.retailer_said_yes)}]));
+  const lastDecisions=new Map(decRows.rows.map(r=>[Number(r.invoice_id),`${String(r.outcome).replace("_"," ")} on ${r.day}`]));
   const latestPromise=new Map(promises.map(p=>[p.invoice_id,p] as const).reverse());
   const policyByInvoice = await policyStatesForInvoices(
     distributorId,
@@ -175,6 +211,8 @@ export default async function QueuePage({
       // v0.15.1, Batch 4, audit J-P1-07: how the permission was
       // granted, in plain words on the row.
       consentLabel: consentVerdict(permissionRecords.get(q.inv.shop_id)),
+      consentBlockedState: consentBlockedState(permissionRecords.get(q.inv.shop_id)),
+      consentWithdrawnAt: permissionRecords.get(q.inv.shop_id)?.withdrawn_at ?? null,
       latestCall: latest
         ? { status: latest.status, outcome: latest.outcome, createdAt: latest.created_at }
         : null,
@@ -190,6 +228,11 @@ export default async function QueuePage({
       // has no usable phone — the failure used to surface only at
       // call time, mid-queue.
       noUsablePhone: !isUsableBDPhone(shopById.get(q.inv.shop_id)?.phone ?? ""),
+      phone: isUsableBDPhone(shopById.get(q.inv.shop_id)?.phone ?? "") && !permissionRecords.get(q.inv.shop_id)?.withdrawn_at
+        ? canonicaliseBDPhone(shopById.get(q.inv.shop_id)!.phone) : null,
+      preferredContact: contactPrefs.get(q.inv.shop_id) ?? null,
+      openProposal: openProposals.get(q.inv.id) ?? null,
+      disputeDecision: lastDecisions.get(q.inv.id) ?? null,
       policy: block ? {allowed:false,reason:block,reconsider:"check before contact",humanReview:true} : policy,
     };
   }));
@@ -218,6 +261,8 @@ export default async function QueuePage({
         // granted — shown where the call is placed (LiveCall, the
         // sample script) as well as on the queue row.
         consentLabel: consentVerdict(permissionRecords.get(shop.id)),
+        consentBlockedState: consentBlockedState(permissionRecords.get(shop.id)),
+        consentWithdrawnAt: permissionRecords.get(shop.id)?.withdrawn_at ?? null,
         phone: permissionRecords.get(shop.id)?.withdrawn_at ? "" : shop.phone,
       };
     })))
@@ -250,8 +295,8 @@ export default async function QueuePage({
         )}
         <section aria-label="Prioritisation" className={cardCls}>
           <Kicker>Collection review</Kicker>
-          <h2 className="mt-2 font-vault text-lg font-semibold">In this order · {queueTotal} cases</h2>
-          <p className="my-2 text-sm">Check holds and permission first. Open a conversation brief to record a result.</p>
+          <h2 className="mt-2 font-vault text-lg font-semibold">In this order · {queueTotal} {queueTotal === 1 ? "case" : "cases"}</h2>
+          <p className="my-2 text-sm">Check holds and permission first. Open the call companion on a case to record what happened.</p>
           <form className="flex flex-wrap items-end gap-2">
             <input type="hidden" className="hidden" name="sort" value={sortMode}/>
             <label className="min-w-0 flex-1 text-sm">Search all cases

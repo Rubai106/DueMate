@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import ConversationReview from "./ConversationReview";
+import ConsentUnblockHint, { type ConsentBlockedState } from "./ConsentUnblock";
 import PhoneCallButton, { type LatestCall } from "./PhoneCallButton";
 import { matchesQuery } from "../lib/search-filter";
 import { PHONE_WARNING } from "../lib/phones";
@@ -28,6 +29,11 @@ export interface QueueRow {
   // or verified retailer consent. Rendered on the row, next to the
   // call button, so the grant and the call sit together.
   consentLabel: string;
+  // Why calls are blocked for consent (never granted / withdrawn /
+  // switched off / staff-only), or null when consent is in place (or
+  // a demo grant). Drives the unblock hint under the consent line.
+  consentBlockedState?: ConsentBlockedState | null;
+  consentWithdrawnAt?: string | null;
   latestCall: LatestCall | null;
   // Instalment plan (v0.14.0, Batch 3, audit J-P1-02): the next
   // instalment still to arrange for this invoice, if the retailer
@@ -40,6 +46,13 @@ export interface QueueRow {
   // server-side: allowed/blocked, why, when to reconsider, and
   // whether a person must review it.
   policy?: { allowed: boolean; reason: string; reconsider: string; humanReview: boolean };
+  // v0.24.0 — Call Companion context. The phone is passed only when it
+  // is usable and contact has not been withdrawn; it feeds a tel: link
+  // that opens the staff member's own dialler (DueMate cannot see the call).
+  phone?: string | null;
+  preferredContact?: string | null;
+  openProposal?: { amount: number; date: string; retailerSaidYes: boolean } | null;
+  disputeDecision?: string | null;
 }
 
 type Mode = "rule" | "amount" | "due";
@@ -181,7 +194,7 @@ export default function PriorityQueue({ rows, dispatchEnabled = false, sortMode 
               {r.disputed ? "—" : rankOf(r)}
             </b>
             <div className="min-w-0 flex-1">
-              <b className="block truncate text-[0.92rem] font-semibold text-vault-ink">{r.shopName}</b>
+              <b className="block truncate text-[0.92rem] font-semibold text-vault-ink">{r.shopId ? <a href={`/dashboard/shops/${r.shopId}`} className="hover:text-vault-gold">{r.shopName}</a> : r.shopName}</b>
               <span
                 className={`mt-1 inline-block rounded-full border border-hairline px-2 py-[3px] font-mono text-[0.62rem] leading-relaxed ${
                   r.disputed ? "text-[#b3261e]" : "text-vault-muted"
@@ -198,6 +211,7 @@ export default function PriorityQueue({ rows, dispatchEnabled = false, sortMode 
               <span className="mt-1 block text-xs leading-relaxed text-vault-muted">
                 Consent — {r.consentLabel}
               </span>
+              <ConsentUnblockHint state={r.consentBlockedState} withdrawnAt={r.consentWithdrawnAt} className="mt-1" />
               {r.policy && (
                 <span
                   className={`mt-1 block text-xs leading-relaxed ${r.policy.allowed ? "text-accent" : "text-[#7a5500]"}`}

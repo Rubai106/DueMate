@@ -9,16 +9,20 @@
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.0.0",
     "autoprefixer": "^10.4.20",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
     "node-pg-migrate": "^9.0.1",
     "playwright-core": "1.57.0",
     "postcss": "^8.5.23",
     "tailwindcss": "^3.4.17",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "typescript-eslint": "^8.76.0"
   },
   "engines": {
     "node": ">=22"
@@ -36,9 +40,10 @@
     "rehearse": "node scripts/rehearse.mjs",
     "audit:ledger": "node --env-file-if-exists=.env scripts/ledger-review.mjs",
     "webhooks:deliver": "node --env-file-if-exists=.env --experimental-strip-types scripts/webhook-deliver.ts",
-    "drill:backup": "node --experimental-strip-types scripts/backup-restore-drill.ts"
+    "drill:backup": "node --experimental-strip-types scripts/backup-restore-drill.ts",
+    "lint": "eslint ."
   },
-  "version": "0.23.17",
+  "version": "0.24.0",
   "overrides": {
     "postcss": "$postcss"
   }
