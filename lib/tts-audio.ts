@@ -5,14 +5,16 @@
 // repeated greeting is synthesised once. Files live in os.tmpdir() and
 // may vanish on a host restart — callers treat a missing file as a 404
 // and fall back to <Say>, never as a crash.
-import { createHash,randomUUID } from "node:crypto";
+import { createHmac,randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { access, mkdir, rename, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 export function audioIdForText(text: string): string {
-  return createHash("sha256").update(text).digest("hex").slice(0, 16);
+  // v0.24.0: keyed with a server secret. An unkeyed hash let anyone who
+  // guessed a phrase (a template with an amount) confirm and fetch it.
+  return createHmac("sha256", process.env.RETAILER_LINK_SECRET || "duemate-tts-local").update(text).digest("hex").slice(0, 16);
 }
 
 export function speechFilePath(id: string): string | null {
@@ -86,8 +88,10 @@ export async function synthesizeSpeechFile(text: string, opts?: SynthesizeOption
   }
   await mkdir(path.dirname(out), { recursive: true });
   const maxAttempts = Math.max(1, opts?.maxAttempts ?? 3);
-  const baseDelay =
-    opts?.retryDelayMs ?? Number(process.env.DUEMATE_TTS_RETRY_DELAY_MS ?? 1000) ?? 1000;
+  // v0.24.0 (lint): the old trailing `?? 1000` could never apply — a
+  // non-numeric env value produced NaN (no backoff between retries).
+  const envDelay = Number(process.env.DUEMATE_TTS_RETRY_DELAY_MS ?? 1000);
+  const baseDelay = opts?.retryDelayMs ?? (Number.isFinite(envDelay) && envDelay >= 0 ? envDelay : 1000);
   let lastError: unknown;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {

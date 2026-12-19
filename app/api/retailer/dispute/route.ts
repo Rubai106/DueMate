@@ -52,6 +52,12 @@ export async function POST(req: Request) {
   if (invoice.status !== "OPEN") {
     return NextResponse.json({ error: `invoice is ${invoice.status.toLowerCase()}` }, { status: 409 });
   }
-  const id = await openDispute(invoiceId, reason, category as DisputeCategory);
+  // v0.24.0: the retailer may dispute part of the balance.
+  const disputedAmount = body?.disputedAmount === undefined || body?.disputedAmount === null || body?.disputedAmount === "" ? null : Number(body.disputedAmount);
+  if (disputedAmount !== null && (!Number.isSafeInteger(disputedAmount) || disputedAmount <= 0))
+    return NextResponse.json({ error: "The disputed amount must be a whole taka amount." }, { status: 400 });
+  let id: number;
+  try { id = await openDispute(invoiceId, reason, category as DisputeCategory, undefined, { openedBy: "retailer", disputedAmount }); }
+  catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: /disputed amount/.test((e as Error).message) ? 400 : 409 }); }
   return NextResponse.json({ id, invoiceId, category, message: "Dispute open. Payment asks are paused for this invoice." }, { status: 201 });
 }

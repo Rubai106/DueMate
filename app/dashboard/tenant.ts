@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { getMePayload } from "@/lib/auth";
+import { getMePayload, getSessionUser } from "@/lib/auth";
 
 // v0.11.16, tenant isolation (review P0): the signed-in staff user's
 // distributor, read from the session cookie the same way the dashboard
@@ -16,15 +16,22 @@ import { getMePayload } from "@/lib/auth";
 // which belongs in /sr) therefore gets NO tenant here, and every page
 // loads nothing. Every dashboard page must read its tenant through this
 // module (pinned by tests/sr-dashboard-leak-0220.test.ts).
-export async function dashboardSession() {
-  const me = await getMePayload(new Request("http://localhost/", { headers: { cookie: (await cookies()).toString() } }));
+export async function dashboardSession(opts: { userId?: boolean } = {}) {
+  const req = () => new Request("http://localhost/", { headers: { cookie: cookieHeader } });
+  const cookieHeader = (await cookies()).toString();
+  const me = await getMePayload(req());
   const allowed = me.loggedIn && !me.mustChangePassword && me.role !== "sr";
+  // v0.24.0: the signed-in user's id, resolved server-side (for "assigned
+  // to me" checks); never added to the /api/me payload.
+  // Only pages that need it pay for the extra session lookup.
+  const userId = allowed && opts.userId ? Number((await getSessionUser(req()).catch(() => null))?.id ?? 0) : 0;
   return {
     me,
     allowed,
     distributorId: allowed ? (me.distributorId ?? 1) : -1,
     role: allowed ? String(me.role ?? "") : "",
     username: allowed ? String(me.username ?? "") : "",
+    userId,
   };
 }
 

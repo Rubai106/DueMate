@@ -33,7 +33,7 @@ export default function InstalmentPlanLock({
       const data = await res.json().catch(() => ({}));
       setMsg(
         res.ok
-          ? "✓ Locked — this instalment is now a locked promise."
+          ? "✓ Proposal recorded — the retailer confirms this instalment on their bill link or in person."
           : `✕ Blocked — ${data.error ?? "the Lock refused this instalment"}.`
       );
     } catch {
@@ -50,7 +50,7 @@ export default function InstalmentPlanLock({
         disabled={busy}
         className="rounded-lg bg-vault-gold px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-vault-goldsoft disabled:cursor-not-allowed disabled:bg-black/[0.06] disabled:text-vault-muted/60"
       >
-        {busy ? "Checking the Lock…" : "Lock this instalment"}
+        {busy ? "Checking the Lock…" : "Propose this instalment"}
       </button>
       {msg && <span className="text-xs leading-relaxed text-vault-ink/75">{msg}</span>}
     </span>

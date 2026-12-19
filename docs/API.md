@@ -1,0 +1,141 @@
+# API
+
+DueMate's HTTP API is the Next.js route handlers under `app/api/`. It is the same API the screens use; there is no separate private API. JSON in and out, amounts in whole taka (BDT integers), dates `yyyy-mm-dd` (Asia/Dhaka calendar).
+
+## Rules every route follows
+
+- **Authorisation is server-side.** Each handler resolves the session from the cookie and checks the role itself; hiding a button is never the control. Workspace (tenant) comes from the session, never from the request body. Another workspace's object answers **404**, exactly like a missing one.
+- **CSRF.** Every state-changing request needs the `x-csrf-token` header matching the `duemate_csrf` cookie, and a same-origin `Origin`.
+- **SR accounts** may call only `/api/sr/*` and `/api/auth/*` (an allow-list in `lib/auth.ts`); every other staff route refuses them with 403.
+- **Idempotency.** Commands that create records accept a client key (`idempotencyKey`, or `key` as a UUID). Repeating the same request returns the first result and creates nothing new; reusing a key with different details is a 409.
+- **Errors** are `{"error": "plain sentence"}` with 400 (invalid input), 401 (no session), 403 (role or rule), 404 (not found in your workspace), 409 (state changed or conflict — refresh), 413/415 (upload size/type), 429 (rate limit).
+
+## Contracts added in v0.24.0
+
+| Route | Contract |
+|---|---|
+| `POST /api/follow-up` | `{key, invoiceId, version, result, channel, identity, …}`. `result` is one of the Call Companion outcomes. `channel` = `phone` / `in_person` / `visit`; `identity` = `verified` / `not_verified` / `wrong_party`. Account outcomes (`discussed`, `proposed`, `accepted`, `dispute`, `payment_reported`) are refused unless `identity` is `verified`. `proposed`/`accepted` need `amount` and `proposedDate` and create a **proposal awaiting the retailer**, never a commitment. `payment_reported` records a report only. |
+| `POST /api/promises` | Staff record terms → **201 `{proposalId, state: "awaiting_retailer"}`**. Every Promise Lock rule is checked first (balance, retailer weekly capacity, dispute gate, dates, one active commitment); a refusal is 400/409 with the reason. No promise is created. |
+| `GET /api/proposals`, `POST /api/proposals/:id` | List proposals; the only staff action is `{action: "withdraw"}`. Any other action is **403** — staff never confirm for the retailer. |
+| `GET/POST /api/retailer/proposals` | The retailer's own answer: `{proposalId, decision: "confirm" | "decline"}`. Confirming runs every lock rule again and creates the commitment with `confirmation_source = retailer-link`. |
+| `GET/POST /api/commitments`, `POST /api/commitments/:id` | The distributor's own commitments (two-way). Create `{shopId, kind, description, dueDate, invoiceId?, disputeId?, assignedTo?, visibleToRetailer?, key?}`; update `{action: done | cancel | assign | reschedule, note, …}` — cancel and reschedule need a reason. |
+| `GET/POST /api/disputes/:id` | Case record (events, evidence, decision). Actions: `assign {userId}` (owner/accountant; assignee must be owner/accountant), `evidence {note}`, `decide {outcome, reason, adjustmentId?}` — owner or accountant; if assigned, that reviewer or the owner. Decisions are permanent and never move money. |
+| `POST /api/disputes/:id/evidence`, `POST /api/retailer/disputes/:id/evidence` | multipart `photo` (PNG/JPEG, ≤ 2 MB, type checked from the bytes) and/or `note`. Retailers only on their own shop's open dispute. |
+| `POST /api/disputes`, `POST /api/retailer/dispute` | Optional `disputedAmount` (whole taka, ≤ remaining) records a partial dispute. |
+
+## Route inventory
+
+Generated from `app/api/**/route.ts` (v0.24.0, 106 routes).
+
+| Route | Methods | Who may call |
+|---|---|---|
+| `/api/adjustments/[id]` | GET,POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/adjustments` | GET,POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/admin/preflight` | GET | Owner (admin) session |
+| `/api/admin/retention/run` | POST | Owner (admin) session |
+| `/api/ageing` | GET | Staff session (owner, accountant, staff; SR refused) |
+| `/api/auth/change-password` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/auth/demo` | GET,POST | Disposable demo databases only |
+| `/api/auth/login` | POST | Public (rate-limited) |
+| `/api/auth/logout` | POST | Session |
+| `/api/auth/me` | GET | Session (any) |
+| `/api/auth/register` | POST | Public (rate-limited, trial workspace) |
+| `/api/auth/status` | GET | Public |
+| `/api/call/asr` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/call/audio` | GET | Keyed audio id (HMAC); private cache |
+| `/api/call/media-twiml` | POST,GET | Twilio signature (telephony off) |
+| `/api/call/outbound` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/call/respond` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/call/status` | POST | Twilio signature (telephony off) |
+| `/api/call/tts` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/call/twiml` | POST | Twilio signature (telephony off) |
+| `/api/calls/auto/recent` | GET | Staff session (owner, accountant, staff; SR refused) |
+| `/api/calls/auto/settings` | GET,POST | Owner (admin) session, Staff session (owner, accountant, staff; SR refused) |
+| `/api/calls/auto/tick` | GET,POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/calls` | GET | Staff session (owner, accountant, staff; SR refused) |
+| `/api/close-out` | GET | Staff session (owner, accountant, staff; SR refused) |
+| `/api/commitments/[id]` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/commitments` | GET,POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/deliveries/[id]/photo` | POST,GET | Staff session (owner, accountant, staff; SR refused) |
+| `/api/deliveries/confirm` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/disputes/[id]/evidence` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/disputes/[id]` | GET,POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/disputes/evidence/[id]` | GET | Staff session (owner, accountant, staff; SR refused) |
+| `/api/disputes/resolve` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/disputes` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/escalations/assign` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/escalations` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/export/ledger` | GET | Staff session (owner, accountant, staff; SR refused) |
+| `/api/export/workspace` | GET | Staff session (owner, accountant, staff; SR refused) |
+| `/api/follow-up` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/health/ready` | GET | Public (readiness, no data) |
+| `/api/health` | GET | Public (liveness, no data) |
+| `/api/import/batches/[id]` | GET | Staff session (owner, accountant, staff; SR refused) |
+| `/api/import/batches` | GET | Staff session (owner, accountant, staff; SR refused) |
+| `/api/import/confirm` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/import/ocr` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/import/template` | GET | Staff session (owner, accountant, staff; SR refused) |
+| `/api/invites/accept` | GET,POST | Invite token |
+| `/api/invites` | GET,POST,DELETE | Owner (admin) session |
+| `/api/invoices/lookup` | GET | Staff session (owner, accountant, staff; SR refused) |
+| `/api/invoices` | GET,POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/partner/v1/invoices` | GET | Partner API key (Bearer), scope invoices:read |
+| `/api/partner/v1/webhooks` | GET,POST | Owner (admin) session |
+| `/api/payments/bkash/callback` | POST,GET | bKash callback; verified by querying bKash |
+| `/api/payments/bkash/reconcile` | POST | Owner (admin) session |
+| `/api/payments/bkash/status` | GET | Staff session (owner, accountant, staff; SR refused) |
+| `/api/payments/bkash/trx-note` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/payments/cash/allocate` | POST | Owner (admin) session |
+| `/api/payments/cash/confirm` | POST | Owner (admin) session |
+| `/api/payments/cash/reject` | POST | Owner (admin) session |
+| `/api/payments/cash` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/payments/cash/unreferenced` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/payments/history/reconcile` | POST | Owner (admin) session |
+| `/api/payments/history` | POST | Owner (admin) session |
+| `/api/payments/reverse` | POST | Owner (admin) session |
+| `/api/payments/simulate` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/permissions` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/platform/docs-settings` | GET,PUT | Platform administrator |
+| `/api/platform/plans` | GET,POST | Platform administrator |
+| `/api/platform/rate-cards` | GET,POST | Platform administrator |
+| `/api/platform/workspaces/[id]/plan` | GET,POST | Platform administrator |
+| `/api/platform/workspaces/[id]` | GET,POST | Platform administrator |
+| `/api/platform/workspaces` | GET | Platform administrator |
+| `/api/promises/close` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/promises/delay` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/promises` | GET,POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/proposals/[id]` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/proposals` | GET | Staff session (owner, accountant, staff; SR refused) |
+| `/api/receipts/verify` | GET | Public (receipt code only) |
+| `/api/retailer/agreement` | POST | Retailer session from a one-time link |
+| `/api/retailer/cap` | POST | Retailer session from a one-time link |
+| `/api/retailer/capacity-link` | POST | Retailer session from a one-time link |
+| `/api/retailer/confirm` | POST | Retailer session from a one-time link |
+| `/api/retailer/consent` | POST | Retailer session from a one-time link |
+| `/api/retailer/delete-calls` | POST | Retailer session from a one-time link |
+| `/api/retailer/dispute` | POST | Retailer session from a one-time link |
+| `/api/retailer/disputes/[id]/evidence` | POST | Retailer session from a one-time link |
+| `/api/retailer/links` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/retailer/payments/bkash/create` | POST | Retailer session from a one-time link |
+| `/api/retailer/proposals` | GET,POST | Retailer session from a one-time link |
+| `/api/routes/[id]` | PATCH | Owner (admin) session |
+| `/api/routes/assign` | POST | Owner (admin) session |
+| `/api/routes` | GET,POST | Owner (admin) session, Staff session (owner, accountant, staff; SR refused) |
+| `/api/shops/[id]/credit-limit` | POST | Owner (admin) session |
+| `/api/shops` | GET,POST,PATCH | Owner (admin) session, Staff session (owner, accountant, staff; SR refused) |
+| `/api/shops/rule` | GET,POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/snapshots` | POST,GET | Staff session (owner, accountant, staff; SR refused) |
+| `/api/sr/cash` | POST | SR session (own routes only) |
+| `/api/sr/links` | POST | SR session (own routes only) |
+| `/api/sr/tasks` | GET | SR session (own routes only) |
+| `/api/sr/visits` | POST | SR session (own routes only) |
+| `/api/users/[id]` | PATCH | Owner (admin) session |
+| `/api/users` | GET,POST | Owner (admin) session |
+| `/api/visits/[id]/review` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/visits` | GET | Staff session (owner, accountant, staff; SR refused) |
+| `/api/workspace/adjustment-policy` | GET,POST | Owner (admin) session, Staff session (owner, accountant, staff; SR refused) |
+| `/api/workspace/onboarding-dismiss` | POST | Owner (admin) session |
+
+## Partner API
+
+Read-only, versioned at `/api/partner/v1`. See [PARTNER-INTEGRATION.md](PARTNER-INTEGRATION.md) and [openapi-partner.yaml](openapi-partner.yaml).

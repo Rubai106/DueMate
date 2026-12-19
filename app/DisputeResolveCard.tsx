@@ -1,135 +1,127 @@
 "use client";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { whatsappUrl } from "../lib/phones.ts";
 import { disputeWhatsAppText } from "./CallPanel";
-// v0.16.0, P2 batch, audit J-P2-02: the input + button atoms
-// live in the shared module now — this file used to carry its
-// own copies.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
+import { formatTaka } from "@/lib/format";
 
+// v0.24.0 — one dispute as a case: what is disputed and how much, who
+// reviews it, the evidence from both sides, every step so far, earlier
+// decisions on the same bill, and the decision itself. A decision is made
+// by the owner or an accountant (the assigned reviewer, or the owner,
+// when one is assigned); it is permanent and never moves money — when the
+// retailer is right, link the credit note that corrects the balance.
+export interface DisputeCaseData {
+  id: number; reference: string; invoiceId: number; shopId: number; shopName: string; number: string; categoryLabel: string; reason: string;
+  status: string; disputedAmount: number | null; remaining: number; assignedTo: number | null; assignedName: string | null; openedBy: string;
+  reopensReference: string | null; createdAt: string; phone: string | null;
+  events: { actor: string; event: string; detail: string; created_at: string }[];
+  evidence: { id: number; added_by: string; note: string; has_image: boolean; created_at: string }[];
+  decision: { outcome: string | null; decision: string; resulting_status: string; remaining: number; actor: string; decided_at: string; adjustment_id: number | null } | null;
+  adjustments: { id: number; reference: string; amount: number; status: string }[];
+}
+const OUTCOMES: [string, string][] = [
+  ["upheld", "Retailer is right — correct the balance"], ["partly_upheld", "Partly right — correct part of it"],
+  ["not_upheld", "Balance stands — explain why"], ["withdrawn", "Retailer withdrew the dispute"],
+];
+const who = (a: string) => a === "retailer" ? "Retailer" : a.startsWith("staff") ? "Staff" : a === "legacy" ? "Earlier record" : a;
+const when = (t: string) => new Date(t).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short" });
 
-// Dispute resolution, in one place (v0.11.16, review item 8): the
-// reason, the human action, the resolution note and the resulting
-// invoice state all live on the Disputes page — no navigation to the
-// Call Queue to resolve. This is a thin card over the SAME resolve
-// handler the queue's dispute card uses (POST /api/disputes/resolve,
-// whose logic lives in the route + lib/db.ts resolveDispute): no
-// duplicated resolve logic. The WhatsApp text is the same helper
-// CallPanel uses, so the person-to-person message is identical.
-// CallPanel itself is untouched: the queue keeps its (demoted) card,
-// this page carries its own.
-export default function DisputeResolveCard({
-  invoiceId,
-  shopName,
-  number,
-  amount,
-  reason,
-  phone,
-}: {
-  invoiceId: number;
-  shopName: string;
-  number: string;
-  amount: string;
-  reason: string | null;
-  phone: string | null;
+export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOwner }: {
+  d: DisputeCaseData; reviewers: { id: number; username: string }[]; canDecide: boolean; meId: number; isOwner: boolean;
 }) {
-  const noteId=useId();
   const router = useRouter();
-  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [resolved, setResolved] = useState<{ note: string | null; status:string } | null>(null);
-  const waHref = whatsappUrl(phone, disputeWhatsAppText(shopName, number));
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [outcome, setOutcome] = useState("");
+  const [reason, setReason] = useState("");
+  const [adj, setAdj] = useState("");
+  const open = d.status === "OPEN";
+  const mayDecide = canDecide && open && (!d.assignedTo || d.assignedTo === meId || isOwner);
+  const waHref = whatsappUrl(d.phone, disputeWhatsAppText(d.shopName, d.number));
 
-  async function resolveDispute() {
-    if (busy) return;
-    setBusy(true);
-    setMsg(null);
-    let res: Response | null = null;
+  async function act(body: Record<string, unknown>, ok: string) {
+    setBusy(true); setMsg(null);
     try {
-      res = await fetch("/api/disputes/resolve", {
-        method: "POST",
-        headers: { ...csrfHeaders(), "Content-Type": "application/json" },
-        body: JSON.stringify({ invoiceId, note: note.trim() }),
-      });
-    } catch {
-      setMsg("Connection interrupted. Refresh to check the decision before retrying.");
-      setBusy(false);
-      return;
-    }
-    const data = await res.json().catch(() => ({}));
-    setBusy(false);
-    if (!res.ok) {
-      setMsg(data?.error ?? "The dispute could not be resolved.");
-      return;
-    }
-    setResolved({ status:data.status, note: note.trim() || null });
-    setNote("");
-    setMsg(data?.message ?? "Dispute resolved by a person. The invoice is open again.");
-    router.refresh();
+      const r = await fetch(`/api/disputes/${d.id}`, { method: "POST", headers: { ...csrfHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const b = await r.json().catch(() => ({}));
+      if (!r.ok) { setMsg({ ok: false, text: b.error ?? "Not saved." }); return; }
+      setMsg({ ok: true, text: ok }); router.refresh();
+    } catch { setMsg({ ok: false, text: "No answer from the server. Refresh to check before trying again." }); }
+    finally { setBusy(false); }
   }
-
-  if (resolved) {
-    return (
-      <div className="rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3">
-        <p className="text-sm leading-relaxed text-accent">
-          ✓ {resolved.status==="OPEN" ? "Resolved by a person — invoice open again" : "Decision recorded"}
-          {resolved.note ? (
-            <span className="mt-1 block text-vault-ink/80">Agreed: “{resolved.note}”</span>
-          ) : null}
-        </p>
-        {msg && <p className="mt-2 text-sm leading-relaxed text-vault-ink/70">{msg}</p>}
-      </div>
-    );
+  async function upload(form: HTMLFormElement) {
+    setBusy(true); setMsg(null);
+    const fd = new FormData(form);
+    const file = fd.get("photo");
+    try {
+      const r = file instanceof File && file.size > 0
+        ? await fetch(`/api/disputes/${d.id}/evidence`, { method: "POST", headers: csrfHeaders(), body: fd })
+        : await fetch(`/api/disputes/${d.id}`, { method: "POST", headers: { ...csrfHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ action: "evidence", note: fd.get("note") }) });
+      const b = await r.json().catch(() => ({}));
+      if (!r.ok) { setMsg({ ok: false, text: b.error ?? "Not added." }); return; }
+      form.reset(); setMsg({ ok: true, text: "Evidence added." }); router.refresh();
+    } catch { setMsg({ ok: false, text: "No answer from the server." }); }
+    finally { setBusy(false); }
   }
 
   return (
-    <div className="rounded-xl border border-red-400/40 bg-red-400/10 px-4 py-3">
-      <p className="text-sm font-bold text-[#b3261e]">Dispute open — no payment ask</p>
-      <p className="mt-2 break-words text-sm leading-relaxed text-vault-ink/85">
-        <b>{shopName}</b> · {number} · {amount}
-      </p>
-      {reason && (
-        <p className="mt-1 break-words text-sm leading-relaxed text-[#b3261e]">“{reason}”</p>
-      )}
-      {waHref ? (
-        <a
-          href={waHref}
-          target="_blank"
-          rel="noreferrer"
-          className={`${ghostBtn} mt-3 block w-full text-center`}
-        >
-          💬 Talk to them on WhatsApp
-        </a>
-      ) : (
-        <>
-          <button disabled className={`${ghostBtn} mt-3 w-full`}>
-            💬 Talk to them on WhatsApp
-          </button>
-          <p className="mt-2 text-xs leading-relaxed text-vault-muted">
-            Contact unavailable. Check permission before any outreach.
-          </p>
-        </>
-      )}
-      <p className="mt-1.5 text-xs leading-relaxed text-vault-muted">
-        A person-to-person chat about the dispute — never a payment ask.
-      </p>
-      <label htmlFor={noteId} className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
-        What we agreed
-      </label>
-      <input
-        className={`${inputCls} mt-2`}
-        id={noteId} maxLength={500} placeholder="Decision and evidence reference"
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-      />
-      <p className="mt-2 text-sm">Record what you checked. This note is visible to the retailer and does not change the balance. Use a credit note for an adjustment before resolving.</p>
-      <button onClick={resolveDispute} disabled={busy || !note.trim()} className={`${goldBtn} mt-3 w-full`}>
-        {busy ? "Resolving…" : "Resolve & reopen if clear"}
-      </button>
-      {msg && <p className="mt-3 text-sm text-vault-ink/70">{msg}</p>}
-    </div>
+    <article className={`rounded-xl border px-4 py-3 text-sm ${open ? "border-red-400/50 bg-red-400/5" : "border-hairline"}`} aria-label={`Dispute ${d.reference}`}>
+      <header className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="font-semibold">{d.reference} · <a className="text-vault-gold" href={`/dashboard/shops/${d.shopId}`}>{d.shopName}</a> · {d.number}</p>
+        <p className={open ? "font-semibold text-[#b3261e]" : "text-vault-muted"}>{open ? "Open — no payment requests on this bill" : `Decided ${d.decision ? when(d.decision.decided_at) : ""}`}</p>
+      </header>
+      <p className="mt-1">{d.categoryLabel} · {d.disputedAmount ? `${formatTaka(d.disputedAmount)} disputed of ${formatTaka(d.remaining)} remaining` : `whole remaining ${formatTaka(d.remaining)} disputed`}
+        · opened by {who(d.openedBy)} {when(d.createdAt)}{d.reopensReference ? ` · reopens ${d.reopensReference}` : ""}</p>
+      <p className="mt-1 break-words">“{d.reason}”</p>
+
+      {d.decision && <div className="mt-2 rounded-lg border border-hairline p-2">
+        <p className="font-semibold">Decision · {OUTCOMES.find(([k]) => k === d.decision!.outcome)?.[1] ?? "Resolved (recorded before outcomes existed)"}</p>
+        <p>{d.decision.decision}</p>
+        <p className="text-xs text-vault-muted">by {d.decision.actor} · bill now {d.decision.resulting_status.toLowerCase().replaceAll("_", " ")} · remaining {formatTaka(d.decision.remaining)}{d.decision.adjustment_id ? ` · credit note #${d.decision.adjustment_id}` : ""}</p>
+      </div>}
+
+      {open && <div className="mt-2 flex flex-wrap items-center gap-2">
+        <span className="text-vault-muted">Reviewer:</span>
+        {canDecide ? <select aria-label="Assign reviewer" className={inputCls + " w-auto"} disabled={busy} value={d.assignedTo ?? ""}
+          onChange={(e) => act({ action: "assign", userId: e.target.value ? Number(e.target.value) : null }, "Reviewer updated.")}>
+          <option value="">Unassigned</option>{reviewers.map((u) => <option key={u.id} value={u.id}>{u.username}</option>)}
+        </select> : <span>{d.assignedName ?? "unassigned"}</span>}
+        {waHref && <a href={waHref} target="_blank" rel="noreferrer" className={ghostBtn}>Talk to them on WhatsApp</a>}
+      </div>}
+
+      <details className="mt-2">
+        <summary className="cursor-pointer py-2 font-semibold text-vault-gold">Evidence ({d.evidence.length}) and history ({d.events.length})</summary>
+        {d.evidence.length > 0 && <ul className="mt-1 space-y-1">{d.evidence.map((e) => (
+          <li key={e.id}>{who(e.added_by)} · {when(e.created_at)} · {e.note || "photo"}
+            {e.has_image && <> · <a className="text-vault-gold" href={`/api/disputes/evidence/${e.id}`} target="_blank" rel="noreferrer">view photo</a></>}</li>))}</ul>}
+        {open && <form className="mt-2 grid gap-2" onSubmit={(e) => { e.preventDefault(); void upload(e.currentTarget); }}>
+          <label>Add evidence (delivery note, call summary, photo){" "}<textarea name="note" maxLength={500} className={inputCls} /></label>
+          <input className={inputCls} type="file" name="photo" accept="image/png,image/jpeg" aria-label="Photo, PNG or JPEG up to 2 MB" />
+          <button className={ghostBtn} disabled={busy}>Add evidence</button>
+        </form>}
+        <ol className="mt-2 space-y-1 border-l border-hairline pl-3">{d.events.map((e, k) => (
+          <li key={k}><span className="font-semibold">{e.event.replace("_", " ")}</span> · {who(e.actor)} · {when(e.created_at)}<br /><span className="text-vault-muted">{e.detail}</span></li>))}</ol>
+      </details>
+
+      {mayDecide && <form className="mt-3 grid gap-2 border-t border-hairline pt-3" onSubmit={(e) => { e.preventDefault();
+        void act({ action: "decide", outcome, reason, adjustmentId: adj ? Number(adj) : null }, "Decision recorded."); }}>
+        <fieldset><legend className="font-semibold">Decision</legend>
+          {OUTCOMES.map(([k, v]) => <label key={k} className="flex min-h-11 items-center gap-2"><input className="accent-vault-gold" type="radio" name={`o-${d.id}`} checked={outcome === k} onChange={() => setOutcome(k)} />{v}</label>)}
+        </fieldset>
+        <label>Reason — the retailer will see this (8–500 characters)<textarea className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} minLength={8} maxLength={500} required /></label>
+        {(outcome === "upheld" || outcome === "partly_upheld") && <div>
+          {d.adjustments.length > 0 ? <label>Credit note that corrects the balance<select className={inputCls} value={adj} onChange={(e) => setAdj(e.target.value)}>
+            <option value="">None yet</option>{d.adjustments.map((a) => <option key={a.id} value={a.id}>{a.reference} · {formatTaka(a.amount)} · {a.status}</option>)}</select></label>
+            : <p className="text-vault-muted">No credit note on this bill yet. <a className="text-vault-gold" href="/dashboard/adjustments">Prepare one</a> — a decision never changes the balance by itself.</p>}
+        </div>}
+        <button className={goldBtn} disabled={busy || !outcome || reason.trim().length < 8}>{busy ? "Saving…" : "Record decision"}</button>
+        <p className="text-xs text-vault-muted">Decisions are permanent. If the retailer disagrees later, a new dispute reopens the matter and this decision stays on record.</p>
+      </form>}
+      {open && !mayDecide && <p className="mt-2 text-xs text-vault-muted">{canDecide ? "Assigned to another reviewer." : "The owner or an accountant decides disputes."}</p>}
+      {msg && <p role={msg.ok ? "status" : "alert"} className="mt-2">{msg.text}</p>}
+    </article>
   );
 }

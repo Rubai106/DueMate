@@ -2193,7 +2193,7 @@ export async function expireOverduePromises(todayISO?: string): Promise<number> 
  *  gets a conflict (duplicate: true), never a second LOCKED row. A
  *  KEPT/BROKEN promise does not block: only LOCKED counts as active. */
 export interface PromiseCommand {
-  distributorId?: number; shopId?:number; source?: "staff" | "retailer-link";
+  distributorId?: number; shopId?:number; source?: "staff" | "retailer-link" | "retailer-in-person" | "validation";
   key?:string; expectedVersion?:number;
 }
 export async function lockPromiseAtomic(invoiceId:number, amount:number, promisedDate:string, command:PromiseCommand = {}, tx?:DbClient) {
@@ -2444,14 +2444,30 @@ export async function verifyReceipt(code: string) {
   };
 }
 
-export const DISPUTE_CATEGORIES = ["MISSING_PAYMENT", "RETURN", "WRONG_CHARGE", "OTHER"] as const;
+// v0.24.0: the brief's dispute types are added; the first four stay
+// valid for existing records and integrations.
+export const DISPUTE_CATEGORIES = ["MISSING_PAYMENT", "RETURN", "WRONG_CHARGE", "OTHER",
+  "WRONG_AMOUNT", "DAMAGED_OR_MISSING", "DELIVERY", "DUPLICATE_INVOICE", "PAYMENT_ALLOCATION"] as const;
 export type DisputeCategory = (typeof DISPUTE_CATEGORIES)[number];
+export const DISPUTE_CATEGORY_LABEL: Record<DisputeCategory, string> = {
+  WRONG_AMOUNT: "Incorrect invoice amount", WRONG_CHARGE: "Wrong charge", DAMAGED_OR_MISSING: "Missing or damaged products",
+  DELIVERY: "Delivery disagreement", DUPLICATE_INVOICE: "Duplicate invoice", PAYMENT_ALLOCATION: "Payment not credited correctly",
+  MISSING_PAYMENT: "Payment already made", RETURN: "Return or adjustment disagreement", OTHER: "Other (explained)",
+};
+
+export interface DisputeOpenOptions {
+  /** Who opened it: 'retailer', 'staff:<id>', 'integration'. */
+  openedBy?: string;
+  /** The part of the remaining balance under dispute; omitted = all of it. */
+  disputedAmount?: number | null;
+}
 
 export async function openDispute(
   invoiceId: number,
   reason: string,
   category: DisputeCategory = "OTHER",
-  client?: pg.PoolClient
+  client?: pg.PoolClient,
+  opts: DisputeOpenOptions = {}
 ): Promise<number> {
   // v0.17.0, F-12: the dispute insert and the invoice status flip
   // are one financial transition — they commit or roll back
@@ -2469,11 +2485,21 @@ export async function openDispute(
     // ALLOCATION_REVIEW/held/settled invoice used to overwrite that hold
     // and strand the pending reversal review behind the dispute.
     if (!current || current.status!=="OPEN") throw Error(`invoice is ${(current?.status ?? "unavailable").toLowerCase()} — a dispute can only open on an open invoice`);
+    // v0.24.0: a later dispute on the same invoice REOPENS the matter —
+    // linked to the previous one, whose decision stays untouched.
+    const previous=await qOne<{id:number}>("SELECT id FROM disputes WHERE invoice_id=$1 AND status='RESOLVED' ORDER BY id DESC LIMIT 1",[invoiceId],c);
+    const remaining=netFace(current)-await paidTotalForInvoiceTx(c,invoiceId);
+    const amount=opts.disputedAmount ?? null;
+    if(amount!==null && (!Number.isSafeInteger(amount) || amount<=0 || amount>remaining))
+      throw Error(`the disputed amount must be a whole taka amount up to the remaining ${formatTaka(remaining)}`);
     const res = await c.query(
-      "INSERT INTO disputes (invoice_id, reason, category) VALUES ($1, $2, $3) RETURNING id",
-      [invoiceId, reason, category]
+      "INSERT INTO disputes (invoice_id, reason, category, disputed_amount, opened_by, reopens_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, reference",
+      [invoiceId, reason, category, amount!==null && amount<remaining ? amount : null, opts.openedBy ?? "staff", previous?.id ?? null]
     );
     await c.query("UPDATE invoices SET status = 'DISPUTED' WHERE id = $1", [invoiceId]);
+    await c.query("INSERT INTO dispute_events(dispute_id, actor, event, detail) VALUES ($1,$2,$3,$4)",
+      [res.rows[0].id, opts.openedBy ?? "staff", previous ? "reopened" : "opened",
+       `${category}${amount!==null && amount<remaining ? ` · ${formatTaka(amount)} of ${formatTaka(remaining)}` : ""}${previous ? ` · reopens dispute #${previous.id}` : ""}: ${reason.slice(0,200)}`]);
     return Number(res.rows[0].id);
   };
   if (client) return run(client);
@@ -2661,7 +2687,7 @@ export async function updateInvoiceDueDate(invoiceId: number, dueDate: string): 
  *  RESOLVED and the invoice returns to OPEN. `note` is the optional
  *  "what we agreed" text, stored on the dispute row being resolved —
  *  trimmed, capped at 500 chars, "" when absent or empty. */
-export async function resolveDispute(invoiceId: number, note?: string, client?: pg.PoolClient, reviewer?: {actor:number;tenant:number}): Promise<string|null> {
+export async function resolveDispute(invoiceId: number, note?: string, client?: pg.PoolClient, reviewer?: {actor:number;tenant:number;outcome?:string;adjustmentId?:number|null}): Promise<string|null> {
   const clean = (note ?? "").trim().slice(0, 500);
   // v0.17.0, F-12: the dispute resolve and the invoice reopen are
   // one transition — a crash between them used to leave a RESOLVED
@@ -2703,8 +2729,10 @@ export async function resolveDispute(invoiceId: number, note?: string, client?: 
     else await c.query("UPDATE invoices SET status=$1 WHERE id=$2",[review?"DELIVERY_REVIEW":"OPEN",invoiceId]);
     const status=(await c.query("SELECT status FROM invoices WHERE id=$1",[invoiceId])).rows[0].status;
     if(reviewer) for(const row of resolved.rows) {
-      await c.query(`INSERT INTO dispute_decisions(dispute_id,actor_id,decision,resulting_status,remaining)
-        VALUES($1,$2,$3,$4,$5)`,[row.id,reviewer.actor,clean,status,remainder]);
+      await c.query(`INSERT INTO dispute_decisions(dispute_id,actor_id,decision,resulting_status,remaining,outcome,adjustment_id)
+        VALUES($1,$2,$3,$4,$5,$6,$7)`,[row.id,reviewer.actor,clean,status,remainder,reviewer.outcome??null,reviewer.adjustmentId??null]);
+      await c.query("INSERT INTO dispute_events(dispute_id,actor,event,detail) VALUES($1,$2,'decided',$3)",
+        [row.id,"staff:"+reviewer.actor,`${reviewer.outcome ?? "resolved"} → ${status.toLowerCase()} · remaining ${formatTaka(remainder)}${reviewer.adjustmentId ? ` · credit note #${reviewer.adjustmentId}` : ""}: ${clean.slice(0,200)}`]);
     }
     return status;
   };
@@ -4676,7 +4704,8 @@ export async function shopExposure(distributorId: number, shopId: number): Promi
   return qOne(
     `SELECT s.credit_limit::bigint AS "creditLimit",
             coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)) FILTER (WHERE f.status IN ('OPEN','DISPUTED','HISTORICAL_REVIEW','ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD')), 0)::bigint AS outstanding,
-            coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)) FILTER (WHERE f.status IN ('ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD')), 0)::bigint AS held,
+            coalesce(sum(CASE WHEN f.status IN ('ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD') THEN greatest(f.amount - f.allocated_total - f.credited_total, 0)
+                              WHEN f.status = 'DISPUTED' THEN greatest(f.amount - f.allocated_total - f.credited_total, 0) - least(coalesce((SELECT dd.disputed_amount FROM disputes dd WHERE dd.invoice_id = f.id AND dd.status = 'OPEN' ORDER BY dd.id DESC LIMIT 1), greatest(f.amount - f.allocated_total - f.credited_total, 0)), greatest(f.amount - f.allocated_total - f.credited_total, 0)) END), 0)::bigint AS held,
             coalesce(sum(f.collectible) FILTER (WHERE f.status = 'OPEN' AND f.due_date < (now() AT TIME ZONE 'Asia/Dhaka')::date - 30), 0)::bigint AS overdue30
      FROM shops s LEFT JOIN invoice_financial_state f ON f.shop_id = s.id
      WHERE s.id = $1 AND s.distributor_id = $2 GROUP BY s.id`,
@@ -4812,9 +4841,13 @@ export async function ageingReport(distributorId: number, filter: AgeingFilter, 
     `SELECT ${BUCKET_SQL("$2")} AS bucket,
             count(DISTINCT f.shop_id)::int AS shops, count(*)::int AS invoices,
             coalesce(sum(f.collectible) FILTER (WHERE f.status = 'OPEN'), 0)::bigint AS outstanding,
-            coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)) FILTER (WHERE f.status = 'DISPUTED'), 0)::bigint AS disputed,
+            -- v0.24.0: on a partly disputed bill only the disputed part is
+            -- 'disputed'; the undisputed rest is 'held' (collection on the
+            -- bill stays paused until a person decides).
+            coalesce(sum(CASE WHEN f.status = 'DISPUTED' THEN least(coalesce((SELECT dd.disputed_amount FROM disputes dd WHERE dd.invoice_id = f.id AND dd.status = 'OPEN' ORDER BY dd.id DESC LIMIT 1), greatest(f.amount - f.allocated_total - f.credited_total, 0)), greatest(f.amount - f.allocated_total - f.credited_total, 0)) END), 0)::bigint AS disputed,
             coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)) FILTER (WHERE f.status = 'HISTORICAL_REVIEW'), 0)::bigint AS in_review,
-            coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)) FILTER (WHERE f.status IN ('ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD')), 0)::bigint AS held,
+            coalesce(sum(CASE WHEN f.status IN ('ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD') THEN greatest(f.amount - f.allocated_total - f.credited_total, 0)
+                              WHEN f.status = 'DISPUTED' THEN greatest(f.amount - f.allocated_total - f.credited_total, 0) - least(coalesce((SELECT dd.disputed_amount FROM disputes dd WHERE dd.invoice_id = f.id AND dd.status = 'OPEN' ORDER BY dd.id DESC LIMIT 1), greatest(f.amount - f.allocated_total - f.credited_total, 0)), greatest(f.amount - f.allocated_total - f.credited_total, 0)) END), 0)::bigint AS held,
             coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)), 0)::bigint AS total_remainder,
             coalesce(sum(f.allocated_total), 0)::bigint AS verified_paid,
             coalesce(sum(f.credited_total), 0)::bigint AS approved_credits,
@@ -4918,8 +4951,9 @@ export async function exportLedgerRows(distributorId: number, asOf: string) {
     `SELECT s.name AS shop, r.name AS route, f.number AS invoice, f.due_date,
             greatest($2::date - f.due_date, 0) AS days_overdue, f.status, f.amount AS face_value,
             f.allocated_total AS verified_paid, f.credited_total AS approved_credits, f.collectible AS outstanding,
-            CASE WHEN f.status = 'DISPUTED' THEN greatest(f.amount - f.allocated_total - f.credited_total, 0) ELSE 0 END AS disputed_remainder,
-            CASE WHEN f.status IN ('ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD','HISTORICAL_REVIEW') THEN greatest(f.amount - f.allocated_total - f.credited_total, 0) ELSE 0 END AS held_remainder,
+            CASE WHEN f.status = 'DISPUTED' THEN least(coalesce((SELECT dd.disputed_amount FROM disputes dd WHERE dd.invoice_id = f.id AND dd.status = 'OPEN' ORDER BY dd.id DESC LIMIT 1), greatest(f.amount - f.allocated_total - f.credited_total, 0)), greatest(f.amount - f.allocated_total - f.credited_total, 0)) ELSE 0 END AS disputed_remainder,
+            CASE WHEN f.status IN ('ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD','HISTORICAL_REVIEW') THEN greatest(f.amount - f.allocated_total - f.credited_total, 0)
+                 WHEN f.status = 'DISPUTED' THEN greatest(f.amount - f.allocated_total - f.credited_total, 0) - least(coalesce((SELECT dd.disputed_amount FROM disputes dd WHERE dd.invoice_id = f.id AND dd.status = 'OPEN' ORDER BY dd.id DESC LIMIT 1), greatest(f.amount - f.allocated_total - f.credited_total, 0)), greatest(f.amount - f.allocated_total - f.credited_total, 0)) ELSE 0 END AS held_remainder,
             CASE WHEN f.status = 'SETTLED' THEN 0 ELSE greatest(f.amount - f.allocated_total - f.credited_total, 0) END AS remainder,
             f.pending_declarations AS pending_cash, f.pending_adjustments AS pending_credits, f.written_off,
             s.credit_limit, i.import_batch_id

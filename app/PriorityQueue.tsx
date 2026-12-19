@@ -40,6 +40,13 @@ export interface QueueRow {
   // server-side: allowed/blocked, why, when to reconsider, and
   // whether a person must review it.
   policy?: { allowed: boolean; reason: string; reconsider: string; humanReview: boolean };
+  // v0.24.0 — Call Companion context. The phone is passed only when it
+  // is usable and contact has not been withdrawn; it feeds a tel: link
+  // that opens the staff member's own dialler (DueMate cannot see the call).
+  phone?: string | null;
+  preferredContact?: string | null;
+  openProposal?: { amount: number; date: string; retailerSaidYes: boolean } | null;
+  disputeDecision?: string | null;
 }
 
 type Mode = "rule" | "amount" | "due";
@@ -181,7 +188,7 @@ export default function PriorityQueue({ rows, dispatchEnabled = false, sortMode 
               {r.disputed ? "—" : rankOf(r)}
             </b>
             <div className="min-w-0 flex-1">
-              <b className="block truncate text-[0.92rem] font-semibold text-vault-ink">{r.shopName}</b>
+              <b className="block truncate text-[0.92rem] font-semibold text-vault-ink">{r.shopId ? <a href={`/dashboard/shops/${r.shopId}`} className="hover:text-vault-gold">{r.shopName}</a> : r.shopName}</b>
               <span
                 className={`mt-1 inline-block rounded-full border border-hairline px-2 py-[3px] font-mono text-[0.62rem] leading-relaxed ${
                   r.disputed ? "text-[#b3261e]" : "text-vault-muted"

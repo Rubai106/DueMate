@@ -111,13 +111,17 @@ test("v0.11.16-3: disputes page resolves in place — card per open dispute, no 
   assert.match(d, /phone: shop\?\.phone/, "the card gets the shop phone for the WhatsApp action");
   assert.doesNotMatch(d, /\/dashboard\/queue#call/, "no link out to the queue page to resolve");
   const c = app("DisputeResolveCard.tsx");
-  assert.match(c, /\/api\/disputes\/resolve/, "the card calls the same resolve API as the queue card");
-  assert.match(c, /invoiceId, note: note\.trim\(\)/, "the card sends the invoice id and the what-we-agreed note");
+  // v0.24.0: the card is a case record. It decides through the case API
+  // (/api/disputes/:id, action decide → lib/disputes.ts → resolveDispute),
+  // which adds the outcome, the retailer-visible reason, reviewer rules
+  // and the linked credit note. The legacy /api/disputes/resolve route
+  // still delegates to the same function (pinned in routes tests).
+  assert.match(c, /\/api\/disputes\/\$\{d\.id\}/, "the card calls the dispute case API");
+  assert.match(c, /action: "decide", outcome, reason/, "the card sends an outcome and a reason");
   assert.match(c, /disputeWhatsAppText/, "the WhatsApp action reuses the shared dispute text");
-  assert.match(c, /What we agreed/, "the card asks what was agreed");
-  assert.match(c, /Resolve & reopen/, "the card has the resolve action");
-  assert.match(c, /Resolved by a person — invoice open again/, "the card shows the resulting invoice state");
-  assert.match(c, /Dispute open — no payment ask/, "the card states the dispute gate");
+  assert.match(c, /Reason — the retailer will see this/, "the card asks for the reason the retailer will see");
+  assert.match(c, /Record decision/, "the card has the decision action");
+  assert.match(c, /Open — no payment requests on this bill/, "the card states the dispute gate");
   assert.doesNotMatch(c, /from "@\/lib\/db"/, "the card holds no duplicated resolve logic — the API owns it");
 });
 

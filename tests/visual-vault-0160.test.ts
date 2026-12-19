@@ -132,7 +132,7 @@ test("design apply: the landing is flat paper — no glow anywhere, coin recolou
   const css = app("globals.css");
   // The page-wide gold wash above the hero is gone.
   assert.doesNotMatch(css, /radial-gradient\(60% 50% at 50% 0%/, "the body gold wash is gone");
-  assert.match(css, /body \{\n  background: #f7f4ec;/, "the body background is warm paper");
+  assert.match(css, /body \{\n {2}background: #f7f4ec;/, "the body background is warm paper");
   // The gold hero glow is gone; the coin itself stays, recoloured.
   assert.doesNotMatch(css, /landing-hero-glow/, "the hero glow class is gone");
   assert.match(app("page.tsx"), /<LandingClient/, "the recoloured coin renders in the hero");

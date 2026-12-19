@@ -1,7 +1,8 @@
 import { tenantInvoice } from "@/lib/db";
 import { NextResponse } from "next/server";
-import { resolveDispute } from "@/lib/db";
+import { getPool, resolveDispute } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
+import { canDecideDisputes, decideDispute } from "@/lib/disputes";
 import { requireCsrf } from "@/lib/csrf";
 import { bookkeepingGate } from "@/lib/workspace";
 
@@ -32,6 +33,17 @@ export async function POST(req: Request) {
   // Optional "what we agreed" note — string only; anything else is
   // ignored rather than stored.
   const note = typeof body?.note === "string" ? body.note : undefined;
+  // v0.24.0: a person with authority decides — the owner or an
+  // accountant; when a reviewer is assigned, that reviewer or the owner.
+  if (!canDecideDisputes(session.role))
+    return NextResponse.json({ error: "Only the owner or an accountant decides disputes." }, { status: 403 });
+  const open = (await getPool().query("SELECT id, assigned_to FROM disputes WHERE invoice_id=$1 AND status='OPEN' ORDER BY id DESC LIMIT 1", [invoiceId])).rows[0];
+  if (open?.assigned_to && open.assigned_to !== session.id && session.role !== "admin")
+    return NextResponse.json({ error: "This dispute is assigned to another reviewer." }, { status: 403 });
+  if (open && typeof body?.outcome === "string") {
+    const r = await decideDispute(session.distributorId, session, Number(open.id), { outcome: body.outcome, reason: note ?? "", adjustmentId: body.adjustmentId ? Number(body.adjustmentId) : null });
+    return NextResponse.json(r.status === 200 ? { invoiceId, status: r.invoiceStatus, outcome: r.outcome } : r, { status: r.status });
+  }
   const status=await resolveDispute(invoiceId,note,undefined,{actor:session.id,tenant:session.distributorId});
   if(!status) return NextResponse.json({error:"Invoice changed. Refresh and check the dispute."},{status:409});
   return NextResponse.json({ invoiceId, status, message: "Decision recorded. Invoice status — "+status.toLowerCase().replaceAll("_"," ")+". No payment recorded." });

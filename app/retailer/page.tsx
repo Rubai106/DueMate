@@ -14,6 +14,10 @@ import { retailerLangFromCookie, retailerStrings, fill } from "@/lib/retailer-i1
 import { ConfirmForm, DisputeForm, PayWithBkash, WeeklyCapForm, DeleteCallHistoryForm, ConsentGrantForm } from "./RetailerActions";
 import PasteLinkForm from "./PasteLinkForm";
 import RetailerExplainer from "./RetailerExplainer";
+import RetailerAgreements from "./RetailerAgreements";
+import { proposalsForRetailer, distributorCommitmentsForRetailer } from "@/lib/commitments";
+import { disputeDetails } from "@/lib/disputes";
+import { shopWorkspace } from "@/lib/db";
 import RetailerLanguageToggle from "./RetailerLanguageToggle";
 // v0.16.0, P2 batch, audit J-P2-02: shared Vault atoms — this page
 // used to carry the old navy/gold card + button classes inline.
@@ -63,6 +67,20 @@ export default async function RetailerPage({
   const invoices = shop
     ? await retailerInvoices(shop.id,number)
     : [];
+  // v0.24.0 — the retailer's proposals, the distributor's commitments and
+  // the retailer's disputes (their own shop only; staff names are not shown).
+  const [retailerProposals, retailerCommitments, retailerDisputes] = shop
+    ? await Promise.all([
+        proposalsForRetailer(shop.id),
+        distributorCommitmentsForRetailer(shop.id),
+        // Only the fields the retailer may see — no staff names, assignment or internal events.
+        shopWorkspace(shop.id).then(async (ws) => ws ? (await disputeDetails(ws.distributor_id, { shopId: shop.id, limit: 20 })).map((d) => ({
+          id: d.id, reference: d.reference, invoice_number: d.invoice_number, status: d.status, category_label: d.category_label,
+          disputed_amount: d.disputed_amount, reason: d.reason, created_at: String(d.created_at), reopens_reference: d.reopens_reference,
+          decision: d.decision ? { outcome: d.decision.outcome, decision: d.decision.decision, decided_at: String(d.decision.decided_at) } : null,
+        })) : []),
+      ])
+    : [[], [], []];
 
   if (!shop) {
     return (
@@ -201,6 +219,7 @@ export default async function RetailerPage({
         {fill(t.shopIntro, { shop: shop.name })} · {distributor}
       </p>
       <RetailerExplainer bn={lang==="bn"} distributor={distributor ?? ""} />
+      <RetailerAgreements bn={lang==="bn"} proposals={retailerProposals} commitments={retailerCommitments} disputes={retailerDisputes} />
       {invoices.length > 0 && (
         <div className="mx-auto mt-4 max-w-md space-y-4 text-left">
           {invoiceCards}

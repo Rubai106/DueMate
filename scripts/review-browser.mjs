@@ -56,8 +56,12 @@ try{
   await c.query(`INSERT INTO shop_permissions(shop_id,calls_allowed,channel,scope,consent_version,consent_granted_at)
     VALUES($1,true,'retailer-link','ai-calls','1',now())`,[shop]);
   await goto(owner,"/dashboard/queue?find=QA-109");
-  await owner.locator("summary").filter({hasText:"Conversation brief"}).press("Enter");
-  await owner.getByRole("button",{name:/Review terms together/}).click();
+  // v0.24.0 Call Companion: in person → identity confirmed → willing → read back.
+  await owner.locator("summary").filter({hasText:"Call companion"}).press("Enter");
+  await owner.getByRole("button",{name:"Retailer is here in person"}).click();
+  await owner.getByLabel("Owner or authorised person — confirmed").check();
+  await owner.getByLabel("Yes",{exact:true}).check();
+  await owner.getByRole("button",{name:/Retailer confirms terms here/}).click();
   const together=owner.locator("details").filter({hasText:"Start typed review together"});
   await together.getByRole("button",{name:"Start typed review together"}).click();
   const typed=owner.getByLabel("Type your reply as the retailer").first();
@@ -85,12 +89,15 @@ try{
   await owner.getByText("Page 2 of 2",{exact:false}).first().waitFor();
   await owner.getByLabel("Search all cases").fill("QA-110");
   await owner.getByLabel("Search all cases").press("Enter");
-  const brief=owner.locator("summary").filter({hasText:"Conversation brief"});
+  const brief=owner.locator("summary").filter({hasText:"Call companion"});
   await owner.waitForURL("**/*find=QA-110*");
   await owner.waitForLoadState("networkidle");
   assert.equal(await brief.count(),1);
   await brief.press("Enter");
-  await owner.getByLabel("What happened?").selectOption("dispute");
+  await owner.getByRole("button",{name:"Retailer is here in person"}).click();
+  await owner.getByLabel("Owner or authorised person — confirmed").check();
+  await owner.getByLabel("Yes",{exact:true}).check();
+  await owner.getByLabel(/What happened\?/).selectOption("dispute");
   await owner.locator('select[name=category]').selectOption("RETURN");
   await owner.locator("textarea[name=detail]").fill("Synthetic return reported");
   const widths=[360,390,430,768,1024,1280,1440];

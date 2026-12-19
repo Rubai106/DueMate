@@ -1,0 +1,300 @@
+{
+ "ranAt": "2026-12-19T10:23:07.488Z",
+ "base": "http://localhost:3450",
+ "total": 50,
+ "failed": 0,
+ "results": [
+  {
+   "journey": "1 distributor",
+   "check": "owner signs in",
+   "ok": true
+  },
+  {
+   "journey": "1 distributor",
+   "check": "adds two retailers",
+   "ok": true,
+   "s1": 201,
+   "s2": 201
+  },
+  {
+   "journey": "1 distributor",
+   "check": "imports 3 invoices from a CSV with Bangla headings",
+   "ok": true,
+   "status": 200,
+   "created": 3
+  },
+  {
+   "journey": "1 distributor",
+   "check": "re-importing the same file creates no duplicates",
+   "ok": true,
+   "status": 409
+  },
+  {
+   "journey": "1 distributor",
+   "check": "ledger opens the retailer profile with money split by certainty",
+   "ok": true
+  },
+  {
+   "journey": "1 distributor",
+   "check": "assigns a follow-up (distributor commitment) to the accountant",
+   "ok": true
+  },
+  {
+   "journey": "1 distributor",
+   "check": "recorded cash is pending, not collected",
+   "ok": true,
+   "status": 200
+  },
+  {
+   "journey": "1 distributor",
+   "check": "owner verifies the payment; balance falls by exactly 5,000",
+   "ok": true,
+   "status": 200
+  },
+  {
+   "journey": "1 distributor",
+   "check": "ageing report equals the ledger's outstanding total",
+   "ok": true,
+   "totalOutstanding": 30000,
+   "ledger": 30000
+  },
+  {
+   "journey": "1 distributor",
+   "check": "no page errors",
+   "ok": true,
+   "errors": []
+  },
+  {
+   "journey": "2 field",
+   "check": "SR lands in the field workspace",
+   "ok": true
+  },
+  {
+   "journey": "2 field",
+   "check": "SR sees only the shop on their route",
+   "ok": true
+  },
+  {
+   "journey": "2 field",
+   "check": "SR records the visit as staff-entered (no commitment)",
+   "ok": true
+  },
+  {
+   "journey": "2 field",
+   "check": "SR workspace fits 360px",
+   "ok": true
+  },
+  {
+   "journey": "2 field",
+   "check": "phone handoff is a tel: link to the device dialler, with no claim of call tracking",
+   "ok": true,
+   "tel": "tel:+8801711748658"
+  },
+  {
+   "journey": "2 field",
+   "check": "no balance script before identity is confirmed",
+   "ok": true
+  },
+  {
+   "journey": "2 field",
+   "check": "unverified identity offers no account outcomes",
+   "ok": true,
+   "blocked": [
+    "Choose an outcome",
+    "No answer",
+    "Retailer unavailable (someone else answered)",
+    "Identity not verified — nothing disclosed",
+    "Help requested — pause collection",
+    "Contact preference changed",
+    "Follow-up declined",
+    "Stop contact for this shop"
+   ]
+  },
+  {
+   "journey": "2 field",
+   "check": "after identity and consent to talk, the bill and balance appear",
+   "ok": true
+  },
+  {
+   "journey": "2 field",
+   "check": "\"retailer said yes\" is saved as a proposal awaiting the retailer, not a commitment",
+   "ok": true,
+   "status": 201
+  },
+  {
+   "journey": "2 field",
+   "check": "Call Companion fits 390px",
+   "ok": true
+  },
+  {
+   "journey": "3 retailer",
+   "check": "a dashboard proposal is recorded as awaiting the retailer",
+   "ok": true
+  },
+  {
+   "journey": "3 retailer",
+   "check": "the retailer sees proposals waiting for their answer, in Bangla",
+   "ok": true
+  },
+  {
+   "journey": "3 retailer",
+   "check": "the retailer sees what the distributor will do",
+   "ok": true
+  },
+  {
+   "journey": "3 retailer",
+   "check": "both proposals are listed",
+   "ok": true,
+   "count": 2
+  },
+  {
+   "journey": "3 retailer",
+   "check": "declining creates no agreement",
+   "ok": true
+  },
+  {
+   "journey": "3 retailer",
+   "check": "confirming creates the commitment, attributed to the retailer's link",
+   "ok": true
+  },
+  {
+   "journey": "3 retailer",
+   "check": "the commitment is not a payment",
+   "ok": true
+  },
+  {
+   "journey": "3 retailer",
+   "check": "retailer page fits 360px",
+   "ok": true
+  },
+  {
+   "journey": "4 dispute",
+   "check": "retailer raises a partial dispute (৳2,500 of ৳15,000)",
+   "ok": true,
+   "status": 201
+  },
+  {
+   "journey": "4 dispute",
+   "check": "retailer adds evidence to their dispute",
+   "ok": true
+  },
+  {
+   "journey": "4 dispute",
+   "check": "staff cannot decide a dispute",
+   "ok": true
+  },
+  {
+   "journey": "4 dispute",
+   "check": "the case shows reference, partial amount and the retailer's evidence",
+   "ok": true,
+   "caseText": "DSP-000001 · Karim Traders 8b0c28 · J-8B0C28-3\n\nOpen — no payment requests on this bill\n\nMissing or damaged products · ৳2,500 disputed of ৳15,000 remaining· opened by Retailer 19 Dec 2026, 16:22\n\n“মাল কম বা নষ্ট এসেছে”\n\nReviewer:\nUnassigned\nj-owner-8b0c28\nj-acct-8b0c28\nTalk to them on WhatsApp\nEvide"
+  },
+  {
+   "journey": "4 dispute",
+   "check": "the accountant's decision is recorded with outcome and reason",
+   "ok": true
+  },
+  {
+   "journey": "4 dispute",
+   "check": "the decision does not move money",
+   "ok": true
+  },
+  {
+   "journey": "4 dispute",
+   "check": "reopening links the new case to the old one, whose decision is unchanged",
+   "ok": true
+  },
+  {
+   "journey": "5 payment",
+   "check": "a retried cash report is recorded once",
+   "ok": true,
+   "a": 200,
+   "b": 200,
+   "n": 1
+  },
+  {
+   "journey": "5 payment",
+   "check": "the accountant cannot verify cash (owner only)",
+   "ok": true
+  },
+  {
+   "journey": "5 payment",
+   "check": "owner verification counts once; balance 8,000 − 3,000 = 5,000",
+   "ok": true,
+   "c1": 200,
+   "c2": 409
+  },
+  {
+   "journey": "5 payment",
+   "check": "settlement page renders",
+   "ok": true
+  },
+  {
+   "journey": "6 permissions",
+   "check": "another workspace's owner is refused on every object",
+   "ok": true,
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ]
+  },
+  {
+   "journey": "6 permissions",
+   "check": "another workspace cannot open the retailer profile",
+   "ok": true
+  },
+  {
+   "journey": "6 permissions",
+   "check": "an SR is refused by the staff APIs",
+   "ok": true,
+   "statuses": [
+    403,
+    403,
+    403,
+    403
+   ]
+  },
+  {
+   "journey": "6 permissions",
+   "check": "an SR gets no profile data in the redirect body",
+   "ok": true
+  },
+  {
+   "journey": "6 permissions",
+   "check": "staff cannot confirm a proposal for the retailer",
+   "ok": true
+  },
+  {
+   "journey": "7 mobile",
+   "check": "owner /dashboard fits 360px",
+   "ok": true
+  },
+  {
+   "journey": "7 mobile",
+   "check": "owner /dashboard/queue fits 360px",
+   "ok": true
+  },
+  {
+   "journey": "7 mobile",
+   "check": "owner /dashboard/shops/1 fits 360px",
+   "ok": true
+  },
+  {
+   "journey": "7 mobile",
+   "check": "owner /dashboard/disputes fits 360px",
+   "ok": true
+  },
+  {
+   "journey": "7 mobile",
+   "check": "owner /dashboard/promises fits 360px",
+   "ok": true
+  },
+  {
+   "journey": "7 mobile",
+   "check": "owner /dashboard/ageing fits 360px",
+   "ok": true
+  }
+ ]
+}

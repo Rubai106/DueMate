@@ -80,6 +80,13 @@ export default function LedgerCards({ cards }: { cards: LedgerCard[] }) {
                     ))}
                   </ul>
                 )}
+                {c.shopId && (
+                  <p className="mt-3">
+                    <a href={`/dashboard/shops/${c.shopId}`} className="inline-flex min-h-11 items-center font-semibold text-vault-gold hover:text-vault-goldsoft">
+                      Open retailer profile — invoices, history and commitments
+                    </a>
+                  </p>
+                )}
                 {c.href && (
                   <p className="mt-3">
                     <a

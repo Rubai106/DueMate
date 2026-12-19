@@ -229,7 +229,13 @@ test("disputes POST + resolve: cross-tenant invoice is 404, own works", async ()
     invoiceId: invA3,
   });
   assert.equal(crossResolve.res.status, 404, "distributor 2 cannot resolve distributor 1's dispute");
-  const ownResolve = await postJson(disputesResolveRoute.POST, "http://localhost/api/disputes/resolve", d1, {
+  // v0.24.0: deciding a dispute needs the owner or an accountant.
+  const staffResolve = await postJson(disputesResolveRoute.POST, "http://localhost/api/disputes/resolve", d1, {
+    invoiceId: invA3, note: "agreed to replace",
+  });
+  assert.equal(staffResolve.res.status, 403, "a staff account cannot decide a dispute");
+  const boss1 = await loginAs("boss-d1", "bosspass1");
+  const ownResolve = await postJson(disputesResolveRoute.POST, "http://localhost/api/disputes/resolve", boss1, {
     invoiceId: invA3, note: "agreed to replace",
   });
   assert.equal(ownResolve.res.status, 200);

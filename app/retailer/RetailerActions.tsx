@@ -218,6 +218,7 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
 export function DisputeForm({ invoiceId, t }: { invoiceId: number; t: RetailerStrings }) {  const router = useRouter();
   const [category, setCategory] = useState("WRONG_CHARGE");
   const [detail, setDetail] = useState("");
+  const [part, setPart] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -227,7 +228,7 @@ export function DisputeForm({ invoiceId, t }: { invoiceId: number; t: RetailerSt
     const res = await fetch("/api/retailer/dispute", {
       method: "POST",
       headers: { ...csrfHeaders(), "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceId, category, reason: detail.trim() || t.disputeLabels[category] }),
+      body: JSON.stringify({ invoiceId, category, reason: detail.trim() || t.disputeLabels[category], disputedAmount: part ? Number(part) : null }),
     });
     const data = await res.json();
     // Success line localised here — the API answers in English (see
@@ -246,6 +247,9 @@ export function DisputeForm({ invoiceId, t }: { invoiceId: number; t: RetailerSt
         ))}
       </select>
       <input className={inputCls + " mt-2"} placeholder={t.disputePlaceholder} value={detail} onChange={(e) => setDetail(e.target.value)} />
+      <label className="mt-2 block text-xs text-vault-muted">{t.disputeAmountLabel}
+        <input className={inputCls + " mt-1"} inputMode="numeric" value={part} onChange={(e) => setPart(e.target.value.replace(/[^0-9]/g, ""))} />
+      </label>
       <button onClick={report} disabled={busy} className={`${ghostBtn} mt-2 w-full`}>
         {busy ? t.reporting : t.reportButton}
       </button>

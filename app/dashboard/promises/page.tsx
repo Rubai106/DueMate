@@ -4,6 +4,8 @@ import { headers } from "next/headers";
 import { listShops, listInvoices, listPromises, getShopRule, listReceipts, paidTotalForInvoice, listInstalmentPlans, getDeliveryForPromise } from "@/lib/db";
 import { evidenceSummary } from "@/lib/delivery-evidence";
 import PromisePanel from "../../PromisePanel";
+import ProposalList from "../../ProposalList";
+import { listProposals, listDistributorCommitments, DISTRIBUTOR_COMMITMENT_KINDS } from "@/lib/commitments";
 import InstalmentPlanLock from "../../InstalmentPlanLock";
 import CopyHashButton from "./CopyHashButton";
 import { resolveAppBaseUrl } from "@/lib/urls";
@@ -137,6 +139,11 @@ export default async function PromisesPage({ searchParams }: { searchParams?: Pr
     ? await QRCode.toString(verifyUrl, { type: "svg", margin: 1 }).catch(() => "")
     : "";
 
+  // v0.24.0 — both sides of the agreement on one page.
+  const [awaiting, ourOpen] = await Promise.all([
+    listProposals(distributorId, { open: true, limit: 100 }),
+    listDistributorCommitments(distributorId, { open: true, limit: 100 }),
+  ]);
   return (
     <>
       <TopBar section="promises" />
@@ -146,7 +153,22 @@ export default async function PromisesPage({ searchParams }: { searchParams?: Pr
             screens (v0.11.11, review item 18): the receipt used to sit
             in a narrow centred column with a large empty area beside
             it. It stacks below the panel on narrow screens. */}
-        <section>
+        <section className={cardCls} aria-labelledby="lifecycle-h">
+          <Kicker>Commitment lifecycle</Kicker>
+          <h2 id="lifecycle-h" className="mt-1 font-vault text-[1.05rem] font-semibold">Discussion → proposal → retailer confirms → commitment → kept or missed</h2>
+          <p className="mt-1 max-w-3xl text-sm text-vault-muted">Staff record what was discussed or proposed. Only the retailer turns a proposal into a commitment — on their own bill link, or by reading it back in person. A commitment is never a payment.</p>
+          <h3 className="mt-3 font-semibold">Waiting for the retailer · {awaiting.length}</h3>
+          <ProposalList rows={awaiting.map((p) => ({ id: p.id, shopId: p.shop_id, shopName: p.shop_name, invoiceNumber: p.invoice_number, amount: Number(p.amount),
+            date: p.promised_date, proposedBy: p.proposed_by, retailerSaidYes: p.retailer_said_yes, channel: p.channel, recordedBy: p.recorded_by_name, createdAt: new Date(p.created_at).toISOString() }))} />
+          <h3 className="mt-4 font-semibold">Our open commitments to retailers · {ourOpen.length}</h3>
+          {ourOpen.length === 0 ? <p className="mt-1 text-sm text-vault-muted">None open. Record them on a retailer&apos;s profile.</p> : (
+            <ul className="mt-1 divide-y divide-hairline text-sm">{ourOpen.map((c) => (
+              <li key={c.id} className="py-2"><a className="font-semibold text-vault-gold" href={`/dashboard/shops/${c.shop_id}#our-commitments`}>{c.shop_name}</a> · {DISTRIBUTOR_COMMITMENT_KINDS[c.kind as keyof typeof DISTRIBUTOR_COMMITMENT_KINDS] ?? c.kind} — {c.description}
+                <span className={`block text-xs ${c.overdue ? "font-semibold text-[#b3261e]" : "text-vault-muted"}`}>{c.overdue ? `Overdue since ${c.due_date}` : `Due ${c.due_date}`}{c.assigned_name ? ` · ${c.assigned_name}` : " · unassigned"}</span></li>))}</ul>
+          )}
+        </section>
+
+        <section className="mt-8">
           <Kicker>PromiseProof</Kicker>
           <SectionHeading>A promise you can prove.</SectionHeading>
           {/* How the Lock works, without revealing anyone else's

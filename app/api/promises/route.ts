@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getPool, listPromises,tenantInvoice,lockPromiseAtomic } from "@/lib/db";
+import { getPool, listPromises,tenantInvoice } from "@/lib/db";
+import { recordProposal } from "@/lib/commitments";
 import { requireStaffUser } from "@/lib/auth";
 import { formatTaka } from "@/lib/format";
 import { requireCsrf } from "@/lib/csrf";
@@ -28,9 +29,19 @@ export async function POST(req:Request) {
     ON CONFLICT(invoice_id,actor_id) DO UPDATE SET attempts=CASE WHEN command_windows.started<now()-interval '10 minutes' THEN 1 ELSE command_windows.attempts+1 END,
     started=CASE WHEN command_windows.started<now()-interval '10 minutes' THEN now() ELSE command_windows.started END RETURNING attempts`,[invoiceId,staff.id]);
   if(attempts.rows[0].attempts>6) return NextResponse.json({error:"Ask the retailer for a private review"},{status:429});
-  const lock=await lockPromiseAtomic(invoiceId,amount,date,{distributorId:staff.distributorId,source:"staff",key:body?.idempotencyKey?String(body.idempotencyKey).slice(0,100):undefined});
-  if(!lock.ok) return NextResponse.json({error:lock.error,allowed:false,nextStep:"Ask the retailer whether they want human review.",options:[]},
-    {status:lock.error==="invoice not found"?404:/exceeds the outstanding|date|days from today|past/i.test(lock.error)?400:409});
-  return NextResponse.json({id:lock.promiseId,allowed:true,amount,currency:"BDT",promisedDate:date,reference:lock.reference,
-    message:`Staff recorded ${formatTaka(amount)} on ${date}. Reference ${lock.reference}.`,options:[]},{status:201});
+  // v0.24.0 (Promise Lock): a staff entry is a PROPOSAL awaiting the
+  // retailer's own confirmation — never a confirmed commitment. Every
+  // lock rule (balance, weekly capacity, dispute gate, dates, one active
+  // commitment) is checked now, so the retailer is never asked to confirm
+  // terms that could not be locked; the commitment is created only when
+  // the retailer confirms on their bill link or in person.
+  const key=typeof body?.idempotencyKey==="string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(body.idempotencyKey)?body.idempotencyKey:undefined;
+  const p=await recordProposal(staff.distributorId,staff.id,{invoiceId,amount,date,
+    proposedBy:body?.proposedBy==="distributor"?"distributor":"retailer",retailerSaidYes:body?.retailerSaidYes===true,
+    channel:"dashboard",note:typeof body?.note==="string"?body.note:"",key});
+  if(p.status!==201 && p.status!==200) return NextResponse.json({error:p.error,allowed:false,nextStep:"Ask the retailer whether they want human review.",options:[]},
+    {status:p.status});
+  return NextResponse.json({proposalId:p.proposalId,allowed:true,state:"awaiting_retailer",amount,currency:"BDT",promisedDate:date,
+    message:`Proposal recorded: ${formatTaka(amount)} by ${date}. It becomes a commitment only when the retailer confirms it on their bill link or in person.`,
+    options:[]},{status:p.status});
 }

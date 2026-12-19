@@ -25,7 +25,7 @@ export async function GET(req: Request) {
   try {
     const mp3 = await readFile(file);
     return new NextResponse(new Uint8Array(mp3), {
-      headers: { "Content-Type": "audio/mpeg", "Cache-Control": "public, max-age=3600" },
+      headers: { "Content-Type": "audio/mpeg", "Cache-Control": "private, max-age=3600" },
     });
   } catch {
     return NextResponse.json({ error: "audio not found" }, { status: 404 });
