@@ -23,7 +23,6 @@ let db: typeof import("../lib/db.ts");
 if (hasDb) {
   const setup = await import("./pg-test-setup.mjs");
   ({ schema, db } = await setup.setupTestSchema("overhaul_fixes_0240"));
-  after(() => setup.teardownTestSchema(schema!, db));
 }
 const dbTest = (name: string, fn: () => Promise<void>) =>
   test(name, { skip: !hasDb && "DATABASE_URL not set" }, fn);
@@ -85,7 +84,8 @@ test("4: new v0.24 mutations wire bookkeepingGate (source pin)", () => {
 });
 
 // --- DB fixtures --------------------------------------------------------------
-const pool = hasDb ? db.getPool() : null;
+// Resolve the pool per query: closeDb() during imports can end a captured pool (Node 22).
+const pool = hasDb ? { query: (...a: unknown[]) => (db.getPool().query as (...x: unknown[]) => Promise<never>)(...a) } : null;
 const { hashPassword } = await import("../lib/auth.ts");
 const { dhakaTodayISO } = await import("../lib/dates.ts");
 const plus = (n: number) => {
@@ -268,3 +268,7 @@ test("7: staff-attested consent is recordable with evidence; decline is visible"
   const call = readFileSync(new URL("../app/CallPanel.tsx", import.meta.url), "utf8");
   assert.match(call, /outcome: disputeOutcome/);
 });
+
+// Registered last: Node 22 can run early tests + after hooks while the
+// module is still evaluating top-level awaits, dropping the schema early.
+if (hasDb) after(async () => { const setup = await import("./pg-test-setup.mjs"); await setup.teardownTestSchema(schema!, db); });
