@@ -40,6 +40,7 @@ PostgreSQL 16 (the version CI and the local suite run against; the live demo use
 | `0030_follow_up` | v0.23.17 | Staff follow-up reports (`follow_up_reviews`), append-only. |
 | `0031_dispute_decisions` | v0.23.17 | Permanent dispute decisions (`dispute_decisions`). |
 | `0032_commitments_disputes_contact` | v0.24.0 | Commitment proposals (confirmed only by the retailer), distributor commitments with events, dispute reference / disputed amount / reviewer / opened-by / reopen link, dispute events and evidence, decision outcome and linked credit note, identity-first follow-up outcomes, contact preference. |
+| `0034_demo_workspace_bkash` | v0.25.1 | `distributors.is_demo` (seeded demo workspaces only); sandbox bKash create/settle/count scoped to demo workspace or disposable dataset; attempt environment carried onto payments; `allocated_payments` view rescoped. Additive; `down()` refuses. |
 | `0033_follow_up_initiator_shop_changes` | v0.25.0 | `follow_up_reviews.initiated_by` (us / retailer — a conversation the retailer started needs no call permission); append-only `shop_changes` (retailer name and contact preference edits) and `workspace_changes` (business name and owner name edits). Additive; `down()` refuses. |
 
 ## Core model

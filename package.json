@@ -44,7 +44,7 @@
     "lint": "eslint .",
     "doctor": "node --env-file-if-exists=.env --experimental-strip-types --no-warnings scripts/doctor.ts"
   },
-  "version": "0.25.0",
+  "version": "0.25.1",
   "overrides": {
     "postcss": "$postcss"
   }
