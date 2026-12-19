@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.23.17 — Guided follow-ups and dispute audit (19 Dec)
+
+- Guided invoice follow-ups: queue search/paging, per-invoice conversation brief with identity check, Bangla opening script and consent/hold blocks before contact; staff outcome reports (no answer, callback, terms discussed, dispute, needs a person, stop contact) that cannot grant consent, dial, allocate money or lock a promise. Version-checked and idempotent; stop-contact honoured even when suspended or balance changed; dispute/help pauses collection; callback date defers outbound review.
+- Typed commitments protected: transcript lands in the editable field first, Bangla read-back states not saved yet / not payment, promise needs a separate explicit save, lock blocked while text/recording pending.
+- Dispute-decision audit: resolution rechecked under lock with tenant check; resulting status, actor and remainder persisted immutably (migration 0031); follow-up history immutable (migration 0030).
+- Audit, Bangladesh research, competitor/novelty and business/pricing/GTM documentation; figures labelled hypotheses/assumptions, no invented pilot, interviews or revenue.
+- Tests: suite 1,149 tests. Migrations through 0031.
+
 ## v0.23.16 — Live /docs module (15 Dec)
 
 - Public `/docs`: YC-style pitch (problem → vision), product overview, feature matrix with live/partial/planned status, SVG architecture + data-flow diagrams, stack, API, data/AI layers, roadmap, performance, security, KPI definitions, honest limitations, team SCREWERS (initials avatars, no invented emails/photos), recent changelog. Search + section anchors, responsive, deep green/paper.

@@ -1,6 +1,6 @@
 # DueMate
 
-**Review branch, December 2026.** Start with the [transformation report and demo](CONGRESS/PRODUCT-TRANSFORMATION-REPORT.md), [role walkthrough](AUDIT/WORKFLOW-MAP.md), [test results](AUDIT/QA-AND-PERFORMANCE.md), [research](RESEARCH/ACADEMIC-LITERATURE-MATRIX.md) and [pricing assumptions](BUSINESS/PRICING-AND-UNIT-ECONOMICS.md). This branch extends v0.23.16 through migration 0031. The public demo can differ.
+**Current release v0.23.17, December 2026.** Start with the [transformation report and demo](CONGRESS/PRODUCT-TRANSFORMATION-REPORT.md), [role walkthrough](AUDIT/WORKFLOW-MAP.md), [test results](AUDIT/QA-AND-PERFORMANCE.md), [research](RESEARCH/ACADEMIC-LITERATURE-MATRIX.md) and [pricing assumptions](BUSINESS/PRICING-AND-UNIT-ECONOMICS.md). This release extends v0.23.16 through migration 0031.
 
 Open Call Queue → Conversation brief & outcome. Search all cases or filter a page. Log a missed call, schedule an internal review, withdraw permission, request a person or open a dispute. For eligible bills, review terms with the retailer present. A report never records a payment. The browser conversation can change real records. Use synthetic data to practise.
 
@@ -67,7 +67,7 @@ The live demo deploys from `render.yaml` (Render Blueprint, free web service) wi
 
 ## Project structure
 
-`app/` Next.js routes and UI (dashboard, retailer, admin, sr, api) · `lib/` domain logic (ledger, promises, allocation, auth, AI, import) · `migrations/` versioned PostgreSQL migrations (0001–0029) · `scripts/` bootstrap, seed, drills, reviews · `tests/` unit + database-backed suite · `docs/` install, environment, deployment, security and role guides · `CONGRESS/` competition submission packet and dated release records.
+`app/` Next.js routes and UI (dashboard, retailer, admin, sr, api) · `lib/` domain logic (ledger, promises, allocation, auth, AI, import) · `migrations/` versioned PostgreSQL migrations (0001–0031) · `scripts/` bootstrap, seed, drills, reviews · `tests/` unit + database-backed suite · `docs/` install, environment, deployment, security and role guides · `CONGRESS/` competition submission packet and dated release records.
 
 Role guides: [Distributor onboarding](docs/guides/DISTRIBUTOR-ONBOARDING.md) · [Accountant](docs/guides/ACCOUNTANT.md) · [SR](docs/guides/SR.md) · [Retailer (বাংলা)](docs/guides/RETAILER.md) · [Payment verification](docs/guides/PAYMENT-VERIFICATION.md) · [Credit notes](docs/guides/CREDIT-NOTES.md) · [CSV import](docs/guides/CSV-IMPORT.md) · [Trial](docs/guides/TRIAL.md) · [Security and privacy](docs/guides/SECURITY-AND-PRIVACY.md)
 
@@ -81,4 +81,4 @@ Honest current state, kept current in [known limitations](CONGRESS/production-re
 
 ## Status
 
-Base release: v0.23.16 (final polish on v0.23.11 UI/UX alignment audit and v0.23.10 simplification pass; migrations through 0029; suite 1,143 tests, 1,143 passed / 0 failed / 0 skipped locally (CI skips 2 where Tesseract/network fixtures are absent). The demo at the URL above serves the last deployed release, which may lag v0.23.16 until it is deployed and verified (demo live since 13 December 2026; free-tier, demo-grade hosting). Deploy v0.23.16 once verified; never below v0.22.5, and once migration 0021–0023 data exists never below v0.23.2 — rollback means restoring a backup. Release history: [CHANGELOG.md](CHANGELOG.md). Competition packet and evidence: [CONGRESS/](CONGRESS/one-page-summary.md). Private project — no license granted; all rights reserved.
+Current release: v0.23.17 (guided follow-ups, typed-commitment protection and dispute-decision audit on v0.23.16; migrations through 0031; suite 1,149 tests, 1,149 passed / 0 failed / 0 skipped locally (CI skips 2 where Tesseract/network fixtures are absent). The demo at the URL above serves the last deployed release, which may lag v0.23.17 until it is deployed and verified (demo live since 13 December 2026; free-tier, demo-grade hosting). Deploy v0.23.17 once verified; never below v0.22.5, and once migration 0021–0023 data exists never below v0.23.2 — rollback means restoring a backup. Release history: [CHANGELOG.md](CHANGELOG.md). Competition packet and evidence: [CONGRESS/](CONGRESS/one-page-summary.md). Private project — no license granted; all rights reserved.
