@@ -45,18 +45,22 @@ function stubServer(handler: (body: Record<string, unknown>) => { status: number
   });
 }
 
-test("bkashConfigured is false unless all four credentials are set", () => {
+test("bkashConfigured: public sandbox defaults in sandbox, env required live", () => {
   delete process.env.BKASH_USERNAME;
   delete process.env.BKASH_PASSWORD;
   delete process.env.BKASH_APP_KEY;
   delete process.env.BKASH_APP_SECRET;
-  assert.equal(bkash.bkashConfigured(), false);
+  delete process.env.BKASH_SANDBOX;
+  assert.equal(bkash.bkashConfigured(), true, "sandbox defaults");
+  process.env.BKASH_SANDBOX = "false";
+  assert.equal(bkash.bkashConfigured(), false, "live needs env");
   process.env.BKASH_USERNAME = "u";
   process.env.BKASH_PASSWORD = "p";
   process.env.BKASH_APP_KEY = "k";
   assert.equal(bkash.bkashConfigured(), false, "three of four is not configured");
   process.env.BKASH_APP_SECRET = "s";
   assert.equal(bkash.bkashConfigured(), true);
+  delete process.env.BKASH_SANDBOX;
 });
 
 test("bkashSandbox defaults to true and flips only on exactly 'false'", () => {
