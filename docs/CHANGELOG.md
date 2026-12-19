@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.25.1 — bKash sandbox checkout in the demo workspace (20 Dec)
+
+Migration `0034_demo_workspace_bkash` is additive: `distributors.is_demo` marks the seeded demo workspaces, so sandbox bKash checkout can create, settle and count there on the operational live database. Operational workspaces refuse sandbox payments with a clear reason; live payments never run in the demo workspace. Regression tests `tests/bkash-demo-workspace-0251.test.ts` (6).
+
+
 The full history is in [../CHANGELOG.md](../CHANGELOG.md). Latest releases:
 
 ## v0.25.0 — Second overhaul: simplification and workflow reliability (19 Dec)

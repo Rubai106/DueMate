@@ -374,6 +374,25 @@ export async function isDisposableDemo() {
   return process.env.DUEMATE_DEMO_DATASET === "true" && (await qOne<{disposable:boolean}>("SELECT disposable FROM dataset_settings"))?.disposable === true;
 }
 
+/** v0.25.1: demo scope is per-workspace, not only per-dataset. The
+ *  seeded demo distributor workspaces (distributors.is_demo) may run
+ *  bKash sandbox checkout on the operational live database; every
+ *  registered workspace is operational and may not. A disposable
+ *  demo dataset is demo scope for every workspace in it. */
+export async function isDemoWorkspaceForInvoice(invoiceId: number, client?: DbClient): Promise<boolean> {
+  const row = await qOne<{ is_demo: boolean }>(
+    `SELECT dist.is_demo FROM invoices i
+     JOIN shops s ON s.id = i.shop_id
+     JOIN distributors dist ON dist.id = s.distributor_id
+     WHERE i.id = $1`, [invoiceId], client);
+  return row?.is_demo === true;
+}
+export async function isDemoScopeForInvoice(invoiceId: number, client?: DbClient): Promise<boolean> {
+  if (await isDemoWorkspaceForInvoice(invoiceId, client)) return true;
+  const row = await qOne<{ disposable: boolean }>("SELECT disposable FROM dataset_settings", [], client);
+  return row?.disposable === true;
+}
+
 export async function setShopRule(shopId: number, rule: DeliveryRule): Promise<void> {
   await exec("UPDATE shops SET delivery_rule = $1 WHERE id = $2", [JSON.stringify(rule), shopId]);
 }
@@ -1609,7 +1628,8 @@ export async function listPayments(distributorId?: number): Promise<PaymentRow[]
        (SELECT coalesce(sum(child.amount),0)::int FROM cash_assignments ca2 JOIN payments child ON child.id=ca2.allocation_payment_id
           WHERE ca2.payment_id=p.id AND child.matched) AS allocated_amount,
        CASE WHEN p.environment IN ('simulation','legacy-review') OR
-       (p.environment IN ('demo','sandbox') AND NOT (SELECT disposable FROM dataset_settings)) THEN false ELSE p.matched END AS matched FROM payments p
+       (p.environment IN ('demo','sandbox') AND NOT (SELECT disposable FROM dataset_settings)
+        AND NOT EXISTS (SELECT FROM distributors dist WHERE dist.id = $1 AND dist.is_demo)) THEN false ELSE p.matched END AS matched FROM payments p
      LEFT JOIN LATERAL (SELECT reason, actor_id FROM cash_assignments
           WHERE payment_id=p.id OR allocation_payment_id=p.id ORDER BY id DESC LIMIT 1) ca ON true
      LEFT JOIN users owner ON owner.id=ca.actor_id
@@ -1730,9 +1750,9 @@ export async function settleBkashPaymentAtomic(
     );
     const remaining = netFace(invoice) - (paidRow?.total ?? 0);
     const env = process.env.BKASH_SANDBOX === "false" ? "operational" : "sandbox";
-    const disposable = (await client.query("SELECT disposable FROM dataset_settings")).rows[0].disposable;
+    const demoScope = await isDemoScopeForInvoice(invoiceId, client);
     if (attempt.invoice_id !== invoiceId || attempt.amount !== amount || !Number.isSafeInteger(amount) || amount<=0 || !trxID.trim() ||
-        attempt.environment !== env || (env === "sandbox" && !disposable) || (env === "operational" && disposable))
+        attempt.environment !== env || (env === "sandbox" && !demoScope) || (env === "operational" && demoScope))
       return {settled:false,remaining,invoiceStatus:invoice.status,reason:"Payment evidence or environment requires review"};
     const posting=await client.query("INSERT INTO provider_postings(environment,transaction_id,attempt_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[env,trxID,attemptId]);
     if (!posting.rowCount) return {settled:false,remaining,invoiceStatus:invoice.status,reason:"Provider transaction already recorded"};

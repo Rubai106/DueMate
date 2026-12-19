@@ -130,7 +130,7 @@ export async function periodSourcesBetween(d: number, fromTs: string, toTs: stri
    (SELECT coalesce(sum(p.amount),0)::bigint FROM payments p JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=i.shop_id
       CROSS JOIN dataset_settings ds
       WHERE s.distributor_id=$1 AND p.invoice_id IS NOT NULL AND p.matched_at IS NOT NULL
-        AND (p.environment='operational' OR (ds.disposable AND p.environment IN ('demo','sandbox')))
+        AND (p.environment='operational' OR ((ds.disposable OR EXISTS (SELECT FROM distributors dist WHERE dist.id=s.distributor_id AND dist.is_demo)) AND p.environment IN ('demo','sandbox')))
         AND coalesce((SELECT max(ca.created_at) FROM cash_assignments ca
                         WHERE ca.allocation_payment_id=p.id
                            OR (ca.payment_id=p.id AND ca.allocation_payment_id IS NULL)),

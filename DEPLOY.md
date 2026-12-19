@@ -1,8 +1,8 @@
-# DueMate local release and operations · v0.25.0
+# DueMate local release and operations · v0.25.1
 
 Current deployment instructions: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [docs/CONFIGURATION.md](docs/CONFIGURATION.md) and the [evidence-closure plan](CONGRESS/evidence-closure/README.md) for human validation (protocols only; not completed evidence), plus the [deployment runbook](CONGRESS/production-readiness/DEPLOYMENT-RUNBOOK.md). Historical packets: [RC2 report](CONGRESS/rc2/README.md) · [RC2 deployment notes](CONGRESS/rc2/deployment.md)
 
-**Status on 19 December 2026.** Current release: v0.25.0 (second overhaul on v0.24.0 — six-destination navigation, one follow-up workflow, retailer profile as the hub, one money definition, `npm run doctor`; migrations through `0033_follow_up_initiator_shop_changes`; results in [docs/TESTING.md](docs/TESTING.md)). The public demo reports v0.24.0 (checked 19 December 2026); deploy v0.25.0 once verified ([upgrade notes](docs/DEPLOYMENT.md#upgrading-to-v0250)). Never install below v0.22.5; once migration 0021–0023 data exists never below v0.23.2; once 0032 data exists never below v0.24.0; once 0033 data exists never below v0.25.0.
+**Status on 20 December 2026.** Current release: v0.25.1 (bKash sandbox checkout in the seeded demo workspace; migrations through `0034_demo_workspace_bkash`). Never install below v0.22.5; once migration 0021–0023 data exists never below v0.23.2; once 0032 data exists never below v0.24.0; once 0033 data exists never below v0.25.0.
 
 ### Separate the three databases
 
