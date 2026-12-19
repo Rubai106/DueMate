@@ -45,7 +45,8 @@ test("public materials distinguish queue reasons, agreements and payment evidenc
 
 test("the receipt card itself keeps the artifact claim", () => {
   const page = readFileSync(new URL("../app/dashboard/promises/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /Voluntary · positive only · no score/, "the receipt card still says what the artifact is");
+  // v0.25.0: the receipt list (the featured card was removed) states it.
+  assert.match(page, /Voluntary · positive only · no score/, "the receipt history still says what the artifact is");
 });
 
 test("the BROKEN close message states the real consequence", () => {

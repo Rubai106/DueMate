@@ -1,4 +1,4 @@
-# Known limitations (v0.24.0)
+# Known limitations (v0.25.0)
 
 These are stated plainly so nobody has to discover them in production.
 
@@ -9,10 +9,10 @@ These are stated plainly so nobody has to discover them in production.
 
 ## Product scope
 
-- **No calls are placed by DueMate.** "On my phone" opens the device's own dialler through a `tel:` link. DueMate cannot know whether the call connected, how long it lasted or what was said, except what the staff member records. The older Twilio telephony code is frozen and off.
-- **The browser "voice" practice** (in-person read-back with speech) is a scripted conversation in the browser, not a call.
+- **No calls are placed by DueMate.** **Call retailer** opens the device's own dialler through a `tel:` link. DueMate cannot know whether the call connected, how long it lasted or what was said. Staff record what happened afterwards, from eight outcomes.
+- **Practice (demo)** is a scripted browser conversation for training, not a call. On real data it cannot create a commitment.
 - **No SMS, WhatsApp API or push notifications.** WhatsApp links only open the user's own WhatsApp with a prepared message.
-- **Retailers confirm through a one-time link (24 h) or in person.** A retailer with no smartphone and no in-person contact cannot confirm a proposal. The proposal then stays "awaiting" and expires after 14 days or on its date.
+- **Retailers answer through a one-time link (24 h), or staff record their answer in person.** A retailer with no smartphone and no in-person contact cannot answer a proposal. The proposal then stays "awaiting" and expires after 14 days or on its date.
 - **Proposals amend by superseding.** There is no counter-offer thread; the retailer declines, and staff record new terms.
 - **Distributor commitments have no reminders.** Due dates appear on the profile and Promises page, but nothing alerts the assignee.
 - **Dispute evidence** accepts notes and PNG/JPEG photos up to 2 MB, stored in the database. There are no PDFs, no virus scanning beyond type checks, and no retention schedule specific to evidence.
@@ -20,9 +20,14 @@ These are stated plainly so nobody has to discover them in production.
 - **bKash** is sandbox only. **Partner API** is read-only invoices.
 - **The AI** (Groq) is optional. It only phrases replies and transcribes speech; it makes no decisions. Its Bangla transcription accuracy has not been measured on real retailer speech.
 
+- **The in-person answer is staff-attested and uses the staff member's device.** The amount must be typed to confirm or decline, but it is shown on the same screen and DueMate cannot verify who typed it — a dishonest staff member could fake it. It is recorded as "retailer, in person, on <staff>'s device" under that staff member's name. This is weaker evidence than the retailer's own link, and is meant only for when the retailer is present.
+- **A bill link cannot be sent while any of the retailer's bills is disputed.** The collection-policy engine blocks `retailer_link` for the whole shop during a dispute, including the link a retailer would use to see a dispute decision or confirm terms on another bill. This rule is deliberate and pinned by tests, so v0.25.0 left it unchanged. Staff can use the staff-attested in-person hand-over or wait for the decision. It should be revisited with the owner.
+- **Quiet hours and weekly attempt limits block calls.** By default this covers 21:00–09:00 Dhaka time. The follow-up page shows when to reconsider, and the owner can change the window in the collection policy. When run at night, the end-to-end journey script skips the call-only checks with an explicit SKIPPED record and exercises the "They contacted us" path instead.
+- **Call permission must be on record before staff start a call.** It can come from the retailer's link, or the owner can record permission given in person. Shops imported without either show "No call permission — visit".
+
 ## Engineering
 
-- **No GitHub CI run for this branch.** CI (`.github/workflows/ci.yml`) runs on pull requests to `main` and on pushes to `main`; no workflow has run on this branch yet. All results in [TESTING.md](TESTING.md) are from local runs.
+- **No GitHub CI run for this branch, and no push.** GitHub was not linked in the build session, so the branch `claude/duemate-second-overhaul` was delivered as a git bundle and ZIP. No pull request or Actions run exists for it yet. CI (`.github/workflows/ci.yml`) now runs on every push and on pull requests to `main`. All results in [TESTING.md](TESTING.md) are local runs.
 - **SheetJS in the build sandbox.** The sandbox could not reach `cdn.sheetjs.com`, so local runs used registry `xlsx@0.18.5` as a stand-in. Committed manifests still pin 0.20.3, and the one test that checks that pin fails locally for that reason.
 - **ESLint reports 0 errors and about 420 warnings,** mostly `any` types and unused variables in older code. Warnings do not fail CI.
 - **Performance figures** come from one 2-core sandbox with local PostgreSQL. Network latency to a hosted database is not included.
@@ -36,4 +41,4 @@ These are stated plainly so nobody has to discover them in production.
 
 ## Not deployed
 
-No production deployment, data migration or live integration was performed for this release.
+No production deployment, data migration or live integration was performed for v0.25.0. On 19 December 2026 the public demo reported v0.24.0 at `/api/health/ready`. v0.24.0 was merged to `main` through PR #42 (`a9267c3`).

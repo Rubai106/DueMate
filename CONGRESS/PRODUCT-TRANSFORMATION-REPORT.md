@@ -25,7 +25,7 @@ No product module was removed. See [keep and merge decisions](../AUDIT/FEATURE-K
 
 [QA and performance](../AUDIT/QA-AND-PERFORMANCE.md) records 1,149 passing tests, typecheck, production build, two migration paths, eight local journey groups and the observed read-latency regression. No known blocking failure in the exercised local paths. This is not a production sign-off.
 
-Use [installation](../docs/INSTALL.md), [configuration](../docs/ENVIRONMENT.md), [security](../SECURITY.md) and [deployment](../DEPLOY.md) with these additions.
+Use [installation](../docs/archive/INSTALL.md), [configuration](../docs/archive/ENVIRONMENT.md), [security](../SECURITY.md) and [deployment](../DEPLOY.md) with these additions.
 
 1. Preserve the existing Node/PostgreSQL topology. No new required environment variable, paid add-on or provider. Keep live dispatch disabled. Review public origin, trusted proxy hops, tenant roles, TLS, secure cookies, receipt and link secrets and provider handling. Never reuse demo flags or secrets.
 2. Before deployment, take a verified backup and rehearse restoration separately. Run migrations 0030 and 0031 once before serving new code. Review table privileges. Keep immutable reports private. Check readiness, permissions and sample totals in staging. Do not seed live data.

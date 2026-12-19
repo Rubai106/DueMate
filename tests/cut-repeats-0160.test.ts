@@ -18,7 +18,8 @@ const readSrc = (p: string) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 const app = (p: string) => readSrc(path.join(process.cwd(), "app", p));
 
 test("J-P2-04: the demo disclaimer appears once on the Queue page", () => {
-  const page = app("dashboard/queue/page.tsx");
+  // v0.25.0: the demo lives on Follow-up · Practice, not the work queue.
+  const page = app("dashboard/practice/page.tsx");
   const live = app("LiveCall.tsx");
   // The canonical one: the AI-demo section note (browser-only, no
   // provider yet, the call button is not a working call either).
@@ -27,14 +28,9 @@ test("J-P2-04: the demo disclaimer appears once on the Queue page", () => {
   assert.doesNotMatch(live, /Demo — browser only, not a phone call/, "the LiveCall panel no longer repeats it");
   // The sample-script note is a one-line pointer now, not a second
   // explanation — and it still says what it is.
-  assert.match(page, /Training material only/, "the sample script is still labelled training material");
+  assert.match(page, /fixed wording, for training/, "the sample script is still labelled training material");
   assert.doesNotMatch(page, /It is not a call and not the demo/, "the sample note no longer re-explains the demo");
-  // The "failed, with the reason" sentence lived in the auto-call
-  // note AND the phone-call status paragraph; it stays in the
-  // auto-call note only. (Lowercase "a call" — mid-sentence in the
-  // source.)
-  const failed = (page.match(/Completed attempts appear here with their recorded outcome/g) ?? []).length;
-  assert.equal(failed, 1, `the failed-call sentence appears ${failed} times, expected 1`);
+  assert.doesNotMatch(app("dashboard/queue/page.tsx"), /Demo — browser only/, "the work queue carries no demo");
 });
 
 test("J-P2-04: the payment-state legend appears once (per-row meanings gone)", () => {

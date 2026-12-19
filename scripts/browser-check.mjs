@@ -1,3 +1,8 @@
+// SUPERSEDED (v0.25.0): this v0.21.x acceptance script expects pre-overhaul
+// onboarding/retailer copy and labels; it false-alarms on v0.25.0 while the
+// flows work under the new names. Do not trust a red/green from it. Current
+// browser evidence: scripts/journeys-0250.mjs + scripts/browser-check-hardening.mjs
+// (+ browser-check-interactions.mjs in CI). Kept for history, not deleted.
 // v0.21.1–0.21.2 browser acceptance against a LOCAL production build and a
 // disposable *_demo database. Never point it at a real deployment.
 //

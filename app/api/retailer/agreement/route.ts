@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { parseTakaInput } from "@/lib/format";
 import { requireRetailer } from "@/lib/retailer-links";
 import { requireCsrf } from "@/lib/csrf";
 import { bookkeepingGate } from "@/lib/workspace";
@@ -12,6 +13,6 @@ export async function POST(req:Request) {
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body=await req.json().catch(()=>null);
   if(!Number.isSafeInteger(body?.invoiceId)) return NextResponse.json({error:"Invoice required"},{status:400});
-  const result=await retailerAgreement(actor.shopId,body.invoiceId,String(body.action),Number(body.amount),String(body.date??""),Number(body.balanceVersion),String(body.reference??""));
+  const result=await retailerAgreement(actor.shopId,body.invoiceId,String(body.action),parseTakaInput(body.amount),String(body.date??""),Number(body.balanceVersion),String(body.reference??""));
   return NextResponse.json(result,{status:result.status});
 }

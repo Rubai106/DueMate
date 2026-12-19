@@ -3,6 +3,7 @@ import { ageingInvoices, ageingReport, AGEING_BUCKETS, type AgeingBucket } from 
 import { requireStaffUser } from "@/lib/auth";
 import { dhakaToday, positiveInt } from "@/lib/api-helpers";
 import { isRealCalendarDate } from "@/lib/importRows";
+import { canViewOfficeReports } from "@/lib/roles";
 
 export const runtime = "nodejs";
 
@@ -11,6 +12,10 @@ export const runtime = "nodejs";
 export async function GET(req: Request) {
   const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
+  // Office report (nav matrix): owner/accountant only — staff opening
+  // the API directly get the same refusal as the hidden nav entry.
+  if (!canViewOfficeReports(session.role))
+    return NextResponse.json({ error: "only the owner or an accountant can view ageing" }, { status: 403 });
   const u = new URL(req.url).searchParams;
   const routeParam = u.get("route");
   const filter = {

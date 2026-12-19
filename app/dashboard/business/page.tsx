@@ -4,11 +4,13 @@ import { currentPlan, workspaceUsage, impactReport, promisePerformance } from "@
 import { entitlement, roi } from "@/lib/intelligence";
 import { formatTaka } from "@/lib/format";
 import { inputCls } from "@/lib/ui";
+import { isOwner } from "@/lib/roles";
 export const dynamic = "force-dynamic"; export const runtime = "nodejs";
 // Business readiness: plan/entitlements, measured usage, ROI simulator
 // (assumptions labelled), impact report. No invented price or savings.
 export default async function BusinessPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams; const { distributorId, role } = await dashboardSession();
+  if (!isOwner(role)) return (<><TopBar section="business" /><p className="m-7 rounded-md border border-hairline bg-vault-panel px-4 py-3 text-sm">Only the owner can open Plan & business.</p></>);
   const [plan, usage, impact, promises] = await Promise.all([currentPlan(distributorId), workspaceUsage(distributorId), impactReport(distributorId), promisePerformance(distributorId)]);
   const ent = plan ? entitlement({ ...plan, features: plan.features ?? {} }, { shops: usage.shops, invoices: usage.invoices, staff: usage.staff, ai: usage.ai }, plan.trial_ends_at) : null;
   // reductionPct: an explicit 0% assumption must stay 0 — only an

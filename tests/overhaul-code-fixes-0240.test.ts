@@ -16,6 +16,9 @@ import { readFileSync } from "node:fs";
 import { withCsrf } from "./test-helpers.ts";
 
 register("./auth-hooks.mjs", import.meta.url);
+// saveReview enforces quiet hours server-side; keep the window open.
+process.env.CALL_HOURS_START = "00:00";
+process.env.CALL_HOURS_END = "23:59";
 
 const hasDb = Boolean(process.env.DATABASE_URL);
 let schema: string | undefined;
@@ -172,6 +175,8 @@ dbTest("2: legacy follow-up (no channel) cannot store dispute/proposal outcomes"
   assert.equal(Number((await pool.query("SELECT count(*) FROM follow_up_reviews WHERE invoice_id=$1", [i])).rows[0].count), 0, "nothing stored");
 
   // Legacy non-account outcomes and the modern verified dispute still work.
+  // (v0.25.0: the modern phone record needs the retailer's call permission.)
+  await pool.query("INSERT INTO shop_permissions(shop_id,calls_allowed,channel,scope,consent_version,consent_granted_at,captured_by,captured_at) SELECT shop_id,true,'retailer-link','ai-calls','1',now(),'retailer',now() FROM invoices WHERE id=$1 ON CONFLICT (shop_id) DO NOTHING", [i]);
   assert.equal((await saveReview(f.dist, f.staff.id, {
     key: randomUUID(), invoiceId: i, version: v, result: "callback", date: plus(2),
   })).status, 201);
@@ -266,7 +271,9 @@ test("7: staff-attested consent is recordable with evidence; decline is visible"
   const card = readFileSync(new URL("../app/DisputeResolveCard.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(card, /\["withdrawn", "Retailer withdrew the dispute"\],\n\];/);
   const call = readFileSync(new URL("../app/CallPanel.tsx", import.meta.url), "utf8");
-  assert.match(call, /outcome: disputeOutcome/);
+  // Sample-script panel is practice material: no live dispute controls.
+  assert.doesNotMatch(call, /\/api\/disputes/);
+  assert.match(call, /Practice only/);
 });
 
 // Registered last: Node 22 can run early tests + after hooks while the

@@ -54,21 +54,17 @@ test("policy and queue use the same consent verdict",()=>{
   assert.match(readSrc("app/dashboard/disputes/page.tsx"),/consentVerdict\(rec\)/);
   assert.match(readSrc("app/PolicyPanel.tsx"),/p\.verdict/);
 });
-test("J-P1-07: the queue page passes the consent line into rows and call controls", () => {
-  const page = readSrc("app/dashboard/queue/page.tsx");
-  assert.match(page, /getPermissionRecords/, "the queue page reads the full permission records");
-  assert.match(page, /consentVerdict\(permissionRecords\.get\(q\.inv\.shop_id\)\)/, "each queue row carries its consent line");
-  assert.match(page, /consentVerdict\(permissionRecords\.get\(shop\.id\)\)/, "each call control carries its consent line");
-});
-
-test("J-P1-07: the consent line renders on the queue row, next to the call button", () => {
-  const queue = readSrc("app/PriorityQueue.tsx");
-  assert.match(queue, /consentLabel: string/, "the queue row carries the consent line");
-  assert.match(queue, /Consent — \{r\.consentLabel\}/, "the row renders the consent line");
-  assert.ok(
-    queue.indexOf("Consent — {r.consentLabel}") < queue.indexOf("<PhoneCallButton"),
-    "the consent line sits above the call button on the row, not below it",
-  );
+// v0.25.0: the queue row shows one status; the follow-up page — where the
+// Call button is — states how permission was given, in plain words, and a
+// staff-only record is never labelled as the retailer's permission.
+test("J-P1-07: the follow-up brief states how call permission was given, next to the Call button", () => {
+  const page = readSrc("app/dashboard/follow-up/[invoiceId]/page.tsx");
+  assert.match(page, /\["Call permission", CONSENT_TEXT\[c\.consent\]\]/, "the brief carries the permission line");
+  assert.match(page, /retailer: "Allowed — the retailer said yes on their bill link"/);
+  assert.match(page, /attested: "Allowed — the retailer agreed in person or on a call they started \(recorded by staff\)"/);
+  assert.match(page, /incomplete: "Not given by the retailer \(staff-only record\)"/);
+  const practice = readSrc("app/dashboard/practice/page.tsx");
+  assert.match(practice, /consentLabel: consentVerdict\(rec\)/, "the practice tools still carry the consent line");
 });
 
 test("J-P1-07: the consent line renders in the manual-call area too", () => {

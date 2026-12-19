@@ -1,7 +1,7 @@
 import { cardCls, Kicker, TopBar } from "../ui";
 import { dashboardSession } from "../tenant";
 import { captureSnapshot, closeOutReport } from "@/lib/intelligence-db";
-import { canExport } from "@/lib/roles";
+import { canExport, canViewOfficeReports } from "@/lib/roles";
 import { formatTaka } from "@/lib/format";
 import { inputCls, ghostBtn } from "@/lib/ui";
 import { dhakaToday } from "@/lib/api-helpers";
@@ -18,6 +18,13 @@ export const runtime = "nodejs";
 // not subtracted; write-offs are not collections.
 type SP = Promise<Record<string, string | undefined>>;
 
+function humanTime(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }) + " (Dhaka)";
+}
+
 function addDays(iso: string, days: number): string {
   const d = new Date(iso + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + days);
@@ -28,6 +35,7 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
   const sp = await searchParams;
   const t = intelligenceStrings("en");
   const { distributorId, role } = await dashboardSession();
+  if (!canViewOfficeReports(role)) return (<><TopBar section="close-out" /><p className="m-7 rounded-md border border-hairline bg-vault-panel px-4 py-3 text-sm">Only the owner or an accountant can open Close-out & export.</p></>);
   const today = dhakaToday();
   const to = isRealCalendarDate(sp.to ?? "") ? sp.to! : today;
   const from = isRealCalendarDate(sp.from ?? "") && sp.from! < to ? sp.from! : addDays(to, -30);
@@ -66,7 +74,7 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
     { label: t.disputes, value: money(r.disputedOutstanding), note: `${r.openDisputes} open dispute(s) now.` },
     { label: "Held at closing (allocation/delivery review, retailer hold)", value: money(r.heldOutstanding),
       note: "Included in opening/closing totals — held money is shown, never hidden." },
-    { label: "Snapshot capture times", value: `${r.openingCapturedAt ?? "—"} → ${r.closingCapturedAt ?? "—"}`,
+    { label: "Snapshot capture times", value: `${humanTime(r.openingCapturedAt)} → ${humanTime(r.closingCapturedAt)}`,
       note: "Movements are counted between these exact capture times; a payment after the closing capture belongs to the next period." },
     { label: "Status transitions (net)", value: money(r.statusTransitionNet),
       note: r.closingBreakdown ? `Closing split — undisputed ${formatTaka(r.closingBreakdown.undisputed)}, disputed ${formatTaka(r.closingBreakdown.disputed)}, held ${formatTaka(r.closingBreakdown.held)}, in review ${formatTaka(r.closingBreakdown.inReview)}. Disputes/holds move money inside the total, not out of it.` : undefined },
@@ -108,17 +116,17 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
             </p>
           )}
           <div className="mt-5 overflow-x-auto">
-            <table data-numeric="true" className="w-full min-w-[520px] text-sm">
+            <table data-numeric="true" className="w-full text-sm">
               <caption className="sr-only">{t.closeOutTitle}: {from} to {to}</caption>
               <thead className="text-left text-xs text-vault-muted">
-                <tr><th scope="col" className="py-2">Figure</th><th scope="col">Amount</th><th scope="col">Note</th></tr>
+                <tr><th scope="col" className="py-2">Figure</th><th scope="col">Amount</th><th scope="col" className="hidden sm:table-cell">Note</th></tr>
               </thead>
               <tbody>
                 {rows.map((row) => (
                   <tr key={row.label} className="border-t border-hairline">
-                    <th scope="row" className="py-2 pr-3 text-left font-medium">{row.label}</th>
-                    <td className="py-2 pr-3 font-mono whitespace-nowrap">{row.value}</td>
-                    <td className="py-2 text-vault-muted">{row.note ?? ""}</td>
+                    <th scope="row" className="py-2 pr-3 text-left font-medium">{row.label}{row.note && <span className="block text-xs font-normal text-vault-muted sm:hidden">{row.note}</span>}</th>
+                    <td className="py-2 pr-3 font-mono [overflow-wrap:anywhere]">{row.value}</td>
+                    <td className="hidden py-2 text-vault-muted sm:table-cell">{row.note ?? ""}</td>
                   </tr>
                 ))}
               </tbody>

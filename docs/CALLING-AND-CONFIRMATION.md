@@ -1,0 +1,72 @@
+# Calling, recording and retailer confirmation
+
+Four different actions. DueMate never merges them:
+
+| # | Action | Who | What DueMate records |
+|---|---|---|---|
+| 1 | **Contact** the retailer: phone or visit | Staff | Nothing. The phone call happens on the staff member's own phone. |
+| 2 | **Record** what happened | Staff, afterwards | A follow-up outcome. It never changes a balance. |
+| 3 | **Proposal**: terms discussed | Staff record it | A proposal "waiting for the retailer". It is not a commitment. |
+| 4 | **Confirm** the terms | **The retailer only** | A commitment (Promise Lock). It is not a payment. |
+
+## What DueMate does not do
+
+It places no calls. It cannot know whether a call connected, was answered, how long it lasted or what was said. **Call retailer** is a `tel:` link that opens the phone's own dialler. Nothing is recorded until staff come back and choose what happened. Automated telephony (the old Twilio code) is frozen and off; it is not part of the product.
+
+## Before the call — the brief
+
+Open a bill from **Follow-up · Who to contact** and choose **Follow up**. The brief is for staff only and must not be read out before you know who you are speaking with. It shows:
+- phone number and call permission (how it was given);
+- contact preference;
+- this bill (open amount, due date, days overdue);
+- the total owed;
+- the last confirmed commitment;
+- the last follow-up outcome.
+
+If calling is not allowed, each reason is shown on its own, with what to do instead:
+
+| Reason | What to do |
+|---|---|
+| No usable phone number | Correct it on the profile (owner), or visit |
+| No call permission on record | Ask on a visit, or send the bill link where the retailer can say yes; record permission they give in person on the profile |
+| Retailer asked not to be contacted | Do not call or visit to ask about money. Record a conversation only if they contact you |
+| Disputed (with reference) | Nothing on the bill may be asked for; open the dispute case |
+| Account on hold | Help request, historical review, or delivery/allocation review |
+| Waiting for verification | Reported cash or a credit note on this bill must be verified first |
+| Contact policy | Quiet hours or too many attempts this week, with when to reconsider |
+| Workspace restricted | The owner contacts support. A "do not contact" request can still be recorded |
+
+## During the call — the guide
+
+A short guide in Bangla and English: open without mentioning the bill and ask for the owner or the person who handles accounts. If it is someone else, ask when to call back. Once you know it is them, ask whether now is a good time, then check the bill against their records. Problems are looked into first; dates are the retailer's own. Before hanging up, explain that they will confirm or decline the terms themselves, and that confirming is not paying.
+
+## After the call — record what happened
+
+| Outcome | Asks for | Effect |
+|---|---|---|
+| No answer | Next date (tomorrow suggested) | Stored with that date; identity is not claimed |
+| They asked us to call or come back later | Date | Scheduled; the queue shows "Follow up on …" |
+| Could not speak with the right person | Someone else / wrong number / could not confirm | Nothing about the bill disclosed |
+| Spoke with the retailer about the account | Confirmation that you spoke with the owner or accounts person; then: talked only / **retailer suggested amount and date** / **retailer agreed to amount and date** / not now | The middle two create a **proposal** |
+| They reported a problem with the bill | Identity, type, amount (or whole bill), their words | Opens a dispute case; the bill is held |
+| They say they already paid | Identity, amount | A report only; actual cash is recorded in Money · Payments and counts once the owner verifies it |
+| They asked for help from a person | — | Holds the bill; opens a case |
+| They asked not to be contacted again | — | Recorded as the retailer's withdrawal; enforced on the server |
+
+The server enforces the same rules (`lib/follow-up.ts`):
+- account outcomes need a verified identity;
+- a phone conversation we started needs the retailer's call permission;
+- a retailer who asked not to be contacted is not visited either, unless they started it;
+- a conversation the retailer started ("They contacted us") needs no permission.
+
+## Agreement — proposal and confirmation
+
+Terms from a call become a **proposal**. They are checked against every Promise Lock rule (balance, the retailer's weekly limit, disputes, dates, one active commitment) but nothing is locked. Staff then do one of the following:
+- **Make the retailer's review link.** A private, single-use link valid for 24 hours, to copy or send on WhatsApp. The retailer opens their bills in Bangla, sees the proposal and the words "confirming is not paying", and confirms or declines on their own phone.
+- **On a visit or at the office: let the retailer answer on this device.** Staff tap "I have handed the device to the retailer". The screen switches to Bangla (English optional), shows the exact amount and date, and explains that confirming is not paying. The amount must be typed to confirm **or** to decline; a wrong amount decides nothing. Be honest about what this proves: it is **staff-attested** — it runs in the staff session, the amount is on the same screen, and DueMate cannot verify who typed it. It is recorded as made in person on the named staff member's device. The retailer's own link is the stronger path; use the device only when the retailer is present, and never answer for them.
+
+Staff can withdraw a proposal. There is no staff confirm button (`POST /api/proposals/:id` refuses "confirm" with 403) — the only in-person path is the staff-attested answer above, recorded under the staff member's name. New terms replace the earlier proposal. An unanswered proposal expires after 14 days or on its date. The AI practice conversation never creates a commitment on real data.
+
+## AI
+
+AI assistance is optional and off unless `GROQ_API_KEY` is set. It is used only on Follow-up · Practice: a browser practice conversation and optional speech-to-text. Text and audio go to Groq only when staff press a button there. AI never confirms agreements, verifies payments, decides disputes or changes balances.

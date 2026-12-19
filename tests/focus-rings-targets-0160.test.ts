@@ -71,20 +71,20 @@ test("J-P2-03: every DateInput call site passes the shared input (so its date fi
   }
 });
 
+// v0.25.0: the Call button is on the follow-up page (tel: link); the
+// automated-call button was removed with the dispatch UI.
 test("J-P2-03: the call button is a 44px target", () => {
-  const btn = app("PhoneCallButton.tsx");
-  assert.match(btn, /min-h-\[44px\]/, "the call button is at least 44px tall");
-  assert.match(btn, /inline-flex[^"]*items-center/, "the call button centres its label in the taller box");
+  const btn = app("FollowUpWorkflow.tsx");
+  assert.match(btn, /inline-flex min-h-12 items-center rounded-md bg-vault-gold[^"]*">Call retailer/, "the Call retailer link is at least 44px tall and centred");
 });
 
 test("J-P2-03: no tap target under 44px on the queue", () => {
-  const q = app("PriorityQueue.tsx");
-  // Sort pills: three buttons, each 44px.
-  const pills = q.match(/inline-flex min-h-\[44px\] items-center rounded-full px-4 py-1\.5/g) ?? [];
-  assert.equal(pills.length, 1, "the sort-pill class (one template, three buttons) is 44px");
-  // The search input and the clear-search button on the same page.
-  assert.match(q, /inputCls \+ " min-h-\[44px\]"/, "the queue search input is 44px");
-  assert.match(q, /inline-flex min-h-\[44px\] items-center px-1 font-semibold text-vault-gold/, "clear search is 44px");
+  // v0.25.0: one ordered list (no sort pills); every action is 44px.
+  const q = app("dashboard/queue/page.tsx");
+  assert.match(q, /className=\{ghostBtn \+ " min-h-11"\}>Search/, "the search button is 44px");
+  assert.match(q, /inline-flex min-h-11 items-center"\} href="\/dashboard\/queue">Show all/, "show all is 44px");
+  assert.match(q, /inline-flex min-h-11 w-fit items-center[^"]*">Follow up →/, "each row's Follow up action is 44px");
+  assert.doesNotMatch(q, /min-h-(?:9|10)\b/, "no smaller tap target on the queue");
 });
 
 test("J-P2-03: muted-text contrast is measured and passes AA", () => {

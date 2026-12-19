@@ -44,7 +44,7 @@ export interface IntelligenceStrings {
 const en: IntelligenceStrings = {
   policyAllowed: "Follow-up allowed",
   policyBlocked: "Follow-up blocked",
-  policyReconsider: "Reconsider",
+  policyReconsider: "Try again",
   policyHumanReview: "Human review",
   closeOutTitle: "Period close-out",
   closeOutIntro:

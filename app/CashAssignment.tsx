@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { csrfHeaders } from "@/lib/csrf-client";
-import { formatTaka } from "@/lib/format";
+import { formatTaka, parseTakaInput } from "@/lib/format";
 import { ghostBtn, goldBtn, inputCls } from "@/lib/ui";
 
 type Bill = { id:number; number:string; version:number; balance:number; due:string };
@@ -54,7 +54,7 @@ export default function CashAssignment({paymentId,amount,receiptAmount,bills,own
 
   const setAmount = (bill: Bill, raw: string) => {
     fail("");
-    const value = Math.trunc(Number(raw));
+    const value = Math.trunc(parseTakaInput(raw));
     setLines(prev => {
       const next = {...prev};
       if (!raw || !Number.isFinite(value) || value <= 0) delete next[bill.id];

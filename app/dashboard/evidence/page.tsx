@@ -5,6 +5,7 @@ import type { BalanceEffect } from "@/lib/evidence";
 import { formatTaka } from "@/lib/format";
 import { inputCls, ghostBtn } from "@/lib/ui";
 import { listInvoicesPage, listShops } from "@/lib/db";
+import { canViewOfficeReports } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -26,7 +27,8 @@ type SP = Promise<Record<string, string | undefined>>;
 
 export default async function EvidencePage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const { distributorId } = await dashboardSession();
+  const { distributorId, role } = await dashboardSession();
+  if (!canViewOfficeReports(role)) return (<><TopBar section="evidence" /><p className="m-7 rounded-md border border-hairline bg-vault-panel px-4 py-3 text-sm">Only the owner or an accountant can open Balance explanation.</p></>);
   const q = (sp.q ?? "").trim().slice(0, 80);
   const invoiceNumber = (sp.invoice ?? "").trim().slice(0, 80);
   const result = invoiceNumber

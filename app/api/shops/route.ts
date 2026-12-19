@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { parseTakaInput } from "@/lib/format";
 import { createShop, findDuplicateShop, hasShopWithPhone, listShops, withTx } from "@/lib/db";
 import { requireStaffUser, requireAdminUser } from "@/lib/auth";
 import { canonicaliseBDPhone, isUsableBDPhone, DUPLICATE_PHONE_WARNING, PHONE_WARNING } from "@/lib/phones";
@@ -27,7 +28,7 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const name = String(body?.name ?? "").trim();
   if (!name || name.length>160) return NextResponse.json({ error: "Enter the shop name." }, { status: 400 });
-  const weeklyCap = Number(body?.weeklyCap ?? 50000);
+  const weeklyCap = parseTakaInput(body?.weeklyCap ?? 50000);
   if (!Number.isInteger(weeklyCap) || weeklyCap < 0 || weeklyCap>2147483647)
     return NextResponse.json({ error: "The weekly cap must be a whole number of taka, 0 or more." }, { status: 400 });
   // v0.21.0: trial workspaces are capped at 20 shops (approved

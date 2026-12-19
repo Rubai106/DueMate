@@ -613,7 +613,8 @@ test("4-15: dashboard gate — no session and must-change sessions both redirect
 // route shows only its own section. The gate lives in the layout, so no
 // route file carries its own redirect.
 test("4-15b: routing split — each dashboard route exists, gates once in the layout, and shows only its own section", () => {
-  const routes = ["ledger", "queue", "add-records", "settlement", "promises", "disputes"];
+  // v0.25.0: Retailers replaced the Ledger (/dashboard/ledger redirects).
+  const routes = ["retailers", "queue", "add-records", "settlement", "promises", "disputes"];
   for (const r of routes) {
     const p = path.join(process.cwd(), "app", "dashboard", r, "page.tsx");
     assert.ok(existsSync(p), `/${r} route exists`);
@@ -629,25 +630,28 @@ test("4-15b: routing split — each dashboard route exists, gates once in the la
   // charts repeated strip figures and are gone.
   assert.doesNotMatch(overview, /Collections over time/, "no collections-over-time chart — it repeated the strip");
   assert.doesNotMatch(overview, /Outstanding vs collected/, "no outstanding-vs-collected chart — it repeated two strip figures");
-  assert.match(overview, /Open invoices by due date/, "the Overview has an aging chart");
+  // v0.25.0: Today shows the money position and what needs action — no
+  // chart; overdue money is one defined figure linked to Follow-up.
+  assert.match(overview, /Money position/, "Today shows the money position");
+  assert.match(overview, /Needs action/, "Today shows what needs action");
   assert.doesNotMatch(overview, /Collectible by shop/, "the Overview does not stack the ledger");
   assert.doesNotMatch(overview, /In this order/, "the Overview does not stack the call queue");
   assert.doesNotMatch(overview, /Payments matched to invoices/, "the Overview does not stack settlement");
   assert.doesNotMatch(overview, /A promise you can prove/, "the Overview does not stack promises");
   assert.doesNotMatch(overview, /always step in/, "the Overview does not stack disputes");
 
-  const ledger = readFileSync(path.join(process.cwd(), "app", "dashboard", "ledger", "page.tsx"), "utf8");
-  assert.match(ledger, /Collectible by shop/, "the ledger route shows the ledger");
+  const ledger = readFileSync(path.join(process.cwd(), "app", "dashboard", "retailers", "page.tsx"), "utf8");
+  assert.match(ledger, /Find a retailer/, "the retailers route shows the retailer list");
   const queue = readFileSync(path.join(process.cwd(), "app", "dashboard", "queue", "page.tsx"), "utf8");
-  assert.match(queue, /In this order/, "the queue route shows the call queue");
+  assert.match(queue, /Follow up →/, "the queue route shows who to contact");
   const settlement = readFileSync(path.join(process.cwd(), "app", "dashboard", "settlement", "page.tsx"), "utf8");
-  assert.match(settlement, /Payments matched to invoices/, "the settlement route shows settlement");
+  assert.match(settlement, /Only verified money reduces a bill/, "the settlement route shows payments");
   const promises = readFileSync(path.join(process.cwd(), "app", "dashboard", "promises", "page.tsx"), "utf8");
-  assert.match(promises, /A promise you can prove/, "the promises route shows promises");
+  assert.match(promises, /Confirmed commitments/, "the promises route shows commitments");
   const disputes = readFileSync(path.join(process.cwd(), "app", "dashboard", "disputes", "page.tsx"), "utf8");
   assert.match(disputes, /always step in/, "the disputes route shows disputes");
 
-  const sidebar = readFileSync(path.join(process.cwd(), "app", "DashboardSidebar.tsx"), "utf8");
+  const sidebar = readFileSync(path.join(process.cwd(), "lib", "nav.ts"), "utf8");
   for (const r of routes) {
     assert.ok(sidebar.includes(`"/dashboard/${r}"`), `the sidebar links to /dashboard/${r}`);
   }

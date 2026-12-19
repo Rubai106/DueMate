@@ -154,7 +154,7 @@ export async function selectAutoCallCandidates(
         actor: "auto", channel: "auto_call", now, record: false,
       });
       if (!policy.allowed) {
-        skipped.push({ invoice, shop, reason: `Policy: ${policy.reason} Reconsider: ${policy.reconsider}.` });
+        skipped.push({ invoice, shop, reason: `Policy: ${policy.reason.replace(/\.+$/, "")}. Try again: ${policy.reconsider.replace(/\.+$/, "")}.` });
         continue;
       }
     }

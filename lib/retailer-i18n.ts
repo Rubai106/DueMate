@@ -113,6 +113,9 @@ export interface RetailerStrings {
   consentHeading: string;
   consentBody: string;
   consentButton: string;
+  consentWithdrawButton: string;
+  consentStopped: string;
+  connectionError: string;
   consenting: string;
   consentSuccess: string;
   consentGranted: string;
@@ -134,9 +137,9 @@ const en: RetailerStrings = {
   noShopPhone:
     "Your phone number alone does not open your bills, and it is never typed in here: only the link proves the bills are yours.",
   disclosureNoShop:
-    "If we call you, you will hear an automated assistant, not a person. Your voice and words go to Groq (US) so DueMate can hear and answer you, and the reply text goes to Google to make the spoken voice. Service logs may be kept for up to 30 days. Call transcripts are kept for 90 days and then deleted; once your bills are open you can delete them sooner from this page.",
+    "DueMate never calls you. Only your distributor's staff may call you, from their own phone, and only if you allow it.",
   disclosureShop:
-    "If we call you, you will hear an automated assistant, not a person. Your voice and words go to Groq (US) so DueMate can hear and answer you, and the reply text goes to Google to make the spoken voice. Service logs may be kept for up to 30 days. Call transcripts are kept for 90 days and then deleted; you can delete them sooner below.",
+    "DueMate never calls you. Your distributor's staff may call you from their own phone if you allow it below — a real person, not a machine. What you choose here is kept by your distributor; DueMate does not share it with other distributors.",
   afterOpen:
     "Once your bills are open you can confirm what you owe, report a missing payment, a return, or a wrong charge, pay with bKash, and set your own weekly promise cap.",
   backLink: "← Back to the distributor view",
@@ -207,12 +210,15 @@ const en: RetailerStrings = {
   deleteError: "The transcripts could not be deleted.",
   consentHeading: "Calls about your bills — your permission",
   consentBody:
-    "DueMate calls you with an automated assistant about unpaid bills. Calls only happen if you agree here. You can stop them any time by saying so on a call, or by asking your distributor — and saying yes here never means you agree to pay.",
+    "May your distributor's staff phone you about unpaid bills? A person calls from their own phone. You can stop calls any time — tap the button again or tell them — and saying yes never means you agree to pay.",
   consentButton: "Yes, you may call me about my bills",
+  consentWithdrawButton: "Withdraw call permission",
+  consentStopped: "Calls stopped",
+  connectionError: "Connection interrupted. Please retry.",
   consenting: "Saving…",
-  consentSuccess: "Thank you — your permission is recorded. You can stop calls any time by saying so on a call.",
+  consentSuccess: "Thank you — your permission is recorded. You can withdraw it here any time.",
   consentGranted:
-    "You have agreed to calls about your bills. You can stop them any time by saying so on a call.",
+    "You have allowed your distributor's staff to phone you about your bills. You can withdraw this any time.",
   consentError: "Your permission could not be saved.",
   pasteHeading: "Already have a link?",
   pasteLabel: "Paste your retailer link here",
@@ -230,9 +236,9 @@ const bn: RetailerStrings = {
   noShopPhone:
     "শুধু আপনার ফোন নম্বর দিয়ে আপনার বিল খোলে না, আর এখানে নম্বর লেখাও হয় না: শুধু লিংকই প্রমাণ করে বিলগুলো আপনার।",
   disclosureNoShop:
-    "আমরা ফোন করলে আপনি কোনো মানুষের নয়, একটি স্বয়ংক্রিয় সহকারীর কণ্ঠ শুনবেন। আপনার কণ্ঠ ও কথা Groq-এ (যুক্তরাষ্ট্রে) যায়, যাতে DueMate আপনাকে শুনে উত্তর দিতে পারে, আর উত্তরের লেখা Google-এ যায় কণ্ঠ তৈরি করতে। সেবার লগ ৩০ দিন পর্যন্ত রাখা হতে পারে। কলের লিখিত কথোপকথন ৯০ দিন রাখা হয়, তারপর মুছে ফেলা হয়; বিল খুললে এই পাতা থেকেই আপনি আরও আগেও মুছে ফেলতে পারেন।",
+    "DueMate নিজে কখনো আপনাকে ফোন করে না। শুধু আপনার পরিবেশকের কর্মী নিজের ফোন থেকে ফোন করতে পারেন, এবং তা শুধু আপনি অনুমতি দিলে।",
   disclosureShop:
-    "আমরা ফোন করলে আপনি কোনো মানুষের নয়, একটি স্বয়ংক্রিয় সহকারীর কণ্ঠ শুনবেন। আপনার কণ্ঠ ও কথা Groq-এ (যুক্তরাষ্ট্রে) যায়, যাতে DueMate আপনাকে শুনে উত্তর দিতে পারে, আর উত্তরের লেখা Google-এ যায় কণ্ঠ তৈরি করতে। সেবার লগ ৩০ দিন পর্যন্ত রাখা হতে পারে। কলের লিখিত কথোপকথন ৯০ দিন রাখা হয়, তারপর মুছে ফেলা হয়; নিচে থেকে আপনি আরও আগেও মুছে ফেলতে পারেন।",
+    "DueMate নিজে কখনো আপনাকে ফোন করে না। আপনি নিচে অনুমতি দিলে আপনার পরিবেশকের কর্মী নিজের ফোন থেকে আপনাকে ফোন করতে পারেন — একজন মানুষ, কোনো যন্ত্র নয়। এখানে আপনি যা বেছে নেন তা আপনার পরিবেশকের কাছে থাকে; DueMate অন্য পরিবেশককে তা জানায় না।",
   afterOpen:
     "বিল খুললে আপনি যা দিতে হবে তা নিশ্চিত করতে পারবেন, হারিয়ে যাওয়া পরিশোধ, ফেরত বা ভুল বিল জানাতে পারবেন, বিকাশে পরিশোধ করতে পারবেন এবং নিজের সাপ্তাহিক প্রতিশ্রুতির সীমা ঠিক করতে পারবেন।",
   backLink: "← পরিবেশকের পাতায় ফিরুন",
@@ -303,11 +309,14 @@ const bn: RetailerStrings = {
   deleteError: "লিখিত কথোপকথন মোছা যায়নি।",
   consentHeading: "আপনার বিল নিয়ে ফোন — আপনার অনুমতি",
   consentBody:
-    "DueMate আপনার অপরিশোধিত বিল নিয়ে স্বয়ংক্রিয় সহকারীর মাধ্যমে আপনাকে ফোন করে। আপনি এখানে রাজি হলেই কেবল ফোন আসবে। ফোনে বললেই বা পরিবেশককে জানালেই যেকোনো সময় ফোন বন্ধ করতে পারবেন — আর এখানে রাজি হওয়া মানে টাকা দিতে রাজি হওয়া নয়।",
+    "আপনার পরিবেশকের কর্মী কি অপরিশোধিত বিল নিয়ে আপনাকে ফোন করতে পারবেন? একজন মানুষ নিজের ফোন থেকে ফোন করবেন। যেকোনো সময় ফোন বন্ধ করতে পারবেন — আবার বোতাম চাপুন বা তাঁদের বলুন। হ্যাঁ বলা মানে টাকা দিতে রাজি হওয়া নয়।",
   consentButton: "হ্যাঁ, আমার বিল নিয়ে আমাকে ফোন করতে পারেন",
+  consentWithdrawButton: "কলের অনুমতি প্রত্যাহার করুন",
+  consentStopped: "কল বন্ধ করা হয়েছে",
+  connectionError: "সংযোগ বিচ্ছিন্ন। আবার চেষ্টা করুন।",
   consenting: "সংরক্ষণ করা হচ্ছে…",
-  consentSuccess: "ধন্যবাদ — আপনার অনুমতি লিপিবদ্ধ হয়েছে। ফোনে বললেই যেকোনো সময় ফোন বন্ধ করতে পারবেন।",
-  consentGranted: "আপনি আপনার বিল নিয়ে ফোনের অনুমতি দিয়েছেন। ফোনে বললেই যেকোনো সময় ফোন বন্ধ করতে পারবেন।",
+  consentSuccess: "ধন্যবাদ — আপনার অনুমতি লিপিবদ্ধ হয়েছে। যেকোনো সময় এখানে তা প্রত্যাহার করতে পারবেন।",
+  consentGranted: "আপনি আপনার পরিবেশকের কর্মীদের বিল নিয়ে ফোন করার অনুমতি দিয়েছেন। যেকোনো সময় তা প্রত্যাহার করতে পারবেন।",
   consentError: "আপনার অনুমতি সংরক্ষণ করা যায়নি।",
   pasteHeading: "ইতিমধ্যে লিংক আছে?",
   pasteLabel: "আপনার খুচরা বিক্রেতার লিংক এখানে বসান",

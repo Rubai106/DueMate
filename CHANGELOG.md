@@ -1,14 +1,57 @@
 # Changelog
 
+## v0.25.0 — Second overhaul: simplification and workflow reliability (19 Dec)
+
+**Branch `overhaul/second-overhaul`, based on `main` at `a9267c3` (v0.24.0).** Migration `0033_follow_up_initiator_shop_changes` is additive. Audit: [docs/SIMPLIFICATION-AUDIT.md](docs/SIMPLIFICATION-AUDIT.md).
+
+- **Navigation.** 16 sidebar items became six destinations: Today, Retailers, Follow-up, Agreements, Money, Settings.
+  - Related pages sit under each destination as tabs.
+  - Each role sees only what it can use: staff 4, accountant 5, owner 6.
+  - Old URLs redirect.
+- **Today** replaces the Overview. It shows two things:
+  - a money position in which every figure has a one-line definition and a link;
+  - what needs a person today.
+  
+  The chart and repeated statistic cards are gone. A single definition (`lib/money.ts`) is shared with Retailers and the profile.
+- **Retailers** replaces the Ledger: one table, with server search by name, phone or invoice. The **retailer profile** is the hub: actions, next step, invoices, agreements, disputes, payments, history and contact editing.
+- **One follow-up workflow.** The queue went from 29,000 px to about 4,500 px at 260 cases, with one status and one action per row.
+  - Each bill has a follow-up page: a brief, then each blocked reason named separately (no usable number, no permission, permission withdrawn, disputed, on hold, waiting for verification, contact policy, workspace restricted).
+  - **Call retailer** (`tel:`) opens your own dialler. A short Bangla/English guide follows, then eight outcomes.
+  - Shop visit and "They contacted us" are separate tabs.
+- **Server-side contact rules.** These are now enforced on the server:
+  - A call we start needs the retailer's permission.
+  - A retailer who asked not to be contacted is not contacted, unless they start the conversation.
+  - "Stop" is recorded as the retailer's own withdrawal.
+- **In-person retailer answer (staff-attested).** The staff member hands over the device; terms are shown in Bangla and the amount must be typed to confirm or decline. This goes through the same decision function as their link, but DueMate cannot verify who typed — it is recorded under the staff member's name and is weaker evidence than the retailer's own link. The AI read-back was removed.
+- **Practice.** The AI browser conversation and sample script moved to Follow-up → Practice (demo). On real data it is fully non-mutating server-side: no commitment, consent withdrawal, dispute, or collection pause.
+- **Review fixes (19 Dec).** Weekly-limit figure hidden from staff/accountant; contact-policy blocks (quiet hours, attempt cap, pending verification) enforced in the API, not only the UI; legacy no-channel and do-not-contact bypasses closed; office/owner pages gated server-side by role; consent labels name the actual source; in-person answers honestly labelled staff-attested (typed amount required to decline too); mobile tables no longer clip amounts; blocked follow-up tab points to inbound/visit recording; stale docs/copy/numbers corrected; comma amounts (30,000) parse instead of becoming NaN.
+- **Payments page** reordered: verify first, then record against a bill, then cash with no bill. The self-linking card was removed.
+- **Commitments page:**
+  - proposals waiting, confirmed, missed, what we promised, deliveries, instalment plans, receipt history;
+  - the staff proposal panel was removed (proposals come from a recorded conversation).
+- **Retailer page.** Total owed comes first, then up to four labelled choices per bill. Four bills at 360 px went from 5,618 px to 2,849 px. The false "automated assistant calls you" wording was replaced with "DueMate never calls you".
+- **Onboarding** has four steps: business details, retailers and invoices, team (optional), first contact. Team management moved into Settings.
+- **Configuration.**
+  - `.env.example` is split into required / optional / demo-only / advanced.
+  - `npm run doctor` never prints values.
+  - Settings shows each integration as not configured, configured but untested, sandbox, active (only with evidence), disabled, or needs attention.
+- **Fixes found along the way:**
+  - cash recorded against a bill was missing from the retailer profile's payments list;
+  - an empty owner's name blocked saving business details;
+  - the queue's collection-policy verdict was restored on the new pages.
+- **CI.** Runs on every push. Migrations are checked twice on fresh PG16. A new job runs the 8 browser journeys (`scripts/journeys-0250.mjs`) against a built server.
+- **Docs.** README rewritten. New CONFIGURATION, CALLING-AND-CONFIRMATION and SIMPLIFICATION-AUDIT. 16 outdated documents were archived to `docs/archive/`.
+- **Removed UI:** PriorityQueue, ConversationReview, AutoCallLive, PhoneCallButton, LedgerCards, ContactCorrection and CopyHashButton. No table, record, audit rule or API route was removed.
+
 ## v0.24.0 — Complete product overhaul (19 Dec)
 
-**Branch `claude/duemate-complete-overhaul`, not merged and not deployed.** Migration `0032_commitments_disputes_contact` is additive.
+**Merged to `main` via PR #42 (`a9267c3`, with maintainer fix commits). On 19 December 2026 the public demo reported version 0.24.0 at `/api/health/ready`.** Migration `0032_commitments_disputes_contact` is additive.
 
 - **Commitment lifecycle.**
   - The stages are discussion → proposal → retailer confirmation → confirmed → due → kept or missed.
   - Staff (dashboard, Call Companion, instalment plans) now record *proposals*. Every Promise Lock rule is checked first, but nothing is locked.
-  - Only the retailer confirms: on their link, or through the in-person read-back where they type their own yes. A database guard refuses any other path.
-  - Staff may withdraw a proposal but never confirm one; trying returns 403.
+  - A commitment needs the retailer's answer: on their link, or staff-attested in person with the retailer present. A database guard refuses any other source.
+  - Staff may withdraw a proposal; there is no staff confirm action and trying returns 403. (The in-person answer above is staff-attested, not proof of who typed.)
   - New terms supersede the old proposal. Stale proposals expire.
 - **Two-way commitments.** The distributor's own commitments (corrected invoice, credit note, replacement, collect returns, call-back, visit, statement) have an owner, a due date, a status and a reason to cancel or reschedule. They have an append-only history and are shown to the retailer.
 - **Call Companion** replaces the conversation brief.

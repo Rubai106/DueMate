@@ -167,12 +167,13 @@ test("item 6: LiveCall locks the REMAINING balance, never the original invoice a
     "must not clamp the promise to the original invoice amount"
   );
   assert.doesNotMatch(live, /Lock the promise — \$\{fmt\(shop\?\.amount/, "lock button must not offer the original amount");
-  const queue = src("app/dashboard/queue/page.tsx");
+  // v0.25.0: the browser conversation lives on Follow-up · Practice.
+  const queue = src("app/dashboard/practice/page.tsx");
   // v0.21.2 (final audit B19): same remaining balance, from the batched
   // per-invoice allocation totals instead of one query per shop.
   // v0.22.0: the face value net of approved credit notes (netFace), minus
   // verified payments — still the remaining balance, never the original amount.
-  assert.match(queue, /remaining:\s*Math\.max\(0, netFace\(primary\) - \(paidTotals\.get\(primary\.id\) \?\? 0\)\)/, "queue page must pass the remaining balance to the call UI");
+  assert.match(queue, /remaining: Math\.max\(0, netFace\(primary\) - \(paid\.get\(primary\.id\) \?\? 0\)\)/, "the practice page must pass the remaining balance to the call UI");
   const panel = src("app/CallPanel.tsx");
   assert.match(panel, /remaining/, "CallShop must carry the remaining balance");
 });
@@ -242,8 +243,9 @@ test("item 13: the canned CallPanel script is labelled training material only an
   assert.match(panel, /Training material only/, "CallPanel must be labelled training material only");
   assert.doesNotMatch(panel, /Balance confirmed · promise: Friday/, "the fake 'promise locked' ending must be gone");
   assert.match(panel, /no promise was locked and no call was made/, "the sample must say plainly that nothing was locked or dialled");
-  const queue = src("app/dashboard/queue/page.tsx");
-  assert.match(queue, /training material only/i, "the queue page must label the sample the same way");
+  const practice = src("app/dashboard/practice/page.tsx");
+  assert.match(practice, /fixed wording, for training/i, "the practice page labels the sample the same way");
+  assert.doesNotMatch(src("app/dashboard/queue/page.tsx"), /CallPanel|LiveCall/, "the work queue carries no demo call");
 });
 
 // --- Item 10: fake payout card is gone --------------------------------
@@ -263,15 +265,17 @@ test("item 11: dashboard shows the money strip, a conditional first step + demo 
   // its earliest date, attention excludes disputed and promised
   // shops. "Total outstanding" is gone: disputed money is never
   // mixed into outstanding-to-chase.
-  for (const label of ["Outstanding", "Overdue", "Disputed — no ask", "Promised", "Collected", "Needing attention"]) {
+  // v0.25.0: Today shows the money position, each figure defined in a line
+  // (lib/money.ts), and what needs action (lib/today.ts).
+  for (const label of ["Owed by retailers", "Can be collected", "Overdue", "Disputed", "On hold for review", "Verified in", "Reported, not verified", "Confirmed commitments", "Proposals awaiting retailers"]) {
     assert.match(dash, new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), `dashboard must show "${label}"`);
   }
   assert.doesNotMatch(dash, /Promise-kept/, "decorative promise-kept % must be gone");
   // (v0.16.0, P2 batch, audit J-P2-10: the card is now a real branch —
   // full card at zero invoices, one muted line otherwise — and the
   // badge lives once in the TopBar, gated on seeded data.)
-  assert.match(dash, /invoices\.length === 0 \? \(/, "first-step card must show only with no invoices");
-  assert.match(dash, /Import a khata →/, "the collapsed one-line import link is there when invoices exist");
+  assert.match(dash, /showChecklist && workspace/, "the setup checklist shows only while setup is unfinished");
+  assert.match(dash, /href="\/dashboard\/add-records"/, "Today links to adding retailers and invoices");
   const top = src("app/dashboard/ui.tsx");
   assert.match(top, /isDemoSeedData\(me\.distributorId\)/, "demo badge must be conditional on actual seeded state");
   // J-P1-01 removes the pilot card from the Overview entirely — the
@@ -279,7 +283,7 @@ test("item 11: dashboard shows the money strip, a conditional first step + demo 
   // not on the working dashboard.
   assert.doesNotMatch(dash, /Status — pilot evidence/, "no pilot-evidence section on the Overview");
   assert.doesNotMatch(dash, /getPilotEvidence/, "the Overview no longer reads pilot evidence");
-  assert.match(dash, /computeMoneyStrip/, "the strip figures come from the one shared definition");
+  assert.match(dash, /moneyByShop\(distributorId, todayISO\)/, "the figures come from the one shared definition (lib/money.ts)");
 });
 
 test("item 12: the sidebar Promise Lock percentage is gone (source pin)", () => {
@@ -303,7 +307,10 @@ test("item 14: simulated payments never headline or join real totals (source pin
   // totals collected inline — it routes every strip figure through
   // computeMoneyStrip, which excludes simulated payments in
   // lib/money-strip.ts (same rule, one definition).
-  assert.match(dash, /computeMoneyStrip\(invoices, payments, promises/, "dashboard figures come from the money strip");
+  // v0.25.0: "Verified in <month>" comes from verifiedReceived, which
+  // excludes simulated sources in SQL, like the money strip did.
+  assert.match(dash, /verifiedReceived\(distributorId, monthStart, todayISO\)/, "dashboard figures come from the shared definition");
+  assert.match(src("lib/money.ts"), /a\.source NOT IN \('STRIPE_SIM','STRIPE'\)/, "simulated payments never count as verified");
   const strip = src("lib/money-strip.ts");
   assert.match(strip, /isSimulatedPaymentSource/, "the strip excludes simulated payments by source");
   assert.match(strip, /STRIPE_SIM/, "simulated Stripe checkout never counts as collected");

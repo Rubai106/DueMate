@@ -74,7 +74,7 @@ export default function RegisterPage() {
       </h1>
       <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-vault-muted">
         30-day free trial · up to 20 shops and 100 invoices.
-        AI negotiation and bKash links unlock after approval.
+        bKash links unlock after approval. The Bangla AI conversation is practice-only training, not a live negotiator.
       </p>
 
       <div className={`${cardCls} mt-8 w-full text-left`}>

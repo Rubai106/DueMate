@@ -2,6 +2,7 @@ import { cardCls, Kicker, TopBar } from "../ui";
 import { dashboardSession } from "../tenant";
 import { listPartnerKeys, listWebhookEndpoints, listDeliveries } from "@/lib/partner";
 import { webhookDeliveryCounts } from "@/lib/webhook-sender";
+import { isOwner } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -15,7 +16,8 @@ export const runtime = "nodejs";
 const DOCS_URL = "https://github.com/Rubai106/DueMate/blob/main/docs/PARTNER-INTEGRATION.md";
 
 export default async function PartnerPage() {
-  const { distributorId } = await dashboardSession();
+  const { distributorId, role } = await dashboardSession();
+  if (!isOwner(role)) return (<><TopBar section="partner" /><p className="m-7 rounded-md border border-hairline bg-vault-panel px-4 py-3 text-sm">Only the owner can open Partner API.</p></>);
   const [keys, endpoints, deliveries, backlog] = await Promise.all([
     listPartnerKeys(distributorId), listWebhookEndpoints(distributorId), listDeliveries(distributorId, 20),
     webhookDeliveryCounts(distributorId).catch(() => ({ pending: 0, failed: 0, delivered: 0 })),

@@ -30,73 +30,45 @@ const dash = (p: string) => readSrc(path.join(process.cwd(), "app", "dashboard",
 // section — it is NOT beside the live AI demo in the main path — and
 // the real browser AI conversation (LiveCall) is the one expanded,
 // primary demo interaction.
+// v0.25.0: the demo moved off the work queue to Follow-up · Practice. The
+// queue is one ordered list; the AI conversation is the primary practice
+// tool and the fixed script is a collapsed sample under it. The automated
+// call worker UI was removed (dispatch is off and not a supported feature).
 test("v0.11.16-1a: scripted call is a collapsed sample; the live AI demo is the primary interaction", () => {
-  const q = dash("queue/page.tsx");
+  const q = dash("practice/page.tsx");
   assert.match(q, /Sample script/, "the scripted call is labelled a sample script");
-  assert.match(q, /<details[^>]*>/, "the sample script is a collapsed details block");
   assert.doesNotMatch(q, /<details[^>]*open/, "the sample script is collapsed, not open, by default");
-  // The scripted panel lives inside the collapsed block, and the live
-  // demo does not: LiveCall renders before the <details> opens.
   const detailsAt = q.indexOf("<details");
   const liveAt = q.indexOf("<LiveCall");
   const panelAt = q.indexOf("<CallPanel");
-  assert.ok(detailsAt > -1 && liveAt > -1 && panelAt > -1, "queue renders LiveCall, CallPanel and the details block");
-  assert.ok(liveAt < detailsAt, "the live AI demo comes before the collapsed sample script");
+  assert.ok(detailsAt > -1 && liveAt > -1 && panelAt > -1, "practice renders LiveCall, CallPanel and the details block");
+  assert.ok(liveAt < detailsAt, "the AI practice comes before the collapsed sample script");
   assert.ok(panelAt > detailsAt, "the scripted panel lives inside the collapsed sample section");
-  assert.doesNotMatch(q, /grid gap-4 lg:grid-cols-2[^]*<LiveCall[^]*<CallPanel/, "LiveCall and CallPanel are no longer side by side as co-equal demos");
 });
 
-// (1b) Prioritisation and calling controls are distinct, clearly
-// headed sections — prioritisation first, then calling controls
-// (auto-call worker + settings, the AI demo, phone-call status).
-test("v0.11.16-1b: queue separates prioritisation from calling controls", () => {
+test("v0.11.16-1b: the work queue carries no calling controls or demos", () => {
   const q = dash("queue/page.tsx");
-  assert.match(q, /aria-label="Prioritisation"/, "a headed Prioritisation section exists");
-  assert.match(q, /aria-label="Calling controls"/, "a headed Calling controls section exists");
-  assert.ok(
-    q.indexOf('aria-label="Prioritisation"') < q.indexOf('aria-label="Calling controls"'),
-    "prioritisation comes first, calling controls second"
-  );
-  assert.match(q, /aria-label="Auto-call worker"/, "the auto-call worker is a headed part of calling controls");
-  assert.match(q, /aria-label="AI demo"/, "the AI demo is a headed part of calling controls");
-  assert.match(q, /aria-label="Phone-call status"/, "phone-call status is a headed part of calling controls");
-  const controlsAt = q.indexOf('aria-label="Calling controls"');
-  for (const part of ['aria-label="Auto-call worker"', 'aria-label="AI demo"', 'aria-label="Phone-call status"']) {
-    assert.ok(q.indexOf(part) > controlsAt, `${part} lives inside the Calling controls section`);
-  }
-  assert.match(q, /<AutoCallLive/, "the auto-call worker (with its settings) renders in calling controls");
-  assert.match(q, /<LiveCall/, "the AI demo renders in calling controls");
+  for (const c of ["<LiveCall", "<CallPanel", "<AutoCallLive", "PhoneCallButton"]) assert.doesNotMatch(q, new RegExp(c), `${c} is not on the queue`);
+  assert.match(q, /href=\{`\/dashboard\/follow-up\/\$\{i\.id\}`\}/, "each row opens the follow-up page");
 });
 
 // --- Item 2: navigation follows the seven acts -----------------------
 // Overview, Import (Add Records), Call Queue, Ledger, Settlement,
 // Promises, Disputes — every nav item kept, only the order changed.
-test("v0.11.16-2: nav order follows the seven acts", () => {
-  const s = app("DashboardSidebar.tsx");
-  const order = [
-    'href: "/dashboard"',
-    'href: "/dashboard/add-records"',
-    'href: "/dashboard/queue"',
-    'href: "/dashboard/ledger"',
-    'href: "/dashboard/settlement"',
-    'href: "/dashboard/promises"',
-    'href: "/dashboard/disputes"',
-  ];
+// v0.25.0: six destinations, in the order of the daily work (lib/nav.ts).
+test("v0.11.16-2: nav order follows the daily workflow", () => {
+  const s = app("../lib/nav.ts");
+  const order = ['label: "Today"', 'label: "Retailers"', 'label: "Follow-up"', 'label: "Agreements"', 'label: "Money"', 'label: "Settings"'];
   let prev = -1;
-  for (const href of order) {
-    const at = s.indexOf(href);
-    assert.ok(at > -1, `nav still has ${href}`);
-    assert.ok(at > prev, `${href} comes after the previous act`);
+  for (const l of order) {
+    const at = s.indexOf(l);
+    assert.ok(at > prev, `${l} comes after the previous destination`);
     prev = at;
   }
-  // Nothing dropped in the reorder: all seven acts, and the counts
-  // the sidebar receives are unchanged. v0.12.0, §16 item 12: the
-  // Promise Lock totals are NOT among them any more — the foot is
-  // deleted, so the sidebar takes counts only.
-  assert.match(s, /countKey: "shops"/, "Ledger still carries its shop count");
-  assert.match(s, /countKey: "due"/, "Call Queue still carries its due count");
-  assert.match(s, /countKey: "disputes"/, "Disputes still carries its open count");
-  assert.doesNotMatch(s, /SidebarLock/, "the sidebar takes no Lock totals any more");
+  for (const href of ["/dashboard/add-records", "/dashboard/queue", "/dashboard/retailers", "/dashboard/settlement", "/dashboard/promises", "/dashboard/disputes"])
+    assert.ok(s.includes(`href: "${href}"`), `nav still reaches ${href}`);
+  assert.match(s, /countKey: "shops"/); assert.match(s, /countKey: "due"/); assert.match(s, /countKey: "disputes"/);
+  assert.doesNotMatch(app("DashboardSidebar.tsx"), /SidebarLock/, "the sidebar takes no Lock totals any more");
 });
 
 // --- Item 3: dispute resolution in one place -------------------------
@@ -174,26 +146,17 @@ test("v0.11.16-3b: the card's resolve payload completes the resolution (behaviou
 });
 
 // --- Item 4: Overview first action + footer removal + pilot panel ----
-test("v0.11.16-4a: Overview has one obvious Import-a-khata first action at the top", () => {
+test("v0.11.16-4a: Today has one obvious first action for a new distributor", () => {
   const o = dash("page.tsx");
-  assert.match(o, /aria-label="First step"/, "a headed First step section sits at the top");
-  assert.match(o, /Import a khata/, "the first action says Import a khata");
-  assert.match(o, /href="\/dashboard\/add-records"/, "the first action links to Add Records");
-  // It comes before the strip: a first-time distributor meets it
-  // before any number. (v0.15.0, Batch 4, audit J-P1-01: the "Stat
-  // row" is the money strip now.)
-  assert.ok(
-    o.indexOf("Import a khata") < o.indexOf("money strip"),
-    "the first action comes before the money strip"
-  );
+  assert.match(o, /OnboardingChecklist/, "the setup checklist sits at the top until done");
+  assert.match(o, /href="\/dashboard\/add-records"/, "the first action links to Add or import");
+  assert.ok(o.indexOf("<OnboardingChecklist") < o.indexOf("Money position"), "the checklist comes before any number");
 });
 
-test("v0.11.16-4b: Overview footer block is gone; the gold Retailer view button stays", () => {
+test("v0.11.16-4b: Today has no footer block", () => {
   const o = dash("page.tsx");
-  assert.doesNotMatch(o, /<footer/, "no footer block left on the Overview");
+  assert.doesNotMatch(o, /<footer/, "no footer block left on Today");
   assert.doesNotMatch(o, /real database build · seeded demo shops/, "the seeded-demo caption is gone with the footer");
-  assert.match(o, /Retailer view →/, "the Retailer view button is still on the Overview");
-  assert.match(o, /border-vault-gold\/60/, "it is still a button, not footer text");
 });
 
 test("v0.11.16-4c: Overview carries the demo-data indicator, word for word", () => {
@@ -261,10 +224,10 @@ test("v0.11.16-6b: each shop shows its consent provenance — never a staff gran
   const p = app("PolicyPanel.tsx");
   assert.match(p,/p\.verdict/,"the panel displays the recorded decision");
   assert.match(readFileSync(path.join(process.cwd(),"lib","consent.ts"),"utf8"), /Verified retailer consent/, "a retailer-channel grant is labelled verified consent");
-  assert.match(readFileSync(path.join(process.cwd(),"lib","consent.ts"),"utf8"), /Demo seed — browser demonstration only/, "the demo seed is labelled a fixture, not consent");
+  assert.match(readFileSync(path.join(process.cwd(),"lib","consent.ts"),"utf8"), /Sample shop — practice only, not real consent/, "the demo seed is labelled a fixture, not consent");
   assert.match(p, /Withdrawn /, "a withdrawn grant shows when it was withdrawn");
-  assert.match(p, /scope \$\{p\.scope\}/, "the scope is shown");
-  assert.match(p, /granted by \$\{p\.grantedBy\}/, "who granted it is shown");
+  assert.doesNotMatch(p, /scope \$\{p\.scope\}/, "internal scope wording is not shown to staff");
+  assert.match(p, /channelLabel\(p\.channel\)/, "the grant channel is shown in plain words");
   assert.match(p, /formatDateBD\(p\.grantedAt\.slice\(0, 10\)\)/, "when it was granted is shown, formatted");
   assert.match(p, /No permission record — calls blocked by default/, "a shop with no record says so");
   assert.match(p, /from "@\/lib\/dates"/, "dates come from the shared formatter");
@@ -354,7 +317,7 @@ test("v0.11.16-7b: this wave's pages render no raw ISO date", () => {
   // date on the page and it is formatted in place with
   // toLocaleDateString — never rendered raw.
   assert.doesNotMatch(o, /shortDate\(day\)/, "no collections chart left to label");
-  assert.match(o, /Earliest \$\{/, "the Promised card shows its earliest date, human-formatted");
+  assert.doesNotMatch(o, /promisedEarliest/, "no raw earliest-promise date on Today");
   const d = dash("disputes/page.tsx");
   assert.match(d, /grantedAt: rec\.captured_at/, "provenance travels as raw data to the panel, which formats it");
 });

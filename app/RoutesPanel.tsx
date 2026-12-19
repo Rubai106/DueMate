@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { cardCls, ghostBtn, goldBtn, inputCls } from "@/lib/ui";
-import { formatTaka } from "@/lib/format";
+import { formatTaka, parseTakaInput } from "@/lib/format";
 
 // v0.22.0 — manage routes, assign SRs and shops, set credit limits, and
 // review field visits. The server re-checks every permission.
@@ -90,7 +90,7 @@ export default function RoutesPanel({ isOwner, canReview, routes, srs, shops, vi
                     <td className="p-2"><input className="accent-vault-gold" type="checkbox" aria-label={`Select ${s.name}`} checked={sel.has(s.id)} onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(s.id); else n.delete(s.id); setSel(n); }} /></td>
                     <td>{s.name}</td><td>{routeName(s.routeId)}</td>
                     <td>
-                      <form className="flex gap-1 py-1" onSubmit={async (e) => { e.preventDefault(); const v = (limits[s.id] ?? "").trim(); if (v !== "" && !/^\d+$/.test(v)) { setMsg({ kind: "err", text: `Credit limit for ${s.name} must be a whole number of taka, 0 or more - leave it empty for no limit. Nothing was saved.` }); return; } done(await send(`/api/shops/${s.id}/credit-limit`, { limit: v === "" ? null : Number(v) }), "Credit limit saved"); }}>
+                      <form className="flex gap-1 py-1" onSubmit={async (e) => { e.preventDefault(); const v = (limits[s.id] ?? "").trim(); if (v !== "" && !Number.isInteger(parseTakaInput(v))) { setMsg({ kind: "err", text: `Credit limit for ${s.name} must be a whole number of taka, 0 or more - leave it empty for no limit. Nothing was saved.` }); return; } done(await send(`/api/shops/${s.id}/credit-limit`, { limit: v === "" ? null : parseTakaInput(v) }), "Credit limit saved"); }}>
                         <input aria-label={`Credit limit for ${s.name}`} className={inputCls + " w-28"} inputMode="numeric" placeholder={s.creditLimit === null ? "none" : String(s.creditLimit)} value={limits[s.id] ?? ""} onChange={(e) => setLimits({ ...limits, [s.id]: e.target.value })} />
                         <button className={ghostBtn + " px-2 py-1"} type="submit">Save</button>
                       </form>
@@ -105,7 +105,7 @@ export default function RoutesPanel({ isOwner, canReview, routes, srs, shops, vi
       )}
       <section className={cardCls} aria-labelledby="visits">
         <h2 id="visits" className="font-vault text-[1.05rem] font-semibold">Field visits</h2>
-        <p className="mt-1 text-sm text-vault-muted">Entered by staff at the shop. A proposed date here is what the SR heard, not the retailer&apos;s own confirmation; cash reported here stays pending until you confirm it in Settlement.</p>
+        <p className="mt-1 text-sm text-vault-muted">Entered by staff at the shop. A proposed date here is what the SR heard, not the retailer&apos;s own confirmation; cash reported here stays pending until you confirm it in Money · Payments.</p>
         {visits.length === 0 ? <p className="mt-3 text-sm text-vault-muted">No visits recorded yet.</p> : (
           <ul className="mt-3 space-y-2">
             {visits.map((v) => (

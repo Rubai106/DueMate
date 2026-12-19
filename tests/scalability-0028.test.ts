@@ -17,7 +17,7 @@ test("anyUsersExist + scoped getPermissions", async () => {
   assert.equal(typeof (await db.anyUsersExist()), "boolean");
   const m = await db.getPermissions(1);
   assert.ok(m instanceof Map);
-  assert.match(src("app/dashboard/queue/page.tsx"), /getPermissions\(distributorId\)/);
+  assert.match(src("app/dashboard/queue/page.tsx"), /getPermissionRecords\(distributorId\)/, "the queue reads only this workspace's permission records");
   assert.match(src("app/dashboard/disputes/page.tsx"), /getPermissions\(distributorId\)/);
   assert.doesNotMatch(src("lib/auth.ts"), /listUsers\(\)/);
 });

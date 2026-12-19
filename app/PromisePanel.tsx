@@ -7,7 +7,7 @@ import { formatDateBD, formatDateLongBD, defaultPromiseDateISO } from "@/lib/dat
 // live in the shared module now — this file used to carry its
 // own copies.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
-import { formatTaka } from "@/lib/format";
+import { formatTaka, parseTakaInput } from "@/lib/format";
 import DateInput from "./DateInput";
 import { csrfHeaders } from "@/lib/csrf-client";
 
@@ -60,9 +60,13 @@ export function instalmentStillToArrange(o: PromiseOption): {
 export default function PromisePanel({
  lockOptions,
  lockedPromises,
+ showPropose = true,
 }: {
  lockOptions: LockOption[];
  lockedPromises: LockedPromise[];
+ /** v0.25.0: proposals are recorded from a follow-up conversation; the
+  *  Commitments page shows only deliveries and closing. */
+ showPropose?: boolean;
 }) {
  const router = useRouter();
  const [invId, setInvId] = useState(lockOptions[0]?.invoiceId ?? 0);
@@ -120,7 +124,7 @@ export default function PromisePanel({
  if (Array.isArray(data.options)) setOptions(data.options);
  setVerdict(
  res.ok
- ? { ok: true, text: `✓ Proposal recorded — it passes every Lock check. It becomes a commitment only when the retailer confirms it on their bill link or reads it back in person.` }
+ ? { ok: true, text: `✓ Proposal recorded — it passes every Lock check. It becomes a commitment only when the retailer confirms it on their bill link, or staff record the retailer's answer in person with the retailer present (staff-attested).` }
  : { ok: false, text: `✕ Blocked — ${data.error ?? "the Lock refused these terms"}. Try a smaller amount or a later date.` }
  );
  if (res.ok) setAmount("");
@@ -136,7 +140,7 @@ export default function PromisePanel({
  }
 
  async function lock() {
- await lockWith(Number(amount), date);
+ await lockWith(parseTakaInput(amount), date);
  }
 
  // Offers for the selected invoice, fetched when the selection changes.
@@ -163,8 +167,6 @@ export default function PromisePanel({
  };
  }, [selInvId]);
 
- const [closeId, setCloseId] = useState(lockedPromises[0]?.id ?? 0);
- const selCloseId = lockedPromises.some((p) => p.id === closeId) ? closeId : (lockedPromises[0]?.id ?? 0);
  const [closeMsg, setCloseMsg] = useState<string | null>(null);
 
  async function closeOut(outcome: "KEPT" | "BROKEN") {
@@ -172,7 +174,7 @@ export default function PromisePanel({
  const res = await fetch("/api/promises/close", {
  method: "POST",
  headers: { ...csrfHeaders(), "Content-Type": "application/json" },
- body: JSON.stringify({ promiseId: selCloseId, outcome }),
+ body: JSON.stringify({ promiseId: selPromiseId, outcome }),
  });
  const data = await res.json().catch(() => ({}));
  setCloseMsg(res.ok ? data.message : (data.error ?? "Couldn't close this promise."));
@@ -225,7 +227,7 @@ export default function PromisePanel({
  deliveryDate,
  expectedDeliveryDate: expectedDeliveryDate || undefined,previousDeliveryId,partial,
  products,
- price: Number(price),
+ price: parseTakaInput(price),
  evidenceNote: { what: evidenceWhat.trim(), qty: evidenceQty.trim(), condition: evidenceCondition.trim() },
  evidenceType,
  }),
@@ -277,8 +279,19 @@ export default function PromisePanel({
  }
 
  return (
- <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-3">
- <div className={blockCls}>
+ <div className="grid gap-4">
+ {lockedPromises.length > 0 && (
+ <label className="block max-w-xl text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ Commitment — delivery and closing below act on this one
+ <select className={inputCls + " mt-2"} value={selPromiseId} onChange={(e) => { setPromiseId(Number(e.target.value)); setCloseMsg(null); setDeliveryMsg(null); }}>
+ {lockedPromises.map((p) => (
+ <option key={p.id} value={p.id} className="text-black">{p.label}</option>
+ ))}
+ </select>
+ </label>
+ )}
+ <div className={"grid items-start gap-4 sm:gap-5 " + (showPropose ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
+ {showPropose && (<div className={blockCls}>
  <span className={blockTitle}>Propose terms (Promise Lock)</span>
  {lockOptions.length === 0 ? (
  <p className="mt-3 text-sm text-vault-muted">No open invoices.</p>
@@ -367,7 +380,7 @@ export default function PromisePanel({
  )}
  </>
  )}
- </div>
+ </div>)}
 
  <div className={blockCls}>
  <span className={blockTitle}>Two-way promise</span>
@@ -375,20 +388,6 @@ export default function PromisePanel({
  <p className="mt-3 text-sm text-vault-muted">No locked promises yet.</p>
  ) : (
  <>
- <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
- Locked promise
- <select
- className={inputCls + " mt-2"}
- value={selPromiseId}
- onChange={(e) => {
- setPromiseId(Number(e.target.value));
- }}
- >
- {lockedPromises.map((p) => (
- <option key={p.id} value={p.id} className="text-black">{p.label}</option>
- ))}
- </select>
- </label>
  {/* Lateness is never negative (v0.11.11, review item 15): with no
      recorded delay the line used to read "DELIVERY LATE BY —0DAYS".
      Zero days late is on time, and the line says so. */}
@@ -460,14 +459,6 @@ export default function PromisePanel({
  <p className="mt-3 text-sm text-vault-muted">No locked promises to close.</p>
  ) : (
  <>
- <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
- Promise to close out
- <select className={inputCls + " mt-2"} value={selCloseId} onChange={(e) => { setCloseId(Number(e.target.value)); setCloseMsg(null); }}>
- {lockedPromises.map((p) => (
- <option key={p.id} value={p.id} className="text-black">{p.label}</option>
- ))}
- </select>
- </label>
  <div className="mt-3 grid grid-cols-2 gap-2">
  <button onClick={() => closeOut("KEPT")} className={goldBtn}>
  Kept — issue receipt
@@ -482,6 +473,7 @@ export default function PromisePanel({
  {closeMsg && <p className="mt-3 text-sm leading-relaxed text-vault-ink/75">{closeMsg}</p>}
  </>
  )}
+ </div>
  </div>
  </div>
  );

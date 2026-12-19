@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { parseTakaInput } from "@/lib/format";
 import { confirmCurrentBalance } from "@/lib/db";
 import { requireRetailer } from "@/lib/retailer-links";
 import { formatTaka } from "@/lib/format";
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
-  const amount = Number(body?.amount);
+  const amount = parseTakaInput(body?.amount);
   const note = String(body?.note ?? "").trim();
   const version = Number(body?.balanceVersion);
   if (!Number.isSafeInteger(invoiceId) || !Number.isSafeInteger(amount) || amount<=0 || !Number.isSafeInteger(version) || version<1 || note.length>500)

@@ -13,7 +13,7 @@ import { netFace } from "@/lib/db";
 import { bkashSandbox } from "@/lib/bkash";
 import SettlementBlocks from "../../SettlementBlocks";
 import BkashReconciliationPanel from "../../BkashReconciliationPanel";
-import { sourceLabel, isSimulatedPayment, cardCls, Kicker, SectionHeading, TopBar } from "../ui";
+import { isSimulatedPayment, cardCls, Kicker, TopBar } from "../ui";
 import { formatDateBD } from "@/lib/dates";
 import { formatTaka } from "@/lib/format";
 import { paymentState } from "@/lib/payment-state";
@@ -40,12 +40,7 @@ export const runtime = "nodejs";
 // the bottom, never as the headline, never in these states.
 const HISTORY_LABEL:Record<string,string>={pending:"Awaiting owner decision",substantiated:"Substantiated operational payment",nonoperational:"Confirmed sandbox or simulation",insufficient:"Insufficient evidence",correction:"Referred for correction"};
 
-/** Plain-language source for the latest-matched line. Simulated
- *  payments never reach this line (v0.12.0, §16 item 14) — the
- *  headline is a real payment only. */
-function settlementSourceLabel(source: string): string {
-  return sourceLabel(source);
-}
+
 
 // Settlement (v0.11.11): this page shows only settlement — the latest
 // matched payment, the full settlement panel, and the payments on
@@ -201,63 +196,15 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
         {/* (v0.16.0, P2 batch, audit J-P2-10: the demo-data badge used
             to sit here unconditionally — it now lives once in the
             TopBar, shown only on seeded demo data.) */}
-        <section aria-label="Settlement" className={cardCls + " mt-6"}>
-          <Kicker>Settlement</Kicker>
-          <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">Latest matched</h2>
-          {/* bKash sandbox vs live must be unmistakable (v0.11.16):
-              sandbox is the default; live only when BKASH_SANDBOX
-              is exactly "false". */}
-          <p className="mt-2">
-            <span className={`inline-block rounded-full border px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] ${isBkashSandbox ? "border-[#9a6a00]/50 bg-[#fdf3d7] text-[#9a6a00]" : "border-accent/40 bg-accent-soft text-accent"}`}>
-              {isBkashSandbox ? "bKash: Sandbox — test payments only, no real money moves" : "bKash: Live — real payments"}
-            </span>
-          </p>
-          {/* The matched line is one template string (v0.11.11, review
-              item 17): the arrows and spaces live inside the string,
-              so no extractor can drop the spaces between the pieces. */}
-          {latestMatched ? (
-            <p className="mt-2 text-[0.9rem] leading-relaxed text-vault-muted">
-              {/* One template string (v0.11.11, review item 17): the
-                  arrows and spaces live inside the string. An
-                  unreferenced cash payment has no invoice (v0.11.13),
-                  so its shop comes from the payment row itself and it
-                  reads as "Unreferenced cash" instead of a number.
-                  v0.12.0, §16 item 14: this line is a real payment
-                  only — simulated payments never headline here. */}
-              {`${settlementSourceLabel(latestMatched.source)} ${formatTaka(latestMatched.amount)} → ${shopName.get(latestMatched.shop_id ?? latestMatchedInvoice?.shop_id ?? -1) ?? ""} → ${latestMatchedInvoice ? latestMatchedInvoice.number : "Unreferenced cash"} → `}
-              <b className="font-semibold text-accent">Verified.</b>
-              {pendingCash.length > 0 && (
-                <>
-                  {" "}Cash {formatTaka(pendingCash[0].amount)} from {pendingCash[0].shopName} still needs the
-                  owner to confirm it{pendingCash.length > 1 ? ` (${pendingCash.length} waiting)` : ""}.
-                </>
-              )}
-            </p>
-          ) : (
-            <p className="mt-2 text-[0.9rem] leading-relaxed text-vault-muted">
-              No matched payments yet — the first verified payment shows here.
-              {pendingCash.length > 0 && (
-                <>
-                  {" "}Cash {formatTaka(pendingCash[0].amount)} from {pendingCash[0].shopName} still needs the
-                  owner to confirm it{pendingCash.length > 1 ? ` (${pendingCash.length} waiting)` : ""}.
-                </>
-              )}
-            </p>
-          )}
-          <p className="mt-3 text-sm">
-            <a
-              href="#settlement-full"
-              className="inline-flex min-h-[42px] items-center rounded-[10px] bg-accent px-4 py-2.5 text-[0.85rem] font-bold text-white transition-colors hover:bg-accent-deep"
-            >
-              Open settlement →
-            </a>
-          </p>
-        </section>
-
         {/* SETTLEMENT, MATCHED (full working panel) */}
-        <section id="settlement-full" className="mt-12 scroll-mt-4">
-          <Kicker>Settlement, matched</Kicker>
-          <SectionHeading>Payments matched to invoices.</SectionHeading>
+        <section id="settlement-full" className="mt-4 scroll-mt-4">
+          {/* v0.25.0: one page for money received — verify first, then record. */}
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="max-w-2xl text-sm text-vault-muted">Cash that staff or SRs record is <b>reported</b> until the owner verifies it. Only verified money reduces a bill.{latestMatched ? ` Latest verified: ${formatTaka(latestMatched.amount)} on ${latestMatchedInvoice ? latestMatchedInvoice.number : "Unreferenced cash"}.` : ""}</p>
+            <span className={`rounded-md border px-2 py-0.5 text-xs ${isBkashSandbox ? "border-[#9a6a00]/50 bg-[#fdf3d7] text-[#7a5500]" : "border-accent/40 bg-accent-soft text-accent"}`}>
+              {isBkashSandbox ? "bKash: sandbox — test payments only" : "bKash: live"}
+            </span>
+          </div>
           {(openTotal > PICKER_LIMIT || pickerQuery) && (
             <form method="get" className="mt-4 flex flex-wrap items-end gap-2 text-sm">
               <label>Find an open invoice (number or shop)
@@ -274,7 +221,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
               openInvoices={openInvoices}
               isAdmin={me.role === "admin"}
               currentUsername={me.username ?? ""}
-              pendingCash={await listPendingCashPayments(distributorId)}
+              pendingCash={pendingCash}
               trxNotes={await listBkashTrxNotes(distributorId)}
               shops={shops.map((s) => ({ id: s.id, name: s.name }))}
               bkashSandbox={isBkashSandbox}

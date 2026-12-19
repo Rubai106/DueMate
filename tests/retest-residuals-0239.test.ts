@@ -79,6 +79,7 @@ test("3: original due date survives the shift for ledger + evidence", async () =
     records
   );
   assert.match(timeline[0].detail, /due 2026-12-09 \(moved from 2026-12-05 because the delivery was late\)/);
-  assert.match(src("app/dashboard/ledger/page.tsx"), /moved from .* because the delivery was late/);
+  // v0.25.0: the retailer profile shows it per invoice (the Ledger became Retailers).
+  assert.match(src("app/dashboard/shops/[id]/page.tsx"), /moved from .* because the delivery was late/);
   assert.match(src("lib/evidence-db.ts"), /originalDueDate/);
 });

@@ -130,11 +130,23 @@ textarea {
 button {
   min-height: 40px;
 }
+/* Tables are real tables again: display:block + w-full + min-width made
+   the table element itself wider than its card, so the right column was
+   clipped with no way to scroll to it. Wide tables now scroll inside
+   their overflow-x-auto wrapper (with a shadow affordance), and the
+   money tables fit a 390px screen without scrolling at all. */
 table {
-  display: block;
   max-width: 100%;
-  overflow-x: auto;
+  border-collapse: collapse;
+}
+.overflow-x-auto {
   -webkit-overflow-scrolling: touch;
+  background:
+    linear-gradient(to right, rgba(247, 244, 236, 0), rgba(247, 244, 236, 0)) 0 0,
+    linear-gradient(to right, rgba(247, 244, 236, 0), rgba(28, 26, 21, 0.14)) 100% 0;
+  background-repeat: no-repeat;
+  background-size: 24px 100%, 24px 100%;
+  background-attachment: local, scroll;
 }
 th,
 td {

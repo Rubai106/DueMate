@@ -35,20 +35,23 @@ const UNSCOPED = [
 
 const PAGES: { file: string; scoped: RegExp[] }[] = [
   {
+    // v0.25.0: Today reads only aggregate SQL, each call scoped by the
+    // session tenant (lib/money.ts, lib/today.ts).
     file: "app/dashboard/page.tsx",
     scoped: [
-      /listShops\(distributorId\)/,
-      /listInvoices\(distributorId\)/,
-      /listPayments\(distributorId\)/,
-      /listPromises\(distributorId\)/,
+      /moneyByShop\(distributorId, todayISO\)/,
+      /verifiedReceived\(distributorId, /,
+      /todayActions\(distributorId, /,
+      /onboardingProgress\(distributorId\)/,
       // v0.15.0, Batch 4, audit J-P1-01: the page no longer calls
       // outstandingTotal — the money strip computes every figure
       // from the three scoped lists above.
     ],
   },
   {
-    file: "app/dashboard/ledger/page.tsx",
-    scoped: [/listShops\(distributorId\)/, /listInvoices\(distributorId\)/, /listPromises\(distributorId\)/],
+    // v0.25.0: the Ledger became Retailers (the old route only redirects).
+    file: "app/dashboard/retailers/page.tsx",
+    scoped: [/listShops\(distributorId\)/, /moneyByShop\(distributorId, todayISO\)/, /WHERE distributor_id=\$1 AND number ILIKE/, /WHERE r\.distributor_id = \$1/],
   },
   {
     file: "app/dashboard/queue/page.tsx",
@@ -71,7 +74,6 @@ const PAGES: { file: string; scoped: RegExp[] }[] = [
   {
     file: "app/dashboard/promises/page.tsx",
     scoped: [
-      /listShops\(distributorId\)/,
       /listInvoices\(distributorId\)/,
       /listPromises\(distributorId\)/,
       /listReceipts\(distributorId\)/,
@@ -85,6 +87,14 @@ const PAGES: { file: string; scoped: RegExp[] }[] = [
       /listEscalations\(distributorId\)/,
       /listUsers\(distributorId\)/,
     ],
+  },
+  {
+    file: "app/dashboard/shops/[id]/page.tsx",
+    scoped: [/shopProfile\(distributorId, id, role\)/, /shopRecords\(distributorId, id\)/, /moneyByShop\(distributorId, todayISO, \[id\]\)/],
+  },
+  {
+    file: "app/dashboard/follow-up/[invoiceId]/page.tsx",
+    scoped: [/loadFollowUpCase\(session\.distributorId, invoiceId/],
   },
   {
     file: "app/admin/page.tsx",
@@ -116,7 +126,8 @@ test("dashboard tenant helper: no session loads no rows", () => {
 test("queue + disputes pages: the global permissions map is only ever keyed by scoped shops", () => {
   for (const file of ["app/dashboard/queue/page.tsx", "app/dashboard/disputes/page.tsx"]) {
     const text = src(file);
-    assert.match(text, /permissionRecords\.get\(/, `${file} looks permissions up per shop, never lists them`);
+    // v0.25.0: the queue reads the scoped records map as `perms`.
+    assert.match(text, /permissionRecords\.get\(|perms\.get\(/, `${file} looks permissions up per shop, never lists them`);
     assert.doesNotMatch(text, /getPermissions\(\w*\)\.|Object\.values\(getPermissions/, `${file} never enumerates the global permissions map`);
   }
 });

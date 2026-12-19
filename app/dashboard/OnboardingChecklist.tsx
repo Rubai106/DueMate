@@ -46,14 +46,14 @@ export default function OnboardingChecklist({
   return (
     <section
       aria-label="Getting started"
-      className="mt-5 rounded-[14px] border border-accent/40 bg-accent-soft/60 p-5"
+      className="rounded-md border border-hairline bg-vault-panel p-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-vault-muted">
             Getting started · {doneCount} of {items.length} done
           </p>
-          <h2 className="mt-2 font-vault text-[1.25rem] font-semibold">
+          <h2 className="mt-1 text-base font-semibold">
             Welcome to DueMate, {businessName}.
           </h2>
           <p className="mt-1 max-w-xl text-[0.9rem] leading-relaxed text-vault-muted">
@@ -70,23 +70,23 @@ export default function OnboardingChecklist({
           </button>
         )}
       </div>
-      <ul className="mt-4 space-y-2">
+      <ul className="mt-3 divide-y divide-hairline">
         {items.map((item) => (
           <li
             key={item.label}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-[rgba(10,14,26,0.35)] px-4 py-3"
+            className="flex flex-wrap items-center justify-between gap-3 py-2.5"
           >
             <div className="text-sm">
               <span aria-hidden className={item.done ? "text-accent" : "text-vault-gold"}>
                 {item.done ? "✓ " : "○ "}
               </span>
-              <b className={item.done ? "text-vault-muted line-through" : ""}>{item.label}</b>
+              <b className={item.done ? "font-medium text-vault-muted" : ""}>{item.label}</b>
               <span className="block text-xs text-vault-muted">{item.hint}</span>
             </div>
             {!item.done && (
               <a
                 href={item.href}
-                className="inline-flex min-h-[38px] items-center rounded-[10px] bg-vault-gold px-4 py-2 text-[0.85rem] font-bold text-white transition-colors hover:bg-vault-goldsoft"
+                className="inline-flex min-h-10 items-center rounded-md bg-vault-gold px-3 text-sm font-semibold text-white hover:bg-vault-goldsoft"
               >
                 Do it →
               </a>

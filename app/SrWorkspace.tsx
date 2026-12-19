@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { cardCls, ghostBtn, goldBtn, inputCls } from "@/lib/ui";
-import { formatTaka } from "@/lib/format";
+import { formatTaka, parseTakaInput } from "@/lib/format";
 import { OUTCOME_LABEL } from "./RoutesPanel";
 import DateInput from "./DateInput";
 
@@ -49,7 +49,7 @@ export default function SrWorkspace() {
   }
   async function saveCash() {
     setBusy(true); setMsg(null);
-    const r = await post("/api/sr/cash", { invoiceId: Number(f.invoiceId), amount: Number(f.amount), receipt: f.receipt, idempotencyKey: key });
+    const r = await post("/api/sr/cash", { invoiceId: Number(f.invoiceId), amount: parseTakaInput(f.amount), receipt: f.receipt, idempotencyKey: key });
     setBusy(false);
     if (!r.ok) return setMsg({ kind: "err", text: r.body.error ?? "Not saved" });
     setMsg({ kind: "ok", text: r.body.message ?? "Recorded — waiting for the owner's check." }); reset(); void load();

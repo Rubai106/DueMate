@@ -70,8 +70,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   return (
-    <div className="min-h-screen bg-vault-navy font-vaultbody text-vault-ink antialiased min-[901px]:grid min-[901px]:grid-cols-[216px_1fr]">
-      <DashboardSidebar counts={counts} foot={foot} />
+    <div className="min-h-screen bg-vault-navy font-vaultbody text-vault-ink antialiased min-[901px]:grid min-[901px]:grid-cols-[208px_1fr]">
+      <div className="bg-vault-side"><DashboardSidebar counts={counts} foot={foot} role={String(me.role ?? "staff")} /></div>
       <main className="min-w-0">{children}</main>
     </div>
   );

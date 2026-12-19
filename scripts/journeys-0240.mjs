@@ -1,3 +1,6 @@
+// SUPERSEDED (v0.25.0): these are the v0.24.0 journeys; v0.25.0 renamed the
+// destinations and follow-up flow, so selectors/copy here abort on current
+// UI. Use scripts/journeys-0250.mjs. Kept for history, not deleted.
 // v0.24.0 — the brief's seven end-to-end browser journeys, against a
 // production build and a DISPOSABLE database whose name ends in _demo.
 //

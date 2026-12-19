@@ -1,38 +1,85 @@
-# User guide (v0.24.0)
+# User guide (v0.25.0)
 
-Every screen answers: where am I, what does this number mean, what should I do next. Money always shows *how certain* it is — **verified** (the owner confirmed it), **reported** (someone said so; not counted), **disputed** (under review; not chased), **agreed** (the retailer confirmed), **proposed** (not agreed yet).
+DueMate has six places. You see only the ones your role needs.
 
-Detailed role guides from earlier releases remain in [guides/](guides/) (owner onboarding, accountant, SR, retailer in Bangla, CSV import, credit notes, payment verification, trial).
+| Destination | What you do there | Who |
+|---|---|---|
+| **Today** | Where the money stands, and what needs a person today | Everyone |
+| **Retailers** | Find a retailer, add retailers and invoices, import a file | Everyone |
+| **Follow-up** | Who to contact next; call or visit; record what happened; routes and field visits; practice | Everyone |
+| **Agreements** | Commitments (proposals, confirmed, missed, what we promised) and disputes | Everyone |
+| **Money** | Verify and record payments, credit notes, overdue ageing, close-out and export | Payments and credit notes: everyone; reports: owner and accountant |
+| **Settings** | Business details, setup steps, integrations, team, plan | Owner |
 
-## Owner
+Money always says how certain it is:
+- **verified**: the owner confirmed it;
+- **reported**: someone said so, and it is not counted;
+- **proposed**: staff wrote it down, and the retailer hasn't confirmed;
+- **confirmed**: the retailer answered yes to a date (own link, or staff-attested in person), which is not money;
+- **disputed**: under review, and not asked for.
 
-- **Overview** — exceptions first: what is waiting for your check, disputes, commitments due.
-- **Retailer profile** (`/dashboard/shops/:id`, from the ledger, queue, ageing or disputes) — contact preference and permission, money split by certainty, invoices, **Next steps**, *Our commitments to this retailer*, and a dated record of everything on both sides.
-- **Settlement** — verify cash that staff or SRs reported; split a receipt across invoices; reverse with a reason. Nothing counts until you verify it.
-- **Disputes** — open cases, oldest first. Assign a reviewer, read evidence from both sides, decide with an outcome and a reason the retailer will see. When the retailer is right, prepare a credit note (Credit Notes) and link it; the decision itself never moves money. Decided cases stay on record; a later dispute on the same bill reopens the matter as a linked case.
-- **Promises** — the commitment lifecycle on one page: proposals waiting for retailers (you may withdraw one), your open commitments to retailers, confirmed commitments and their outcome.
-- **Routes & SRs**, **Credit Notes**, **Overdue Ageing**, **Close-out**, **Admin** (staff and roles).
+## First day (owner)
 
-## Accountant
+1. **Settings:** check the business name retailers will see.
+2. **Retailers → Add or import:** type retailers and their unpaid invoices, or import a CSV/Excel file or a khata photo. Bangla or English column names work. You review every row before it counts, and the same file is never imported twice.
+3. **Settings → Team (optional):** add an accountant, staff or SRs. Each role sees only what it needs.
+4. **Follow-up:** contact your first retailer.
 
-Import the day's invoices (Add Records), record cash (it waits for the owner), prepare credit notes, review and — when the owner allows it — decide disputes assigned to you, export the ledger. You cannot verify cash or approve your own credit note.
+Today shows these four steps until they are done.
 
-## Staff — the Call Companion
+## Every day
 
-Open **Call Queue**, find the bill (search covers every case, not just the page), open **Call companion**.
+**Today:** read *Needs action* first. It lists cash to verify, disputes with no reviewer, callbacks due, commitments due or missed, things we promised retailers, credit notes and field visits waiting. Each line opens exactly those records. *Money position* defines every number in a line:
 
-1. **How are you speaking?** *On my phone* shows **Open dialler** — your phone makes the call; DueMate cannot see whether it connects and records nothing. *Retailer is here in person* and *Shop visit* need no phone number.
-2. **Who is speaking?** Use the Bangla opening line. It does not mention the bill. If you cannot confirm it is the owner or the person who handles accounts, choose *Could not confirm* — DueMate then offers only outcomes that disclose nothing.
-3. **Is now a good time?** If not, record a callback or a decline.
-4. **The bill** appears only now, with a Bangla line that asks whether their records match before anything else.
-5. **What happened?** Choose the outcome that actually happened: no answer, callback requested, unavailable, identity not verified, terms discussed, retailer proposed an amount and date, retailer said yes to specific terms, dispute raised (all or part), payment reported, help requested, contact preference changed, follow-up declined, stop contact.
+> Owed = can be collected + disputed + on hold.
 
-"Proposed" and "said yes" create a **proposal waiting for the retailer** — not a commitment. In person, the retailer can confirm on your screen through the read-back (they see the exact invoice, amount and date and type their own yes). Otherwise they confirm on their bill link. "Payment reported" is a note; record actual cash in Settlement.
+**Follow-up → Who to contact:** the list is already in order: most overdue and biggest first, with a small lift for retailers who kept earlier commitments. Each row says why it is listed and gives one status:
+- Ready to call
+- No phone — visit
+- No call permission — visit
+- Follow up on (date)
+- Waiting for retailer's answer
+- Committed for (date)
+- Verify payment first
+- Disputed — do not ask
+- Follow-up blocked (with when to reconsider)
+
+Choose **Follow up** and follow [Calling, recording and retailer confirmation](CALLING-AND-CONFIRMATION.md):
+1. Read the brief.
+2. **Call retailer**: your phone dials.
+3. Use the guide.
+4. Come back and record what happened.
+
+If terms were agreed, send the retailer's review link, or on a visit let them answer on your device.
+
+**A retailer's profile** (from Retailers, the queue, or any name) has everything about them in one place:
+- actions: Follow up, Record a visit, Add invoice, Record cash received;
+- money by certainty;
+- invoices, with dates moved by late deliveries;
+- proposals and confirmed commitments;
+- what we promised them;
+- disputes;
+- payments, follow-up history, and the full record;
+- contact details, which you can change: preference for everyone; name for owner and accountant; phone correction for the owner;
+- permission the retailer gave you in person, which you can record;
+- their bill link.
+
+## Money (owner and accountant)
+
+- **Payments.** Cash staff or SRs record is *reported* until the owner verifies it at the top of the page. Record cash against a bill, or as cash with no bill yet; the owner assigns it later. A retried or double-clicked entry is saved once. A wrong entry is rejected with a reason, or reversed with a reason after verification. Nothing is deleted.
+- **Credit notes.** Returns, damage and discounts. Staff or the accountant prepare one; the owner (or the accountant, if the owner allows it) approves it, and only then does the balance fall.
+- **Disputes (Agreements → Disputes).** The owner assigns a reviewer (owner or accountant), who reads both sides' evidence and records an outcome with a reason the retailer sees. Correcting the money is a separate credit note, linked to the decision. A later dispute on the same bill links to the earlier one, whose decision stays on record.
+- **Close-out & export** and **Overdue ageing** give the period figures.
 
 ## SR (field)
 
-`/sr` on your phone: only your route's shops, most overdue first. Record a visit (what you heard is staff-entered, reviewed by the office), report cash (pending until the owner verifies), make a one-time bill link.
+The phone app `/sr` shows only your route's shops, most overdue first. Record a visit: what the retailer said is a staff note, reviewed by the office. Report cash, which waits for the owner's verification, and send a bill link.
 
 ## Retailer (বাংলা / English)
 
-Open the one-time link your distributor sends. You see your bills, what is verified and what is still owed. Under **আপনার উত্তরের অপেক্ষায় / Waiting for your answer** you can confirm or decline terms the distributor's staff wrote down after talking with you — saying no is fine and changes nothing else. **পরিবেশক আপনাকে যা করবেন বলেছেন / What your distributor will do** lists their commitments to you. You can dispute a bill (all of it or an amount), add an explanation or a photo while it is under review, and see the decision and its reason. Using the link is optional; you can always deal with your SR or the office in person.
+The retailer needs no app and no account. They open the private link you send (valid once, for 24 hours):
+- they see the **total owed**, then each bill with a few choices: confirm the amount, report a problem (all or part of the bill), say when they can pay or ask for help, and bKash if it is switched on;
+- they answer proposals (confirm or decline; declining changes nothing else);
+- they see what the distributor has committed to do, and their disputes with the decision and reason.
+
+They can also say whether staff may phone them, and change that at any time.

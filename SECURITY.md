@@ -6,7 +6,7 @@ issue, and allow time for a fix before disclosure.
 
 Current state, stated plainly: no external security assessment has been
 performed yet. The internal audit record is in
-[docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md) and the security/privacy
+[docs/archive/SECURITY-AUDIT.md](docs/archive/SECURITY-AUDIT.md) and the security/privacy
 guide in [docs/guides/SECURITY-AND-PRIVACY.md](docs/guides/SECURITY-AND-PRIVACY.md).
 
 Never commit secrets. Configuration comes from environment variables only

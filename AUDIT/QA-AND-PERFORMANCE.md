@@ -45,8 +45,8 @@ Final read p95 rose about 42%, write p95 fell about 21% and throughput fell abou
 
 ## Reproduce safely
 
-1. Use an isolated PostgreSQL instance. Set DATABASE_URL to a fresh loopback duemate_test for automated tests, with local Tesseract languages and network fixtures. Run npm ci, npm test, npx tsc --noEmit and npm run build. The review used an existing dependency tree. See [installation](../docs/INSTALL.md).
-2. For browser checks point both server and runner to a separate blank loopback duemate_demo. Use ephemeral secrets per [environment](../docs/ENVIRONMENT.md), DUEMATE_DEMO_DATASET=true and DUEMATE_SEED_DEMO_STAFF=true. Run npm run seed. Never enable demo flags on operational data. Do not configure real provider credentials.
+1. Use an isolated PostgreSQL instance. Set DATABASE_URL to a fresh loopback duemate_test for automated tests, with local Tesseract languages and network fixtures. Run npm ci, npm test, npx tsc --noEmit and npm run build. The review used an existing dependency tree. See [installation](../docs/archive/INSTALL.md).
+2. For browser checks point both server and runner to a separate blank loopback duemate_demo. Use ephemeral secrets per [environment](../docs/archive/ENVIRONMENT.md), DUEMATE_DEMO_DATASET=true and DUEMATE_SEED_DEMO_STAFF=true. Run npm run seed. Never enable demo flags on operational data. Do not configure real provider credentials.
 3. Start the built app on 127.0.0.1 port 3220. The assisted test used CALL_HOURS_START=00:00 and CALL_HOURS_END=23:59 only in this isolated environment. Set BASE_URL and DUEMATE_REHEARSAL_URL to that local origin, DUEMATE_BROWSER and CHROMIUM_PATH to a Chromium binary, and DUEMATE_EVIDENCE_OUTPUT to a private temporary directory. Set DUEMATE_LOAD_TEST_DISPOSABLE=true for the load script.
 4. Run node scripts/load-20-users.mjs, node scripts/rehearse.mjs, then node scripts/review-browser.mjs. Serve the same build on loopback port 3218 for node scripts/cash-review.mjs. Use a fresh disposable dataset for another run. The scripts create synthetic records. Discard the instance and local evidence securely.
 

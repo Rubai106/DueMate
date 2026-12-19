@@ -58,7 +58,7 @@ async function mkTypedShop(number: string): Promise<{ shop: number; inv: number 
 test("mic-denied: the denial note points at the typed input", () => {
   assert.match(
     live,
-    /Microphone access is needed for the demo call — or type your reply below instead\./
+    /Microphone access is needed for the practice conversation — or type your reply below instead\./
   );
 });
 
@@ -66,7 +66,7 @@ test("mic-absent: a missing mic lands in the same catch as a denial", async () =
   // No mic hardware / insecure context → navigator.mediaDevices is
   // undefined → getUserMedia throws inside the same try, and the
   // catch points at typing. Pin the catch, not a hardware probe.
-  assert.match(live, /catch\s*\{\s*setNote\("Microphone access is needed for the demo call/);
+  assert.match(live, /catch\s*\{\s*setNote\("Microphone access is needed for the practice conversation/);
 });
 
 test("noisy room: an unheard turn points at the typed input", () => {

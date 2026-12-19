@@ -3,7 +3,7 @@ import { cardCls, Kicker, TopBar } from "../ui";
 import { dashboardSession } from "../tenant";
 import { captureSnapshot, listSnapshots, promisePerformance, disputeAgeing, periodSources } from "@/lib/intelligence-db";
 import { trend, ageingMovement, explainChange } from "@/lib/intelligence";
-import { canExport } from "@/lib/roles";
+import { canExport, canViewOfficeReports } from "@/lib/roles";
 import { formatTaka } from "@/lib/format";
 import { inputCls, ghostBtn } from "@/lib/ui";
 import { dhakaToday } from "@/lib/api-helpers";
@@ -20,6 +20,7 @@ type SP = Promise<Record<string, string | undefined>>;
 export default async function AgeingPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const { distributorId, role } = await dashboardSession();
+  if (!canViewOfficeReports(role)) return (<><TopBar section="ageing" /><p className="m-7 rounded-md border border-hairline bg-vault-panel px-4 py-3 text-sm">Only the owner or an accountant can open Overdue ageing.</p></>);
   if (canExport(role)) { try { await captureSnapshot(distributorId, dhakaToday(), "opportunistic", { refresh: true }); } catch {} }
   const snapshots = await listSnapshots(distributorId, 50, 0, sp.hist ?? "");
   const promisePerf = await promisePerformance(distributorId);
@@ -91,7 +92,30 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
           </form>
         </section>
 
-        <section className={cardCls + " mt-6 overflow-x-auto"} aria-label="Ageing buckets">
+        <section className={cardCls + " mt-6"} aria-label="Ageing buckets">
+          {/* Mobile: one stacked card per bucket so every amount is visible
+              at 390px; the wide table returns from sm up. */}
+          <ul className="grid gap-3 sm:hidden">
+            {AGEING_BUCKETS.map((b) => {
+              const r = summary.find((x) => x.bucket === b.key)!;
+              const rows: [string, string][] = [["Outstanding (undisputed)", formatTaka(r.outstanding)], ["Verified paid", formatTaka(r.verified_paid)], ["Disputed", formatTaka(r.disputed)], ["Held", formatTaka(r.held)], ["In review", formatTaka(r.in_review)], ["Cash waiting check", formatTaka(r.pending_cash)], ["Credit notes waiting", formatTaka(r.pending_credits)]];
+              return (
+                <li key={b.key} className="rounded-md border border-hairline p-3">
+                  <a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href={qs({ bucket: b.key, page: undefined })}>{b.label}</a>
+                  <span className="text-xs text-vault-muted"> · {r.shops} shops · {r.invoices} invoices</span>
+                  <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 text-sm">
+                    {rows.map(([label, v]) => (<div key={label} className="contents"><dt className="text-vault-muted">{label}</dt><dd className="whitespace-nowrap text-right font-mono tabular-nums">{v}</dd></div>))}
+                  </dl>
+                </li>
+              );
+            })}
+            <li className="rounded-md border border-hairline p-3 font-semibold">Total · {total.invoices} invoices
+              <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 text-sm font-normal">
+                {([["Outstanding (undisputed)", total.outstanding], ["Verified paid", total.verified_paid], ["Disputed", total.disputed], ["Held", total.held], ["In review", total.in_review], ["Cash waiting check", total.pending_cash], ["Credit notes waiting", total.pending_credits]] as [string, number][]).map(([label, v]) => (<div key={label} className="contents"><dt className="text-vault-muted">{label}</dt><dd className="whitespace-nowrap text-right font-mono tabular-nums">{formatTaka(v)}</dd></div>))}
+              </dl>
+            </li>
+          </ul>
+          <div className="hidden overflow-x-auto sm:block">
           <table data-numeric="true" className="w-full min-w-[860px] text-sm">
             <caption className="sr-only">Outstanding by days overdue</caption>
             <thead className="text-left text-xs text-vault-muted">
@@ -116,6 +140,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
               </tr>
             </tbody>
           </table>
+          </div>
           <p className="mt-3 text-xs text-vault-muted">Today&apos;s snapshot refreshes on every owner/accountant visit so it reconciles with the live ledger; past days never change. Missed days stay gaps — never fabricated.</p>
         </section>
 
@@ -133,9 +158,9 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
               <p className="mt-1">Promise performance: kept {promisePerf.kept}, broken {promisePerf.broken}, expired {promisePerf.expired}, open {promisePerf.open} (denominator {promisePerf.total}).</p>
               <p className="mt-1">Disputes: {disputeAge.map((d:any)=>`${d.status} ${d.n}, ${d.oldest_days===null||d.oldest_days===undefined?"duration unknown":`oldest ${Math.round(Number(d.oldest_days))}d`}${Number(d.unknown_duration)>0?` (${d.unknown_duration} unknown duration)`:""}`).join(" · ") || "none"}</p>
               <form method="get" className="mt-3"><label className="text-sm">Search history (date) <input name="hist" defaultValue={sp.hist ?? ""} className={inputCls} /></label> <button className={ghostBtn} type="submit">Search</button></form>
-              <div className="mt-2 overflow-x-auto"><table data-numeric="true" className="w-full min-w-[640px] text-sm"><caption className="sr-only">Daily snapshot history</caption>
-              <thead className="text-left text-xs text-vault-muted"><tr><th className="py-2">Date</th><th>Outstanding (all non-settled)</th><th>Disputed</th><th>Held</th><th>Pending cash</th><th>Invoices</th><th>Shops</th></tr></thead>
-              <tbody>{snapshots.map((x:any)=><tr key={x.id} className="border-t border-hairline"><td className="py-1">{String(x.business_date).slice(0,10)}</td><td className="font-mono">{formatTaka(Number(x.total_outstanding))}</td><td className="font-mono">{formatTaka(Number(x.disputed))}</td><td className="font-mono">{formatTaka(Number(x.held ?? 0))}</td><td className="font-mono">{formatTaka(Number(x.pending_cash))}</td><td>{x.outstanding_invoices}</td><td>{x.shops_with_debt}</td></tr>)}</tbody></table></div>
+              <div className="mt-2 overflow-x-auto"><table data-numeric="true" className="w-full text-sm"><caption className="sr-only">Daily snapshot history</caption>
+              <thead className="text-left text-xs text-vault-muted"><tr><th className="py-2">Date</th><th>Outstanding (all non-settled)</th><th>Disputed</th><th className="hidden sm:table-cell">Held</th><th className="hidden sm:table-cell">Pending cash</th><th className="hidden sm:table-cell">Invoices</th><th className="hidden sm:table-cell">Shops</th></tr></thead>
+              <tbody>{snapshots.map((x:any)=><tr key={x.id} className="border-t border-hairline"><td className="py-1">{String(x.business_date).slice(0,10)}</td><td className="font-mono">{formatTaka(Number(x.total_outstanding))}</td><td className="font-mono">{formatTaka(Number(x.disputed))}</td><td className="hidden font-mono sm:table-cell">{formatTaka(Number(x.held ?? 0))}</td><td className="hidden font-mono sm:table-cell">{formatTaka(Number(x.pending_cash))}</td><td className="hidden sm:table-cell">{x.outstanding_invoices}</td><td className="hidden sm:table-cell">{x.shops_with_debt}</td></tr>)}</tbody></table></div>
             </div>; })()}
         </section>
         <section className={cardCls + " mt-6"} aria-label="Invoices">
@@ -149,7 +174,26 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
             </div>
           </div>
           {list.rows.length === 0 ? <p className="mt-3 text-sm text-vault-muted">No unpaid invoices match.</p> : (
-            <div className="mt-3 overflow-x-auto">
+            <>
+            <ul className="mt-3 grid gap-3 sm:hidden">
+              {list.rows.map((r) => {
+                const owed = Number(r.amount) - Number(r.allocated_total) - Number(r.credited_total);
+                return (
+                  <li key={r.id} className="rounded-md border border-hairline p-3 text-sm">
+                    <a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href={`/dashboard/shops/${r.shop_id}`}>{r.shop_name}</a>
+                    <span className="text-vault-muted"> · {r.number} · due {String(r.due_date).slice(0, 10)} · {Number(r.days_overdue)} days late</span>
+                    <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3">
+                      <dt className="text-vault-muted">Still owed</dt><dd className="whitespace-nowrap text-right font-mono font-semibold tabular-nums">{formatTaka(owed)}</dd>
+                      <dt className="text-vault-muted">Invoice amount</dt><dd className="whitespace-nowrap text-right font-mono tabular-nums">{formatTaka(Number(r.amount))}</dd>
+                      <dt className="text-vault-muted">Paid (verified)</dt><dd className="whitespace-nowrap text-right font-mono tabular-nums">{formatTaka(Number(r.allocated_total))}</dd>
+                      <dt className="text-vault-muted">Credits</dt><dd className="whitespace-nowrap text-right font-mono tabular-nums">{formatTaka(Number(r.credited_total))}</dd>
+                    </dl>
+                    <p className="mt-1 text-xs text-vault-muted">{r.status === "DISPUTED" ? "Disputed — not chased" : r.status === "OPEN" ? "Open" : "Held / in review"}{r.route_name ? ` · ${r.route_name}` : ""}{r.sr_username ? ` · ${r.sr_username}` : ""}</p>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="mt-3 hidden overflow-x-auto sm:block">
               <table data-numeric="true" className="w-full min-w-[820px] text-sm">
                 <thead className="text-left text-xs text-vault-muted"><tr><th className="py-2">Shop</th><th>Invoice</th><th>Route / SR</th><th>Due</th><th>Days late</th><th>Invoice amount</th><th>Paid (verified)</th><th>Credits</th><th>Still owed</th><th>Status</th></tr></thead>
                 <tbody>
@@ -172,6 +216,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
                 </tbody>
               </table>
             </div>
+            </>
           )}
           {pages > 1 && (
             <nav className="mt-3 flex gap-3 text-sm" aria-label="Pages">

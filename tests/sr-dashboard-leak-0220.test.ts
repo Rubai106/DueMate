@@ -31,6 +31,8 @@ test("no dashboard page reads the session itself — all go through tenant.ts", 
   for (const p of pages) {
     const src = readFileSync(p, "utf8");
     assert.doesNotMatch(src, /getMePayload|getSessionUser|resolveSession/, `${path.relative(process.cwd(), p)} must use dashboardSession/dashboardDistributorId`);
+    // v0.25.0: a redirect-only page (old URL) reads no data and needs no tenant.
+    if (/\bredirect\(/.test(src) && !/TopBar/.test(src)) { assert.doesNotMatch(src, /from "@\/lib\/db"/); continue; }
     assert.match(src, /dashboardSession\((\{ ?userId: true ?\})?\)|dashboardDistributorId\(\)/, `${path.relative(process.cwd(), p)} takes its tenant from tenant.ts`);
   }
 });

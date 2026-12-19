@@ -32,6 +32,18 @@ export function canApproveAdjustment(role: string, policy: AdjustmentPolicy): bo
   return role === "admin" || (role === "accountant" && policy === "owner_or_accountant");
 }
 
+/** Owner-only surfaces (Settings · Plan/Impact/Partner API, team). */
+export function isOwner(role: string): boolean {
+  return role === "admin";
+}
+
+/** Office reports (Money · ageing/close-out/balance explanation):
+ *  owner and accountant, per the nav matrix in lib/nav.ts. Hiding the
+ *  nav entry is not enforcement — pages and APIs check this server-side. */
+export function canViewOfficeReports(role: string): boolean {
+  return role === "admin" || role === "accountant";
+}
+
 export function canExport(role: string): boolean {
   return role === "admin" || role === "accountant";
 }

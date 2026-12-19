@@ -86,12 +86,13 @@ test("J-P2-02: the unified pages import the shared atoms", () => {
     "admin/AdminPanel.tsx": ["inputCls", "goldBtn", "ghostBtn", "cardCls"],
     "receipts/verify/page.tsx": ["inputCls", "goldBtn", "ghostBtn"],
     "AddForms.tsx": ["inputCls"],
-    "AutoCallLive.tsx": ["inputCls", "goldBtn", "ghostBtn"],
-    "CallPanel.tsx": ["inputCls", "goldBtn", "ghostBtn"],
+    "FollowUpWorkflow.tsx": ["inputCls", "goldBtn", "ghostBtn"],
+    "RetailerContact.tsx": ["inputCls", "goldBtn", "ghostBtn"],
+    "CallPanel.tsx": ["inputCls", "goldBtn"],
     "DisputeResolveCard.tsx": ["inputCls", "goldBtn", "ghostBtn"],
     "ImportPanel.tsx": ["inputCls", "goldBtn"],
     "LiveCall.tsx": ["inputCls", "goldBtn"],
-    "PolicyPanel.tsx": ["inputCls", "goldBtn", "ghostBtn"],
+    "PolicyPanel.tsx": ["inputCls", "ghostBtn"],
     "PromisePanel.tsx": ["inputCls", "goldBtn", "ghostBtn"],
     "SettlementBlocks.tsx": ["inputCls", "goldBtn"],
     "BkashReconciliationPanel.tsx": ["inputCls", "goldBtn", "ghostBtn"],
@@ -120,10 +121,8 @@ test("J-P2-02: no local atom definitions remain (except the StaffBar pill)", () 
     // StaffBar's ghostBtn is a genuinely different shape (a rounded
     // pill for the top bar), not a copy of the shared ghost button —
     // it is the one deliberate exception.
-    if (rel === "StaffBar.tsx") {
-      assert.match(src, /rounded-full/, "StaffBar keeps its pill-shaped button");
-      continue;
-    }
+    // v0.25.0: StaffBar uses the shared ghost button too (no exception left).
+    if (rel === "StaffBar.tsx") assert.match(src, /import \{ ghostBtn as sharedGhost \} from "@\/lib\/ui"/, "StaffBar uses the shared button");
     assert.doesNotMatch(src, /^const (inputCls|goldBtn|ghostBtn) =/m, `${rel} still defines its own atoms`);
   }
 });

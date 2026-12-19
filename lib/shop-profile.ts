@@ -6,8 +6,16 @@ import { getPool } from "./db.ts";
 
 export interface ShopProfile {
   shop: { id: number; name: string; phone: string; created_at: string; route: string | null; sr: string | null; credit_limit: number | null;
-    preferred_contact: string | null; contact_note: string | null; weekly_cap: number;
-    contact: { allowed: boolean; withdrawn: boolean; granted_by: string | null; granted_at: string | null } };
+    preferred_contact: string | null; contact_note: string | null;
+    // The retailer's weekly limit figure: owner only (privacy promise —
+    // staff/accountant never see the number). null for every other role,
+    // and null is also what leaves the server in the page payload.
+    weekly_cap: number | null;
+    contact: { allowed: boolean; withdrawn: boolean; granted_by: string | null; granted_at: string | null;
+      // Actual consent source, so labels never call a staff toggle
+      // "allowed by the retailer" (lib/consent.ts consentKind reads these).
+      channel: string | null; scope: string | null; consent_version: string | null;
+      consent_granted_at: string | null; withdrawn_at: string | null } };
   money: { face: number; verified: number; credited: number; outstanding: number; disputed: number; pending_cash: number; pending_credits: number;
     overdue: number; open_invoices: number; committed: number };
   invoices: { id: number; number: string; amount: number; due_date: string; status: string; allocated: number; credited: number; remaining: number;
@@ -16,12 +24,14 @@ export interface ShopProfile {
   next: { text: string; href: string }[];
 }
 
-export async function shopProfile(tenant: number, shopId: number): Promise<ShopProfile | null> {
+export async function shopProfile(tenant: number, shopId: number, role = ""): Promise<ShopProfile | null> {
   const pool = getPool();
   const shop = (await pool.query(
-    `SELECT s.id, s.name, s.phone, s.created_at, r.name AS route, u.username AS sr, s.credit_limit, s.preferred_contact, s.contact_note, s.weekly_cap,
-            p.calls_allowed, p.withdrawn_at, p.captured_by, coalesce(p.consent_granted_at, p.captured_at) AS granted_at
-     FROM shops s LEFT JOIN routes r ON r.id=s.route_id LEFT JOIN users u ON u.id=r.sr_user_id LEFT JOIN shop_permissions p ON p.shop_id=s.id
+    `SELECT s.id, s.name, s.phone, s.created_at, r.name AS route, u.username AS sr, s.credit_limit, s.preferred_contact, s.contact_note, b.weekly_cap,
+            p.calls_allowed, p.withdrawn_at, p.captured_by, p.channel, p.scope, p.consent_version, p.consent_granted_at,
+            coalesce(p.consent_granted_at, p.captured_at) AS granted_at
+     FROM shops s JOIN businesses b ON b.id=s.business_id
+     LEFT JOIN routes r ON r.id=s.route_id LEFT JOIN users u ON u.id=r.sr_user_id LEFT JOIN shop_permissions p ON p.shop_id=s.id
      WHERE s.id=$1 AND s.distributor_id=$2`, [shopId, tenant])).rows[0];
   if (!shop) return null;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
@@ -76,7 +86,7 @@ export async function shopProfile(tenant: number, shopId: number): Promise<ShopP
                 coalesce('৳' || to_char(v.proposed_amount, 'FM999,999,999,990') || ' by ' || v.proposed_date::text || ' (staff-entered) · ', '') || left(v.note, 120), 'info'
            FROM field_visits v WHERE v.shop_id=$1 AND v.distributor_id=$2
        ) t ORDER BY at DESC LIMIT 150`, [shopId, tenant]),
-    pool.query(`SELECT count(*)::int AS n FROM commitment_proposals WHERE shop_id=$1 AND distributor_id=$2 AND status='awaiting_retailer'`, [shopId, tenant]),
+    pool.query(`SELECT count(*)::int AS n FROM commitment_proposals WHERE shop_id=$1 AND distributor_id=$2 AND status='awaiting_retailer' AND promised_date >= (now() AT TIME ZONE 'Asia/Dhaka')::date AND created_at >= now() - interval '14 days'`, [shopId, tenant]),
     pool.query(`SELECT count(*) FILTER (WHERE due_date < $3::date)::int AS overdue, count(*)::int AS open FROM distributor_commitments
                 WHERE shop_id=$1 AND distributor_id=$2 AND status='open'`, [shopId, tenant, today]),
     pool.query(`SELECT count(*)::int AS n FROM disputes d JOIN invoices i ON i.id=d.invoice_id WHERE i.shop_id=$1 AND i.distributor_id=$2 AND d.status='OPEN'`, [shopId, tenant]),
@@ -100,23 +110,74 @@ export async function shopProfile(tenant: number, shopId: number): Promise<ShopP
   };
   const next: { text: string; href: string }[] = [];
   if (n(decisions.rows[0]?.n) > 0) next.push({ text: `${decisions.rows[0].n} dispute(s) waiting for a decision — no payment requests on those bills until decided`, href: "/dashboard/disputes" });
-  if (money.pending_cash > 0) next.push({ text: `Verify reported cash before asking for more money`, href: "/dashboard/settlement" });
+  if (money.pending_cash > 0) next.push({ text: `Verify reported cash before asking for more money`, href: "/dashboard/settlement#verify" });
   if (money.pending_credits > 0) next.push({ text: `A credit note is waiting for approval`, href: "/dashboard/adjustments" });
   if (n(ours.rows[0]?.overdue) > 0) next.push({ text: `${ours.rows[0].overdue} of our own commitments to this shop are overdue`, href: `#our-commitments` });
-  if (n(proposals.rows[0]?.n) > 0) next.push({ text: `A proposal is waiting for the retailer's confirmation — share their bill link or review it in person`, href: `#timeline` });
-  if (n(promises.rows[0]?.past_due) > 0) next.push({ text: `A commitment's date has passed — check whether it was kept`, href: "/dashboard/promises" });
-  if (money.overdue > 0 && next.length === 0) next.push({ text: `Overdue balance with nothing pending — open the Call Companion from the queue`, href: `/dashboard/queue?q=${encodeURIComponent(shop.name)}` });
+  if (n(proposals.rows[0]?.n) > 0) next.push({ text: `A proposal is waiting for the retailer's own answer — send their review link if they have not seen it`, href: `#agreements` });
+  if (n(promises.rows[0]?.past_due) > 0) next.push({ text: `A confirmed commitment's date has passed without a verified payment — follow up`, href: "#agreements" });
+  const urgent = rows.filter((r) => r.status === "OPEN" && n(r.collectible) > 0 && n(r.pending_declarations) === 0 && n(r.pending_adjustments) === 0)
+    .sort((a, b) => n(b.days_overdue) - n(a.days_overdue) || n(b.collectible) - n(a.collectible))[0];
+  if (money.overdue > 0 && next.length === 0 && urgent) next.push({ text: `Overdue with nothing pending — follow up on ${urgent.number}`, href: `/dashboard/follow-up/${urgent.id}` });
   return {
     shop: { id: shop.id, name: shop.name, phone: shop.phone, created_at: new Date(shop.created_at).toISOString(), route: shop.route, sr: shop.sr,
       credit_limit: shop.credit_limit === null ? null : n(shop.credit_limit), preferred_contact: shop.preferred_contact, contact_note: shop.contact_note,
-      weekly_cap: n(shop.weekly_cap),
+      weekly_cap: role === "admin" ? n(shop.weekly_cap) : null,
       contact: { allowed: Boolean(shop.calls_allowed) && !shop.withdrawn_at, withdrawn: Boolean(shop.withdrawn_at), granted_by: shop.captured_by ?? null,
-        granted_at: shop.granted_at ? String(shop.granted_at) : null } },
+        granted_at: shop.granted_at ? String(shop.granted_at) : null,
+        channel: shop.channel ?? null, scope: shop.scope ?? null, consent_version: shop.consent_version ?? null,
+        consent_granted_at: shop.consent_granted_at ? new Date(shop.consent_granted_at).toISOString() : null,
+        withdrawn_at: shop.withdrawn_at ? new Date(shop.withdrawn_at).toISOString() : null } },
     money,
     invoices: rows.map((r) => ({ id: r.id, number: r.number, amount: n(r.amount), due_date: r.due_date, status: r.status, allocated: n(r.allocated),
       credited: n(r.credited), remaining: n(r.remaining), days_overdue: n(r.days_overdue), dispute_reference: r.dispute_reference,
       disputed_amount: r.disputed_amount === null ? null : n(r.disputed_amount) })),
     timeline: timeline.rows.map((t) => ({ at: String(t.at instanceof Date ? t.at.toISOString() : t.at), kind: t.kind, title: t.title, detail: t.detail, state: t.state })),
     next,
+  };
+}
+
+// v0.25.0 — the profile's record lists, each in plain words. Tenant-scoped
+// through the shop (the caller has already loaded the shop for this tenant).
+export interface ShopRecords {
+  payments: { id: number; at: string; invoice: string | null; amount: number; source: string; state: "verified" | "reported" | "rejected" | "reversed" }[];
+  commitments: { id: number; invoice: string; amount: number; date: string; status: string; source: string | null }[];
+  proposals: { id: number; invoice: string; invoiceId: number; amount: number; date: string; status: string; channel: string; by: string; at: string; decidedVia: string | null }[];
+  disputes: { id: number; reference: string; invoice: string; status: string; amount: number | null; category: string; outcome: string | null; reason: string | null; at: string }[];
+  followUps: { id: number; at: string; invoice: string; result: string; channel: string | null; by: string; initiatedBy: string; reviewOn: string | null; note: string | null }[];
+}
+
+export async function shopRecords(tenant: number, shopId: number): Promise<ShopRecords> {
+  const pool = getPool();
+  const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
+  const [pay, prom, prop, disp, fu] = await Promise.all([
+    pool.query(`SELECT p.id, p.created_at, i.number, p.amount, p.source, p.matched, p.matched_at,
+                       EXISTS (SELECT 1 FROM allocation_reversals r WHERE r.payment_id = p.id) AS reversed
+                  FROM payments p LEFT JOIN invoices i ON i.id = p.invoice_id
+                  JOIN shops s ON s.id = coalesce(p.shop_id, i.shop_id)
+                 WHERE coalesce(p.shop_id, i.shop_id) = $1 AND s.distributor_id = $2 AND p.source NOT IN ('STRIPE_SIM','STRIPE')
+                 ORDER BY p.id DESC LIMIT 100`, [shopId, tenant]),
+    pool.query(`SELECT p.id, i.number, p.amount, p.promised_date::text AS d, p.status, p.confirmation_source
+                  FROM promises p JOIN invoices i ON i.id = p.invoice_id
+                 WHERE i.shop_id = $1 AND i.distributor_id = $2 ORDER BY p.id DESC LIMIT 50`, [shopId, tenant]),
+    pool.query(`SELECT c.id, i.number, c.invoice_id, c.amount, c.promised_date::text AS d, c.status, c.channel, u.username, c.created_at, c.decided_via
+                  FROM commitment_proposals c JOIN invoices i ON i.id = c.invoice_id JOIN users u ON u.id = c.recorded_by
+                 WHERE c.shop_id = $1 AND c.distributor_id = $2 ORDER BY c.id DESC LIMIT 50`, [shopId, tenant]),
+    pool.query(`SELECT d.id, d.reference, i.number, d.status, d.disputed_amount, d.category, x.outcome, x.decision, d.created_at
+                  FROM disputes d JOIN invoices i ON i.id = d.invoice_id LEFT JOIN dispute_decisions x ON x.dispute_id = d.id
+                 WHERE i.shop_id = $1 AND i.distributor_id = $2 ORDER BY d.id DESC LIMIT 50`, [shopId, tenant]),
+    pool.query(`SELECT r.id, r.created_at, i.number, r.result, r.channel, u.username, r.initiated_by, r.review_on::text AS review_on, r.note
+                  FROM follow_up_reviews r JOIN invoices i ON i.id = r.invoice_id JOIN users u ON u.id = r.actor_id
+                 WHERE i.shop_id = $1 AND r.distributor_id = $2 ORDER BY r.id DESC LIMIT 50`, [shopId, tenant]),
+  ]);
+  return {
+    payments: pay.rows.map((r) => ({ id: r.id, at: iso(r.created_at), invoice: r.number ?? null, amount: Number(r.amount), source: String(r.source),
+      state: r.reversed ? (r.matched_at ? "reversed" : "rejected") : r.matched ? "verified" : "reported" })),
+    commitments: prom.rows.map((r) => ({ id: r.id, invoice: r.number, amount: Number(r.amount), date: r.d, status: r.status, source: r.confirmation_source })),
+    proposals: prop.rows.map((r) => ({ id: r.id, invoice: r.number, invoiceId: r.invoice_id, amount: Number(r.amount), date: r.d, status: r.status, channel: r.channel,
+      by: r.username, at: iso(r.created_at), decidedVia: r.decided_via })),
+    disputes: disp.rows.map((r) => ({ id: r.id, reference: r.reference, invoice: r.number, status: r.status, amount: r.disputed_amount === null ? null : Number(r.disputed_amount),
+      category: r.category, outcome: r.outcome, reason: r.decision, at: iso(r.created_at) })),
+    followUps: fu.rows.map((r) => ({ id: r.id, at: iso(r.created_at), invoice: r.number, result: r.result, channel: r.channel, by: r.username,
+      initiatedBy: r.initiated_by, reviewOn: r.review_on, note: r.note })),
   };
 }

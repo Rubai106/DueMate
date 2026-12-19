@@ -1,4 +1,4 @@
-# Product overview — DueMate v0.24.0
+# Product overview — DueMate v0.25.0
 
 ## The problem
 
@@ -12,15 +12,15 @@ A record-and-agreement system for that relationship, used by the distributor's o
 |---|---|
 | Owner (admin) | Sees what is owed and how certain each number is; verifies cash; decides disputes; approves credit notes; manages staff, routes and credit limits. |
 | Accountant | Imports the day's invoices, records payments, prepares credit notes, reviews disputes (and decides them, with the owner's policy), exports the ledger. |
-| Staff | Works the call queue with the Call Companion, records outcomes and proposals, keeps the distributor's own commitments. |
+| Staff | Works **Follow-up → Who to contact**: phones or visits, records what happened and proposals, keeps the distributor's own commitments. |
 | SR | Phone workspace (`/sr`) for their route's shops only: visits, cash reported (pending), bill links. |
-| Retailer | One-time link → their bills in Bangla or English → confirm, dispute (all or part), propose a date, answer a proposal, ask for a person. No app, no login, no smartphone required for in-person confirmation. |
+| Retailer | One-time link → their bills in Bangla or English → confirm, dispute (all or part), propose a date, answer a proposal, ask for a person. No app, no login, no smartphone required for the staff-attested in-person answer. |
 
 ## The five principles, and where the code enforces them
 
 | Principle | What it means | Enforced by |
 |---|---|---|
-| **Promise Lock** | A commitment exists only when the retailer agreed to an exact amount and date, within their own weekly capacity. A staff click, an assumption or an AI output never creates one. | Staff entries become `commitment_proposals` awaiting the retailer; only the retailer's link session or the in-person read-back (the retailer types their own yes) confirms; the database refuses a `confirmed` proposal without a promise and a retailer source; one active commitment per invoice (unique index); capacity, balance, dispute and date checks inside the locking transaction. |
+| **Promise Lock** | A commitment exists only from the retailer's answer to an exact amount and date, within their own weekly capacity — on their own link, or staff-attested in person with the retailer present. A staff click alone, an assumption or an AI output never creates one. | Staff entries become `commitment_proposals` awaiting the retailer; only the retailer's link session or the staff-attested in-person answer (typed amount to confirm or decline; DueMate cannot verify who typed) creates one; the database refuses a `confirmed` proposal without a promise and a retailer source; one active commitment per invoice (unique index); capacity, balance, dispute and date checks inside the locking transaction. |
 | **Two-Way Promises** | The distributor's obligations (send a corrected bill, issue a credit note, replace goods, call back) are recorded, assigned, dated and visible to the retailer. | `distributor_commitments` + append-only events; shown on the retailer's bill page and profile. |
 | **Dispute-First** | A disputed bill is investigated before it is chased. | A dispute moves the invoice out of the collectible state; the queue, follow-up outcomes and promise locking refuse to ask for money on it; ageing and export report disputed and held amounts separately; a person (owner/accountant) decides, with a reason the retailer sees; decisions are permanent and a reopened dispute links to the earlier one. |
 | **Promise ≠ Payment** | Reported, pending, verified, allocated, reconciled and reversed money are different states. | Cash counts only when the owner confirms it; reported payments, proposals, commitments and credit notes are separate columns everywhere (profile, ageing, export, retailer page). |
@@ -29,9 +29,9 @@ A record-and-agreement system for that relationship, used by the distributor's o
 ## Main workflows
 
 1. **Bring in the books** — add shops, type or import invoices (CSV/Excel with English or Bangla headings, or a khata photo with an uncertain-row check). Re-importing the same file is refused.
-2. **See what needs attention** — Overview, Call Queue (explainable priority, search and paging over the full set), Overdue Ageing by due date.
-3. **Talk to the retailer** — Call Companion: choose phone (opens your dialler) or in person → confirm who you are speaking to before saying anything about the bill → ask whether now is a good time → discuss → record what actually happened.
-4. **Agree** — terms discussed or proposed become a proposal; the retailer confirms or declines it on their link or by reading it back in person; the commitment is then tracked to kept or missed.
+2. **See what needs attention** — Today (money position, every number defined; what needs action), Who to contact (explained order, one status per row, search and paging), Overdue Ageing.
+3. **Talk to the retailer** — the follow-up page for a bill: a brief, each reason a call is not allowed named on its own, **Call retailer** (your own dialler), a short Bangla/English guide, then eight plain outcomes. Shop visits and conversations the retailer started are separate tabs. See [CALLING-AND-CONFIRMATION.md](CALLING-AND-CONFIRMATION.md).
+4. **Agree** — terms discussed or proposed become a proposal; the retailer confirms or declines it on their own link, or staff record their answer in person with the retailer present (staff-attested, typed amount either way); the commitment is then tracked to kept or missed.
 5. **Resolve disputes** — case with reference, disputed amount, evidence from both sides, assigned reviewer, decision and the credit note that corrects the balance.
 6. **Verify money** — cash recorded by staff or SR is pending until the owner verifies it; split allocation, reversal with reason, receipts.
 7. **Close the period** — snapshots, close-out, ledger export.

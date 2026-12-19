@@ -1,4 +1,5 @@
 import { tenantInvoice } from "@/lib/db";
+import { parseTakaInput } from "@/lib/format";
 import { netFace } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { legacyCashKey } from "@/lib/db";
@@ -51,7 +52,7 @@ export async function POST(req: Request) {
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
-  const amount = Number(body?.amount);
+  const amount = parseTakaInput(body?.amount);
   if (!invoiceId || !Number.isInteger(amount) || amount <= 0 || amount>2147483647) {
     return NextResponse.json({ error: "Choose the invoice and enter the cash amount in whole taka." }, { status: 400 });
   }

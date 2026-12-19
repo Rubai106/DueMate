@@ -16,9 +16,11 @@ const version = (() => {
   catch { return "unknown"; }
 })();
 
-// Test count is a release fact, updated with each release alongside
-// README/CHANGELOG (suite total after this release's new tests).
-const TEST_COUNT = "1,180";
+// Deliberately not an exact count: the suite grows with every fix
+// batch, and an exact figure here goes stale (it read 1,180, the
+// v0.24.0 total, after v0.25.0 shipped). "Over 1,100" is supported
+// by the test files in the repo; CI reports the exact total.
+const TEST_COUNT = "over 1,100";
 
 export default async function DocsPage() {
   const settings = await getDocsSettings();

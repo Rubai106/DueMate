@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { inputCls, goldBtn } from "@/lib/ui";
-import { formatTaka } from "@/lib/format";
+import { formatTaka, parseTakaInput } from "@/lib/format";
 import DateInput from "../DateInput";
 
 export function AgreementActions({invoiceId,version,bn,held,bill,remaining}:{bill:string;remaining:number;invoiceId:number;version:number;bn:boolean;held:boolean}) {
@@ -19,7 +19,7 @@ export function AgreementActions({invoiceId,version,bn,held,bill,remaining}:{bil
     setBusy(true);setMessage("");
     try {
       const r=await fetch("/api/retailer/agreement",{method:"POST",headers:{...csrfHeaders(),"Content-Type":"application/json"},
-        body:JSON.stringify({invoiceId,balanceVersion:version,amount:Number(amount.replace(/[০-৯]/g,c=>String(c.charCodeAt(0)-2534))),date,reference,action})});
+        body:JSON.stringify({invoiceId,balanceVersion:version,amount:parseTakaInput(amount),date,reference,action})});
       const data=await r.json();
       if(!r.ok) {setReference("");setMessage(bn?"প্রস্তাবটি গ্রহণ করা যায়নি। বিল দেখুন বা একজনের সাহায্য নিন।":data.error);router.refresh();return;}
       // v0.21.2: one read-back for every commitment path (lib/readback.ts) —

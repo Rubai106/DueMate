@@ -1,4 +1,5 @@
 import { isRealCalendarDate } from "@/lib/importRows";
+import { parseTakaInput } from "@/lib/format";
 import { NextResponse } from "next/server";
 import {
   createInvoice,
@@ -53,7 +54,7 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const shopId = Number(body?.shopId);
   const number = String(body?.number ?? "").trim();
-  const amount = Number(body?.amount);
+  const amount = parseTakaInput(body?.amount);
   const dueDate = String(body?.dueDate ?? "");
   // Plain, specific errors (v0.23.8): the old combined message named
   // internal fields and never said which value was wrong. Amounts are

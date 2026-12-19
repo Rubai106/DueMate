@@ -129,14 +129,11 @@ test("clipboard: buttons are wired to the helper — no bare clipboard call, no 
   assert.doesNotMatch(panel, /navigator\.clipboard\.writeText/, "no bare Clipboard API call left in the panel");
   assert.match(panel, /err instanceof Error \? err\.message/, "panel surfaces the real error instead of only a generic message");
 
-  const button = readFileSync(
-    path.join(process.cwd(), "app", "dashboard", "promises", "CopyHashButton.tsx"),
-    "utf8",
-  );
-  assert.match(button, /from "\.\.\/\.\.\/\.\.\/lib\/clipboard\.ts"/, "hash button imports the helper");
-  assert.match(button, /await copyText\(hash\)/, "hash button uses the helper");
-  assert.doesNotMatch(button, /navigator\.clipboard\.writeText/, "no bare Clipboard API call left in the hash button");
-  assert.doesNotMatch(button, /catch\s*\{\s*\/\//, "the empty catch (comment-only body) is gone");
-  assert.match(button, /setError\(/, "a copy failure sets visible error state");
-  assert.match(button, /\{error &&/, "the error is rendered under the button");
+  // v0.25.0: the hash copy button left with the featured receipt card; the
+  // follow-up page's review-link copy uses the helper and shows failures.
+  const button = readFileSync(path.join(process.cwd(), "app", "FollowUpWorkflow.tsx"), "utf8");
+  assert.match(button, /from "\.\.\/lib\/clipboard\.ts"/, "follow-up imports the helper");
+  assert.match(button, /await copyText\(link\)/, "the review-link copy uses the helper");
+  assert.doesNotMatch(button, /navigator\.clipboard\.writeText/, "no bare Clipboard API call");
+  assert.match(button, /setErr\(e instanceof Error \? e\.message/, "a copy failure is shown");
 });

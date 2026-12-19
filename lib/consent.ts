@@ -18,8 +18,8 @@
 // prisma/seed.mjs), so the demo/pitch flow still works. It is a
 // recorded grant with a version + timestamp, not a hole in the gate:
 // hasCallConsent allows 'seed-demo' ONLY with version 'demo-1' and
-// a timestamp, and the label still says "Demo seed — a fixture, not
-// consent", never "verified". Real shops get no record until the
+// a timestamp, and the label still says "Sample shop — practice
+// only, not real consent", never "verified". Real shops get no record until the
 // retailer themself grants — on their own link page (/retailer,
 // channel 'retailer-link'), on a call ('retailer-phone'), or in
 // person ('retailer-in-person').
@@ -77,7 +77,7 @@ export function consentVerdict(record:ConsentRecord|null|undefined):string {
   switch(consentKind(record)) {
     case "retailer": return "Verified retailer consent";
     case "attested": return "Staff-attested retailer consent";
-    case "demo": return "Demo seed — browser demonstration only";
+    case "demo": return "Sample shop — practice only, not real consent";
     case "unverified": return "Incomplete or staff-only grant — calls blocked";
     default: return "No permission — calls blocked";
   }

@@ -502,7 +502,8 @@ test("5: idempotent re-record returns the original payment, no duplicate", async
 test("5: dashboard shows the pending list with an owner-only Confirm, and staff see only their own wait", async () => {
   const pageSrc = readFileSync(path.join(process.cwd(), "app", "dashboard", "settlement", "page.tsx"), "utf8");
   assert.match(pageSrc, /isAdmin=\{me\.role === "admin"\}/, "owner flag comes from the session role");
-  assert.match(pageSrc, /pendingCash=\{await listPendingCashPayments\(distributorId\)\}/, "owner pending list is loaded server-side, tenant-scoped (v0.11.16)");
+  assert.match(pageSrc, /const pendingCash = await listPendingCashPayments\(distributorId\)/, "owner pending list is loaded server-side, tenant-scoped (v0.11.16)");
+  assert.match(pageSrc, /pendingCash=\{pendingCash\}/, "and passed to the blocks once");
   assert.match(pageSrc, /trxNotes=\{await listBkashTrxNotes\(distributorId\)\}/, "noted transaction numbers are loaded server-side, tenant-scoped (v0.11.16)");
   const settlementSrc = readFileSync(path.join(process.cwd(), "app", "SettlementBlocks.tsx"), "utf8");
   assert.match(settlementSrc, /Cash waiting for owner confirmation/, "pending-cash section exists");
@@ -571,13 +572,14 @@ test("3: transaction-note guards — anon 401, empty number 400, unknown invoice
 
 test("demo label: the browser voice call says it is a demo, not a phone call", () => {
   const liveSrc = readFileSync(path.join(process.cwd(), "app", "LiveCall.tsx"), "utf8");
-  assert.match(liveSrc, /Demo voice call/, "panel heading is a demo call, not a live one");
+  assert.match(liveSrc, /Practice conversation/, "panel heading is practice, not a live call");
   assert.match(liveSrc, /Bangla browser conversation/, "the transport label also applies during an offline typed turn");
-  assert.match(liveSrc, /Start the demo call/, "the start button says demo");
+  assert.match(liveSrc, /Start the practice conversation/, "the start button says practice");
   assert.doesNotMatch(liveSrc, /Live voice call/, "no 'live voice call' badge left");
-  const pageSrc = readFileSync(path.join(process.cwd(), "app", "dashboard", "queue", "page.tsx"), "utf8");
+  // v0.25.0: the browser conversation lives on Follow-up · Practice.
+  const pageSrc = readFileSync(path.join(process.cwd(), "app", "dashboard", "practice", "page.tsx"), "utf8");
   assert.doesNotMatch(pageSrc, /It calls/, "section heading no longer reads as if the site places calls");
-  assert.match(pageSrc, /Try the Bangla call/, "heading is now a try-it-yourself demo");
+  assert.match(pageSrc, /Practise a conversation/, "heading is a practice, not a call");
   // v0.16.0, P2 batch, audit J-P2-04: the demo disclaimer lives in
   // exactly ONE place — the queue page's AI-demo section note. The
   // LiveCall panel used to repeat the same sentence in its amber box;

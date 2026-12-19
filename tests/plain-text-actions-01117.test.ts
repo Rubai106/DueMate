@@ -24,19 +24,15 @@ const allTsx: string[] = [];
   }
 })(path.join(process.cwd(), "app"));
 
-test("v0.11.17: sign-in area actions in PolicyPanel are buttons, destinations kept", () => {
+test("v0.11.17: PolicyPanel actions are buttons; sign-in/out live in the header only", () => {
   const src = app("PolicyPanel.tsx");
   assert(!src.includes("underline"), "PolicyPanel still has underlined text");
-  // "Change password →" still goes to /login, now a gold button.
-  assert(src.includes('href="/login"'), "PolicyPanel lost a /login link");
-  assert(src.includes("Change password →"), "Change password action is gone");
-  assert(src.includes("Sign in →"), "Sign in action is gone");
-  assert(src.includes("Sign out"), "Sign out action is gone");
-  assert(src.includes("goldBtn"), "PolicyPanel has no gold button style");
+  // Second overhaul: the duplicate staff-access block (sign in/out,
+  // change password) was removed from the disputes panel — StaffBar
+  // carries it on every page.
+  assert(!src.includes("Sign out"), "duplicate Sign out is back in PolicyPanel");
+  assert(app("StaffBar.tsx").includes("Sign out"), "StaffBar keeps Sign out");
   assert(src.includes("ghostBtn"), "PolicyPanel has no ghost button style");
-  // Both /login links sit on a button class, not bare text.
-  const loginLinks = src.match(/<a href="\/login" className=\{`?\$\{goldBtn\}[^>]*>/g) ?? [];
-  assert(loginLinks.length >= 2, `expected both /login links on goldBtn, found ${loginLinks.length}`);
 });
 
 test("v0.11.17: retailer back link is a ghost button in both states", () => {
@@ -66,22 +62,19 @@ test("v0.11.17: receipt verify back link is a ghost button", () => {
 test("v0.11.17: dashboard settlement and receipt-check links are gold buttons", () => {
   const settle = app("dashboard/settlement/page.tsx");
   assert(!settle.includes("underline"), "settlement page still has underlined text");
-  assert(settle.includes('href="#settlement-full"'), "Open settlement lost its anchor");
-  assert(settle.includes("Open settlement →"), "Open settlement action is gone");
-  assert(settle.includes("bg-accent"), "Open settlement is not an accent button");
+  // v0.25.0: the settlement page no longer links to itself ("Open
+  // settlement" on the settlement page); the forms are the page.
+  assert(!settle.includes("Open settlement →"), "the self-link is gone");
   const prom = app("dashboard/promises/page.tsx");
   assert(!prom.includes("underline"), "promises page still has underlined text");
-  assert(prom.includes("Check this receipt — anyone can verify it"), "receipt-check action is gone");
   assert(prom.includes("receipts/verify?code="), "receipt-check lost its destination");
-  assert(prom.includes("bg-accent"), "receipt-check is not an accent button");
+  assert(prom.includes("font-semibold text-vault-gold"), "receipt-check is a strong text action, not underlined");
 });
 
-test("v0.11.17: ledger card section link is a gold button", () => {
-  const src = app("LedgerCards.tsx");
-  assert(!src.includes("underline"), "LedgerCards still has underlined text");
-  assert(src.includes("Open in its section →"), "ledger section link is gone");
-  assert(src.includes("href={c.href}"), "ledger section link lost its destination");
-  assert(src.includes("bg-accent"), "ledger section link is not an accent button");
+test("v0.25.0: retailer rows link to the retailer profile, not underlined", () => {
+  const src = app("dashboard/retailers/page.tsx");
+  assert(!src.includes("underline"), "Retailers still has underlined text");
+  assert(src.includes("href={`/dashboard/shops/${s.id}`}"), "the row lost its destination");
 });
 
 test("v0.11.17: promise panel retry is a ghost button", () => {
