@@ -296,7 +296,10 @@ test("approval lifts the gate and the trial limits", async () => {
       method: "POST", body: JSON.stringify({ invoiceId: invoices[0].id, amount: 8000 }),
     })
   );
-  assert.notEqual(bkash.status, 403);
+  // Approval gate passed: sandbox defaults are configured, so the
+  // refusal is now the sandbox-vs-operational dataset gate (403),
+  // never the approval message.
+  assert.doesNotMatch((await bkash.json()).error ?? "", /approved/);
 });
 
 test("trial limits: shops, invoices, import — clear refusals, nothing saved", async () => {

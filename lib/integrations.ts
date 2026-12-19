@@ -78,9 +78,9 @@ export async function integrationStatus(query: Query | null, env: NodeJS.Process
     try { bkLive = Number((await query("SELECT count(*)::int AS n FROM payments WHERE source='BKASH' AND matched AND environment='operational'")).rows[0]?.n ?? 0) > 0; } catch { /* ignore */ }
   }
   out.push({ key: "bkash", name: "bKash payments — optional", required: false,
-    state: bk === 0 ? "not_configured" : bk < 4 ? "error" : sandbox ? "sandbox" : bkLive ? "active" : "configured_untested",
-    detail: bk === 0 ? "Off. Retailers pay cash or bKash directly; staff record it and the owner verifies it."
-      : bk < 4 ? "Half-configured — some bKash values are missing." : sandbox ? "Sandbox — test payments only, no real money moves."
+    state: bk === 0 && !sandbox ? "not_configured" : bk > 0 && bk < 4 ? "error" : sandbox ? "sandbox" : bkLive ? "active" : "configured_untested",
+    detail: bk === 0 && !sandbox ? "Off. Retailers pay cash or bKash directly; staff record it and the owner verifies it."
+      : bk > 0 && bk < 4 ? "Half-configured — some bKash values are missing." : sandbox ? (bk === 0 ? "Sandbox — bKash public test credentials, test payments only, no real money moves." : "Sandbox — test payments only, no real money moves.")
       : bkLive ? "Live — verified bKash payments recorded." : "Live credentials set; no verified live payment yet.",
     fix: bk > 0 && bk < 4 ? "Set all of BKASH_USERNAME, BKASH_PASSWORD, BKASH_APP_KEY, BKASH_APP_SECRET, or none." : !sandbox && bk === 4 && !bkLive ? "Test one small live payment end to end before relying on it." : undefined });
 

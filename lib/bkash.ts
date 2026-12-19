@@ -3,8 +3,11 @@
 // bkashURL) → callback → execute → query. Nothing is settled on the
 // callback/execute alone: the route only settles after queryPayment
 // reports transactionStatus === 'Completed' for the exact amount.
-// No credential is ever hardcoded here; all four come from the
-// environment. BKASH_SANDBOX=false flips the base URL to the live
+// Live credentials come only from the environment. In sandbox mode
+// with no env credentials, bKash's published public sandbox test set
+// (sandboxTokenizedUser02) is used so demos work out of the box; it
+// can only ever reach the sandbox endpoint. BKASH_SANDBOX=false flips
+// the base URL to the live
 // endpoint — live payments also wait for merchant onboarding + Postgres.
 
 const SANDBOX_BASE = "https://tokenized.sandbox.bka.sh/v1.2.0-beta";
@@ -21,20 +24,36 @@ export function bkashBaseUrl(): string {
   return process.env.BKASH_BASE_URL ?? (bkashSandbox() ? SANDBOX_BASE : LIVE_BASE);
 }
 
-/** True only when all four bKash credentials are present. */
+// bKash's published public sandbox test credentials — not secrets,
+// useless against the live endpoint, sandbox mode only.
+const PUBLIC_SANDBOX_CREDS = {
+  username: "sandboxTokenizedUser02",
+  password: "sandboxTokenizedUser02@12345",
+  appKey: "4f6o0cjiki2rfm34kfdadl1eqq",
+  appSecret: "2is7hdktrekvrbljjh44ll3d9l1dtjo4pasmjvs5vl5qr3fug4b",
+};
+
+function bkashCreds() {
+  const env = {
+    username: process.env.BKASH_USERNAME ?? "",
+    password: process.env.BKASH_PASSWORD ?? "",
+    appKey: process.env.BKASH_APP_KEY ?? "",
+    appSecret: process.env.BKASH_APP_SECRET ?? "",
+  };
+  if (env.username && env.password && env.appKey && env.appSecret) return env;
+  return bkashSandbox() ? PUBLIC_SANDBOX_CREDS : env;
+}
+
+/** True when usable credentials exist: env set, or sandbox defaults. */
 export function bkashConfigured(): boolean {
-  return Boolean(
-    process.env.BKASH_USERNAME &&
-      process.env.BKASH_PASSWORD &&
-      process.env.BKASH_APP_KEY &&
-      process.env.BKASH_APP_SECRET
-  );
+  const c = bkashCreds();
+  return Boolean(c.username && c.password && c.appKey && c.appSecret);
 }
 
 function basicAuth(): string {
   return (
     "Basic " +
-    Buffer.from(`${process.env.BKASH_USERNAME}:${process.env.BKASH_PASSWORD}`).toString("base64")
+    Buffer.from(`${bkashCreds().username}:${bkashCreds().password}`).toString("base64")
   );
 }
 
@@ -87,10 +106,10 @@ export async function grantToken(): Promise<string> {
   const data = await bkashPost(
     "/tokenized/checkout/token/grant",
     {
-      app_key: process.env.BKASH_APP_KEY ?? "",
-      app_secret: process.env.BKASH_APP_SECRET ?? "",
+      app_key: bkashCreds().appKey,
+      app_secret: bkashCreds().appSecret,
     },
-    { Authorization: basicAuth(), username: process.env.BKASH_USERNAME ?? "", password: process.env.BKASH_PASSWORD ?? "" }
+    { Authorization: basicAuth(), username: bkashCreds().username, password: bkashCreds().password }
   );
   const token = data.id_token;
   if (typeof token !== "string" || !token) {
@@ -128,7 +147,7 @@ export async function createPayment(
       intent: "sale",
       merchantInvoiceNumber: input.merchantInvoiceNumber,
     },
-    { Authorization: idToken, "X-APP-Key": process.env.BKASH_APP_KEY ?? "" }
+    { Authorization: idToken, "X-APP-Key": bkashCreds().appKey }
   );
   const paymentID = data.paymentID;
   const bkashURL = data.bkashURL;
@@ -146,7 +165,7 @@ export async function executePayment(
   return bkashPost(
     "/tokenized/checkout/execute",
     { paymentID },
-    { Authorization: idToken, "X-APP-Key": process.env.BKASH_APP_KEY ?? "" }
+    { Authorization: idToken, "X-APP-Key": bkashCreds().appKey }
   );
 }
 
@@ -159,6 +178,6 @@ export async function queryPayment(
   return bkashPost(
     "/tokenized/checkout/payment/status",
     { paymentID },
-    { Authorization: idToken, "X-APP-Key": process.env.BKASH_APP_KEY ?? "" }
+    { Authorization: idToken, "X-APP-Key": bkashCreds().appKey }
   );
 }

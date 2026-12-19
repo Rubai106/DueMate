@@ -288,6 +288,7 @@ test("2: retailer create without bKash credentials is a clean 503", async () => 
   delete process.env.BKASH_PASSWORD;
   delete process.env.BKASH_APP_KEY;
   delete process.env.BKASH_APP_SECRET;
+  process.env.BKASH_SANDBOX = "false"; // live mode still requires env credentials
   try {
     const { res, body } = await retailerCreate(cookie, invPay, 1000);
     assert.equal(res.status, 503);
@@ -297,6 +298,7 @@ test("2: retailer create without bKash credentials is a clean 503", async () => 
     process.env.BKASH_PASSWORD = "test-pass";
     process.env.BKASH_APP_KEY = "test-key";
     process.env.BKASH_APP_SECRET = "test-secret";
+    delete process.env.BKASH_SANDBOX;
   }
 });
 
