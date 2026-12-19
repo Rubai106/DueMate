@@ -97,7 +97,7 @@ async function getHealth(): Promise<HealthBody> {
 
 test("item 5a: health reports unconfigured providers, leaks nothing", async () => {
   const body = await getHealth();
-  assert.equal(body.status, "ok", "nothing configured means nothing configured is failing");
+  assert.equal(body.status, body.providers.bkash.reachable ? "ok" : "degraded", "sandbox bKash configured by public defaults; status follows reachability");
   assert.equal(body.providers.groq.configured, false);
   assert.equal(body.providers.twilio.configured, false);
   assert.equal(body.providers.bkash.configured, true, "public sandbox defaults configure sandbox mode");
