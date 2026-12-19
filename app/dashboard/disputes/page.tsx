@@ -7,7 +7,7 @@ import {
 import { parseDeliveryRule } from "@/lib/rules";
 import PolicyPanel from "../../PolicyPanel";
 import DisputeResolveCard from "../../DisputeResolveCard";
-import { cardCls, Kicker, SectionHeading, TopBar } from "../ui";
+import { cardCls, Kicker, TopBar } from "../ui";
 import { dashboardSession } from "../tenant";
 import { disputeDetails, canDecideDisputes } from "@/lib/disputes";
 import { getPool } from "@/lib/db";
@@ -17,8 +17,9 @@ import { inputCls } from "@/lib/ui";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-// Disputes (v0.11.11): this page shows only Responsible AI — disputes
-// and escalations — nothing else.
+// Disputes: open cases first, decided cases kept on record, then the
+// contact-permission / delivery-rule / human-review controls collapsed
+// below (their only home; sign-out lives in the header, not here).
 // v0.24.0 (measured): at 2,500 shops the page sent 6.7 MB and every open
 // dispute's full history. Open disputes are paged (oldest first, 25 a
 // page) and the consent panel lists shops with an open dispute plus the
@@ -164,13 +165,13 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
           </section>
         )}
 
-        {/* RESPONSIBLE AI — disputes + escalations live here */}
-        <section className="mt-12">
-          <Kicker>Responsible AI</Kicker>
-          <SectionHeading>
-            A person can{" "}always step in.
-          </SectionHeading>
-          <div className="mt-6">
+        {/* Contact permission, delivery rules and human review — the
+            controls that only live here, collapsed so the cases above
+            stay the page. */}
+        <details className="mt-10 rounded-md border border-hairline bg-vault-panel px-4 py-3">
+          <summary className="min-h-11 cursor-pointer py-2 font-semibold">Contact permission, delivery rules and human review</summary>
+          <p className="text-sm text-vault-muted">Call permission per shop, the late-delivery date-shift rule, and handing a case to a person. A person can always step in.</p>
+          <div className="mt-4">
             <form method="get" className="mb-3 flex flex-wrap items-end gap-2 text-sm">
               <label>Find a shop (name or phone)<input name="shop" defaultValue={shopQuery} className={inputCls + " mt-1"} /></label>
               <button className="min-h-11 rounded-lg border border-hairline px-3" type="submit">Search</button>
@@ -178,7 +179,7 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
             </form>
             <PolicyPanel shops={policyShops} openCases={openCases} escalations={escalationRows} staffNames={staffNames} />
           </div>
-        </section>
+        </details>
       </div>
     </>
   );

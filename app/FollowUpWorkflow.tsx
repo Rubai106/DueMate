@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { csrfHeaders } from "@/lib/csrf-client";
-import { formatTaka } from "@/lib/format";
+import { formatTaka, parseTakaInput } from "@/lib/format";
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import DateInput from "./DateInput";
 import { copyText } from "../lib/clipboard.ts";
@@ -15,8 +15,10 @@ import { copyText } from "../lib/clipboard.ts";
 //   2. Record    — afterwards, you record what actually happened.
 //   3. Proposal  — terms the retailer suggested or agreed to become a
 //                  proposal. Not a commitment.
-//   4. Confirm   — only the retailer confirms: on their own bill link, or by
-//                  typing the amount themselves on this device in person.
+//   4. Confirm   — the retailer confirms on their own bill link, or staff
+//                  record the retailer's answer in person with the retailer
+//                  present, typing the amount on this device. That second
+//                  path is staff-attested: DueMate cannot verify who typed.
 
 export interface CaseProps {
   shopId: number; shopName: string; phone: string | null; invoiceId: number; number: string; remaining: number; dueDate: string; dueLabel: string;
@@ -90,17 +92,17 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
         body: JSON.stringify({ key: key.current, invoiceId: c.invoiceId, version: c.version, result, date: date || undefined,
           channel: mode === "visit" ? "visit" : mode === "inbound" && f.get("where") === "office" ? "in_person" : "phone",
           identity: id, initiatedBy: mode === "inbound" ? "retailer" : "us",
-          amount: f.get("amount") ? Number(String(f.get("amount")).replace(/[^0-9]/g, "")) : undefined,
+          amount: f.get("amount") ? parseTakaInput(String(f.get("amount"))) : undefined,
           proposedDate: f.get("proposedDate") || undefined, category: f.get("category") || undefined,
           detail: f.get("detail") || undefined, note: f.get("note") || undefined }) });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) { setError(body.error || "Not saved. Refresh the page and check."); return; }
-      const amount = Number(f.get("amount") || 0), pd = String(f.get("proposedDate") || "");
+      const amount = parseTakaInput(String(f.get("amount") || 0)) || 0, pd = String(f.get("proposedDate") || "");
       setSaved({
         text: result === "stop" ? "Recorded. This retailer will not be contacted again unless they grant permission themselves."
           : result === "dispute" ? "Dispute opened. Collection on this bill is paused until a person decides."
           : result === "help" ? "Help request recorded. Collection on this bill is paused and the case is on the Disputes page."
-          : result === "proposed" || result === "accepted" ? "Proposal recorded. It is not a commitment yet — the retailer must confirm it themselves."
+          : result === "proposed" || result === "accepted" ? "Proposal recorded. It is not a commitment yet — the retailer answers on their own link, or staff record their answer in person with the retailer present."
           : result === "payment_reported" ? "Recorded as a report. Nothing is counted until the cash is recorded and the owner verifies it (Money → Payments)."
           : result === "missed" || result === "callback" ? `Recorded. Follow up again on ${date}.`
           : "Recorded. The balance is unchanged.",
@@ -115,7 +117,7 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <p className="text-xs text-vault-muted" aria-label="Four separate actions">
-        <b className="text-vault-ink">1</b> Contact the retailer → <b className="text-vault-ink">2</b> Record what happened → <b className="text-vault-ink">3</b> Proposal, if terms were discussed → <b className="text-vault-ink">4</b> The retailer confirms — only they can
+        <b className="text-vault-ink">1</b> Contact the retailer → <b className="text-vault-ink">2</b> Record what happened → <b className="text-vault-ink">3</b> Proposal, if terms were discussed → <b className="text-vault-ink">4</b> The retailer answers — on their link, or in person with staff recording it
       </p>
 
       <div role="tablist" aria-label="How you are contacting the retailer" className="flex flex-wrap gap-1 border-b border-hairline">
@@ -133,10 +135,16 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
               <p className="max-w-md text-xs text-vault-muted">Opens your phone&apos;s dialler. DueMate cannot see whether the call connects or how it went — come back here and record it.</p>
             </div>
           ) : (
-            <p className="rounded-md border border-[#e6c770] bg-[#fbf1d3] px-3 py-2 text-sm text-[#5c4200]">
-              Calling is not available for this bill — the reasons and what to do instead are listed above.
-              {c.permissionMissing && !c.withdrawn && <> If the retailer phoned you, use <b>They contacted us</b>.</>}
-            </p>
+            <div className="rounded-md border border-[#e6c770] bg-[#fbf1d3] px-3 py-3 text-sm text-[#5c4200]">
+              <p>Calling is not available for this bill — the reasons are listed above. You can still record what happened:</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" className="inline-flex min-h-11 items-center rounded-md bg-vault-gold px-4 font-semibold text-white hover:bg-vault-goldsoft"
+                  onClick={() => { setMode("inbound"); setOutcome(""); setSaved(null); }}>They contacted us — record it</button>
+                <button type="button" className="inline-flex min-h-11 items-center rounded-md border border-[#c9a227] bg-white/60 px-4 font-semibold hover:bg-white"
+                  onClick={() => { setMode("visit"); setOutcome(""); setSaved(null); }}>Shop visit — record it</button>
+              </div>
+              <p className="mt-2 text-xs">Use “They contacted us” if the retailer phoned you or came to the office (no call permission needed for a conversation they started). Use “Shop visit” after going to the shop.</p>
+            </div>
           )}
           {(c.canCall || dialled) && <Guide c={c} />}
         </section>
@@ -147,7 +155,7 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
           : "Record a visit after you have been to the shop. No phone number is needed. If the retailer agrees to terms, they can confirm on this device or on their own phone."}</p>
       )}
       {mode === "inbound" && (
-        <p className="text-sm text-vault-muted">The retailer phoned you or came to the office. Call permission is not needed for a conversation they started. Check who you are speaking with before discussing the bill.</p>
+        <p className="text-sm text-vault-muted">The retailer phoned you or came to the office. Call permission is not needed for a conversation they started. This is recorded on your word as staff — it is labelled that way in the audit record, not independently verified. Check who you are speaking with before discussing the bill.</p>
       )}
 
       {saved ? (
@@ -202,7 +210,7 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
                 <label className="text-sm">Amount (৳)<input className={inputCls} name="amount" inputMode="numeric" pattern="[0-9,]+" required /></label>
                 <label className="text-sm">Pay by<DateInput value={payBy} onChange={setPayBy} ariaLabel="Pay by" className={inputCls} required /><input type="hidden" className="hidden" name="proposedDate" value={payBy} /></label>
               </div>
-              <p className="text-xs text-vault-muted">This becomes a <b>proposal</b>, not a commitment. DueMate checks the balance and the retailer&apos;s weekly limit now. The retailer confirms or declines it themselves — {mode === "visit" ? "on this device, or" : ""} on their own bill link.</p>
+              <p className="text-xs text-vault-muted">This becomes a <b>proposal</b>, not a commitment. DueMate checks the balance and the retailer&apos;s weekly limit now. The retailer answers on their own bill link{mode === "visit" ? ", or staff record their answer on this device with the retailer present" : ""}.</p>
             </div>
           )}
           {outcome === "dispute" && (
@@ -274,7 +282,7 @@ function ProposalNext({ c, proposal, inPerson }: { c: CaseProps; proposal: { id:
   return (
     <section aria-label="Proposal waiting for the retailer" className="rounded-md border border-hairline bg-vault-panel p-4 text-sm">
       <h2 className="font-semibold">Proposal waiting for the retailer · {formatTaka(proposal.amount)} by {proposal.date}</h2>
-      <p className="mt-1 text-vault-muted">Nothing is committed until the retailer confirms it themselves. They can also decline — that changes nothing else.</p>
+      <p className="mt-1 text-vault-muted">Nothing is committed until the retailer answers — on their own link, or in person with staff recording the answer while the retailer is present. They can also decline — that changes nothing else.</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {!link && <button type="button" className={ghostBtn + " min-h-11"} onClick={makeLink}>Make the retailer&apos;s review link</button>}
         {inPerson && <button type="button" className={ghostBtn + " min-h-11"} onClick={() => setHandover(true)}>Let the retailer answer on this device</button>}
@@ -299,7 +307,8 @@ function ProposalNext({ c, proposal, inPerson }: { c: CaseProps; proposal: { id:
 }
 
 // Full-screen hand-over: staff give the device to the retailer, who reads
-// the terms in Bangla and types the amount themselves to confirm.
+// the terms in Bangla and types the amount to answer. Staff-attested —
+// DueMate cannot verify who typed; the record says so.
 function Handover({ c, proposal, onClose }: { c: CaseProps; proposal: { id: number; amount: number; date: string }; onClose: () => void }) {
   const [step, setStep] = useState<"staff" | "retailer" | "done">("staff");
   const [bn, setBn] = useState(true);
@@ -324,7 +333,7 @@ function Handover({ c, proposal, onClose }: { c: CaseProps; proposal: { id: numb
       <div className="mx-auto max-w-md">
         {step === "staff" && (<>
           <h2 className="text-xl font-semibold">Hand the device to the retailer</h2>
-          <p className="mt-2 text-sm text-vault-muted">From the next screen, only the retailer should touch the device. They read the terms and decide. To confirm, they type the amount themselves. Do not answer for them.</p>
+          <p className="mt-2 text-sm text-vault-muted">Hand the device to the retailer and let them read the terms and decide. They type the amount to confirm <b>or</b> to decline. This is recorded as staff-attested — DueMate cannot verify who typed — so only use it with the retailer present, and do not answer for them. Their own link is the stronger proof.</p>
           <div className="mt-5 flex flex-wrap gap-2">
             <button type="button" className={goldBtn} onClick={() => setStep("retailer")}>I have handed the device to the retailer</button>
             <button type="button" className={ghostBtn} onClick={onClose}>Cancel</button>
@@ -337,12 +346,12 @@ function Handover({ c, proposal, onClose }: { c: CaseProps; proposal: { id: numb
           <p className="mt-3 rounded-md border border-hairline bg-white p-4 text-lg"><b>{formatTaka(proposal.amount)}</b> {L("তারিখ", "by")} <b>{proposal.date}</b><span className="block text-sm text-vault-muted">{L("বিল", "Bill")} {c.number}</span></p>
           <p lang={bn ? "bn" : "en"} className="mt-3 text-sm">{L("নিশ্চিত করলে এটি আপনার প্রতিশ্রুতি হবে। এটি টাকা পরিশোধ নয় — টাকা দেওয়ার পরেই বকেয়া কমবে। না বললে অন্য কিছু বদলাবে না।",
             "Confirming makes this your commitment. It is not a payment — your balance goes down only when you pay. Saying no changes nothing else.")}</p>
-          <label lang={bn ? "bn" : "en"} className="mt-4 block text-sm font-semibold">{L("নিশ্চিত করতে টাকার অঙ্কটি নিজে লিখুন", "To confirm, type the amount yourself")}
+          <label lang={bn ? "bn" : "en"} className="mt-4 block text-sm font-semibold">{L("উত্তর দিতে টাকার অঙ্কটি লিখুন — নিশ্চিত বা না, দুটোর জন্যই", "Type the amount to answer — needed to confirm and to decline")}
             <input className={inputCls + " mt-1 text-lg"} inputMode="numeric" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" /></label>
           {msg && <p role="alert" className="mt-2 text-sm font-semibold text-[#a1261b]">{msg}</p>}
           <div className="mt-4 grid gap-2">
             <button type="button" className={goldBtn + " min-h-12"} disabled={busy || !typed} onClick={() => answer("confirm")}>{L("আমি নিশ্চিত করছি", "I confirm")}</button>
-            <button type="button" className={ghostBtn + " min-h-12"} disabled={busy} onClick={() => answer("decline")}>{L("না, আমি রাজি নই", "No, I don't agree")}</button>
+            <button type="button" className={ghostBtn + " min-h-12"} disabled={busy || !typed} onClick={() => answer("decline")}>{L("না, আমি রাজি নই", "No, I don't agree")}</button>
             <button type="button" className="min-h-11 text-sm text-vault-muted" onClick={onClose}>{L("আরও কথা বলতে চাই — এখন কিছু করব না", "I want to talk more — do nothing now")}</button>
           </div>
         </>)}

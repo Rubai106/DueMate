@@ -16,7 +16,7 @@ DueMate's HTTP API is the Next.js route handlers under `app/api/`. It is the sam
 |---|---|
 | `POST /api/follow-up` | `{key, invoiceId, version, result, channel, identity, …}`. `result` is one of the Call Companion outcomes. `channel` = `phone` / `in_person` / `visit`; `identity` = `verified` / `not_verified` / `wrong_party`. Account outcomes (`discussed`, `proposed`, `accepted`, `dispute`, `payment_reported`) are refused unless `identity` is `verified`. `proposed`/`accepted` need `amount` and `proposedDate` and create a **proposal awaiting the retailer**, never a commitment. `payment_reported` records a report only. |
 | `POST /api/promises` | Staff record terms → **201 `{proposalId, state: "awaiting_retailer"}`**. Every Promise Lock rule is checked first (balance, retailer weekly capacity, dispute gate, dates, one active commitment); a refusal is 400/409 with the reason. No promise is created. |
-| `GET /api/proposals`, `POST /api/proposals/:id` | List proposals; the only staff action is `{action: "withdraw"}`. Any other action is **403** — staff never confirm for the retailer. |
+| `GET /api/proposals`, `POST /api/proposals/:id` | List proposals; the only staff action is `{action: "withdraw"}`. Any other action is **403** — there is no staff confirm action here; the retailer answers on their link or via the staff-attested in-person route below. |
 | `GET/POST /api/retailer/proposals` | The retailer's own answer: `{proposalId, decision: "confirm" | "decline"}`. Confirming runs every lock rule again and creates the commitment with `confirmation_source = retailer-link`. |
 | `GET/POST /api/commitments`, `POST /api/commitments/:id` | The distributor's own commitments (two-way). Create `{shopId, kind, description, dueDate, invoiceId?, disputeId?, assignedTo?, visibleToRetailer?, key?}`; update `{action: done | cancel | assign | reschedule, note, …}` — cancel and reschedule need a reason. |
 | `GET/POST /api/disputes/:id` | Case record (events, evidence, decision). Actions: `assign {userId}` (owner/accountant; assignee must be owner/accountant), `evidence {note}`, `decide {outcome, reason, adjustmentId?}` — owner or accountant; if assigned, that reviewer or the owner. Decisions are permanent and never move money. |
@@ -27,15 +27,15 @@ DueMate's HTTP API is the Next.js route handlers under `app/api/`. It is the sam
 
 | Route | Contract |
 |---|---|
-| `POST /api/proposals/:id/in-person` | Staff session and CSRF. `{decision: "confirm" \| "decline", typedAmount}`. A confirmation needs `typedAmount`, which the retailer types (Bangla digits accepted), to equal the proposal amount; otherwise **400** and nothing is confirmed. It calls the same `decideProposalAsRetailer` as the retailer's link, with source `retailer-in-person`, and records an `in_person_decision` contact. Tenant-scoped (**404** for another workspace's proposal). |
+| `POST /api/proposals/:id/in-person` | Staff session and CSRF. `{decision: "confirm" \| "decline", typedAmount}`. Both decisions need `typedAmount` (Bangla digits accepted) to equal the proposal amount; otherwise **400** and nothing is decided. This is staff-attested: it runs in a staff session and DueMate cannot verify who typed the amount. It calls the same `decideProposalAsRetailer` as the retailer's link, with source `retailer-in-person`, and records an `in_person_decision` contact naming the staff member. Tenant-scoped (**404** for another workspace's proposal). |
 | `POST /api/follow-up` (changed) | New `initiatedBy: "us" \| "retailer"` (default `us`). When `us`, and the outcome is not "stop": a retailer who withdrew permission is refused (**403**) unless the channel is in person, and a phone call needs call permission on record (**403**). "Stop" records the withdrawal with channel `retailer-phone` or `retailer-in-person`. |
-| `PATCH /api/shops/:id/details` | Rename (owner or accountant), contact preference and contact note (any staff role). Each change is logged in append-only `shop_changes`. |
-| `PATCH /api/workspace/details` | Owner only. Business name and owner's name (optional). Logged in append-only `workspace_changes`. |
+| `POST /api/shops/:id/details` | Rename (owner or accountant), contact preference and contact note (any staff role). Each change is logged in append-only `shop_changes`. |
+| `POST /api/workspace/details` | Owner only. Business name and owner's name (optional). Logged in append-only `workspace_changes`. |
 | `POST /api/call/respond` (changed) | `commit: true` returns **403** except on a disposable demo dataset. The practice conversation never creates a commitment on real data. |
 
 ## Route inventory
 
-Generated from `app/api/**/route.ts` (v0.24.0, 106 routes).
+Generated from `app/api/**/route.ts` (v0.25.0).
 
 | Route | Methods | Who may call |
 |---|---|---|
@@ -114,9 +114,9 @@ Generated from `app/api/**/route.ts` (v0.24.0, 106 routes).
 | `/api/promises/close` | POST | Staff session (owner, accountant, staff; SR refused) |
 | `/api/promises/delay` | POST | Staff session (owner, accountant, staff; SR refused) |
 | `/api/promises` | GET,POST | Staff session (owner, accountant, staff; SR refused) |
-| `/api/proposals/[id]/in-person` | POST | Staff session (owner, accountant, staff; SR refused); the retailer types the amount |
-| `/api/shops/[id]/details` | PATCH | Staff session; rename needs owner or accountant |
-| `/api/workspace/details` | PATCH | Owner |
+| `/api/proposals/[id]/in-person` | POST | Staff session (owner, accountant, staff; SR refused); staff-attested in-person answer, typed amount required |
+| `/api/shops/[id]/details` | POST | Staff session; rename needs owner or accountant |
+| `/api/workspace/details` | POST | Owner |
 | `/api/proposals/[id]` | POST | Staff session (owner, accountant, staff; SR refused) |
 | `/api/proposals` | GET | Staff session (owner, accountant, staff; SR refused) |
 | `/api/receipts/verify` | GET | Public (receipt code only) |

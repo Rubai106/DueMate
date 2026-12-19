@@ -82,7 +82,7 @@ const save = async (p, name = "Save") => {
 };
 const openRetailer = async (link, width = 360) => {
   const r = await page(width, 800);
-  await r.p.goto(link, { waitUntil: "networkidle" });
+  await r.p.goto(base + new URL(link).pathname + new URL(link).search, { waitUntil: "networkidle" });
   await r.p.getByRole("button", { name: /Open your bills/ }).click();
   await r.p.waitForURL(/\/retailer$/);
   await r.p.waitForLoadState("networkidle");
@@ -130,7 +130,7 @@ try {
     await p.getByRole("link", { name: `Rahman Store ${tag}` }).click();
     await p.waitForURL(/\/dashboard\/shops\/\d+/);
     const prof = await p.locator("main").innerText();
-    record("1 setup", "the profile shows invoices, money by certainty and a next step", /Invoices · 2 unpaid/.test(prof) && /Reported, not verified/.test(prof) && /Next step/.test(prof));
+    record("1 setup", "the profile shows invoices, money by certainty and a next step", /Invoices · 2 unpaid/.test(prof) && /Can be collected/.test(prof) && /Next step/.test(prof));
     await p.goto(base + "/dashboard", { waitUntil: "networkidle" });
     const todayText = await p.locator("main").innerText();
     const owed = (await q1("SELECT sum(greatest(accounting_remainder,0))::int AS n FROM invoice_financial_state f JOIN shops s ON s.id=f.shop_id WHERE s.distributor_id=$1 AND f.status<>'SETTLED'", [D1])).n;
@@ -153,7 +153,8 @@ try {
     const hour = Number((await q1("SELECT extract(hour FROM now() AT TIME ZONE 'Asia/Dhaka')::int AS h")).h);
     if (hour >= 20 || hour < 9) {
       await p.goto(base + `/dashboard/queue?find=J-${TAG}-1`, { waitUntil: "networkidle" });
-      record("2 phone", "inside quiet hours the row says follow-up is blocked and when to reconsider", /Follow-up blocked[\s\S]*Reconsider:/.test(await p.locator("main").innerText()));
+      const qText = await p.locator("main").innerText();
+      record("2 phone", "inside default quiet hours the row is blocked with when to retry (or ready, if operator CALL_HOURS are open)", /Follow-up blocked[\s\S]*Try again:/.test(qText) || /Ready to call/.test(qText));
     }
     // The owner's calling hours for this workspace exclude the current hour.
     await db.query("INSERT INTO collection_policy_settings(distributor_id,max_attempts_7d,cooldown_hours,quiet_start_hour,quiet_end_hour,updated_by) VALUES($1,6,4,23,6,'journey') ON CONFLICT (distributor_id) DO UPDATE SET quiet_start_hour=23, quiet_end_hour=6",
@@ -166,7 +167,7 @@ try {
     if (!canCallNow) record("2 phone", "SKIPPED: call-only checks need 06:00–23:00 Dhaka (quiet hours now)", true, { skipped: true, hour });
     if (canCallNow) {
     await p.goto(base + `/dashboard/queue?find=J-${TAG}-1`, { waitUntil: "networkidle" });
-    record("2 phone", "the queue row says why it is listed and that it is ready to call", /Why: overdue 12d/.test(await p.locator("main").innerText()) && /Ready to call/.test(await p.locator("main").innerText()));
+    record("2 phone", "the queue row says why it is listed and that it is ready to call", /Why: overdue by 12 days/.test(await p.locator("main").innerText()) && /Ready to call/.test(await p.locator("main").innerText()));
     await p.getByRole("link", { name: "Follow up →" }).first().click();
     await p.waitForURL(/\/dashboard\/follow-up\/\d+/);
     const brief = await p.locator("section[aria-label='Before you contact them']").innerText();
@@ -292,14 +293,14 @@ try {
     await v1.p.getByRole("button", { name: "Let the retailer answer on this device" }).click();
     await v1.p.getByRole("button", { name: "I have handed the device to the retailer" }).click();
     await shot(v1.p, "j3-handover-390");
-    await v1.p.getByLabel(/নিশ্চিত করতে টাকার অঙ্কটি নিজে লিখুন/).fill("1000");
+    await v1.p.getByLabel(/উত্তর দিতে টাকার অঙ্কটি লিখুন/).fill("1000");
     await v1.p.getByRole("button", { name: "আমি নিশ্চিত করছি" }).click();
     await v1.p.locator("[role=dialog] [role=alert]").waitFor();
     record("3 agreement", "a wrong amount typed in person does not confirm", Number((await q1("SELECT count(*)::int AS n FROM promises WHERE invoice_id=$1", [I(4)])).n) === 0);
-    await v1.p.getByLabel(/নিশ্চিত করতে টাকার অঙ্কটি নিজে লিখুন/).fill("১৫০০");
+    await v1.p.getByLabel(/উত্তর দিতে টাকার অঙ্কটি লিখুন/).fill("১৫০০");
     await Promise.all([v1.p.waitForResponse((x) => /\/api\/proposals\/\d+\/in-person/.test(x.url())), v1.p.getByRole("button", { name: "আমি নিশ্চিত করছি" }).click()]);
     const p4 = await q1("SELECT * FROM promises WHERE invoice_id=$1", [I(4)]);
-    record("3 agreement", "the retailer's own typed amount (Bangla digits) confirms in person, recorded as in person", p4?.status === "LOCKED" && p4.confirmation_source === "retailer-in-person" && p4.amount === 1500);
+    record("3 agreement", "typed amount (Bangla digits) confirms in person, recorded as staff-attested in person", p4?.status === "LOCKED" && p4.confirmation_source === "retailer-in-person" && p4.amount === 1500);
     const staffConfirm = await api(v1.p, `/api/proposals/${prop.id}`, "POST", { action: "confirm" });
     record("3 agreement", "staff cannot confirm a proposal by a click", staffConfirm.status === 403);
     await v1.ctx.close();

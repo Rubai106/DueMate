@@ -1,13 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { whatsappUrl } from "../lib/phones.ts";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms
 // live in the shared module now — this file used to carry its
 // own copies.
-import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
+import { inputCls, goldBtn } from "@/lib/ui";
 import { formatTaka } from "@/lib/format";
-import { csrfHeaders } from "@/lib/csrf-client";
 import ConsentUnblockHint, { type ConsentBlockedState } from "./ConsentUnblock";
 
 
@@ -45,7 +42,6 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
 
 
  export default function CallPanel({ shops }: { shops: CallShop[] }) {
- const router = useRouter();
  // Default to the first shop that can actually be called (v0.11.11,
  // review item 12) — same as LiveCall: the disputed invoice used to
  // be the default, so the script opened on the one shop that cannot
@@ -54,25 +50,10 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  () => shops.find((s) => !s.disputed && s.permission)?.shopId ?? shops[0]?.shopId ?? 0
  );
  const [step, setStep] = useState(-1);
- const [reason, setReason] = useState("");
- const [msg, setMsg] = useState<string | null>(null);
- // "What we agreed" note for the dispute card, and the confirmation
- // shown after a resolve lands (the card itself unmounts once the
- // invoice is OPEN again, so the confirmation lives outside it).
- const [note, setNote] = useState("");
- const [disputeOutcome, setDisputeOutcome] = useState("not_upheld");
- const [resolved, setResolved] = useState<{ note: string | null } | null>(null);
  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
  const shop = shops.find((s) => s.shopId === shopId);
  const blocked = !shop || shop.disputed || !shop.permission;
- // WhatsApp works DURING a dispute: a human chat about the dispute,
- // never a payment ask — so it is not part of the `blocked` gate
- // above, and the payment-ask call buttons stay greyed out.
- const waHref =
- shop?.disputed
- ? whatsappUrl(shop.phone, disputeWhatsAppText(shop.shopName, shop.number))
- : null;
 
  const script: { who: "ai" | "shop"; bn: string; en: string }[] = shop
  ? [
@@ -90,7 +71,6 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  function play() {
  if (blocked) return;
  setStep(0);
- setMsg(null);
  if (timer.current) clearInterval(timer.current);
  timer.current = setInterval(() => {
  setStep((s) => {
@@ -103,45 +83,12 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  }, 1500);
  }
 
- async function raiseDispute() {
- if (!shop || !reason.trim()) return;
- const res = await fetch("/api/disputes", {
- method: "POST",
- headers: { ...csrfHeaders(), "Content-Type": "application/json" },
- body: JSON.stringify({ invoiceId: shop.invoiceId, reason: reason.trim() }),
- });
- const data = await res.json();
- setMsg(res.ok ? data.message : data.error);
- if (res.ok) { setReason(""); setStep(-1); }
- router.refresh();
- }
-
- async function resolveDispute() {
- if (!shop) return;
- const agreed = note.trim();
- const res = await fetch("/api/disputes/resolve", {
- method: "POST",
- headers: { ...csrfHeaders(), "Content-Type": "application/json" },
- body: JSON.stringify({ invoiceId: shop.invoiceId, note: agreed, outcome: disputeOutcome, reason: agreed }),
- });
- const data = await res.json();
- setMsg(res.ok ? data.message : data.error);
- if (res.ok) {
- setResolved({ note: agreed || null });
- setNote("");
- setReason("");
- setStep(-1);
- }
- router.refresh();
- }
 
  return (
  <div className="rounded-2xl border border-hairline bg-vault-panel p-5 text-left sm:p-6">
- {/* v0.12.0, §16 item 13 — TRAINING MATERIAL ONLY: this panel is a
-     fixed, scripted preview of the call wording. It is not a call,
-     not the demo, and nothing it plays locks anything. The dispute
-     card below it is the live dispute workflow, not part of the
-     script — it stays because staff resolve real disputes here. */}
+ {/* TRAINING MATERIAL ONLY: fixed scripted preview. No live dispute
+     controls here — practice must never mutate a real record; real
+     disputes are worked from Agreements · Disputes. */}
  <p className="mb-4 inline-block rounded-full border border-amber-400/50 bg-amber-400/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#7a5500]">
   Training material only — scripted sample, not a real call
  </p>
@@ -150,7 +97,7 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  <select
  className={inputCls + " mt-2"}
  value={shopId}
- onChange={(e) => { setShopId(Number(e.target.value)); setStep(-1); setMsg(null); setNote(""); setResolved(null); }}
+ onChange={(e) => { setShopId(Number(e.target.value)); setStep(-1); }}
  >
  {shops.map((s) => (
  <option key={s.shopId} value={s.shopId} className="text-black">
@@ -178,57 +125,8 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  {shop.disputeReason && (
  <p className="mt-1 break-words text-sm leading-relaxed text-[#b3261e]">“{shop.disputeReason}”</p>
  )}
- {waHref ? (
- <a
- href={waHref}
- target="_blank"
- rel="noreferrer"
- className={`${ghostBtn} mt-3 block w-full text-center`}
- >
- 💬 Talk to them on WhatsApp
- </a>
- ) : (
- <>
- <button disabled className={`${ghostBtn} mt-3 w-full`}>
- 💬 Talk to them on WhatsApp
- </button>
- <p className="mt-2 text-xs leading-relaxed text-vault-muted">
- Contact unavailable. Check permission before outreach.
- </p>
- </>
- )}
- <p className="mt-1.5 text-xs leading-relaxed text-vault-muted">
- A person-to-person chat about the dispute — never a payment ask.
- </p>
- <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
- Decision
- </label>
- <select className={`${inputCls} mt-2`} value={disputeOutcome} onChange={(e) => setDisputeOutcome(e.target.value)}>
- <option value="upheld" className="text-black">Retailer is right — correct the balance</option>
- <option value="partly_upheld" className="text-black">Partly right — correct part of it</option>
- <option value="not_upheld" className="text-black">Balance stands — explain why</option>
- </select>
- <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
- What we agreed (reason, at least 8 characters)
- </label>
- <input
- className={`${inputCls} mt-2`}
- placeholder="e.g. 2 cartons damaged — deduct ৳400"
- value={note}
- onChange={(e) => setNote(e.target.value)}
- />
- <button onClick={resolveDispute} disabled={note.trim().length < 8} className={`${goldBtn} mt-3 w-full`}>
- Resolve &amp; reopen
- </button>
+ <p className="mt-3 text-sm text-vault-muted">This is practice material — it cannot decide or contact anyone about this dispute. Work the real case in <a className="font-semibold text-vault-gold" href="/dashboard/disputes">Agreements · Disputes</a>.</p>
  </div>
- )}
- {resolved && !shop?.disputed && (
- <p className="mt-4 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm leading-relaxed text-accent">
- ✓ Decision recorded. Check the ledger for the current balance.
- {resolved.note ? (
- <span className="block mt-1 text-vault-ink/80">Agreed: “{resolved.note}”</span>
- ) : null}
- </p>
  )}
  {shop && !shop.permission && !shop.disputed && (
  <div className="mt-4 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm leading-relaxed text-[#7a5500]">
@@ -270,24 +168,7 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  </div>
  )}
 
- <div className="mt-4 border-t border-dashed border-hairline pt-4">
- {!shop?.disputed && (
- <div>
- <div className="flex gap-2">
- <input className={inputCls} placeholder="Dispute reason (e.g. 2 cartons damaged)" value={reason} onChange={(e) => setReason(e.target.value)} />
- <button onClick={raiseDispute} disabled={!reason.trim()} className={`${ghostBtn} shrink-0 whitespace-nowrap`}>
- Raise dispute
- </button>
- </div>
- {!reason.trim() && (
- <p className="mt-2 text-xs leading-relaxed text-vault-muted">
- Type the reason first — the button stays grey until there is one.
- </p>
- )}
- </div>
- )}
- {msg && <p className="mt-3 text-sm text-vault-ink/70">{msg}</p>}
- </div>
+ <p className="mt-4 border-t border-dashed border-hairline pt-4 text-sm text-vault-muted">Practice only — nothing here opens or resolves a real dispute. Record a real dispute from the bill's follow-up page.</p>
  </div>
  );
 }

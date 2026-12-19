@@ -112,7 +112,7 @@ test("a11y basics on new pages: labels, focus, touch targets, no overflow", () =
   // names it as a reason with when to reconsider.
   const queue = src("app/dashboard/queue/page.tsx");
   assert.match(queue, /Follow-up blocked/);
-  assert.match(queue, /Reconsider:/);
+  assert.match(queue, /Try again:/);
   assert.match(queue, /Human review required/);
   assert.match(src("lib/follow-up-case.ts"), /Follow-up blocked/);
 

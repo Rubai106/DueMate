@@ -2,7 +2,7 @@
 
 ## v0.25.0 — Second overhaul: simplification and workflow reliability (19 Dec)
 
-**Branch `claude/duemate-second-overhaul`, based on `main` at `a9267c3`. Not merged and not deployed.** Migration `0033_follow_up_initiator_shop_changes` is additive. Audit: [docs/SIMPLIFICATION-AUDIT.md](docs/SIMPLIFICATION-AUDIT.md).
+**Branch `overhaul/second-overhaul`, based on `main` at `a9267c3` (v0.24.0).** Migration `0033_follow_up_initiator_shop_changes` is additive. Audit: [docs/SIMPLIFICATION-AUDIT.md](docs/SIMPLIFICATION-AUDIT.md).
 
 - **Navigation.** 16 sidebar items became six destinations: Today, Retailers, Follow-up, Agreements, Money, Settings.
   - Related pages sit under each destination as tabs.
@@ -22,8 +22,9 @@
   - A call we start needs the retailer's permission.
   - A retailer who asked not to be contacted is not contacted, unless they start the conversation.
   - "Stop" is recorded as the retailer's own withdrawal.
-- **Retailer confirmation in person.** The staff member hands over the device. The retailer reads the terms in Bangla and types the amount themselves; this goes through the same decision function as their link. The AI read-back was removed.
-- **Practice.** The AI browser conversation and sample script moved to Follow-up → Practice (demo). On real data it can no longer create a commitment.
+- **In-person retailer answer (staff-attested).** The staff member hands over the device; terms are shown in Bangla and the amount must be typed to confirm or decline. This goes through the same decision function as their link, but DueMate cannot verify who typed — it is recorded under the staff member's name and is weaker evidence than the retailer's own link. The AI read-back was removed.
+- **Practice.** The AI browser conversation and sample script moved to Follow-up → Practice (demo). On real data it is fully non-mutating server-side: no commitment, consent withdrawal, dispute, or collection pause.
+- **Review fixes (19 Dec).** Weekly-limit figure hidden from staff/accountant; contact-policy blocks (quiet hours, attempt cap, pending verification) enforced in the API, not only the UI; legacy no-channel and do-not-contact bypasses closed; office/owner pages gated server-side by role; consent labels name the actual source; in-person answers honestly labelled staff-attested (typed amount required to decline too); mobile tables no longer clip amounts; blocked follow-up tab points to inbound/visit recording; stale docs/copy/numbers corrected; comma amounts (30,000) parse instead of becoming NaN.
 - **Payments page** reordered: verify first, then record against a bill, then cash with no bill. The self-linking card was removed.
 - **Commitments page:**
   - proposals waiting, confirmed, missed, what we promised, deliveries, instalment plans, receipt history;
@@ -49,8 +50,8 @@
 - **Commitment lifecycle.**
   - The stages are discussion → proposal → retailer confirmation → confirmed → due → kept or missed.
   - Staff (dashboard, Call Companion, instalment plans) now record *proposals*. Every Promise Lock rule is checked first, but nothing is locked.
-  - Only the retailer confirms: on their link, or through the in-person read-back where they type their own yes. A database guard refuses any other path.
-  - Staff may withdraw a proposal but never confirm one; trying returns 403.
+  - A commitment needs the retailer's answer: on their link, or staff-attested in person with the retailer present. A database guard refuses any other source.
+  - Staff may withdraw a proposal; there is no staff confirm action and trying returns 403. (The in-person answer above is staff-attested, not proof of who typed.)
   - New terms supersede the old proposal. Stale proposals expire.
 - **Two-way commitments.** The distributor's own commitments (corrected invoice, credit note, replacement, collect returns, call-back, visit, statement) have an owner, a due date, a status and a reason to cancel or reschedule. They have an append-only history and are shown to the retailer.
 - **Call Companion** replaces the conversation brief.

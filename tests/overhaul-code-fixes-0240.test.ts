@@ -16,6 +16,9 @@ import { readFileSync } from "node:fs";
 import { withCsrf } from "./test-helpers.ts";
 
 register("./auth-hooks.mjs", import.meta.url);
+// saveReview enforces quiet hours server-side; keep the window open.
+process.env.CALL_HOURS_START = "00:00";
+process.env.CALL_HOURS_END = "23:59";
 
 const hasDb = Boolean(process.env.DATABASE_URL);
 let schema: string | undefined;
@@ -268,7 +271,9 @@ test("7: staff-attested consent is recordable with evidence; decline is visible"
   const card = readFileSync(new URL("../app/DisputeResolveCard.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(card, /\["withdrawn", "Retailer withdrew the dispute"\],\n\];/);
   const call = readFileSync(new URL("../app/CallPanel.tsx", import.meta.url), "utf8");
-  assert.match(call, /outcome: disputeOutcome/);
+  // Sample-script panel is practice material: no live dispute controls.
+  assert.doesNotMatch(call, /\/api\/disputes/);
+  assert.match(call, /Practice only/);
 });
 
 // Registered last: Node 22 can run early tests + after hooks while the

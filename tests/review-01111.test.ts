@@ -42,7 +42,7 @@ test("v0.11.11-11: queue reason carries no amount — the row shows it once", ()
     [{ amount: 30000, dueDateISO: "2026-12-12", keptPromises: 0, totalPromises: 0, disputeOpen: false }],
     "2026-12-01"
   );
-  assert.equal(plain[0].reason, "due in 11d", "a plain row still has a reason");
+  assert.equal(plain[0].reason, "due in 11 days", "a plain row still has a reason");
 });
 
 // (11) "Rule order" is "Recommended", explained, and remembered.
@@ -61,7 +61,7 @@ test("v0.11.11-12: demo defaults to a callable shop, dropdowns labelled", () => 
   assert.match(queue, /sort\(\(a, b\) => Number\(!b\.disputed && b\.permission\) - Number\(!a\.disputed && a\.permission\)\)/, "practice shops are sorted callable-first");
   const live = app("LiveCall.tsx");
   assert.match(live, /shops\.find\(\(s\) => !s\.disputed && s\.permission\)/, "LiveCall defaults to a callable shop");
-  assert.match(live, /Shop for the demo call/, "LiveCall dropdown is labelled");
+  assert.match(live, /Shop for the practice conversation/, "LiveCall dropdown is labelled");
   const panel = app("CallPanel.tsx");
   assert.match(panel, /shops\.find\(\(s\) => !s\.disputed && s\.permission\)/, "CallPanel defaults to a callable shop");
   assert.match(panel, /Shop for this call script/, "CallPanel dropdown is labelled");
@@ -79,7 +79,7 @@ test("v0.11.11-13: no faded-gold disabled buttons left; disabled buttons explain
   assert.match(app("SettlementBlocks.tsx"), /Enter the amount above first/, "Record cash collected says what is missing");
   assert.match(app("SettlementBlocks.tsx"), /Enter the bKash transaction number above first/, "Save transaction number says what is missing");
   assert.match(app("CallPanel.tsx"), /Disabled — a dispute is open on this invoice/, "Play the call says why it is disabled");
-  assert.match(app("CallPanel.tsx"), /Type the reason first/, "Raise dispute says what is missing");
+  assert.doesNotMatch(app("CallPanel.tsx"), /Raise dispute/, "practice panel has no live dispute controls");
   assert.match(app("PolicyPanel.tsx"), /Type one line for the human first/, "Escalate says what is missing");
   assert.match(app("admin/AdminPanel.tsx"), /Enter a username and a password of at least 8 characters/, "Create account says what is missing");
 });
@@ -93,8 +93,9 @@ test("v0.11.11-14: settlement and promise dropdowns are labelled", () => {
   const p = app("PromisePanel.tsx");
   // v0.24.0: staff no longer lock — they propose terms for the retailer to confirm.
   assert.match(p, /Invoice to propose terms for/, "proposal dropdown is labelled");
-  assert.match(p, /Locked promise/, "two-way dropdown is labelled");
-  assert.match(p, /Promise to close out/, "close-out dropdown is labelled");
+  // Second overhaul: one shared selector for delivery + closing.
+  assert.match(p, /Commitment — delivery and closing below act on this one/, "shared commitment dropdown is labelled");
+  assert.equal((p.match(/lockedPromises\.map/g) ?? []).length, 1, "exactly one commitment selector");
 });
 
 // (15) Zero days late is "on time", never "late by — 0 days".
@@ -164,11 +165,10 @@ test("v0.11.11-520: span-built headings keep their spaces", () => {
   // carry it.
   assert.match(readSrc("lib/retailer-i18n.ts"), /Your bills, checked by you\./, "retailer heading keeps its space");
   assert.match(app("StaffBar.tsx"), /\{me\.username\}<\/b> · \{ROLE/, "the signed-in line shows the name and role, spaced");
-  assert.match(app("PolicyPanel.tsx"), /Signed in as\{" "\}<b>/, "policy signed-in line keeps its space");
   assert.match(app("PolicyPanel.tsx"), /Save rule for\{" "\}\{s\.shopName\}/, "Save rule keeps its space");
   assert.match(app("dashboard/practice/page.tsx"), /Practise a conversation/, "the practice heading is plain text");
   assert.match(app("dashboard/add-records/page.tsx"), /The khata,\{" "\}read\./, "add-records heading keeps its space");
-  assert.match(app("dashboard/disputes/page.tsx"), /A person can\{" "\}always step in\./, "disputes heading keeps its space");
+  assert.match(app("dashboard/disputes/page.tsx"), /A person can always step in\./, "disputes copy keeps its space");
 });
 
 // (6) Disabling an account is two taps, warns on a lone admin, and

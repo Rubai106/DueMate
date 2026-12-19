@@ -2,7 +2,7 @@
 //
 //   discussion (follow_up_reviews 'discussed', no terms)
 //     → proposal (commitment_proposals 'awaiting_retailer', recorded by staff)
-//     → retailer confirmation (bill link, or in person through read-back)
+//     → retailer answer (own bill link, or staff-attested in person)
 //     → confirmed commitment (promises LOCKED, proposal_id set)
 //     → due → kept / broken (existing promise lifecycle)
 //
@@ -10,8 +10,9 @@
 // behalf: recordProposal validates the terms against every Promise Lock
 // rule (balance, cap, dispute gate, dates, one active commitment) by
 // attempting the lock inside a SAVEPOINT and rolling it back, then stores
-// only the proposal. confirmProposalAsRetailer is reachable only from the
-// retailer's own link session or the in-person read-back flow.
+// only the proposal. decideProposalAsRetailer is reached from the
+// retailer's own link session, or from the staff session recording an
+// in-person answer with the retailer present (staff-attested).
 import { getPool, withTx, lockPromiseAtomic } from "./db.ts";
 import type { PoolClient } from "pg";
 
@@ -107,8 +108,8 @@ export async function withdrawProposal(tenant: number, actor: number, id: number
   });
 }
 
-/** The retailer's own decision. `via` says how the retailer acted:
- *  on their bill link, or in person through the read-back flow. */
+/** Record the retailer's decision. `via` says how it arrived: their
+ *  own bill link, or staff-attested in person with the retailer present. */
 export async function decideProposalAsRetailer(shopId: number, id: number, decision: "confirm" | "decline",
   via: "retailer-link" | "retailer-in-person"): Promise<Result> {
   return withTx(async (c) => {

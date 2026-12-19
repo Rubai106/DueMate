@@ -6,8 +6,16 @@ import { getPool } from "./db.ts";
 
 export interface ShopProfile {
   shop: { id: number; name: string; phone: string; created_at: string; route: string | null; sr: string | null; credit_limit: number | null;
-    preferred_contact: string | null; contact_note: string | null; weekly_cap: number;
-    contact: { allowed: boolean; withdrawn: boolean; granted_by: string | null; granted_at: string | null } };
+    preferred_contact: string | null; contact_note: string | null;
+    // The retailer's weekly limit figure: owner only (privacy promise —
+    // staff/accountant never see the number). null for every other role,
+    // and null is also what leaves the server in the page payload.
+    weekly_cap: number | null;
+    contact: { allowed: boolean; withdrawn: boolean; granted_by: string | null; granted_at: string | null;
+      // Actual consent source, so labels never call a staff toggle
+      // "allowed by the retailer" (lib/consent.ts consentKind reads these).
+      channel: string | null; scope: string | null; consent_version: string | null;
+      consent_granted_at: string | null; withdrawn_at: string | null } };
   money: { face: number; verified: number; credited: number; outstanding: number; disputed: number; pending_cash: number; pending_credits: number;
     overdue: number; open_invoices: number; committed: number };
   invoices: { id: number; number: string; amount: number; due_date: string; status: string; allocated: number; credited: number; remaining: number;
@@ -16,12 +24,14 @@ export interface ShopProfile {
   next: { text: string; href: string }[];
 }
 
-export async function shopProfile(tenant: number, shopId: number): Promise<ShopProfile | null> {
+export async function shopProfile(tenant: number, shopId: number, role = ""): Promise<ShopProfile | null> {
   const pool = getPool();
   const shop = (await pool.query(
-    `SELECT s.id, s.name, s.phone, s.created_at, r.name AS route, u.username AS sr, s.credit_limit, s.preferred_contact, s.contact_note, s.weekly_cap,
-            p.calls_allowed, p.withdrawn_at, p.captured_by, coalesce(p.consent_granted_at, p.captured_at) AS granted_at
-     FROM shops s LEFT JOIN routes r ON r.id=s.route_id LEFT JOIN users u ON u.id=r.sr_user_id LEFT JOIN shop_permissions p ON p.shop_id=s.id
+    `SELECT s.id, s.name, s.phone, s.created_at, r.name AS route, u.username AS sr, s.credit_limit, s.preferred_contact, s.contact_note, b.weekly_cap,
+            p.calls_allowed, p.withdrawn_at, p.captured_by, p.channel, p.scope, p.consent_version, p.consent_granted_at,
+            coalesce(p.consent_granted_at, p.captured_at) AS granted_at
+     FROM shops s JOIN businesses b ON b.id=s.business_id
+     LEFT JOIN routes r ON r.id=s.route_id LEFT JOIN users u ON u.id=r.sr_user_id LEFT JOIN shop_permissions p ON p.shop_id=s.id
      WHERE s.id=$1 AND s.distributor_id=$2`, [shopId, tenant])).rows[0];
   if (!shop) return null;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
@@ -76,7 +86,7 @@ export async function shopProfile(tenant: number, shopId: number): Promise<ShopP
                 coalesce('৳' || to_char(v.proposed_amount, 'FM999,999,999,990') || ' by ' || v.proposed_date::text || ' (staff-entered) · ', '') || left(v.note, 120), 'info'
            FROM field_visits v WHERE v.shop_id=$1 AND v.distributor_id=$2
        ) t ORDER BY at DESC LIMIT 150`, [shopId, tenant]),
-    pool.query(`SELECT count(*)::int AS n FROM commitment_proposals WHERE shop_id=$1 AND distributor_id=$2 AND status='awaiting_retailer'`, [shopId, tenant]),
+    pool.query(`SELECT count(*)::int AS n FROM commitment_proposals WHERE shop_id=$1 AND distributor_id=$2 AND status='awaiting_retailer' AND promised_date >= (now() AT TIME ZONE 'Asia/Dhaka')::date AND created_at >= now() - interval '14 days'`, [shopId, tenant]),
     pool.query(`SELECT count(*) FILTER (WHERE due_date < $3::date)::int AS overdue, count(*)::int AS open FROM distributor_commitments
                 WHERE shop_id=$1 AND distributor_id=$2 AND status='open'`, [shopId, tenant, today]),
     pool.query(`SELECT count(*)::int AS n FROM disputes d JOIN invoices i ON i.id=d.invoice_id WHERE i.shop_id=$1 AND i.distributor_id=$2 AND d.status='OPEN'`, [shopId, tenant]),
@@ -111,9 +121,12 @@ export async function shopProfile(tenant: number, shopId: number): Promise<ShopP
   return {
     shop: { id: shop.id, name: shop.name, phone: shop.phone, created_at: new Date(shop.created_at).toISOString(), route: shop.route, sr: shop.sr,
       credit_limit: shop.credit_limit === null ? null : n(shop.credit_limit), preferred_contact: shop.preferred_contact, contact_note: shop.contact_note,
-      weekly_cap: n(shop.weekly_cap),
+      weekly_cap: role === "admin" ? n(shop.weekly_cap) : null,
       contact: { allowed: Boolean(shop.calls_allowed) && !shop.withdrawn_at, withdrawn: Boolean(shop.withdrawn_at), granted_by: shop.captured_by ?? null,
-        granted_at: shop.granted_at ? String(shop.granted_at) : null } },
+        granted_at: shop.granted_at ? String(shop.granted_at) : null,
+        channel: shop.channel ?? null, scope: shop.scope ?? null, consent_version: shop.consent_version ?? null,
+        consent_granted_at: shop.consent_granted_at ? new Date(shop.consent_granted_at).toISOString() : null,
+        withdrawn_at: shop.withdrawn_at ? new Date(shop.withdrawn_at).toISOString() : null } },
     money,
     invoices: rows.map((r) => ({ id: r.id, number: r.number, amount: n(r.amount), due_date: r.due_date, status: r.status, allocated: n(r.allocated),
       credited: n(r.credited), remaining: n(r.remaining), days_overdue: n(r.days_overdue), dispute_reference: r.dispute_reference,

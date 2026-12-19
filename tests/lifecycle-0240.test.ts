@@ -8,6 +8,10 @@ import { withCsrf } from "./test-helpers.ts";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 
 register("./auth-hooks.mjs", import.meta.url);
+// saveReview enforces quiet hours server-side; keep the window open
+// here (the refusal is covered in second-overhaul-fixes-a).
+process.env.CALL_HOURS_START = "00:00";
+process.env.CALL_HOURS_END = "23:59";
 const { schema, db } = await setupTestSchema("lifecycle0240");
 after(() => teardownTestSchema(schema, db));
 const pool = db.getPool();
@@ -190,6 +194,9 @@ test("two-way commitment: create, assign, close with reason; immutable terms; ev
 
 // --------------------------------------------------------- identity first
 test("identity first: account outcomes need a verified identity — in the service and in the database", async () => {
+  // Age out this shop's earlier contact attempts (7-day cap is
+  // enforced in saveReview and tested in second-overhaul-fixes-a).
+  await pool.query("UPDATE contact_events SET created_at=created_at-interval '8 days' WHERE shop_id=$1", [shop]);
   const i = await inv("LC-12", 10000);
   const v = await version(i);
   for (const result of ["discussed", "proposed", "accepted", "dispute", "payment_reported"]) {

@@ -33,7 +33,7 @@ export default function InstalmentPlanLock({
       const data = await res.json().catch(() => ({}));
       setMsg(
         res.ok
-          ? "✓ Proposal recorded — the retailer confirms this instalment on their bill link or in person."
+          ? "✓ Proposal recorded — the retailer confirms this instalment on their bill link, or staff record their answer in person with the retailer present."
           : `✕ Blocked — ${data.error ?? "the Lock refused this instalment"}.`
       );
     } catch {

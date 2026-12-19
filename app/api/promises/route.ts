@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { parseTakaInput } from "@/lib/format";
 import { getPool, listPromises,tenantInvoice } from "@/lib/db";
 import { recordProposal } from "@/lib/commitments";
 import { requireStaffUser } from "@/lib/auth";
@@ -21,7 +22,7 @@ export async function POST(req:Request) {
   const bkGate = await bookkeepingGate(staff.distributorId);
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body=await req.json().catch(()=>null);
-  const amount=Number(body?.amount),invoiceId=Number(body?.invoiceId),date=String(body?.promisedDate??"");
+  const amount=parseTakaInput(body?.amount),invoiceId=Number(body?.invoiceId),date=String(body?.promisedDate??"");
   if (!Number.isSafeInteger(invoiceId)||!Number.isSafeInteger(amount)||amount<=0 || !date)
     return NextResponse.json({error:"Invoice, whole taka amount and date required"},{status:400});
   if(!await tenantInvoice(invoiceId,staff.distributorId)) return NextResponse.json({error:"invoice not found"},{status:404});
@@ -42,6 +43,6 @@ export async function POST(req:Request) {
   if(p.status!==201 && p.status!==200) return NextResponse.json({error:p.error,allowed:false,nextStep:"Ask the retailer whether they want human review.",options:[]},
     {status:p.status});
   return NextResponse.json({proposalId:p.proposalId,allowed:true,state:"awaiting_retailer",amount,currency:"BDT",promisedDate:date,
-    message:`Proposal recorded: ${formatTaka(amount)} by ${date}. It becomes a commitment only when the retailer confirms it on their bill link or in person.`,
+    message:`Proposal recorded: ${formatTaka(amount)} by ${date}. It becomes a commitment only when the retailer confirms it on their bill link, or staff record the retailer's answer in person with the retailer present.`,
     options:[]},{status:p.status});
 }

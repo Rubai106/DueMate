@@ -647,7 +647,7 @@ test("4-15b: routing split — each dashboard route exists, gates once in the la
   const settlement = readFileSync(path.join(process.cwd(), "app", "dashboard", "settlement", "page.tsx"), "utf8");
   assert.match(settlement, /Only verified money reduces a bill/, "the settlement route shows payments");
   const promises = readFileSync(path.join(process.cwd(), "app", "dashboard", "promises", "page.tsx"), "utf8");
-  assert.match(promises, /Confirmed by retailers/, "the promises route shows commitments");
+  assert.match(promises, /Confirmed commitments/, "the promises route shows commitments");
   const disputes = readFileSync(path.join(process.cwd(), "app", "dashboard", "disputes", "page.tsx"), "utf8");
   assert.match(disputes, /always step in/, "the disputes route shows disputes");
 

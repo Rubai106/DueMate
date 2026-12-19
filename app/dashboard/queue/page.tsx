@@ -69,7 +69,7 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
   const windowRows = ordered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const ids = windowRows.map((r) => input[r.index].inv.id);
   const proposals = new Set((await getPool().query(
-"SELECT invoice_id FROM commitment_proposals WHERE invoice_id=ANY($1::int[]) AND distributor_id=$2 AND status='awaiting_retailer' AND promised_date >= $3::date",
+"SELECT invoice_id FROM commitment_proposals WHERE invoice_id=ANY($1::int[]) AND distributor_id=$2 AND status='awaiting_retailer' AND promised_date >= $3::date AND created_at >= now() - interval '14 days'",
     [ids, distributorId, todayISO])).rows.map((r) => Number(r.invoice_id)));
   // The workspace's collection policy for the visible rows (quiet hours,
   // attempts this week, holds): a blocked row says so, with when to reconsider.
@@ -90,7 +90,7 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
     const kind = consentKind(rec);
     if (rec?.withdrawn_at && String(rec.channel).startsWith("retailer")) return { text: "Asked not to be contacted", tone: "stop" };
     const pol = policy.get(i.id);
-    if (pol && !pol.allowed) return { text: `Follow-up blocked — ${pol.reason}. Reconsider: ${pol.reconsider}.${pol.humanReview ? " Human review required." : ""}`, tone: "wait" };
+    if (pol && !pol.allowed) return { text: `Follow-up blocked — ${pol.reason.replace(/\.+$/, "")}. Try again: ${pol.reconsider.replace(/\.+$/, "")}.${pol.humanReview ? " Human review required." : ""}`, tone: "wait" };
     const phoneOk = isUsableBDPhone(shopById.get(i.shop_id)?.phone);
     const permOk = kind === "retailer" || kind === "attested" || (kind === "demo" && demo);
     if (phoneOk && permOk) return { text: "Ready to call", tone: "ready" };

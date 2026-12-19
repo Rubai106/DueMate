@@ -103,14 +103,14 @@ export default async function RetailersPage({ searchParams }: { searchParams?: P
           </div>
         ) : rows.length > 0 && (
           <div className="mt-3 overflow-x-auto rounded-md border border-hairline bg-vault-panel">
-            <table className="w-full min-w-[640px] text-sm">
+            <table className="w-full text-sm">
               <thead className="border-b border-hairline text-left text-xs text-vault-muted">
                 <tr>
                   <th scope="col" className="px-3 py-2 font-medium">Retailer</th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">Owed</th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">Overdue</th>
+                  <th scope="col" className="px-2 py-2 text-right font-medium sm:px-3">Owed</th>
+                  <th scope="col" className="px-2 py-2 text-right font-medium sm:px-3">Overdue</th>
                   <th scope="col" className="px-3 py-2 font-medium">Status</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Last contact</th>
+                  <th scope="col" className="hidden px-3 py-2 font-medium sm:table-cell">Last contact</th>
                 </tr>
               </thead>
               <tbody>
@@ -126,10 +126,10 @@ export default async function RetailersPage({ searchParams }: { searchParams?: P
                         </a>
                         <span className="block text-xs text-vault-muted">{isUsableBDPhone(s.phone) ? s.phone : "No usable phone"} · {p.open_invoices} unpaid invoice{p.open_invoices === 1 ? "" : "s"}</span>
                       </td>
-                      <td className="px-3 py-2.5 text-right font-mono tabular-nums">{formatTaka(p.owed)}</td>
-                      <td className="px-3 py-2.5 text-right font-mono tabular-nums">{p.overdue ? formatTaka(p.overdue) : <span className="text-vault-muted">—</span>}</td>
+                      <td className="whitespace-nowrap px-2 py-2.5 text-right font-mono tabular-nums sm:px-3">{formatTaka(p.owed)}</td>
+                      <td className="whitespace-nowrap px-2 py-2.5 text-right font-mono tabular-nums sm:px-3">{p.overdue ? formatTaka(p.overdue) : <span className="text-vault-muted">—</span>}</td>
                       <td className={`px-3 py-2.5 font-medium ${TONE[st.tone]}`}>{st.text}</td>
-                      <td className="px-3 py-2.5 text-xs text-vault-muted">{last ? <>{outcomeLabel(last.result)}<br />{formatDateBD(last.day)}</> : "None recorded"}</td>
+                      <td className="hidden px-3 py-2.5 text-xs text-vault-muted sm:table-cell">{last ? <>{outcomeLabel(last.result)}<br />{formatDateBD(last.day)}</> : "None recorded"}</td>
                     </tr>
                   );
                 })}

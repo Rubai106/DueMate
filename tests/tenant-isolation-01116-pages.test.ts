@@ -90,7 +90,7 @@ const PAGES: { file: string; scoped: RegExp[] }[] = [
   },
   {
     file: "app/dashboard/shops/[id]/page.tsx",
-    scoped: [/shopProfile\(distributorId, id\)/, /shopRecords\(distributorId, id\)/, /moneyByShop\(distributorId, todayISO, \[id\]\)/],
+    scoped: [/shopProfile\(distributorId, id, role\)/, /shopRecords\(distributorId, id\)/, /moneyByShop\(distributorId, todayISO, \[id\]\)/],
   },
   {
     file: "app/dashboard/follow-up/[invoiceId]/page.tsx",

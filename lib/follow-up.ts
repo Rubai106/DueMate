@@ -1,6 +1,6 @@
 import { getPool, withTx, openDispute, setPermission, DISPUTE_CATEGORIES, type DisputeCategory } from "./db.ts";
 import { validatePromiseDate } from "./rules.ts";
-import { recordContact } from "./intelligence-db.ts";
+import { recordContact, evaluateCollectionPolicy } from "./intelligence-db.ts";
 import { recordProposal } from "./commitments.ts";
 import { hasCallConsent, consentKind, type ConsentRecord } from "./consent.ts";
 
@@ -91,28 +91,54 @@ export async function saveReview(tenant:number, actor:number, raw:unknown) {
       WHERE i.id=$1 AND s.distributor_id=$2 AND i.distributor_id=$2 FOR UPDATE OF s`,[invoiceId,tenant])).rows[0];
     if(!shop) return bad("Invoice unavailable.",404);
     await c.query("SELECT id FROM invoices WHERE id=$1 FOR UPDATE",[invoiceId]);
-    // v0.25.0 — contact rules, enforced here and not only in the screen.
-    // A phone conversation we started needs the retailer's call permission;
-    // a retailer who asked not to be contacted is not visited either. Both
-    // still allow recording "stop", and anything the retailer started.
-    if (modern && initiatedBy==="us" && result!=="stop") {
+    // Contact rules + collection policy, enforced here and not only in
+    // the screen (quiet hours / attempt caps / holds were UI-only).
+    // - A conversation WE started (modern or legacy no-channel payload;
+    //   legacy is treated as a phone contact we initiated) needs the
+    //   retailer's call permission on the phone, and a retailer who
+    //   asked not to be contacted is not phoned, visited, or met
+    //   in person at our initiation either.
+    // - Policy blocks (quiet hours, 7-day attempt cap, dispute/human-help holds; a scheduled review date does not
+    //   block recording contact that already happened) refuse collection outcomes
+    //   we initiate. Protective outcomes (stop/help/dispute) are never
+    //   policy-blocked: recording the retailer's protection must not
+    //   depend on the hour or the attempt count.
+    // - Anything the retailer started needs no permission; it is
+    //   staff-asserted, so the audit record says so (below).
+    const protective = ["stop","help","dispute"].includes(result);
+    if (initiatedBy==="us" && result!=="stop") {
       const perm=(await c.query("SELECT * FROM shop_permissions WHERE shop_id=$1",[shop.id])).rows[0];
       const rec:ConsentRecord|null = perm ? {calls_allowed:perm.calls_allowed?1:0, channel:String(perm.channel), scope:perm.scope,
         consent_version:perm.consent_version, withdrawn_at:perm.withdrawn_at ? new Date(perm.withdrawn_at).toISOString() : null,
         consent_granted_at:perm.consent_granted_at ? new Date(perm.consent_granted_at).toISOString() : null} : null;
       const withdrawnByRetailer = !!rec?.withdrawn_at && rec.channel.startsWith("retailer");
-      if (withdrawnByRetailer && channel!=="in_person")
+      if (withdrawnByRetailer)
         return bad("This retailer asked not to be contacted. Record a conversation only if they contacted you.",403);
       const demoGrant = consentKind(rec)==="demo" && process.env.DUEMATE_DEMO_DATASET==="true"
         && (await c.query("SELECT disposable FROM dataset_settings LIMIT 1")).rows[0]?.disposable===true;
-      if (channel==="phone" && !hasCallConsent(rec) && !demoGrant)
+      if ((channel==="phone" || channel===null) && !hasCallConsent(rec) && !demoGrant)
         return bad("No call permission is on record for this retailer. Record the conversation only if they called you.",403);
     }
-    const state=(await c.query("SELECT status,balance_version FROM invoice_financial_state WHERE id=$1",[invoiceId])).rows[0];
+    const state=(await c.query("SELECT status,balance_version,pending_declarations,pending_adjustments FROM invoice_financial_state WHERE id=$1",[invoiceId])).rows[0];
+    // Pending verification (reported cash / credit note awaiting a
+    // decision) blocks collection outcomes server-side, whoever
+    // started the conversation — the balance is not settled yet.
+    // Protective and no-contact outcomes still record.
+    const collectionOutcome = ["discussed","proposed","accepted","callback","declined","payment_reported","contact_changed"].includes(result);
+    if (collectionOutcome && (Number(state.pending_declarations)>0 || Number(state.pending_adjustments)>0))
+      return bad("Waiting for verification on this bill — verify the reported cash or decide the credit note before recording a collection outcome.",409);
     const anyState=["stop","contact_changed","identity_failed","missed","unavailable"].includes(result);
     if(!anyState && (state.status!=="OPEN" || state.balance_version!==version))
       return bad("Invoice changed or collection paused. Refresh before recording.",409);
-    const who="staff:"+actor;
+    if (initiatedBy==="us" && !protective) {
+      const policy = await evaluateCollectionPolicy({
+        distributorId: tenant, shopId: shop.id, invoiceId,
+        actor: "staff:"+actor, channel: "phone_call", record: false, client: c, ignoreAwaitingReview: true,
+      });
+      if (!policy.allowed)
+        return bad(`Contact policy: ${policy.reason} Try again: ${policy.reconsider}. If the retailer contacted you, record it under “They contacted us”.`,403);
+    }
+const who="staff:"+actor;
     let proposalId:number|null=null;
     if(result==="proposed" || result==="accepted"){
       const p=await recordProposal(tenant,actor,{invoiceId,amount:amount!,date:proposedDate!,proposedBy:"retailer",
@@ -122,7 +148,7 @@ export async function saveReview(tenant:number, actor:number, raw:unknown) {
     }
     // The retailer's own request, heard by staff: recorded on a retailer
     // channel so every screen reads it as "the retailer withdrew".
-    if(result==="stop") await setPermission(shop.id,false,{capturedBy:who,channel:channel==="phone"?"retailer-phone":channel?"retailer-in-person":"staff-toggle"},c);
+    if(result==="stop") await setPermission(shop.id,false,{capturedBy:who,channel:channel==="visit"||channel==="in_person"?"retailer-in-person":"retailer-phone"},c);
     if(result==="contact_changed") await c.query("UPDATE shops SET preferred_contact=$2, contact_note=coalesce($3, contact_note) WHERE id=$1",[shop.id,preferred,note]);
     if(result==="dispute") await openDispute(Number(invoiceId),detail!,category!,c,{openedBy:who,disputedAmount:amount});
     if(result==="help" || result==="dispute"){
@@ -140,8 +166,9 @@ export async function saveReview(tenant:number, actor:number, raw:unknown) {
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
       [invoiceId,tenant,actor,key,version,result,category,detail,date,channel,identity,amount,proposalId,note,initiatedBy]);
     // Count the reported attempt conservatively, even a missed call.
-    await recordContact(tenant,shop.id,Number(invoiceId),"follow_up",who,"reported","staff report: "+result,c);
+    await recordContact(tenant,shop.id,Number(invoiceId),"follow_up",who,"reported",
+      "staff report: "+result+(initiatedBy==="retailer" ? "; retailer-initiated as recorded by staff — not independently verified" : ""),c);
     if(result==="stop") await recordContact(tenant,shop.id,Number(invoiceId),"contact_withdrawn",who,"withdrawn","staff report",c);
-    return {status:201,duplicate:false,proposalId};
+    return {status:201,duplicate:false,proposalId,initiatedBy,retailerInitiatedUnverified:initiatedBy==="retailer"};
   });
 }

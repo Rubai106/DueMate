@@ -456,8 +456,10 @@ export function prioritise(
         totalPaid > 0 ? Math.round((Math.min(paidOnTime, totalPaid) / totalPaid) * 5) : 0;
       const score = overdue + dueSoon + size + trust + onTimeBonus;
       const bits: string[] = [];
-      if (daysToDue < 0) bits.push(`overdue ${Math.abs(daysToDue)}d`);
-      else if (daysToDue <= 3) bits.push(`due in ${daysToDue}d`);
+      if (daysToDue < 0) bits.push(`overdue by ${Math.abs(daysToDue)} day${Math.abs(daysToDue) === 1 ? "" : "s"}`);
+      else if (daysToDue === 0) bits.push("due today");
+      else if (daysToDue === 1) bits.push("due tomorrow");
+      else if (daysToDue <= 3) bits.push(`due in ${daysToDue} days`);
       // No amount in the reason (v0.11.11, review item 11): the row
       // already shows the amount right-aligned, so repeating it in
       // the pill only said the same number twice.
@@ -473,7 +475,7 @@ export function prioritise(
       // removing the amount bit left rows with nothing to say (not
       // overdue, not due soon, no promise or payment history) rendering
       // an empty pill. The due date is always known, so it fills in.
-      if (bits.length === 0) bits.push(`due in ${daysToDue}d`);
+      if (bits.length === 0) bits.push(daysToDue === 0 ? "due today" : daysToDue === 1 ? "due tomorrow" : `due in ${daysToDue} days`);
       return { index, score, reason: bits.join(" · ") };
     })
     .sort((a, b) => b.score - a.score);

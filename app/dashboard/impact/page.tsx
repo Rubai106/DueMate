@@ -5,6 +5,7 @@ import { formatTaka } from "@/lib/format";
 import { inputCls, ghostBtn } from "@/lib/ui";
 import { dhakaToday } from "@/lib/api-helpers";
 import { isRealCalendarDate } from "@/lib/importRows";
+import { isOwner } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -25,7 +26,8 @@ function daysAgoISO(today: string, days: number): string {
 
 export default async function ImpactPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const { distributorId } = await dashboardSession();
+  const { distributorId, role } = await dashboardSession();
+  if (!isOwner(role)) return (<><TopBar section="impact" /><p className="m-7 rounded-md border border-hairline bg-vault-panel px-4 py-3 text-sm">Only the owner can open Impact.</p></>);
   const today = dhakaToday();
   const to = isRealCalendarDate(sp.to ?? "") ? sp.to! : today;
   const from = isRealCalendarDate(sp.from ?? "") ? sp.from! : daysAgoISO(to, 89);

@@ -41,7 +41,7 @@ All results below come from **local runs in the build sandbox on 19 December 202
 |---|---|---|
 | 1 | First-time distributor (12 checks) | Lands on Today with the four setup steps; business details edited and kept on record; honest integration states; two retailers added (one Bangla name); CSV import with Bangla headings, re-import refused; Retailers and profile show them; Today's owed total equals the ledger; no page errors |
 | 2 | Phone follow-up (16) | Quiet-hours row says blocked and when to reconsider; queue row says why and "ready to call"; brief contents; `tel:+880…` with no claim about the call; guide opens without the bill; "No answer" needs no identity; account outcome needs identity; callback date recorded; nothing about money changes; no Call button without permission and the server refuses it (403); a conversation the retailer started is recorded without permission; fits 390 px |
-| 3 | Agreement (15) | Terms become a proposal, not a commitment; duplicate submission recorded once; amended terms replace the earlier proposal; review link; retailer sees it in Bangla with "confirming is not paying"; decline changes nothing else; confirm attributed to the retailer's link; commitment is not a payment; fits 360 px; expired proposal cannot be confirmed; visit needs no phone or permission; wrong typed amount does not confirm; Bangla-digit amount confirms in person; staff cannot confirm |
+| 3 | Agreement (15) | Terms become a proposal, not a commitment; duplicate submission recorded once; amended terms replace the earlier proposal; review link; retailer sees it in Bangla with "confirming is not paying"; decline changes nothing else; confirm attributed to the retailer's link; commitment is not a payment; fits 360 px; expired proposal cannot be confirmed; visit needs no phone or permission; wrong typed amount does not confirm; Bangla-digit amount confirms in person (staff-attested); decline in person also needs the typed amount; no staff confirm action |
 | 4 | Dispute (10) | Partial dispute from the retailer's bill; bill held; Today shows ৳2,500 disputed and ৳12,500 on hold; staff cannot decide; owner assigns the accountant; accountant prepares a credit note and records the decision; the decision moves no money; the balance falls only after the owner approves the credit note; a reopened case links to the old one, whose decision stays |
 | 5 | Payment (7) | Double-clicked and retried cash report recorded once; reported cash not counted; staff and accountant cannot verify (owner only); waiting cash at the top of Payments; concurrent verification counts once; profile shows the payment and new balance |
 | 6 | Two-way commitment (5) | Owner records what we promised, assigned and visible to the retailer; cancelling needs a reason; accountant marks it done; retailer sees it done |
@@ -117,14 +117,16 @@ Updated pins: tests that asserted old behaviour now assert the stricter rules. S
 
 ## Browser journeys
 
-`scripts/journeys-0240.mjs` runs a production build, real Chrome and a fresh disposable `_demo` database. The browser is blocked from every origin but the app. Result: **50 checks, 0 failed** ([evidence/journeys/journeys.json](evidence/journeys/journeys.json), screenshots in the same folder).
+**Current (v0.25.0):** `scripts/journeys-0250.mjs` (8 journeys, CI) and `scripts/browser-check-hardening.mjs`; `scripts/browser-check-interactions.mjs` also runs in CI. **Superseded — do not trust a red/green from them on v0.25.0:** `scripts/browser-check.mjs` (v0.21.x copy/labels), `scripts/journeys-0240.mjs` (v0.24.0 UI names) and `scripts/review-browser.mjs` (pre-overhaul). Each carries a SUPERSEDED header; they are kept for history, not deleted. The v0.24.0 record below is history.
+
+`scripts/journeys-0240.mjs` ran a production build, real Chrome and a fresh disposable `_demo` database. The browser is blocked from every origin but the app. Result: **50 checks, 0 failed** ([evidence/journeys/journeys.json](evidence/journeys/journeys.json), screenshots in the same folder).
 
 1. **Retailer profile**: money by certainty, timeline, links from the ledger, queue and ageing.
 2. **Call Companion**: phone channel opens `tel:+880…`; identity must be verified before the bill is shown; in person works with no phone; a proposal is recorded, not a commitment.
 3. **Retailer confirmation**: the retailer link lists the proposal and confirms it, creating the commitment with source `retailer-link`; declining another changes nothing.
 4. **Dispute**: the retailer disputes part of a bill with a note; staff add evidence; an accountant is assigned and decides; the decision is visible to the retailer and permanent.
 5. **Payment**: the accountant cannot verify cash; owner verification counts once.
-6. **Permissions**: another workspace gets 404 everywhere; an SR is refused, with no data in the redirect body; staff cannot confirm for a retailer.
+6. **Permissions**: another workspace gets 404 everywhere; an SR is refused, with no data in the redirect body; no staff confirm action; in-person answers are staff-attested and need the typed amount to confirm or decline.
 7. **Mobile**: six owner pages fit 360 px with no horizontal scroll.
 
 ## Performance

@@ -418,13 +418,19 @@ export async function evaluateCollectionPolicy(input: {
   distributorId: number; shopId: number; invoiceId?: number | null;
   actor: string; channel: ContactChannel; intent?: Intent;
   now?: Date; record?: boolean;
+  /** Read inside the caller's transaction (record:false only), so the
+   *  verdict and the write it guards commit or roll back together. */
+  client?: { query: (sql: string, p?: unknown[]) => Promise<any> };
+  /** Recording an outcome of contact that already happened: a scheduled
+   *  review date governs initiating contact, not recording it. */
+  ignoreAwaitingReview?: boolean;
 }): Promise<PolicyDecision> {
   // v0.23.5: evaluate+record under a per-shop advisory lock — the
   // frequency cap counted attempts and recorded the new one as
   // separate statements, so concurrent initiations all saw the same
   // count and all passed. Read-only evaluations (record:false) skip
   // the lock; they record nothing and consume no attempt.
-  if (input.record === false) return evaluateCollectionPolicyInner(input);
+  if (input.record === false) return evaluateCollectionPolicyInner(input, input.client);
   return withTx(async (client) => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('duemate:policy:' || $1::text))", [input.shopId]);
     return evaluateCollectionPolicyInner(input, client);
@@ -433,7 +439,7 @@ export async function evaluateCollectionPolicy(input: {
 async function evaluateCollectionPolicyInner(input: {
   distributorId: number; shopId: number; invoiceId?: number | null;
   actor: string; channel: ContactChannel; intent?: Intent;
-  now?: Date; record?: boolean;
+  now?: Date; record?: boolean; ignoreAwaitingReview?: boolean;
 }, client?: { query: (sql: string, p?: unknown[]) => Promise<any> }): Promise<PolicyDecision> {
   const now = input.now ?? new Date();
   const invoiceId = input.invoiceId ?? null;
@@ -510,7 +516,7 @@ async function evaluateCollectionPolicyInner(input: {
     cooldownHours: settings ? Number(settings.cooldown_hours) : undefined,
   });
   const out: PolicyDecision = { ...decision, channel: input.channel };
-  if (out.allowed && row?.awaiting_review && attemptTypes === COUNTED_CHANNELS && (input.intent ?? "normal")==="normal") {
+  if (out.allowed && !input.ignoreAwaitingReview && row?.awaiting_review && attemptTypes === COUNTED_CHANNELS && (input.intent ?? "normal")==="normal") {
     out.allowed=false;
     out.reason="Staff review scheduled";
     out.reconsider="on the agreed review date";

@@ -9,6 +9,7 @@ import { outcomeLabel } from "@/lib/follow-up";
 import { dhakaTodayISO, formatDateBD } from "@/lib/dates";
 import { isUsableBDPhone } from "@/lib/phones";
 import { formatTaka } from "@/lib/format";
+import { consentKind } from "@/lib/consent";
 import OurCommitments from "../../../OurCommitments";
 import RetailerContact from "../../../RetailerContact";
 import RetailerLinkPanel from "../../../RetailerLinkPanel";
@@ -57,7 +58,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
   const { distributorId, role } = await dashboardSession();
   const id = Number((await params).id);
   if (!Number.isSafeInteger(id) || id <= 0) notFound();
-  const p = await shopProfile(distributorId, id);
+  const p = await shopProfile(distributorId, id, role);
   if (!p) notFound();
   const todayISO = dhakaTodayISO();
   const [ours, users, rec, money, origDue] = await Promise.all([
@@ -66,7 +67,20 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
   ]);
   const m = money.get(id) ?? EMPTY_POSITION;
   const usable = isUsableBDPhone(p.shop.phone);
-  const permission = p.shop.contact.withdrawn ? "withdrawn" : p.shop.contact.allowed ? "allowed" : "none";
+  // Consent labelled by its actual source: a staff toggle is never
+  // "allowed by the retailer" and does not authorise calls.
+  const c = p.shop.contact;
+  const kind = consentKind(c.channel ? { calls_allowed: c.allowed ? 1 : 0, channel: c.channel, scope: c.scope ?? undefined,
+    consent_version: c.consent_version, consent_granted_at: c.consent_granted_at, withdrawn_at: c.withdrawn_at } : null);
+  const retailerWithdrew = c.withdrawn && (c.channel ?? "").startsWith("retailer");
+  const permission = retailerWithdrew ? "withdrawn" : ["retailer", "attested", "demo"].includes(kind) ? "allowed" : "none";
+  const callsLabel = kind === "retailer" ? "allowed by the retailer (their bill link)"
+    : kind === "attested" ? "retailer agreed — recorded by staff, not on their own link"
+    : kind === "demo" ? "sample data — practice only"
+    : retailerWithdrew ? "retailer asked not to be contacted"
+    : c.withdrawn ? "switched off by staff"
+    : c.allowed ? "switched on by staff only — not retailer permission, calls blocked"
+    : "no permission yet";
   const urgent = p.invoices.filter((i) => i.status === "OPEN" && i.remaining > 0).sort((a, b) => b.days_overdue - a.days_overdue || b.remaining - a.remaining)[0];
   const position: [string, number, string, boolean?][] = [
     ["Owed", m.owed, "All unpaid bills after verified payments and approved credit notes"],
@@ -75,7 +89,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
     ["Disputed", m.disputed, "Not asked for until a person decides"],
     ["On hold", m.on_hold, "Under review — not asked for"],
     ["Reported, not verified", m.reported, "Not counted until the owner verifies it", true],
-    ["Confirmed commitments", m.committed, "Dates the retailer confirmed — not money", true],
+    ["Confirmed commitments", m.committed, "Agreed dates — not money", true],
     ["Proposals awaiting retailer", m.proposed, "Not confirmed yet", true],
     ["Verified payments (all time)", p.money.verified, "Money the owner confirmed and matched to bills", true],
   ];
@@ -90,7 +104,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
             <h1 className="text-2xl font-semibold">{p.shop.name}</h1>
             <p className="mt-0.5 text-sm text-vault-muted">
               {usable ? <span className="font-mono text-vault-ink">{p.shop.phone}</span> : <span className="text-[#7a5500]">No usable phone</span>}
-              {" · "}Calls: {permission === "allowed" ? "allowed by the retailer" : permission === "withdrawn" ? <span className="text-[#a1261b]">retailer asked not to be contacted</span> : "no permission yet"}
+              {" · "}Calls: {retailerWithdrew ? <span className="text-[#a1261b]">{callsLabel}</span> : callsLabel}
               {p.shop.preferred_contact && ` · Prefers ${PREF[p.shop.preferred_contact]?.toLowerCase()}`}
               {p.shop.route && ` · ${p.shop.route}${p.shop.sr ? ` (SR ${p.shop.sr})` : ""}`}
             </p>
@@ -104,7 +118,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
         </div>
 
         <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="order-2 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 lg:order-1">
+          <div className="order-1 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
             {p.next.length > 0 && (
               <section aria-label="Next steps" className="rounded-md border border-vault-gold/40 bg-vault-panel px-4 py-3">
                 <h2 className="text-sm font-semibold">Next step</h2>
@@ -115,19 +129,19 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
             <Section id="invoices" title={`Invoices · ${m.open_invoices} unpaid`}>
               {p.invoices.length === 0 ? empty("No invoices yet.") : (
                 <div className="overflow-x-auto rounded-md border border-hairline bg-vault-panel">
-                  <table className="w-full min-w-[620px] text-sm">
+                  <table className="w-full text-sm">
                     <thead className="border-b border-hairline text-left text-xs text-vault-muted"><tr>
                       <th className="px-3 py-2 font-medium">Invoice</th><th className="px-3 py-2 font-medium">Due</th>
-                      <th className="px-3 py-2 text-right font-medium">Amount</th><th className="px-3 py-2 text-right font-medium">Paid + credited</th>
+                      <th className="px-3 py-2 text-right font-medium">Amount</th><th className="hidden px-3 py-2 text-right font-medium sm:table-cell">Paid + credited</th>
                       <th className="px-3 py-2 text-right font-medium">Remaining</th><th className="px-3 py-2 font-medium">Status</th></tr></thead>
                     <tbody>{p.invoices.map((i) => (
                       <tr key={i.id} className="border-b border-hairline last:border-b-0">
                         <td className="px-3 py-2 font-mono">{i.number}</td>
                         <td className="px-3 py-2">{formatDateBD(i.due_date)}{i.days_overdue > 0 && i.status === "OPEN" ? <span className="text-[#7a5500]"> · {i.days_overdue}d late</span> : ""}
                           {origDue.get(i.id) && origDue.get(i.id) !== i.due_date.slice(0, 10) && <span className="block text-xs text-vault-muted">moved from {formatDateBD(origDue.get(i.id)!)} because the delivery was late</span>}</td>
-                        <td className="px-3 py-2 text-right font-mono tabular-nums">{formatTaka(i.amount)}</td>
-                        <td className="px-3 py-2 text-right font-mono tabular-nums">{formatTaka(i.allocated + i.credited)}</td>
-                        <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">{formatTaka(i.remaining)}</td>
+                        <td className="whitespace-nowrap px-2 py-2 text-right font-mono tabular-nums sm:px-3">{formatTaka(i.amount)}</td>
+                        <td className="hidden px-3 py-2 text-right font-mono tabular-nums sm:table-cell">{formatTaka(i.allocated + i.credited)}</td>
+                        <td className="whitespace-nowrap px-2 py-2 text-right font-mono font-semibold tabular-nums sm:px-3">{formatTaka(i.remaining)}</td>
                         <td className="px-3 py-2">{i.status === "DISPUTED" ? <span className="text-[#a1261b]">Disputed {i.dispute_reference ?? ""}{i.disputed_amount ? ` · ${formatTaka(i.disputed_amount)}` : ""}</span>
                           : i.status === "SETTLED" ? "Paid" : i.status === "OPEN" ? (i.remaining > 0 ? <a className="text-vault-gold hover:text-vault-goldsoft" href={`/dashboard/follow-up/${i.id}`}>Open · follow up</a> : "Open")
                           : <span className="text-[#7a5500]">On hold · {i.status.toLowerCase().replaceAll("_", " ")}</span>}</td>
@@ -144,12 +158,12 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
                   {rec.proposals.slice(0, 10).map((x) => (
                     <li key={x.id} className="flex flex-wrap justify-between gap-2 px-3 py-2">
                       <span><b>{formatTaka(x.amount)}</b> by {formatDateBD(x.date)} · {x.invoice} <span className="text-vault-muted">· recorded by {x.by} after a {x.channel.replace("_", " ")} conversation</span></span>
-                      <span className={x.status === "awaiting_retailer" ? "font-semibold" : "text-vault-muted"}>{PROPOSAL_STATE[x.status] ?? x.status}{x.decidedVia === "retailer-in-person" ? " (in person)" : x.decidedVia === "retailer-link" ? " (on their link)" : ""}</span>
+                      <span className={x.status === "awaiting_retailer" ? "font-semibold" : "text-vault-muted"}>{PROPOSAL_STATE[x.status] ?? x.status}{x.decidedVia === "retailer-in-person" ? " (in person, staff-attested)" : x.decidedVia === "retailer-link" ? " (on their link)" : ""}</span>
                     </li>))}
                 </ul>
               )}
-              <h3 className="mt-4 text-sm font-semibold text-vault-muted">Commitments the retailer confirmed</h3>
-              {rec.commitments.length === 0 ? empty("None yet. A commitment exists only after the retailer confirms a proposal.") : (
+              <h3 className="mt-4 text-sm font-semibold text-vault-muted">Confirmed commitments</h3>
+              {rec.commitments.length === 0 ? empty("None yet. A commitment exists only after the retailer answers a proposal — on their link, or staff-attested in person.") : (
                 <ul className="mt-1 divide-y divide-hairline rounded-md border border-hairline bg-vault-panel text-sm">
                   {rec.commitments.slice(0, 10).map((x) => (
                     <li key={x.id} className="flex flex-wrap justify-between gap-2 px-3 py-2">
@@ -194,7 +208,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
                 <ul className="divide-y divide-hairline rounded-md border border-hairline bg-vault-panel text-sm">
                   {rec.followUps.slice(0, 20).map((x) => (
                     <li key={x.id} className="px-3 py-2">
-                      <p><b>{outcomeLabel(x.result)}</b> · {x.invoice} <span className="text-vault-muted">· {x.channel === "phone" ? (x.initiatedBy === "retailer" ? "they phoned us" : "phone call") : x.channel === "visit" ? "shop visit" : x.channel === "in_person" ? "in person" : "recorded"} by {x.by} · {when(x.at)}{x.reviewOn ? ` · next on ${formatDateBD(x.reviewOn)}` : ""}</span></p>
+                      <p><b>{outcomeLabel(x.result)}</b> · {x.invoice} <span className="text-vault-muted">· {x.channel === "phone" ? (x.initiatedBy === "retailer" ? "retailer-initiated, as recorded by staff (not independently verified)" : "phone call") : x.channel === "visit" ? "shop visit" : x.channel === "in_person" ? (x.initiatedBy === "retailer" ? "retailer came to us, as recorded by staff (not independently verified)" : "in person") : "recorded"} by {x.by} · {when(x.at)}{x.reviewOn ? ` · next on ${formatDateBD(x.reviewOn)}` : ""}</span></p>
                       {x.note && <p className="text-vault-muted">{x.note}</p>}
                     </li>))}
                 </ul>
@@ -212,14 +226,14 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
             </Section>
           </div>
 
-          <aside className="order-1 grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4 lg:order-2">
+          <aside className="order-2 grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4">
             <section aria-labelledby="money-h" className="rounded-md border border-hairline bg-vault-panel px-4 py-3">
               <h2 id="money-h" className="text-sm font-semibold">Money</h2>
               <dl className="mt-1 text-sm">
-                {position.map(([label, v, help, muted]) => (
+                {position.filter(([label, v]) => label === "Owed" || label === "Can be collected" || v !== 0).map(([label, v, help, muted]) => (
                   <div key={label} className={`grid grid-cols-[1fr_auto] gap-x-3 border-b border-hairline py-1.5 last:border-b-0 ${muted ? "text-vault-ink/75" : ""}`}>
-                    <dt title={help}>{label}<span className="block text-[0.7rem] leading-tight text-vault-muted">{help}</span></dt>
-                    <dd className="text-right font-mono tabular-nums">{formatTaka(v)}</dd>
+                    <dt title={help}>{label}</dt>
+                    <dd className="whitespace-nowrap text-right font-mono tabular-nums">{formatTaka(v)}</dd>
                   </div>
                 ))}
               </dl>
@@ -228,9 +242,9 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
               <h2 id="contact-h" className="font-semibold">Contact</h2>
               <dl className="mt-1 grid grid-cols-[7rem_1fr] gap-y-1">
                 <dt className="text-vault-muted">Phone</dt><dd className="font-mono">{p.shop.phone || "—"}</dd>
-                <dt className="text-vault-muted">Calls</dt><dd>{permission === "allowed" ? `Allowed (${p.shop.contact.granted_by === "retailer" ? "by the retailer" : "recorded by " + (p.shop.contact.granted_by ?? "staff")})` : permission === "withdrawn" ? "Retailer asked not to be contacted" : "No permission yet"}</dd>
+                <dt className="text-vault-muted">Calls</dt><dd>{callsLabel}{c.granted_by && kind === "attested" ? ` (recorded by ${c.granted_by})` : ""}</dd>
                 <dt className="text-vault-muted">Prefers</dt><dd>{p.shop.preferred_contact ? PREF[p.shop.preferred_contact] : "Not recorded"}{p.shop.contact_note ? ` — ${p.shop.contact_note}` : ""}</dd>
-                <dt className="text-vault-muted">Weekly limit</dt><dd>{p.shop.weekly_cap ? formatTaka(p.shop.weekly_cap) : "Not set"}</dd>
+                <dt className="text-vault-muted">Weekly limit</dt><dd>{role === "admin" ? (p.shop.weekly_cap ? formatTaka(p.shop.weekly_cap) : "Not set") : "Set by the retailer — the figure is shown to the owner only"}</dd>
                 <dt className="text-vault-muted">Credit limit</dt><dd>{p.shop.credit_limit === null ? "Not set" : formatTaka(p.shop.credit_limit)}</dd>
                 <dt className="text-vault-muted">Since</dt><dd>{formatDateBD(p.shop.created_at.slice(0, 10))}</dd>
               </dl>

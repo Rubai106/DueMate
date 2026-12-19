@@ -4,6 +4,11 @@ import { randomUUID } from "node:crypto";
 import { register } from "node:module";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
 register("./auth-hooks.mjs", import.meta.url);
+// Policy (quiet hours) is enforced in saveReview now: keep the call
+// window open so these tests are not time-of-day dependent. The
+// quiet-hours refusal itself is covered in second-overhaul-fixes-a.
+process.env.CALL_HOURS_START = "00:00";
+process.env.CALL_HOURS_END = "23:59";
 const {schema, db}=await setupTestSchema("followup");
 after(()=>teardownTestSchema(schema,db));
 const {saveReview, latestReviews}=await import("../lib/follow-up.ts");
@@ -53,6 +58,9 @@ test("decisions retain reviewer, note and actual financial result",async()=>{
   await assert.rejects(db.getPool().query("DELETE FROM dispute_decisions"));
 });
 test("a dated callback defers ordinary outbound review",async()=>{
+  // Earlier scenarios already used this shop's 7-day attempt budget;
+  // age those attempts out (the cap itself is tested separately).
+  await db.getPool().query("UPDATE contact_events SET created_at=created_at-interval '8 days' WHERE shop_id=$1",[shop]);
   const id=await db.createInvoice(shop,"TEST-C",2200,"2026-12-22");
   const date=(await db.getPool().query("SELECT ((now() AT TIME ZONE 'Asia/Dhaka')::date+1)::text AS day")).rows[0].day;
   await db.setPermission(shop,true,{channel:"retailer-link"});
@@ -78,11 +86,13 @@ test("v0.25.0: contact rules are enforced on the server, not only in the screen"
   assert.equal(perm.channel,"retailer-in-person"); assert.ok(perm.withdrawn_at);
   // …after which neither calls nor visits we start are recorded,
   assert.equal((await saveReview(1,actor,{...base,channel:"visit",key:randomUUID()})).status,403);
-  // but the retailer coming to the office still is.
-  assert.equal((await saveReview(1,actor,{...base,channel:"in_person",key:randomUUID()})).status,201);
+  // A staff-initiated in-person record is contact too — also refused.
+  assert.equal((await saveReview(1,actor,{...base,channel:"in_person",key:randomUUID()})).status,403);
+  // But the retailer coming to the office themselves still records.
+  assert.equal((await saveReview(1,actor,{...base,channel:"in_person",key:randomUUID(),initiatedBy:"retailer"})).status,201);
   // A bad initiator is refused.
   assert.equal((await saveReview(1,actor,{...base,key:randomUUID(),initiatedBy:"them"})).status,400);
   // The initiator is stored.
   const rows=(await db.getPool().query("SELECT initiated_by FROM follow_up_reviews WHERE invoice_id=$1 ORDER BY id",[id])).rows.map(r=>r.initiated_by);
-  assert.deepEqual(rows,["retailer","us","us","us"]);
+  assert.deepEqual(rows,["retailer","us","us","retailer"]);
 });

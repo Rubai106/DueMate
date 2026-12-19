@@ -224,10 +224,10 @@ test("v0.11.16-6b: each shop shows its consent provenance — never a staff gran
   const p = app("PolicyPanel.tsx");
   assert.match(p,/p\.verdict/,"the panel displays the recorded decision");
   assert.match(readFileSync(path.join(process.cwd(),"lib","consent.ts"),"utf8"), /Verified retailer consent/, "a retailer-channel grant is labelled verified consent");
-  assert.match(readFileSync(path.join(process.cwd(),"lib","consent.ts"),"utf8"), /Demo seed — browser demonstration only/, "the demo seed is labelled a fixture, not consent");
+  assert.match(readFileSync(path.join(process.cwd(),"lib","consent.ts"),"utf8"), /Sample shop — practice only, not real consent/, "the demo seed is labelled a fixture, not consent");
   assert.match(p, /Withdrawn /, "a withdrawn grant shows when it was withdrawn");
-  assert.match(p, /scope \$\{p\.scope\}/, "the scope is shown");
-  assert.match(p, /granted by \$\{p\.grantedBy\}/, "who granted it is shown");
+  assert.doesNotMatch(p, /scope \$\{p\.scope\}/, "internal scope wording is not shown to staff");
+  assert.match(p, /channelLabel\(p\.channel\)/, "the grant channel is shown in plain words");
   assert.match(p, /formatDateBD\(p\.grantedAt\.slice\(0, 10\)\)/, "when it was granted is shown, formatted");
   assert.match(p, /No permission record — calls blocked by default/, "a shop with no record says so");
   assert.match(p, /from "@\/lib\/dates"/, "dates come from the shared formatter");

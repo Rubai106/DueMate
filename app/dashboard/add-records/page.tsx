@@ -14,6 +14,8 @@ export default async function AddRecordsPage() {
   // list is this distributor's shops only — a shop from another
   // distributor can neither be picked nor invoiced from here.
   const shops = await listShops(await dashboardDistributorId());
+  // Only id/name/phone cross to the client form: the full shop row
+  // carries the retailer's weekly limit, which staff must never see.
 
   return (
     <>
@@ -46,7 +48,7 @@ export default async function AddRecordsPage() {
             </div>
             <div className="border-t border-vault-gold/20 pt-8 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
               <h3 className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-vault-gold">Add an invoice</h3>
-              <div className="mt-3"><AddInvoiceForm shops={shops} /></div>
+              <div className="mt-3"><AddInvoiceForm shops={shops.map((s) => ({ id: s.id, name: s.name, phone: s.phone }))} /></div>
             </div>
           </div>
         </section>
@@ -58,7 +60,7 @@ export default async function AddRecordsPage() {
           <ol className="mt-4 grid gap-5 sm:grid-cols-3">
             {[
               ["Confirm the rows", "Uncertain rows are held for your review — never guessed."],
-              ["Queue fills", "Invoices are ranked by amount and how late they are."],
+              ["Follow-up list fills", "Invoices are ranked by amount and how late they are, ready in Who to contact."],
               ["Send retailer links", "Each shop gets a private Bangla link to check its bill."],
             ].map(([title, body], i) => (
               <li key={title} className="flex gap-3">

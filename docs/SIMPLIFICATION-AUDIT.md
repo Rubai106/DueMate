@@ -34,7 +34,7 @@ Starting point: `main` at `a9267c3` (v0.24.0, migrations 0001–0032), read in f
 | AI browser negotiation | DEFER (moved) | Moved to Follow-up · **Practice (demo)**, labelled "Demo — browser only, not a phone call". On real data it can no longer create a commitment (the server refuses). |
 | Sample call script | DEFER (moved) | Moved to Practice, collapsed. |
 | Automated calling UI (AutoCallLive, PhoneCallButton) | REMOVE | Dispatch is frozen and off, and autonomous calling is out of scope. The server code and its safety tests remain, off by default. |
-| In-person read-back (AI conversation) | MERGE → hand-over | Replaced by a plain **hand-over screen**: the retailer reads the terms in Bangla and types the amount themselves (`POST /api/proposals/:id/in-person`). |
+| In-person read-back (AI conversation) | MERGE → hand-over | Replaced by a plain **hand-over screen**: terms in Bangla, typed amount to confirm or decline (`POST /api/proposals/:id/in-person`). Staff-attested — DueMate cannot verify who typed. |
 | Promises → Commitments | SIMPLIFY | Sections: proposals waiting for retailers, commitments confirmed by retailers (and missed ones), what we promised retailers, deliveries and closing, instalment plans and receipt history. The staff "record a proposal" panel was removed: proposals come from a recorded conversation in Follow-up. The API still accepts them. |
 | Two-way commitments | KEEP | On the profile and Commitments page; visible to the retailer. |
 | Disputes | KEEP | Grouped under Agreements. Cases, evidence, reviewer and decisions are unchanged from v0.24.0. |

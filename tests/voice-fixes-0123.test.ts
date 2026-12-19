@@ -136,7 +136,7 @@ test("Stop phrases: ordinary non-stop phrases must NOT trigger a stop", () => {
   assert.equal(call.isStopRequest("ফোন করেছিলাম"), false);
 });
 
-test("Stop phrases: a mis-heard refusal ends the call and blocks further turns", async () => {
+test("Stop phrases: a mis-heard refusal parses as STOP; practice on real data mutates nothing", async () => {
   const cookie = await staffSession();
   const shopId = await db.createShop("Stop Test Shop", "01710000041", 50000, 1);
   const invoiceId = await db.createInvoice(shopId, "INV-S1", 10000, "2026-12-20");
@@ -155,7 +155,7 @@ test("Stop phrases: a mis-heard refusal ends the call and blocks further turns",
   const firstBody = (await first.json()) as { reply?: string; action?: { type?: string } };
   assert.equal(firstBody.action?.type, "STOP", "the mis-heard refusal must parse as STOP");
   assert.match(firstBody.reply ?? "", /বন্ধ/);
-  assert.equal((await db.getPermissions()).get(shopId), false, "permission must be revoked");
+  assert.equal((await db.getPermissions()).get(shopId), true, "practice on real records must not withdraw real consent (defect: practice mutating real data)");
   const second = await respondRoute.POST(
     new Request("http://localhost/api/call/respond", withCsrf( {
       method: "POST",
@@ -166,5 +166,6 @@ test("Stop phrases: a mis-heard refusal ends the call and blocks further turns",
       }),
     }))
   );
-  assert.equal(second.status, 403, "further turns must be refused after the stop");
+  assert.notEqual(second.status, 500, "a further practice turn answers without mutating real records");
+  assert.equal((await db.getPermissions()).get(shopId), true, "permission still untouched after further practice");
 });

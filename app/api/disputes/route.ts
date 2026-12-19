@@ -1,4 +1,5 @@
 import { tenantInvoice } from "@/lib/db";
+import { parseTakaInput } from "@/lib/format";
 import { NextResponse } from "next/server";
 import { listInvoices, openDispute, DISPUTE_CATEGORIES, type DisputeCategory } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
   if (invoice.status !== "OPEN") {
     return NextResponse.json({ error: `invoice is ${invoice.status.toLowerCase()}` }, { status: 409 });
   }
-  const disputedAmount = body?.disputedAmount === undefined || body?.disputedAmount === null || body?.disputedAmount === "" ? null : Number(body.disputedAmount);
+  const disputedAmount = body?.disputedAmount === undefined || body?.disputedAmount === null || body?.disputedAmount === "" ? null : parseTakaInput(body.disputedAmount);
   if (disputedAmount !== null && (!Number.isSafeInteger(disputedAmount) || disputedAmount <= 0))
     return NextResponse.json({ error: "The disputed amount must be a whole taka amount." }, { status: 400 });
   let id: number;

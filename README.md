@@ -1,6 +1,6 @@
 # DueMate
 
-**Trade-credit follow-up for FMCG distributors in Bangladesh, with Bangla-enabled retailer negotiation.** A distributor records retailers and unpaid invoices, sees who needs attention, phones or visits them, and records what happened. The retailer confirms any agreed terms themselves on a private Bangla/English link, and every payment is verified before it counts. The retailer journey is Bangla with an English toggle. The staff dashboard is primarily English, and its Bangla copy is a draft that has not been independently reviewed.
+**Trade-credit follow-up for FMCG distributors in Bangladesh, with Bangla-enabled retailer negotiation.** A distributor records retailers and unpaid invoices, sees who needs attention, phones or visits them, and records what happened. The retailer confirms any agreed terms on a private Bangla/English link — or, on a visit, staff record the retailer's answer in person with the retailer present (staff-attested), and every payment is verified before it counts. The retailer journey is Bangla with an English toggle. The staff dashboard is primarily English, and its Bangla copy is a draft that has not been independently reviewed.
 
 **Release v0.25.0 (second overhaul), 19 December 2026.** Migrations 0001–0033. Not deployed: the live demo was checked on 19 December 2026 and reports **v0.24.0** at `/api/health/ready`. History: [CHANGELOG.md](CHANGELOG.md).
 
@@ -26,7 +26,7 @@ The main workflow:
 2. **Follow-up → Who to contact** shows who to contact and why.
 3. **Call retailer** opens your phone's dialler (`tel:`). Alternatively, record a shop visit.
 4. Choose what happened from eight plain outcomes.
-5. If terms were agreed, they become a **proposal**. The retailer confirms or declines it on their own link, or, on a visit, by typing the amount on your device.
+5. If terms were agreed, they become a **proposal**. The retailer confirms or declines it on their own link. On a visit, staff can instead record the retailer's answer in person with the retailer present, typing the amount on the staff device — that path is staff-attested: DueMate cannot verify who typed, so the retailer's own link is the stronger proof.
 6. Cash staff report counts only when the owner verifies it.
 
 Full guide: [docs/USER-GUIDE.md](docs/USER-GUIDE.md).
@@ -35,11 +35,11 @@ Full guide: [docs/USER-GUIDE.md](docs/USER-GUIDE.md).
 
 - **No telephony.** DueMate places no calls and cannot see whether a call connected. Automated outbound calling is not offered, and the old telephony code is frozen and switched off.
 - **Not a payment processor.** It holds no money. "Reported" cash is never counted until the owner verifies it. bKash runs in sandbox unless a merchant contract exists.
-- **No credit score.** The follow-up order is explained on every row. Staff can never confirm a retailer's commitment, and AI never decides anything financial.
+- **No credit score.** The follow-up order is explained on every row. A staff click alone never confirms a retailer's commitment: the retailer answers on their own link, or staff record the answer in person with the retailer present (staff-attested, typed amount required to confirm or decline). AI never decides anything financial.
 - **Limits stay private.** There is no capacity-dependent offer list. The retailer's weekly limit is shared across distributors, and no figures are shown. A proposal is answered yes/no, with the reason if it is refused.
 
 Rules enforced on the server and in the database:
-- **Promise Lock:** a commitment must fit the balance, the retailer's limit and the dates, and only the retailer can confirm it.
+- **Promise Lock:** a commitment must fit the balance, the retailer's limit and the dates, and is created only from the retailer's answer on their own link or a staff-attested in-person answer with the retailer present.
 - **Dispute-first:** a disputed bill is not asked for.
 - **Verification:** only the owner verifies cash.
 - **Idempotency:** retried payments and commitments are saved once.

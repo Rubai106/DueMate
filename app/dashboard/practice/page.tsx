@@ -43,7 +43,7 @@ export default async function PracticePage() {
         <p role="note" className="rounded-md border border-[#e6c770] bg-[#fbf1d3] px-4 py-3 text-sm text-[#4a3500]">
           <b>Demo — browser only, not a phone call.</b> Practice only. Use this to practise a Bangla collection conversation in the browser.
           {demo ? " On this sample workspace, practice agreements are saved as sample records."
-            : " On your real records it never creates a commitment. To follow up with a real retailer, use Who to contact."}
+            : " On your real records it changes nothing — no commitment, no dispute, no permission change, no pause. To follow up with a real retailer, use Who to contact."}
         </p>
         <section aria-label="Practice conversation" className="mt-5">
           <h2 className="text-lg font-semibold">Practise a conversation</h2>
@@ -51,7 +51,7 @@ export default async function PracticePage() {
             Type what a retailer might say, or speak if audio is switched on. Amounts, dates, refusals and disputes are decided by fixed rules, not by the AI.
             Speech and text go to the AI provider only when you press a button here.
           </p>
-          <div className="mt-4"><LiveCall shops={practiceShops} /></div>
+          <div className="mt-4"><LiveCall shops={practiceShops} practice={!demo} /></div>
         </section>
         <details className="mt-8 rounded-md border border-hairline bg-vault-panel p-4">
           <summary className="cursor-pointer text-sm font-semibold">Sample script — fixed wording, for training</summary>

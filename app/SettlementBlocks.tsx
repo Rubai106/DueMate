@@ -6,7 +6,7 @@ import { formatDateBD } from "@/lib/dates";
 // live in the shared module now — this file used to carry its
 // own copies.
 import { inputCls, goldBtn } from "@/lib/ui";
-import { formatTaka } from "@/lib/format";
+import { formatTaka, parseTakaInput } from "@/lib/format";
 import { csrfHeaders } from "@/lib/csrf-client";
 
 
@@ -110,7 +110,7 @@ export default function SettlementBlocks({
  async function cashRecord() {
  if (!cashSelId) return;
  const sel = openInvoices.find((i) => i.id === cashSelId);
- const amt = Number(cashAmount);
+ const amt = parseTakaInput(cashAmount);
  if (!Number.isInteger(amt) || amt <= 0) { setCashMsg({ ok: false, text: "Enter the cash amount in whole taka." }); return; }
  if (sel && amt > sel.remaining) { setCashMsg({ ok: false, text: `That is more than the ${formatTaka(sel.remaining)} still owed on ${sel.number}. Record only what is owed here, or record the extra as cash received offline.` }); return; }
  setBusy("cash");
@@ -119,7 +119,7 @@ export default function SettlementBlocks({
  const res = await fetch("/api/payments/cash", {
  method: "POST",
  headers: { ...csrfHeaders(), "Content-Type": "application/json" },
- body: JSON.stringify({ invoiceId: cashSelId, amount: Number(cashAmount), idempotencyKey:declarationKey("invoice",cashSelId,Number(cashAmount)) }),
+ body: JSON.stringify({ invoiceId: cashSelId, amount: parseTakaInput(cashAmount), idempotencyKey:declarationKey("invoice",cashSelId,parseTakaInput(cashAmount)) }),
  });
  const data = await res.json();
  setCashMsg(res.ok ? { ok: true, text: data.message } : { ok: false, text: data.error ?? "Failed" });
@@ -183,7 +183,7 @@ export default function SettlementBlocks({
  const res = await fetch("/api/payments/cash/unreferenced", {
  method: "POST",
  headers: { ...csrfHeaders(), "Content-Type": "application/json" },
- body: JSON.stringify({ shopId: offlineSelId, amount: Number(offlineAmount), idempotencyKey:declarationKey("offline",offlineSelId,Number(offlineAmount)) }),
+ body: JSON.stringify({ shopId: offlineSelId, amount: parseTakaInput(offlineAmount), idempotencyKey:declarationKey("offline",offlineSelId,parseTakaInput(offlineAmount)) }),
  });
  const data = await res.json();
  setOfflineMsg(res.ok ? { ok: true, text: data.message } : { ok: false, text: data.error ?? "Failed" });

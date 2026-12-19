@@ -41,7 +41,7 @@ export default function TermsPage() {
 
       <h2>What a commitment means</h2>
       <p>
-        A retailer&apos;s commitment is a promise to pay an amount by a date, confirmed after DueMate reads it back.
+        A retailer&apos;s commitment is a promise to pay an amount by a date, confirmed by the retailer on their own link or recorded by staff in person with the retailer present.
         It is not a payment and does not reduce the balance. Cash reported by staff counts only after the owner confirms
         it; bKash payments count only after bKash confirms them. Amounts and dates are checked by fixed rules, not
         decided by the AI.

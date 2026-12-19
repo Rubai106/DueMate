@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { parseTakaInput } from "@/lib/format";
 import { legacyCashKey } from "@/lib/db";
 import { createHash, randomUUID } from "node:crypto";
 import { listShops, recordUnreferencedCashAtomic } from "@/lib/db";
@@ -35,7 +36,7 @@ export async function POST(req: Request) {
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
   const shopId = Number(body?.shopId);
-  const amount = Number(body?.amount);
+  const amount = parseTakaInput(body?.amount);
   if (!shopId || !Number.isInteger(amount) || amount <= 0 || amount>2147483647) {
     return NextResponse.json({ error: "Choose the shop and enter the amount in whole taka." }, { status: 400 });
   }

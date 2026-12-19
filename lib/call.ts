@@ -364,7 +364,7 @@ export async function runCallTurn(
   // v0.17.0, F-02: Groq timeout override (ms) — production callers
   // pass nothing and get the groq.ts defaults (chat ~30 s); tests
   // pass a small value to prove the abort fires without waiting.
-  opts?: { groqTimeoutMs?: number },
+  opts?: { groqTimeoutMs?: number; practice?: boolean },
   browserDemo = false
 ): Promise<{ ok: true; reply: string; action: CallAction } | { ok: false; status: number; error: string }> {
   const gate = await canPhoneCall(invoiceId,browserDemo);
@@ -381,7 +381,9 @@ export async function runCallTurn(
   // channel, until staff re-grant it.
   const lastUser = [...history].reverse().find((h) => h?.role === "user" && typeof h.content === "string");
   if (lastUser && isStopRequest(lastUser.content)) {
-    if (shop) await setPermission(shop.id, false, { capturedBy: "retailer" });
+    // Practice (real records, staff role-playing the retailer) never
+    // withdraws a real retailer's permission.
+    if (shop && !opts?.practice) await setPermission(shop.id, false, { capturedBy: "retailer" });
     return {
       ok: true,
       reply: "দুঃখিত, আর ফোন করব না। ধন্যবাদ।",

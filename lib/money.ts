@@ -60,7 +60,7 @@ const POSITION_SQL = `
        AND ($3::int[] IS NULL OR i.shop_id = ANY($3::int[])) GROUP BY i.shop_id
   ), q AS (
     SELECT shop_id, sum(amount) AS proposed, count(*) AS proposals FROM commitment_proposals
-     WHERE distributor_id = $1 AND status = 'awaiting_retailer' AND promised_date >= $2::date
+     WHERE distributor_id = $1 AND status = 'awaiting_retailer' AND promised_date >= $2::date AND created_at >= now() - interval '14 days'
        AND ($3::int[] IS NULL OR shop_id = ANY($3::int[])) GROUP BY shop_id
   )
   SELECT s.id AS shop_id,

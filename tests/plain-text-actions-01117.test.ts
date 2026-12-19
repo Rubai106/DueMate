@@ -24,19 +24,15 @@ const allTsx: string[] = [];
   }
 })(path.join(process.cwd(), "app"));
 
-test("v0.11.17: sign-in area actions in PolicyPanel are buttons, destinations kept", () => {
+test("v0.11.17: PolicyPanel actions are buttons; sign-in/out live in the header only", () => {
   const src = app("PolicyPanel.tsx");
   assert(!src.includes("underline"), "PolicyPanel still has underlined text");
-  // "Change password →" still goes to /login, now a gold button.
-  assert(src.includes('href="/login"'), "PolicyPanel lost a /login link");
-  assert(src.includes("Change password →"), "Change password action is gone");
-  assert(src.includes("Sign in →"), "Sign in action is gone");
-  assert(src.includes("Sign out"), "Sign out action is gone");
-  assert(src.includes("goldBtn"), "PolicyPanel has no gold button style");
+  // Second overhaul: the duplicate staff-access block (sign in/out,
+  // change password) was removed from the disputes panel — StaffBar
+  // carries it on every page.
+  assert(!src.includes("Sign out"), "duplicate Sign out is back in PolicyPanel");
+  assert(app("StaffBar.tsx").includes("Sign out"), "StaffBar keeps Sign out");
   assert(src.includes("ghostBtn"), "PolicyPanel has no ghost button style");
-  // Both /login links sit on a button class, not bare text.
-  const loginLinks = src.match(/<a href="\/login" className=\{`?\$\{goldBtn\}[^>]*>/g) ?? [];
-  assert(loginLinks.length >= 2, `expected both /login links on goldBtn, found ${loginLinks.length}`);
 });
 
 test("v0.11.17: retailer back link is a ghost button in both states", () => {

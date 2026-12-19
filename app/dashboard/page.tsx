@@ -63,7 +63,7 @@ export default async function Today() {
     { label: "Reported, not verified", value: m.reported, href: "/dashboard/settlement#verify", muted: true,
       note: "Cash staff or SRs say they received. Not counted until the owner verifies it" },
     { label: "Confirmed commitments", value: m.committed, href: "/dashboard/promises#confirmed", muted: true,
-      note: "Dates retailers confirmed themselves. A commitment is not a payment" },
+      note: "Agreed dates (retailer link, or staff-attested in person). A commitment is not a payment" },
     { label: "Proposals awaiting retailers", value: m.proposed, href: "/dashboard/promises#proposals", muted: true,
       note: `${m.proposals} proposal${m.proposals === 1 ? "" : "s"} recorded by staff that retailers have not yet confirmed` },
   ];

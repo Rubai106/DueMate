@@ -106,7 +106,7 @@ export async function loadFollowUpCase(tenant: number, invoiceId: number, todayI
   const explained = blocks.some((b) => ["withdrawn", "disputed", "held", "workspace"].includes(b.key));
   if (policy && !policy.allowed && !explained) blocks.push({ key: "policy", title: "Not now — your contact policy",
     detail: `Follow-up blocked — ${policy.reason}`,
-    action: { text: `Reconsider: ${policy.reconsider}.${policy.humanReview ? " Human review required before contact." : ""}` }, blocksCall: true, blocksCollection: false });
+    action: { text: `Try again: ${policy.reconsider.replace(/\.+$/, "")}.${policy.humanReview ? " Human review required before contact." : ""}` }, blocksCall: true, blocksCollection: false });
   if (lf?.review_on && lf.review_on > todayISO) blocks.push({ key: "scheduled", title: `Follow-up planned for ${lf.review_on}`,
     detail: "Avoid contacting before then unless the retailer asks.", blocksCall: false, blocksCollection: false });
   const canCall = !blocks.some((b) => b.blocksCall);

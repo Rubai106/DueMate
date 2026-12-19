@@ -9,3 +9,18 @@
 export function formatTaka(n: number): string {
   return "৳" + Math.round(Number.isFinite(n) ? n : 0).toLocaleString("en-IN");
 }
+
+/** Parse a taka amount a person typed. People write "30,000" (and
+ *  ৩০,০০০, "৳30,000", "30 000"); Number("30,000") is NaN, which used
+ *  to surface as ৳NaN / a silently disabled button. Returns NaN for
+ *  anything that is not a plain number, so existing validation
+ *  still refuses it. */
+export function parseTakaInput(value: unknown): number {
+  if (typeof value === "number") return value;
+  if (typeof value !== "string") return NaN;
+  const cleaned = value
+    .replace(/[০-৯]/g, (c) => String(c.charCodeAt(0) - 2534))
+    .replace(/[৳,\s]/g, "");
+  if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return NaN;
+  return Number(cleaned);
+}

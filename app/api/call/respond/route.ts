@@ -59,11 +59,14 @@ export async function POST(req: Request) {
   const aiLimit=await callLimitGate(session.distributorId);
   if(!aiLimit.ok) return NextResponse.json({error:aiLimit.error},{status:aiLimit.status});
   // v0.25.0: the browser conversation is a practice tool (Follow-up ·
-  // Practice). On real data it may talk, but it never creates a
-  // commitment: real agreements go through a proposal that the retailer
-  // confirms on their own link or by typing the amount in person.
-  if(body?.commit===true && !(await isDisposableDemo()))
-    return NextResponse.json({error:"Practice conversations never create commitments. Record a proposal from Follow-up — the retailer confirms it themselves."},{status:403});
-  const result=await browserTurn(session,invoiceId,String(body?.conversation??""),Number(body?.revision??0),text,body?.commit===true);
+  // Practice). On real data it is fully non-mutating server-side: no
+  // commitment, no consent withdrawal, no dispute, no collection pause
+  // (lib/browser-turns.ts practice mode). Only the disposable demo
+  // dataset saves sample records. Decided here from the dataset —
+  // a client flag can never turn practice into a real action.
+  const practice = !(await isDisposableDemo());
+  if(body?.commit===true && practice)
+    return NextResponse.json({error:"Practice conversations never create commitments. Record a proposal from Follow-up — the retailer answers on their own link, or staff record their answer in person with the retailer present."},{status:403});
+  const result=await browserTurn(session,invoiceId,String(body?.conversation??""),Number(body?.revision??0),text,body?.commit===true,{practice});
   return NextResponse.json(result,{status:result.status});
 }

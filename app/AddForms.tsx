@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { inputCls } from "@/lib/ui";
 import DateInput from "./DateInput";
 import { csrfHeaders } from "@/lib/csrf-client";
+import { parseTakaInput } from "@/lib/format";
 const btnCls =
  "shrink-0 whitespace-nowrap rounded-lg bg-vault-gold px-4 py-2 text-sm font-bold text-white hover:bg-vault-goldsoft transition-colors";
 
@@ -35,7 +36,7 @@ export function AddShopForm() {
  body: JSON.stringify({
  name: fd.get("name"),
  phone: fd.get("phone"),
- weeklyCap: Number(fd.get("weeklyCap") || 50000),
+ ...(String(fd.get("weeklyCap") ?? "").trim() ? { weeklyCap: parseTakaInput(String(fd.get("weeklyCap"))) } : {}),
  }),
  });
  } catch {
@@ -58,7 +59,7 @@ export function AddShopForm() {
  <form onSubmit={onSubmit} className="grid grid-cols-2 gap-3">
  <label className="col-span-2 text-sm font-medium">Shop name<input name="name" required placeholder="e.g. Karim Traders" className={`${inputCls} mt-1`} /></label>
  <label className="text-sm font-medium">Phone<input name="phone" placeholder="01712345678" className={`${inputCls} mt-1`} /></label>
- <label className="text-sm font-medium">Weekly cap ৳<input name="weeklyCap" type="number" min="0" step="500" placeholder="50000" className={`${inputCls} mt-1`} /></label>
+ <label className="text-sm font-medium">Retailer&apos;s weekly limit ৳ (optional)<input name="weeklyCap" inputMode="numeric" placeholder="Retailer sets this" className={`${inputCls} mt-1`} /><span className="mt-1 block text-xs font-normal text-vault-muted">The retailer sets their own limit and can change it. Leave blank if you don&apos;t know it — a starting limit is used until they set theirs. Commas are fine (50,000).</span></label>
  <button disabled={busy} className={`${btnCls} col-span-2`}>{busy ? "Adding…" : "Add shop"}</button>
  {error && <p className="w-full text-sm text-[#b3261e]">{error}</p>}
  {warning && <p className="w-full text-sm text-[#7a5500]">{warning}</p>}
@@ -88,7 +89,7 @@ export function AddInvoiceForm({ shops }: { shops: { id: number; name: string; p
  body: JSON.stringify({
  shopId: Number(fd.get("shopId")),
  number: fd.get("number"),
- amount: Number(fd.get("amount")),
+ amount: parseTakaInput(String(fd.get("amount") ?? "")),
  dueDate: fd.get("dueDate"),
  }),
  });
@@ -117,7 +118,7 @@ export function AddInvoiceForm({ shops }: { shops: { id: number; name: string; p
  ))}
  </select></label>
  <label className="text-sm font-medium">Invoice number<input name="number" required placeholder="INV-230" className={`${inputCls} mt-1`} /></label>
- <label className="text-sm font-medium">Amount ৳<input name="amount" type="number" min="1" step="1" max="100000000" required placeholder="Whole taka" className={`${inputCls} mt-1`} /></label>
+ <label className="text-sm font-medium">Amount ৳<input name="amount" inputMode="numeric" required placeholder="Whole taka, e.g. 30,000" className={`${inputCls} mt-1`} /></label>
  {/* Text date, not a native date picker (v0.11.11, review item 16):
      the picker rendered mm/dd/yyyy in some locales and was marked
      invalid before being touched, while the server only accepts

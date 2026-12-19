@@ -15,7 +15,7 @@ Money always says how certain it is:
 - **verified**: the owner confirmed it;
 - **reported**: someone said so, and it is not counted;
 - **proposed**: staff wrote it down, and the retailer hasn't confirmed;
-- **confirmed**: the retailer confirmed a date, which is not money;
+- **confirmed**: the retailer answered yes to a date (own link, or staff-attested in person), which is not money;
 - **disputed**: under review, and not asked for.
 
 ## First day (owner)

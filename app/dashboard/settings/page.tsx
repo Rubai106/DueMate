@@ -58,13 +58,13 @@ export default async function SettingsPage() {
           <h2 id="integrations" className="text-base font-semibold">Configuration and integrations</h2>
           <p className="text-sm text-vault-muted">Retailers, invoices, follow-up and payment verification need only the required items. Nothing optional is needed for daily work. The server administrator can run <code className="font-mono">npm run doctor</code> for the same check.</p>
           <div className="mt-2 overflow-x-auto rounded-md border border-hairline bg-vault-panel">
-            <table className="w-full min-w-[560px] text-sm">
+            <table className="w-full text-sm">
               <thead className="border-b border-hairline text-left text-xs text-vault-muted"><tr><th className="px-3 py-2 font-medium">Item</th><th className="px-3 py-2 font-medium">State</th><th className="px-3 py-2 font-medium">Details</th></tr></thead>
               <tbody>{items.map((i) => (
                 <tr key={i.key} className="border-b border-hairline align-top last:border-b-0">
                   <td className="px-3 py-2">{i.name}{i.required && <span className="block text-xs text-vault-muted">Required</span>}</td>
-                  <td className={`px-3 py-2 whitespace-nowrap ${TONE[i.state]}`}>{STATE_LABEL[i.state]}</td>
-                  <td className="px-3 py-2">{i.detail}{i.fix && <span className="block text-xs text-vault-muted">{i.fix}</span>}</td>
+                  <td className={`px-2 py-2 sm:px-3 ${TONE[i.state]}`}>{STATE_LABEL[i.state]}</td>
+                  <td className="px-2 py-2 [overflow-wrap:anywhere] sm:px-3">{i.detail}{i.fix && <span className="block text-xs text-vault-muted">{i.fix}</span>}</td>
                 </tr>))}</tbody>
             </table>
           </div>

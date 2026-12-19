@@ -19,7 +19,7 @@ type Action =
  | { type: "STOP" };
 
 
- export default function LiveCall({ shops, companion=false }: { shops: CallShop[]; companion?:boolean }) {
+ export default function LiveCall({ shops, companion=false, practice=false }: { shops: CallShop[]; companion?:boolean; practice?:boolean }) {
  const router = useRouter();
  // Default to the first shop that can actually be called (v0.11.11,
  // review item 12): the list used to start with the disputed invoice,
@@ -118,7 +118,8 @@ type Action =
  const next = [...history, { role: "assistant" as const, content: data.reply }];
  setTurns(next);
  setAction({ type: "STOP" });
- setNote(["stop","identity"].includes(data.action.detail) ? "Calls stopped for this shop — আর ফোন করব না. No more calls will be made to this shop until permission is given again." : "Collection paused. A person can review this invoice.");
+ setNote(data.practice ? "Practice only — nothing changed on the real record: no permission withdrawn, no dispute opened, no collection paused."
+ : ["stop","identity"].includes(data.action.detail) ? "Calls stopped for this shop — আর ফোন করব না. No more calls will be made to this shop until permission is given again." : "Collection paused. A person can review this invoice.");
  setLive(false);
  speak(data.reply);
  return;
@@ -192,7 +193,7 @@ type Action =
  rec.start();
  setRecording(true);
  } catch {
- setNote("Microphone access is needed for the demo call — or type your reply below instead.");
+ setNote("Microphone access is needed for the practice conversation — or type your reply below instead.");
  stream?.getTracks().forEach(t=>t.stop());
  } finally {setBusy("");}
  }
@@ -212,30 +213,11 @@ type Action =
  finally{setBusy("");}
  }
 
- async function raiseDispute() {
- if (!shop) return;
- // The dispute is raised in the retailer's own words (their last turn on
- // the call), not a canned line — a person reads what they actually said.
- const detail = action.type === "DISPUTE" ? (action.detail ?? "").trim() : "";
- const res = await fetch("/api/disputes", {
- method: "POST",
- headers: { ...csrfHeaders(), "Content-Type": "application/json" },
- body: JSON.stringify({
- invoiceId: shop.invoiceId,
- category: "OTHER",
- reason: detail ? `Retailer during the AI call: "${detail}"` : "Raised during the AI call",
- }),
- });
- const data = await res.json();
- setNote(res.ok ? data.message : data.error);
- if (res.ok) { setAction({ type: "NONE" }); setLive(false); }
- router.refresh();
- }
 
  return (
  <div className="rounded-2xl border border-vault-gold/40 bg-vault-panel p-5 text-left sm:p-6">
  <div className="flex items-center justify-between">
- <span className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-gold">{companion?"Review together":"Demo voice call"}</span>
+ <span className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-gold">{companion?"Review together":"Practice conversation"}</span>
  <span className="rounded-full bg-red-400/15 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#b3261e]">
  Bangla browser conversation
  </span>
@@ -252,13 +234,15 @@ type Action =
  Ask the workspace owner about retention or deletion before sharing sensitive information. This screen cannot erase provider logs. Only use audio with permission.
  </p>
 
- <p className="mt-2 font-semibold">This can change the ledger. A stop or dispute acts immediately. A promise needs a separate save.</p>
+ {practice
+ ? <p className="mt-2 font-semibold">Practice only — this changes nothing on the real record. A stop, dispute or agreement here is role-play; record real outcomes from Who to contact.</p>
+ : <p className="mt-2 font-semibold">Sample workspace — a stop or dispute acts on the sample records immediately. A promise needs a separate save.</p>}
  {!companion && <label className="my-2 flex min-h-11 items-center gap-2 text-sm">
    <input type="checkbox" className="accent-vault-gold" disabled={live || !!busy} checked={audioEnabled} onChange={e=>enableAudio(e.target.checked)}/>
    Enable microphone and spoken replies with permission
  </label>}
  <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
- {companion?"Review this invoice":<>Shop for the demo call</>}
+ {companion?"Review this invoice":<>Shop for the practice conversation</>}
  <select disabled={live || !!busy || companion}
  className={inputCls + " mt-2"}
  value={shopId}
@@ -296,7 +280,7 @@ type Action =
  {!live ? (
  <>
  <button onClick={start} disabled={blocked || busy !== ""} className={`${goldBtn} mt-4 w-full`}>
- {busy ? "Connecting…" : companion ? "Start typed review together" : "📞 Start the demo call — talk to the AI"}
+ {busy ? "Connecting…" : companion ? "Start typed review together" : "Start the practice conversation — talk to the AI"}
  </button>
  {blocked && (
  <p className="mt-2 text-xs leading-relaxed text-vault-muted">
@@ -359,16 +343,12 @@ type Action =
  </button>
  </form>
 
- {action.type === "PROMISE" && (
+ {action.type === "PROMISE" && practice && (<p className="mt-3 text-sm font-semibold">Practice agreement — not saved. On a real follow-up this becomes a proposal the retailer confirms themselves.</p>)}
+ {action.type === "PROMISE" && !practice && (
  <button disabled={!!busy || recording || !!typed.trim()} onClick={lockPromise} className="mt-3 w-full rounded-lg bg-emerald-400 px-5 py-2.5 text-sm font-bold text-[#062b16]">
  {action.amount && action.amount > 0 && action.amount < (shop?.remaining ?? shop?.amount ?? 0)
  ? `Lock a partial promise — ${formatTaka(action.amount)} on ${action.date} (${formatTaka((shop?.remaining ?? shop?.amount ?? 0) - action.amount)} outside this promise. Balance unchanged)`
  : `Lock the promise — ${formatTaka(action.amount && action.amount > 0 ? action.amount : (shop?.remaining ?? shop?.amount ?? 0))} on ${action.date}`}
- </button>
- )}
- {action.type === "DISPUTE" && (
- <button onClick={raiseDispute} className="mt-3 w-full rounded-lg bg-red-400 px-5 py-2.5 text-sm font-bold text-[#2b0603]">
- Raise the dispute — hand to a person
  </button>
  )}
  <button

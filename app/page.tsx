@@ -171,7 +171,7 @@ export default async function LandingPage() {
             <div className="rounded-xl border border-hairline bg-surface p-6">
               <h3 className="text-[1.02rem] font-bold text-ink">Collection staff</h3>
               <p className="mt-2 text-[0.93rem] leading-[1.6] text-muted">
-                A ranked queue of overdue invoices. Record cash, log problems, hand disputes to the owner.
+                A ranked follow-up list of overdue invoices. Record cash, log problems, hand disputes to the owner.
               </p>
             </div>
             <div className="rounded-xl border border-hairline bg-surface p-6">
@@ -196,7 +196,7 @@ export default async function LandingPage() {
           <div className="mt-16 grid grid-cols-1 gap-12 text-left min-[901px]:grid-cols-3">
             <div className="rv border-t border-hairline pt-[26px]">
               <span className="landing-mono mb-4 block text-[0.72rem] tracking-[0.24em] text-accent">Step 01</span>
-              <h3 className="text-[1.08rem] font-bold text-ink">Bring your ledger in</h3>
+              <h3 className="text-[1.08rem] font-bold text-ink">Bring your khata in</h3>
               <p className="mt-[10px] text-[0.95rem] leading-[1.65] text-muted">
                 Import invoices or photograph the khata. DueMate reads the entries; you confirm each one before it counts.
               </p>
@@ -256,7 +256,7 @@ export default async function LandingPage() {
               Retailer control and financial integrity
             </p>
             <h2 id="trust-heading" className="text-[clamp(1.8rem,4.4vw,2.5rem)] font-extrabold leading-[1.15] tracking-[-0.02em] text-ink">
-              The retailer decides. The ledger only counts real money.
+              The retailer decides. DueMate only counts real money.
             </h2>
           </div>
           <div className="mt-12 grid grid-cols-1 gap-10 text-left min-[901px]:grid-cols-2">
@@ -271,7 +271,7 @@ export default async function LandingPage() {
               </ul>
             </div>
             <div>
-              <h3 className="text-base font-bold text-ink">What the ledger refuses to count</h3>
+              <h3 className="text-base font-bold text-ink">What DueMate refuses to count</h3>
               <ul className="mt-3 space-y-2 text-[0.93rem] leading-[1.6] text-muted">
                 <li>A promise is not a payment.</li>
                 <li>Cash a collector reports is pending until the owner confirms it.</li>
@@ -290,7 +290,7 @@ export default async function LandingPage() {
             What you can use today
           </h2>
           <div className="mt-8 overflow-x-auto">
-            <table className="w-full min-w-[560px] border-collapse text-left text-[0.92rem]">
+            <table className="w-full border-collapse text-left text-[0.92rem]">
               <caption className="sr-only">Capability status as of December 2026</caption>
               <thead>
                 <tr className="border-b border-hairline text-muted">
@@ -300,12 +300,12 @@ export default async function LandingPage() {
               </thead>
               <tbody className="text-[#454b42]">
                 <tr className="border-b border-hairline">
-                  <td className="py-3 pr-4">Ledger, khata import, retailer links, disputes, cash recording, owner review</td>
+                  <td className="py-3 pr-4">Retailer records, khata import, retailer links, disputes, cash recording, owner review</td>
                   <td className="py-3 text-accent">Open during the trial</td>
                 </tr>
                 <tr className="border-b border-hairline">
-                  <td className="py-3 pr-4">Bangla AI negotiation in the browser (staff-led, retailer present)</td>
-                  <td className="py-3 text-[#7a5500] font-semibold">Unlocks after workspace approval</td>
+                  <td className="py-3 pr-4">Bangla AI practice conversation in the browser (staff training only — it never commits a real retailer)</td>
+                  <td className="py-3 text-[#7a5500] font-semibold">Practice only; needs AI configured by the operator</td>
                 </tr>
                 <tr className="border-b border-hairline">
                   <td className="py-3 pr-4">bKash payment links</td>
@@ -332,12 +332,12 @@ export default async function LandingPage() {
               <div><dt className="text-[0.8rem] text-muted">Length</dt><dd className="text-xl font-bold text-ink">30 days</dd></div>
               <div><dt className="text-[0.8rem] text-muted">Shops</dt><dd className="text-xl font-bold text-ink">Up to 20</dd></div>
               <div><dt className="text-[0.8rem] text-muted">Invoices</dt><dd className="text-xl font-bold text-ink">Up to 100</dd></div>
-              <div><dt className="text-[0.8rem] text-muted">AI-assisted browser negotiation</dt><dd className="text-xl font-bold text-ink">After approval</dd></div>
+              <div><dt className="text-[0.8rem] text-muted">Bangla AI practice conversation</dt><dd className="text-xl font-bold text-ink">Training only</dd></div>
             </dl>
             <ul className="mt-5 space-y-2 text-[0.92rem] leading-[1.6] text-[#454b42]">
               <li>An import over a limit is refused whole — nothing half-saved.</li>
               <li>No SMS code. Your mobile number is your sign-in name, unverified until we confirm it before approval.</li>
-              <li>Approval unlocks AI negotiation and bKash links, and lifts trial limits.</li>
+              <li>Approval unlocks bKash links and lifts trial limits. The Bangla AI conversation stays practice-only either way.</li>
               <li>No card at signup.</li>
             </ul>
           </div>
@@ -346,7 +346,7 @@ export default async function LandingPage() {
         {/* ---------- pricing ---------- */}
         <p className="rv mx-auto max-w-[640px] px-6 pt-16 text-center text-base leading-[1.7] text-muted max-[600px]:pt-12" id="pricing">
           <b className="font-bold text-ink">Pricing:</b> not set yet — a monthly subscription plus
-          usage-based AI negotiation, agreed with pilot distributors before anyone is charged.
+          usage pricing agreed with pilot distributors before anyone is charged.
         </p>
 
         {/* ---------- final CTA ---------- */}

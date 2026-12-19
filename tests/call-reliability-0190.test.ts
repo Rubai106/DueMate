@@ -429,5 +429,5 @@ test("B5 extra: the queue row's call button greys out on hasCallConsent, not the
   const kase = readFileSync(path.join(process.cwd(), "lib", "follow-up-case.ts"), "utf8");
   assert.match(kase, /kind === "retailer" \|\| kind === "attested" \? kind/, "the follow-up page allows a call only on a recorded grant");
   const save = readFileSync(path.join(process.cwd(), "lib", "follow-up.ts"), "utf8");
-  assert.match(save, /channel==="phone" && !hasCallConsent\(rec\) && !demoGrant/, "the server refuses a call record without the grant");
+  assert.match(save, /\(channel==="phone" \|\| channel===null\) && !hasCallConsent\(rec\) && !demoGrant/, "the server refuses a call record without the grant");
 });

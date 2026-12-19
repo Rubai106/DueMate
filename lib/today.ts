@@ -26,7 +26,7 @@ export async function todayActions(tenant: number, todayISO: string, userId = 0)
        (SELECT count(*)::int FROM promises p JOIN invoices i ON i.id=p.invoice_id
          WHERE i.distributor_id=$1 AND p.status='LOCKED' AND p.promised_date < $2::date) AS commitments_missed,
        (SELECT count(*)::int FROM commitment_proposals
-         WHERE distributor_id=$1 AND status='awaiting_retailer' AND promised_date >= $2::date) AS proposals,
+         WHERE distributor_id=$1 AND status='awaiting_retailer' AND promised_date >= $2::date AND created_at >= now() - interval '14 days') AS proposals,
        (SELECT count(*)::int FROM disputes d JOIN invoices i ON i.id=d.invoice_id
          WHERE i.distributor_id=$1 AND d.status='OPEN') AS disputes,
        (SELECT count(*)::int FROM disputes d JOIN invoices i ON i.id=d.invoice_id

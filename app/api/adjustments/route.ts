@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { parseTakaInput } from "@/lib/format";
 import { ADJUSTMENT_CATEGORIES, createAdjustment, listAdjustments, type AdjustmentCategory } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
@@ -36,7 +37,7 @@ export async function POST(req: Request) {
   const description = String(body?.description ?? "").trim();
   const reason = String(body?.reason ?? "").trim();
   const supportingRef = String(body?.supportingRef ?? "").trim().slice(0, 200);
-  const amount = Number(body?.amount);
+  const amount = parseTakaInput(body?.amount);
   const quantity = body?.quantity === undefined || body?.quantity === null || body?.quantity === "" ? null : Number(body.quantity);
   const idempotencyKey = body?.idempotencyKey ? String(body.idempotencyKey).slice(0, 100) : null;
   const errors: string[] = [];

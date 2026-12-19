@@ -572,9 +572,9 @@ test("3: transaction-note guards — anon 401, empty number 400, unknown invoice
 
 test("demo label: the browser voice call says it is a demo, not a phone call", () => {
   const liveSrc = readFileSync(path.join(process.cwd(), "app", "LiveCall.tsx"), "utf8");
-  assert.match(liveSrc, /Demo voice call/, "panel heading is a demo call, not a live one");
+  assert.match(liveSrc, /Practice conversation/, "panel heading is practice, not a live call");
   assert.match(liveSrc, /Bangla browser conversation/, "the transport label also applies during an offline typed turn");
-  assert.match(liveSrc, /Start the demo call/, "the start button says demo");
+  assert.match(liveSrc, /Start the practice conversation/, "the start button says practice");
   assert.doesNotMatch(liveSrc, /Live voice call/, "no 'live voice call' badge left");
   // v0.25.0: the browser conversation lives on Follow-up · Practice.
   const pageSrc = readFileSync(path.join(process.cwd(), "app", "dashboard", "practice", "page.tsx"), "utf8");

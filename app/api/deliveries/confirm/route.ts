@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { parseTakaInput } from "@/lib/format";
 import { confirmDeliveryCommand } from "@/lib/db";
 import { isRealCalendarDate } from "@/lib/importRows";
 import { createHash } from "node:crypto";
@@ -52,7 +53,7 @@ export async function POST(req: Request) {
   const deliveryDate = String(body?.deliveryDate ?? "").trim();
   const expectedDeliveryDate = String(body?.expectedDeliveryDate ?? "").trim();
   const products = String(body?.products ?? "").trim();
-  const price = Number(body?.price ?? 0);
+  const price = parseTakaInput(body?.price ?? 0);
   const evidenceType = body?.evidenceType === "photo" ? "photo" : "note";
   if (!promiseId || !/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate)) {
     return NextResponse.json(

@@ -113,6 +113,9 @@ export interface RetailerStrings {
   consentHeading: string;
   consentBody: string;
   consentButton: string;
+  consentWithdrawButton: string;
+  consentStopped: string;
+  connectionError: string;
   consenting: string;
   consentSuccess: string;
   consentGranted: string;
@@ -209,6 +212,9 @@ const en: RetailerStrings = {
   consentBody:
     "May your distributor's staff phone you about unpaid bills? A person calls from their own phone. You can stop calls any time — tap the button again or tell them — and saying yes never means you agree to pay.",
   consentButton: "Yes, you may call me about my bills",
+  consentWithdrawButton: "Withdraw call permission",
+  consentStopped: "Calls stopped",
+  connectionError: "Connection interrupted. Please retry.",
   consenting: "Saving…",
   consentSuccess: "Thank you — your permission is recorded. You can withdraw it here any time.",
   consentGranted:
@@ -305,6 +311,9 @@ const bn: RetailerStrings = {
   consentBody:
     "আপনার পরিবেশকের কর্মী কি অপরিশোধিত বিল নিয়ে আপনাকে ফোন করতে পারবেন? একজন মানুষ নিজের ফোন থেকে ফোন করবেন। যেকোনো সময় ফোন বন্ধ করতে পারবেন — আবার বোতাম চাপুন বা তাঁদের বলুন। হ্যাঁ বলা মানে টাকা দিতে রাজি হওয়া নয়।",
   consentButton: "হ্যাঁ, আমার বিল নিয়ে আমাকে ফোন করতে পারেন",
+  consentWithdrawButton: "কলের অনুমতি প্রত্যাহার করুন",
+  consentStopped: "কল বন্ধ করা হয়েছে",
+  connectionError: "সংযোগ বিচ্ছিন্ন। আবার চেষ্টা করুন।",
   consenting: "সংরক্ষণ করা হচ্ছে…",
   consentSuccess: "ধন্যবাদ — আপনার অনুমতি লিপিবদ্ধ হয়েছে। যেকোনো সময় এখানে তা প্রত্যাহার করতে পারবেন।",
   consentGranted: "আপনি আপনার পরিবেশকের কর্মীদের বিল নিয়ে ফোন করার অনুমতি দিয়েছেন। যেকোনো সময় তা প্রত্যাহার করতে পারবেন।",

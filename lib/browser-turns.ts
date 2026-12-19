@@ -65,7 +65,13 @@ export function interpretTurn(text:string,today:string) {
     return {intent:"proposal",amount,date} as const;
   return {intent:"clarify"} as const;
 }
-export async function browserTurn(staff:{id:number;distributorId:number},invoiceId:number,id:string,revision:number,text:string,commit:boolean) {
+export async function browserTurn(staff:{id:number;distributorId:number},invoiceId:number,id:string,revision:number,text:string,commit:boolean,opts:{practice?:boolean}={}) {
+  // Practice on real records (Follow-up · Practice, non-demo workspace):
+  // the conversation may talk, but it mutates NOTHING real — no consent
+  // withdrawal, no dispute, no collection pause/escalation, no contact
+  // attempt consumed, no commitment. The route decides this server-side
+  // from the dataset, never from a client flag.
+  const practice = opts.practice === true;
   const invoice=await tenantInvoice(invoiceId,staff.distributorId);
   if(!invoice) return {status:404,error:"invoice not found"};
   const gate=await canPhoneCall(invoiceId,true);
@@ -86,6 +92,8 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
     const policy=await evaluateCollectionPolicy({
       distributorId:staff.distributorId,shopId:invoice.shop_id,invoiceId,
       actor:`staff:${staff.id}`,channel:"browser_negotiation",
+      // A practice start is not a contact attempt: read-only evaluation.
+      record: practice ? false : undefined,
     });
     if(!policy.allowed) return {status:409,error:policy.reason,policy};
     }
@@ -95,6 +103,7 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
   if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)) return {status:404,error:"Conversation unavailable"};
   const args=[id,staff.id,invoiceId,revision,invoice.balance_version];
   const check=`id=$1 AND staff_id=$2 AND invoice_id=$3 AND revision=$4 AND balance_version=$5 AND expires_at>now() AND NOT stopped`;
+  if(commit && practice) return {status:403,error:"Practice conversations never create commitments. Record a proposal from Follow-up — the retailer confirms it themselves."};
   if(commit) return withTx(async c=>{
     await c.query("SELECT id FROM shops WHERE id=$1 FOR UPDATE",[invoice.shop_id]);
     const current=(await c.query("SELECT * FROM browser_negotiations WHERE "+check+" FOR UPDATE",args)).rows[0];
@@ -112,7 +121,7 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
       await c.query("UPDATE promises SET proposal_id=$1 WHERE id=$2",[open.id,lock.promiseId]);
       await c.query("UPDATE commitment_proposals SET status='confirmed',decided_via='retailer-in-person',decided_at=now(),promise_id=$2 WHERE id=$1",[open.id,lock.promiseId]);
     }
-    return {status:201,reference:lock.reference,message:`The retailer confirmed ${formatTaka(prop.amount)} by ${prop.date} in person. ${lock.reference}`};
+    return {status:201,reference:lock.reference,message:`Confirmed in person (staff-attested) ${formatTaka(prop.amount)} by ${prop.date}. ${lock.reference}`};
   });
   const claimed=await withTx(async c=>{
     const old=(await c.query("SELECT * FROM browser_negotiations WHERE "+check+" FOR UPDATE",args)).rows[0];
@@ -128,7 +137,10 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
   let reply="আমি DueMate-এর স্বয়ংক্রিয় সহকারী। বিলটি নিয়ে কথা বলতে, আপত্তি জানাতে বা থামাতে পারেন।",action:{type:string;date?:string;amount?:number;detail?:string}=none;
   if(["stop","identity","decline","human","dispute"].includes(intent.intent)){
     stopped=true;
-    if(intent.intent==="stop" || intent.intent==="identity") {
+    if(practice){
+      // Same spoken outcome, zero real-world effect.
+      reply="কথোপকথন বন্ধ করা হয়েছে।";action={type:"STOP",detail:intent.intent};
+    }else if(intent.intent==="stop" || intent.intent==="identity") {
       await setPermission(invoice.shop_id,false,{capturedBy:"browser-retailer",channel:"retailer-phone"});
       try { await recordContactEvent(staff.distributorId,invoice.shop_id,invoiceId,"contact_withdrawn",`staff:${staff.id}`,"blocked","Retailer asked to stop / wrong shop in browser negotiation"); } catch {}
     }
@@ -140,7 +152,7 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
       }
       return Boolean(change.rowCount);
     });if(!applied) return {status:409,error:"Invoice changed before protection could be applied. Review its current state."};}
-    if(!["stop","identity"].includes(intent.intent)) {
+    if(!practice && !["stop","identity"].includes(intent.intent)) {
       try { await recordContactEvent(staff.distributorId,invoice.shop_id,invoiceId,"follow_up_blocked",`staff:${staff.id}`,"blocked",`Browser negotiation stopped: ${intent.intent}`); } catch {}
     }
     reply="কথোপকথন বন্ধ করা হয়েছে।";action={type:"STOP",detail:intent.intent};
@@ -153,8 +165,10 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
     const capRoom=shop?Math.max(0,shop.weekly_cap-await lockedTotalForShop(invoice.shop_id,intent.date)):outstanding;
     const maxAllowed=Math.min(outstanding,capRoom);
     if(intent.amount>maxAllowed){
+      // Never state the cap room as a figure: staff must not learn the
+      // retailer's weekly limit (or what is left of it) from this reply.
       reply=maxAllowed>0
-        ? `এই বিলে এখন ${formatTaka(outstanding)} বাকি আছে, আর এই সপ্তাহে সর্বোচ্চ ${formatTaka(maxAllowed)} প্রতিশ্রুতি দেওয়া যাবে। এর মধ্যে একটি পরিমাণ ও তারিখ বলুন।`
+        ? `এই বিলে এখন ${formatTaka(outstanding)} বাকি আছে, তবে এই পরিমাণটি এই সপ্তাহের সীমার মধ্যে পড়ে না। কম পরিমাণ বা অন্য তারিখ বলুন, অথবা একজনের সাহায্য চান।`
         : `এই সপ্তাহে আর প্রতিশ্রুতি দেওয়ার সুযোগ নেই। অন্য তারিখ বা একজনের সাহায্য চান।`;
     }else{
       proposal={amount:intent.amount,date:intent.date};
@@ -164,7 +178,7 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
     const agreed=claimed.proposal as Proposal;proposal=agreed;confirmed=true;
     reply=`আপনি ${longDate(agreed.date,"bn")} তারিখে ${readBackAmount(agreed.amount,"bn")} দিতে সম্মত হয়েছেন। এখনও সংরক্ষণ করা হয়নি। এটি পরিশোধ নয়।`;action={type:"PROMISE",...proposal!};
   }else if(text){
-    const result=await runCallTurn(invoiceId,turns,undefined,true);
+    const result=await runCallTurn(invoiceId,turns,{practice},true);
     // The interpreter can help clarify. Only the explicit, current read-back above can authorize an action.
     reply=result.ok && result.action.type==="NONE"?result.reply:"টাকার পরিমাণ এবং সম্পূর্ণ তারিখ আবার লিখুন, অথবা একজনের সাহায্য চান।";
   }
@@ -175,5 +189,5 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
     AND balance_version=(SELECT balance_version FROM invoices WHERE id=$7)`,
     [id,revision+1,JSON.stringify(turns.slice(-24)),proposal?JSON.stringify(proposal):null,confirmed,stopped,invoiceId]);
   if(!saved.rowCount && !stopped) return {status:409,error:"The invoice changed. Review the latest balance."};
-  return {status:200,conversation:id,revision:revision+1,reply,action};
+  return {status:200,conversation:id,revision:revision+1,reply,action,practice};
 }

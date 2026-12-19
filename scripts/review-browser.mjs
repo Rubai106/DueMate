@@ -1,3 +1,7 @@
+// SUPERSEDED (v0.25.0): pre-overhaul review script; it aborts on the renamed
+// v0.25.0 UI and its results say nothing about the current build. Use
+// scripts/journeys-0250.mjs + scripts/browser-check-hardening.mjs. Kept for
+// history, not deleted.
 import {randomUUID,randomBytes,scryptSync} from "node:crypto";
 import assert from "node:assert/strict";
 import pg from "pg";

@@ -89,7 +89,7 @@ test("A1: the recorded demo grant authorises a call — and only with version de
   assert.equal(record?.consent_version, "demo-1");
   assert.ok(record?.consent_granted_at);
   assert.equal(consent.hasCallConsent(record), false, "the demo exemption is a recorded grant");
-  assert.equal(consent.consentVerdict(record), "Demo seed — browser demonstration only");
+  assert.equal(consent.consentVerdict(record), "Sample shop — practice only, not real consent");
   assert.equal((await call.canPhoneCall(inv)).ok, false);
   assert.equal((await call.canPhoneCall(inv,true)).ok,true);
   // A seed-demo row whose recorded grant was wiped (e.g. a legacy

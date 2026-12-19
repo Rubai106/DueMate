@@ -6,7 +6,7 @@ import { fill, retailerError, type RetailerStrings } from "@/lib/retailer-i18n";
 // the shared module now — this file used to carry its own copies in
 // the old navy/gold tokens.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
-import { formatTaka } from "@/lib/format";
+import { formatTaka, parseTakaInput } from "@/lib/format";
 import { csrfHeaders } from "@/lib/csrf-client";
 
 
@@ -24,7 +24,7 @@ export function ConfirmForm({ invoiceId, amount, balanceVersion, t }: { invoiceI
     const res = await fetch("/api/retailer/confirm", {
       method: "POST",
       headers: { ...csrfHeaders(), "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceId, amount: Number(value), balanceVersion, note }),
+      body: JSON.stringify({ invoiceId, amount: parseTakaInput(value), balanceVersion, note }),
     });
     const data = await res.json();
     // The success line is localised here, not taken from the server:
@@ -34,7 +34,7 @@ export function ConfirmForm({ invoiceId, amount, balanceVersion, t }: { invoiceI
     // in FIX_REPORT.md (Batch 4, item 4).
     setMsg(res.ok ? `✓ ${t.confirmSuccess}` : `✕ ${retailerError(t, data.error)}`);
     if (res.ok) router.refresh();
-    } catch { setMsg("সংযোগ বিচ্ছিন্ন। আবার চেষ্টা করুন। / Connection interrupted. Please retry."); }
+    } catch { setMsg(t.connectionError); }
     finally { setBusy(false); }
   }
 
@@ -45,10 +45,10 @@ export function ConfirmForm({ invoiceId, amount, balanceVersion, t }: { invoiceI
         <input className={inputCls} type="number" min="1" max={amount} value={value} onChange={(e) => setValue(e.target.value)} aria-label={t.amountLabel} />
         <input className={inputCls} placeholder={t.notePlaceholder} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
-      <button onClick={confirm} disabled={busy || !Number(value)} className={`${goldBtn} mt-2 w-full`}>
-        {busy ? t.confirming : fill(t.confirmButton, { amount: formatTaka(Number(value) || 0) })}
+      <button onClick={confirm} disabled={busy || !parseTakaInput(value)} className={`${goldBtn} mt-2 w-full`}>
+        {busy ? t.confirming : fill(t.confirmButton, { amount: formatTaka(parseTakaInput(value) || 0) })}
       </button>
-      {!Number(value) && !busy && (
+      {!parseTakaInput(value) && !busy && (
         <p className="mt-2 text-xs text-vault-muted">{t.amountHint}</p>
       )}
       <p className="mt-2 text-xs text-vault-muted">{t.confirmFootnote}</p>
@@ -119,7 +119,7 @@ export function ConsentGrantForm({ t, alreadyGranted }: { t: RetailerStrings; al
     setMsg(null);
     const res = await fetch("/api/retailer/consent", { headers: {...csrfHeaders(),"Content-Type":"application/json"}, method: "POST",body:JSON.stringify({allowed:!granted}) });
     const data = await res.json().catch(() => ({}));
-    setMsg(res.ok ? (granted ? "কল বন্ধ / Calls stopped" : `✓ ${t.consentSuccess}`) : `✕ ${retailerError(t, data.error, t.consentError)}`);
+    setMsg(res.ok ? (granted ? t.consentStopped : `✓ ${t.consentSuccess}`) : `✕ ${retailerError(t, data.error, t.consentError)}`);
     setBusy(false);
     if (res.ok) setGranted(!granted);
   }
@@ -132,7 +132,7 @@ export function ConsentGrantForm({ t, alreadyGranted }: { t: RetailerStrings; al
       </p>
       {(
         <button onClick={grant} disabled={busy} className={`${goldBtn} mt-2 w-full`}>
-          {busy ? t.consenting : granted ? "কলের অনুমতি প্রত্যাহার / Withdraw call permission" : t.consentButton}
+          {busy ? t.consenting : granted ? t.consentWithdrawButton : t.consentButton}
         </button>
       )}
       {msg && <p className="mt-2 text-sm leading-relaxed text-vault-muted">{msg}</p>}
@@ -147,7 +147,7 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
   const [busy, setBusy] = useState(false);
 
   async function pay() {
-    const payAmount = Number(value);
+    const payAmount = parseTakaInput(value);
     if (!Number.isFinite(payAmount) || payAmount < 1 || payAmount > remaining) return;
     setBusy(true);
     setMsg(null);
@@ -196,16 +196,16 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
         disabled={
           busy ||
           (() => {
-            const payAmount = Number(value);
+            const payAmount = parseTakaInput(value);
             return !Number.isFinite(payAmount) || payAmount < 1 || payAmount > remaining;
           })()
         }
         className="mt-2 w-full rounded-lg bg-[#e2136e] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#c0105e] disabled:cursor-not-allowed disabled:bg-black/[0.06] disabled:text-vault-muted/60"
       >
-        {busy ? t.openingBkash : fill(t.payButton, { amount: formatTaka(Number(value) || 0) })}
+        {busy ? t.openingBkash : fill(t.payButton, { amount: formatTaka(parseTakaInput(value) || 0) })}
       </button>
       {(() => {
-        const payAmount = Number(value);
+        const payAmount = parseTakaInput(value);
         return (!Number.isFinite(payAmount) || payAmount < 1 || payAmount > remaining) && !busy ? (
           <p className="mt-2 text-xs text-vault-muted">{fill(t.payAmountHint, { remaining: formatTaka(remaining) })}</p>
         ) : null;
@@ -228,7 +228,7 @@ export function DisputeForm({ invoiceId, t }: { invoiceId: number; t: RetailerSt
     const res = await fetch("/api/retailer/dispute", {
       method: "POST",
       headers: { ...csrfHeaders(), "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceId, category, reason: detail.trim() || t.disputeLabels[category], disputedAmount: part ? Number(part) : null }),
+      body: JSON.stringify({ invoiceId, category, reason: detail.trim() || t.disputeLabels[category], disputedAmount: part ? parseTakaInput(part) : null }),
     });
     const data = await res.json();
     // Success line localised here — the API answers in English (see
@@ -265,7 +265,7 @@ export function WeeklyCapForm({ currentCap, t }: { currentCap: number; t: Retail
   const [busy, setBusy] = useState(false);
 
   async function save() {
-    const cap = Number(value);
+    const cap = parseTakaInput(value);
     if (!Number.isSafeInteger(cap) || cap < 0) return;
     setBusy(true);
     setMsg(null);
@@ -302,12 +302,12 @@ export function WeeklyCapForm({ currentCap, t }: { currentCap: number; t: Retail
       </div>
       <button
         onClick={save}
-        disabled={busy || !Number.isFinite(Number(value)) || Number(value) < 0}
+        disabled={busy || !Number.isFinite(parseTakaInput(value)) || parseTakaInput(value) < 0}
         className={`${goldBtn} mt-2 w-full`}
       >
         {busy ? t.savingCap : t.saveCapButton}
       </button>
-      {(!Number.isFinite(Number(value)) || Number(value) < 0) && !busy && (
+      {(!Number.isFinite(parseTakaInput(value)) || parseTakaInput(value) < 0) && !busy && (
         <p className="mt-2 text-xs text-vault-muted">{t.capHint}</p>
       )}
       {msg && <p className="mt-2 text-sm leading-relaxed text-vault-muted">{msg}</p>}

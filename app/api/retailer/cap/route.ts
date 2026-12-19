@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { parseTakaInput } from "@/lib/format";
 import { retailerShop, setShopWeeklyCap } from "@/lib/db";
 import { requireRetailer } from "@/lib/retailer-links";
 import { formatTaka } from "@/lib/format";
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
   const bkGate = bkWs ? await bookkeepingGate(bkWs.distributor_id) : { ok: false, status: 404, error: "shop not found" };
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
-  const weeklyCap = Number(body?.weeklyCap);
+  const weeklyCap = parseTakaInput(body?.weeklyCap);
   if (typeof body?.weeklyCap !== "number" || !Number.isInteger(weeklyCap) || weeklyCap < 0 || weeklyCap > 2147483647) {
     return NextResponse.json(
       { error: "The weekly limit must be a whole number of taka, 0 or more." },
