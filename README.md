@@ -66,7 +66,7 @@ The live demo deploys from `render.yaml` (Render Blueprint, free web service) wi
 
 ## Testing
 
-`npm test` uses a loopback PostgreSQL test database. See [QA and performance](AUDIT/QA-AND-PERFORMANCE.md) for branch results, limitations and browser fixtures. Lint: `npm run lint` (ESLint 9). CI (`.github/workflows/ci.yml`) runs on every branch push and on pull requests to main: lint, typecheck, migrations applied twice to a fresh database, tests and build, with no secrets. Results: [docs/TESTING.md](docs/TESTING.md).
+`npm test` uses a loopback PostgreSQL test database. See [QA and performance](AUDIT/QA-AND-PERFORMANCE.md) for branch results, limitations and browser fixtures. Lint: `npm run lint` (ESLint 9). CI (`.github/workflows/ci.yml`) runs on pull requests to `main` and on pushes to `main`: lint, typecheck, migrations applied twice to a fresh database, tests and build, with no secrets. Results: [docs/TESTING.md](docs/TESTING.md).
 
 ## Project structure
 
@@ -84,4 +84,4 @@ Honest current state, kept current in [known limitations](docs/KNOWN-LIMITATIONS
 
 ## Status
 
-Current release: v0.24.0 (product overhaul on v0.23.17: retailer-confirmed commitment lifecycle, two-way commitments, Call Companion, dispute cases, retailer profile; migrations through 0032; suite TESTCOUNT tests locally — see [docs/TESTING.md](docs/TESTING.md) for the exact results, including the one environmental failure in the build sandbox). Not yet deployed: the demo at the URL above serves the last release the owner deployed (free-tier, demo-grade hosting). Deploy v0.24.0 once verified ([upgrade notes](docs/DEPLOYMENT.md#upgrading-to-v0240)); never below v0.22.5, once migration 0021–0023 data exists never below v0.23.2, and once 0032 data exists never below v0.24.0 — rollback means restoring a backup. Release history: [CHANGELOG.md](CHANGELOG.md). Competition packet and evidence: [CONGRESS/](CONGRESS/one-page-summary.md). Private project — no license granted; all rights reserved.
+Current release: v0.24.0 (product overhaul on v0.23.17: retailer-confirmed commitment lifecycle, two-way commitments, Call Companion, dispute cases, retailer profile; migrations through 0032; suite 1,180 tests locally — see [docs/TESTING.md](docs/TESTING.md) for the exact results, 1,179 pass, 0 fail, 1 skipped in the defect-fix re-run). Not yet deployed: the demo at the URL above serves the last release the owner deployed (free-tier, demo-grade hosting). Deploy v0.24.0 once verified ([upgrade notes](docs/DEPLOYMENT.md#upgrading-to-v0240)); never below v0.22.5, once migration 0021–0023 data exists never below v0.23.2, and once 0032 data exists never below v0.24.0 — rollback means restoring a backup. Release history: [CHANGELOG.md](CHANGELOG.md). Competition packet and evidence: [CONGRESS/](CONGRESS/one-page-summary.md). Private project — no license granted; all rights reserved.

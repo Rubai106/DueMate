@@ -165,11 +165,11 @@ test("v0.11.16-3b: the card's resolve payload completes the resolution (behaviou
     new Request("http://localhost/api/disputes/resolve", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json", cookie },
-      body: JSON.stringify({ invoiceId: inv, note: "2 cartons damaged — deduct ৳400" }),
+      body: JSON.stringify({ invoiceId: inv, outcome: "partly_upheld", note: "2 cartons damaged — deduct ৳400" }),
     }))
   );
   assert.equal(res.status, 200, "the resolve call succeeds");
-  assert.equal(await resolveDb.getResolutionNote(inv), "2 cartons damaged — deduct ৳400", "the what-we-agreed note is stored");
+  assert.match(await resolveDb.getResolutionNote(inv), /2 cartons damaged — deduct ৳400$/, "the decision reason is stored");
   assert.equal((await resolveDb.listInvoices()).find((i) => i.id === inv)?.status, "OPEN", "the invoice is open again");
 });
 
@@ -252,7 +252,7 @@ test("v0.11.16-6a: a failed toggle reverts to its previous state and says so", (
   assert.match(p, /The switch didn't save — it is back where it was/, "a failed save is reported, with the revert");
   // The refresh runs only on success — a failed toggle must not
   // refresh the page out from under the reverted state.
-  const toggle = p.slice(p.indexOf("async function toggle"), p.indexOf("async function escalate"));
+  const toggle = p.slice(p.indexOf("async function toggle"), p.indexOf("async function attestConsent"));
   assert.match(toggle, /if \(!res\.ok\)/, "the toggle branches on failure");
   assert.equal((toggle.match(/router\.refresh\(\)/g) ?? []).length, 1, "the toggle refreshes once, on success only");
 });

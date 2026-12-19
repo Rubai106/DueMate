@@ -11,7 +11,7 @@ const {POST}=await import("../app/api/follow-up/route.ts");
 const actor=await db.createUser("observer","unused","staff");
 const shop=await db.createShop("Synthetic","01710000091",50000);
 const invoiceId=await db.createInvoice(shop,"TEST-A",2000,"2026-12-20");
-const report={invoiceId,version:1,result:"proposal",key:randomUUID()};
+const report={invoiceId,version:1,result:"discussed",channel:"phone",identity:"verified",key:randomUUID()};
 const send=(fields={})=>saveReview(1,actor,{...report,...fields});
 test("reject anonymous, wrong tenant, stale balance and invalid date",async()=>{
   assert.equal((await POST(new Request("http://localhost/api/follow-up",{method:"POST"}))).status,401);
@@ -23,14 +23,14 @@ test("concurrent retries leave one immutable report and no promise",async()=>{
   const results=await Promise.all([send(),send()]);
   assert.deepEqual(results.map(r=>r.status).sort(),[200,201]);
   assert.equal((await send({result:"stop"})).status,409);
-  assert.equal((await latestReviews(1,[invoiceId])).get(invoiceId)?.result,"proposal");
+  assert.equal((await latestReviews(1,[invoiceId])).get(invoiceId)?.result,"discussed");
   assert.equal((await latestReviews(2,[invoiceId])).size,0);
   assert.equal((await db.listPromises(1)).length,0);
   await assert.rejects(db.getPool().query("DELETE FROM follow_up_reviews"));
 });
 test("dispute pauses reports but cannot block withdrawal",async()=>{
   await db.setPermission(shop,true,{channel:"retailer-link"});
-  assert.equal((await send({key:randomUUID(),result:"dispute",category:"RETURN",detail:"Missing goods"})).status,201);
+  assert.equal((await send({key:randomUUID(),result:"dispute",category:"RETURN",detail:"Missing goods"})).status,201); // channel+identity ride along from report
   assert.equal((await send({key:randomUUID()})).status,409);
   assert.equal((await send({version:9,key:randomUUID(),result:"stop"})).status,201);
   assert.equal((await db.getPermissions(1)).get(shop),false);

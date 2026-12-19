@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import ConversationReview from "./ConversationReview";
+import ConsentUnblockHint, { type ConsentBlockedState } from "./ConsentUnblock";
 import PhoneCallButton, { type LatestCall } from "./PhoneCallButton";
 import { matchesQuery } from "../lib/search-filter";
 import { PHONE_WARNING } from "../lib/phones";
@@ -28,6 +29,11 @@ export interface QueueRow {
   // or verified retailer consent. Rendered on the row, next to the
   // call button, so the grant and the call sit together.
   consentLabel: string;
+  // Why calls are blocked for consent (never granted / withdrawn /
+  // switched off / staff-only), or null when consent is in place (or
+  // a demo grant). Drives the unblock hint under the consent line.
+  consentBlockedState?: ConsentBlockedState | null;
+  consentWithdrawnAt?: string | null;
   latestCall: LatestCall | null;
   // Instalment plan (v0.14.0, Batch 3, audit J-P1-02): the next
   // instalment still to arrange for this invoice, if the retailer
@@ -205,6 +211,7 @@ export default function PriorityQueue({ rows, dispatchEnabled = false, sortMode 
               <span className="mt-1 block text-xs leading-relaxed text-vault-muted">
                 Consent — {r.consentLabel}
               </span>
+              <ConsentUnblockHint state={r.consentBlockedState} withdrawnAt={r.consentWithdrawnAt} className="mt-1" />
               {r.policy && (
                 <span
                   className={`mt-1 block text-xs leading-relaxed ${r.policy.allowed ? "text-accent" : "text-[#7a5500]"}`}

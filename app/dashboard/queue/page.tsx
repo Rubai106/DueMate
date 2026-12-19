@@ -9,9 +9,10 @@ import {
 import { netFace, pendingChecks } from "@/lib/db";
 import { formatTaka } from "@/lib/format";
 import { isDisposableDemo } from "@/lib/db";
-import { consentVerdict, hasCallConsent,consentKind } from "@/lib/consent";
+import { consentVerdict, hasCallConsent,consentKind, type ConsentRecord } from "@/lib/consent";
 import { dhakaTodayISO } from "@/lib/dates";
 import PriorityQueue from "../../PriorityQueue";
+import type { ConsentBlockedState } from "../../ConsentUnblock";
 import CallPanel from "../../CallPanel";
 import LiveCall from "../../LiveCall";
 import AutoCallLive from "../../AutoCallLive";
@@ -43,6 +44,26 @@ export const runtime = "nodejs";
 // the real browser AI conversation (LiveCall), expanded and on its
 // own. Nothing here is a live phone call.
 const QUEUE_LIMIT = 100;
+
+// Why calls are blocked for consent, for the unblock hint wherever a
+// call control is disabled. consentVerdict() alone collapses these
+// into one "calls blocked" line; the record itself separates them:
+// no record = never granted; a withdrawn_at on a retailer channel =
+// the retailer withdrew; a withdrawn_at on any other channel = calls
+// switched off, with no evidence the retailer withdrew; anything else
+// still blocked = a staff-only / incomplete grant. Granted, attested
+// and demo shops return null (no hint).
+function consentBlockedState(
+  rec: ConsentRecord | undefined
+): ConsentBlockedState | null {
+  if (!rec) return "never-granted";
+  const kind = consentKind(rec);
+  if (kind === "retailer" || kind === "attested" || kind === "demo") return null;
+  if (rec.withdrawn_at)
+    return rec.channel.startsWith("retailer") ? "withdrawn" : "switched-off";
+  if (rec.calls_allowed !== 1) return "switched-off";
+  return "incomplete";
+}
 
 export default async function QueuePage({
   searchParams,
@@ -190,6 +211,8 @@ export default async function QueuePage({
       // v0.15.1, Batch 4, audit J-P1-07: how the permission was
       // granted, in plain words on the row.
       consentLabel: consentVerdict(permissionRecords.get(q.inv.shop_id)),
+      consentBlockedState: consentBlockedState(permissionRecords.get(q.inv.shop_id)),
+      consentWithdrawnAt: permissionRecords.get(q.inv.shop_id)?.withdrawn_at ?? null,
       latestCall: latest
         ? { status: latest.status, outcome: latest.outcome, createdAt: latest.created_at }
         : null,
@@ -238,6 +261,8 @@ export default async function QueuePage({
         // granted — shown where the call is placed (LiveCall, the
         // sample script) as well as on the queue row.
         consentLabel: consentVerdict(permissionRecords.get(shop.id)),
+        consentBlockedState: consentBlockedState(permissionRecords.get(shop.id)),
+        consentWithdrawnAt: permissionRecords.get(shop.id)?.withdrawn_at ?? null,
         phone: permissionRecords.get(shop.id)?.withdrawn_at ? "" : shop.phone,
       };
     })))

@@ -34,7 +34,7 @@ The full history is in [../CHANGELOG.md](../CHANGELOG.md). Latest release:
 - **Retailer page.** Bangla-first sections for answering proposals, for what the distributor has committed, and for the retailer's disputes, with decision, reason and an evidence form. Only retailer-safe fields are sent to the browser.
 - **Engineering.**
   - ESLint 9 with `npm run lint`: 0 errors. It found a real NaN retry delay in speech synthesis, now fixed.
-  - CI runs on every branch push and on PRs to main: lint, typecheck, migrations applied twice to a fresh DB, tests and build.
+  - CI runs on pull requests to `main` and on pushes to `main`: lint, typecheck, migrations applied twice to a fresh DB, tests and build.
   - Migration inventory documented and tested ([DATABASE.md](DATABASE.md)).
   - Speech audio ids are HMAC-keyed with a private cache.
   - Interleaved before/after performance measurement (`scripts/perf-compare.mjs`).

@@ -236,7 +236,7 @@ test("disputes POST + resolve: cross-tenant invoice is 404, own works", async ()
   assert.equal(staffResolve.res.status, 403, "a staff account cannot decide a dispute");
   const boss1 = await loginAs("boss-d1", "bosspass1");
   const ownResolve = await postJson(disputesResolveRoute.POST, "http://localhost/api/disputes/resolve", boss1, {
-    invoiceId: invA3, note: "agreed to replace",
+    invoiceId: invA3, outcome: "upheld", note: "agreed to replace the cartons",
   });
   assert.equal(ownResolve.res.status, 200);
   assert.equal((await db.listInvoices()).find((i) => i.id === invA3)?.status, "OPEN");

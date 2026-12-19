@@ -11,7 +11,7 @@ DATABASE_URL=postgres://…/duemate_test npm test   # node:test, DB-backed, refu
 npm run build
 ```
 
-CI (`.github/workflows/ci.yml`) runs on every branch push and on PRs to `main`, with these steps:
+CI (`.github/workflows/ci.yml`) runs on pull requests to `main` and on pushes to `main`, with these steps:
 1. `npm ci`
 2. lint
 3. typecheck
@@ -29,22 +29,22 @@ It uses only throwaway CI database credentials and no secrets.
 | ESLint | 0 errors, 424 warnings (mostly `any`, unused variables in older files) |
 | Production build | succeeds |
 | Full suite, baseline main `004a0c2` (v0.23.17) | 1,149 tests: 1,148 pass, 1 fail (SheetJS pin, see below) |
-| Full suite, v0.24.0 (extracted release ZIP) | 1,171 tests: 1,170 pass, 1 fail (SheetJS pin, see below) |
+| Full suite, v0.24.0 (defect-fix pass, local Postgres) | 1,180 tests: 1,179 pass, 0 fail, 1 skipped |
 | Fresh migration (disposable DB) | 32 applied; second run applies 0 |
 
-**The one expected failure.** `parser is SheetJS 0.20.3 from the official CDN tarball` fails only in the sandbox. That environment cannot reach `cdn.sheetjs.com`, so `npm ci` was replaced by an install with registry `xlsx@0.18.5` standing in, and the committed manifests were restored. On a normal install host (CI or production) the pinned 0.20.3 tarball installs and the test passes.
+**SheetJS pin.** An earlier sandbox run failed `parser is SheetJS 0.20.3 from the official CDN tarball` because that environment could not reach `cdn.sheetjs.com` and used a registry stand-in. The defect-fix re-run with the pinned tarball installed passes it; no expected failure remains.
 
 ### Final suite run
 
 This run used a clean extraction of `DueMate-Final.zip`, a fresh install, the stand-in described above, and `DATABASE_URL=…/duemate_test npm test`.
 
-- 1,171 tests: 1,170 passed, 1 failed (the SheetJS pin), 0 skipped, 0 cancelled, in 187 s.
+- Defect-fix re-run: 1,180 tests: 1,179 passed, 0 failed, 1 skipped.
 - The tests that need network access (speech synthesis) were refused by the sandbox proxy, as intended. They pass because they test graceful failure.
 - From the same extraction: typecheck clean, lint 0 errors, production build OK.
 - The server started on an empty `_demo` database, applied 32 migrations, and `/api/health/ready` reported `ready`, version 0.24.0, 0 pending.
 - `/`, `/login`, `/retailer` and `/docs` returned 200; signed-out `/dashboard` returned a 307 redirect to sign-in.
 
-An earlier run in the working tree (1,171 tests) found 5 failures besides the SheetJS pin, all fixed before release:
+An earlier run in the working tree (1,180 tests) found 5 failures besides the SheetJS pin, all fixed before release:
 - 2 real UI consistency regressions: new inputs without the shared focus ring, and an opacity-only disabled button with no explanation.
 - 3 test pins describing the pre-v0.24 contract.
 - A README test, after a changelog link was dropped.

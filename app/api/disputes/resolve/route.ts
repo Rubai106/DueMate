@@ -40,8 +40,14 @@ export async function POST(req: Request) {
   const open = (await getPool().query("SELECT id, assigned_to FROM disputes WHERE invoice_id=$1 AND status='OPEN' ORDER BY id DESC LIMIT 1", [invoiceId])).rows[0];
   if (open?.assigned_to && open.assigned_to !== session.id && session.role !== "admin")
     return NextResponse.json({ error: "This dispute is assigned to another reviewer." }, { status: 403 });
-  if (open && typeof body?.outcome === "string") {
-    const r = await decideDispute(session.distributorId, session, Number(open.id), { outcome: body.outcome, reason: note ?? "", adjustmentId: body.adjustmentId ? Number(body.adjustmentId) : null });
+  // An open dispute case is always decided through decideDispute,
+  // which requires an outcome and a retailer-visible reason. Omitting
+  // the outcome must not fall through to the legacy resolver below —
+  // that path records no outcome and no reason. The legacy resolver
+  // remains only for a DISPUTED invoice with no open dispute row
+  // (nothing to decide), so such an invoice is never stuck.
+  if (open) {
+    const r = await decideDispute(session.distributorId, session, Number(open.id), { outcome: typeof body?.outcome === "string" ? body.outcome : "", reason: note ?? "", adjustmentId: body.adjustmentId ? Number(body.adjustmentId) : null });
     return NextResponse.json(r.status === 200 ? { invoiceId, status: r.invoiceStatus, outcome: r.outcome } : r, { status: r.status });
   }
   const status=await resolveDispute(invoiceId,note,undefined,{actor:session.id,tenant:session.distributorId});

@@ -5,16 +5,25 @@
 // repeated greeting is synthesised once. Files live in os.tmpdir() and
 // may vanish on a host restart — callers treat a missing file as a 404
 // and fall back to <Say>, never as a crash.
-import { createHmac,randomUUID } from "node:crypto";
+import { createHmac,randomBytes,randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { access, mkdir, rename, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+let fallbackSecret: string | null = null;
+
 export function audioIdForText(text: string): string {
   // v0.24.0: keyed with a server secret. An unkeyed hash let anyone who
   // guessed a phrase (a template with an amount) confirm and fetch it.
-  return createHmac("sha256", process.env.RETAILER_LINK_SECRET || "duemate-tts-local").update(text).digest("hex").slice(0, 16);
+  // When RETAILER_LINK_SECRET is unset (local dev only; production
+  // refuses to boot without it) the key is a random per-process
+  // secret — never a known constant, which anyone could recompute.
+  // Ids minted under the fallback stop matching after a restart,
+  // which callers already handle as a missing file.
+  const secret = process.env.RETAILER_LINK_SECRET?.trim()
+    || (fallbackSecret ??= randomBytes(32).toString("hex"));
+  return createHmac("sha256", secret).update(text).digest("hex").slice(0, 16);
 }
 
 export function speechFilePath(id: string): string | null {

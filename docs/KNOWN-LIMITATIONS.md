@@ -22,7 +22,7 @@ These are stated plainly so nobody has to discover them in production.
 
 ## Engineering
 
-- **No GitHub CI run for this branch.** The workflow (`.github/workflows/ci.yml`) was updated to run on every branch push and on pull requests to `main`, but the branch could not be pushed from the build environment (GitHub not linked), so no workflow has run. All results in [TESTING.md](TESTING.md) are from local runs.
+- **No GitHub CI run for this branch.** CI (`.github/workflows/ci.yml`) runs on pull requests to `main` and on pushes to `main`; no workflow has run on this branch yet. All results in [TESTING.md](TESTING.md) are from local runs.
 - **SheetJS in the build sandbox.** The sandbox could not reach `cdn.sheetjs.com`, so local runs used registry `xlsx@0.18.5` as a stand-in. Committed manifests still pin 0.20.3, and the one test that checks that pin fails locally for that reason.
 - **ESLint reports 0 errors and about 420 warnings,** mostly `any` types and unused variables in older code. Warnings do not fail CI.
 - **Performance figures** come from one 2-core sandbox with local PostgreSQL. Network latency to a hosted database is not included.

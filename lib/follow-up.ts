@@ -37,7 +37,11 @@ export const NEEDS_IDENTITY: FollowUpOutcome[] = ["discussed", "proposed", "acce
 export const LEGACY_OUTCOME_LABEL: Record<string, string> = { proposal: "Terms discussed (entry before v0.24 — not a proposal)" };
 export const outcomeLabel = (r: string) => (FOLLOW_UP_OUTCOMES as Record<string, string>)[r] ?? LEGACY_OUTCOME_LABEL[r] ?? r;
 
-const LEGACY_RESULTS = ["missed","callback","proposal","help","stop","dispute"];
+// Legacy payloads (no channel) carry no identity record, so they may
+// only report outcomes that neither discuss the account nor open a
+// case. "proposal" and "dispute" discuss the account: they must come
+// through the modern payload with channel + verified identity.
+const LEGACY_RESULTS = ["missed","callback","help","stop"];
 
 export async function saveReview(tenant:number, actor:number, raw:unknown) {
   const b = raw as Record<string,unknown> | null;

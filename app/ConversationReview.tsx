@@ -6,6 +6,7 @@ import {formatTaka} from "@/lib/format";
 import {inputCls,goldBtn} from "@/lib/ui";
 import type {QueueRow} from "./PriorityQueue";
 import LiveCall from "./LiveCall";
+import { consentStateLine } from "./ConsentUnblock";
 import DateInput from "./DateInput";
 
 // v0.24.0 — Call Companion. A guide for a human-led phone call or visit,
@@ -66,6 +67,18 @@ export default function ConversationReview({row:r}:{row:QueueRow}) {
   const scheduled=report?.date && report.date>(r.today??"");
   const disclosed = identity==="verified" && willing==="yes";
   const phoneBlocked = !r.phone || !r.permission;
+  // The two blocks are different problems with different fixes, so
+  // they are named separately — never "no number or permission".
+  // r.phone is also withheld after a withdrawal, so the number is
+  // blamed only when no usable number is actually on file.
+  const phoneBlockReasons = [
+    ...(r.noUsablePhone ? ["No usable phone number is on file for this shop."] : []),
+    ...(!r.permission
+      ? [r.consentBlockedState
+          ? consentStateLine(r.consentBlockedState, r.consentWithdrawnAt)
+          : "No active call permission is on record for this shop."]
+      : []),
+  ];
   const allowed = Object.keys(OUTCOMES).filter(k=>{
     if(r.disputed) return ["stop","contact_changed","identity_failed","missed","unavailable"].includes(k);
     if(!identity) return false;
@@ -95,8 +108,8 @@ export default function ConversationReview({row:r}:{row:QueueRow}) {
         <ul className="mt-1 list-disc pl-5">
           {r.disputed && <li><a className="font-semibold" href="/dashboard/disputes">Under dispute — no payment request. Check the dispute first.</a></li>}
           {r.pending && <li><a className="font-semibold" href="/dashboard/settlement">Cash or a credit note is waiting for a check — verify it before asking for money.</a></li>}
-          {!r.phone && <li>No usable phone number on file — meet in person or send the bill link.</li>}
-          {r.phone && !r.permission && <li>No active permission for phone contact — speak only if the retailer starts the conversation.</li>}
+          {r.noUsablePhone && <li>No usable phone number on file — meet in person or send the bill link. Adding a number does not by itself grant call permission.</li>}
+          {!r.permission && <li>{r.consentBlockedState ? consentStateLine(r.consentBlockedState, r.consentWithdrawnAt) : "No active permission for phone contact."} Speak only if the retailer starts the conversation.{r.consentBlockedState ? " How to unblock is shown on the row above." : ""}</li>}
           {scheduled && <li>A review is scheduled for {report?.date} — avoid contacting before then unless the retailer asks.</li>}
         </ul>
       </section>
@@ -115,7 +128,7 @@ export default function ConversationReview({row:r}:{row:QueueRow}) {
           <button type="button" aria-pressed={channel==="visit"} onClick={()=>{setChannel("visit");setIdentity("");setWilling("");}}
             className={`min-h-11 rounded-lg border px-3 ${channel==="visit"?"border-vault-gold font-semibold":"border-hairline"}`}>Shop visit</button>
         </div>
-        {phoneBlocked && <p className="mt-2 text-vault-muted">On my phone is disabled — no usable number or calling permission is on record for this shop. Use in person or a shop visit.</p>}
+        {phoneBlocked && <p className="mt-2 text-vault-muted">On my phone is disabled — {phoneBlockReasons.join(" ")}{r.consentBlockedState ? " How to unblock is shown on the row above." : ""} Use in person or a shop visit.</p>}
         {channel==="phone" && r.phone && <p className="mt-2">
           <a className="inline-flex min-h-11 items-center rounded-lg border border-hairline px-3 font-semibold" href={telHref(r.phone)}>Open dialler · {r.phone}</a>
           <span className="ml-2 text-vault-muted">Your phone makes the call. DueMate cannot see whether it connects, and nothing is recorded.</span></p>}

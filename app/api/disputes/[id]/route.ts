@@ -25,13 +25,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (csrf) return csrf;
   const id = Number((await params).id);
   if (!Number.isSafeInteger(id) || id <= 0) return NextResponse.json({ error: "dispute id required" }, { status: 400 });
+  const gate = await bookkeepingGate(staff.distributorId);
+  if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
   const b = await req.json().catch(() => null);
   let r;
   if (b?.action === "assign") r = await assignDispute(staff.distributorId, staff, id, b.userId ? Number(b.userId) : null);
   else if (b?.action === "evidence") r = await addDisputeEvidence({ tenant: staff.distributorId, actor: `staff:${staff.id}` }, id, String(b.note ?? ""));
   else if (b?.action === "decide") {
-    const gate = await bookkeepingGate(staff.distributorId);
-    if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
     r = await decideDispute(staff.distributorId, staff, id, { outcome: String(b.outcome ?? ""), reason: String(b.reason ?? ""),
       adjustmentId: b.adjustmentId ? Number(b.adjustmentId) : null });
   } else return NextResponse.json({ error: "Choose an action." }, { status: 400 });

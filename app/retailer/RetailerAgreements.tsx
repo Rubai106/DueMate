@@ -71,16 +71,16 @@ export default function RetailerAgreements({ bn, proposals, commitments, dispute
 
       {proposals.length > 0 && <section aria-labelledby="ret-proposals" className="rounded-2xl border border-vault-gold/60 bg-vault-panel p-4">
         <h2 id="ret-proposals" className="font-display text-lg font-bold">{L("আপনার উত্তরের অপেক্ষায়", "Waiting for your answer")}</h2>
-        <p className="mt-1 text-sm text-white/75">{L("পরিবেশকের লোক আপনার সঙ্গে কথা বলে এটি লিখেছেন। আপনি নিশ্চিত না করা পর্যন্ত এটি কোনো প্রতিশ্রুতি নয়। না বললে কোনো সমস্যা নেই।",
+        <p className="mt-1 text-sm text-vault-muted">{L("পরিবেশকের লোক আপনার সঙ্গে কথা বলে এটি লিখেছেন। আপনি নিশ্চিত না করা পর্যন্ত এটি কোনো প্রতিশ্রুতি নয়। না বললে কোনো সমস্যা নেই।",
           "Your distributor's staff wrote this down after talking with you. It is not a commitment until you confirm it. Saying no is fine.")}</p>
         <ul className="mt-3 space-y-3">{proposals.map((p) => (
-          <li key={p.id} className="rounded-xl border border-white/15 p-3">
+          <li key={p.id} className="rounded-xl border border-hairline p-3">
             <p className="font-semibold">{L(`চালান ${p.invoice_number}: ${p.promised_date} তারিখের মধ্যে ${formatTaka(p.amount)}`, `Invoice ${p.invoice_number}: ${formatTaka(p.amount)} by ${p.promised_date}`)}</p>
-            <p className="text-xs text-white/60">{p.retailer_said_yes ? L("আপনি কথায় রাজি হয়েছিলেন বলে লেখা হয়েছে — এখানে নিশ্চিত করুন।", "Recorded as agreed in conversation — confirm it here.")
+            <p className="text-xs text-vault-muted">{p.retailer_said_yes ? L("আপনি কথায় রাজি হয়েছিলেন বলে লেখা হয়েছে — এখানে নিশ্চিত করুন।", "Recorded as agreed in conversation — confirm it here.")
               : p.proposed_by === "retailer" ? L("আপনার প্রস্তাব হিসেবে লেখা হয়েছে।", "Recorded as your proposal.") : L("পরিবেশকের প্রস্তাব।", "Your distributor's proposal.")}</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              <button disabled={busy} onClick={() => decide(p.id, "confirm")} className="min-h-11 rounded-lg bg-vault-gold px-4 font-semibold text-black">{L("হ্যাঁ, নিশ্চিত করছি", "Yes, I confirm")}</button>
-              <button disabled={busy} onClick={() => decide(p.id, "decline")} className="min-h-11 rounded-lg border border-white/30 px-4 font-semibold">{L("না, এটা ঠিক না", "No, this is not right")}</button>
+              <button disabled={busy} onClick={() => decide(p.id, "confirm")} className="min-h-11 flex-1 basis-40 rounded-lg border-2 border-vault-gold bg-vault-gold px-4 font-semibold text-white disabled:bg-hairline disabled:text-vault-muted">{L("হ্যাঁ, নিশ্চিত করছি", "Yes, I confirm")}</button>
+              <button disabled={busy} onClick={() => decide(p.id, "decline")} className="min-h-11 flex-1 basis-40 rounded-lg border-2 border-vault-ink bg-surface px-4 font-semibold text-vault-ink disabled:bg-hairline disabled:text-vault-muted">{L("না, এটা ঠিক না", "No, this is not right")}</button>
             </div>
           </li>))}</ul>
       </section>}
@@ -88,25 +88,25 @@ export default function RetailerAgreements({ bn, proposals, commitments, dispute
       {commitments.length > 0 && <section aria-labelledby="ret-ours" className="rounded-2xl border border-hairline bg-vault-panel p-4">
         <h2 id="ret-ours" className="font-display text-lg font-bold">{L("পরিবেশক আপনাকে যা করবেন বলেছেন", "What your distributor will do")}</h2>
         <ul className="mt-2 space-y-2 text-sm">{commitments.map((c) => (
-          <li key={c.id} className="border-t border-white/10 pt-2">
+          <li key={c.id} className="border-t border-hairline pt-2">
             <span className="font-semibold">{bn ? KIND_BN[c.kind] ?? c.kind : KIND_EN[c.kind] ?? c.kind}</span>{c.invoice_number ? ` · ${c.invoice_number}` : ""} — {c.description}
-            <span className="block text-xs text-white/60">{c.status === "open" ? L(`${c.due_date} তারিখের মধ্যে`, `by ${c.due_date}`) : c.status === "done" ? L("সম্পন্ন", "Done") : L("বাতিল", "Cancelled")}</span>
+            <span className="block text-xs text-vault-muted">{c.status === "open" ? L(`${c.due_date} তারিখের মধ্যে`, `by ${c.due_date}`) : c.status === "done" ? L("সম্পন্ন", "Done") : L("বাতিল", "Cancelled")}</span>
           </li>))}</ul>
       </section>}
 
       {disputes.length > 0 && <section aria-labelledby="ret-disputes" className="rounded-2xl border border-hairline bg-vault-panel p-4">
         <h2 id="ret-disputes" className="font-display text-lg font-bold">{L("আপনার আপত্তি", "Your disputes")}</h2>
         <ul className="mt-2 space-y-3 text-sm">{disputes.map((d) => (
-          <li key={d.id} className="border-t border-white/10 pt-2">
+          <li key={d.id} className="border-t border-hairline pt-2">
             <p className="font-semibold">{d.reference} · {d.invoice_number} · {d.status === "OPEN" ? L("যাচাই চলছে — এই চালানের টাকা চাওয়া বন্ধ", "Under review — no payment requests on this bill") : L("সিদ্ধান্ত হয়েছে", "Decided")}</p>
-            <p className="text-white/75">{d.category_label}{d.disputed_amount ? ` · ${formatTaka(d.disputed_amount)}` : ""}{d.reopens_reference ? L(` · ${d.reopens_reference} আবার খোলা`, ` · reopens ${d.reopens_reference}`) : ""}</p>
+            <p className="text-vault-muted">{d.category_label}{d.disputed_amount ? ` · ${formatTaka(d.disputed_amount)}` : ""}{d.reopens_reference ? L(` · ${d.reopens_reference} আবার খোলা`, ` · reopens ${d.reopens_reference}`) : ""}</p>
             {d.decision && <p className="mt-1">{OUTCOME[d.decision.outcome ?? ""]?.[bn ? 0 : 1] ?? L("সিদ্ধান্ত", "Decision")}: {d.decision.decision}</p>}
             {d.status === "OPEN" && <form className="mt-2 grid gap-2" onSubmit={(e) => { e.preventDefault(); void addNote(d.id, e.currentTarget); }}>
               <label className="text-xs">{L("আরও কিছু বলার বা ছবি দেওয়ার থাকলে", "Add an explanation or a photo")}
                 <textarea name="note" maxLength={500} value={notes[d.id] ?? ""} onChange={(e) => setNotes({ ...notes, [d.id]: e.target.value })}
                   className={inputCls + " mt-1"} /></label>
               <input type="file" name="photo" accept="image/png,image/jpeg" aria-label={L("ছবি (২ MB পর্যন্ত)", "Photo (up to 2 MB)")} className={inputCls} />
-              <button disabled={busy} className="min-h-11 rounded-lg border border-white/30 px-4 font-semibold">{L("যোগ করুন", "Add")}</button>
+              <button disabled={busy} className="min-h-11 rounded-lg border-2 border-vault-ink bg-surface px-4 font-semibold text-vault-ink disabled:bg-hairline disabled:text-vault-muted">{L("যোগ করুন", "Add")}</button>
             </form>}
           </li>))}</ul>
       </section>}

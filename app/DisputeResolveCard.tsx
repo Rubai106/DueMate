@@ -24,8 +24,10 @@ export interface DisputeCaseData {
 }
 const OUTCOMES: [string, string][] = [
   ["upheld", "Retailer is right — correct the balance"], ["partly_upheld", "Partly right — correct part of it"],
-  ["not_upheld", "Balance stands — explain why"], ["withdrawn", "Retailer withdrew the dispute"],
+  ["not_upheld", "Balance stands — explain why"],
 ];
+// Historical label only: staff cannot record a retailer withdrawal.
+const OUTCOME_LABELS: Record<string,string> = Object.fromEntries([...OUTCOMES, ["withdrawn", "Retailer withdrew the dispute"]]);
 const who = (a: string) => a === "retailer" ? "Retailer" : a.startsWith("staff") ? "Staff" : a === "legacy" ? "Earlier record" : a;
 const when = (t: string) => new Date(t).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short" });
 
@@ -78,7 +80,7 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
       <p className="mt-1 break-words">“{d.reason}”</p>
 
       {d.decision && <div className="mt-2 rounded-lg border border-hairline p-2">
-        <p className="font-semibold">Decision · {OUTCOMES.find(([k]) => k === d.decision!.outcome)?.[1] ?? "Resolved (recorded before outcomes existed)"}</p>
+        <p className="font-semibold">Decision · {OUTCOME_LABELS[d.decision!.outcome ?? ""] ?? "Resolved (recorded before outcomes existed)"}</p>
         <p>{d.decision.decision}</p>
         <p className="text-xs text-vault-muted">by {d.decision.actor} · bill now {d.decision.resulting_status.toLowerCase().replaceAll("_", " ")} · remaining {formatTaka(d.decision.remaining)}{d.decision.adjustment_id ? ` · credit note #${d.decision.adjustment_id}` : ""}</p>
       </div>}

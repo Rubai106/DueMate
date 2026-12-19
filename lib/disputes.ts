@@ -25,6 +25,33 @@ export function evidenceImageType(buf: Buffer): "image/png" | "image/jpeg" | nul
   return null;
 }
 export const EVIDENCE_MAX_BYTES = 2 * 1024 * 1024;
+/** Whole-request cap for an evidence upload (photo + form overhead).
+ *  Enforced on the bytes actually read, not the declared
+ *  Content-Length, which a client may omit or understate. */
+export const EVIDENCE_MAX_BODY_BYTES = EVIDENCE_MAX_BYTES + 64 * 1024;
+/** Per-dispute caps, so evidence storage per case is bounded. */
+export const EVIDENCE_MAX_ITEMS = 50;
+export const EVIDENCE_MAX_PHOTOS = 10;
+
+/** Read a request body with a hard byte cap, streaming: returns the
+ *  bytes, or null when the body exceeds maxBytes (the stream is
+ *  cancelled rather than buffered whole). */
+export async function readCappedBody(req: Request, maxBytes: number = EVIDENCE_MAX_BODY_BYTES): Promise<Buffer | null> {
+  const declared = Number(req.headers.get("content-length") ?? 0);
+  if (declared > maxBytes) return null;
+  const reader = req.body?.getReader();
+  if (!reader) return Buffer.alloc(0);
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) { await reader.cancel().catch(() => {}); return null; }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
+}
 
 export async function assignDispute(tenant: number, actor: { id: number; role: string }, disputeId: number, userId: number | null): Promise<Result> {
   if (!canDecideDisputes(actor.role)) return { status: 403, error: "Only the owner or an accountant assigns disputes." };
@@ -65,6 +92,13 @@ export async function addDisputeEvidence(scope: { tenant: number; actor: string 
       [disputeId, "tenant" in scope ? scope.tenant : scope.shopId])).rows[0];
     if (!d) return { status: 404, error: "dispute not found" };
     if (d.status !== "OPEN") return { status: 409, error: "This dispute is decided. Open a new dispute to add more." };
+    const counts = (await c.query(
+      "SELECT count(*)::int AS items, count(image)::int AS photos FROM dispute_evidence WHERE dispute_id=$1",
+      [disputeId])).rows[0];
+    if (counts.items >= EVIDENCE_MAX_ITEMS)
+      return { status: 409, error: `This dispute already has ${EVIDENCE_MAX_ITEMS} evidence items — the maximum.` };
+    if (type && counts.photos >= EVIDENCE_MAX_PHOTOS)
+      return { status: 409, error: `This dispute already has ${EVIDENCE_MAX_PHOTOS} photos — the maximum. Add a note instead.` };
     const by = "tenant" in scope ? scope.actor : "retailer";
     const row = (await c.query(
       "INSERT INTO dispute_evidence(dispute_id, added_by, note, image, image_type) VALUES ($1,$2,$3,$4,$5) RETURNING id",
@@ -79,6 +113,11 @@ export async function decideDispute(tenant: number, actor: { id: number; role: s
   b: { outcome: string; reason: string; adjustmentId?: number | null }): Promise<Result> {
   if (!canDecideDisputes(actor.role)) return { status: 403, error: "Only the owner or an accountant decides disputes." };
   if (!(b.outcome in DISPUTE_OUTCOMES)) return { status: 400, error: "Choose the decision." };
+  // "Withdrawn by the retailer" records the retailer's own act. Staff
+  // deciding a case cannot assert it — with no retailer withdrawal on
+  // record, the honest outcomes are upheld / partly / not upheld.
+  if (b.outcome === "withdrawn")
+    return { status: 403, error: "Only the retailer can withdraw their dispute — staff cannot record a withdrawal for them. Decide the case instead." };
   const reason = String(b.reason ?? "").trim();
   if (reason.length < 8 || reason.length > 500) return { status: 400, error: "Explain the decision in 8–500 characters — the retailer can see it." };
   const d = (await getPool().query(

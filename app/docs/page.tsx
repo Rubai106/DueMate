@@ -18,7 +18,7 @@ const version = (() => {
 
 // Test count is a release fact, updated with each release alongside
 // README/CHANGELOG (suite total after this release's new tests).
-const TEST_COUNT = "1,171";
+const TEST_COUNT = "1,180";
 
 export default async function DocsPage() {
   const settings = await getDocsSettings();
