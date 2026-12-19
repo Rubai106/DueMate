@@ -100,7 +100,7 @@ test("item 5a: health reports unconfigured providers, leaks nothing", async () =
   assert.equal(body.status, "ok", "nothing configured means nothing configured is failing");
   assert.equal(body.providers.groq.configured, false);
   assert.equal(body.providers.twilio.configured, false);
-  assert.equal(body.providers.bkash.configured, false);
+  assert.equal(body.providers.bkash.configured, true, "public sandbox defaults configure sandbox mode");
   assert.equal(body.providers.bkash.mode, "sandbox", "sandbox is the default");
   assert.equal(typeof body.providers.groq.reachable, "boolean");
   assert.equal(typeof body.providers.twilio.reachable, "boolean");
