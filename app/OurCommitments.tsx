@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { csrfHeaders } from "@/lib/csrf-client";
-import { cardCls, ghostBtn, goldBtn, inputCls } from "@/lib/ui";
+import { ghostBtn, goldBtn, inputCls } from "@/lib/ui";
 
 // v0.24.0 — the distributor's side of a two-way commitment: what we have
 // undertaken to do for this retailer, who does it and by when. The
@@ -34,9 +34,9 @@ export default function OurCommitments({ shopId, rows, invoices, users }: {
     finally { setBusy(false); }
   }
   return (
-    <section id="our-commitments" aria-labelledby="oc-h" className={cardCls + " mt-4"}>
+    <section id="our-commitments" aria-labelledby="oc-h" className="scroll-mt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="oc-h" className="font-semibold">Our commitments to this retailer</h2>
+        <h3 id="oc-h" className="text-sm font-semibold text-vault-muted">What we promised this retailer</h3>
         <button type="button" className={ghostBtn} onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Close" : "Record a commitment"}</button>
       </div>
       <p className="text-xs text-vault-muted">The distributor's side of the agreement — what we promised to do. The retailer can see these unless marked internal.</p>

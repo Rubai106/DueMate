@@ -1,6 +1,56 @@
-# Testing (v0.24.0)
+# Testing (v0.25.0)
 
-All results below come from local runs in the build sandbox on 19 December 2026: 2 CPU cores, PostgreSQL 16 on loopback, Node 22. **No GitHub Actions run exists for this branch.** It could not be pushed from the build environment, so the CI workflow has not run on it.
+All results below come from **local runs in the build sandbox on 19 December 2026**: 2 CPU cores, PostgreSQL 16 on loopback, Node 22. **No GitHub Actions run exists for v0.25.0.** GitHub was not linked in the build session, so nothing was pushed. Local success is not a CI result.
+
+## v0.25.0 results
+
+| Check | Result |
+|---|---|
+| Typecheck (`npx tsc --noEmit`) | clean |
+| ESLint | 0 errors, 422 warnings (`main` before: 424) |
+| Production build | succeeds |
+| Full suite, baseline `main` `a9267c3` | 1,180 tests: 1,179 pass, 1 fail (SheetJS pin, environmental) |
+| Full suite, v0.25.0 | **1,177 tests: 1,176 pass, 1 fail** (the same SheetJS pin, environmental; see below) |
+| Fresh migration, disposable PG16 | 33 applied; the second run applies 0; `pgmigrations` rows = 33 files |
+| `npm run doctor` with only the required variables (CI's journeys environment) | "Result: ready", exit 0 |
+| 8 browser journeys (`scripts/journeys-0250.mjs`, production build via `server/start.mjs`, fresh `duemate_j_demo`) | **99 checks, 0 failed**, none skipped. Evidence: [evidence/journeys-0250/](evidence/journeys-0250/) |
+| `scripts/cash-review.mjs` (CI job) | passed |
+| `scripts/browser-check-interactions.mjs` (CI job) | 20/20 passed |
+| Horizontal overflow at 390 px (12 staff screens) and 360 px (retailer) | none ([screenshots](evidence/screenshots-0250/README.md)) |
+
+**Suite size.** The suite fell by 3 tests:
+- 2 test files were deleted because they pinned only removed UI: `autocall-live-0160` (the automated-call panel) and `queue-skip-reasons-0160` (the queue's embedded auto-call skip list). Their server-side rules are still covered elsewhere.
+- About 30 test pins were retargeted to where the same behaviour now lives. Each change carries a comment, and no assertion was weakened.
+- New tests were added: server-side contact rules in `follow-up.test.ts`, and tenant-scoped pins for the profile and follow-up pages.
+
+**Earlier failures found and fixed during this release:**
+- **Real regressions caught by existing pins:**
+  - delivery evidence dropped from Commitments;
+  - the Promise Lock privacy sentence;
+  - the "moved because the delivery was late" wording;
+  - the collection-policy verdict missing from the new queue;
+  - the Team page reading the session directly.
+- **Real bugs found by the journeys:**
+  - cash recorded against a bill was missing from the retailer profile;
+  - an empty owner's name blocked saving business details.
+- **A journey-script selector bug:** a credit-note `<select>` matched by option value also matched the reviewer list, and reassigned the dispute. It now targets the field by its label.
+
+### The eight journeys
+
+| # | Journey | What is checked (abridged) |
+|---|---|---|
+| 1 | First-time distributor (12 checks) | Lands on Today with the four setup steps; business details edited and kept on record; honest integration states; two retailers added (one Bangla name); CSV import with Bangla headings, re-import refused; Retailers and profile show them; Today's owed total equals the ledger; no page errors |
+| 2 | Phone follow-up (16) | Quiet-hours row says blocked and when to reconsider; queue row says why and "ready to call"; brief contents; `tel:+880…` with no claim about the call; guide opens without the bill; "No answer" needs no identity; account outcome needs identity; callback date recorded; nothing about money changes; no Call button without permission and the server refuses it (403); a conversation the retailer started is recorded without permission; fits 390 px |
+| 3 | Agreement (15) | Terms become a proposal, not a commitment; duplicate submission recorded once; amended terms replace the earlier proposal; review link; retailer sees it in Bangla with "confirming is not paying"; decline changes nothing else; confirm attributed to the retailer's link; commitment is not a payment; fits 360 px; expired proposal cannot be confirmed; visit needs no phone or permission; wrong typed amount does not confirm; Bangla-digit amount confirms in person; staff cannot confirm |
+| 4 | Dispute (10) | Partial dispute from the retailer's bill; bill held; Today shows ৳2,500 disputed and ৳12,500 on hold; staff cannot decide; owner assigns the accountant; accountant prepares a credit note and records the decision; the decision moves no money; the balance falls only after the owner approves the credit note; a reopened case links to the old one, whose decision stays |
+| 5 | Payment (7) | Double-clicked and retried cash report recorded once; reported cash not counted; staff and accountant cannot verify (owner only); waiting cash at the top of Payments; concurrent verification counts once; profile shows the payment and new balance |
+| 6 | Two-way commitment (5) | Owner records what we promised, assigned and visible to the retailer; cancelling needs a reason; accountant marks it done; retailer sees it done |
+| 7 | Permissions (8) | Another workspace gets 404 on every object, the profile and the follow-up page; SR refused by staff APIs and receives no data; staff cannot rename a retailer, change business details or approve a credit note; Settings hidden from staff and refused; accountant sees Money but not Settings |
+| 8 | Mobile (26) | Ten owner screens fit 360 and 390 px; the blocked reason is visible; the visit outcome and Save are reachable; all six destinations reachable |
+
+Quiet hours: the script sets the test workspace's window to 23:00–06:00. If run inside that window, it records the call-only checks as SKIPPED (never as passed) and exercises "They contacted us" instead. The final run above was in the evening and skipped nothing.
+
+**SheetJS pin.** The sandbox cannot reach `cdn.sheetjs.com`, so local installs used registry `xlsx@0.18.5` as a stand-in without changing the committed manifests. The test `parser is SheetJS 0.20.3 from the official CDN tarball` therefore fails locally by design. CI installs 0.20.3.
 
 ## How to run
 
@@ -11,7 +61,7 @@ DATABASE_URL=postgres://…/duemate_test npm test   # node:test, DB-backed, refu
 npm run build
 ```
 
-CI (`.github/workflows/ci.yml`) runs on pull requests to `main` and on pushes to `main`, with these steps:
+CI (`.github/workflows/ci.yml`) runs on every push and on pull requests to `main`. Since v0.25.0 the main job also checks migration idempotency, and a separate `journeys` job runs `npm run doctor` and the eight journeys against a built server. The main job's steps are:
 1. `npm ci`
 2. lint
 3. typecheck
@@ -21,7 +71,7 @@ CI (`.github/workflows/ci.yml`) runs on pull requests to `main` and on pushes to
 
 It uses only throwaway CI database credentials and no secrets.
 
-## Results
+## v0.24.0 results (history)
 
 | Check | Result |
 |---|---|

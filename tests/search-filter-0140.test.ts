@@ -35,25 +35,20 @@ test("matchesQuery: no match, and stray whitespace is forgiven", () => {
 });
 
 test("Ledger has one search: shop, phone, or invoice number (server-side)", () => {
-  const page = readFileSync(new URL("../app/dashboard/ledger/page.tsx", import.meta.url), "utf8");
-  const cards = readFileSync(new URL("../app/LedgerCards.tsx", import.meta.url), "utf8");
-  assert.doesNotMatch(cards, /type="search"/, "no duplicate client-side search box");
-  assert.match(page, /invoiceShopIds/, "invoice-number matching is preserved server-side");
-  assert.match(page, /Search by shop, phone, or invoice number/, "the one search says what it covers");
+  // v0.25.0: Retailers replaced the Ledger.
+  const page = readFileSync(new URL("../app/dashboard/retailers/page.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(page, /type="search"/, "no duplicate client-side search box");
+  assert.match(page, /hitShops/, "invoice-number matching is preserved server-side");
+  assert.match(page, /Shop name, phone or invoice number/, "the one search says what it covers");
   assert.match(page, /name="q"/, "the search input exists");
 });
 
-test("PriorityQueue filters after the sort, ranks from the full queue", () => {
-  const src = readFileSync(new URL("../app/PriorityQueue.tsx", import.meta.url), "utf8");
-  assert.match(src, /type="search"/, "a search input exists");
-  assert.match(src, /matchesQuery\(`\$\{r\.shopName\} \$\{r\.number\}`/, "the filter covers shop name + invoice number");
-  // The filter is applied to `sorted`, never before it.
-  assert.match(src, /sorted\.filter\(\(r\) => matchesQuery/, "filtering happens after sorting");
-  assert.match(src, /visible\.map/, "the list renders the filtered rows");
-  assert.match(src, /rankOf\(r\)/, "the rank comes from the row's place in the full queue");
-  // v0.21.3 (R3): the sort mode comes from the server (?sort=), which
-  // orders the full candidate set before the display limit; the
-  // component default is still rule order.
-  assert.match(src, /sortMode = "rule"/, "rule order stays the default");
-  assert.match(src, /Clear search/, "the filter can be cleared");
+// v0.25.0: one server-side search over the whole queue, after ranking.
+test("the queue searches after the ranking, over every bill, server-side", () => {
+  const src = readFileSync(new URL("../app/dashboard/queue/page.tsx", import.meta.url), "utf8");
+  assert.match(src, /const ranked = prioritise\(input, todayISO\)/, "every unpaid bill is ranked first");
+  assert.match(src, /const ordered = ranked\.filter\(\(r\) => \{/, "filtering happens after ranking");
+  assert.match(src, /matchesQuery\(`\$\{shopById\.get\(i\.shop_id\)\?\.name \?\? ""\} \$\{i\.number\}`, find\)/, "the search covers shop name + invoice number");
+  assert.match(src, /ordered\.slice\(\(page - 1\) \* PAGE_SIZE, page \* PAGE_SIZE\)/, "paging comes after search, so nothing is hidden");
+  assert.match(src, />Show all</, "the search can be cleared");
 });

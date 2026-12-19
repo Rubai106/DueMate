@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { csrfHeaders } from "@/lib/csrf-client";
+import { ghostBtn as sharedGhost } from "@/lib/ui";
+const barBtn = sharedGhost + " inline-flex min-h-11 items-center";
 
 interface Me {
  loggedIn: boolean;
@@ -32,60 +34,29 @@ export default function StaffBar({ initialMe }: { initialMe?: Me | null }) {
 
  if (me === null) return <div className="h-10" />;
 
- const ghostBtn =
- "rounded-full border border-hairline px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink";
+ const ROLE: Record<string, string> = { admin: "Owner", accountant: "Accountant", staff: "Staff", sr: "SR" };
 
- // Identity pill contents: avatar initial, name, role chip.
- const identity = (
- <>
- <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-vault-gold text-sm font-bold text-white">
- {(me.username ?? "?").slice(0, 1).toUpperCase()}
- </span>
- <span className="min-w-0 truncate text-vault-ink/70">
- Signed in as{" "}<b className="text-vault-ink">{me.username}</b>
- </span>
- <span
- className={
- me.role === "admin"
- ? "shrink-0 rounded-full bg-vault-gold px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white"
- : "shrink-0 rounded-full border border-[rgba(169,178,204,0.4)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-vault-ink/70"
- }
- >
- {me.role}
- </span>
- </>
- );
- const pillCls =
- "flex min-w-0 max-w-full items-center gap-2.5 rounded-full border border-vault-gold/50 bg-vault-gold/10 py-1.5 pl-1.5 pr-4 text-sm";
-
+ // v0.25.0: identity as plain text; Team settings live in Settings, not
+ // a button in every header. Sign out returns to the sign-in page.
  return (
  <div className="flex min-w-0 max-w-full justify-end">
  {me.loggedIn ? (
- <span className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2.5">
+ <span className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-3 text-sm">
  {me.mustChangePassword ? (
- <span className="text-sm text-[#7a5500]">Change your password to unlock staff features</span>
+ <span className="text-[#7a5500]">Change your password to unlock staff features</span>
  ) : null}
- {me.role === "admin" ? (
- <a href="/admin" title="Staff admin" className={pillCls + " transition-colors hover:border-vault-gold hover:bg-vault-gold/20"}>
- {identity}
- </a>
- ) : (
- <span className={pillCls}>{identity}</span>
- )}
- {me.role === "admin" && (
- <a href="/admin" className="rounded-full bg-vault-gold px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-vault-goldsoft">
- Staff admin
- </a>
- )}
+ <span className="min-w-0 truncate text-vault-muted">
+ <b className="font-semibold text-vault-ink">{me.username}</b> · {ROLE[me.role ?? ""] ?? me.role}
+ </span>
  {me.mustChangePassword ? (
- <a href="/login" className={ghostBtn}>Change password</a>
+ <a href="/login" className={barBtn}>Change password</a>
  ) : null}
- <button onClick={logout} className={ghostBtn}>
+ <button onClick={async () => { await logout(); window.location.href = "/login"; }} className={barBtn}>
  Sign out
  </button>
  </span>
  ) : (
- <a href="/login" className={ghostBtn}>
+ <a href="/login" className={barBtn}>
  Staff sign in →
  </a>
  )}

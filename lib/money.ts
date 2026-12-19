@@ -1,0 +1,115 @@
+// v0.25.0 — one definition of a distributor's money position, used by the
+// Today page, the Retailers list and the retailer profile, so the same
+// figure never has two values on two screens.
+//
+// Every figure comes from invoice_financial_state, where
+//   remaining = invoice amount − verified (allocated) payments − approved credit notes.
+//
+//   owed         remaining on every invoice that is not settled.
+//   collectible  remaining on OPEN invoices — the only money anyone may ask for.
+//   overdue      the part of collectible past its due date (Dhaka date).
+//   disputed     on DISPUTED invoices: the amount in dispute (all of the
+//                remaining when the whole bill is disputed).
+//   on_hold      the rest of owed — the undisputed part of a partly
+//                disputed bill, help requests, delivery/allocation and
+//                historical reviews. Not asked for until the hold ends.
+//                owed = collectible + disputed + on_hold, always.
+//   reported     cash staff or SRs reported that the owner has not verified.
+//                Never part of any total above until verified.
+//   committed    confirmed (retailer-locked) commitments not yet past their date.
+//   proposed     proposals waiting for the retailer's own answer.
+import { getPool } from "./db.ts";
+
+export interface MoneyPosition {
+  owed: number;
+  collectible: number;
+  overdue: number;
+  disputed: number;
+  on_hold: number;
+  reported: number;
+  pending_credits: number;
+  committed: number;
+  proposed: number;
+  proposals: number;
+  open_invoices: number;
+  overdue_invoices: number;
+}
+
+const POSITION_SQL = `
+  WITH f AS (
+    SELECT f.shop_id, f.status, f.due_date,
+           CASE WHEN f.status = 'SETTLED' THEN 0 ELSE greatest(f.accounting_remainder, 0) END AS remaining,
+           f.collectible, f.pending_declarations, f.pending_adjustments,
+           (SELECT d.disputed_amount FROM disputes d WHERE d.invoice_id = f.id AND d.status = 'OPEN' ORDER BY d.id DESC LIMIT 1) AS disputed_amount
+      FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id
+     WHERE s.distributor_id = $1 AND ($3::int[] IS NULL OR f.shop_id = ANY($3::int[]))
+  ), m AS (
+    SELECT shop_id,
+           sum(remaining) AS owed,
+           sum(collectible) AS collectible,
+           sum(collectible) FILTER (WHERE due_date < $2::date) AS overdue,
+           sum(CASE WHEN status = 'DISPUTED' THEN least(coalesce(disputed_amount, remaining), remaining) ELSE 0 END) AS disputed,
+           sum(pending_declarations) AS reported,
+           sum(pending_adjustments) AS pending_credits,
+           count(*) FILTER (WHERE remaining > 0) AS open_invoices,
+           count(*) FILTER (WHERE collectible > 0 AND due_date < $2::date) AS overdue_invoices
+      FROM f GROUP BY shop_id
+  ), c AS (
+    SELECT i.shop_id, sum(p.amount) AS committed FROM promises p JOIN invoices i ON i.id = p.invoice_id
+     WHERE i.distributor_id = $1 AND p.status = 'LOCKED' AND p.promised_date >= $2::date
+       AND ($3::int[] IS NULL OR i.shop_id = ANY($3::int[])) GROUP BY i.shop_id
+  ), q AS (
+    SELECT shop_id, sum(amount) AS proposed, count(*) AS proposals FROM commitment_proposals
+     WHERE distributor_id = $1 AND status = 'awaiting_retailer' AND promised_date >= $2::date
+       AND ($3::int[] IS NULL OR shop_id = ANY($3::int[])) GROUP BY shop_id
+  )
+  SELECT s.id AS shop_id,
+         coalesce(m.owed,0)::bigint AS owed, coalesce(m.collectible,0)::bigint AS collectible,
+         coalesce(m.overdue,0)::bigint AS overdue, coalesce(m.disputed,0)::bigint AS disputed,
+         coalesce(m.reported,0)::bigint AS reported, coalesce(m.pending_credits,0)::bigint AS pending_credits,
+         coalesce(c.committed,0)::bigint AS committed, coalesce(q.proposed,0)::bigint AS proposed,
+         coalesce(q.proposals,0)::int AS proposals,
+         coalesce(m.open_invoices,0)::int AS open_invoices, coalesce(m.overdue_invoices,0)::int AS overdue_invoices
+    FROM shops s LEFT JOIN m ON m.shop_id = s.id LEFT JOIN c ON c.shop_id = s.id LEFT JOIN q ON q.shop_id = s.id
+   WHERE s.distributor_id = $1 AND ($3::int[] IS NULL OR s.id = ANY($3::int[]))`;
+
+const n = (v: unknown) => Number(v ?? 0);
+
+function toPosition(r: Record<string, unknown>): MoneyPosition {
+  const owed = n(r.owed), collectible = n(r.collectible), disputed = n(r.disputed);
+  return {
+    owed, collectible, overdue: n(r.overdue), disputed,
+    on_hold: Math.max(0, owed - collectible - disputed),
+    reported: n(r.reported), pending_credits: n(r.pending_credits),
+    committed: n(r.committed), proposed: n(r.proposed), proposals: n(r.proposals),
+    open_invoices: n(r.open_invoices), overdue_invoices: n(r.overdue_invoices),
+  };
+}
+
+export const EMPTY_POSITION: MoneyPosition = toPosition({});
+
+/** Per-shop money positions for a workspace (optionally only some shops). */
+export async function moneyByShop(tenant: number, todayISO: string, shopIds: number[] | null = null): Promise<Map<number, MoneyPosition>> {
+  const { rows } = await getPool().query(POSITION_SQL, [tenant, todayISO, shopIds]);
+  return new Map(rows.map((r) => [Number(r.shop_id), toPosition(r)]));
+}
+
+/** The workspace total: the sum of every shop's position. */
+export function totalPosition(byShop: Iterable<MoneyPosition>): MoneyPosition {
+  const t = { ...EMPTY_POSITION };
+  for (const p of byShop) for (const k of Object.keys(t) as (keyof MoneyPosition)[]) t[k] += p[k];
+  return t;
+}
+
+/** Verified money received in a period: owner-confirmed allocations, not
+ *  simulated payments, by the Dhaka date the payment was matched. */
+export async function verifiedReceived(tenant: number, fromISO: string, toISO: string): Promise<{ amount: number; count: number }> {
+  const { rows } = await getPool().query(
+    `SELECT coalesce(sum(a.amount),0)::bigint AS amount, count(*)::int AS count
+       FROM allocated_payments a JOIN invoices i ON i.id = a.invoice_id
+       JOIN payments p ON p.id = a.id
+      WHERE i.distributor_id = $1 AND a.source NOT IN ('STRIPE_SIM','STRIPE')
+        AND (coalesce(p.matched_at, p.created_at) AT TIME ZONE 'Asia/Dhaka')::date BETWEEN $2::date AND $3::date`,
+    [tenant, fromISO, toISO]);
+  return { amount: n(rows[0]?.amount), count: n(rows[0]?.count) };
+}

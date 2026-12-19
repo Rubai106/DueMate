@@ -66,22 +66,19 @@ test("v0.11.17: receipt verify back link is a ghost button", () => {
 test("v0.11.17: dashboard settlement and receipt-check links are gold buttons", () => {
   const settle = app("dashboard/settlement/page.tsx");
   assert(!settle.includes("underline"), "settlement page still has underlined text");
-  assert(settle.includes('href="#settlement-full"'), "Open settlement lost its anchor");
-  assert(settle.includes("Open settlement →"), "Open settlement action is gone");
-  assert(settle.includes("bg-accent"), "Open settlement is not an accent button");
+  // v0.25.0: the settlement page no longer links to itself ("Open
+  // settlement" on the settlement page); the forms are the page.
+  assert(!settle.includes("Open settlement →"), "the self-link is gone");
   const prom = app("dashboard/promises/page.tsx");
   assert(!prom.includes("underline"), "promises page still has underlined text");
-  assert(prom.includes("Check this receipt — anyone can verify it"), "receipt-check action is gone");
   assert(prom.includes("receipts/verify?code="), "receipt-check lost its destination");
-  assert(prom.includes("bg-accent"), "receipt-check is not an accent button");
+  assert(prom.includes("font-semibold text-vault-gold"), "receipt-check is a strong text action, not underlined");
 });
 
-test("v0.11.17: ledger card section link is a gold button", () => {
-  const src = app("LedgerCards.tsx");
-  assert(!src.includes("underline"), "LedgerCards still has underlined text");
-  assert(src.includes("Open in its section →"), "ledger section link is gone");
-  assert(src.includes("href={c.href}"), "ledger section link lost its destination");
-  assert(src.includes("bg-accent"), "ledger section link is not an accent button");
+test("v0.25.0: retailer rows link to the retailer profile, not underlined", () => {
+  const src = app("dashboard/retailers/page.tsx");
+  assert(!src.includes("underline"), "Retailers still has underlined text");
+  assert(src.includes("href={`/dashboard/shops/${s.id}`}"), "the row lost its destination");
 });
 
 test("v0.11.17: promise panel retry is a ghost button", () => {

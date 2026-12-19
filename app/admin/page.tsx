@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { getSessionUser, getMePayload } from "@/lib/auth";
-import ContactCorrection from "./ContactCorrection";
-import { listShops, listUsers, toPublicUser, listStaffInvites, listWorkspacesForPlatform } from "@/lib/db";
+import { listUsers, toPublicUser, listStaffInvites, listWorkspacesForPlatform } from "@/lib/db";
+import { redirect } from "next/navigation";
 import { toPublicInvite } from "@/lib/invites";
 import { trialDaysLeft, workspaceStatus } from "@/lib/workspace";
 import { aiCostReport, effectivePlanSummaries, listPlans, listRateCards, planPriceLabel } from "@/lib/plans";
@@ -25,6 +25,9 @@ export default async function AdminPage() {
   });
   const session = await getSessionUser(req);
   const me = await getMePayload(req);
+  // v0.25.0: a workspace owner manages their team in Settings · Team.
+  // /admin remains the platform operator's console (workspaces, plans).
+  if (session && session.role === "admin" && !session.isPlatformAdmin && !me.mustChangePassword) redirect("/dashboard/team");
 
   return (
     <main className="relative z-10 mx-auto max-w-2xl px-5 pb-24 pt-16 text-center">
@@ -101,7 +104,6 @@ export default async function AdminPage() {
                 })()}
               />
             )}
-            <ContactCorrection shops={(await listShops(session.distributorId)).map(({id,name,phone})=>({id,name,phone}))}/>
           </div>
         )}
       </div>

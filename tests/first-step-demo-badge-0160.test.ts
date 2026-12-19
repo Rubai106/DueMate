@@ -24,15 +24,15 @@ test("the Overview and Settlement pages carry no badge copy of their own", () =>
   assert.doesNotMatch(dash("page.tsx"), /isDemoSeedData/, "the Overview no longer checks the seed itself");
 });
 
-test("the first-step card shows only with zero invoices, else one line", () => {
+// v0.25.0: the separate "First step" card is replaced by the four-step
+// setup checklist on Today (owner only, until done or dismissed), and an
+// empty Retailers list shows "Add your first retailer" with the same link.
+test("the first step for an empty workspace is the setup checklist, not a separate card", () => {
   const page = dash("page.tsx");
-  assert.match(page, /invoices\.length === 0 \? \(/, "the card is a branch on zero invoices");
-  assert.match(page, /aria-label="First step"/, "the full card still exists for an empty distributor");
-  // The collapsed line: one muted line with the same link, no card.
-  assert.match(page, /Import a khata →/, "the collapsed line keeps the import link");
-  const collapsed = page.match(/: \(\s*<p className="mt-3 text-sm text-vault-muted">[\s\S]*?Import a khata →[\s\S]*?<\/p>\s*\)/);
-  assert.ok(collapsed, "the else branch is a single muted line, not a card");
-  assert.doesNotMatch(collapsed![0], /aria-label="First step"/, "the collapsed line is not the card");
+  assert.match(page, /showChecklist && workspace/, "the checklist shows while setup is unfinished");
+  assert.match(page, /checklist\.some\(\(i\) => !i\.done\)/, "it hides once every step is done");
+  assert.match(page, /href="\/dashboard\/add-records"/, "Today links straight to adding retailers and invoices");
+  assert.match(dash("retailers/page.tsx"), /Add your first retailer/, "an empty retailer list says what to do first");
 });
 
 test("every dashboard page renders the TopBar, so the badge reaches them all", () => {
@@ -44,6 +44,9 @@ test("every dashboard page renders the TopBar, so the badge reaches them all", (
       else if (e.name === "page.tsx") pages.push(p);
     }
   })(path.join(process.cwd(), "app", "dashboard"));
+  // v0.25.0: redirect-only pages (old URLs) render nothing of their own.
+  const redirectOnly = (s: string) => /\bredirect\(/.test(s) && !/TopBar/.test(s);
+  for (let i = pages.length - 1; i >= 0; i--) if (redirectOnly(readFileSync(pages[i], "utf8"))) pages.splice(i, 1);
   assert.ok(pages.length >= 7, `expected the dashboard pages, found ${pages.length}`);
   for (const p of pages) {
     assert.match(readFileSync(p, "utf8").replace(/\r\n/g, "\n"), /<TopBar section=/, `${path.relative(process.cwd(), p)} renders the shared TopBar`);

@@ -47,18 +47,18 @@ test("v0.11.11-11: queue reason carries no amount — the row shows it once", ()
 
 // (11) "Rule order" is "Recommended", explained, and remembered.
 test("v0.11.11-11b: queue sort is Recommended, explained, and persisted", () => {
-  const q = app("PriorityQueue.tsx");
-  assert.match(q, /Recommended/, "the default sort is labelled Recommended");
-  assert.doesNotMatch(q, /Rule order/, "no unexplained 'Rule order' left");
-  assert.match(q, /overdue and due-soon first/, "the Recommended caption explains the order");
-  assert.match(q, /duemate-queue-sort/, "the sort choice is remembered in localStorage");
+  // v0.25.0: one order, explained in a line; no sort modes to remember.
+  const q = app("dashboard/queue/page.tsx");
+  assert.match(q, /ordered by how overdue, how soon due and size/, "the order is explained");
+  assert.match(q, /Disputed and held bills are listed last and never chased/, "the bottom of the list is explained");
+  assert.doesNotMatch(q, /Rule order|duemate-queue-sort/, "no unexplained or hidden sort state"); 
 });
 
 // (12) The Bangla demo defaults to a callable shop, and each dropdown
 // is labelled so the two identical selects are distinguishable.
 test("v0.11.11-12: demo defaults to a callable shop, dropdowns labelled", () => {
-  const queue = app("dashboard/queue/page.tsx");
-  assert.match(queue, /Callable shops first/, "callShops is sorted callable-first");
+  const queue = app("dashboard/practice/page.tsx");
+  assert.match(queue, /sort\(\(a, b\) => Number\(!b\.disputed && b\.permission\) - Number\(!a\.disputed && a\.permission\)\)/, "practice shops are sorted callable-first");
   const live = app("LiveCall.tsx");
   assert.match(live, /shops\.find\(\(s\) => !s\.disputed && s\.permission\)/, "LiveCall defaults to a callable shop");
   assert.match(live, /Shop for the demo call/, "LiveCall dropdown is labelled");
@@ -123,9 +123,11 @@ test("v0.11.11-16: no native date pickers left; every date field shows yyyy-mm-d
 // (17) The Latest matched line is one template string — its spaces
 // cannot be dropped between JSX fragments.
 test("v0.11.11-17: Latest matched is a single template string", () => {
+  // v0.25.0: the Latest matched card is gone; the latest verified payment
+  // is one template string in the page intro.
   const s = app("dashboard/settlement/page.tsx");
   assert.doesNotMatch(s, /→\{" "\}/, "no fragment-joined arrows left");
-  assert.match(s, /→ \$\{shopName/, "the arrows and spaces live inside one string");
+  assert.match(s, /` Latest verified: \$\{formatTaka\(latestMatched\.amount\)\} on \$\{/, "the line lives inside one string");
 });
 
 // (1) The coin fades out fully past the hero, and anchor jumps scroll
@@ -161,11 +163,10 @@ test("v0.11.11-520: span-built headings keep their spaces", () => {
   // span-join, so the space cannot collapse; the string itself must
   // carry it.
   assert.match(readSrc("lib/retailer-i18n.ts"), /Your bills, checked by you\./, "retailer heading keeps its space");
-  assert.match(app("StaffBar.tsx"), /Signed in as\{" "\}<b/, "sidebar signed-in line keeps its space");
+  assert.match(app("StaffBar.tsx"), /\{me\.username\}<\/b> · \{ROLE/, "the signed-in line shows the name and role, spaced");
   assert.match(app("PolicyPanel.tsx"), /Signed in as\{" "\}<b>/, "policy signed-in line keeps its space");
   assert.match(app("PolicyPanel.tsx"), /Save rule for\{" "\}\{s\.shopName\}/, "Save rule keeps its space");
-  assert.match(app("dashboard/queue/page.tsx"), /Call attempts and schedule\./, "queue heading identifies the physical schedule");
-  assert.match(app("dashboard/queue/page.tsx"), /Try the Bangla call\{" "\}in your browser\./, "queue heading keeps its space");
+  assert.match(app("dashboard/practice/page.tsx"), /Practise a conversation/, "the practice heading is plain text");
   assert.match(app("dashboard/add-records/page.tsx"), /The khata,\{" "\}read\./, "add-records heading keeps its space");
   assert.match(app("dashboard/disputes/page.tsx"), /A person can\{" "\}always step in\./, "disputes heading keeps its space");
 });
@@ -189,17 +190,13 @@ test("v0.11.11-6: admin Disable confirms, warns on the lone admin", () => {
 // (7)/(8) Ledger rows expand in place with a link to their section;
 // a settled primary invoice is not listed under "who owes what".
 test("v0.11.11-78: ledger rows expand in place; settled invoices are not listed as owed", () => {
-  const cards = app("LedgerCards.tsx");
-  assert.match(cards, /aria-expanded/, "rows are real buttons with expanded state");
-  assert.match(cards, /hrefLabel \?\? "Open in its section →"/, "expanded rows link to their section");
-  const ledger = app("dashboard/ledger/page.tsx");
-  assert.match(ledger, /Open the dispute →/, "disputed rows link to disputes");
-  assert.match(ledger, /Open the promise →/, "locked rows link to promises");
-  // v0.21.2 (final audit B8): automated calls are off on this release, so
-  // the label says "follow-up queue" — it still links open rows to the queue.
-  assert.match(ledger, /Open the follow-up queue →/, "open rows link to the queue");
-  assert.match(ledger, /href: "\/dashboard\/queue"/, "the open-row link target is unchanged");
-  assert.match(ledger, /primary\?\.status !== "SETTLED"/, "a settled primary invoice is filtered out");
+  // v0.25.0: Retailers replaced the Ledger. Each row opens the profile,
+  // which lists every invoice; the default view lists only retailers
+  // that owe money, so settled retailers are not listed as owing.
+  const ledger = app("dashboard/retailers/page.tsx");
+  assert.match(ledger, /return p\.owed > 0;/, "the default view lists only retailers that owe money");
+  assert.match(ledger, /Disputed/, "a disputed retailer is marked");
+  assert.match(ledger, /href=\{`\/dashboard\/shops\/\$\{s\.id\}`\}/, "each row opens the retailer profile");
   assert.doesNotMatch(ledger, /Settled · matched/, "no settled card is built");
 });
 
@@ -219,7 +216,7 @@ test("v0.11.11-910: Promise Lock foot is gone (v0.12.0 §16 item 12)", () => {
 // audit — side-by-side squeezed the panel's three columns).
 test("v0.11.11-18: promises panel full width, receipt below", () => {
   const p = app("dashboard/promises/page.tsx");
-  assert.match(p, /mt-6 grid gap-4/, "panel and receipt stack in one column");
+  assert.match(p, /<PromisePanel lockOptions=\{\[\]\} lockedPromises=\{lockedPromises\} showPropose=\{false\} \/>/, "the panel is full width, deliveries and closing only");
   assert.doesNotMatch(p, /-rotate-1/, "the receipt is not tilted");
 });
 
@@ -238,11 +235,12 @@ test("v0.11.11-19: disputes page leads with the open disputes", () => {
 
 // (21) The receipt hash is SHA-256, shown in full, with a copy button.
 test("v0.11.11-21: receipt hash is SHA-256 in full, with a copy button", () => {
+  // v0.25.0: the featured receipt card (QR + full hash) was removed from
+  // Commitments; every receipt row links to the public verifier instead.
   const p = app("dashboard/promises/page.tsx");
   assert.doesNotMatch(p, /SHA-256 \(legacy\)/, "no 'legacy' label on the hash");
   assert.doesNotMatch(p, /hash\.slice\(0, 12\)/, "no truncated hash");
-  assert.match(p, /CopyHashButton/, "a copy button copies the full hash");
-  assert.match(p, /break-all/, "the full hash wraps instead of truncating");
+  assert.match(p, /href=\{`\/receipts\/verify\?code=\$\{r\.code\}`\}/, "each receipt links to the verifier");
 });
 
 // (22) Contact permission explains itself, and disputed shops are
@@ -270,7 +268,9 @@ test("v0.11.11-23: retailer page accepts a pasted link", () => {
 // (24) The retailer view is a visible button on the Overview, not
 // only a footer link.
 test("v0.11.11-24: Overview carries a visible retailer-view button", () => {
-  const o = app("dashboard/page.tsx");
-  assert.match(o, /Retailer view →/, "the button is on the Overview");
-  assert.match(o, /border-vault-gold\/60/, "it is a button, not footer text");
+  // v0.25.0: bill links are sent from the retailer's profile, where the
+  // retailer is already chosen.
+  const o = app("dashboard/shops/[id]/page.tsx");
+  assert.match(o, /Send the retailer their bill link/, "the bill link is on the retailer profile");
+  assert.match(o, /<RetailerLinkPanel shops=/, "it uses the one link panel");
 });

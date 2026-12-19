@@ -110,16 +110,14 @@ test("import confirm warns for each shop it creates without a phone", async () =
 });
 
 test("the Ledger and Queue rows flag an unusable phone", () => {
-  const ledger = readFileSync(new URL("../app/LedgerCards.tsx", import.meta.url), "utf8");
-  assert.match(ledger, /c\.phoneWarning/, "the Ledger row reads the flag");
-  assert.match(ledger, /PHONE_WARNING/, "the Ledger row shows the flag text");
-  const ledgerPage = readFileSync(new URL("../app/dashboard/ledger/page.tsx", import.meta.url), "utf8");
-  assert.match(ledgerPage, /isUsableBDPhone\(shop\.phone\)/, "the Ledger page derives the flag from the stored phone");
-  const queue = readFileSync(new URL("../app/PriorityQueue.tsx", import.meta.url), "utf8");
-  assert.match(queue, /r\.noUsablePhone/, "the Queue row reads the flag");
-  assert.match(queue, /PHONE_WARNING/, "the Queue row shows the flag text");
+  // v0.25.0: Retailers, the queue and the follow-up page each flag it.
+  const retailers = readFileSync(new URL("../app/dashboard/retailers/page.tsx", import.meta.url), "utf8");
+  assert.match(retailers, /isUsableBDPhone\(s\.phone\) \? s\.phone : "No usable phone"/, "the Retailers row flags an unusable phone");
   const queuePage = readFileSync(new URL("../app/dashboard/queue/page.tsx", import.meta.url), "utf8");
-  assert.match(queuePage, /noUsablePhone: !isUsableBDPhone/, "the Queue page derives the flag from the stored phone");
+  assert.match(queuePage, /const phoneOk = isUsableBDPhone\(/, "the Queue derives the flag from the stored phone");
+  assert.match(queuePage, /No phone — visit/, "the Queue row shows the flag");
+  const kase = readFileSync(new URL("../lib/follow-up-case.ts", import.meta.url), "utf8");
+  assert.match(kase, /title: "No usable phone number"/, "the follow-up page names it as its own reason");
   const addForms = readFileSync(new URL("../app/AddForms.tsx", import.meta.url), "utf8");
   assert.match(addForms, /data\?\.warning/, "the add-shop form shows the server warning");
   const importPanel = readFileSync(new URL("../app/ImportPanel.tsx", import.meta.url), "utf8");

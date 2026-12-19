@@ -226,115 +226,7 @@ export default function SettlementBlocks({
 
  return (
  <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-2">
- {/* v0.11.13: cash received offline with no invoice to attach it
-     to. Same rule as the invoice Cash block — the owner must confirm
-     it before it counts, and it stays listed as unreferenced cash
-     until then. */}
- <div className={blockCls}>
- <span className={blockTitle}>Cash received offline</span>
- <p className="mt-3 text-sm leading-relaxed text-vault-ink/70">
- Someone handed over cash with no invoice to attach it to. Record
- the amount and shop. An owner must confirm the cash and assign
- it to an invoice before that balance changes.
- </p>
- <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
- Shop — cash received offline
- <select
- className={inputCls + " mt-2"}
- value={offlineSelId}
- onChange={(e) => { sessionStorage.removeItem(commandSlot("offline"));setOfflineShopId(Number(e.target.value)); setOfflineMsg(null); }}
- >
- {shops.map((s) => (
- <option key={s.id} value={s.id} className="text-black">
- {s.name}
- </option>
- ))}
- </select>
- </label>
- <div className="mt-4">
- <input
- className={inputCls}
- type="number"
- min="1"
- placeholder="Amount ৳"
- value={offlineAmount}
- onChange={(e) => {if(offlineAmount!=="")sessionStorage.removeItem(commandSlot("offline"));setOfflineAmount(e.target.value)}}
- />
- </div>
- <button
- onClick={offlineRecord}
- disabled={busy !== "" || !offlineAmount || !offlineSelId}
- className={`${goldBtn} mt-3 w-full`}
- >
- {busy === "offline" ? "Recording…" : "Record cash received offline"}
- </button>
- {!offlineAmount && busy === "" && offlineSelId !== 0 && (
- <p className="mt-2 text-xs leading-relaxed text-vault-muted">
- Enter the amount above first — the button stays grey until there is one.
- </p>
- )}
- {offlineSelId === 0 && (
- <p className="mt-2 text-xs leading-relaxed text-vault-muted">
- No shops yet — add a shop first.
- </p>
- )}
- {offlineMsg && (
- <p className={`mt-3 text-sm leading-relaxed ${offlineMsg.ok ? "text-accent" : "text-[#b3261e]"}`}>{offlineMsg.text}</p>
- )}
- </div>
-
- {hasInvoices && (
- <div className={blockCls}>
- <span className={blockTitle}>Cash — owner confirms</span>
- <p className="mt-3 text-sm leading-relaxed text-vault-ink/70">
- Record the cash you collected. The owner must confirm it before
- the invoice counts it as paid — recording alone settles nothing.
- </p>
- <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
- Invoice — Cash
- <select
- className={inputCls + " mt-2"}
- value={cashSelId}
- onChange={(e) => { sessionStorage.removeItem(commandSlot("invoice"));setCashInvId(Number(e.target.value)); setCashMsg(null); }}
- >
- {openInvoices.map((i) => (
- <option key={i.id} value={i.id} className="text-black">
- {i.number} — {i.shopName} — {formatTaka(i.remaining)} still owed
- </option>
- ))}
- </select>
- </label>
- <div className="mt-4">
- <input
- className={inputCls}
- type="number"
- min="1"
- placeholder="Amount ৳"
- aria-label="Cash amount in taka"
- value={cashAmount}
- onChange={(e) => {if(cashAmount!=="")sessionStorage.removeItem(commandSlot("invoice"));setCashAmount(e.target.value)}}
- />
- </div>
- <button
- onClick={cashRecord}
- disabled={busy !== "" || !cashAmount}
- className={`${goldBtn} mt-3 w-full`}
- >
- {busy === "cash" ? "Recording…" : "Record cash collected"}
- </button>
- {!cashAmount && busy === "" && (
- <p className="mt-2 text-xs leading-relaxed text-vault-muted">
- Enter the amount above first — the button stays grey until there is one.
- </p>
- )}
- <p className="mt-3 text-xs text-vault-muted">Recorded under your signed-in staff account — no name to type.</p>
- {cashMsg && (
- <p role="status" className={`mt-3 text-sm leading-relaxed ${cashMsg.ok ? "text-accent" : "text-[#b3261e]"}`}>{cashMsg.text}</p>
- )}
- </div>
- )}
-
- <div className={blockCls}>
+ <div id="verify" className={blockCls + " scroll-mt-4"}>
  <span className={blockTitle}>Cash waiting for owner confirmation</span>
  {visiblePending.length === 0 ? (
  <p className="mt-4 text-sm text-vault-muted">No cash waiting for confirmation.</p>
@@ -385,6 +277,114 @@ export default function SettlementBlocks({
  </div>
  )}
  {confirmMsg && <p className="mt-3 text-sm leading-relaxed text-vault-ink/75">{confirmMsg}</p>}
+ </div>
+
+ {hasInvoices && (
+ <div id="record" className={blockCls + " scroll-mt-4"}>
+ <span className={blockTitle}>Record cash for a bill</span>
+ <p className="mt-3 text-sm leading-relaxed text-vault-ink/70">
+ Record the cash you collected. The owner must confirm it before
+ the invoice counts it as paid — recording alone settles nothing.
+ </p>
+ <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ Invoice — Cash
+ <select
+ className={inputCls + " mt-2"}
+ value={cashSelId}
+ onChange={(e) => { sessionStorage.removeItem(commandSlot("invoice"));setCashInvId(Number(e.target.value)); setCashMsg(null); }}
+ >
+ {openInvoices.map((i) => (
+ <option key={i.id} value={i.id} className="text-black">
+ {i.number} — {i.shopName} — {formatTaka(i.remaining)} still owed
+ </option>
+ ))}
+ </select>
+ </label>
+ <div className="mt-4">
+ <input
+ className={inputCls}
+ type="number"
+ min="1"
+ placeholder="Amount ৳"
+ aria-label="Cash amount in taka"
+ value={cashAmount}
+ onChange={(e) => {if(cashAmount!=="")sessionStorage.removeItem(commandSlot("invoice"));setCashAmount(e.target.value)}}
+ />
+ </div>
+ <button
+ onClick={cashRecord}
+ disabled={busy !== "" || !cashAmount}
+ className={`${goldBtn} mt-3 w-full`}
+ >
+ {busy === "cash" ? "Recording…" : "Record cash collected"}
+ </button>
+ {!cashAmount && busy === "" && (
+ <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+ Enter the amount above first — the button stays grey until there is one.
+ </p>
+ )}
+ <p className="mt-3 text-xs text-vault-muted">Recorded under your signed-in staff account — no name to type.</p>
+ {cashMsg && (
+ <p role="status" className={`mt-3 text-sm leading-relaxed ${cashMsg.ok ? "text-accent" : "text-[#b3261e]"}`}>{cashMsg.text}</p>
+ )}
+ </div>
+ )}
+
+ {/* v0.11.13: cash received offline with no invoice to attach it
+     to. Same rule as the invoice Cash block — the owner must confirm
+     it before it counts, and it stays listed as unreferenced cash
+     until then. */}
+ <div className={blockCls}>
+ <span className={blockTitle}>Cash with no bill yet</span>
+ <p className="mt-3 text-sm leading-relaxed text-vault-ink/70">
+ Someone handed over cash with no invoice to attach it to. Record
+ the amount and shop. An owner must confirm the cash and assign
+ it to an invoice before that balance changes.
+ </p>
+ <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ Shop — cash received offline
+ <select
+ className={inputCls + " mt-2"}
+ value={offlineSelId}
+ onChange={(e) => { sessionStorage.removeItem(commandSlot("offline"));setOfflineShopId(Number(e.target.value)); setOfflineMsg(null); }}
+ >
+ {shops.map((s) => (
+ <option key={s.id} value={s.id} className="text-black">
+ {s.name}
+ </option>
+ ))}
+ </select>
+ </label>
+ <div className="mt-4">
+ <input
+ className={inputCls}
+ type="number"
+ min="1"
+ placeholder="Amount ৳"
+ value={offlineAmount}
+ onChange={(e) => {if(offlineAmount!=="")sessionStorage.removeItem(commandSlot("offline"));setOfflineAmount(e.target.value)}}
+ />
+ </div>
+ <button
+ onClick={offlineRecord}
+ disabled={busy !== "" || !offlineAmount || !offlineSelId}
+ className={`${goldBtn} mt-3 w-full`}
+ >
+ {busy === "offline" ? "Recording…" : "Record cash received offline"}
+ </button>
+ {!offlineAmount && busy === "" && offlineSelId !== 0 && (
+ <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+ Enter the amount above first — the button stays grey until there is one.
+ </p>
+ )}
+ {offlineSelId === 0 && (
+ <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+ No shops yet — add a shop first.
+ </p>
+ )}
+ {offlineMsg && (
+ <p className={`mt-3 text-sm leading-relaxed ${offlineMsg.ok ? "text-accent" : "text-[#b3261e]"}`}>{offlineMsg.text}</p>
+ )}
  </div>
 
  {hasInvoices && (

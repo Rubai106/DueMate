@@ -1,6 +1,7 @@
 // Shared dashboard atoms (v0.11.11): the Vault Sidebar design tokens and
 // the top bar, used by /dashboard and every /dashboard/* route page so
 // each page renders the same frame without duplicating markup.
+import SectionTabs from "./SectionTabs";
 import { cookies } from "next/headers";
 import { getMePayload } from "@/lib/auth";
 import { countAssignedOpenEscalations, isDemoSeedData } from "@/lib/db";
@@ -68,41 +69,33 @@ export async function TopBar({ section }: { section: string }) {
     served && me.username && me.distributorId !== undefined
       ? await countAssignedOpenEscalations(me.distributorId, me.username)
       : 0;
+  const demoData = served && me.loggedIn && me.distributorId !== undefined && await isDemoSeedData(me.distributorId);
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-5 py-3">
-      <p className="hidden font-mono text-[0.68rem] tracking-[0.08em] text-vault-muted2 min-[901px]:block">
-        duemate · dashboard / {section}
-      </p>
-      {/* v0.21.0 a11y: every dashboard page exposes one h1 (the overview
-          page renders its own visible h1). */}
-      {section !== "overview" && <h1 className="sr-only">{section.charAt(0).toUpperCase() + section.slice(1)}</h1>}
-      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
-        {/* Demo-data badge (v0.16.0, P2 batch, audit J-P2-10): one
-            home now — the TopBar, so it is on every dashboard page
-            without a copy pasted per page. Shown only when the
-            distributor's data is actually the demo seed; once a real
-            shop or invoice exists, isDemoSeedData goes false and the
-            badge goes away. */}
-        {served && me.loggedIn && me.distributorId !== undefined && await isDemoSeedData(me.distributorId) && (
-          <span className="inline-block rounded-full border border-hairline px-3 py-1 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-vault-muted">
-            Demo data — seeded shops · Sandbox payments
-          </span>
-        )}
-        {me.loggedIn && (
-          <a
-            href="/dashboard/disputes"
-            className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-              assigned > 0
-                ? "bg-vault-gold text-white hover:bg-vault-goldsoft"
-                : "border border-hairline text-vault-muted hover:border-vault-gold"
-            }`}
-          >
-            Assigned to you ({assigned})
-          </a>
-        )}
-        <StaffBar initialMe={me} />
+    <>
+      {/* v0.25.0: sample data is a full-width banner, never a small badge —
+          nobody should mistake invented shops for real money. */}
+      {demoData && (
+        <p role="note" className="border-b border-[#e6c770] bg-[#fbf1d3] px-5 py-2 text-sm text-[#5c4200] min-[901px]:px-7">
+          <b>Demo data — seeded shops · Sandbox payments.</b> These retailers, invoices and payments are invented for practice — none of it is real money.
+        </p>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-5 py-2 min-[901px]:px-7">
+        {/* Every dashboard page exposes one h1; the overview renders its own. */}
+        {section !== "overview" && <h1 className="sr-only">{section.charAt(0).toUpperCase() + section.slice(1)}</h1>}
+        <span className="min-w-0 flex-1" />
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
+          {/* "Assigned to you (N)" (audit J-P1-12): always shown — zero is an
+              answer, and a staff member otherwise never learns they own a case. */}
+          {me.loggedIn && (
+            <a href="/dashboard/disputes" className={`rounded-md px-2.5 py-1 text-xs font-semibold ${assigned > 0 ? "bg-vault-gold text-white hover:bg-vault-goldsoft" : "text-vault-muted hover:text-vault-ink"}`}>
+              Assigned to you ({assigned})
+            </a>
+          )}
+          <StaffBar initialMe={me} />
+        </div>
       </div>
-    </div>
+      {served && <SectionTabs role={String(me.role ?? "")} />}
+    </>
   );
 }
 

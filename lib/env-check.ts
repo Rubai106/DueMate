@@ -75,7 +75,7 @@ export function assertEnvironment(env: NodeJS.ProcessEnv = process.env, log: (m:
   const { errors, warnings } = validateEnvironment(env);
   for (const w of warnings) log(`[DueMate] config warning: ${w}`);
   if (errors.length === 0) return;
-  const msg = `[DueMate] configuration error(s):\n  - ${errors.join("\n  - ")}\nSee .env.example and docs/ENVIRONMENT.md.`;
+  const msg = `[DueMate] configuration error(s):\n  - ${errors.join("\n  - ")}\nSee .env.example and docs/CONFIGURATION.md, or run: npm run doctor`;
   if (env.NODE_ENV === "production") throw new Error(`${msg}\nRefusing to start.`);
   log(msg);
 }

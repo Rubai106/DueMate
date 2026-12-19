@@ -34,7 +34,8 @@ test("CHANGELOG holds the full version history, newest first", () => {
 });
 
 test("the media-stream caveat sits next to the mode parameter in CALLING_API.md", () => {
-  const api = readDoc("../docs/CALLING_API.md");
+  // v0.25.0: telephony docs are archived (automated calling is frozen).
+  const api = readDoc("../docs/archive/CALLING_API.md");
   const lines = api.split("\n");
   const modeIdx = lines.findIndex((l) => l.includes('"mode": "media-stream"'));
   assert.ok(modeIdx >= 0, "the mode example exists");

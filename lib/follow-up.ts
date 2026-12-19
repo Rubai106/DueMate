@@ -2,6 +2,7 @@ import { getPool, withTx, openDispute, setPermission, DISPUTE_CATEGORIES, type D
 import { validatePromiseDate } from "./rules.ts";
 import { recordContact } from "./intelligence-db.ts";
 import { recordProposal } from "./commitments.ts";
+import { hasCallConsent, consentKind, type ConsentRecord } from "./consent.ts";
 
 export async function latestReviews(tenant:number, ids:number[]) {
   const {rows} = await getPool().query(`SELECT DISTINCT ON(invoice_id) invoice_id,result,
@@ -74,6 +75,10 @@ export async function saveReview(tenant:number, actor:number, raw:unknown) {
   if(amount!==null && (!Number.isSafeInteger(amount) || amount<=0)) return bad("Enter a whole taka amount.");
   const proposedDate = ["proposed","accepted"].includes(result) ? String(b.proposedDate ?? "") : null;
   const preferred = result==="contact_changed" ? String(b.preferredContact ?? "") : null;
+  // v0.25.0: who started the conversation. A retailer who calls us or
+  // comes to the office needs no prior call permission.
+  const initiatedBy = modern && b.initiatedBy==="retailer" ? "retailer" : "us";
+  if (modern && b.initiatedBy!==undefined && !["us","retailer"].includes(String(b.initiatedBy))) return bad("Say who started the conversation.");
   if(preferred!==null && !["phone","in_person","retailer_link","whatsapp"].includes(preferred)) return bad("Choose the new contact preference.");
   return withTx(async c=>{
     await c.query("SELECT pg_advisory_xact_lock(hashtext($1))",["review:"+tenant+":"+actor+":"+key]);
@@ -86,6 +91,23 @@ export async function saveReview(tenant:number, actor:number, raw:unknown) {
       WHERE i.id=$1 AND s.distributor_id=$2 AND i.distributor_id=$2 FOR UPDATE OF s`,[invoiceId,tenant])).rows[0];
     if(!shop) return bad("Invoice unavailable.",404);
     await c.query("SELECT id FROM invoices WHERE id=$1 FOR UPDATE",[invoiceId]);
+    // v0.25.0 — contact rules, enforced here and not only in the screen.
+    // A phone conversation we started needs the retailer's call permission;
+    // a retailer who asked not to be contacted is not visited either. Both
+    // still allow recording "stop", and anything the retailer started.
+    if (modern && initiatedBy==="us" && result!=="stop") {
+      const perm=(await c.query("SELECT * FROM shop_permissions WHERE shop_id=$1",[shop.id])).rows[0];
+      const rec:ConsentRecord|null = perm ? {calls_allowed:perm.calls_allowed?1:0, channel:String(perm.channel), scope:perm.scope,
+        consent_version:perm.consent_version, withdrawn_at:perm.withdrawn_at ? new Date(perm.withdrawn_at).toISOString() : null,
+        consent_granted_at:perm.consent_granted_at ? new Date(perm.consent_granted_at).toISOString() : null} : null;
+      const withdrawnByRetailer = !!rec?.withdrawn_at && rec.channel.startsWith("retailer");
+      if (withdrawnByRetailer && channel!=="in_person")
+        return bad("This retailer asked not to be contacted. Record a conversation only if they contacted you.",403);
+      const demoGrant = consentKind(rec)==="demo" && process.env.DUEMATE_DEMO_DATASET==="true"
+        && (await c.query("SELECT disposable FROM dataset_settings LIMIT 1")).rows[0]?.disposable===true;
+      if (channel==="phone" && !hasCallConsent(rec) && !demoGrant)
+        return bad("No call permission is on record for this retailer. Record the conversation only if they called you.",403);
+    }
     const state=(await c.query("SELECT status,balance_version FROM invoice_financial_state WHERE id=$1",[invoiceId])).rows[0];
     const anyState=["stop","contact_changed","identity_failed","missed","unavailable"].includes(result);
     if(!anyState && (state.status!=="OPEN" || state.balance_version!==version))
@@ -98,7 +120,9 @@ export async function saveReview(tenant:number, actor:number, raw:unknown) {
       if(p.status!==201) return bad(String(p.error ?? "These terms cannot be proposed."),p.status);
       proposalId=Number(p.proposalId);
     }
-    if(result==="stop") await setPermission(shop.id,false,{capturedBy:who,channel:"staff-toggle"},c);
+    // The retailer's own request, heard by staff: recorded on a retailer
+    // channel so every screen reads it as "the retailer withdrew".
+    if(result==="stop") await setPermission(shop.id,false,{capturedBy:who,channel:channel==="phone"?"retailer-phone":channel?"retailer-in-person":"staff-toggle"},c);
     if(result==="contact_changed") await c.query("UPDATE shops SET preferred_contact=$2, contact_note=coalesce($3, contact_note) WHERE id=$1",[shop.id,preferred,note]);
     if(result==="dispute") await openDispute(Number(invoiceId),detail!,category!,c,{openedBy:who,disputedAmount:amount});
     if(result==="help" || result==="dispute"){
@@ -112,9 +136,9 @@ export async function saveReview(tenant:number, actor:number, raw:unknown) {
       await c.query("INSERT INTO escalations(invoice_id,summary) VALUES($1,'Staff reported a request for human help. Collection paused.')",[invoiceId]);
     }
     await c.query(`INSERT INTO follow_up_reviews
-      (invoice_id,distributor_id,actor_id,request_key,balance_version,result,category,detail,review_on,channel,identity,amount,proposal_id,note)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-      [invoiceId,tenant,actor,key,version,result,category,detail,date,channel,identity,amount,proposalId,note]);
+      (invoice_id,distributor_id,actor_id,request_key,balance_version,result,category,detail,review_on,channel,identity,amount,proposal_id,note,initiated_by)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+      [invoiceId,tenant,actor,key,version,result,category,detail,date,channel,identity,amount,proposalId,note,initiatedBy]);
     // Count the reported attempt conservatively, even a missed call.
     await recordContact(tenant,shop.id,Number(invoiceId),"follow_up",who,"reported","staff report: "+result,c);
     if(result==="stop") await recordContact(tenant,shop.id,Number(invoiceId),"contact_withdrawn",who,"withdrawn","staff report",c);

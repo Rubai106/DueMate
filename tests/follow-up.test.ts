@@ -11,6 +11,9 @@ const {POST}=await import("../app/api/follow-up/route.ts");
 const actor=await db.createUser("observer","unused","staff");
 const shop=await db.createShop("Synthetic","01710000091",50000);
 const invoiceId=await db.createInvoice(shop,"TEST-A",2000,"2026-12-20");
+// v0.25.0: a phone conversation we start needs the retailer's own call
+// permission (lib/follow-up.ts). The fixture shop has given it.
+await db.setPermission(shop,true,{channel:"retailer-link"});
 const report={invoiceId,version:1,result:"discussed",channel:"phone",identity:"verified",key:randomUUID()};
 const send=(fields={})=>saveReview(1,actor,{...report,...fields});
 test("reject anonymous, wrong tenant, stale balance and invalid date",async()=>{
@@ -37,7 +40,10 @@ test("dispute pauses reports but cannot block withdrawal",async()=>{
 });
 test("request for assistance creates a hold",async()=>{
   const id=await db.createInvoice(shop,"TEST-B",1200,"2026-12-21");
-  assert.equal((await send({invoiceId:id,result:"help",key:randomUUID()})).status,201);
+  // The retailer withdrew permission above, so a call WE start is refused;
+  // their own call asking for help is recorded.
+  assert.equal((await send({invoiceId:id,result:"help",key:randomUUID()})).status,403);
+  assert.equal((await send({invoiceId:id,result:"help",key:randomUUID(),initiatedBy:"retailer"})).status,201);
   assert.equal((await db.getPool().query("SELECT status FROM invoices WHERE id=$1",[id])).rows[0].status,"RETAILER_HOLD");
 });
 test("decisions retain reviewer, note and actual financial result",async()=>{
@@ -55,4 +61,28 @@ test("a dated callback defers ordinary outbound review",async()=>{
   const decision=await evaluateCollectionPolicy({distributorId:1,shopId:shop,invoiceId:id,channel:"phone_call",actor:"staff",record:false});
   assert.equal(decision.allowed,false);
   assert.equal((await latestReviews(1,[id])).get(id)?.date,date);
+});
+
+test("v0.25.0: contact rules are enforced on the server, not only in the screen",async()=>{
+  const other=await db.createShop("Synthetic Two","01710000092",50000);
+  const id=await db.createInvoice(other,"TEST-RULES",900,"2026-12-23");
+  const base={invoiceId:id,version:1,channel:"phone",identity:"verified",result:"discussed"};
+  // No permission on record: our call is refused; a call the retailer made is recorded.
+  assert.equal((await saveReview(1,actor,{...base,key:randomUUID()})).status,403);
+  assert.equal((await saveReview(1,actor,{...base,key:randomUUID(),initiatedBy:"retailer"})).status,201);
+  // A visit needs no call permission.
+  assert.equal((await saveReview(1,actor,{...base,channel:"visit",key:randomUUID()})).status,201);
+  // "Do not contact" heard on a visit is recorded as the retailer's own withdrawal…
+  assert.equal((await saveReview(1,actor,{...base,channel:"visit",result:"stop",key:randomUUID()})).status,201);
+  const perm=(await db.getPool().query("SELECT channel, withdrawn_at FROM shop_permissions WHERE shop_id=$1",[other])).rows[0];
+  assert.equal(perm.channel,"retailer-in-person"); assert.ok(perm.withdrawn_at);
+  // …after which neither calls nor visits we start are recorded,
+  assert.equal((await saveReview(1,actor,{...base,channel:"visit",key:randomUUID()})).status,403);
+  // but the retailer coming to the office still is.
+  assert.equal((await saveReview(1,actor,{...base,channel:"in_person",key:randomUUID()})).status,201);
+  // A bad initiator is refused.
+  assert.equal((await saveReview(1,actor,{...base,key:randomUUID(),initiatedBy:"them"})).status,400);
+  // The initiator is stored.
+  const rows=(await db.getPool().query("SELECT initiated_by FROM follow_up_reviews WHERE invoice_id=$1 ORDER BY id",[id])).rows.map(r=>r.initiated_by);
+  assert.deepEqual(rows,["retailer","us","us","us"]);
 });

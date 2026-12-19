@@ -13,7 +13,7 @@ Next.js server pages    app/dashboard/**/page.tsx ← read-only, tenant from app
 domain modules  lib/*.ts   (financial rules, all writes in transactions)
    │  pg, parameterised SQL
    ▼
-PostgreSQL 16   migrations/ (0001–0032), views, guard and audit triggers
+PostgreSQL 16   migrations/ (0001–0033), views, guard and audit triggers
 ```
 
 ## Layers and responsibilities
@@ -23,7 +23,7 @@ PostgreSQL 16   migrations/ (0001–0032), views, guard and audit triggers
 | Routes | `app/api/**/route.ts` | Resolve the session (`requireStaffUser`, `requireAdminUser`, `requireRetailer`, `requireSr`, partner key), check CSRF, check the role, validate input, call one domain function. Tenant always from the session. |
 | Pages | `app/dashboard/**/page.tsx` | Server components; take the tenant only through `dashboardSession()` / `dashboardDistributorId()`, which give **no tenant** to SR, must-change-password and signed-out sessions (the layout's redirect does not stop a page from rendering in parallel). Pinned by a test. |
 | Client components | `app/*.tsx` | Collect input, show the server's answer. Never compute money or permissions. |
-| Domain | `lib/db.ts` (ledger, payments, promises, disputes core), `lib/commitments.ts` (proposals, two-way commitments), `lib/disputes.ts` (assignment, evidence, decisions), `lib/follow-up.ts` (Call Companion outcomes), `lib/shop-profile.ts`, `lib/intelligence-db.ts` (collection policy, snapshots), `lib/browser-turns.ts` (in-person read-back), `lib/import*.ts`, `lib/ocr.ts`, `lib/groq.ts` | Every financial transition is one transaction with row locks in a fixed order (shop → business → invoice). Idempotency keys for commands. |
+| Domain | `lib/db.ts` (ledger, payments, promises, disputes core), `lib/commitments.ts` (proposals, two-way commitments), `lib/disputes.ts` (assignment, evidence, decisions), `lib/follow-up.ts` (follow-up outcomes and contact rules), `lib/follow-up-case.ts` (the pre-call brief and named blocks), `lib/money.ts` (the one money definition), `lib/today.ts` (the Today action counts), `lib/nav.ts` (the six destinations, by role), `lib/integrations.ts` (honest integration states), `lib/shop-profile.ts`, `lib/intelligence-db.ts` (collection policy, snapshots), `lib/browser-turns.ts` (in-person read-back), `lib/import*.ts`, `lib/ocr.ts`, `lib/groq.ts` | Every financial transition is one transaction with row locks in a fixed order (shop → business → invoice). Idempotency keys for commands. |
 | Database | `migrations/` | Balances derived in views; history tables append-only by trigger; guard triggers freeze terms of proposals, commitments and credit notes; cross-table invariants as deferred constraint triggers. See [DATABASE.md](DATABASE.md). |
 
 ## Key flows
@@ -46,4 +46,13 @@ PostgreSQL 16   migrations/ (0001–0032), views, guard and audit triggers
 | gTTS (speech synthesis) | Optional, for the browser demo voice. Audio ids are HMAC-keyed. |
 | bKash | Sandbox only; live merchant use needs a contract and testing. |
 | Twilio telephony | Code present, **frozen and off**; dispatch is refused unless an operator explicitly enables it. Not part of the supported workflow. |
-| Phone calls | The Call Companion's `tel:` link opens the user's own dialler. DueMate cannot observe the call. |
+| Phone calls | The follow-up page's **Call retailer** `tel:` link opens the user's own dialler. DueMate cannot observe the call. |
+
+## v0.25.0 simplification
+
+- **Navigation is data.** `lib/nav.ts` lists six destinations and the pages under each, with the roles that may see them. The sidebar, the section tabs and the tests all read it, so a page cannot be in the navigation for a role that the route itself refuses.
+- **One money definition.** `lib/money.ts` (`moneyByShop`, `totalPosition`) computes owed, can be collected, overdue, disputed (partial-aware), on hold, reported, committed and proposed from the ledger views. Today, Retailers and the profile all use it, so the figures agree.
+- **One follow-up page per bill.** `/dashboard/follow-up/:invoiceId` loads its case through `lib/follow-up-case.ts`, which reuses the collection-policy engine (`policyStatesForInvoices`) and permission records rather than adding new rules. Saving goes through the existing `saveReview`, which now also enforces the contact rules: withdrawn permission, call permission for calls we start, and the retailer-initiated exception.
+- **In-person confirmation** (`POST /api/proposals/:id/in-person`) calls the same `decideProposalAsRetailer` that the retailer's link uses, with channel `retailer-in-person`, after the retailer types the amount. No new confirmation path was added to the database guard.
+- **Removed UI only.** The queue's embedded companions, the automated-call panel and the old ledger cards were deleted. Their server routes and rules are unchanged.
+- **Migration 0033** is additive: `follow_up_reviews.initiated_by`, plus append-only `shop_changes` and `workspace_changes`.

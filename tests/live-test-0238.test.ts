@@ -123,9 +123,11 @@ test("UI guards: inline reject, ledger match, not-found, routes, register, nav, 
   assert.doesNotMatch(settlement, /window\.prompt/);
   assert.match(settlement, /Why reject this pending cash/);
   assert.match(settlement, /still owed/);
-  const ledger = src("app/dashboard/ledger/page.tsx");
-  assert.match(ledger, /const matched = needle/);
-  assert.match(src("app/LedgerCards.tsx"), /Invoices for/);
+  // v0.25.0: Retailers replaced the Ledger. An invoice-number search finds
+  // the retailer (server-side, tenant-scoped); the profile lists the bill.
+  const retailers = src("app/dashboard/retailers/page.tsx");
+  assert.match(retailers, /number ILIKE '%' \|\| \$2 \|\| '%'/);
+  assert.match(retailers, /hitShops\.has\(s\.id\)/);
   assert.match(src("app/AdjustmentsPanel.tsx"), /No open or disputed invoice matches/);
   const routes = src("app/RoutesPanel.tsx");
   assert.match(routes, /Move \{sel\.size\} shop\{sel\.size === 1/);
@@ -133,9 +135,9 @@ test("UI guards: inline reject, ledger match, not-found, routes, register, nav, 
   const registerPage = src("app/register/page.tsx");
   assert.match(registerPage, /To continue:/);
   assert.match(registerPage, /api\/auth\/me/);
-  const sidebar = src("app/DashboardSidebar.tsx");
-  assert.match(sidebar, /\/dashboard\/business/);
-  assert.match(sidebar, /\/dashboard\/partner/);
+  const nav = src("lib/nav.ts");
+  assert.match(nav, /\/dashboard\/business/);
+  assert.match(nav, /\/dashboard\/partner/);
   assert.match(src("app/RetailerLinkPanel.tsx"), /Link made for/);
   assert.match(src("app/dashboard/ageing/page.tsx"), /swap the dates/);
   assert.match(src("app/dashboard/promises/page.tsx"), /moved from/);

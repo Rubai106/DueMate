@@ -171,14 +171,14 @@ test("B7/B8: phone controls render only when physical dispatch is enabled; ledge
   assert.equal(physicalDispatchEnabled({}), false);
   assert.equal(physicalDispatchEnabled({ DUEMATE_ALLOW_REAL_DISPATCH: "true" }), true);
   assert.equal(physicalDispatchEnabled({ DUEMATE_ALLOW_REAL_DISPATCH: "true", DUEMATE_DEMO_DATASET: "true" }), false);
-  assert.match(src("app/PriorityQueue.tsx"), /!r\.disputed && dispatchEnabled && \(\s*<PhoneCallButton/);
+  // v0.25.0: no automated-call controls exist in the dashboard at all; the
+  // follow-up page says DueMate places no calls and hands off to tel:.
   const queue = src("app/dashboard/queue/page.tsx");
-  assert.match(queue, /\{dispatchEnabled && <section id="calling-server"/);
-  assert.match(queue, /Automated phone calls are off on this release/);
+  assert.doesNotMatch(queue, /PhoneCallButton|AutoCallLive|dispatchEnabled/);
+  assert.match(src("app/FollowUpWorkflow.tsx"), /DueMate cannot see whether the call connects/);
   const mw = src("middleware.ts");
   assert.match(mw, /DUEMATE_ALLOW_REAL_DISPATCH!=="true" \|\| process\.env\.DUEMATE_DEMO_DATASET==="true"/, "UI flag mirrors the middleware rule");
-  const ledger = src("app/dashboard/ledger/page.tsx");
-  assert.doesNotMatch(ledger, /next consent-based Bangla call|One reminder, the day before/);
+  assert.doesNotMatch(src("app/dashboard/retailers/page.tsx"), /next consent-based Bangla call|One reminder, the day before/);
 });
 
 // ---------------------------------------------------------------- terms/privacy (B1), headers (B13)
@@ -253,10 +253,10 @@ test("B19: the queue's batched lookups are tenant-scoped and match the per-row h
   assert.equal(calls.has(invB), false);
   const queue = src("app/dashboard/queue/page.tsx");
   assert.doesNotMatch(queue, /await paymentHistoryForShop\(|await listCallsForInvoice\(|await paidTotalForInvoice\(/, "no per-row query remains");
-  // v0.21.3 (R3): ordering for the chosen sort mode runs over the full
-  // candidate set, then the display limit slices — never the reverse.
-  assert.match(queue, /orderQueue\(queueInput, prioritised, sortMode\)/);
-  assert.match(queue, /ordered\.slice\(0, QUEUE_LIMIT\)/);
+  // v0.21.3 (R3): ordering runs over the full candidate set, then the
+  // display limit slices — never the reverse. (v0.25.0: one order.)
+  assert.match(queue, /const ranked = prioritise\(input, todayISO\)/);
+  assert.match(queue, /ordered\.slice\(\(page - 1\) \* PAGE_SIZE, page \* PAGE_SIZE\)/);
 });
 
 test("B20: application connections disable PostgreSQL JIT and bound statement time", () => {

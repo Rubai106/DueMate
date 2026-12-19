@@ -419,11 +419,15 @@ test("B6: a non-retryable failure fails fast — no pointless retries", async ()
 // --- Queue button: the call button follows the recorded-grant rule -----------
 
 test("B5 extra: the queue row's call button greys out on hasCallConsent, not the old boolean", () => {
+  // v0.25.0: the queue shows a status, and the Call button lives on the
+  // follow-up page. Both follow the recorded-grant rule (consentKind:
+  // retailer or attested; demo only on the disposable demo), and the
+  // server enforces it again when the outcome is recorded.
   const page = readFileSync(path.join(process.cwd(), "app", "dashboard", "queue", "page.tsx"), "utf8");
-  assert.match(page, /hasCallConsent\(permissionRecords\.get\(q\.inv\.shop_id\)\)/, "the queue row passes the recorded-grant rule to the call button");
-  assert.doesNotMatch(
-    page,
-    /invoiceId: q\.inv\.id,\n\s*permission: permissions\.get\(q\.inv\.shop_id\)/,
-    "the queue row no longer passes the old boolean to the call button"
-  );
+  assert.match(page, /const permOk = kind === "retailer" \|\| kind === "attested" \|\| \(kind === "demo" && demo\)/, "the queue status follows the recorded-grant rule");
+  assert.doesNotMatch(page, /permissions\.get\(i\.shop_id\)/, "no old boolean permission map");
+  const kase = readFileSync(path.join(process.cwd(), "lib", "follow-up-case.ts"), "utf8");
+  assert.match(kase, /kind === "retailer" \|\| kind === "attested" \? kind/, "the follow-up page allows a call only on a recorded grant");
+  const save = readFileSync(path.join(process.cwd(), "lib", "follow-up.ts"), "utf8");
+  assert.match(save, /channel==="phone" && !hasCallConsent\(rec\) && !demoGrant/, "the server refuses a call record without the grant");
 });

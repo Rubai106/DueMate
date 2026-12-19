@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { browserTurn } from "@/lib/browser-turns";
 import { requireStaffUser } from "@/lib/auth";
 import { requireAiRateLimit, readJsonBodyWithLimit } from "@/lib/ai-rate-limit";
-import { listInvoices } from "@/lib/db";
+import { listInvoices, isDisposableDemo } from "@/lib/db";
 import { requireCsrf } from "@/lib/csrf";
 import { callingGate, callLimitGate } from "@/lib/workspace";
 
@@ -58,6 +58,12 @@ export async function POST(req: Request) {
   // Checked before the turn so a capped workspace spends nothing.
   const aiLimit=await callLimitGate(session.distributorId);
   if(!aiLimit.ok) return NextResponse.json({error:aiLimit.error},{status:aiLimit.status});
+  // v0.25.0: the browser conversation is a practice tool (Follow-up ·
+  // Practice). On real data it may talk, but it never creates a
+  // commitment: real agreements go through a proposal that the retailer
+  // confirms on their own link or by typing the amount in person.
+  if(body?.commit===true && !(await isDisposableDemo()))
+    return NextResponse.json({error:"Practice conversations never create commitments. Record a proposal from Follow-up — the retailer confirms it themselves."},{status:403});
   const result=await browserTurn(session,invoiceId,String(body?.conversation??""),Number(body?.revision??0),text,body?.commit===true);
   return NextResponse.json(result,{status:result.status});
 }

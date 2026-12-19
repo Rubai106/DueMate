@@ -1,49 +1,54 @@
 # DueMate
 
-**Current release v0.24.0, December 2026.** Start with the [product overview](docs/PRODUCT-OVERVIEW.md), [user guide](docs/USER-GUIDE.md), [test results](docs/TESTING.md), [research and validation](docs/RESEARCH-AND-VALIDATION.md) and [known limitations](docs/KNOWN-LIMITATIONS.md). Migrations 0001–0032.
+**Trade-credit follow-up for FMCG distributors in Bangladesh, with Bangla-enabled retailer negotiation.** A distributor records retailers and unpaid invoices, sees who needs attention, phones or visits them, and records what happened. The retailer confirms any agreed terms themselves on a private Bangla/English link, and every payment is verified before it counts. The retailer journey is Bangla with an English toggle. The staff dashboard is primarily English, and its Bangla copy is a draft that has not been independently reviewed.
 
-v0.24.0 makes the retailer the only one who can confirm a commitment: staff record *proposals*, and the retailer confirms or declines them on their link or in person. Calls use the **Call Companion** (identity → willingness → disclosure → recorded outcome; your own phone dials, DueMate places no calls). Disputes are cases with a reference, partial amount, evidence from both sides, an assigned reviewer and a permanent decision. The distributor's own commitments to retailers are tracked too. Each retailer has a profile page with every record on both sides. Use synthetic data to practise.
-
-**Trade-credit resolution for FMCG distributors in Bangladesh, with Bangla-enabled retailer negotiation.** The retailer journey (link, bills, promise, dispute, consent) is Bangla with an English toggle; the staff dashboard is primarily English and its Bangla copy is draft, not independently reviewed. DueMate helps a distributor and a retailer agree what is owed, what can be paid, and when — with every commitment and payment carrying its own evidence.
+**Release v0.25.0 (second overhaul), 19 December 2026.** Migrations 0001–0033. Not deployed: the live demo was checked on 19 December 2026 and reports **v0.24.0** at `/api/health/ready`. History: [CHANGELOG.md](CHANGELOG.md).
 
 [![CI](https://github.com/Rubai106/DueMate/actions/workflows/ci.yml/badge.svg)](https://github.com/Rubai106/DueMate/actions/workflows/ci.yml)
 
-**Live demo:** https://duemate-5gbr.onrender.com — free-tier hosting; the instance sleeps after ~15 minutes idle and takes about a minute to wake.
+**Live demo:** https://duemate-5gbr.onrender.com. It runs on free-tier hosting, sleeps after about 15 minutes idle, and takes about a minute to wake. All of its data is synthetic.
 
-## What it does
+## How a distributor uses it
 
-Small and mid-sized FMCG distributors sell to retailers on short-term trade credit, tracked in paper *khata* books and chased by phone. DueMate replaces that chase with a shared, checkable record: the distributor records shops and invoices (balances are always derived from records, never typed over); the retailer opens a secure one-time link — no login, no app — checks the bill in Bangla or English, and confirms it, disputes it, asks for a person, or proposes a repayment date and amount. A promise is locked only within the retailer's own weekly capacity (**Promise Lock**); cash counts only when the owner confirms it; disputes pause collection pressure first (**dispute-first gate**).
+The app has six destinations. Staff see four, accountants five, and the owner all six.
 
-DueMate is a record and agreement tool. It does not hold money, does not score creditworthiness, and a confirmed promise is an agreement record, not a payment. The retailer is never shown a capacity-dependent offer list — there is no capacity-dependent offer list to infer the retailer's room from; a proposal is answered yes/no, with the reason when refused.
+| | |
+|---|---|
+| **Today** | Where the money stands, every number defined and linked, and what needs a person today |
+| **Retailers** | Find a retailer and open their profile; add or import retailers and invoices |
+| **Follow-up** | Who to contact, in an explained order; call or visit; record what happened |
+| **Agreements** | Proposals waiting for retailers, confirmed commitments, what we promised, disputes |
+| **Money** | Verify and record payments, credit notes, ageing, close-out and export |
+| **Settings** | Business details, the four setup steps, honest integration status, team |
 
-## Core features
+The main workflow:
+1. Add retailers and invoices.
+2. **Follow-up → Who to contact** shows who to contact and why.
+3. **Call retailer** opens your phone's dialler (`tel:`). Alternatively, record a shop visit.
+4. Choose what happened from eight plain outcomes.
+5. If terms were agreed, they become a **proposal**. The retailer confirms or declines it on their own link, or, on a visit, by typing the amount on your device.
+6. Cash staff report counts only when the owner verifies it.
 
-- **Ledger, invoices & overdue ageing** — per-shop balances; not due / 1–7 / 8–15 / 16–30 / >30 days, disputed and pending amounts kept separate; ledger export.
-- **Retailer one-time links** — signed, single-use, 24-hour links (copy, QR, WhatsApp share). The retailer's phone number alone never opens their bills.
-- **Promise Lock & commitment lifecycle** — discussion → proposal → retailer confirmation → confirmed → due → kept/missed. Only the retailer's own act confirms (database-enforced); capacity, balance, dispute and date checks; verifiable commitment receipts.
-- **Two-way commitments** — the distributor's own promises (corrected bill, credit note, replacement, call-back) with owner, due date and retailer visibility.
-- **Call Companion** — identity check before any account detail, `tel:` handoff to the user's own phone, in-person and visit modes without a phone number, 13 structured outcomes.
-- **Retailer profile** — money split by certainty, invoices, next steps and a full two-sided record.
-- **Disputes** — retailer- or staff-raised cases with reference, type, full or partial amount, evidence (notes and photos) from both sides, assigned reviewer, outcome and retailer-visible reason, linked credit note, permanent history and reopen; collection paused until decided.
-- **Settlement desk** — owner-confirmed cash, single and split allocation across invoices with append-only audit and per-line reversal; bKash reconciliation view (sandbox only).
-- **Credit notes** — returns, damage, expiry, schemes, discounts; approval workflow, no self-approval, never counted as money received.
-- **Import** — daily Excel/CSV import with English/Bangla column mapping, per-row outcomes and batch records; handwritten khata photo OCR with an uncertain-row review gate.
-- **Roles** — owner, accountant, staff, and sales representatives (SRs) who see only their route shops in a phone workspace at `/sr`.
-- **AI-assisted browser negotiation** — staff-led, in-browser Bangla negotiation. Audio starts off. When enabled, voice clips go to Groq (US) for transcription and the speaker can edit the text before sending it. The chat model receives amounts, dates and scrubbed conversation text only — never the shop name, invoice number or phone number — and reply text goes to gTTS for speech. Automated outbound phone calls are **not** offered.
-- **Receivables intelligence & responsible collections** — immutable daily snapshots with trend/ageing movement (gaps shown as gaps), a central collection-policy engine (dispute/no-contact/quiet-hours gates enforced server-side), period close-out, workspace export with a SHA-256 manifest, and a read-only partner API with signed webhooks.
-- **Self-service registration & platform console** — 30-day trial workspace (20 shops, 100 invoices, enforced server-side); AI negotiation and payment links unlock only after platform-admin approval with a recorded verification; workspace approval/suspension and audited platform-admin grants.
+Full guide: [docs/USER-GUIDE.md](docs/USER-GUIDE.md).
 
-## How it works
+## What DueMate is not
 
-1. **Owner/staff** add shops and invoices (manually or by import).
-2. **Staff** send the retailer a one-time link for their shop.
-3. **Retailer** opens the link, checks the bill, and confirms, disputes (all or part), proposes a repayment within their weekly capacity, or confirms/declines terms staff recorded after talking with them.
-4. **Owner** verifies every payment — cash recorded by staff counts only after owner confirmation; allocations are audited and reversible.
-5. **Everyone** sees the same balance: outstanding, promised, disputed and collected amounts are separate, and receipts can be verified by code.
+- **No telephony.** DueMate places no calls and cannot see whether a call connected. Automated outbound calling is not offered, and the old telephony code is frozen and switched off.
+- **Not a payment processor.** It holds no money. "Reported" cash is never counted until the owner verifies it. bKash runs in sandbox unless a merchant contract exists.
+- **No credit score.** The follow-up order is explained on every row. Staff can never confirm a retailer's commitment, and AI never decides anything financial.
+- **Limits stay private.** There is no capacity-dependent offer list. The retailer's weekly limit is shared across distributors, and no figures are shown. A proposal is answered yes/no, with the reason if it is refused.
 
-## Tech stack
+Rules enforced on the server and in the database:
+- **Promise Lock:** a commitment must fit the balance, the retailer's limit and the dates, and only the retailer can confirm it.
+- **Dispute-first:** a disputed bill is not asked for.
+- **Verification:** only the owner verifies cash.
+- **Idempotency:** retried payments and commitments are saved once.
+- **Audit:** financial and change logs are append-only.
+- **Tenant isolation**, signed single-use retailer links, and session/CSRF protection.
 
-Next.js 15 (App Router) + React 19, TypeScript, Tailwind CSS — a modular monolith; financial rules live in `lib/`, routes in `app/`. PostgreSQL 16 (Neon in the live demo) via `pg`, versioned migrations in `migrations/`. AI: Groq Whisper (Bangla speech-to-text) + gpt-oss-120b (reply drafting), gTTS fallback; Tesseract for khata OCR. The dashboard coin uses vendored three.js r149 (`public/three.min.js`), served locally, never a CDN. Hosting: Docker; Render Blueprint (`render.yaml`) + external Neon PostgreSQL; health at `/api/health/ready`.
+Details: [docs/CALLING-AND-CONFIRMATION.md](docs/CALLING-AND-CONFIRMATION.md), [docs/SECURITY.md](docs/SECURITY.md).
+
+**Optional AI.** It is off unless `GROQ_API_KEY` is set, and is used only in Follow-up → Practice (a browser practice conversation, clearly marked as a demo). Audio starts off. When staff turn it on, voice clips go to Groq (US) for transcription. The chat model receives amounts, dates and scrubbed text only, never the shop name, invoice number or phone number.
 
 ## Run locally
 
@@ -51,37 +56,40 @@ Prerequisites: **Node.js 22+** and **PostgreSQL 16**.
 
 ```bash
 npm ci
-cp .env.example .env        # fill in the values below
-node --env-file-if-exists=.env scripts/bootstrap.mjs   # migrations + first admin
-npm run build && npm start  # http://localhost:3000  (or: npm run dev)
+cp .env.example .env     # required: DATABASE_URL, RETAILER_LINK_SECRET, RECEIPT_HMAC_SECRET, DUEMATE_ADMIN_PASSWORD
+npm run migrate && npm run seed
+npm run doctor           # checks configuration; never prints a secret
+npm run build && npm start   # http://localhost:3000, sign in as "admin"
 ```
 
-Required environment variables (full list: [.env.example](.env.example), [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md)): `DATABASE_URL` (PostgreSQL connection string) · `DUEMATE_ADMIN_PASSWORD` (creates the first `admin` at bootstrap; change on first sign-in) · `RETAILER_LINK_SECRET` (signs retailer links) · `RECEIPT_HMAC_SECRET` (signs receipts) · `NEXT_PUBLIC_APP_URL` (public HTTPS address; takes precedence when generating links). Optional: `GROQ_API_KEY`, `BKASH_*` (sandbox), `DUEMATE_PLATFORM_ADMIN_USERNAMES`, call-window and trial-cap settings. Telephony variables exist but automated calling is off by default and refused unless explicitly enabled.
+`npm ci` fetches SheetJS 0.20.3 from the official CDN tarball pinned in `package.json`, so the host must be able to reach `cdn.sheetjs.com`. Configuration: [docs/CONFIGURATION.md](docs/CONFIGURATION.md). Deployment and upgrades: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-Notes: `npm ci` downloads the spreadsheet parser (SheetJS CE 0.20.3) from the official SheetJS CDN tarball pinned in `package.json` — install hosts must reach `cdn.sheetjs.com`; do not switch to the npm registry `xlsx` package (frozen at a vulnerable version). Bootstrap creates an empty workspace; demo data is opt-in (`DUEMATE_SEED_DEMO_STAFF`, `DUEMATE_DEMO_DATASET`) and refused outside a disposable demo database. A `docker-compose.yml` is included for a local app + database stack.
+## Tech stack
 
-## Deployment
-
-The live demo deploys from `render.yaml` (Render Blueprint, free web service) with an external Neon PostgreSQL database supplied through Render environment variables. Set `NEXT_PUBLIC_APP_URL` to the public HTTPS address — retailer links are generated from it. Migrations run at boot; `/api/health/ready` reports database and migration state. Guides: [DEPLOY.md](DEPLOY.md) · [Production deployment](docs/PRODUCTION-DEPLOYMENT.md) · [Install](docs/INSTALL.md) · [Migration and recovery](docs/MIGRATION-AND-RECOVERY.md) — read the rollback section first: rollback means restoring a backup, never running migration `down()` against production data, and never deploying below v0.22.5 — and once migration 0021–0023 data exists, never below v0.23.2; restore a backup instead.
+- Next.js 15 (App Router), React 19, TypeScript and Tailwind CSS, as a modular monolith. Financial rules live in `lib/`, routes in `app/`.
+- PostgreSQL 16 via `pg`, with versioned additive migrations in `migrations/` (0001–0033).
+- Optional Groq for speech-to-text and the practice conversation; Tesseract for khata photo OCR.
+- The landing coin uses vendored three.js r149 (`public/three.min.js`), served locally, never a CDN.
+- Docker; a Render Blueprint (`render.yaml`); health at `/api/health/ready`.
 
 ## Testing
 
-`npm test` uses a loopback PostgreSQL test database. See [QA and performance](AUDIT/QA-AND-PERFORMANCE.md) for branch results, limitations and browser fixtures. Lint: `npm run lint` (ESLint 9). CI (`.github/workflows/ci.yml`) runs on pull requests to `main` and on pushes to `main`: lint, typecheck, migrations applied twice to a fresh database, tests and build, with no secrets. Results: [docs/TESTING.md](docs/TESTING.md).
+```bash
+DATABASE_URL=postgres://…/duemate_test npm test   # unit and database-backed suite; the database must be named duemate_test
+npm run lint && npx tsc --noEmit && npm run build
+node scripts/journeys-0250.mjs                    # 8 end-to-end browser journeys against a running _demo instance
+```
 
-## Project structure
+CI (`.github/workflows/ci.yml`) runs lint and typecheck; migrations twice on a fresh PostgreSQL 16, checking that they are idempotent; the full suite and the build; and the browser journeys, cash-review and interaction checks.
 
-`app/` Next.js routes and UI (dashboard, retailer, admin, sr, api) · `lib/` domain logic (ledger, promises, allocation, auth, AI, import) · `migrations/` versioned PostgreSQL migrations (0001–0032) · `scripts/` bootstrap, seed, drills, reviews · `tests/` unit + database-backed suite · `docs/` install, environment, deployment, security and role guides · `CONGRESS/` competition submission packet and dated release records.
+Results and their honest scope: [docs/TESTING.md](docs/TESTING.md).
 
-Role guides: [Distributor onboarding](docs/guides/DISTRIBUTOR-ONBOARDING.md) · [Accountant](docs/guides/ACCOUNTANT.md) · [SR](docs/guides/SR.md) · [Retailer (বাংলা)](docs/guides/RETAILER.md) · [Payment verification](docs/guides/PAYMENT-VERIFICATION.md) · [Credit notes](docs/guides/CREDIT-NOTES.md) · [CSV import](docs/guides/CSV-IMPORT.md) · [Trial](docs/guides/TRIAL.md) · [Security and privacy](docs/guides/SECURITY-AND-PRIVACY.md)
+## Documentation
 
-## Competition evidence closure
-
-The five remaining human-evidence gaps have current, actionable protocols: [distributor interviews and willingness to pay](CONGRESS/evidence-closure/DISTRIBUTOR-DISCOVERY.md), [a permissioned pilot](CONGRESS/evidence-closure/PILOT-PROTOCOL.md), [independent Bangla evaluation](CONGRESS/evidence-closure/BANGLA-EVALUATION.md), [external application-security assessment](CONGRESS/evidence-closure/EXTERNAL-SECURITY-ASSESSMENT.md), and [NRB expert contribution](CONGRESS/evidence-closure/NRB-COLLABORATION.md). These are preparation documents, **not completed evidence**. See the [master plan](CONGRESS/evidence-closure/README.md).
+[User guide](docs/USER-GUIDE.md) · [Calling and confirmation](docs/CALLING-AND-CONFIRMATION.md) · [Configuration](docs/CONFIGURATION.md) · [Architecture](docs/ARCHITECTURE.md) · [Database](docs/DATABASE.md) · [Deployment](docs/DEPLOYMENT.md) · [API](docs/API.md) · [Security](docs/SECURITY.md) · [Testing](docs/TESTING.md) · [Known limitations](docs/KNOWN-LIMITATIONS.md) · [Simplification audit](docs/SIMPLIFICATION-AUDIT.md) · [Role guides](docs/guides/). Competition packet: [CONGRESS/](CONGRESS/one-page-summary.md). Older documents: [docs/archive/](docs/archive/README.md).
 
 ## Limitations
 
-Honest current state, kept current in [known limitations](docs/KNOWN-LIMITATIONS.md): **no real-customer pilot yet** and no independent external application-security assessment (internal reviews and automated testing are not a substitute); **hosting is demo-grade** (free-tier sleep/wake, not dependable customer-facing production hosting); **bKash is sandbox-only** — live merchant settlement has not been demonstrated, and owner-confirmed cash recording is the settlement flow; **no automated outbound calls, no SMS/OTP** (a signup mobile number is unverified until the team confirms it before approval); Bangla copy has not yet had a full native-speaker review and AI accuracy figures are not claimed.
+There is **no real-customer pilot**. There has been no independent external security assessment. Hosting is demo-grade. Bangla staff copy has not been reviewed. bKash is sandbox only. Calling is the native dialler only. Full list: [docs/KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITATIONS.md).
 
-## Status
-
-Current release: v0.24.0 (product overhaul on v0.23.17: retailer-confirmed commitment lifecycle, two-way commitments, Call Companion, dispute cases, retailer profile; migrations through 0032; suite 1,180 tests locally — see [docs/TESTING.md](docs/TESTING.md) for the exact results, 1,179 pass, 0 fail, 1 skipped in the defect-fix re-run). Not yet deployed: the demo at the URL above serves the last release the owner deployed (free-tier, demo-grade hosting). Deploy v0.24.0 once verified ([upgrade notes](docs/DEPLOYMENT.md#upgrading-to-v0240)); never below v0.22.5, once migration 0021–0023 data exists never below v0.23.2, and once 0032 data exists never below v0.24.0 — rollback means restoring a backup. Release history: [CHANGELOG.md](CHANGELOG.md). Competition packet and evidence: [CONGRESS/](CONGRESS/one-page-summary.md). Private project — no license granted; all rights reserved.
+Private project: no license is granted, and all rights are reserved.

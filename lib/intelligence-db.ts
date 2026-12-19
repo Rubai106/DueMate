@@ -709,6 +709,7 @@ export async function onboardingProgress(distributorId: number) {
       JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1) confirmed_payments,
     (SELECT coalesce(sum(a.amount),0)::bigint FROM allocated_payments a JOIN invoices i ON i.id=a.invoice_id
       JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1) confirmed_total,
+    (SELECT count(*)::int FROM follow_up_reviews WHERE distributor_id=$1) follow_ups,
     (SELECT count(*)::int FROM shops s WHERE s.distributor_id=$1 AND NOT EXISTS
       (SELECT 1 FROM shop_permissions p WHERE p.shop_id=s.id)) shops_no_consent_record`, [distributorId]);
   const demoData = distributorId > 0 ? await isDemoSeedData(distributorId) : false;
@@ -716,38 +717,26 @@ export async function onboardingProgress(distributorId: number) {
   // seeded rows are not this workspace's progress.
   const real = (v: number) => (demoData ? 0 : v);
   const shops = real(n(r?.shops)), invoices = real(n(r?.invoices));
+  // v0.25.0 — four steps, in the order a distributor actually works:
+  // business details, retailers + invoices, team (optional), first contact.
   const steps: OnboardingStep[] = [
-    { key: "workspace", label: "Workspace created", href: "/admin",
-      hint: "Your distributor workspace and owner account.",
+    { key: "workspace", label: "Check your business details", href: "/dashboard/settings",
+      hint: "Business name and the owner's mobile number.",
       done: !!r?.workspace_name && !demoData,
-      evidence: demoData ? "Demo dataset — not a real workspace" : r?.workspace_name ? `${r.workspace_name} (${r.workspace_status ?? "approved"})` : "No workspace found" },
-    { key: "shops", label: "Add shops or import your khata", href: "/dashboard/add-records",
-      hint: "Add shops by hand, or import a spreadsheet / khata photo.",
-      done: shops > 0,
-      evidence: shops ? `${shops} shop(s), ${real(n(r?.imports))} import batch(es)` : "No shops yet" },
-    { key: "review", label: "Review imported rows", href: "/dashboard/settlement",
-      hint: "Check skipped import rows and clear anything held for historical review.",
-      done: invoices > 0 && n(r?.in_review) === 0,
-      evidence: invoices === 0 ? "Nothing to review yet"
-        : `${real(n(r?.import_skipped))} skipped import row(s), ${real(n(r?.in_review))} invoice(s) in historical review` },
-    { key: "opening", label: "Opening balances in place", href: "/dashboard/ledger",
-      hint: "Each invoice is an opening balance with an amount and a due date.",
-      done: invoices > 0,
-      evidence: invoices ? `${invoices} invoice(s), ${real(n(r?.invoice_total))} taka face value` : "No invoices yet" },
-    { key: "staff", label: "Staff and routes (if you have SRs)", href: "/dashboard/routes",
-      hint: "Invite staff, create a route, and put shops on it. Optional for a one-person business.",
+      evidence: demoData ? "Sample data — not a real workspace" : r?.workspace_name ? `${r.workspace_name} (${r.workspace_status ?? "approved"})` : "No workspace found" },
+    { key: "records", label: "Add your retailers and their invoices", href: "/dashboard/add-records",
+      hint: "Type them in, or import a CSV/Excel file or a khata photo. You review every row before it counts.",
+      done: shops > 0 && invoices > 0,
+      evidence: shops || invoices ? `${shops} retailer(s), ${invoices} invoice(s), ${real(n(r?.imports))} import(s)` : "Nothing added yet" },
+    { key: "team", label: "Add your team (optional)", href: "/dashboard/team",
+      hint: "Accountant, staff and SR accounts, each with only the access their job needs. Skip it if you work alone.",
       done: real(n(r?.users)) > 1 || real(n(r?.routes)) > 0,
       evidence: `${real(n(r?.users))} active user(s), ${real(n(r?.routes))} route(s)` },
-    { key: "link", label: "Send the first retailer link", href: "/dashboard#retailer-links",
-      hint: "A one-time signed link so the retailer can see their own bills.",
-      done: real(n(r?.retailer_links)) > 0,
-      evidence: real(n(r?.retailer_links)) ? `${real(n(r?.retailer_links))} link(s) minted` : "No retailer link minted yet" },
-    { key: "payment", label: "First confirmed payment", href: "/dashboard/settlement",
-      hint: "Cash confirmed by the owner, or a verified allocation — pending cash does not count.",
-      done: real(n(r?.confirmed_payments)) > 0,
-      evidence: real(n(r?.confirmed_payments))
-        ? `${real(n(r?.confirmed_payments))} confirmed allocation(s), ${real(n(r?.confirmed_total))} taka`
-        : "No confirmed payment yet" },
+    { key: "first-contact", label: "Contact your first retailer", href: "/dashboard/queue",
+      hint: "Pick someone from Follow-up, call or visit them, and record what happened — or send them their bill link.",
+      done: real(n(r?.follow_ups)) > 0 || real(n(r?.retailer_links)) > 0,
+      evidence: real(n(r?.follow_ups)) || real(n(r?.retailer_links))
+        ? `${real(n(r?.follow_ups))} follow-up(s) recorded, ${real(n(r?.retailer_links))} bill link(s) sent` : "No contact recorded yet" },
   ];
   const warnings: string[] = [];
   if (demoData) warnings.push("This is the disposable demo dataset. Seeded shops and invoices are sample data and do not count as onboarding progress.");

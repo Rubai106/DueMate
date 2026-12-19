@@ -215,7 +215,12 @@ test("privacy note is on the retailer page, the demo screen, and the README; log
   // v0.15.1, Batch 4, audit J-P1-13: the retailer disclosure lives
   // in the retailer dictionary now (it renders in Bangla by default),
   // not as a literal in page.tsx — the note itself is unchanged.
-  assert.ok(readSrc("lib/retailer-i18n.ts").includes("Groq (US)"), "retailer page states where voice goes");
+  // v0.25.0: DueMate places no calls, so the retailer page must not tell
+  // retailers they will hear an automated assistant; it says a person may
+  // call from their own phone, only with permission. Where AI is used (the
+  // practice screen, the README) the Groq disclosure stays.
+  assert.ok(!readSrc("lib/retailer-i18n.ts").includes("automated assistant"), "retailer page does not claim automated calls");
+  assert.ok(readSrc("lib/retailer-i18n.ts").includes("DueMate never calls you"), "retailer page says DueMate never calls");
   assert.ok(readSrc("app/LiveCall.tsx").includes("Groq (US)"), "demo call screen states where voice goes");
   assert.ok(readSrc("README.md").includes("Groq (US)"), "README states where voice goes");
   const login = readSrc("app/login/page.tsx");

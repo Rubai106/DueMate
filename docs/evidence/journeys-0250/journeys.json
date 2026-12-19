@@ -1,0 +1,580 @@
+{
+ "ranAt": "2026-12-19T14:45:45.701Z",
+ "base": "http://127.0.0.1:3450",
+ "total": 99,
+ "failed": 0,
+ "results": [
+  {
+   "journey": "1 setup",
+   "check": "owner signs in",
+   "ok": true
+  },
+  {
+   "journey": "1 setup",
+   "check": "lands on Today with the four-step setup",
+   "ok": true
+  },
+  {
+   "journey": "1 setup",
+   "check": "business details are edited in Settings and the change is kept on record",
+   "ok": true
+  },
+  {
+   "journey": "1 setup",
+   "check": "Settings shows honest integration states (no fake connection)",
+   "ok": true
+  },
+  {
+   "journey": "1 setup",
+   "check": "adds two retailers (one with a Bangla name)",
+   "ok": true
+  },
+  {
+   "journey": "1 setup",
+   "check": "imports 4 invoices from a CSV with Bangla headings",
+   "ok": true,
+   "status": 200,
+   "created": 4
+  },
+  {
+   "journey": "1 setup",
+   "check": "re-importing the same file is refused (no duplicates)",
+   "ok": true
+  },
+  {
+   "journey": "1 setup",
+   "check": "Retailers lists both, most overdue first, with owed totals",
+   "ok": true
+  },
+  {
+   "journey": "1 setup",
+   "check": "the profile shows invoices, money by certainty and a next step",
+   "ok": true
+  },
+  {
+   "journey": "1 setup",
+   "check": "Today's 'Owed by retailers' equals the ledger (৳41,000)",
+   "ok": true,
+   "owed": 41000
+  },
+  {
+   "journey": "1 setup",
+   "check": "the setup step 'Add your retailers and their invoices' is now done",
+   "ok": true
+  },
+  {
+   "journey": "1 setup",
+   "check": "no page errors",
+   "ok": true,
+   "errors": []
+  },
+  {
+   "journey": "2 phone",
+   "check": "inside quiet hours the row says follow-up is blocked and when to reconsider",
+   "ok": true
+  },
+  {
+   "journey": "2 phone",
+   "check": "the queue row says why it is listed and that it is ready to call",
+   "ok": true
+  },
+  {
+   "journey": "2 phone",
+   "check": "the brief shows phone, permission, the bill, last commitment and last follow-up",
+   "ok": true
+  },
+  {
+   "journey": "2 phone",
+   "check": "Call retailer opens the phone's dialler with +880 — and DueMate claims nothing about the call",
+   "ok": true,
+   "tel": "tel:+8801711482280"
+  },
+  {
+   "journey": "2 phone",
+   "check": "the guide opens without disclosing the bill (Bangla + English)",
+   "ok": true
+  },
+  {
+   "journey": "2 phone",
+   "check": "'No answer' asks for no identity and suggests trying tomorrow",
+   "ok": true
+  },
+  {
+   "journey": "2 phone",
+   "check": "no answer is recorded with the next date, identity not claimed",
+   "ok": true
+  },
+  {
+   "journey": "2 phone",
+   "check": "a conversation cannot be saved without confirming who was spoken with",
+   "ok": true
+  },
+  {
+   "journey": "2 phone",
+   "check": "the completed conversation is recorded as discussed, identity verified, initiated by us",
+   "ok": true
+  },
+  {
+   "journey": "2 phone",
+   "check": "nothing about money changed",
+   "ok": true
+  },
+  {
+   "journey": "2 phone",
+   "check": "a callback request records its date",
+   "ok": true
+  },
+  {
+   "journey": "2 phone",
+   "check": "follow-up page fits 390px",
+   "ok": true
+  },
+  {
+   "journey": "2 phone",
+   "check": "without permission there is no Call button and the reason is named",
+   "ok": true
+  },
+  {
+   "journey": "2 phone",
+   "check": "the server refuses a call we started without permission",
+   "ok": true
+  },
+  {
+   "journey": "2 phone",
+   "check": "a conversation the retailer started is recorded without call permission",
+   "ok": true
+  },
+  {
+   "journey": "2 phone",
+   "check": "no page errors",
+   "ok": true,
+   "errors": []
+  },
+  {
+   "journey": "3 agreement",
+   "check": "terms agreed on the phone become a proposal, not a commitment",
+   "ok": true
+  },
+  {
+   "journey": "3 agreement",
+   "check": "the page says plainly it is not a commitment yet",
+   "ok": true
+  },
+  {
+   "journey": "3 agreement",
+   "check": "a duplicate submission records one proposal",
+   "ok": true
+  },
+  {
+   "journey": "3 agreement",
+   "check": "amended terms replace the earlier proposal",
+   "ok": true
+  },
+  {
+   "journey": "3 agreement",
+   "check": "staff make a private review link for the retailer",
+   "ok": true
+  },
+  {
+   "journey": "3 agreement",
+   "check": "the retailer sees the proposals, in Bangla, and that confirming is not paying",
+   "ok": true
+  },
+  {
+   "journey": "3 agreement",
+   "check": "the retailer declines one — nothing else changes",
+   "ok": true
+  },
+  {
+   "journey": "3 agreement",
+   "check": "the retailer confirms from their own session — the commitment is attributed to their link",
+   "ok": true
+  },
+  {
+   "journey": "3 agreement",
+   "check": "the commitment is not a payment",
+   "ok": true
+  },
+  {
+   "journey": "3 agreement",
+   "check": "retailer page fits 360px",
+   "ok": true
+  },
+  {
+   "journey": "3 agreement",
+   "check": "an expired proposal cannot be confirmed",
+   "ok": true,
+   "late": 409
+  },
+  {
+   "journey": "3 agreement",
+   "check": "a visit needs no phone number or permission to record terms",
+   "ok": true
+  },
+  {
+   "journey": "3 agreement",
+   "check": "a wrong amount typed in person does not confirm",
+   "ok": true
+  },
+  {
+   "journey": "3 agreement",
+   "check": "the retailer's own typed amount (Bangla digits) confirms in person, recorded as in person",
+   "ok": true
+  },
+  {
+   "journey": "3 agreement",
+   "check": "staff cannot confirm a proposal by a click",
+   "ok": true
+  },
+  {
+   "journey": "4 dispute",
+   "check": "the retailer raises a partial dispute (৳2,500 of ৳15,000) from their bill",
+   "ok": true,
+   "status": 201
+  },
+  {
+   "journey": "4 dispute",
+   "check": "the bill is held: nothing on it may be asked for",
+   "ok": true
+  },
+  {
+   "journey": "4 dispute",
+   "check": "Today shows ৳2,500 disputed and ৳12,500 on hold",
+   "ok": true
+  },
+  {
+   "journey": "4 dispute",
+   "check": "staff cannot decide a dispute",
+   "ok": true
+  },
+  {
+   "journey": "4 dispute",
+   "check": "the owner assigns the accountant as reviewer",
+   "ok": true
+  },
+  {
+   "journey": "4 dispute",
+   "check": "the accountant prepares a credit note for the agreed part",
+   "ok": true,
+   "status": 201,
+   "body": {
+    "adjustment": {
+     "id": 1,
+     "distributor_id": 3,
+     "invoice_id": 3,
+     "shop_id": 2,
+     "reference": "CN-00001",
+     "category": "damaged",
+     "description": "3 cartons",
+     "quantity": null,
+     "amount": 2500,
+     "reason": "Delivery note confirms 3 cartons damaged",
+     "supporting_ref": "",
+     "status": "submitted",
+     "created_by": 2,
+     "created_at": "2026-12-19T14:45:08.891Z",
+     "submitted_at": "2026-12-19T14:45:08.895Z",
+     "submitted_balance_version": 2,
+     "decided_by": null,
+     "decided_at": null,
+     "decision_note": "",
+     "idempotency_key": "6b66ae80-cce3-4671-a0a3-adb958b84b3f"
+    }
+   }
+  },
+  {
+   "journey": "4 dispute",
+   "check": "the assigned reviewer's decision is recorded with outcome, reason and the credit note",
+   "ok": true,
+   "decision": {
+    "dispute_id": 1,
+    "actor_id": 2,
+    "decision": "Partly right — part of the balance to be corrected. Delivery note confirms 3 cartons damaged; corrected by credit note",
+    "resulting_status": "OPEN",
+    "remaining": 15000,
+    "decided_at": "2026-12-19T14:45:09.697Z",
+    "outcome": "partly_upheld",
+    "adjustment_id": 1
+   }
+  },
+  {
+   "journey": "4 dispute",
+   "check": "the decision itself moves no money",
+   "ok": true
+  },
+  {
+   "journey": "4 dispute",
+   "check": "the owner approves the credit note; only then the balance falls to ৳12,500",
+   "ok": true,
+   "status": 200
+  },
+  {
+   "journey": "4 dispute",
+   "check": "reopening links the new case to the old one, whose decision stays",
+   "ok": true
+  },
+  {
+   "journey": "5 payment",
+   "check": "a double-clicked and retried cash report is recorded once",
+   "ok": true,
+   "a": 200,
+   "b": 200,
+   "c": 200,
+   "n": 1
+  },
+  {
+   "journey": "5 payment",
+   "check": "reported cash is not counted",
+   "ok": true
+  },
+  {
+   "journey": "5 payment",
+   "check": "staff cannot verify cash",
+   "ok": true
+  },
+  {
+   "journey": "5 payment",
+   "check": "the accountant cannot verify cash (owner only)",
+   "ok": true
+  },
+  {
+   "journey": "5 payment",
+   "check": "the owner sees the cash waiting at the top of Payments",
+   "ok": true
+  },
+  {
+   "journey": "5 payment",
+   "check": "concurrent verification counts once; 8,000 − 3,000 = 5,000 remaining",
+   "ok": true,
+   "c1": 409,
+   "c2": 200
+  },
+  {
+   "journey": "5 payment",
+   "check": "the profile shows the verified payment and the new balance",
+   "ok": true,
+   "payments": "Payments\n৳3,000 · Cash · J-D2BC6C-2 · 19 Dec 2026, 20:45\nVerified\nFollow-up history\n\nRetailer proposed an amount and date · J-D2BC6C-2 · phone call by j-staff-d2bc6c · 19 Dec 2026, 20:44\n\nRetailer pro",
+   "has17": true
+  },
+  {
+   "journey": "6 two-way",
+   "check": "the owner records what we promised, assigned to the accountant, visible to the retailer",
+   "ok": true
+  },
+  {
+   "journey": "6 two-way",
+   "check": "the retailer sees it as open",
+   "ok": true
+  },
+  {
+   "journey": "6 two-way",
+   "check": "cancelling needs a reason",
+   "ok": true
+  },
+  {
+   "journey": "6 two-way",
+   "check": "the accountant marks it done",
+   "ok": true
+  },
+  {
+   "journey": "6 two-way",
+   "check": "the retailer sees it as done",
+   "ok": true
+  },
+  {
+   "journey": "7 permissions",
+   "check": "another workspace's owner is refused on every object (404)",
+   "ok": true,
+   "statuses": [
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404
+   ]
+  },
+  {
+   "journey": "7 permissions",
+   "check": "another workspace cannot open the retailer profile",
+   "ok": true
+  },
+  {
+   "journey": "7 permissions",
+   "check": "another workspace cannot open the follow-up page",
+   "ok": true
+  },
+  {
+   "journey": "7 permissions",
+   "check": "an SR is refused by the staff APIs",
+   "ok": true,
+   "statuses": [
+    403,
+    403,
+    403,
+    403
+   ]
+  },
+  {
+   "journey": "7 permissions",
+   "check": "an SR gets no follow-up data in the redirect body",
+   "ok": true
+  },
+  {
+   "journey": "7 permissions",
+   "check": "staff cannot rename a retailer, change business details or approve a credit note",
+   "ok": true,
+   "statuses": [
+    403,
+    403,
+    403
+   ]
+  },
+  {
+   "journey": "7 permissions",
+   "check": "staff do not see Settings in the navigation, and the page refuses them",
+   "ok": true,
+   "url": "http://127.0.0.1:3450/dashboard/settings",
+   "stNav": "Today\nRetailers\n2\nFollow-up\n3 due\nAgreements\n1 open\nMoney",
+   "stMain": "Settings\nAssigned to you (0)\nj-staff-d2bc6c · Staff\nSign out\n\nOnly the owner can change settings."
+  },
+  {
+   "journey": "7 permissions",
+   "check": "the accountant sees Money but not Settings",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard fits 360px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard/retailers fits 360px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard/queue fits 360px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard/follow-up/2 fits 360px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard/shops/1 fits 360px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard/promises fits 360px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard/disputes fits 360px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard/settlement fits 360px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard/settings fits 360px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard/add-records fits 360px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "when calling is blocked the reason is visible at 360px",
+   "ok": true,
+   "why": "Not now — your contact policy\n\nFollow-up blocked — Contact-frequency limit (6 attempts / 7 days).\n\nReconsider: When the "
+  },
+  {
+   "journey": "8 mobile",
+   "check": "the visit outcome and Save are reachable at 360px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "all six destinations are reachable at 360px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard fits 390px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard/retailers fits 390px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard/queue fits 390px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard/follow-up/2 fits 390px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard/shops/1 fits 390px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard/promises fits 390px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard/disputes fits 390px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard/settlement fits 390px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard/settings fits 390px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "owner /dashboard/add-records fits 390px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "when calling is blocked the reason is visible at 390px",
+   "ok": true,
+   "why": "Not now — your contact policy\n\nFollow-up blocked — Contact-frequency limit (6 attempts / 7 days).\n\nReconsider: When the "
+  },
+  {
+   "journey": "8 mobile",
+   "check": "the visit outcome and Save are reachable at 390px",
+   "ok": true
+  },
+  {
+   "journey": "8 mobile",
+   "check": "all six destinations are reachable at 390px",
+   "ok": true
+  }
+ ]
+}

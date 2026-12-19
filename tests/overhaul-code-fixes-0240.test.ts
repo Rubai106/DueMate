@@ -172,6 +172,8 @@ dbTest("2: legacy follow-up (no channel) cannot store dispute/proposal outcomes"
   assert.equal(Number((await pool.query("SELECT count(*) FROM follow_up_reviews WHERE invoice_id=$1", [i])).rows[0].count), 0, "nothing stored");
 
   // Legacy non-account outcomes and the modern verified dispute still work.
+  // (v0.25.0: the modern phone record needs the retailer's call permission.)
+  await pool.query("INSERT INTO shop_permissions(shop_id,calls_allowed,channel,scope,consent_version,consent_granted_at,captured_by,captured_at) SELECT shop_id,true,'retailer-link','ai-calls','1',now(),'retailer',now() FROM invoices WHERE id=$1 ON CONFLICT (shop_id) DO NOTHING", [i]);
   assert.equal((await saveReview(f.dist, f.staff.id, {
     key: randomUUID(), invoiceId: i, version: v, result: "callback", date: plus(2),
   })).status, 201);

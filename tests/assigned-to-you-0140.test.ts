@@ -55,7 +55,8 @@ test("the TopBar shows the count on every dashboard page and links to Disputes",
   // on every page — not just the overview.
   const pages = [
     "../app/dashboard/page.tsx",
-    "../app/dashboard/ledger/page.tsx",
+    // v0.25.0: /dashboard/ledger only redirects to /dashboard/retailers.
+    "../app/dashboard/retailers/page.tsx",
     "../app/dashboard/queue/page.tsx",
     "../app/dashboard/promises/page.tsx",
     "../app/dashboard/settlement/page.tsx",

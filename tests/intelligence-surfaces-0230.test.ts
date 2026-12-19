@@ -101,18 +101,22 @@ test("a11y basics on new pages: labels, focus, touch targets, no overflow", () =
   assert.match(closeOut, /focus-visible:ring-2/, "visible focus on download links");
   assert.doesNotMatch(closeOut, /(?<!min-)w-\[\d{3,}px\]/, "no fixed wide widths outside the scroll container");
 
-  const onboarding = src("app/dashboard/onboarding/page.tsx");
-  assert.match(onboarding, /min-h-11/);
-  assert.match(onboarding, /aria-label=/);
-  assert.match(onboarding, /focus-visible:ring-2/);
-  assert.doesNotMatch(onboarding, /(?<!min-)w-\[\d{3,}px\]/);
+  // v0.25.0: Getting started lives in Settings (the old URL redirects).
+  const settings = src("app/dashboard/settings/page.tsx");
+  assert.match(settings, /aria-labelledby=/);
+  assert.match(settings, /overflow-x-auto/);
+  assert.doesNotMatch(settings, /(?<!min-)w-\[\d{3,}px\]/);
+  assert.match(src("app/dashboard/settings/BusinessDetails.tsx"), /inputCls/, "inputs carry the shared focus ring");
 
-  const queue = src("app/PriorityQueue.tsx");
+  // The queue shows the policy verdict on each row; the follow-up page
+  // names it as a reason with when to reconsider.
+  const queue = src("app/dashboard/queue/page.tsx");
   assert.match(queue, /Follow-up blocked/);
   assert.match(queue, /Reconsider:/);
   assert.match(queue, /Human review required/);
+  assert.match(src("lib/follow-up-case.ts"), /Follow-up blocked/);
 
-  const sidebar = src("app/DashboardSidebar.tsx");
-  assert.match(sidebar, /\/dashboard\/close-out/);
-  assert.match(sidebar, /\/dashboard\/onboarding/);
+  const nav = src("lib/nav.ts");
+  assert.match(nav, /\/dashboard\/close-out/);
+  assert.match(nav, /\/dashboard\/onboarding/, "the old Getting Started URL still maps to Settings");
 });

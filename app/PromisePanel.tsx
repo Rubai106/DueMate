@@ -60,9 +60,13 @@ export function instalmentStillToArrange(o: PromiseOption): {
 export default function PromisePanel({
  lockOptions,
  lockedPromises,
+ showPropose = true,
 }: {
  lockOptions: LockOption[];
  lockedPromises: LockedPromise[];
+ /** v0.25.0: proposals are recorded from a follow-up conversation; the
+  *  Commitments page shows only deliveries and closing. */
+ showPropose?: boolean;
 }) {
  const router = useRouter();
  const [invId, setInvId] = useState(lockOptions[0]?.invoiceId ?? 0);
@@ -277,8 +281,8 @@ export default function PromisePanel({
  }
 
  return (
- <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-3">
- <div className={blockCls}>
+ <div className={"grid items-start gap-4 sm:gap-5 " + (showPropose ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
+ {showPropose && (<div className={blockCls}>
  <span className={blockTitle}>Propose terms (Promise Lock)</span>
  {lockOptions.length === 0 ? (
  <p className="mt-3 text-sm text-vault-muted">No open invoices.</p>
@@ -367,7 +371,7 @@ export default function PromisePanel({
  )}
  </>
  )}
- </div>
+ </div>)}
 
  <div className={blockCls}>
  <span className={blockTitle}>Two-way promise</span>

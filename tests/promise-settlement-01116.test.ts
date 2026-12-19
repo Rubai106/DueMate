@@ -364,7 +364,7 @@ test("item 5: every rendered date on the promises, settlement and verifier pages
   assert.doesNotMatch(panel, /\{prom\?\.promisedDate\}|\{shifted\}/, "no raw ISO date is rendered in the panel");
   // Promises page: receipt date and the per-promise date.
   const promises = src("app/dashboard/promises/page.tsx");
-  assert.match(promises, /\{formatDateBD\(receipt\.promised_date\)\}/, "the receipt date is formatted");
+  assert.match(promises, /\{formatDateBD\(r\.promised_date\)\}/, "the receipt date is formatted");
   assert.match(promises, /\{formatDateBD\(p\.promisedDate\)\}/, "each locked promise's date is formatted");
   // Settlement: payment dates, pending-cash dates, trx-note dates.
   const settlement = src("app/dashboard/settlement/page.tsx");

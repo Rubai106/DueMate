@@ -26,19 +26,19 @@ test("A: snapshot refresh updates captured_at and definition_version", async () 
   assert.equal(s2.id, s1.id, "same row updated in place");
 });
 
-test("B: ledger balances use collectible (approved credit notes subtracted)", () => {
-  const page = src("app/dashboard/ledger/page.tsx");
-  assert.match(page, /i\.accounting_remainder\?\?i\.collectible/);
-  assert.match(page, /primary\.accounting_remainder \?\? primary\.collectible/);
-  assert.match(page, /remaining: Math\.max\(0, Number\(i\.accounting_remainder/);
-  assert.doesNotMatch(page, /outstanding=invs\.filter\(i=>i\.status!=="SETTLED"\)\.reduce\(\(sum,i\)=>sum\+Math\.max\(0,i\.amount-/);
+// v0.25.0: Retailers replaced the Ledger. Balances come from one definition
+// (lib/money.ts): remaining = amount − verified payments − approved credit
+// notes, and a settled bill is never counted as owed.
+test("B: retailer balances use the accounting remainder (approved credit notes subtracted)", () => {
+  const money = src("lib/money.ts");
+  assert.match(money, /CASE WHEN f\.status = 'SETTLED' THEN 0 ELSE greatest\(f\.accounting_remainder, 0\) END AS remaining/);
+  assert.match(src("app/dashboard/retailers/page.tsx"), /moneyByShop\(distributorId, todayISO\)/);
 });
 
-test("C: settled invoice search shows Settled, not Collection paused", () => {
-  const page = src("app/dashboard/ledger/page.tsx");
-  assert.match(page, /pill:"Settled"/);
-  assert.ok(page.indexOf('pill:"Settled"') < page.indexOf('pill:"Collection paused"'));
-  assert.match(page, /matches a settled invoice must show it/);
+test("C: a search for a settled invoice still finds its retailer", () => {
+  const page = src("app/dashboard/retailers/page.tsx");
+  assert.match(page, /if \(query \|\| show === "all"\) return true;/, "a search shows every match, settled or not");
+  assert.match(page, /return \{ text: "Nothing owed", tone: "grey" \}/, "a settled retailer reads Nothing owed, not paused");
 });
 
 test("D: close-out validates dates before deriving default range", () => {
@@ -50,6 +50,7 @@ test("D: close-out validates dates before deriving default range", () => {
 test("E: demo-data badge visible below 901px", () => {
   const ui = src("app/dashboard/ui.tsx");
   const badge = ui.slice(ui.indexOf("Demo data — seeded shops") - 400, ui.indexOf("Demo data — seeded shops"));
-  assert.doesNotMatch(badge, /hidden[^"]*min-\[901px\]:inline-block/);
-  assert.match(badge, /inline-block rounded-full/);
+  assert.doesNotMatch(badge, /hidden[^"]*min-\[901px\]:/);
+  // v0.25.0: a full-width banner on every screen size, not a small pill.
+  assert.match(badge, /<p role="note" className="border-b/);
 });

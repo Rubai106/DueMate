@@ -1,11 +1,11 @@
 # DueMate v0.22.5 — release notes
 
-> **Historical packet — v0.22.5, 13 December 2026.** Current release is v0.23.1 on `main` (`c834740`, PR #23), merged and live at https://duemate-5gbr.onrender.com (free, demo-grade hosting; migrations through 0022; suite at v0.23.1: 1014 tests, 1013 passed / 0 failed / 1 skipped). Version, test-count and migration statements below describe v0.22.5 and are kept as dated evidence; for current instructions see `README.md`, `DEPLOY.md`, `docs/PRODUCTION-DEPLOYMENT.md` and `CHANGELOG.md`. Never deploy below v0.22.5, and once migration 0021/0022 data exists never below v0.23.1.
+> **Historical packet — v0.22.5, 13 December 2026.** Current release is v0.23.1 on `main` (`c834740`, PR #23), merged and live at https://duemate-5gbr.onrender.com (free, demo-grade hosting; migrations through 0022; suite at v0.23.1: 1014 tests, 1013 passed / 0 failed / 1 skipped). Version, test-count and migration statements below describe v0.22.5 and are kept as dated evidence; for current instructions see `README.md`, `DEPLOY.md`, `docs/archive/PRODUCTION-DEPLOYMENT.md` and `CHANGELOG.md`. Never deploy below v0.22.5, and once migration 0021/0022 data exists never below v0.23.1.
 
 - **Current release:** v0.22.5 — retailer-link reverse-proxy fix (PR #18) on top of v0.22.4 legacy-allocation double-count fix and v0.22.3 split cash allocation. **Deploy v0.22.5 or later, never earlier** (v0.22.4 and earlier mint retailer links with the internal proxy host; v0.22.3 and earlier reopen the double-count hole). See `CHANGELOG.md`.
 - **On `main`:** `e2ba1b5` via **PR #18**.
 - **CI:** GitHub Actions run **#137** — **970 tests, 969 passed, 0 failed, 1 skipped**, hosted cash-allocation browser journey passed.
-- **Migrations:** through `0020_cash_split_allocations` (0019 `cash_assignments`, 0020 split allocations). Rollback truth: 0001 `down()` drops core tables CASCADE, 0002 deletes seed distributors, 0003 drops consent columns, 0004–0020 `down()` refuse — never run `down()` on production data; rollback is restore-from-backup (docs/MIGRATION-AND-RECOVERY.md).
+- **Migrations:** through `0020_cash_split_allocations` (0019 `cash_assignments`, 0020 split allocations). Rollback truth: 0001 `down()` drops core tables CASCADE, 0002 deletes seed distributors, 0003 drops consent columns, 0004–0020 `down()` refuse — never run `down()` on production data; rollback is restore-from-backup (docs/archive/MIGRATION-AND-RECOVERY.md).
 - **Deployment:** live since 13 Dec 2026 at https://duemate-5gbr.onrender.com — free Render (Singapore) + external Neon, staging/demo-grade (sleeps ~15 min idle, ~1 min wake). Health green (`pendingMigrations: 0`), retailer journey verified live. No real-customer pilot, no external security assessment; bKash sandbox-only, automated calling unavailable.
 
 ## Follow-ups since the v0.22.0 packet (historical)
@@ -21,7 +21,7 @@
 - **Start:** `4bb5e5a` (origin/main, v0.21.3)
 - **Merged:** to `main` as `1333148ade9bb5efce5bf52f1cf3c54d89332309` via **PR #9** (`release/duemate-0.22.0`), 12 December 2026.
 - **CI:** GitHub Actions run **#105** — **930 tests passed, 0 failed, 0 skipped**.
-- **Follow-ups:** v0.22.1 (security and deployment gate) closes the spreadsheet-parser CVEs; v0.22.2 adds server-side import-confirmation protection. See `CHANGELOG.md` and `docs/SECURITY-AUDIT.md`.
+- **Follow-ups:** v0.22.1 (security and deployment gate) closes the spreadsheet-parser CVEs; v0.22.2 adds server-side import-confirmation protection. See `CHANGELOG.md` and `docs/archive/SECURITY-AUDIT.md`.
 
 ## Commits on main
 

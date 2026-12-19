@@ -372,31 +372,29 @@ test("onboarding: steps from real records, warnings, no fake completion", async 
   const d = (await pool.query(
     "INSERT INTO distributors(name,status) VALUES('Onboard Co','trial') RETURNING id")).rows[0].id;
   const empty = await intel.onboardingProgress(d);
-  assert.equal(empty.steps.length, 7);
+  // v0.25.0: four steps — business details, retailers + invoices, team
+  // (optional), first contact — each done only from real records.
+  assert.equal(empty.steps.length, 4);
   assert.equal(empty.steps[0].done, true, "workspace exists");
   assert.ok(empty.steps.slice(1).every((s) => !s.done), "nothing else is faked done");
   assert.ok(empty.warnings.some((w) => /trial/i.test(w)));
 
   const shopId = await db.createShop("Onboard Shop", "", 50000, d);
-  const invoiceId = await db.createInvoice(shopId, "ONB-1", 9000, "2026-12-01");
+  const mid0 = Object.fromEntries((await intel.onboardingProgress(d)).steps.map((s) => [s.key, s]));
+  assert.equal(mid0.records.done, false, "a retailer without invoices is not the step");
+  await db.createInvoice(shopId, "ONB-1", 9000, "2026-12-01");
   const mid = await intel.onboardingProgress(d);
   const byKey = Object.fromEntries(mid.steps.map((s) => [s.key, s]));
-  assert.equal(byKey.shops.done, true);
-  assert.equal(byKey.opening.done, true);
-  assert.equal(byKey.link.done, false);
-  assert.equal(byKey.payment.done, false, "pending/unpaid is not a confirmed payment");
+  assert.equal(byKey.records.done, true);
+  assert.equal(byKey["first-contact"].done, false);
   assert.ok(mid.warnings.some((w) => /no phone/i.test(w)));
   assert.ok(mid.warnings.some((w) => /call-permission/i.test(w)));
 
   await pool.query(
     "INSERT INTO retailer_links(shop_id,token_hash,expires_at) VALUES($1,'onb-hash',now()+interval '1 day')", [shopId]);
-  await pool.query(
-    `INSERT INTO payments(invoice_id,shop_id,amount,source,reference,matched,paid_at,environment)
-     VALUES($1,$2,9000,'CASH','test',true,current_date,'operational')`, [invoiceId, shopId]);
   const done = await intel.onboardingProgress(d);
   const doneByKey = Object.fromEntries(done.steps.map((s) => [s.key, s]));
-  assert.equal(doneByKey.link.done, true);
-  assert.equal(doneByKey.payment.done, true);
+  assert.equal(doneByKey["first-contact"].done, true, "a bill link sent counts as first contact");
 });
 
 test("ASR usage metering: duration stored, unknown null, totals never fake zero", async () => {

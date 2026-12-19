@@ -19,6 +19,7 @@ import { proposalsForRetailer, distributorCommitmentsForRetailer } from "@/lib/c
 import { disputeDetails } from "@/lib/disputes";
 import { shopWorkspace } from "@/lib/db";
 import RetailerLanguageToggle from "./RetailerLanguageToggle";
+import BillChoices from "./BillChoices";
 // v0.16.0, P2 batch, audit J-P2-02: shared Vault atoms — this page
 // used to carry the old navy/gold card + button classes inline.
 import { inputCls, goldBtn, cardCls } from "@/lib/ui";
@@ -128,6 +129,10 @@ export default async function RetailerPage({
   const distributor=await getDistributorNameForShop(shop.id);
   const proofs=await recentEvidence(shop.distributor_id,shop.id);
   const scope = await capacityScope(shop.id);
+  // v0.25.0: one total at the top — what is still owed after verified
+  // payments and approved credit notes, on bills that are not settled.
+  const owedTotal = invoices.filter((i) => i.status !== "SETTLED").reduce((a, i) => a + Math.max(0, Number(i.accounting_remainder ?? i.amount)), 0);
+  const openCount = invoices.filter((i) => i.status !== "SETTLED" && Number(i.accounting_remainder ?? i.amount) > 0).length;
   const invoiceCards = await Promise.all(
     invoices.map(async (inv) => {
       const confirmations = inv.confirmation ? [inv.confirmation] : [];
@@ -161,8 +166,6 @@ export default async function RetailerPage({
             </div>
           </div>
 
-          {["OPEN","RETAILER_HOLD","DELIVERY_REVIEW"].includes(inv.status) &&
-            <AgreementActions bill={inv.number} remaining={remaining} invoiceId={inv.id} version={inv.balance_version!} bn={lang==="bn"} held={inv.status!=="OPEN"}/>}
           {proofs.filter(p=>p.invoice_number===inv.number).map(p=><p className="mt-2 text-sm" key={p.code}>{p.reversed?(lang==="bn"?"পরিশোধের বরাদ্দ প্রত্যাহার করা হয়েছে":"Payment allocation reversed"):p.kind==="payment"?(lang==="bn"?"বরাদ্দকৃত পরিশোধ":"Payment allocation"):(lang==="bn"?"প্রতিশ্রুতির প্রমাণ":"Agreement")} · {formatTaka(p.amount)} <a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-black" href={`/receipts/verify?code=${p.code}`}>{p.code}</a></p>)}
           {confirmations.length > 0 && (
             <p className="mt-3 text-sm text-accent">
@@ -188,19 +191,16 @@ export default async function RetailerPage({
                 : `A credit note of ${formatTaka(Number(inv.pending_adjustments))} (return, damage or discount) is being checked. It is not deducted until it is approved.`}
             </p>
           )}
-          {inv.status === "OPEN" && (
-            <>
-              {bkashConfigured() && <PayWithBkash
-                invoiceId={inv.id}
-                amount={inv.amount}
-                remaining={remaining}
-                sandbox={bkashSandbox()}
-                t={t}
-              />}
-              <ConfirmForm key={inv.balance_version} balanceVersion={inv.balance_version!} invoiceId={inv.id} amount={remaining} t={t} />
-              <DisputeForm invoiceId={inv.id} t={t} />
-            </>
-          )}
+          <BillChoices bn={lang==="bn"} options={[
+            ...(inv.status === "OPEN" ? [{ key: "confirm", label: lang==="bn" ? "হিসাব ঠিক আছে — নিশ্চিত করি" : "The amount is right — confirm it",
+              node: <ConfirmForm key={inv.balance_version} balanceVersion={inv.balance_version!} invoiceId={inv.id} amount={remaining} t={t} /> }] : []),
+            ...(inv.status === "OPEN" ? [{ key: "problem", label: lang==="bn" ? "বিলে সমস্যা আছে — জানাই" : "Something is wrong — report it",
+              node: <DisputeForm invoiceId={inv.id} t={t} /> }] : []),
+            ...(["OPEN","RETAILER_HOLD","DELIVERY_REVIEW"].includes(inv.status) ? [{ key: "plan", label: lang==="bn" ? "কবে দিতে পারব জানাই / সাহায্য চাই" : "Say when I can pay, or ask for help",
+              node: <AgreementActions bill={inv.number} remaining={remaining} invoiceId={inv.id} version={inv.balance_version!} bn={lang==="bn"} held={inv.status!=="OPEN"}/> }] : []),
+            ...(inv.status === "OPEN" && bkashConfigured() ? [{ key: "bkash", label: lang==="bn" ? "bKash-এ পরিশোধ করি" : "Pay with bKash",
+              node: <PayWithBkash invoiceId={inv.id} amount={inv.amount} remaining={remaining} sandbox={bkashSandbox()} t={t} /> }] : []),
+          ]} />
         </div>
       );
     })
@@ -218,7 +218,13 @@ export default async function RetailerPage({
       <p className="mt-2 text-sm leading-relaxed text-vault-muted">
         {fill(t.shopIntro, { shop: shop.name })} · {distributor}
       </p>
-      <RetailerExplainer bn={lang==="bn"} distributor={distributor ?? ""} />
+      {!number && invoices.length > 0 && (
+        <section aria-label={lang==="bn" ? "মোট বাকি" : "Total owed"} className="mt-4 rounded-md border border-hairline bg-vault-panel px-4 py-3">
+          <p className="text-sm text-vault-muted">{lang==="bn" ? "মোট বাকি" : "Total still owed"}</p>
+          <p className="font-display text-3xl font-black">{formatTaka(owedTotal)}</p>
+          <p className="text-sm text-vault-muted">{lang==="bn" ? `${openCount}টি বিল · শুধু যাচাই করা পরিশোধ বাদ দেওয়া হয়েছে` : `${openCount} unpaid bill${openCount === 1 ? "" : "s"} · only verified payments are deducted`}</p>
+        </section>
+      )}
       <RetailerAgreements bn={lang==="bn"} proposals={retailerProposals} commitments={retailerCommitments} disputes={retailerDisputes} />
       {invoices.length > 0 && (
         <div className="mx-auto mt-4 max-w-md space-y-4 text-left">
@@ -226,11 +232,14 @@ export default async function RetailerPage({
         </div>
       )}
 
-      <div className={`mt-8 w-full ${cardCls} text-left`}>
-        <p className="mb-2 text-sm">{(scope?.members??1)>1 ? (lang==="bn"?"অনুমোদিত যৌথ সীমা":"Verified shared limit") : (lang==="bn"?"শুধু এই দোকানের সীমা। যৌথ সীমা যাচাই হয়নি।":"This shop only. Shared capacity unverified.")}</p>
+      <RetailerExplainer bn={lang==="bn"} distributor={distributor ?? ""} />
+
+      <details className={`mt-8 w-full ${cardCls} text-left`}>
+        <summary className="cursor-pointer font-semibold">{lang==="bn" ? "আমার সাপ্তাহিক সীমা" : "My weekly limit"}</summary>
+        <p className="mb-2 mt-3 text-sm">{(scope?.members??1)>1 ? (lang==="bn"?"অনুমোদিত যৌথ সীমা":"Verified shared limit") : (lang==="bn"?"শুধু এই দোকানের সীমা। যৌথ সীমা যাচাই হয়নি।":"This shop only. Shared capacity unverified.")}</p>
         <WeeklyCapForm currentCap={shop.weekly_cap} t={t} />
         <CapacityLink bn={lang==="bn"} members={scope?.members??1}/>
-      </div>
+      </details>
 
       {/* v0.12.1, post-§16 owner-approved batch (audit J-P1-06,
           disclosure copy only): where the retailer's voice and words
@@ -252,9 +261,10 @@ export default async function RetailerPage({
         />
       </div>
 
-      <div className={`mt-8 w-full ${cardCls} text-left`}>
-        <DeleteCallHistoryForm t={t} />
-      </div>
+      <details className={`mt-4 w-full ${cardCls} text-left`}>
+        <summary className="cursor-pointer font-semibold">{lang==="bn" ? "আমার রেকর্ড মুছুন" : "Delete my conversation records"}</summary>
+        <div className="mt-3"><DeleteCallHistoryForm t={t} /></div>
+      </details>
 
       <form
         method="get"
