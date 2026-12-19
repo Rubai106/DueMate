@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import ConversationReview from "./ConversationReview";
 import PhoneCallButton, { type LatestCall } from "./PhoneCallButton";
 import { matchesQuery } from "../lib/search-filter";
 import { PHONE_WARNING } from "../lib/phones";
@@ -11,6 +12,8 @@ import { inputCls } from "@/lib/ui";
 import { formatTaka } from "@/lib/format";
 
 export interface QueueRow {
+  shopId?:number; demoReview?:boolean; version?:number; today?:string; pending?:boolean; daysLate?:number; lastPromise?:string;
+  review?:{result:string;date:string|null;recorded:string};
   shopName: string;
   number: string;
   amount: number;
@@ -46,7 +49,7 @@ type Mode = "rule" | "amount" | "due";
 // .q-row shape — Manrope gold rank, name, mono reason pill, amount
 // right. Disputed rows stay dimmed at the bottom: resolve first, no
 // money ask. Sorting and the call button are unchanged.
-export default function PriorityQueue({ rows, dispatchEnabled = false, sortMode = "rule" }: { rows: QueueRow[]; dispatchEnabled?: boolean; sortMode?: Mode }) {
+export default function PriorityQueue({ rows, dispatchEnabled = false, sortMode = "rule", offset=0 }: { offset?:number; rows: QueueRow[]; dispatchEnabled?: boolean; sortMode?: Mode }) {
   // v0.21.3 (R3): ordering is computed on the server over the full
   // candidate set before the 100-row display limit; rows arrive in
   // final order. The pills only change the ?sort= parameter. Sorting
@@ -62,13 +65,16 @@ export default function PriorityQueue({ rows, dispatchEnabled = false, sortMode 
     if (params.has("sort")) return;
     const saved = localStorage.getItem("duemate-queue-sort");
     if (saved === "amount" || saved === "due") {
-      router.replace(`/dashboard/queue?sort=${saved}`, { scroll: false });
+      params.set("sort",saved);
+      router.replace("/dashboard/queue?"+params, { scroll: false });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const setMode = (m: Mode) => {
     localStorage.setItem("duemate-queue-sort", m);
-    router.replace(m === "rule" ? "/dashboard/queue" : `/dashboard/queue?sort=${m}`, { scroll: false });
+    const params=new URLSearchParams(window.location.search);
+    params.set("sort",m);params.delete("page");
+    router.replace("/dashboard/queue?"+params, {scroll:false});
   };
   const sorted = rows;
   // Search + filter (v0.14.0, Batch 3, audit J-P1-10): a plain
@@ -84,7 +90,7 @@ export default function PriorityQueue({ rows, dispatchEnabled = false, sortMode 
   );
   const rankOf = (r: QueueRow) => {
     const si = sorted.indexOf(r);
-    return si + 1 - sorted.slice(0, si).filter((x) => x.disputed).length;
+    return offset + si + 1 - sorted.slice(0, si).filter((x) => x.disputed).length;
   };
 
   // Empty queue (design audit item 9): no sort pills or search over
@@ -142,17 +148,17 @@ export default function PriorityQueue({ rows, dispatchEnabled = false, sortMode 
         that kept their promises ranked up. Biggest first sorts by amount
         only; Due first by due date only.
       </p>
-      <label className="mt-3 block">
+      {rows.length>10 && <label className="mt-3 block">
         <span className="sr-only">Search shops or invoices</span>
         <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search shop or invoice…"
+          placeholder="Filter this page…"
           aria-label="Search shops or invoices"
           className={inputCls + " min-h-[44px]"}
         />
-      </label>
+      </label>}
       {query.trim() !== "" && (
         <p className="mt-2 text-xs text-vault-muted" role="status">
           {visible.length === 0
@@ -166,8 +172,8 @@ export default function PriorityQueue({ rows, dispatchEnabled = false, sortMode 
       <div className="mt-2 text-left">
         {visible.map((r) => (
           <div
-            key={r.number}
-            className={`flex items-start gap-3 border-b border-[rgba(169,178,204,0.1)] py-3 last:border-b-0 ${
+            key={r.invoiceId}
+            className={`flex flex-wrap items-start gap-3 border-b border-[rgba(169,178,204,0.1)] py-3 last:border-b-0 ${
               r.disputed ? "opacity-70" : ""
             }`}
           >
@@ -207,7 +213,7 @@ export default function PriorityQueue({ rows, dispatchEnabled = false, sortMode 
                   physical dispatch is enabled — otherwise the server refuses
                   every press. Follow-up today is the retailer link and the
                   browser negotiation below. */}
-              {!r.disputed && dispatchEnabled && (
+              {r.policy?.allowed && !r.disputed && dispatchEnabled && (
                 <PhoneCallButton invoiceId={r.invoiceId} permission={r.permission} latestCall={r.latestCall} />
               )}
               {r.nextInstalment && (
@@ -217,9 +223,12 @@ export default function PriorityQueue({ rows, dispatchEnabled = false, sortMode 
                 </span>
               )}
             </div>
-            <div className="shrink-0 text-right">
+            <div className="max-w-[48%] break-all text-right">
               <b className="block whitespace-nowrap text-[0.95rem] font-semibold text-vault-ink">{formatTaka(r.amount)}</b>
-              <span className="whitespace-nowrap font-mono text-[11px] text-vault-muted">{r.number}</span>
+              <span className="font-mono text-[11px] text-vault-muted">{r.number}</span>
+            </div>
+            <div className="w-full min-w-0 break-words sm:pl-9">
+              <ConversationReview row={r}/>
             </div>
           </div>
         ))}

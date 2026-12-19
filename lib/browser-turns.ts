@@ -4,7 +4,7 @@ import { canPhoneCall,isStopRequest,isCantPay,agreedAmountFromText,agreedDateFro
 import { dhakaTodayISO } from "./dates.ts";
 import { validatePromiseDate } from "./rules.ts";
 import { formatTaka } from "./format.ts";
-import { commitmentReadBack, commitmentRecorded } from "./readback.ts";
+import { commitmentReadBack, readBackAmount, longDate } from "./readback.ts";
 import { evaluateCollectionPolicy, recordContactEvent } from "./intelligence-db.ts";
 
 type Proposal={amount:number;date:string};
@@ -151,8 +151,8 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
       reply=commitmentReadBack(proposal.amount,proposal.date,"bn");
     }
   }else if(intent.intent==="yes" && claimed.proposal){
-    proposal=claimed.proposal;confirmed=true;
-    reply=commitmentRecorded(proposal!.amount,proposal!.date,"bn");action={type:"PROMISE",...proposal!};
+    const agreed=claimed.proposal as Proposal;proposal=agreed;confirmed=true;
+    reply=`আপনি ${longDate(agreed.date,"bn")} তারিখে ${readBackAmount(agreed.amount,"bn")} দিতে সম্মত হয়েছেন। এখনও সংরক্ষণ করা হয়নি। এটি পরিশোধ নয়।`;action={type:"PROMISE",...proposal!};
   }else if(text){
     const result=await runCallTurn(invoiceId,turns,undefined,true);
     // The interpreter can help clarify. Only the explicit, current read-back above can authorize an action.
@@ -161,7 +161,7 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
   turns.push({role:"assistant",content:reply});
   // Expiry slides on each turn (v0.23.5): an active conversation
   // does not die 10 minutes after it started.
-  const saved=await pool.query(`UPDATE browser_negotiations SET turns=$3,proposal=$4,confirmed=$5,stopped=$6,expires_at=now()+interval '10 minutes' WHERE id=$1 AND revision=$2
+  const saved=await pool.query(`UPDATE browser_negotiations SET turns=$3,proposal=$4,confirmed=$5,stopped=$6,expires_at=now()+interval '10 minutes' WHERE id=$1 AND revision=$2 AND NOT stopped
     AND balance_version=(SELECT balance_version FROM invoices WHERE id=$7)`,
     [id,revision+1,JSON.stringify(turns.slice(-24)),proposal?JSON.stringify(proposal):null,confirmed,stopped,invoiceId]);
   if(!saved.rowCount && !stopped) return {status:409,error:"The invoice changed. Review the latest balance."};

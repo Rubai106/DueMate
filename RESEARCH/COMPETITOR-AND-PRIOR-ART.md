@@ -1,0 +1,20 @@
+# What a buyer can already do
+
+Public product material reviewed 18 December 2026. These are vendor claims, not hands-on comparisons. A dash means unknown from reviewed material. It never establishes absence. Agreement means an explicit capacity-checked commitment. Dispute means a collection hold with a resolution record. Reconciliation means matching a specific receipt to outstanding bills.
+
+| Alternative and target | Ledger or operating workflow | Communication | Agreement / dispute | Reconciliation | Price, Bangla and offline evidence |
+|---|---|---|---|---|---|
+| [TallyKhata](https://www.tallykhata.com/en/khata-features/), Bangladesh shops | Digital customer and supplier balances | Share via messages, WhatsApp or Imo | — / — | Balance history | Local khata, exact tier and offline scope unverified |
+| [Khatabook](https://khatabook.com/en/), Indian small businesses | Digital ledger and dues | Multilingual reminders | — / — | Payment tracking | Multilingual, specific Bangla and offline parity unverified |
+| [OkCredit](https://okcredit.in/faq), Indian merchants | Customer credit book | SMS and WhatsApp reminders | — / — | Ledger updates | — |
+| [Vyapar](https://vyaparapp.in/guides/how-to-send-payment-reminders-in-vyapar), small businesses | Billing and outstanding balances | Invoice reminder flow | — / — | — | — |
+| [myBillBook](https://mybillbook.in/s/features/payment-reminders/), merchants | Billing and receivables | SMS and WhatsApp | — / — | — | — |
+| [Bizom](https://bizom.com/distributor-management-system/), brands and distributors | Distribution and inventory management | — | — / — | — | — |
+| [FieldAssist](https://www.fieldassist.com/glossary/beat-plan), sales teams | Territory and visit scheduling, conceptual material | Field visits | — / — | — | — |
+| [Zoho Books](https://www.zoho.com/en-sg/books/kb/payments/multi-payment.html), accounting teams | Customer invoices | — | — / — | Multiple payment workflow | Regional documentation, Bangladesh offer unverified |
+| [bKash Merchant](https://www.bkash.com/en/business/merchant), Bangladesh merchants | Digital collection and transaction history | Payment acceptance | — / — | Merchant records, invoice split unknown | Local payment product, commercial terms unverified |
+| DueMate branch | Distributor invoice, shop bill view, separate financial states | Link, typed negotiation and staff outcome. Physical dispatch conditional | Checked lock / dispute hold | Owner confirmation, split and reversal | Proposed subscription, bilingual retailer surfaces, connected web access |
+
+Choose a khata for simple bilateral balances, an established DMS for full distribution operations and a payment provider to move money. DueMate needs to win the narrower case where a disputed balance, multiple staff and realistic repayment terms intersect. Billing, alerts, visit planning, voice and split receipts already have substitutes.
+
+Before a procurement claim, obtain comparable quotes including SMS, seats, VAT and onboarding. Test in Bangla on an offline Android device, attempt an over-cap agreement, dispute a partly paid invoice and reverse one allocation. Verify calling consent and signed agreement export in each trial. Current evidence cannot rank vendors on those dimensions.

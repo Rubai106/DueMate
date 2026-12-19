@@ -2661,7 +2661,7 @@ export async function updateInvoiceDueDate(invoiceId: number, dueDate: string): 
  *  RESOLVED and the invoice returns to OPEN. `note` is the optional
  *  "what we agreed" text, stored on the dispute row being resolved —
  *  trimmed, capped at 500 chars, "" when absent or empty. */
-export async function resolveDispute(invoiceId: number, note?: string, client?: pg.PoolClient): Promise<void> {
+export async function resolveDispute(invoiceId: number, note?: string, client?: pg.PoolClient, reviewer?: {actor:number;tenant:number}): Promise<string|null> {
   const clean = (note ?? "").trim().slice(0, 500);
   // v0.17.0, F-12: the dispute resolve and the invoice reopen are
   // one transition — a crash between them used to leave a RESOLVED
@@ -2670,24 +2670,24 @@ export async function resolveDispute(invoiceId: number, note?: string, client?: 
   // dispute row (collection resumed under an unresolved dispute).
   // Callers that already hold a transaction pass their client;
   // otherwise this opens its own.
-  const run = async (c: pg.PoolClient): Promise<void> => {
+  const run = async (c: pg.PoolClient): Promise<string|null> => {
     const target=await qOne<InvoiceRow>("SELECT * FROM invoices WHERE id=$1",[invoiceId],c);
-    if(!target) return;
+    if(!target) return null;
     const policy=await lockPolicy(c,target.shop_id);
-    const locked=await qOne<InvoiceRow>("SELECT * FROM invoices WHERE id=$1 FOR UPDATE",[invoiceId],c);
-    if(locked?.status!=="DISPUTED" || !policy) return;
+    const locked=await qOne<InvoiceRow & {distributor_id:number}>("SELECT * FROM invoices WHERE id=$1 FOR UPDATE",[invoiceId],c);
+    if(locked?.status!=="DISPUTED" || !policy || (reviewer && locked.distributor_id!==reviewer.tenant)) return null;
     const promises=await q<PromiseRow>("SELECT * FROM promises WHERE invoice_id=$1 AND status='LOCKED' FOR UPDATE",[invoiceId],c);
     let review=false;
     for(const p of promises) {
-      if (p.amount>netFace(target)-await paidTotalForInvoiceTx(c,invoiceId) || p.promised_date<dhakaTodayISO() ||
+      if (p.amount>netFace(locked)-await paidTotalForInvoiceTx(c,invoiceId) || p.promised_date<dhakaTodayISO() ||
         p.amount+await lockedTotalForShopTx(c,target.shop_id,p.promised_date,undefined,p.id)>policy.weekly_cap) {
         review=true;
         await c.query("UPDATE promises SET status='REVIEW' WHERE id=$1",[p.id]);
         await c.query("UPDATE instalment_plans SET status='REVIEW' WHERE promise_id=$1",[p.id]);
       }
     }
-    await c.query(
-      "UPDATE disputes SET status = 'RESOLVED', resolution_note = $1, resolved_at = now() WHERE invoice_id = $2 AND status = 'OPEN'",
+    const resolved=await c.query(
+      "UPDATE disputes SET status = 'RESOLVED', resolution_note = $1, resolved_at = now() WHERE invoice_id = $2 AND status = 'OPEN' RETURNING id",
       [clean, invoiceId]
     );
     // v0.23.5: an unreviewed allocation reversal outranks reopening —
@@ -2701,9 +2701,15 @@ export async function resolveDispute(invoiceId: number, note?: string, client?: 
     if(unreviewed.rowCount) await c.query("UPDATE invoices SET status='ALLOCATION_REVIEW' WHERE id=$1",[invoiceId]);
     else if(remainder<=0) await settleInvoiceTx(c,invoiceId);
     else await c.query("UPDATE invoices SET status=$1 WHERE id=$2",[review?"DELIVERY_REVIEW":"OPEN",invoiceId]);
+    const status=(await c.query("SELECT status FROM invoices WHERE id=$1",[invoiceId])).rows[0].status;
+    if(reviewer) for(const row of resolved.rows) {
+      await c.query(`INSERT INTO dispute_decisions(dispute_id,actor_id,decision,resulting_status,remaining)
+        VALUES($1,$2,$3,$4,$5)`,[row.id,reviewer.actor,clean,status,remainder]);
+    }
+    return status;
   };
-  if (client) await run(client);
-  else await withTx(run);
+  if (client) return run(client);
+  return withTx(run);
 }
 
 /** The "what we agreed" note from the most recently RESOLVED dispute
@@ -2933,7 +2939,8 @@ export function isRetailerVerifiedConsent(record: PermissionRow | undefined): bo
 export async function setPermission(
   shopId: number,
   allowed: boolean,
-  opts?: { capturedBy?: string; scope?: string; channel?: string }
+  opts?: { capturedBy?: string; scope?: string; channel?: string },
+  tx?: pg.PoolClient
 ): Promise<void> {
   const channel = opts?.channel ?? (opts?.capturedBy === "retailer" ? "retailer-phone" : "staff-toggle");
   const now = new Date().toISOString();
@@ -2943,7 +2950,7 @@ export async function setPermission(
     : channel === "retailer-phone" || channel === "retailer-in-person" || channel === "retailer-link"
       ? CONSENT_VERSION
       : null;
-  await withTx(async client=>{
+  const run = async (client: pg.PoolClient) => {
     await client.query("SELECT id FROM shops WHERE id=$1 FOR UPDATE",[shopId]);
   await client.query(
     `INSERT INTO shop_permissions (shop_id, calls_allowed, captured_by, captured_at, scope, channel, withdrawn_at, consent_version, consent_granted_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -2964,7 +2971,8 @@ export async function setPermission(
       await client.query("UPDATE browser_negotiations SET stopped=true,confirmed=false,proposal=NULL WHERE invoice_id IN(SELECT id FROM invoices WHERE shop_id=$1)",[shopId]);
       await client.query("UPDATE retailer_proposals SET expires_at=now() WHERE shop_id=$1 AND consumed_by IS NULL",[shopId]);
     }
-  });
+  };
+  if (tx) await run(tx); else await withTx(run);
 }
 
 export interface EscalationRow {

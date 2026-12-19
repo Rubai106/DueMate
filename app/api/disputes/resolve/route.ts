@@ -1,6 +1,6 @@
 import { tenantInvoice } from "@/lib/db";
 import { NextResponse } from "next/server";
-import { listInvoices, resolveDispute } from "@/lib/db";
+import { resolveDispute } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
 import { bookkeepingGate } from "@/lib/workspace";
@@ -32,6 +32,7 @@ export async function POST(req: Request) {
   // Optional "what we agreed" note — string only; anything else is
   // ignored rather than stored.
   const note = typeof body?.note === "string" ? body.note : undefined;
-  await resolveDispute(invoiceId, note);
-  return NextResponse.json({ invoiceId, message: "Dispute resolved by a person. The invoice is open again." });
+  const status=await resolveDispute(invoiceId,note,undefined,{actor:session.id,tenant:session.distributorId});
+  if(!status) return NextResponse.json({error:"Invoice changed. Refresh and check the dispute."},{status:409});
+  return NextResponse.json({ invoiceId, status, message: "Decision recorded. Invoice status — "+status.toLowerCase().replaceAll("_"," ")+". No payment recorded." });
 }

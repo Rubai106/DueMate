@@ -100,7 +100,16 @@ try {
     assert.equal(Number((await db.query("SELECT collectible FROM invoice_financial_state WHERE shop_id=$1 AND number='FIELD-1998'",[shop])).rows[0].collectible),1500);
     await page.goto("/dashboard/settlement");
     await page.getByRole("region",{name:"Cash allocation"}).getByText(/2,500 unallocated/).waitFor();
+    const allocation=(await db.query("SELECT p.id FROM allocated_payments p JOIN invoices i ON i.id=p.invoice_id WHERE i.shop_id=$1 AND i.number='FIELD-1999'",[shop])).rows[0];
+    const reversed=await page.evaluate(async paymentId=>{
+      const token=document.cookie.split("; ").find(v=>v.startsWith("duemate_csrf="))?.split("=")[1];
+      return (await fetch("/api/payments/reverse",{method:"POST",headers:{"Content-Type":"application/json","x-csrf-token":token},body:JSON.stringify({paymentId,reason:"Synthetic correction"})})).status;
+    },allocation.id);
+    assert.equal(reversed,200);
+    const balances=(await db.query("SELECT accounting_remainder::int AS remaining,status FROM invoice_financial_state WHERE shop_id=$1 AND number IN ('FIELD-1999','FIELD-1998') ORDER BY number",[shop])).rows;
+    assert.deepEqual(balances,[{remaining:1500,status:"OPEN"},{remaining:5000,status:"ALLOCATION_REVIEW"}]);
     console.log("Split allocation across two invoices with remainder passed");
+    console.log("Owner reversal restored one invoice, preserved the other and paused collection");
   }
 } finally {
   await browser?.close();

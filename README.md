@@ -1,5 +1,9 @@
 # DueMate
 
+**Current release v0.23.17, December 2026.** Start with the [transformation report and demo](CONGRESS/PRODUCT-TRANSFORMATION-REPORT.md), [role walkthrough](AUDIT/WORKFLOW-MAP.md), [test results](AUDIT/QA-AND-PERFORMANCE.md), [research](RESEARCH/ACADEMIC-LITERATURE-MATRIX.md) and [pricing assumptions](BUSINESS/PRICING-AND-UNIT-ECONOMICS.md). This release extends v0.23.16 through migration 0031.
+
+Open Call Queue → Conversation brief & outcome. Search all cases or filter a page. Log a missed call, schedule an internal review, withdraw permission, request a person or open a dispute. For eligible bills, review terms with the retailer present. A report never records a payment. The browser conversation can change real records. Use synthetic data to practise.
+
 **Trade-credit resolution for FMCG distributors in Bangladesh, with Bangla-enabled retailer negotiation.** The retailer journey (link, bills, promise, dispute, consent) is Bangla with an English toggle; the staff dashboard is primarily English and its Bangla copy is draft, not independently reviewed. DueMate helps a distributor and a retailer agree what is owed, what can be paid, and when — with every commitment and payment carrying its own evidence.
 
 [![CI](https://github.com/Rubai106/DueMate/actions/workflows/ci.yml/badge.svg)](https://github.com/Rubai106/DueMate/actions/workflows/ci.yml)
@@ -22,7 +26,7 @@ DueMate is a record and agreement tool. It does not hold money, does not score c
 - **Credit notes** — returns, damage, expiry, schemes, discounts; approval workflow, no self-approval, never counted as money received.
 - **Import** — daily Excel/CSV import with English/Bangla column mapping, per-row outcomes and batch records; handwritten khata photo OCR with an uncertain-row review gate.
 - **Roles** — owner, accountant, staff, and sales representatives (SRs) who see only their route shops in a phone workspace at `/sr`.
-- **AI-assisted browser negotiation** — staff-led, in-browser Bangla negotiation. Retailer voice audio is sent to Groq (US) for transcription; the chat model receives amounts, dates and scrubbed conversation text only — never the shop name, invoice number or phone number — and reply text goes to gTTS for speech. Automated outbound phone calls are **not** offered.
+- **AI-assisted browser negotiation** — staff-led, in-browser Bangla negotiation. Audio starts off. When enabled, voice clips go to Groq (US) for transcription and the speaker can edit the text before sending it. The chat model receives amounts, dates and scrubbed conversation text only — never the shop name, invoice number or phone number — and reply text goes to gTTS for speech. Automated outbound phone calls are **not** offered.
 - **Receivables intelligence & responsible collections** — immutable daily snapshots with trend/ageing movement (gaps shown as gaps), a central collection-policy engine (dispute/no-contact/quiet-hours gates enforced server-side), period close-out, workspace export with a SHA-256 manifest, and a read-only partner API with signed webhooks.
 - **Self-service registration & platform console** — 30-day trial workspace (20 shops, 100 invoices, enforced server-side); AI negotiation and payment links unlock only after platform-admin approval with a recorded verification; workspace approval/suspension and audited platform-admin grants.
 
@@ -59,11 +63,11 @@ The live demo deploys from `render.yaml` (Render Blueprint, free web service) wi
 
 ## Testing
 
-`npm test` runs the Node test suite against a loopback PostgreSQL (`duemate_test`): suite 1,143 tests, 1,143 passed / 0 failed / 0 skipped locally (CI skips 2 where Tesseract/network fixtures are absent), plus a hosted browser journey for cash allocation. Load profile (`scripts/load-20-users.mjs`, disposable demo DB, local production build): 20 distinct authenticated users (20/20 logins HTTP 200, sessions verified against seeded data), 480 reads + 20 shop-create writes mixed concurrent, 0 errors, read p50 720 ms / p95 1,249 ms, write p95 891 ms on a shared-CPU sandbox — local evidence only, not a live free-tier capacity claim. (The v0.23.12 load script signed half its users in as a non-existent account and counted only 5xx as errors; that profile was withdrawn and rerun in v0.23.14.) GitHub Actions runs install, tests, typecheck and production build on every push and pull request to `main`.
+`npm test` uses a loopback PostgreSQL test database. See [QA and performance](AUDIT/QA-AND-PERFORMANCE.md) for branch results, limitations and browser fixtures. CI runs on pushes to main and release branches and pull requests targeting main.
 
 ## Project structure
 
-`app/` Next.js routes and UI (dashboard, retailer, admin, sr, api) · `lib/` domain logic (ledger, promises, allocation, auth, AI, import) · `migrations/` versioned PostgreSQL migrations (0001–0029) · `scripts/` bootstrap, seed, drills, reviews · `tests/` unit + database-backed suite · `docs/` install, environment, deployment, security and role guides · `CONGRESS/` competition submission packet and dated release records.
+`app/` Next.js routes and UI (dashboard, retailer, admin, sr, api) · `lib/` domain logic (ledger, promises, allocation, auth, AI, import) · `migrations/` versioned PostgreSQL migrations (0001–0031) · `scripts/` bootstrap, seed, drills, reviews · `tests/` unit + database-backed suite · `docs/` install, environment, deployment, security and role guides · `CONGRESS/` competition submission packet and dated release records.
 
 Role guides: [Distributor onboarding](docs/guides/DISTRIBUTOR-ONBOARDING.md) · [Accountant](docs/guides/ACCOUNTANT.md) · [SR](docs/guides/SR.md) · [Retailer (বাংলা)](docs/guides/RETAILER.md) · [Payment verification](docs/guides/PAYMENT-VERIFICATION.md) · [Credit notes](docs/guides/CREDIT-NOTES.md) · [CSV import](docs/guides/CSV-IMPORT.md) · [Trial](docs/guides/TRIAL.md) · [Security and privacy](docs/guides/SECURITY-AND-PRIVACY.md)
 
@@ -77,4 +81,4 @@ Honest current state, kept current in [known limitations](CONGRESS/production-re
 
 ## Status
 
-Current release: v0.23.16 (final polish on v0.23.11 UI/UX alignment audit and v0.23.10 simplification pass; migrations through 0029; suite 1,143 tests, 1,143 passed / 0 failed / 0 skipped locally (CI skips 2 where Tesseract/network fixtures are absent). The demo at the URL above serves the last deployed release, which may lag v0.23.16 until it is deployed and verified (demo live since 13 December 2026; free-tier, demo-grade hosting). Deploy v0.23.16 once verified; never below v0.22.5, and once migration 0021–0023 data exists never below v0.23.2 — rollback means restoring a backup. Release history: [CHANGELOG.md](CHANGELOG.md). Competition packet and evidence: [CONGRESS/](CONGRESS/one-page-summary.md). Private project — no license granted; all rights reserved.
+Current release: v0.23.17 (guided follow-ups, typed-commitment protection and dispute-decision audit on v0.23.16; migrations through 0031; suite 1,149 tests, 1,149 passed / 0 failed / 0 skipped locally (CI skips 2 where Tesseract/network fixtures are absent). The demo at the URL above serves the last deployed release, which may lag v0.23.17 until it is deployed and verified (demo live since 13 December 2026; free-tier, demo-grade hosting). Deploy v0.23.17 once verified; never below v0.22.5, and once migration 0021–0023 data exists never below v0.23.2 — rollback means restoring a backup. Release history: [CHANGELOG.md](CHANGELOG.md). Competition packet and evidence: [CONGRESS/](CONGRESS/one-page-summary.md). Private project — no license granted; all rights reserved.

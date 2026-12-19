@@ -35,7 +35,7 @@ try{
   const staff=await newPage(1280),retailer=await newPage(360);
 
   await goto(staff,"/login");await staff.locator("input").first().fill("demo-staff-d2");await staff.locator('input[type="password"]').last().fill("demo-d2-staff");
-  const [loginResponse]=await Promise.all([staff.waitForResponse(r=>r.url().endsWith("/api/auth/login")),staff.getByRole("button",{name:/sign in/i}).first().click()]);if(!loginResponse.ok())throw Error("Fixture sign in returned "+loginResponse.status()+" "+await loginResponse.text());await staff.getByRole("link",{name:"Go to the dashboard"}).click();
+  const [loginResponse]=await Promise.all([staff.waitForResponse(r=>r.url().endsWith("/api/auth/login")),staff.getByRole("button",{name:/sign in/i}).first().click()]);if(!loginResponse.ok())throw Error("Fixture sign in returned "+loginResponse.status()+" "+await loginResponse.text());await goto(staff,"/dashboard");
   await goto(staff,"/dashboard/queue");await staff.screenshot({path:path.join(out,"staff-queue.png")});
   const link=await post(staff,"/api/retailer/links",{shopId:stage.shop_id});assert.equal(link.status,200);
   await goto(retailer,link.data.link.replace(new URL(link.data.link).origin,base.origin));
@@ -59,10 +59,12 @@ try{
   const opening=await reply(()=>staff.getByRole("button",{name:/Start the demo call/}).click());assert.equal(opening.status,200);
   const input=staff.getByRole("textbox",{name:"Type your reply as the retailer"});
   await input.fill("২৫০০০ টাকা "+day);
-  const offer=await reply(()=>staff.getByRole("button",{name:"Send",exact:true}).click());assert.ok(offer.data.reply.includes(day));
-  await input.fill("জি");const confirmed=await reply(()=>staff.getByRole("button",{name:"Send",exact:true}).click());assert.equal(confirmed.data.action.type,"PROMISE");
-  const spoken=await reply(()=>staff.getByRole("button",{name:/Lock a partial promise/}).click());assert.equal(spoken.status,409);
-  await staff.getByText(/Exceeds the retailer/).scrollIntoViewIfNeeded();
+  const spoken=await reply(()=>staff.getByRole("button",{name:"Send",exact:true}).click());
+  assert.equal(spoken.status,200);
+  assert.equal(spoken.data.action.type,"NONE");
+  assert.match(spoken.data.reply,/20,000/);
+  assert.equal(await staff.getByRole("button",{name:/Lock a partial promise/}).count(),0);
+  await staff.getByText(/সর্বোচ্চ/).first().scrollIntoViewIfNeeded();
   await staff.screenshot({path:path.join(out,"capacity-refusal.png")});
   const refused=await post(staff,"/api/promises",{invoiceId:stage.id,amount:25000,promisedDate:day});assert.equal(refused.status,409);assert.deepEqual(refused.data.options,[]);
   await retailer.getByLabel(/টাকার পরিমাণ|Whole taka/).fill("২০০০০");
@@ -88,6 +90,6 @@ try{
     (SELECT COUNT(*) FROM agreement_evidence WHERE invoice_id=i.id AND kind='commitment')::int AS receipts,
     (SELECT COALESCE(SUM(amount),0) FROM allocated_payments WHERE invoice_id=i.id)::int AS paid FROM invoices i WHERE i.id=$1`,[stage.id])).rows[0];
   assert.deepEqual(onDb,{status:"RETAILER_HOLD",agreed:1,receipts:1,paid:5000});
-  const result={dataset:"disposable",day,browser:browser.version(),elapsedSeconds:(Date.now()-started)/1000,partialRemaining:posted.data.remaining,browserProposal:spoken.status,widths,invoiceControl:balance.status,capRefusal:refused.status,afterDecline:blocked.status,stage:onDb};
+  const result={dataset:"disposable",day,browser:browser.version(),elapsedSeconds:(Date.now()-started)/1000,partialRemaining:posted.data.remaining,overCapAction:spoken.data.action.type,widths,invoiceControl:balance.status,capRefusal:refused.status,afterDecline:blocked.status,stage:onDb};
   await writeFile(path.join(out,"rehearsal.json"),JSON.stringify(result,null,2)+"\n");console.log(JSON.stringify(result));
 }finally{await browser?.close();if(ownerId)await c.query("UPDATE users SET active=false WHERE id=$1",[ownerId]);await c.end();}

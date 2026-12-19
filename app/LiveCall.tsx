@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CallShop } from "./CallPanel";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms
@@ -18,7 +18,7 @@ type Action =
  | { type: "STOP" };
 
 
- export default function LiveCall({ shops }: { shops: CallShop[] }) {
+ export default function LiveCall({ shops, companion=false }: { shops: CallShop[]; companion?:boolean }) {
  const router = useRouter();
  // Default to the first shop that can actually be called (v0.11.11,
  // review item 12): the list used to start with the disputed invoice,
@@ -44,12 +44,26 @@ type Action =
  // continues." The text is already on screen, so the demo goes on.
  const [voiceUnavailable, setVoiceUnavailable] = useState(false);
  const recorder = useRef<MediaRecorder | null>(null);
+ const [audioEnabled,enableAudio]=useState(false);
+ const mounted=useRef(true);
+ useEffect(()=>{
+   mounted.current=true;
+   return ()=>{
+     mounted.current=false;
+     const rec=recorder.current;
+     if(rec){
+       rec.onstop=null;
+       rec.stream.getTracks().forEach(track=>track.stop());
+     }
+   };
+ },[]);
  const chunks = useRef<Blob[]>([]);
 
  const shop = shops.find((s) => s.shopId === shopId);
  const blocked = !shop || shop.disputed || !shop.permission;
 
  async function speak(text: string) {
+ if(!audioEnabled) return;
  try {
  const res = await fetch("/api/call/tts", {
  method: "POST",
@@ -62,6 +76,7 @@ type Action =
  }
  const url = URL.createObjectURL(await res.blob());
  const audio = new Audio(url);
+ audio.onended=audio.onerror=()=>URL.revokeObjectURL(url);
  await audio.play();
  setVoiceUnavailable(false);
  } catch {
@@ -73,6 +88,7 @@ type Action =
 
  async function respond(history: Turn[]) {
  if (!shop) return;
+ setAction({type:"NONE"});
  setBusy("thinking");
  let res: Response;
  try {
@@ -86,8 +102,9 @@ type Action =
  setNote("The AI line could not be reached — check the connection and try again.");
  return;
  }
- const data = await res.json();
+ const data = await res.json().catch(()=>null);
  setBusy("");
+ if(!data){setNote("Connection interrupted. Refresh and check the invoice.");return;}
  if (!res.ok) {
  setNote(data.error ?? "The AI line is unavailable.");
  return;
@@ -139,15 +156,20 @@ type Action =
  setRecording(false);
  return;
  }
+ let stream: MediaStream|undefined;
+ setBusy("permission");
  try {
- const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+ stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+ if(!mounted.current){stream.getTracks().forEach(t=>t.stop());return;}
+ const source=stream;
  chunks.current = [];
  const rec = new MediaRecorder(stream);
  rec.ondataavailable = (e) => chunks.current.push(e.data);
  rec.onstop = async () => {
- stream.getTracks().forEach((t) => t.stop());
+ source.getTracks().forEach((t) => t.stop());
  if (!shop) return;
  setBusy("hearing");
+ try {
  const fd = new FormData();
  fd.append("audio", new Blob(chunks.current, { type: "audio/webm" }), "audio.webm");
  fd.append("invoiceId", String(shop.invoiceId));
@@ -158,20 +180,26 @@ type Action =
  setNote((data.error ?? "Could not hear that — try again.") + " You can type your reply below instead.");
  return;
  }
- const history = [...turns, { role: "user" as const, content: data.text }];
- setTurns(history);
- await respond(history);
+ setTyped(data.text);
+ setNote("Check the transcript, edit any mistakes and press Send. Nothing has been agreed.");
+ } catch {
+   setNote("Transcription unavailable. Type your reply instead.");
+ } finally {setBusy("");}
  };
  recorder.current = rec;
+ setAction({type:"NONE"});
  rec.start();
  setRecording(true);
  } catch {
  setNote("Microphone access is needed for the demo call — or type your reply below instead.");
- }
+ stream?.getTracks().forEach(t=>t.stop());
+ } finally {setBusy("");}
  }
 
  async function lockPromise() {
- if (!shop || action.type !== "PROMISE") return;
+ if (!shop || action.type !== "PROMISE" || busy || recording || typed.trim()) return;
+ setBusy("saving");
+ try {
  const res = await fetch("/api/call/respond",{
  method:"POST",headers:{...csrfHeaders(),"Content-Type":"application/json"},
  body:JSON.stringify({invoiceId:shop.invoiceId,...conversation.current,commit:true})});
@@ -179,6 +207,8 @@ type Action =
  setNote(res.ok ? `✓ ${data.message}` : `✕ ${data.error}`);
  if (res.ok) setAction({ type: "NONE" });
  router.refresh();
+ }catch{setNote("Result unknown. Check the promise board before trying again.");}
+ finally{setBusy("");}
  }
 
  async function raiseDispute() {
@@ -204,7 +234,7 @@ type Action =
  return (
  <div className="rounded-2xl border border-vault-gold/40 bg-vault-panel p-5 text-left sm:p-6">
  <div className="flex items-center justify-between">
- <span className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-gold">Demo voice call</span>
+ <span className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-gold">{companion?"Review together":"Demo voice call"}</span>
  <span className="rounded-full bg-red-400/15 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#b3261e]">
  Bangla browser conversation
  </span>
@@ -217,14 +247,18 @@ type Action =
      copy only): where the retailer's voice and words go. No
      retention/deletion job is built here — disclosure only. */}
  <p className="mt-2 text-xs leading-relaxed text-vault-muted">
- Your voice and words go to Groq (US) so DueMate can hear and answer
- you, and the reply text goes to Google to make the spoken voice.
- Service logs may be kept for up to 30 days.
+ Text may go to Groq (US) for clarification. With audio enabled, Groq transcribes your voice and Google can receive replies to generate speech.
+ Ask the workspace owner about retention or deletion before sharing sensitive information. This screen cannot erase provider logs. Only use audio with permission.
  </p>
 
+ <p className="mt-2 font-semibold">This can change the ledger. A stop or dispute acts immediately. A promise needs a separate save.</p>
+ {!companion && <label className="my-2 flex min-h-11 items-center gap-2 text-sm">
+   <input type="checkbox" className="accent-vault-gold" disabled={live || !!busy} checked={audioEnabled} onChange={e=>enableAudio(e.target.checked)}/>
+   Enable microphone and spoken replies with permission
+ </label>}
  <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
- Shop for the demo call
- <select
+ {companion?"Review this invoice":<>Shop for the demo call</>}
+ <select disabled={live || !!busy || companion}
  className={inputCls + " mt-2"}
  value={shopId}
  onChange={(e) => { setShopId(Number(e.target.value)); setTurns([]); setLive(false); setNote(null); }}
@@ -260,7 +294,7 @@ type Action =
  {!live ? (
  <>
  <button onClick={start} disabled={blocked || busy !== ""} className={`${goldBtn} mt-4 w-full`}>
- {busy ? "Connecting…" : "📞 Start the demo call — talk to the AI"}
+ {busy ? "Connecting…" : companion ? "Start typed review together" : "📞 Start the demo call — talk to the AI"}
  </button>
  {blocked && (
  <p className="mt-2 text-xs leading-relaxed text-vault-muted">
@@ -293,15 +327,15 @@ type Action =
  </p>
  )}
 
- <button
+ {audioEnabled && <button
  onClick={toggleMic}
- disabled={busy !== ""}
+ disabled={busy !== "" || (!recording && !!typed.trim())}
  className={`mt-4 w-full rounded-lg px-5 py-3 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:bg-black/[0.06] disabled:text-vault-muted/60 ${
  recording ? "bg-red-400 text-[#2b0603]" : "bg-vault-gold text-white hover:bg-vault-goldsoft"
  }`}
  >
- {recording ? "● Recording — tap to send" : "🎤 Tap and speak (Bangla or English)"}
- </button>
+ {recording ? "● Recording — stop and transcribe" : "🎤 Tap and speak (Bangla or English)"}
+ </button>}
 
  {/* Typed fallback (v0.12.0, §16 item 17): no mic? Type as the
      retailer instead. Same conversation, same gates — a typed
@@ -316,17 +350,17 @@ type Action =
  onChange={(e) => setTyped(e.target.value)}
  placeholder="No mic? Type as the retailer instead…"
  aria-label="Type your reply as the retailer"
- disabled={busy !== ""}
+ disabled={busy !== "" || recording}
  />
- <button type="submit" disabled={busy !== "" || !typed.trim()} className={`${goldBtn} shrink-0 whitespace-nowrap`}>
+ <button type="submit" disabled={busy !== "" || recording || !typed.trim()} className={`${goldBtn} shrink-0 whitespace-nowrap`}>
  Send
  </button>
  </form>
 
  {action.type === "PROMISE" && (
- <button onClick={lockPromise} className="mt-3 w-full rounded-lg bg-emerald-400 px-5 py-2.5 text-sm font-bold text-[#062b16]">
+ <button disabled={!!busy || recording || !!typed.trim()} onClick={lockPromise} className="mt-3 w-full rounded-lg bg-emerald-400 px-5 py-2.5 text-sm font-bold text-[#062b16]">
  {action.amount && action.amount > 0 && action.amount < (shop?.remaining ?? shop?.amount ?? 0)
- ? `Lock a partial promise — ${formatTaka(action.amount)} on ${action.date} (${formatTaka((shop?.remaining ?? shop?.amount ?? 0) - action.amount)} still outstanding)`
+ ? `Lock a partial promise — ${formatTaka(action.amount)} on ${action.date} (${formatTaka((shop?.remaining ?? shop?.amount ?? 0) - action.amount)} outside this promise. Balance unchanged)`
  : `Lock the promise — ${formatTaka(action.amount && action.amount > 0 ? action.amount : (shop?.remaining ?? shop?.amount ?? 0))} on ${action.date}`}
  </button>
  )}
@@ -336,7 +370,8 @@ type Action =
  </button>
  )}
  <button
- onClick={() => { setLive(false); setTurns([]); setAction({ type: "NONE" }); }}
+ disabled={!!busy || recording}
+ onClick={() => { setTyped(""); setLive(false); setTurns([]); setAction({ type: "NONE" }); }}
  className="mt-3 w-full rounded-lg border border-hairline px-5 py-2 text-sm font-semibold text-vault-ink/70"
  >
  End call
@@ -345,7 +380,7 @@ type Action =
  )}
  {note && <p className="mt-3 text-sm leading-relaxed text-vault-ink/75">{note}</p>}
  <p className="mt-3 text-xs text-vault-muted">
- You are the retailer here — answer the AI, agree a day, watch it offer to lock the promise.
+ {companion?"Only enter the retailer’s own words while they are present. Review amount and date together.":"You are the retailer here — answer the AI, agree a day, watch it offer to lock the promise."}
  </p>
  </div>
  );
