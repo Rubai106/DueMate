@@ -135,7 +135,7 @@ test("2: practice agreement cannot commit; sample-script panel has no live dispu
     assert.doesNotMatch(src, /\/api\/disputes/, `${file} must not call the live disputes API`);
   }
   const respond = readFileSync(new URL("../app/api/call/respond/route.ts", import.meta.url), "utf8");
-  assert.match(respond, /const practice = !\(await isDisposableDemo\(\)\)/, "route decides practice from the dataset, not the client");
+  assert.match(respond, /const practice = !\(await isSampleScopeWorkspace\(session\.distributorId\)\)/, "route decides practice from the sample scope, not the client");
 });
 
 // --- 3: contact bypasses ------------------------------------------------------

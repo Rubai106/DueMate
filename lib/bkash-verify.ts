@@ -121,6 +121,23 @@ export function bkashQueryRetryDelaysMs(): number[] {
   return [500, 1500, 3000, 6000, 9000, 10000];
 }
 
+/** Backoff for a RE-check (owner pressing "Re-check with bKash", or
+ *  an automatic re-check round): short — 4 queries over ~5 seconds.
+ *  The long callback window above exists for the execute→query race
+ *  seconds after payment; a re-check happens minutes later, when
+ *  bKash either knows the transaction or does not, and making the
+ *  owner wait ~30s of backoff (plus grant/execute/query round
+ *  trips, ~45s observed) only to park again is pure delay. Still
+ *  unknown after the short window parks pending_verification and
+ *  auto-rechecks in the background, exactly as before; the owner
+ *  can also press re-check again. BKASH_QUERY_RETRY_DELAYS_MS
+ *  overrides both windows (tests). */
+export function bkashRecheckRetryDelaysMs(): number[] {
+  if (process.env.BKASH_QUERY_RETRY_DELAYS_MS !== undefined)
+    return bkashQueryRetryDelaysMs();
+  return [500, 1500, 3000];
+}
+
 /** Waits before each automatic re-check of a parked
  *  pending_verification attempt. BKASH_AUTO_RECHECK_DELAYS_MS
  *  overrides (tests use milliseconds). */
@@ -168,7 +185,7 @@ export function scheduleBkashAutoRecheck(attemptId: number): boolean {
           autoRecheckTries.delete(attemptId);
           return;
         }
-        const outcome = await verifyBkashAttempt(attempt);
+        const outcome = await verifyBkashAttempt(attempt, { recheck: true });
         if (outcome.kind !== "retryable") autoRecheckTries.delete(attemptId);
       } catch {
         // Best-effort: the attempt remains pending_verification and
@@ -275,7 +292,8 @@ export function classifyBkashQuery(
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export async function verifyBkashAttempt(
-  attempt: PaymentAttemptRow
+  attempt: PaymentAttemptRow,
+  opts: { recheck?: boolean } = {}
 ): Promise<BkashVerifyOutcome> {
   if (attempt.status === "verified") {
     return { kind: "already-verified", attemptId: attempt.id };
@@ -315,7 +333,7 @@ export async function verifyBkashAttempt(
     // here instead of failing the attempt; only a definitive answer
     // (Completed, Failed/Cancelled/Expired, Completed mismatch)
     // stops the loop early.
-    const delays = bkashQueryRetryDelaysMs();
+    const delays = opts.recheck ? bkashRecheckRetryDelaysMs() : bkashQueryRetryDelaysMs();
     let classified: BkashQueryClass = {
       kind: "retry",
       reason: "bKash has not confirmed this payment yet — checking again",

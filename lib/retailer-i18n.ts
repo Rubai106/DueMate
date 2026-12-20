@@ -367,6 +367,8 @@ const BN_ERRORS: Array<[RegExp, string]> = [
   [/online payment links unlock|online payment is not available/i, "এই দোকানে এখন অনলাইনে টাকা দেওয়া যাচ্ছে না। অনুগ্রহ করে সরাসরি পরিবেশককে টাকা দিন।"],
   [/workspace is suspended|suspended/i, "এই পরিবেশকের হিসাব এখন বন্ধ আছে। অনুগ্রহ করে সরাসরি পরিবেশকের সঙ্গে যোগাযোগ করুন।"],
   [/historical payment/i, "পুরোনো একটি পরিশোধ যাচাই হচ্ছে। এখন কিছু করতে হবে না — যাচাই শেষে আবার দেখুন।"],
+  [/confirm amount must match/i, "নিশ্চিত করার অঙ্কটি উপরে দেখানো বকেয়ার সমান হতে হবে। বকেয়া ভুল মনে হলে নিচে আপত্তি জানান।"],
+  [/disputed amount exceeds/i, "আপত্তির অঙ্কটি এই বিলের বকেয়ার চেয়ে বেশি। বকেয়া বা তার কম লিখুন, অথবা পুরো বিলের জন্য খালি রাখুন।"],
   [/balance changed|current balance|latest proposal|proposal expired/i, "বকেয়ার হিসাব বদলেছে। পৃষ্ঠাটি আবার লোড করে নতুন হিসাব দেখুন, অথবা আপত্তি জানান।"],
   [/settled/i, "এই বিল পরিশোধ হয়ে গেছে। এতে আর কিছু করার দরকার নেই।"],
   [/closed or under review|under review|paused/i, "এই বিল এখন পর্যালোচনায় আছে, তাই এটি বদলানো যাচ্ছে না। প্রয়োজনে সাহায্য চান।"],
@@ -401,11 +403,23 @@ const EN_ERRORS: Array<[RegExp, string]> = [
   [/csrf|sign in required|session/i, "This link session has ended. Ask your distributor for a new link and open it again."],
   [/checkout is already open/i, "A bKash payment for this bill is already open. Finish that payment, or wait a little and try again."],
   [/exceeds the invoice balance/i, "That amount is more than this bill still owes. Enter the amount still owed, or less."],
+  // Field-specific confirm/dispute amount errors: name the field and
+  // the fix, never a generic line (confirm 101 / dispute 101 on a
+  // ৳100 bill both landed here).
+  [/confirm amount must match|review the current balance or open a dispute/i, "That amount does not match what this bill still owes. Enter the exact remaining amount shown above to confirm it — or report a dispute below if the balance is wrong."],
+  [/review the current balance and submit whole taka/i, "Enter the amount to confirm in whole taka (for example 5000), matching the remaining amount shown above."],
+  [/disputed amount exceeds/i, "The disputed amount is more than this bill still owes. Enter the amount still owed or less — or leave it empty to dispute the whole bill."],
   [/disputed amount/i, "Enter the disputed amount in whole taka, no more than this bill still owes."],
 ];
 export function retailerError(t: RetailerStrings, error: unknown, fallback?: string): string {
   const text = typeof error === "string" && error.trim() ? error : "";
-  if (t === en) {
+  // Language from the dictionary's own words, never object identity:
+  // `t` reaches client components serialised from the server page, so
+  // `t === en` was always false in the browser and English readers
+  // got the Bangla generic error for every confirm/dispute failure.
+  // toggleLabel is "Language" only in the English dictionary.
+  const isEn = t.toggleLabel === "Language";
+  if (isEn) {
     for (const [pattern, line] of EN_ERRORS) if (pattern.test(text)) return line;
     // Never leak internal shorthand (snake_case statuses, field names)
     // to an English reader either.

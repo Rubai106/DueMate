@@ -19,7 +19,11 @@ type Action =
  | { type: "STOP" };
 
 
- export default function LiveCall({ shops, companion=false, practice=false }: { shops: CallShop[]; companion?:boolean; practice?:boolean }) {
+ // consentReason is the practice gate's plain-words verdict
+ // (lib/consent.ts practiceConsentGate) — the same reason the server
+ // enforces, shown before Start is pressed.
+ type PracticeShop = CallShop & { consentReason?: string };
+ export default function LiveCall({ shops, companion=false, practice=false }: { shops: PracticeShop[]; companion?:boolean; practice?:boolean }) {
  const router = useRouter();
  // Default to the first shop that can actually be called (v0.11.11,
  // review item 12): the list used to start with the disputed invoice,
@@ -114,6 +118,10 @@ type Action =
  if(!data){setNote("Connection interrupted. Refresh and check the invoice.");return;}
  if (!res.ok) {
  setNote(data.error ?? "The AI line is unavailable.");
+ // The gate may have changed since this page loaded (consent
+ // withdrawn, dispute opened): refresh the picker so the next
+ // verdict shown is the server's current one, with its reason.
+ router.refresh();
  return;
  }
  conversation.current={conversation:data.conversation,revision:data.revision};
@@ -141,6 +149,12 @@ type Action =
      : "Conversation ended. Collection on this bill is paused and a person will review it — no payment is being asked for meanwhile."));
  setNote(null);
  setLive(false);
+ // A stop/dispute in the sample scope changes the record (consent
+ // withdrawn / bill disputed): refresh so the picker and its gate
+ // verdict match the server instead of offering a stale start that
+ // is then refused. On real records practice changed nothing and
+ // the refreshed verdict is identical.
+ router.refresh();
  speak(data.reply);
  return;
  }
@@ -294,6 +308,10 @@ type Action =
  {shop && !shop.permission && !shop.disputed && (
  <div className="mt-4 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-[#7a5500]">
  <p>No permission — calls blocked for this shop.</p>
+ {/* The gate reason in full for a sample grant outside its scope
+     (the hint below would mislabel it staff-only); other states
+     are already explained by the hint. */}
+ {shop.consentReason && shop.consentLabel.startsWith("Sample") && <p className="mt-1">{shop.consentReason}</p>}
  <ConsentUnblockHint state={shop.consentBlockedState} withdrawnAt={shop.consentWithdrawnAt} className="mt-1" />
  </div>
  )}

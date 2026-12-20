@@ -103,7 +103,7 @@ test("item 3: retailer link page carries Referrer-Policy: no-referrer on every r
   assert.equal(good.status, 200);
   assert.equal(good.headers.get("Referrer-Policy"), "no-referrer", "valid-link page");
   const bad = await linkRoute.GET(new Request("http://localhost/retailer/link?token=not-a-token"));
-  assert.equal(bad.status, 404, "invalid link is a 404 (v0.25.6 D10)");
+  assert.equal(bad.status, 404, "invalid link is a 404 (v0.25.7 D10)");
   assert.equal(bad.headers.get("Referrer-Policy"), "no-referrer", "invalid-link page");
   const posted = await linkRoute.POST(new Request(`http://localhost/retailer/link?token=${token}`, withCsrf( { method: "POST" })));
   assert.equal(posted.status, 303, "POST consumes and redirects");
@@ -121,7 +121,7 @@ test("item 3: retailer link page loads no third-party resources", async () => {
   assert.doesNotMatch(html, /href\s*=\s*"https?:/i, "no absolute external links");
   assert.doesNotMatch(html, /url\(/i, "no CSS url() fetches");
   assert.doesNotMatch(html, /@import/i, "no CSS imports");
-  // The invalid page carries no link at all (v0.25.6 D10: a
+  // The invalid page carries no link at all (v0.25.7 D10: a
   // "Retailer view" link opened whatever session the browser held);
   // the valid page's only action is its own same-origin form.
   const bad = await linkRoute.GET(new Request("http://localhost/retailer/link?token=not-a-token"));

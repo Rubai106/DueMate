@@ -94,7 +94,10 @@ export async function POST(req: Request) {
         { status: 409 }
       );
     }
-    return bkashVerifyResponse(await verifyBkashAttempt(attempt));
+    // Manual re-check: short query-retry window (lib/bkash-verify.ts
+    // bkashRecheckRetryDelaysMs) — the owner is waiting on this
+    // request, and anything still unknown parks and auto-rechecks.
+    return bkashVerifyResponse(await verifyBkashAttempt(attempt, { recheck: true }));
   }
 
   if (action === "resolve") {

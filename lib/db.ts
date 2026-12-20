@@ -406,6 +406,22 @@ export async function isDemoScopeForInvoice(invoiceId: number, client?: DbClient
   return row?.disposable === true;
 }
 
+/** THE sample scope for Practice (consent gate + whether practice
+ *  saves sample records): the disposable demo dataset OR a seeded
+ *  sample workspace (distributors.is_demo) on the operational
+ *  database — the same per-workspace scope bKash sandbox already
+ *  uses (isDemoScopeForInvoice). Practice used to check only the
+ *  disposable dataset, so a seed-demo shop that started practice in
+ *  one scope was consent-blocked in the other with no explanation.
+ *  Every practice surface (page, respond route, call gate) must use
+ *  these two helpers so the verdict is deterministic. */
+export async function isSampleScopeWorkspace(distributorId: number): Promise<boolean> {
+  return (await isDisposableDemo()) || (await isSampleWorkspace(distributorId));
+}
+export async function isSampleScopeForInvoice(invoiceId: number): Promise<boolean> {
+  return (await isDisposableDemo()) || (await isDemoWorkspaceForInvoice(invoiceId));
+}
+
 export async function setShopRule(shopId: number, rule: DeliveryRule): Promise<void> {
   await exec("UPDATE shops SET delivery_rule = $1 WHERE id = $2", [JSON.stringify(rule), shopId]);
 }
@@ -1974,6 +1990,38 @@ export async function listOpenPaymentReconciliations(distributorId?: number): Pr
   );
 }
 
+/** How long a bKash attempt may sit in 'pending_verification'
+ *  ("waiting for bKash to confirm") before it is stale. The
+ *  callback's own retry window is ~30s and auto-rechecks run for
+ *  ~20 minutes; a row still waiting a day later is not going to
+ *  resolve itself (auto-recheck timers do not survive a restart),
+ *  and it inflated every waiting count meanwhile. */
+export const BKASH_STALE_PENDING_HOURS = 24;
+
+/** Mark stale waiting attempts failed so the waiting rows/counts
+ *  clear. Scoped to one distributor; attempts with an OPEN
+ *  reconciliation item are left alone (verified money awaiting a
+ *  decision is never swept). 'failed' is recoverable, not final:
+ *  the owner re-check (Settlement → bKash reconciliation, recent
+ *  failed attempts) settles it on a fresh Completed query proof,
+ *  exactly like any other failed attempt — so no completed payment
+ *  is stranded by the sweep, it just stops reading as "waiting".
+ *  Returns how many rows were marked. Called lazily wherever the
+ *  waiting set is listed or counted, so no cron is needed. */
+export async function expireStaleBkashAttempts(distributorId: number): Promise<number> {
+  const res = await exec(
+    `UPDATE payment_attempts pa SET status = 'failed'
+       FROM invoices i JOIN shops s ON s.id = i.shop_id
+      WHERE pa.invoice_id = i.id AND s.distributor_id = $1
+        AND pa.status = 'pending_verification'
+        AND pa.created_at < now() - ($2 || ' hours')::interval
+        AND NOT EXISTS (SELECT 1 FROM payment_reconciliations pr
+                         WHERE pr.attempt_id = pa.id AND pr.status = 'OPEN')`,
+    [distributorId, String(BKASH_STALE_PENDING_HOURS)]
+  );
+  return res.rowCount ?? 0;
+}
+
 export interface BkashAttemptNeedingVerificationRow extends PaymentAttemptRow {
   invoice_number: string;
   invoice_status: string;
@@ -1992,9 +2040,14 @@ export interface BkashAttemptNeedingVerificationRow extends PaymentAttemptRow {
 export async function listBkashAttemptsNeedingVerification(
   distributorId: number
 ): Promise<BkashAttemptNeedingVerificationRow[]> {
+  // Stale waiting rows (>24h) are marked failed first, so the panel
+  // never shows a day-old "awaiting confirmation" that nothing is
+  // actually re-checking (expireStaleBkashAttempts).
+  await expireStaleBkashAttempts(distributorId);
   // Every pending_verification attempt is listed (money bKash has not
   // answered for must never be crowded out of the panel); failed
-  // attempts stay bounded to the latest 20.
+  // attempts stay bounded to the latest 20 from the last 7 days, so
+  // old cancelled/failed checkouts clear off the panel on their own.
   // Dedupe by bKash payment id (v0.25.6, D4): one checkout, one row,
   // however many attempt rows point at it. Failed attempts on an
   // already-SETTLED invoice are excluded — the bill is paid, there is
@@ -2024,6 +2077,7 @@ export async function listBkashAttemptsNeedingVerification(
           WHERE s.distributor_id = $1
             AND pa.bkash_payment_id IS NOT NULL
             AND pa.status = 'failed'
+            AND pa.created_at > now() - interval '7 days'
             AND i.status <> 'SETTLED'
             AND NOT EXISTS (SELECT 1 FROM payment_reconciliations pr
                              WHERE pr.attempt_id = pa.id AND pr.status = 'OPEN')
@@ -5266,6 +5320,7 @@ export async function lookupInvoices(distributorId: number, query: string) {
 
 /** v0.22.0 — what is waiting for a person to check (not collected yet). */
 export async function pendingChecks(distributorId: number) {
+  await expireStaleBkashAttempts(distributorId);
   const r = await qOne<{ cash_n: number; cash_sum: number; notes_n: number; notes_sum: number; visits_n: number; bkash_n: number; bkash_sum: number }>(
     `SELECT
        (SELECT count(*)::int FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id
@@ -5289,14 +5344,24 @@ export async function pendingChecks(distributorId: number) {
  *  retailers with money still owed (the Retailers page's "Owing
  *  money" definition, owed > 0), not every shop on file; `disputes`
  *  is invoices needing a person (open dispute or human-review
- *  escalation, once per invoice) for the Agreements badge. */
+ *  escalation, once per invoice) for the Agreements badge.
+ *  `due` is the Follow-up list itself (app/dashboard/queue): every
+ *  non-settled bill with money still owed — including bills not due
+ *  yet and held bills (disputed / on hold / with a person, listed
+ *  last there). It used to count status='OPEN' only, so opening a
+ *  dispute dropped the badge (11 → 10) while its description said
+ *  held bills are included; count and description now agree, and a
+ *  bill leaves the count only when it settles or nothing is owed. */
 export async function sidebarCounts(distributorId: number): Promise<{ shops: number; due: number; disputes: number }> {
   const r = await qOne<{ shops: number; due: number; disputes: number }>(
     `SELECT (SELECT count(DISTINCT f.shop_id)::int FROM invoice_financial_state f
               JOIN shops s ON s.id = f.shop_id
               WHERE s.distributor_id = $1 AND f.status <> 'SETTLED'
                 AND greatest(f.accounting_remainder, 0) > 0) AS shops,
-            (SELECT count(*)::int FROM invoices WHERE distributor_id = $1 AND status = 'OPEN') AS due,
+            (SELECT count(*)::int FROM invoice_financial_state f
+              JOIN shops s ON s.id = f.shop_id
+              WHERE s.distributor_id = $1 AND f.status <> 'SETTLED'
+                AND greatest(f.accounting_remainder, 0) > 0) AS due,
             (SELECT count(DISTINCT i.id)::int FROM invoices i
               WHERE i.distributor_id = $1
                 AND (i.status = 'DISPUTED'

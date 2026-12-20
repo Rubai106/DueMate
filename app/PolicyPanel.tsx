@@ -8,6 +8,7 @@ import { formatDateBD } from "@/lib/dates";
 import { inputCls, ghostBtn, displayUsername } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
 import ConsentUnblockHint, { type ConsentBlockedState } from "./ConsentUnblock";
+import HumanReviewCases from "./HumanReviewCases";
 
 
 // Consent provenance (v0.11.16, review item 8): who granted calling
@@ -123,17 +124,6 @@ export default function PolicyPanel({
  setSummary("");
  setAssignee("");
  }
- router.refresh();
- }
-
- async function reassign(escalationId: number, nextAssignee: string) {
- const res = await fetch("/api/escalations/assign", {
- method: "POST",
- headers: { ...csrfHeaders(), "Content-Type": "application/json" },
- body: JSON.stringify({ escalationId, assignee: nextAssignee }),
- });
- const data = await res.json();
- setMsg(res.ok ? `${data.message} ${data.notify?.message ?? ""}`.trim() : data.error);
  router.refresh();
  }
 
@@ -305,37 +295,7 @@ export default function PolicyPanel({
  {escalations.length > 0 && (
  <>
  <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-vault-gold">With human review</p>
- <div className="mt-3 space-y-2">
- {escalations.map((e) => (
- <div key={e.id} className="rounded-xl border border-hairline px-4 py-2.5">
- <p className="text-sm leading-relaxed text-vault-ink/75">
- <b className="text-vault-ink">{e.shopName}</b> · {e.invoiceNumber} — {e.summary}
- </p>
- <p className="mt-1 text-xs text-vault-muted">
- {e.assignee ? (
- <>
- Assigned to <b className="text-vault-gold">{displayUsername(e.assignee)}</b>
- </>
- ) : (
- "Unassigned — visible to all staff"
- )}
- </p>
- <label className="mt-2 block text-xs text-vault-muted">
- Reassign
- <select
- className={inputCls + " mt-1"}
- value={e.assignee}
- onChange={(ev) => reassign(e.id, ev.target.value)}
- >
- <option value="" className="text-black">Unassigned</option>
- {staffNames.map((n) => (
- <option key={n} value={n} className="text-black">{displayUsername(n)}</option>
- ))}
- </select>
- </label>
- </div>
- ))}
- </div>
+ <HumanReviewCases cases={escalations} staffNames={staffNames} />
  </>
  )}
  </div>

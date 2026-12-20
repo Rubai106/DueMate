@@ -1,6 +1,6 @@
 // v0.25.0 — what needs a person today. Each item is a count of real rows
 // with a link to exactly those rows; nothing is estimated or invented.
-import { getPool } from "./db.ts";
+import { getPool, expireStaleBkashAttempts } from "./db.ts";
 
 export interface TodayAction {
   key: string;
@@ -12,6 +12,10 @@ export interface TodayAction {
 }
 
 export async function todayActions(tenant: number, todayISO: string, userId = 0): Promise<TodayAction[]> {
+  // Clear day-old "waiting for bKash" rows before counting them
+  // (lib/db.ts expireStaleBkashAttempts) — the count must agree
+  // with the Settlement panel, which sweeps the same way.
+  await expireStaleBkashAttempts(tenant);
   const { rows } = await getPool().query(
     `SELECT
        (SELECT count(*)::int FROM (

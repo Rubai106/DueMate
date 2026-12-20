@@ -1,4 +1,4 @@
-import { getUserByUsername } from "./db.ts";
+import { getPool, getUserByUsername } from "./db.ts";
 
 // Escalation assignment helpers (v0.11.8, gap 3). These live here —
 // not in app/api/escalations/route.ts — because Next.js route files
@@ -51,4 +51,34 @@ export function escalationNotify(assignee: string): {
     assignee,
     message: `Assigned to ${assignee} — it now shows in their "Assigned to you" list on the dashboard.`,
   };
+}
+
+/** Close a human-review case: the person has handled it, so the bill
+ *  stops being paused for human review (status DONE, the same end
+ *  state a dispute decision leaves escalations in). Tenant-scoped —
+ *  another distributor's case answers null, like a missing one.
+ *  Idempotent: closing an already-closed case reports
+ *  alreadyResolved instead of erroring, so a double tap or a retry
+ *  after a lost response is safe. */
+export async function resolveEscalation(
+  distributorId: number,
+  escalationId: number
+): Promise<{ id: number; status: "DONE"; alreadyResolved: boolean } | null> {
+  const pool = getPool();
+  const closed = await pool.query(
+    `UPDATE escalations e SET status = 'DONE'
+       FROM invoices i JOIN shops s ON s.id = i.shop_id
+      WHERE e.id = $1 AND e.invoice_id = i.id AND s.distributor_id = $2 AND e.status = 'OPEN'
+      RETURNING e.id`,
+    [escalationId, distributorId]
+  );
+  if (closed.rowCount) return { id: escalationId, status: "DONE", alreadyResolved: false };
+  const existing = await pool.query(
+    `SELECT e.status FROM escalations e
+       JOIN invoices i ON i.id = e.invoice_id JOIN shops s ON s.id = i.shop_id
+      WHERE e.id = $1 AND s.distributor_id = $2`,
+    [escalationId, distributorId]
+  );
+  if (!existing.rowCount) return null;
+  return { id: escalationId, status: "DONE", alreadyResolved: true };
 }

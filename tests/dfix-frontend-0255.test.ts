@@ -14,10 +14,12 @@ const read = (p: string) => readFileSync(path.join(process.cwd(), p), "utf8");
 
 test("D3: sidebar badges say what they count", () => {
   const sidebar = read("app/DashboardSidebar.tsx");
-  // Follow-up counts every OPEN invoice (future/held included): "open", not "due".
-  assert.match(sidebar, /key === "due" \? `\$\{n\} open`/);
+  // Follow-up counts every non-settled bill still owed (future/held/
+  // disputed included): "bills", not "due" — opening a dispute must
+  // not drop the count its description says includes held bills.
+  assert.match(sidebar, /key === "due" \? `\$\{n\} bills`/);
   assert.doesNotMatch(sidebar, /`\$\{n\} due`/);
-  assert.match(sidebar, /including bills not due yet and held bills/);
+  assert.match(sidebar, /including bills not due yet and held or disputed bills/);
   // Agreements counts invoices needing a person, not open commitments.
   assert.match(sidebar, /`\$\{n\} human review`/);
   assert.match(sidebar, /not open commitments/);
@@ -69,7 +71,7 @@ test("D5: weekly limit copy says owner-only everywhere", () => {
 test("D6: human-review cases surface near the top; escalate picker shows outstanding", () => {
   const page = read("app/dashboard/disputes/page.tsx");
   assert.match(page, /aria-label="Human review cases"/);
-  assert.match(page, /Not assigned yet/);
+  assert.match(read("app/HumanReviewCases.tsx"), /Not assigned yet/);
   assert.match(page, /<details open=\{humanReviewCount > 0\}/);
   assert.doesNotMatch(page, /with human review below, still waiting/);
   assert.match(page, /still owed` \}\)\);/);
