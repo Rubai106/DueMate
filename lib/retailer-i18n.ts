@@ -81,6 +81,24 @@ export interface RetailerStrings {
   reportButton: string;
   reporting: string;
   disputeSuccess: string;
+  // v0.26.0 — review-and-confirm before a dispute opens
+  disputeChooseType: string;
+  disputeScopeWhole: string;
+  disputeScopePart: string;
+  disputeDetailLabel: string;
+  disputeReview: string;
+  disputeReviewHeading: string;
+  disputeReviewNote: string;
+  disputeConfirm: string;
+  disputeBack: string;
+  disputeNeedType: string;
+  disputeNeedScope: string;
+  disputeNeedAmount: string;
+  disputeNeedDetail: string;
+  disputeInvoiceLabel: string;
+  disputeAmountRow: string;
+  disputeTypeRow: string;
+  disputeReasonRow: string;
   // Pay with bKash
   payHeading: string;
   paySandbox: string;
@@ -162,7 +180,7 @@ const en: RetailerStrings = {
   statusOpen: "Open",
   confirmed: "You confirmed",
   disputeOpen: "Dispute open — “{reason}”. No payment asks until a person resolves it.",
-  agreed: "Agreed: “{note}”",
+  agreed: "Dispute decision: “{note}”",
   toggleLabel: "Language",
   confirmHeading: "Confirm this balance",
   notePlaceholder: "Note (optional)",
@@ -188,10 +206,27 @@ const en: RetailerStrings = {
   reportButton: "Report it — a person reviews, no calls until then",
   reporting: "Reporting…",
   disputeSuccess: "Dispute open. Payment asks are paused for this invoice.",
+  disputeChooseType: "Choose what is wrong",
+  disputeScopeWhole: "The whole amount still owed ({amount})",
+  disputeScopePart: "Only part of it",
+  disputeDetailLabel: "What happened? (required)",
+  disputeReview: "Review before sending",
+  disputeReviewHeading: "Check your dispute",
+  disputeReviewNote: "Nothing is sent until you press Confirm. A person at the distributor reviews it; no payment is asked for on this bill meanwhile.",
+  disputeConfirm: "Confirm and send dispute",
+  disputeBack: "Go back and change",
+  disputeNeedType: "Choose what is wrong with the bill.",
+  disputeNeedScope: "Say whether you dispute the whole amount or only part of it.",
+  disputeNeedAmount: "Enter the amount you disagree with, in whole taka, up to {amount}.",
+  disputeNeedDetail: "Say what happened in a few words (at least 4 characters).",
+  disputeInvoiceLabel: "Bill",
+  disputeAmountRow: "Amount disputed",
+  disputeTypeRow: "Problem",
+  disputeReasonRow: "Your words",
   payHeading: "Pay with bKash — from your own phone",
   paySandbox: "Sandbox — test payment, no real money moves.",
   payBody:
-    "You will be taken to bKash to pay with your own wallet, OTP and PIN. You can pay part now: the bill settles only once it is fully paid. {remaining} still outstanding on this invoice.",
+    "You pay in bKash with your own wallet, OTP and PIN. Starting a payment is not a payment: your bill changes only after bKash confirms it. You can pay part now; the bill closes only when fully paid. {remaining} still outstanding.",
   ofTotal: "of {amount} total",
   payButton: "Pay with bKash — {amount}",
   openingBkash: "Opening bKash…",
@@ -269,7 +304,7 @@ const bn: RetailerStrings = {
   statusOpen: "খোলা আছে",
   confirmed: "আপনি নিশ্চিত করেছেন",
   disputeOpen: "বিরোধ খোলা আছে — “{reason}”। একজন মানুষ সমাধান না করা পর্যন্ত টাকা চাওয়া হবে না।",
-  agreed: "সম্মত হয়েছে: “{note}”",
+  agreed: "আপত্তির সিদ্ধান্ত: “{note}”",
   toggleLabel: "ভাষা",
   confirmHeading: "এই হিসাবটি নিশ্চিত করুন",
   notePlaceholder: "মন্তব্য (ঐচ্ছিক)",
@@ -295,10 +330,27 @@ const bn: RetailerStrings = {
   reportButton: "জানান — একজন মানুষ দেখবেন, ততক্ষণ কোনো ফোন নয়",
   reporting: "জানানো হচ্ছে…",
   disputeSuccess: "বিরোধ খোলা হয়েছে। এই চালানের জন্য টাকা চাওয়া বন্ধ আছে।",
+  disputeChooseType: "কী ভুল হয়েছে বেছে নিন",
+  disputeScopeWhole: "পুরো বকেয়া টাকা ({amount})",
+  disputeScopePart: "শুধু কিছু অংশ",
+  disputeDetailLabel: "কী হয়েছে? (লিখতে হবে)",
+  disputeReview: "পাঠানোর আগে দেখে নিন",
+  disputeReviewHeading: "আপনার আপত্তি মিলিয়ে নিন",
+  disputeReviewNote: "‘নিশ্চিত করুন’ না চাপা পর্যন্ত কিছু পাঠানো হবে না। ডিস্ট্রিবিউটরের একজন মানুষ দেখবেন; ততক্ষণ এই বিলের টাকা চাওয়া হবে না।",
+  disputeConfirm: "নিশ্চিত করে আপত্তি পাঠান",
+  disputeBack: "ফিরে গিয়ে বদলান",
+  disputeNeedType: "বিলে কী ভুল তা বেছে নিন।",
+  disputeNeedScope: "পুরো টাকা নিয়ে নাকি কিছু অংশ নিয়ে আপত্তি, তা বেছে নিন।",
+  disputeNeedAmount: "যত টাকা নিয়ে আপত্তি তা পূর্ণ সংখ্যায় লিখুন, {amount}-এর বেশি নয়।",
+  disputeNeedDetail: "কী হয়েছে কয়েক শব্দে লিখুন (অন্তত ৪টি অক্ষর)।",
+  disputeInvoiceLabel: "বিল",
+  disputeAmountRow: "আপত্তির টাকা",
+  disputeTypeRow: "সমস্যা",
+  disputeReasonRow: "আপনার কথা",
   payHeading: "বিকাশে পরিশোধ করুন — আপনার নিজের ফোন থেকে",
   paySandbox: "স্যান্ডবক্স — পরীক্ষামূলক পরিশোধ, আসল টাকা যায় না।",
   payBody:
-    "আপনাকে বিকাশে নেওয়া হবে — সেখানে নিজের ওয়ালেট, ওটিপি ও পিন দিয়ে পরিশোধ করবেন। এখন আংশিক পরিশোধ করতে পারেন: পুরো টাকা পরিশোধ হলেই বিল নিষ্পত্তি হবে। এই চালানে এখনও {remaining} বাকি আছে।",
+    "বিকাশে নিজের ওয়ালেট, ওটিপি ও পিন দিয়ে পরিশোধ করবেন। পরিশোধ শুরু করা মানেই পরিশোধ নয়: বিকাশ নিশ্চিত করার পরেই আপনার বিল বদলাবে। এখন আংশিক পরিশোধ করতে পারেন; পুরো টাকা পরিশোধ হলেই বিল বন্ধ হবে। এখনও {remaining} বাকি আছে।",
   ofTotal: "মোট {amount}-এর মধ্যে",
   payButton: "বিকাশে পরিশোধ করুন — {amount}",
   openingBkash: "বিকাশ খোলা হচ্ছে…",
@@ -359,6 +411,10 @@ export function retailerStrings(lang: RetailerLang): RetailerStrings {
 // English text. DRAFT COPY — needs native-speaker review like the rest of
 // this file (see CONGRESS/rc3/bangla-review-checklist.md).
 const BN_ERRORS: Array<[RegExp, string]> = [
+  [/press Confirm to send/i, "আপত্তিটি দেখে ‘নিশ্চিত করুন’ চাপুন — তার আগে কিছু পাঠানো হয় না।"],
+  [/Choose what is wrong/i, "বিলে কী ভুল তা বেছে নিন।"],
+  [/Say what happened in 4/i, "কী হয়েছে কয়েক শব্দে লিখুন (অন্তত ৪টি অক্ষর)।"],
+  [/whole amount or only part/i, "পুরো টাকা নিয়ে নাকি কিছু অংশ নিয়ে আপত্তি, তা বেছে নিন।"],
   // Specific gate messages first (v0.23.5): the bKash approval-gate
   // text contains "links", which the generic link-expired pattern
   // below used to claim — misdiagnosing it as an expired link.
@@ -391,6 +447,7 @@ const BN_ERRORS: Array<[RegExp, string]> = [
 // name the wrong fix. Map those to a plain, correct English line;
 // already-plain sentences pass through unchanged.
 const EN_ERRORS: Array<[RegExp, string]> = [
+  [/press Confirm to send/i, "Review the dispute and press Confirm — nothing is sent before that."],
   [/sandbox bKash test payments only run in the sample workspace/i, "Test bKash payments are not available for this shop. Please pay your distributor directly."],
   [/live bKash payments cannot run in the sample workspace/i, "Real bKash payments cannot run in this sample account. No money was taken."],
   [/online payment links unlock|online payment is not available/i, "Online payment is not available for this shop right now. Please pay your distributor directly."],

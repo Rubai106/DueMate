@@ -419,7 +419,8 @@ test("1b retailer routes: phone-only access fails, wrong-shop invoice rejected, 
     retailerDisputeRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/dispute",
     await retailerSessionCookie(shopB),
-    { invoiceId: invRetB2, category: "WRONG_CHARGE", reason: "wrong amount" }
+    // v0.26.0: a retailer dispute needs the explicit review-and-confirm fields.
+    { invoiceId: invRetB2, category: "WRONG_CHARGE", reason: "wrong amount", scope: "whole", confirmed: true }
   );
   assert.equal(ownDispute.res.status, 201);
   assert.equal(

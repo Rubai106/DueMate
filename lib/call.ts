@@ -19,7 +19,7 @@ import {
 import { practiceConsentGate } from "./consent.ts";
 import { canAskPayment, validatePromiseAmount, validatePromiseDate, addDaysISO } from "./rules.ts";
 import { dhakaTodayISO } from "./dates.ts";
-import { groqChatWithUsage, GROQ_CHAT_MODEL } from "./groq.ts";
+import { groqChatWithUsage, GROQ_CHAT_MODEL , groqErrorKind, groqFailureMessage, GROQ_AUTH_FIX } from "./groq.ts";
 import { recordUsage, recordTrace } from "./intelligence-db.ts";
 import { scrubProviderIdentifiers } from "./intelligence.ts";
 import { reserveAiUsage, finalizeAiUsage } from "./workspace.ts";
@@ -557,14 +557,16 @@ export async function runCallTurn(
       }
     }
     return { ok: true, ...parsed };
-  } catch {
+  } catch (e) {
     // Meter the failed turn too: AI cost reporting must count it as
     // an unpriced event (token usage unknown), not miss it entirely.
+    // v0.26.0: with the reason, so Settings and Practice agree.
+    const kind = groqErrorKind(e);
     try {
-      if (reservationId !== null) await finalizeAiUsage(reservationId, { success: false });
+      if (reservationId !== null) await finalizeAiUsage(reservationId, { success: false, errorKind: kind });
       else await recordUsage({ distributorId, provider: "groq", model: GROQ_CHAT_MODEL, feature: "browser_negotiation", requestType: "chat", success: false, inputTokens: null, outputTokens: null, idempotencyKey: randomUUID() });
     } catch {}
-    return { ok: false, status: 502, error: "The AI line is unavailable right now." };
+    return { ok: false, status: 502, error: kind === "auth" ? GROQ_AUTH_FIX : `The AI line is unavailable right now. ${groqFailureMessage(kind)}` };
   }
 }
 

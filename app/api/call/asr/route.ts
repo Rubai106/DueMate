@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { canPhoneCall } from "@/lib/call";
-import { groqTranscribeWithUsage } from "@/lib/groq";
+import { groqTranscribeWithUsage , groqErrorKind, GROQ_AUTH_FIX } from "@/lib/groq";
 import { requireStaffUser } from "@/lib/auth";
 import { callingGate, callLimitGate, reserveAiUsage, finalizeAiUsage } from "@/lib/workspace";
 import { listInvoices } from "@/lib/db";
@@ -97,8 +97,9 @@ export async function POST(req: Request) {
       });
     } catch {}
     return NextResponse.json({ text: result.text, audioSeconds: result.audioSeconds });
-  } catch {
-    try { await finalizeAiUsage(reservation.reservationId!, { success: false }); } catch {}
-    return NextResponse.json({ error: "Could not hear that — try again." }, { status: 502 });
+  } catch (e) {
+    const kind = groqErrorKind(e);
+    try { await finalizeAiUsage(reservation.reservationId!, { success: false, errorKind: kind }); } catch {}
+    return NextResponse.json({ error: kind === "auth" ? GROQ_AUTH_FIX : "Could not hear that — try again.", errorKind: kind }, { status: 502 });
   }
 }

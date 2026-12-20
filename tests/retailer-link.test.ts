@@ -261,7 +261,7 @@ test("direct-send: disabled without a usable phone, with the existing note", () 
 
 test("direct-send: copy option makes a link first when there is none, then copies it", async () => {
   assert.match(panelSrc, /Copy link/, "copy option stays");
-  assert.match(panelSrc, /✓ Copied — send it to the retailer/, "copied confirmation");
+  assert.match(panelSrc, /Copied the bill link for/, "copied confirmation"); // v0.26.0: names the shop and shows the link
   const copyAt = panelSrc.indexOf("async function copy()");
   assert.ok(copyAt > -1, "copy handler exists");
   const makeFirst = panelSrc.indexOf("value = await makeLink()", copyAt);

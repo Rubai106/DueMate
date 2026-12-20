@@ -43,57 +43,35 @@ export default function OnboardingChecklist({
   if (hidden) return null;
   const doneCount = items.filter((i) => i.done).length;
 
+  const next = items.find((i) => !i.done);
+  const pct = Math.round((doneCount / Math.max(1, items.length)) * 100);
+  // v0.26.0: compact — a progress bar, the steps as one row of pills,
+  // and a single call to action for the next step (no paragraph per step;
+  // the hint is the pill's tooltip and the next step's subline).
   return (
-    <section
-      aria-label="Getting started"
-      className="rounded-md border border-hairline bg-vault-panel p-4"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-vault-muted">
-            Getting started · {doneCount} of {items.length} done
-          </p>
-          <h2 className="mt-1 text-base font-semibold">
-            Welcome to DueMate, {businessName}.
-          </h2>
-          <p className="mt-1 max-w-xl text-[0.9rem] leading-relaxed text-vault-muted">
-            {statusLine}
-          </p>
+    <section aria-label="Getting started" className="rounded-xl border border-hairline bg-surface px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-vault-muted">Getting started · {doneCount} of {items.length} done</p>
+          <h2 className="mt-0.5 text-sm font-semibold">Welcome to DueMate, {businessName}. <span className="font-normal text-vault-muted">{statusLine}</span></h2>
         </div>
-        {canDismiss && (
-          <button
-            onClick={dismiss}
-            disabled={busy}
-            className="rounded-lg border border-hairline px-3 py-1.5 text-xs font-semibold text-vault-muted transition-colors hover:border-vault-gold hover:text-vault-ink"
-          >
-            Dismiss
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {next && <a href={next.href} className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-4 text-sm font-semibold text-white hover:bg-vault-goldsoft">Do it → {next.label}</a>}
+          {canDismiss && (
+            <button onClick={dismiss} disabled={busy}
+              className="min-h-11 rounded-lg border border-hairline px-3 text-xs font-semibold text-vault-muted transition-colors hover:border-vault-gold hover:text-vault-ink">Dismiss</button>
+          )}
+        </div>
       </div>
-      <ul className="mt-3 divide-y divide-hairline">
-        {items.map((item) => (
-          <li
-            key={item.label}
-            className="flex flex-wrap items-center justify-between gap-3 py-2.5"
-          >
-            <div className="text-sm">
-              <span aria-hidden className={item.done ? "text-accent" : "text-vault-gold"}>
-                {item.done ? "✓ " : "○ "}
-              </span>
-              <b className={item.done ? "font-medium text-vault-muted" : ""}>{item.label}</b>
-              <span className="block text-xs text-vault-muted">{item.hint}</span>
-            </div>
-            {!item.done && (
-              <a
-                href={item.href}
-                className="inline-flex min-h-10 items-center rounded-md bg-vault-gold px-3 text-sm font-semibold text-white hover:bg-vault-goldsoft"
-              >
-                Do it →
-              </a>
-            )}
+      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#ece7da]" aria-hidden><div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} /></div>
+      <ol className="mt-3 flex flex-wrap gap-1.5">
+        {items.map((item, k) => (
+          <li key={item.label} title={item.hint}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${item.done ? "border-[#bcdcc4] bg-[#eef7f0] text-[#1d5b2c]" : item === next ? "border-vault-gold bg-surface font-semibold text-vault-ink" : "border-hairline text-vault-muted"}`}>
+            <span aria-hidden>{item.done ? "✓" : k + 1}</span>{item.label}<span className="sr-only">{item.done ? " (done)" : ` — ${item.hint}`}</span>
           </li>
         ))}
-      </ul>
+      </ol>
     </section>
   );
 }

@@ -131,7 +131,9 @@ test("F-02: a hung provider surfaces as 502 through runCallTurn (the existing pa
   assert.equal(res.ok, false, "a hung provider must not hang the turn — it must fail");
   if (!res.ok) {
     assert.equal(res.status, 502, "the existing 502 path surfaces the timeout");
-    assert.equal(res.error, "The AI line is unavailable right now.");
+    // v0.26.0: same opening sentence, now followed by the reason (timeout).
+    assert.match(String(res.error), /^The AI line is unavailable right now\./);
+    assert.match(String(res.error), /did not answer in time/);
   }
   assert.ok(elapsed < 5000, `the turn must answer in ~50 ms, not hang — took ${elapsed} ms`);
 });

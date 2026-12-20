@@ -97,7 +97,7 @@ export async function getInvoiceEvidence(
   if (!number) return null;
   const inv = await one<any>(
     `SELECT i.id, i.number, i.amount, i.due_date, i.created_at,
-            i.credited_total, f.status, f.written_off, s.name AS shop_name
+            i.credited_total, f.status, f.written_off, s.name AS shop_name, s.id AS shop_id
        FROM invoices i
        JOIN shops s ON s.id = i.shop_id
        JOIN invoice_financial_state f ON f.id = i.id
@@ -285,6 +285,7 @@ export async function getInvoiceEvidence(
       id: invoiceId,
       number: String(inv.number),
       shopName: String(inv.shop_name),
+      shopId: n(inv.shop_id),
       amount: n(inv.amount),
       dueDate: iso(inv.due_date).slice(0, 10),
       originalDueDate: origDue?.original_due_date ? String(origDue.original_due_date).slice(0, 10) : null,

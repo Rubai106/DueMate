@@ -1,0 +1,84 @@
+// v0.26.0 — the contact window, from ONE source.
+//
+// Before this, three places decided "may we contact now?" differently:
+// the collection policy used the workspace row, else CALL_HOURS, else
+// 20:00–09:00, but exempted bill links entirely when no row existed;
+// the call gate used CALL_HOURS (default 09:00–20:00); and no page
+// showed the window or used it to disable buttons. At 20:50 the links
+// and buttons stayed live while calls were refused.
+//
+// Now every surface (policy engine, Settings, queue, retailer list,
+// shop page, follow-up page) resolves the window here:
+//   1. the workspace's own setting (collection_policy_settings), else
+//   2. the server's CALL_HOURS_START / CALL_HOURS_END, else
+//   3. 09:00–20:00 Asia/Dhaka.
+// Times are minutes after midnight, Asia/Dhaka. Pure functions only, so
+// tests can pin the boundaries without a database.
+
+export interface ContactWindow {
+  /** Minutes after midnight when contact may start (inclusive). */
+  openMin: number;
+  /** Minutes after midnight when contact must stop (exclusive). */
+  closeMin: number;
+  source: "workspace" | "server" | "default";
+}
+
+export const DEFAULT_WINDOW: ContactWindow = { openMin: 9 * 60, closeMin: 20 * 60, source: "default" };
+
+export function parseHHMM(v: string | undefined | null): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(v ?? "").trim());
+  if (!m) return null;
+  const mins = Number(m[1]) * 60 + Number(m[2]);
+  return Number(m[2]) < 60 && mins >= 0 && mins < 1440 ? mins : null;
+}
+
+export function fmtMin(m: number): string {
+  return `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+/** Resolve the window. `settings` is the workspace's
+ *  collection_policy_settings row (or null); its quiet_start_hour is the
+ *  window's close and quiet_end_hour its open. */
+export function resolveContactWindow(
+  settings: { quiet_start_hour?: unknown; quiet_end_hour?: unknown } | null | undefined,
+  env: Record<string, string | undefined> = process.env
+): ContactWindow {
+  if (settings && settings.quiet_start_hour != null && settings.quiet_end_hour != null) {
+    return { openMin: Number(settings.quiet_end_hour) * 60, closeMin: Number(settings.quiet_start_hour) * 60, source: "workspace" };
+  }
+  const open = parseHHMM(env.CALL_HOURS_START), close = parseHHMM(env.CALL_HOURS_END);
+  // Equal start and end (e.g. 00:00–00:00) means no daily restriction.
+  if (open !== null && close !== null) return { openMin: open, closeMin: close, source: "server" };
+  return DEFAULT_WINDOW;
+}
+
+export function windowLabel(w: ContactWindow): string {
+  return `${fmtMin(w.openMin)}–${fmtMin(w.closeMin)}`;
+}
+
+/** Minutes after midnight in Asia/Dhaka (UTC+6, no DST). */
+export function dhakaMinutesOf(now: Date): number {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit", hour12: false,
+  }).formatToParts(now);
+  const h = Number(parts.find((p) => p.type === "hour")?.value ?? 0) % 24;
+  const m = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
+  return h * 60 + m;
+}
+
+/** Inside the window: open <= now < close (an overnight window, open
+ *  after close, wraps midnight). */
+export function insideWindow(w: ContactWindow, now: Date = new Date()): boolean {
+  const t = dhakaMinutesOf(now);
+  if (w.openMin === w.closeMin) return true;
+  return w.openMin < w.closeMin ? t >= w.openMin && t < w.closeMin : t >= w.openMin || t < w.closeMin;
+}
+
+/** Quiet-window form the policy engine uses (quiet from close to open). */
+export function asQuiet(w: ContactWindow): { start: number; end: number } {
+  return { start: w.closeMin, end: w.openMin };
+}
+
+export function quietMessage(w: ContactWindow): string {
+  return `Outside contact hours (${windowLabel(w)} Bangladesh time). Try again at ${fmtMin(w.openMin)}.`;
+}

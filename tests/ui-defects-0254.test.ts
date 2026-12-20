@@ -96,7 +96,7 @@ test("10: toasts carry shop/invoice; hidden search filters are visible and clear
   assert.match(blocks, /sel\?\.shopName.*sel\?\.number.*data\.message/);
   assert.match(read("app/DisputeResolveCard.tsx"), /d\.shopName.*d\.number.*ok/);
   const retailers = read("app/dashboard/retailers/page.tsx");
-  assert.match(retailers, /Searching all retailers — the filter above is paused/);
+  assert.match(retailers, /Searching all retailers — filters are paused/); // v0.26.0 wording
   assert.doesNotMatch(retailers, /\{!query && \(\s*<nav aria-label="Show"/);
   assert.match(read("app/dashboard/queue/page.tsx"), /Clear the due-date filter/);
   assert.match(read("app/dashboard/settlement/page.tsx"), /Clear search/);
@@ -148,7 +148,8 @@ test("10: status wording, close-out reversed dates, no '(or null)', ROI clamp no
   assert.doesNotMatch(read("app/dashboard/evidence/page.tsx"), /<td>\{[mr]\.status\}<\/td>/);
   const closeOut = read("app/dashboard/close-out/page.tsx");
   assert.match(closeOut, /The start date .* is after the end date/);
-  assert.match(closeOut, /Swap the dates and apply again/);
+  assert.match(closeOut, /Swap them — the start must come first/); // v0.26.0: refused, not replaced
+  assert.match(closeOut, /No summary or export was produced/);
   for (const f of ["app/api/routes/assign/route.ts", "app/api/shops/[id]/credit-limit/route.ts"]) {
     assert.doesNotMatch(read(f), /\(or null\)/, f);
   }

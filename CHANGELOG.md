@@ -1,5 +1,42 @@
 # Changelog
 
+## v0.26.0 — Full audit, 13 defect fixes and redesign (20 Dec)
+
+Branch `fix/audit-redesign-0260`, based on `main` at `d7fb7ae` (v0.25.8). Migrations `0038_contact_window_and_ai_errors` and `0039_phone_change_is_not_opt_out` are additive. Every defect below has a regression test (`tests/regressions-0260.test.ts`) and a browser check (`scripts/journeys-0260.mjs`, journey 9). QA report: [docs/QA-REPORT-0260.md](docs/QA-REPORT-0260.md).
+
+- **1 · Groq 401.** Groq failures are now classified as authentication (401/403), rate limit, provider error, timeout, network or bad response (`lib/groq.ts`). An invalid key shows the exact fix: add a fresh `GROQ_API_KEY` in Render → your service → Environment, then redeploy or restart. The key is never shown or logged, and a failure is never reported as success. Retry works once the key is fixed.
+- **2 · Opt-out enforced.** A retailer who asked not to be contacted is flagged on Retailers, the retailer page and Who to contact. Follow up, Record a visit and the bill link are disabled with the reason. The server refuses bill links (409), SR visits (403) and staff-started calls, visits and in-person contact (403). A conversation the retailer starts can still be recorded.
+- **3 · Dispute review and confirm.** Nothing is pre-chosen. The retailer picks the problem, says whole bill or part (and types the part, which must not exceed what is still owed), explains in their own words, checks a summary and presses Confirm. The server refuses requests without `confirmed: true`, a chosen category, an explanation and whole/part. Repeats do not open a second dispute.
+- **4 · Agreement receipts kept.** The retailer page labels a dispute resolution as "Dispute decision", never "Agreed". The agreement line keeps its original amount and date. The receipt check shows the original terms as unchanged and any later event (for example "under review after a dispute decision") separately.
+- **5 · Pending bKash visible.** The retailer page lists bKash attempts as pending, failed, abandoned, stale (still marked pending on an already-settled bill) or confirmed. Pending attempts are never counted. A bill with a payment in flight moves to "Waiting" in Who to contact, and its next step no longer says "nothing pending".
+- **6 · One contact window.** `lib/contact-window.ts` resolves the window: the workspace setting (new **Settings → Contact rules**, owner only, changes logged), else `CALL_HOURS_*`, else 09:00–20:00. It applies to every contact channel, including bill links, which were previously exempt. Buttons, notices and server checks all read it.
+- **7 · Allocations.** Payments on the evidence timeline are numbered per invoice ("Payment 1 of 2") instead of by global ids that looked like skipped entries. A legacy entry larger than its invoice (৳9,999 on ৳300) is flagged as needing review, never shown as allocated, and cannot be offered for a confirmation that must fail. Confirmed cash not on any bill is shown on the retailer page and the evidence page. Records are not rewritten.
+- **8 · Invalid phones.** "abc" and other non-mobile numbers are flagged with a correction path. Recorded calls against them are refused (409). A corrected number restores the call action, subject to permission, opt-out and contact hours.
+- **9 · Copy bill link.** The panel names the shop on success and shows the exact link. On failure it says "Not copied" and leaves the link in a box to copy by hand; it never claims success.
+- **10 · Close-out periods.** Reversed, same-day and future periods are refused, with no summary and no download. The API refuses the same periods (400).
+- **11 · bKash wording.** The retailer pay text and the bKash return pages separate "started" from "confirmed". Sandbox pages say no real money moved.
+- **12 · Queue order.** Who to contact shows three groups (follow up now, waiting, do not ask). Within each: oldest due date first, then larger amount, then retailers who kept every earlier commitment, then name and number. The sentence on the page is the comparator (`lib/worklist.ts`). Ranks are computed before search.
+- **13 · One AI status.** Settings and Practice read the same `aiAssistanceStatus()`, with states not configured, configured but untested, active, needs attention and authentication failed. Practice is labelled "browser only, not a phone call".
+- **Found during the audit:**
+  - Correcting a phone number used to mark the retailer as having asked not to be contacted, blocking visits and links. The trigger now records "no permission for the new number" (migration 0039 relabels affected rows, with audit).
+  - The retailer page said "Overdue with nothing pending — follow up" while a bKash payment was in progress.
+  - The follow-up page offered "Shop visit — record it" for an opted-out retailer.
+  - A visit could be recorded outside contact hours from the follow-up page.
+  - Today listed opted-out retailers among those to contact.
+- **Redesign.** A shared kit (`app/dashboard/kit.tsx`): page header, stat tiles, cards, status chips, notices, and buttons that are disabled with a reason.
+  - Today: four figures plus cards.
+  - Retailers: four figures, filter chips with counts, contact flags and next date.
+  - Retailer page: status chips, one notice per restriction, four money tiles, and cards for invoices, payments (bKash / unallocated / recorded), agreements, disputes and activity.
+  - Who to contact: grouped worklist.
+  - Settings: business, contact rules, AI, payments, setup and system cards.
+  - Payments: four summary tiles.
+  - Getting started: compact progress.
+- **Tests.**
+  - 14 new regression tests.
+  - Pins updated where wording or layout changed; each update is commented with its intent.
+  - Time-dependent route tests now open the server window explicitly.
+  - CI gains a `journeys` job.
+
 ## v0.25.8 — major/minor live-E2E fixes (20 Dec)
 bKash trxID never overwritten (mismatch refused), dispute amount frozen at opening, shop full-record includes payment/confirmation/cap/consent/contact/route events (migration 0037), Groq status finalized-only, Practice eligible-first default, cap-0 guard; UI minors: shop preselect, dropdown refresh, blank-limit stated, retailer link URL/QR, over-balance submit disabled, find-invoice clear, filter links, revoked invite hidden, ageing held label, Bangla receipt labels, chip contrast, copy typos.
 

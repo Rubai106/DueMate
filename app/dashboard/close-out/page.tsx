@@ -37,16 +37,34 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
   const { distributorId, role } = await dashboardSession();
   if (!canViewOfficeReports(role)) return (<><TopBar section="close-out" /><p className="m-7 rounded-md border border-hairline bg-vault-panel px-4 py-3 text-sm">Only the owner or an accountant can open Close-out & export.</p></>);
   const today = dhakaToday();
-  const to = isRealCalendarDate(sp.to ?? "") ? sp.to! : today;
-  const from = isRealCalendarDate(sp.from ?? "") && sp.from! < to ? sp.from! : addDays(to, -30);
-  const reversed = isRealCalendarDate(sp.from ?? "") && isRealCalendarDate(sp.to ?? "") && sp.from! > sp.to!;
-  const sameDay = isRealCalendarDate(sp.from ?? "") && sp.from === sp.to;
-  const dateError = reversed
-    ? `The start date (${sp.from}) is after the end date (${sp.to}) — showing the last 30 days instead. Swap the dates and apply again.`
-    : sameDay
-      ? `Start and end are the same day (${sp.from}) — a close-out period needs the start before the end, so the last 30 days are showing instead.`
-      : (sp.from || sp.to) && (from !== sp.from || to !== sp.to)
-        ? "Those dates could not be used (both must be real yyyy-mm-dd dates, start before end) — showing the last 30 days instead." : null;
+  // v0.26.0: a period the owner asked for is either used exactly or
+  // refused — never silently swapped for "the last 30 days" with the
+  // summary and downloads still on screen (that read as if the reversed
+  // range had been accepted). Default (no dates given): last 30 days.
+  const asked = Boolean(sp.from || sp.to);
+  const fromOk = !sp.from || isRealCalendarDate(sp.from), toOk = !sp.to || isRealCalendarDate(sp.to);
+  const to = sp.to && toOk ? sp.to : today;
+  const from = sp.from && fromOk ? sp.from : addDays(to, -30);
+  const dateError = !fromOk || !toOk
+    ? "Enter both dates as real calendar dates in yyyy-mm-dd form (for example 2026-12-01)."
+    : from > to ? `The start date (${from}) is after the end date (${to}). Swap them — the start must come first.`
+    : from === to ? `Start and end are the same day (${from}). A close-out period needs the start before the end.`
+    : to > today ? `The end date (${to}) is in the future. Choose today (${today}) or earlier.`
+    : null;
+  if (asked && dateError) {
+    return (
+      <>
+        <TopBar section="close-out" />
+        <div className="px-5 pb-24 pt-6 min-[901px]:px-7 min-[901px]:pt-[26px]">
+          <section className={cardCls} aria-label={t.closeOutTitle}>
+            <h2 className="font-vault text-[1.15rem] font-semibold">{t.closeOutTitle}</h2>
+            <p role="alert" className="mt-3 rounded-lg border border-red-400/50 bg-red-50 px-3 py-2 text-sm text-[#b3261e]">{dateError} No summary or export was produced.</p>
+            <PeriodForm t={t} from={sp.from ?? ""} to={sp.to ?? ""} />
+          </section>
+        </div>
+      </>
+    );
+  }
   // Closing on today: capture today's snapshot first (owner/
   // accountant visit, same as the ageing page) so actual closing
   // is a real dated figure, not a reconstruction.
@@ -93,29 +111,8 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
         <section className={cardCls} aria-label={t.closeOutTitle}>
           <Kicker>{t.closeOutTitle} · {from} → {to} (Asia/Dhaka)</Kicker>
           <h2 className="mt-2 font-vault text-[1.15rem] font-semibold">{t.closeOutTitle}</h2>
-          {dateError && <p role="alert" className="mt-2 rounded-lg border border-red-400/50 px-3 py-2 text-sm text-[#b3261e]">{dateError}</p>}
           <p className="mt-1 max-w-3xl text-sm text-vault-muted">{t.closeOutIntro}</p>
-          <form className="mt-4 flex flex-wrap items-end gap-3" method="get">
-            <div>
-              <label htmlFor="close-from" className="text-sm">{t.periodFrom} (yyyy-mm-dd)</label>
-              <input id="close-from" name="from" type="text" inputMode="numeric" placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" defaultValue={dateError && sp.from ? sp.from : from}
-                className={inputCls + " mt-1 min-h-11"} />
-            </div>
-            <div>
-              <label htmlFor="close-to" className="text-sm">{t.periodTo} (yyyy-mm-dd)</label>
-              <input id="close-to" name="to" type="text" inputMode="numeric" placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" defaultValue={dateError && sp.to ? sp.to : to}
-                className={inputCls + " mt-1 min-h-11"} />
-            </div>
-            <button className={ghostBtn + " min-h-11"} type="submit">{t.applyPeriod}</button>
-            {canExport(role) && (
-              <>
-                <a className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-vault-gold hover:text-vault-goldsoft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold"
-                  href={download("csv")} download>{t.downloadCsv}</a>
-                <a className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-vault-gold hover:text-vault-goldsoft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold"
-                  href={download("json")} download>{t.downloadJson}</a>
-              </>
-            )}
-          </form>
+          <PeriodForm t={t} from={from} to={to} downloads={canExport(role) ? { csv: download("csv"), json: download("json") } : null} />
           {!canExport(role) && (
             <p className="mt-3 text-sm text-vault-muted" role="note">
               Downloads are for the owner or an accountant. The figures above are read-only for your role.
@@ -146,5 +143,28 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
         </section>
       </div>
     </>
+  );
+}
+
+function PeriodForm({ t, from, to, downloads }: { t: ReturnType<typeof intelligenceStrings>; from: string; to: string; downloads?: { csv: string; json: string } | null }) {
+  const link = "inline-flex min-h-11 items-center px-2 text-sm font-semibold text-vault-gold hover:text-vault-goldsoft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold";
+  return (
+    <form className="mt-4 flex flex-wrap items-end gap-3" method="get">
+      <div>
+        <label htmlFor="close-from" className="text-sm">{t.periodFrom} (yyyy-mm-dd)</label>
+        <input id="close-from" name="from" type="text" inputMode="numeric" placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" defaultValue={from}
+          className={inputCls + " mt-1 min-h-11"} />
+      </div>
+      <div>
+        <label htmlFor="close-to" className="text-sm">{t.periodTo} (yyyy-mm-dd)</label>
+        <input id="close-to" name="to" type="text" inputMode="numeric" placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" defaultValue={to}
+          className={inputCls + " mt-1 min-h-11"} />
+      </div>
+      <button className={ghostBtn + " min-h-11"} type="submit">{t.applyPeriod}</button>
+      {downloads && (<>
+        <a className={link} href={downloads.csv} download>{t.downloadCsv}</a>
+        <a className={link} href={downloads.json} download>{t.downloadJson}</a>
+      </>)}
+    </form>
   );
 }

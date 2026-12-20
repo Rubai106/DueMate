@@ -23,6 +23,8 @@ import { copyText } from "../lib/clipboard.ts";
 export interface CaseProps {
   shopId: number; shopName: string; phone: string | null; invoiceId: number; number: string; remaining: number; dueDate: string; dueLabel: string;
   version: number; canCall: boolean; canCollect: boolean; permissionMissing: boolean; withdrawn: boolean;
+  /** v0.26.0: set when outside the workspace contact window — nothing we start may reach the retailer. */
+  outsideHours?: string | null;
   distributorName: string; staffName: string; today: string;
   openProposal: { id: number; amount: number; date: string } | null;
 }
@@ -148,10 +150,10 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
               <div className="mt-2 flex flex-wrap gap-2">
                 <button type="button" className="inline-flex min-h-11 items-center rounded-md bg-vault-gold px-4 font-semibold text-white hover:bg-vault-goldsoft"
                   onClick={() => { setMode("inbound"); setOutcome(""); setSaved(null); }}>They contacted us — record it</button>
-                <button type="button" className="inline-flex min-h-11 items-center rounded-md border border-[#c9a227] bg-white/60 px-4 font-semibold hover:bg-white"
-                  onClick={() => { setMode("visit"); setOutcome(""); setSaved(null); }}>Shop visit — record it</button>
+                {!c.withdrawn && !c.outsideHours && <button type="button" className="inline-flex min-h-11 items-center rounded-md border border-[#c9a227] bg-white/60 px-4 font-semibold hover:bg-white"
+                  onClick={() => { setMode("visit"); setOutcome(""); setSaved(null); }}>Shop visit — record it</button>}
               </div>
-              <p className="mt-2 text-xs">Use “They contacted us” if the retailer phoned you or came to the office (no call permission needed for a conversation they started). Use “Shop visit” after going to the shop.</p>
+              <p className="mt-2 text-xs">Use “They contacted us” if the retailer phoned you or came to the office (no call permission needed for a conversation they started).{!c.withdrawn && !c.outsideHours ? " Use “Shop visit” after going to the shop." : ""}</p>
             </div>
           )}
           {(c.canCall || dialled) && <Guide c={c} />}
@@ -160,6 +162,7 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
       {mode === "visit" && (
         <p className="text-sm text-vault-muted">{c.withdrawn
           ? "This retailer asked not to be contacted. Do not visit to ask about money. If they come to you, use “They contacted us”."
+          : c.outsideHours ? `${c.outsideHours} If the retailer comes to you, use “They contacted us”.`
           : "Record a visit after you have been to the shop. No phone number is needed. If the retailer agrees to terms, they can confirm on this device or on their own phone."}</p>
       )}
       {mode === "inbound" && (
@@ -171,7 +174,7 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
           <p className="font-semibold">{saved.text}</p>
           <button type="button" className="mt-2 min-h-11 text-sm font-semibold text-vault-gold" onClick={() => { setSaved(null); setOutcome(""); }}>Record something else</button>
         </section>
-      ) : !(mode === "call" && !c.canCall) && !(mode === "visit" && c.withdrawn) ? (
+      ) : !(mode === "call" && !c.canCall) && !(mode === "visit" && (c.withdrawn || c.outsideHours)) ? (
         <form onSubmit={save} className="grid gap-3 rounded-md border border-hairline bg-vault-panel p-4">
           <fieldset>
             <legend className="font-semibold">{mode === "call" ? "After the call: what happened?" : mode === "visit" ? "What happened on the visit?" : "What happened?"}</legend>

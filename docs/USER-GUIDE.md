@@ -1,4 +1,4 @@
-# User guide (v0.25.8)
+# User guide (v0.26.0)
 
 DueMate has six places. You see only the ones your role needs.
 
@@ -29,20 +29,22 @@ Today shows these four steps until they are done.
 
 ## Every day
 
-**Today:** read *Needs action* first. It lists cash to verify, disputes with no reviewer, callbacks due, commitments due or missed, things we promised retailers, credit notes and field visits waiting. Each line opens exactly those records. *Money position* defines every number in a line:
+**Today:** four figures at the top — outstanding, overdue, verified this month, commitments due — then *Needs action* (cash to verify, disputes with no reviewer, callbacks due, commitments due or missed, credit notes, field visits), the retailers to contact, and this week's commitments. Every figure opens the records behind it.
 
-> Owed = can be collected + disputed + on hold.
+> Owed = can be collected + disputed + on hold. Reported cash, bKash payments in progress, commitments and proposals are never added.
 
-**Follow-up → Who to contact:** the list is already in order: most overdue and biggest first, with a small lift for retailers who kept earlier commitments. Each row says why it is listed and gives one status:
-- Ready to call
-- No phone — visit
-- No call permission — visit
-- Follow up on (date)
-- Waiting for retailer's answer
-- Committed for (date)
-- Verify payment first
-- Disputed — do not ask
-- Follow-up blocked (with when to reconsider)
+**Follow-up → Who to contact** has three groups, always in this order:
+- **Follow up now** — bills you may chase;
+- **Waiting** — nothing to ask yet (cash or a credit note to verify, a bKash payment in progress, a confirmed commitment, a proposal waiting for the retailer, a callback date ahead, or the weekly contact limit reached);
+- **Do not ask** — disputed, on hold, with a person, or the retailer asked not to be contacted.
+
+Inside each group: most overdue first; same due date → larger amount first, then retailers who kept every earlier commitment. Each row has one status chip and one button. Outside contact hours the button reads *View · not now*.
+
+**Contact hours.** Calls, visits and bill links started by staff are allowed only inside the workspace contact hours (Settings → Contact rules; default 09:00–20:00 Bangladesh time). The buttons say so and the server refuses the same actions. A conversation the retailer starts can always be recorded (*They contacted us*).
+
+**Do not contact.** A retailer who asked not to be contacted is flagged on Retailers, the retailer page and Who to contact. Calls, visits and bill links are blocked for them; only a conversation they start can be recorded.
+
+**Invalid phone.** A stored number that is not a Bangladeshi mobile (for example "abc") shows *Invalid phone*. Calls and WhatsApp are blocked until the owner corrects it (retailer page → Contact → Correct phone number). A corrected number needs the retailer's permission again; it is never treated as an opt-out.
 
 Choose **Follow up** and follow [Calling, recording and retailer confirmation](CALLING-AND-CONFIRMATION.md):
 1. Read the brief.
@@ -53,13 +55,15 @@ Choose **Follow up** and follow [Calling, recording and retailer confirmation](C
 If terms were agreed, send the retailer's review link, or on a visit let them answer on your device.
 
 **A retailer's profile** (from Retailers, the queue, or any name) has everything about them in one place:
-- actions: Follow up, Record a visit, Add invoice, Record cash received;
-- money by certainty;
+- status chips and one notice per restriction (do not contact, invalid phone, outside contact hours);
+- actions: Follow up, Record a visit (disabled with the reason when not allowed), Add invoice, Record cash;
+- four figures: owed, overdue, pending — not counted (reported cash and bKash in progress), unallocated cash;
 - invoices, with dates moved by late deliveries;
 - proposals and confirmed commitments;
 - what we promised them;
 - disputes;
-- payments, follow-up history, and the full record;
+- payments in three groups: bKash payments started by the retailer (pending, failed or confirmed by bKash), confirmed cash not yet on a bill, and recorded payments;
+- follow-up history and the full record;
 - contact details, which you can change: preference for everyone; name for owner and accountant; phone correction for the owner;
 - permission the retailer gave you in person, which you can record;
 - their bill link.
@@ -69,7 +73,8 @@ If terms were agreed, send the retailer's review link, or on a visit let them an
 - **Payments.** Cash staff or SRs record is *reported* until the owner verifies it at the top of the page. Record cash against a bill, or as cash with no bill yet; the owner assigns it later. A retried or double-clicked entry is saved once. A wrong entry is rejected with a reason, or reversed with a reason after verification. Nothing is deleted.
 - **Credit notes.** Returns, damage and discounts. Staff or the accountant prepare one; the owner (or the accountant, if the owner allows it) approves it, and only then does the balance fall.
 - **Disputes (Agreements → Disputes).** The owner assigns a reviewer (owner or accountant), who reads both sides' evidence and records an outcome with a reason the retailer sees. Correcting the money is a separate credit note, linked to the decision. A later dispute on the same bill links to the earlier one, whose decision stays on record.
-- **Close-out & export** and **Overdue ageing** give the period figures.
+- **Payments page figures.** Cash to verify, bKash in progress, unallocated cash and verified this month — each tile jumps to its block. An old entry larger than its bill (for example ৳9,999 typed against a ৳300 bill before v0.23.8) is flagged and cannot be confirmed; reject it with a reason and record the right amount.
+- **Close-out & export** and **Overdue ageing** give the period figures. Close-out uses exactly the dates you enter (Dhaka dates, start before end, end not in the future); an invalid period is refused, with no summary and no download.
 
 ## SR (field)
 
@@ -78,8 +83,10 @@ The phone app `/sr` shows only your route's shops, most overdue first. Record a 
 ## Retailer (বাংলা / English)
 
 The retailer needs no app and no account. They open the private link you send (valid once, for 24 hours):
-- they see the **total owed**, then each bill with a few choices: confirm the amount, report a problem (all or part of the bill), say when they can pay or ask for help, and bKash if it is switched on;
+- they see the **total owed**, then each bill with a few choices: confirm the amount, report a problem, say when they can pay or ask for help, and bKash if it is switched on;
+- reporting a problem has a review step: they choose the problem, say whole bill or part (and type the part), explain in their own words, check a summary, and press Confirm — nothing is sent before that;
+- a bKash payment they start is not a payment until bKash confirms it; the page and the bKash return page say so (sandbox tests say no real money moved);
 - they answer proposals (confirm or decline; declining changes nothing else);
-- they see what the distributor has committed to do, and their disputes with the decision and reason.
+- they see what the distributor has committed to do, their agreements with the original amount and date, and their disputes with the decision and reason — a later dispute decision is shown as its own line and never replaces an agreement.
 
 They can also say whether staff may phone them, and change that at any time.

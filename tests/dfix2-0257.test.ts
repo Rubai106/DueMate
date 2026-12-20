@@ -104,7 +104,7 @@ test("(7) Settings Groq failure has a retry/test control that flips state", asyn
     stub("2026-12-20T09:00:00.000Z", "2026-12-20T12:00:00.000Z"), env, 1))
     .find((i) => i.key === "ai")!;
   assert.equal(failed.state, "error");
-  assert.match(failed.detail, /The last request failed \(2026-12-20\)/);
+  assert.match(failed.detail, /The last request failed on 2026-12-20/); // v0.26.0 wording
   assert.match(failed.detail, /Retry test/);
   // The control: owner-only, CSRF, rate-limited, usage-recorded ping.
   const route = read("app/api/workspace/groq-test/route.ts");
@@ -113,15 +113,18 @@ test("(7) Settings Groq failure has a retry/test control that flips state", asyn
   assert.match(route, /requireAiRateLimit\(req, "groq-test"\)/);
   assert.match(route, /reserveAiUsage\(session\.distributorId/);
   assert.match(route, /finalizeAiUsage\(reservation\.reservationId!, \{\s*\n?\s*success: true/);
-  assert.match(route, /finalizeAiUsage\(reservation\.reservationId!, \{ success: false \}\)/);
-  assert.match(route, /GROQ_API_KEY is not set/);
+  assert.match(route, /finalizeAiUsage\(reservation\.reservationId!, \{ success: false(, errorKind: kind)? \}\)/);
+  // v0.26.0: the message comes from lib/groq.ts (one wording for every page).
+  assert.match(route, /groqFailureMessage\("not_configured"\)/);
+  assert.match(read("lib/groq.ts"), /GROQ_API_KEY is not set on the server/);
   assert.doesNotMatch(route, /process\.env\.GROQ_API_KEY[^\n]*NextResponse/);
   const button = read("app/dashboard/settings/GroqTestButton.tsx");
   assert.match(button, /failed \? "Retry test" : "Test connection"/);
   assert.match(button, /\/api\/workspace\/groq-test/);
   assert.match(button, /router\.refresh\(\)/);
+  // v0.26.0: the AI card shows the button unless no key is set; "Retry" after any failure.
   assert.match(read("app/dashboard/settings/page.tsx"),
-    /i\.key === "ai" && i\.state !== "not_configured" && <GroqTestButton failed=\{i\.state === "error"\} \/>/);
+    /ai\.state !== "not_configured" && <GroqTestButton failed=\{ai\.state === "error" \|\| ai\.state === "auth_failed"\} \/>/);
 });
 
 test("bKash waiting: manual recheck is short, stale waiting rows clear", () => {

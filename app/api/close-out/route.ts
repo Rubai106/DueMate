@@ -34,6 +34,9 @@ export async function GET(req: Request) {
   if (!isRealCalendarDate(from) || !isRealCalendarDate(to) || from >= to) {
     return NextResponse.json({ error: "from and to must be real dates with from before to" }, { status: 400 });
   }
+  if (to > dhakaToday()) {
+    return NextResponse.json({ error: "the end date cannot be in the future" }, { status: 400 });
+  }
   const report = await closeOutReport(session.distributorId, from, to);
   if (url.searchParams.get("format") === "csv") {
     return csvResponse(

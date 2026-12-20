@@ -83,8 +83,8 @@ test("8: named money tables have no mobile min-width clipping", () => {
     assert.doesNotMatch(src(file), /<table[^>]*min-w-\[/, `${file} table must fit 390px`);
   }
   // amounts stay whole, secondary columns yield instead
-  assert.match(src("app/dashboard/retailers/page.tsx"), /hidden px-3 py-2 font-medium sm:table-cell">Last contact/);
-  assert.match(src("app/dashboard/shops/[id]/page.tsx"), /hidden px-3 py-2 text-right font-medium sm:table-cell">Paid \+ credited/);
+  assert.match(src("app/dashboard/retailers/page.tsx"), /hidden px-3 py-2 font-medium lg:table-cell">Last contact/); // v0.26.0: shown from lg
+  assert.match(src("app/dashboard/shops/[id]/page.tsx"), /\$\{th\} hidden text-right sm:table-cell`\}>Paid \+ credited/); // v0.26.0 shared th class
   assert.match(src("app/dashboard/close-out/page.tsx"), /\[overflow-wrap:anywhere\]/);
 });
 
@@ -120,11 +120,14 @@ test("10: disputes legacy panel collapsed unless human review waits, duplicate s
 
 test("10: profile money rail drops zero rows and repeated definitions", () => {
   const profile = src("app/dashboard/shops/[id]/page.tsx");
-  assert.match(profile, /position\.filter\(\(\[label, v\]\) => label === "Owed" \|\| label === "Can be collected" \|\| v !== 0\)/);
+  // v0.26.0: the money rail became four fixed tiles (owed, overdue,
+  // pending — not counted, unallocated cash); no per-row definitions.
+  assert.match(profile, /<StatTile label="Owed"/);
+  assert.match(profile, /<StatTile label="Pending — not counted"/);
   assert.doesNotMatch(profile, /<dt title=\{help\}>\{label\}<span/);
   // invoices before the rail on mobile
-  assert.match(profile, /order-1 grid min-w-0/);
-  assert.match(profile, /<aside className="order-2/);
+  assert.match(profile, /grid min-w-0 grid-cols-\[minmax\(0,1fr\)\] content-start/); // v0.26.0 layout
+  assert.match(profile, /<aside className="grid min-w-0/);
 });
 
 test("10: agreements has one shared commitment selector", () => {

@@ -6,6 +6,12 @@
 // throwaway SQLite file so the real data/duemate.db is untouched.
 // Fixtures mirror tests/tenant-isolation-01116.test.ts.
 import { test, after } from "node:test";
+// v0.26.0: bill links and SR visits now respect the contact window. These
+// tests are about roles and tenant isolation, not the clock, so the window
+// is opened all day (00:00–00:00 = no daily restriction); the window
+// itself is pinned in tests/contact-rules-0260.test.ts.
+process.env.CALL_HOURS_START = "00:00";
+process.env.CALL_HOURS_END = "00:00";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { mkdtempSync, readFileSync } from "node:fs";

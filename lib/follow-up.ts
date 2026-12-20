@@ -1,3 +1,4 @@
+import { isUsableBDPhone } from "./phones.ts";
 import { getPool, withTx, openDispute, setPermission, DISPUTE_CATEGORIES, type DisputeCategory } from "./db.ts";
 import { validatePromiseDate } from "./rules.ts";
 import { recordContact, evaluateCollectionPolicy } from "./intelligence-db.ts";
@@ -87,7 +88,7 @@ export async function saveReview(tenant:number, actor:number, raw:unknown) {
     if(prior) return prior.invoice_id===invoiceId && prior.balance_version===version && prior.result===result &&
       prior.category===category && prior.detail===detail && prior.date===date
       ? {status:200,duplicate:true} : bad("This submission already has a different result. Refresh.",409);
-    const shop=(await c.query(`SELECT s.id FROM shops s JOIN invoices i ON i.shop_id=s.id
+    const shop=(await c.query(`SELECT s.id, s.phone FROM shops s JOIN invoices i ON i.shop_id=s.id
       WHERE i.id=$1 AND s.distributor_id=$2 AND i.distributor_id=$2 FOR UPDATE OF s`,[invoiceId,tenant])).rows[0];
     if(!shop) return bad("Invoice unavailable.",404);
     await c.query("SELECT id FROM invoices WHERE id=$1 FOR UPDATE",[invoiceId]);
@@ -114,6 +115,11 @@ export async function saveReview(tenant:number, actor:number, raw:unknown) {
       const withdrawnByRetailer = !!rec?.withdrawn_at && rec.channel.startsWith("retailer");
       if (withdrawnByRetailer)
         return bad("This retailer asked not to be contacted. Record a conversation only if they contacted you.",403);
+      // v0.26.0: a call we started needs a real number. "abc" or a
+      // landline-shaped string can never have been dialled, so a phone
+      // outcome against it is refused until the number is corrected.
+      if (channel==="phone" && !isUsableBDPhone(shop.phone))
+        return bad("This retailer has no valid phone number on record. Correct the number on the retailer page before recording a call.",409);
       const demoGrant = consentKind(rec)==="demo" && process.env.DUEMATE_DEMO_DATASET==="true"
         && (await c.query("SELECT disposable FROM dataset_settings LIMIT 1")).rows[0]?.disposable===true;
       if ((channel==="phone" || channel===null) && !hasCallConsent(rec) && !demoGrant)

@@ -49,8 +49,14 @@ test("v0.11.11-11: queue reason carries no amount — the row shows it once", ()
 test("v0.11.11-11b: queue sort is Recommended, explained, and persisted", () => {
   // v0.25.0: one order, explained in a line; no sort modes to remember.
   const q = app("dashboard/queue/page.tsx");
-  assert.match(q, /most overdue first — the oldest due date is always at the top/, "the order is explained");
-  assert.match(q, /Disputed and held bills are listed last, however overdue, and never chased/, "the bottom of the list is explained");
+  // v0.26.0: the rule sentence lives in lib/worklist.ts (ORDER_RULE), next to the
+  // comparator that implements it; the queue page shows that constant.
+  assert.match(q, /ORDER_RULE/, "the queue shows the stated rule");
+  assert.match(readFileSync(new URL("../lib/worklist.ts", import.meta.url), "utf8"), /most overdue first — the oldest due date is always at the top/i, "the order is explained");
+  // v0.26.0: the bottom group is named "Do not ask" (lib/worklist.ts) and the rule says it follows.
+  const wl = readFileSync(new URL("../lib/worklist.ts", import.meta.url), "utf8");
+  assert.match(wl, /blocked: "Do not ask"/, "the bottom of the list is explained");
+  assert.match(wl, /do-not-ask bills follow/);
   assert.doesNotMatch(q, /Rule order|duemate-queue-sort/, "no unexplained or hidden sort state"); 
 });
 
@@ -271,6 +277,8 @@ test("v0.11.11-24: Overview carries a visible retailer-view button", () => {
   // v0.25.0: bill links are sent from the retailer's profile, where the
   // retailer is already chosen.
   const o = app("dashboard/shops/[id]/page.tsx");
-  assert.match(o, /Send the retailer their bill link/, "the bill link is on the retailer profile");
+  // v0.26.0: the bill link card on the profile is titled "Bill link".
+  assert.match(o, /title="Bill link"/, "the bill link is on the retailer profile");
+  assert.match(o, /<RetailerLinkPanel shops=/, "the profile renders the link panel");
   assert.match(o, /<RetailerLinkPanel shops=/, "it uses the one link panel");
 });

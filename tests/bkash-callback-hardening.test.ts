@@ -382,7 +382,7 @@ test("C8 GET redirect ?paymentID&status=success verifies and settles like POST",
     const { res, text } = await fireGetCallback(paymentID, "success");
     assert.equal(res.status, 200);
     assert.match(res.headers.get("content-type") ?? "", /text\/html/);
-    assert.match(text, /Payment recorded/);
+    assert.match(text, /bKash confirmed the payment/); // v0.26.0 wording: confirmation comes from bKash
     assert.match(text, /INV-CB-GET/);
     assert.match(text, /settled in full/);
     assert.equal((await db.getPaymentAttempt(attemptId))?.status, "verified");
@@ -486,7 +486,7 @@ test("C8 create through the retailer route, then the GET redirect, settles", asy
     // The retailer's browser is redirected back by bKash — GET.
     const { res, text } = await fireGetCallback(paymentID, "success");
     assert.equal(res.status, 200);
-    assert.match(text, /Payment recorded/);
+    assert.match(text, /bKash confirmed the payment/); // v0.26.0 wording: confirmation comes from bKash
     assert.equal((await db.getPaymentAttempt(attemptId))?.status, "verified");
     assert.equal(await db.paidTotalForInvoice(invChain), 20000);
     assert.equal((await db.listInvoices()).find((i) => i.id === invChain)?.status, "SETTLED");

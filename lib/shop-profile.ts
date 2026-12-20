@@ -177,7 +177,13 @@ export async function shopProfile(tenant: number, shopId: number, role = ""): Pr
   if (n(ours.rows[0]?.overdue) > 0) next.push({ text: `${ours.rows[0].overdue} of our own commitments to this shop are overdue`, href: `#our-commitments` });
   if (n(proposals.rows[0]?.n) > 0) next.push({ text: `A proposal is waiting for the retailer's own answer — send their review link if they have not seen it`, href: `#agreements` });
   if (n(promises.rows[0]?.past_due) > 0) next.push({ text: `A confirmed commitment's date has passed without a verified payment — follow up`, href: "#agreements" });
-  const urgent = rows.filter((r) => r.status === "OPEN" && !r.human_help && n(r.collectible) > 0 && n(r.pending_declarations) === 0 && n(r.pending_adjustments) === 0)
+  // v0.26.0: a bKash payment in flight is "pending" too — never tell staff
+  // "nothing pending, follow up" while the retailer is paying.
+  const inFlight = new Set((await getPool().query(`SELECT DISTINCT pa.invoice_id FROM payment_attempts pa JOIN invoices i ON i.id = pa.invoice_id
+      WHERE i.shop_id = $1 AND i.distributor_id = $2 AND i.status <> 'SETTLED'
+        AND (pa.status IN ('executed','pending_verification') OR (pa.status = 'created' AND pa.reserved_until > now()))`, [shopId, tenant])).rows.map((r) => Number(r.invoice_id)));
+  if (inFlight.size > 0) next.push({ text: `A bKash payment is in progress — wait for bKash to confirm before asking again`, href: "#payments" });
+  const urgent = rows.filter((r) => r.status === "OPEN" && !r.human_help && n(r.collectible) > 0 && n(r.pending_declarations) === 0 && n(r.pending_adjustments) === 0 && !inFlight.has(Number(r.id)))
     .sort((a, b) => n(b.days_overdue) - n(a.days_overdue) || n(b.collectible) - n(a.collectible))[0];
   if (money.overdue > 0 && next.length === 0 && urgent) next.push({ text: `Overdue with nothing pending — follow up on ${urgent.number}`, href: `/dashboard/follow-up/${urgent.id}` });
   return {
@@ -206,12 +212,26 @@ export interface ShopRecords {
   proposals: { id: number; invoice: string; invoiceId: number; amount: number; date: string; status: string; channel: string; by: string; at: string; decidedVia: string | null }[];
   disputes: { id: number; reference: string; invoice: string; status: string; amount: number | null; remaining: number; category: string; outcome: string | null; reason: string | null; decision: string | null; decidedAt: string | null; at: string }[];
   followUps: { id: number; at: string; invoice: string; result: string; channel: string | null; by: string; initiatedBy: string; reviewOn: string | null; note: string | null }[];
+  bkashAttempts: BkashAttemptView[];
+  unallocated: { id: number; amount: number; unallocated: number; paidAt: string; reference: string }[];
+}
+
+/** A bKash payment attempt as the retailer page shows it.
+ *  pending   — started; bKash has not confirmed. Not money yet.
+ *  stale     — still marked pending, but the bill is already settled:
+ *              nothing to collect; the owner checks it on Money → Payments.
+ *  abandoned — checkout opened and expired without payment.
+ *  failed    — bKash said it failed or was cancelled.
+ *  confirmed — bKash confirmed it and the payment was recorded. */
+export interface BkashAttemptView {
+  id: number; amount: number; invoice: string; at: string; environment: string; status: string;
+  state: "pending" | "stale" | "abandoned" | "failed" | "confirmed" | string; reconciling: boolean;
 }
 
 export async function shopRecords(tenant: number, shopId: number): Promise<ShopRecords> {
   const pool = getPool();
   const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
-  const [pay, prom, prop, disp, fu] = await Promise.all([
+  const [pay, prom, prop, disp, fu, att, unalloc] = await Promise.all([
     pool.query(`SELECT p.id, p.created_at, i.number, p.amount, p.source, p.matched, p.matched_at,
                        EXISTS (SELECT 1 FROM allocation_reversals r WHERE r.payment_id = p.id) AS reversed
                   FROM payments p LEFT JOIN invoices i ON i.id = p.invoice_id
@@ -233,6 +253,25 @@ export async function shopRecords(tenant: number, shopId: number): Promise<ShopR
     pool.query(`SELECT r.id, r.created_at, i.number, r.result, r.channel, u.username, r.initiated_by, r.review_on::text AS review_on, r.note
                   FROM follow_up_reviews r JOIN invoices i ON i.id = r.invoice_id JOIN users u ON u.id = r.actor_id
                  WHERE i.shop_id = $1 AND r.distributor_id = $2 ORDER BY r.id DESC LIMIT 50`, [shopId, tenant]),
+    // v0.26.0: bKash payment attempts — started by the retailer, NOT
+    // money until bKash confirms and the payment is recorded. Shown on
+    // the retailer page so nobody chases a bill whose payment is in
+    // flight; one row per bKash payment id (a retried checkout reuses it).
+    pool.query(`SELECT DISTINCT ON (coalesce(pa.bkash_payment_id, pa.id::text)) pa.id, pa.amount, pa.status, pa.environment, pa.created_at,
+                       i.number, i.status AS invoice_status, pa.reserved_until,
+                       EXISTS (SELECT 1 FROM payment_reconciliations pr WHERE pr.attempt_id = pa.id AND pr.status = 'OPEN') AS reconciling
+                  FROM payment_attempts pa JOIN invoices i ON i.id = pa.invoice_id
+                 WHERE i.shop_id = $1 AND i.distributor_id = $2
+                 ORDER BY coalesce(pa.bkash_payment_id, pa.id::text), pa.id DESC`, [shopId, tenant]),
+    // Confirmed cash with no bill named yet: the receipt minus every
+    // still-matched split line. Receipt and allocation stay separate rows.
+    pool.query(`SELECT p.id, p.amount, p.paid_at::text AS paid_at, p.reference,
+                       p.amount - coalesce((SELECT sum(c.amount) FROM cash_assignments ca JOIN payments c ON c.id = ca.allocation_payment_id
+                                             WHERE ca.payment_id = p.id AND c.matched), 0) AS unallocated
+                  FROM payments p JOIN shops s ON s.id = p.shop_id
+                 WHERE p.shop_id = $1 AND s.distributor_id = $2 AND p.invoice_id IS NULL AND p.matched AND p.source = 'CASH'
+                   AND NOT EXISTS (SELECT 1 FROM allocation_reversals r WHERE r.payment_id = p.id)
+                 ORDER BY p.id`, [shopId, tenant]),
   ]);
   return {
     payments: pay.rows.map((r) => ({ id: r.id, at: iso(r.created_at), invoice: r.number ?? null, amount: Number(r.amount), source: String(r.source),
@@ -247,6 +286,19 @@ export async function shopRecords(tenant: number, shopId: number): Promise<ShopR
       amount: r.disputed_amount === null ? null : Math.min(Number(r.disputed_amount), Number(r.remaining)),
       remaining: Number(r.remaining),
       category: r.category, outcome: r.outcome, reason: r.reason ?? null, decision: r.decision ?? null, decidedAt: r.decided_at ? iso(r.decided_at) : null, at: iso(r.created_at) })),
+    bkashAttempts: att.rows.map((r) => {
+      const pending = ["created", "executed", "pending_verification"].includes(String(r.status));
+      const settledBill = String(r.invoice_status) === "SETTLED";
+      return { id: Number(r.id), amount: Number(r.amount), invoice: String(r.number), at: iso(r.created_at), environment: String(r.environment),
+        status: String(r.status),
+        // created + reservation expired = abandoned checkout, not pending.
+        state: r.status === "verified" ? "confirmed" : r.status === "failed" ? "failed"
+          : r.status === "created" && r.reserved_until && new Date(r.reserved_until) < new Date() ? "abandoned"
+          : pending && settledBill ? "stale" : pending ? "pending" : String(r.status),
+        reconciling: r.reconciling === true } as BkashAttemptView;
+    }).sort((a, b) => b.at.localeCompare(a.at)),
+    unallocated: unalloc.rows.map((r) => ({ id: Number(r.id), amount: Number(r.amount), unallocated: Number(r.unallocated), paidAt: String(r.paid_at), reference: String(r.reference ?? "") }))
+      .filter((r) => r.unallocated > 0),
     followUps: fu.rows.map((r) => ({ id: r.id, at: iso(r.created_at), invoice: r.number, result: r.result, channel: r.channel, by: r.username,
       initiatedBy: r.initiated_by, reviewOn: r.review_on, note: r.note })),
   };

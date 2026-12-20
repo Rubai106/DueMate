@@ -643,7 +643,7 @@ test("4-15b: routing split — each dashboard route exists, gates once in the la
   const ledger = readFileSync(path.join(process.cwd(), "app", "dashboard", "retailers", "page.tsx"), "utf8");
   assert.match(ledger, /Find a retailer/, "the retailers route shows the retailer list");
   const queue = readFileSync(path.join(process.cwd(), "app", "dashboard", "queue", "page.tsx"), "utf8");
-  assert.match(queue, /Follow up →/, "the queue route shows who to contact");
+  assert.match(queue, />Follow up</, "the queue route shows who to contact"); // v0.26.0 button label
   const settlement = readFileSync(path.join(process.cwd(), "app", "dashboard", "settlement", "page.tsx"), "utf8");
   assert.match(settlement, /Only verified money reduces a bill/, "the settlement route shows payments");
   const promises = readFileSync(path.join(process.cwd(), "app", "dashboard", "promises", "page.tsx"), "utf8");

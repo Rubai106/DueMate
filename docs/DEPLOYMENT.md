@@ -8,7 +8,7 @@ One Node 22 process and one PostgreSQL 16 database. Sessions live in the databas
 npm ci                                  # needs access to cdn.sheetjs.com (see below)
 cp .env.example .env                    # fill in DATABASE_URL and the two secrets
 docker compose up -d                    # optional: a local PostgreSQL 16
-npm run migrate                         # applies migrations 0001–0036
+npm run migrate                         # applies migrations 0001–0039
 DUEMATE_ADMIN_PASSWORD=… npm run seed   # first owner: user "admin", must change the password
 npm run doctor                          # checks the setup; fix anything it marks
 npm run build && npm start              # http://localhost:3000
@@ -25,6 +25,14 @@ npm run build && npm start              # http://localhost:3000
 5. Sign in as `admin`, change the password, and follow the four setup steps on Today.
 
 **SheetJS.** `package.json` pins the spreadsheet parser to the official SheetJS CDN tarball (0.20.3, integrity-pinned) because the npm-registry `xlsx` is frozen at a vulnerable version. The install host must reach `cdn.sheetjs.com`. (The sandbox used to build v0.24.0 and v0.25.0 could not reach it. Its local runs used registry `xlsx@0.18.5` as a stand-in without changing the committed manifests, so the one test that pins 0.20.3 fails there. CI installs 0.20.3.)
+
+## Upgrading to v0.26.0
+
+1. Back up the database (`pg_dump --format=custom`).
+2. Deploy v0.26.0. Migrations `0038_contact_window_and_ai_errors` and `0039_phone_change_is_not_opt_out` run on boot. Both are additive. 0039 relabels permission rows that the phone-change trigger had turned off, so those retailers read as "no permission for the new number" instead of "asked not to be contacted"; each relabel is recorded in `consent_events`.
+3. Check `/api/health/ready`: version 0.26.0, `pendingMigrations: 0`.
+4. **Contact hours now apply to bill links too.** The window is the workspace's own setting (Settings → Contact rules), else `CALL_HOURS_START`/`CALL_HOURS_END` on the server, else 09:00–20:00 Bangladesh time. Check the value in Settings after the upgrade.
+5. If Settings shows **AI assistance: Authentication failed**, add a fresh `GROQ_API_KEY` in Render → your service → Environment, redeploy or restart, then press **Retry test**.
 
 ## Upgrading to v0.25.8
 

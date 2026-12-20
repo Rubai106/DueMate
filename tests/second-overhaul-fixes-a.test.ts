@@ -76,7 +76,9 @@ test("1: weekly-limit figure is owner-only in the profile and shop payloads", as
   const addRecords = readFileSync(new URL("../app/dashboard/add-records/page.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(addRecords, /<AddInvoiceForm shops=\{shops\} \/>/, "full shop rows (with cap) must not cross to the client");
   const profilePage = readFileSync(new URL("../app/dashboard/shops/[id]/page.tsx", import.meta.url), "utf8");
-  assert.match(profilePage, /figure is shown to the owner only/);
+  // v0.26.0 wording: the non-owner sees "Owner only" instead of the figure.
+  assert.match(profilePage, /role === "admin" \? \(p\.shop\.weekly_cap/);
+  assert.match(profilePage, /"Owner only"/);
 });
 
 // --- 7: consent label source ------------------------------------------------
@@ -89,7 +91,7 @@ test("7: a staff-toggle grant is labelled by its actual source, never as retaile
     consent_version: p!.shop.contact.consent_version, consent_granted_at: p!.shop.contact.consent_granted_at });
   assert.equal(kind, "unverified", "staff toggle does not authorise calls");
   const profilePage = readFileSync(new URL("../app/dashboard/shops/[id]/page.tsx", import.meta.url), "utf8");
-  assert.match(profilePage, /switched on by staff only — not retailer permission/);
+  assert.match(profilePage, /Staff switch only — calls blocked/); // v0.26.0 wording, same meaning
   assert.doesNotMatch(profilePage, /permission === "allowed" \? "allowed by the retailer"/);
 });
 
@@ -175,7 +177,7 @@ test("4: quiet hours refuse a staff-initiated collection outcome in saveReview",
   try {
     const blocked = await review(f, {}) as { status: number; error?: string };
     assert.equal(blocked.status, 403);
-    assert.match(String(blocked.error), /Quiet hours/);
+    assert.match(String(blocked.error), /contact hours/); // v0.26.0 wording
     assert.equal((await review(f, { initiatedBy: "retailer" })).status, 201, "retailer-initiated is not quiet-hours contact");
   } finally { openHours(); }
 });

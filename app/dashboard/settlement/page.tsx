@@ -1,3 +1,5 @@
+import { PageHeader, StatTile } from "../kit";
+import { verifiedReceived } from "@/lib/money";
 import CashAssignment from "../../CashAssignment";
 import AllocationReview from "../../AllocationReview";
 import HistoryReview from "../../HistoryReview";
@@ -15,7 +17,7 @@ import { bkashSandbox } from "@/lib/bkash";
 import SettlementBlocks from "../../SettlementBlocks";
 import BkashReconciliationPanel from "../../BkashReconciliationPanel";
 import { isSimulatedPayment, cardCls, Kicker, TopBar } from "../ui";
-import { formatDateBD } from "@/lib/dates";
+import { formatDateBD, dhakaTodayISO } from "@/lib/dates";
 import { formatTaka } from "@/lib/format";
 import { paymentState } from "@/lib/payment-state";
 
@@ -94,6 +96,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
     })));
 
   const pendingCash = await listPendingCashPayments(distributorId);
+  const monthVerified = await verifiedReceived(distributorId, dhakaTodayISO().slice(0, 8) + "01", dhakaTodayISO());
   // v0.12.0, §16 item 14: the headline matched payment is a REAL one
   // only — simulated payments (STRIPE_SIM + the seeded STRIPE
   // fixture) never headline this page. When no real payment has
@@ -168,6 +171,16 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
       ) : (
       <>
       <div className="px-5 pb-24 pt-6 min-[901px]:px-7 min-[901px]:pt-[26px]">
+      {/* v0.26.0: the four money states this page deals with, as figures
+          first — each tile jumps to its block. Pending money is never
+          added to confirmed money. */}
+      <PageHeader title="Payments" sub={isBkashSandbox ? "bKash: sandbox — test payments only, no real money moves" : "bKash: live"} />
+      <div className="mb-5 mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label="Cash to verify" value={formatTaka(pendingCash.reduce((t, p) => t + p.amount, 0))} hint={`${pendingCash.length} entr${pendingCash.length === 1 ? "y" : "ies"} — not counted yet`} tone={pendingCash.length ? "warn" : undefined} href="#verify" />
+        <StatTile label="bKash in progress" value={bkashAttemptsToRecheck.filter((a) => a.status !== "failed").length} hint="Started, not confirmed — not counted" tone={bkashAttemptsToRecheck.some((a) => a.status !== "failed") ? "info" : undefined} href="#bkash" />
+        <StatTile label="Unallocated cash" value={formatTaka(unassigned.reduce((t, p) => t + remainderOf(p), 0))} hint={`${unassigned.length} receipt${unassigned.length === 1 ? "" : "s"} — confirmed, not on a bill`} tone={unassigned.length ? "warn" : undefined} href="#cash-review" />
+        <StatTile label={`Verified in ${new Date(`${dhakaTodayISO()}T12:00:00+06:00`).toLocaleDateString("en-GB", { month: "long", timeZone: "Asia/Dhaka" })}`} value={formatTaka(monthVerified.amount)} hint={`${monthVerified.count} payment${monthVerified.count === 1 ? "" : "s"} counted`} tone={monthVerified.amount ? "ok" : undefined} />
+      </div>
       <section id="cash-review" aria-label="Cash allocation" className={cardCls+" grid gap-3 text-sm break-words"}>
         <h2 className="text-lg font-semibold">Confirmed cash awaiting allocation ({unassigned.length})</h2>
         {unassigned.length === 0 ? <p>No confirmed cash waiting for an invoice.</p> : <>

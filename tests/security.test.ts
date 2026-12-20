@@ -456,7 +456,8 @@ test("disputes POST is staff-only; retailer dispute needs a retailer session for
     retailerDisputeRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/retailer/dispute",
     await retailerSessionCookie(shopB),
-    { invoiceId: invD2, category: "RETURN", reason: "goods returned" }
+    // v0.26.0: a retailer dispute needs the explicit review-and-confirm fields.
+    { invoiceId: invD2, category: "RETURN", reason: "goods returned", scope: "whole", confirmed: true }
   );
   assert.equal(retailerDispute.res.status, 201);
   assert.equal((await db.listInvoices()).find((i) => i.id === invD2)?.status, "DISPUTED");

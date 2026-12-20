@@ -1,17 +1,24 @@
-import { getWorkspace } from "@/lib/db";
+import { getWorkspace, getPool } from "@/lib/db";
 import { trialDaysLeft, workspaceStatus } from "@/lib/workspace";
 import OnboardingChecklist from "./OnboardingChecklist";
-import { dhakaTodayISO } from "@/lib/dates";
+import { dhakaTodayISO, formatDateBD } from "@/lib/dates";
 import { dashboardSession } from "./tenant";
 import { onboardingProgress } from "@/lib/intelligence-db";
 import { moneyByShop, totalPosition, verifiedReceived } from "@/lib/money";
 import { todayActions } from "@/lib/today";
 import { TopBar } from "./ui";
 import { formatTaka } from "@/lib/format";
+import { contactStatusForShops } from "@/lib/contact-status";
+import { Card, Chip, Empty, Facts, PageHeader, StatTile, primaryBtn, secondaryBtn } from "./kit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+// v0.26.0 — redesigned as tiles + cards: four figures (outstanding,
+// overdue, collected this month, commitments due), then what needs the
+// user, which retailers to contact (opted-out retailers excluded and
+// counted separately), commitments due this week, and the money
+// breakdown. The definitions stay in lib/money.ts.
 // v0.25.0 — Today. Two questions, in this order:
 //   1. Where does the money stand? Every figure is defined in a line and
 //      links to the rows behind it (definitions: lib/money.ts).
@@ -44,97 +51,106 @@ export default async function Today() {
     ? trialDaysLeft(workspace) > 0 ? `Trial · ${trialDaysLeft(workspace)} day(s) left` : "Trial ended — your records stay open"
     : status === "suspended" ? "Workspace suspended — contact DueMate support" : "";
 
-  type Row = { label: string; value: number; note: string; href: string; level?: 0 | 1 | 2; muted?: boolean };
-  const position: Row[] = [
-    { label: "Owed by retailers", value: m.owed, href: "/dashboard/retailers", level: 0,
-      note: `Unpaid invoice amounts after verified payments and approved credit notes · ${shopsOwing} retailer${shopsOwing === 1 ? "" : "s"}` },
-    { label: "Can be collected", value: m.collectible, href: "/dashboard/retailers", level: 1,
-      note: "Open bills with no dispute or review hold — the only money anyone may ask for" },
-    { label: "Overdue", value: m.overdue, href: "/dashboard/queue", level: 2,
-      note: `Part of the above past its due date · ${m.overdue_invoices} invoice${m.overdue_invoices === 1 ? "" : "s"}` },
-    { label: "Disputed", value: m.disputed, href: "/dashboard/disputes", level: 1,
-      note: "Amounts the retailer disputes — not asked for until a person decides" },
-    { label: "On hold for review", value: m.on_hold, href: "/dashboard/retailers?show=hold", level: 1,
-      note: "Rest of partly disputed bills, help requests and records under review" },
-  ];
-  const notMoney: Row[] = [
-    { label: `Verified in ${monthLabel}`, value: received.amount, href: "/dashboard/settlement",
-      note: `${received.count} payment${received.count === 1 ? "" : "s"} the owner confirmed and matched to invoices` },
-    { label: "Reported, not verified", value: m.reported, href: "/dashboard/settlement#verify", muted: true,
-      note: "Cash staff or SRs say they received. Not counted until the owner verifies it" },
-    { label: "Confirmed commitments", value: m.committed, href: "/dashboard/promises#confirmed", muted: true,
-      note: "Agreed dates (retailer link, or staff-attested in person). A commitment is not a payment" },
-    { label: "Proposals awaiting retailers", value: m.proposed, href: "/dashboard/promises#proposals", muted: true,
-      note: `${m.proposals} proposal${m.proposals === 1 ? "" : "s"} recorded by staff that retailers have not yet confirmed` },
-  ];
-
-  const Figure = ({ r }: { r: Row }) => (
-    <li className="grid grid-cols-[1fr_auto] items-baseline gap-x-4 border-b border-hairline py-2.5 last:border-b-0">
-      <a href={r.href} className={`group min-w-0 ${r.level === 2 ? "pl-8" : r.level === 1 ? "pl-4" : ""}`}>
-        <span className={`font-semibold group-hover:text-vault-gold ${r.level === 0 ? "text-[1.02rem]" : "text-sm"} ${r.muted ? "text-vault-ink/80" : "text-vault-ink"}`}>{r.label}</span>
-        <span className="mt-0.5 block text-xs leading-snug text-vault-muted">{r.note}</span>
-      </a>
-      <span className={`whitespace-nowrap text-right font-mono tabular-nums ${r.level === 0 ? "text-[1.15rem] font-semibold" : "text-[0.95rem]"} ${r.muted ? "text-vault-ink/70" : "text-vault-ink"}`}>
-        {formatTaka(r.value)}
-      </span>
-    </li>
-  );
+  // Attention list: the most overdue retailers who MAY be contacted
+  // (opted-out retailers are listed separately, never as a to-do).
+  const overdueShops = [...byShop.entries()].filter(([, p]) => p.overdue > 0).sort((a, b) => b[1].overdue - a[1].overdue || a[0] - b[0]);
+  const [contact, names, dueCommitments] = await Promise.all([
+    contactStatusForShops(distributorId, overdueShops.slice(0, 40).map(([id]) => id)),
+    distributorId > 0 ? getPool().query("SELECT id, name FROM shops WHERE distributor_id=$1", [distributorId]) : { rows: [] },
+    distributorId > 0 ? getPool().query(`SELECT p.id, p.amount, p.promised_date::text AS d, i.number, s.id AS shop_id, s.name
+        FROM promises p JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=i.shop_id
+       WHERE i.distributor_id=$1 AND p.status='LOCKED' AND p.promised_date <= ($2::date + 7)
+       ORDER BY p.promised_date, p.amount DESC, p.id LIMIT 6`, [distributorId, todayISO]) : { rows: [] },
+  ]);
+  const nameOf = new Map(names.rows.map((r) => [Number(r.id), String(r.name)]));
+  const attention = overdueShops.filter(([id]) => !contact.get(id)?.optedOut).slice(0, 6);
+  const optedOutOverdue = overdueShops.filter(([id]) => contact.get(id)?.optedOut).length;
+  const dueToday = dueCommitments.rows.filter((r) => String(r.d) <= todayISO);
 
   return (
     <>
       <TopBar section="overview" />
-      <div className="mx-auto max-w-[1100px] px-5 pb-24 pt-5 min-[901px]:px-7">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-[-0.01em]">Today</h1>
-            <p className="text-sm text-vault-muted">{dayLabel}{statusLine && ` · ${statusLine}`}</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <a href="/dashboard/queue" className="inline-flex min-h-11 items-center rounded-md bg-vault-gold px-4 text-sm font-semibold text-white hover:bg-vault-goldsoft">Start follow-up</a>
-            <a href="/dashboard/add-records" className="inline-flex min-h-11 items-center rounded-md border border-hairline px-4 text-sm font-semibold hover:border-vault-gold">Add retailers or invoices</a>
-          </div>
-        </div>
+      <div className="mx-auto max-w-[1200px] px-5 pb-24 pt-5 min-[901px]:px-7">
+        <PageHeader title="Today" sub={<>{dayLabel}{statusLine && ` · ${statusLine}`}</>}
+          actions={<><a href="/dashboard/queue" className={primaryBtn}>Start follow-up</a><a href="/dashboard/add-records" className={secondaryBtn}>Add retailers or invoices</a></>} />
 
         {showChecklist && workspace && (
-          <div className="mt-5">
+          <div className="mt-4">
             <OnboardingChecklist businessName={workspace.name} statusLine="Set up DueMate in four steps." items={checklist} canDismiss />
           </div>
         )}
 
-        <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-          <section aria-labelledby="needs-action" className="order-1 lg:order-2">
-            <h2 id="needs-action" className="text-base font-semibold">Needs action</h2>
-            {mine.length === 0 ? (
-              <p className="mt-2 rounded-md border border-hairline bg-vault-panel px-4 py-3 text-sm text-vault-muted">
-                Nothing is waiting for you. {m.overdue > 0 ? <>Work through <a className="font-semibold text-vault-gold " href="/dashboard/queue">Follow-up</a> in order.</> : null}
-              </p>
-            ) : (
-              <ul className="mt-2 divide-y divide-hairline rounded-md border border-hairline bg-vault-panel">
+        <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatTile label="Outstanding" value={formatTaka(m.owed)} hint={`${shopsOwing} retailer${shopsOwing === 1 ? "" : "s"} owe money`} href="/dashboard/retailers" />
+          <StatTile label="Overdue" value={formatTaka(m.overdue)} tone={m.overdue > 0 ? "warn" : undefined} hint={`${m.overdue_invoices} invoice${m.overdue_invoices === 1 ? "" : "s"} past due`} href="/dashboard/queue" />
+          <StatTile label={`Verified in ${monthLabel}`} value={formatTaka(received.amount)} tone={received.amount > 0 ? "ok" : undefined} hint={`${received.count} verified payment${received.count === 1 ? "" : "s"}`} href="/dashboard/settlement" />
+          <StatTile label="Commitments due" value={dueToday.length} tone={dueToday.length ? "info" : undefined} hint={dueToday.length ? `${formatTaka(dueToday.reduce((t, r) => t + Number(r.amount), 0))} due today or earlier` : "None due today"} href="/dashboard/promises#confirmed" />
+        </div>
+
+        <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2">
+          <Card id="needs-action" title="Needs action" chip={mine.length ? <Chip tone="warn">{mine.reduce((t, a) => t + a.count, 0)}</Chip> : <Chip tone="ok">All clear</Chip>}>
+            {mine.length === 0 ? <Empty>Nothing is waiting for you.</Empty> : (
+              <ul className="-mx-4 -my-3 divide-y divide-hairline">
                 {mine.map((a) => (
                   <li key={a.key}>
                     <a href={a.href} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-vault-navy3">
-                      <span>{a.text}{a.amount ? <span className="text-vault-muted"> · {formatTaka(a.amount)}</span> : null}</span>
+                      <span className="min-w-0">{a.text}{a.amount ? <span className="text-vault-muted"> · {formatTaka(a.amount)}</span> : null}</span>
                       <span aria-hidden className="text-vault-gold">→</span>
                     </a>
                   </li>
                 ))}
               </ul>
             )}
-          </section>
+          </Card>
 
-          <section aria-labelledby="money-position" className="order-2 lg:order-1">
-            <h2 id="money-position" className="text-base font-semibold">Money position</h2>
-            <ul className="mt-2 rounded-md border border-hairline bg-vault-panel px-4">
-              {position.map((r) => <Figure key={r.label} r={r} />)}
-            </ul>
-            <h3 className="mt-5 text-sm font-semibold text-vault-muted">Payments and agreements</h3>
-            <ul className="mt-2 rounded-md border border-hairline bg-vault-panel px-4">
-              {notMoney.map((r) => <Figure key={r.label} r={r} />)}
-            </ul>
-            <p className="mt-2 text-xs text-vault-muted">
-              Owed = can be collected + disputed + on hold. Reported cash, commitments and proposals are never added to these totals.
-            </p>
-          </section>
+          <Card id="to-contact" title="Retailers to contact" actions={<a href="/dashboard/queue" className="text-sm font-semibold text-vault-gold hover:text-vault-goldsoft">Full list →</a>}
+            footer={optedOutOverdue > 0 ? <>{optedOutOverdue} overdue retailer{optedOutOverdue === 1 ? " has" : "s have"} asked not to be contacted — <a className="font-semibold text-vault-gold" href="/dashboard/retailers?show=nocontact">see them</a></> : undefined}>
+            {attention.length === 0 ? <Empty>No overdue retailers to contact.</Empty> : (
+              <ul className="-mx-4 -my-3 divide-y divide-hairline">
+                {attention.map(([id, p]) => {
+                  const c = contact.get(id);
+                  return (
+                    <li key={id}>
+                      <a href={`/dashboard/shops/${id}`} className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2 text-sm hover:bg-vault-navy3">
+                        <span className="min-w-0">
+                          <span className="font-semibold">{nameOf.get(id) ?? `Retailer ${id}`}</span>
+                          {c?.phoneState === "invalid" && <span className="ml-2"><Chip tone="warn">Invalid phone</Chip></span>}
+                          {p.disputed > 0 && <span className="ml-2"><Chip tone="stop">Disputed part</Chip></span>}
+                        </span>
+                        <span className="text-right font-mono tabular-nums">{formatTaka(p.overdue)}<span className="block text-[11px] font-sans text-vault-muted">overdue</span></span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+
+          <Card id="due" title="Commitments due this week" actions={<a href="/dashboard/promises#confirmed" className="text-sm font-semibold text-vault-gold hover:text-vault-goldsoft">All commitments →</a>}>
+            {dueCommitments.rows.length === 0 ? <Empty>No confirmed commitment is due in the next 7 days.</Empty> : (
+              <ul className="-mx-4 -my-3 divide-y divide-hairline">
+                {dueCommitments.rows.map((r) => (
+                  <li key={r.id} className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2 text-sm">
+                    <span className="min-w-0"><a className="font-semibold hover:text-vault-goldsoft" href={`/dashboard/shops/${r.shop_id}`}>{r.name}</a> <span className="font-mono text-xs text-vault-muted">{r.number}</span></span>
+                    <span className="text-right"><span className="font-mono tabular-nums">{formatTaka(Number(r.amount))}</span>
+                      <span className="block"><Chip tone={String(r.d) < todayISO ? "stop" : String(r.d) === todayISO ? "warn" : "info"}>{String(r.d) < todayISO ? `Missed ${formatDateBD(String(r.d))}` : String(r.d) === todayISO ? "Due today" : formatDateBD(String(r.d))}</Chip></span></span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card id="money-position" title="Money position" footer="Owed = can be collected + disputed + on hold. Reported cash, commitments and proposals are not money and are never added.">
+            <Facts rows={[
+              [<a key="c" href="/dashboard/retailers" className="hover:text-vault-gold">Can be collected</a>, <span className="font-mono">{formatTaka(m.collectible)}</span>],
+              [<a key="d" href="/dashboard/disputes" className="hover:text-vault-gold">Disputed</a>, <span className="font-mono">{formatTaka(m.disputed)}</span>],
+              [<a key="h" href="/dashboard/retailers?show=hold" className="hover:text-vault-gold">On hold for review</a>, <span className="font-mono">{formatTaka(m.on_hold)}</span>],
+              [<b key="o">Owed by retailers</b>, <b className="font-mono">{formatTaka(m.owed)}</b>],
+              [<a key="r" href="/dashboard/settlement#verify" className="hover:text-vault-gold">Reported, not verified</a>, <span className="font-mono text-vault-muted">{formatTaka(m.reported)}</span>],
+              [<a key="k" href="/dashboard/promises#confirmed" className="hover:text-vault-gold">Confirmed commitments</a>, <span className="font-mono text-vault-muted">{formatTaka(m.committed)}</span>],
+              [<a key="p" href="/dashboard/promises#proposals" className="hover:text-vault-gold">Proposals awaiting retailers</a>, <span className="font-mono text-vault-muted">{formatTaka(m.proposed)}</span>],
+            ]} />
+          </Card>
         </div>
       </div>
     </>

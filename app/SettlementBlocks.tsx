@@ -32,6 +32,7 @@ export interface PendingCashItem {
  amount: number;
  recordedBy: string;
  createdAt: string;
+ invoiceRemaining?: number | null;
 }
 
 /** A bKash transaction number staff wrote down after the retailer
@@ -263,6 +264,11 @@ export default function SettlementBlocks({
  <p className="mt-0.5 text-xs text-vault-muted">
  Recorded — waiting for owner confirmation · Recorded by {p.recordedBy || "staff"} · {formatDateBD(p.createdAt.slice(0, 10))}
  </p>
+ {p.invoiceId !== null && p.invoiceRemaining != null && p.amount > p.invoiceRemaining && (
+ <p className="mt-1 rounded-md bg-[#fdf1ef] px-2 py-1 text-xs font-semibold text-[#8e2318]">
+ Larger than what the bill still owes ({formatTaka(p.invoiceRemaining)}) — it cannot be confirmed as recorded. Reject it with a reason, then record the right amount (and any extra as cash with no bill).
+ </p>
+ )}
  </div>
  <b className="font-vault text-lg font-black">{formatTaka(p.amount)}</b>
  </div>
@@ -270,10 +276,10 @@ export default function SettlementBlocks({
  <>
  <button
  onClick={() => cashConfirm(p)}
- disabled={busy !== "" || refreshing}
+ disabled={busy !== "" || refreshing || (p.invoiceId !== null && p.invoiceRemaining != null && p.amount > p.invoiceRemaining)}
  className={`${goldBtn} mt-3 w-full`}
  >
- {busy === `confirm-${p.id}` ? "Confirming…" : p.invoiceId === null ? "Confirm cash received" : "Confirm — count it as paid"}
+ {busy === `confirm-${p.id}` ? "Confirming…" : p.invoiceId === null ? "Confirm cash received" : p.invoiceRemaining != null && p.amount > p.invoiceRemaining ? "Cannot confirm — larger than the bill" : "Confirm — count it as paid"}
  </button>
  <label className="mt-3 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
  Why reject this pending cash? (recorded; it can never be confirmed afterwards)

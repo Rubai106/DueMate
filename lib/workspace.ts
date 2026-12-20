@@ -242,14 +242,17 @@ export async function reserveAiUsage(
  *  either way. */
 export async function finalizeAiUsage(
   reservationId: number,
-  u: { success: boolean; model?: string; inputTokens?: number | null; outputTokens?: number | null; audioSeconds?: number | null }
+  u: { success: boolean; model?: string; inputTokens?: number | null; outputTokens?: number | null; audioSeconds?: number | null;
+       /** v0.26.0: why it failed (lib/groq.ts GroqErrorKind); null on success. */
+       errorKind?: string | null }
 ): Promise<boolean> {
   const r = await getPool().query(
     `UPDATE provider_usage_events
         SET status='finalized', finalized_at=now(), success=$2,
-            model=COALESCE($3,model), input_tokens=$4, output_tokens=$5, audio_seconds=$6
+            model=COALESCE($3,model), input_tokens=$4, output_tokens=$5, audio_seconds=$6, error_kind=$7
       WHERE id=$1 AND status='reserved'`,
-    [reservationId, !!u.success, u.model ?? null, u.inputTokens ?? null, u.outputTokens ?? null, u.audioSeconds ?? null]);
+    [reservationId, !!u.success, u.model ?? null, u.inputTokens ?? null, u.outputTokens ?? null, u.audioSeconds ?? null,
+     u.success ? null : (u.errorKind ?? null)]);
   return (r.rowCount ?? 0) > 0;
 }
 

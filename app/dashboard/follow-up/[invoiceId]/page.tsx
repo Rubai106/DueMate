@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getWorkspace, isDisposableDemo } from "@/lib/db";
 import { loadFollowUpCase } from "@/lib/follow-up-case";
+import { contactStatusForShops } from "@/lib/contact-status";
 import { outcomeLabel } from "@/lib/follow-up";
 import { dhakaTodayISO, formatDateBD } from "@/lib/dates";
 import { formatTaka } from "@/lib/format";
@@ -37,6 +38,8 @@ export default async function FollowUpPage({ params, searchParams }: { params: P
     getWorkspace(session.distributorId),
   ]);
   if (!c) notFound();
+  const contact = (await contactStatusForShops(session.distributorId, [c.shop.id])).get(c.shop.id);
+  const outsideHours = contact && !contact.insideHours ? contact.blocks.find((b) => b.key === "outside_hours")?.detail ?? null : null;
   const permissionMissing = c.blocks.some((b) => b.key === "no_permission");
   const brief: [string, React.ReactNode][] = [
     ["Phone", c.shop.usablePhone ?? <span className="text-[#7a5500]">No usable number</span>],
@@ -64,7 +67,7 @@ export default async function FollowUpPage({ params, searchParams }: { params: P
         {c.blocks.length > 0 && (
           <section aria-label="Before you contact them — check" className="mt-3 grid gap-2">
             {c.blocks.map((b) => (
-              <div key={b.key} role="note" className={`rounded-md border px-4 py-3 text-sm ${b.blocksCall || b.blocksCollection ? "border-[#e6c770] bg-[#fbf1d3] text-[#4a3500]" : "border-hairline bg-vault-panel"}`}>
+              <div key={b.key} role="note" className={`rounded-md border px-4 py-3 text-sm ${["withdrawn", "disputed"].includes(b.key) ? "border-[#f0c1ba] bg-[#fdf1ef] text-[#7c1f15]" : b.blocksCall || b.blocksCollection ? "border-[#e6c770] bg-[#fbf1d3] text-[#4a3500]" : "border-hairline bg-vault-panel"}`}>
                 <p className="font-semibold">{b.title}</p>
                 <p>{b.detail}</p>
                 {b.action && <p className="mt-1">{b.action.href ? <a href={b.action.href} className="font-semibold ">{b.action.text}</a> : b.action.text}</p>}
@@ -78,7 +81,7 @@ export default async function FollowUpPage({ params, searchParams }: { params: P
             c={{
               shopId: c.shop.id, shopName: c.shop.name, phone: c.shop.usablePhone, invoiceId: c.invoice.id, number: c.invoice.number,
               remaining: c.invoice.remaining, dueDate: c.invoice.dueDate, dueLabel: formatDateBD(c.invoice.dueDate), version: c.invoice.version, canCall: c.canCall, canCollect: c.canCollect,
-              permissionMissing, withdrawn: c.consent === "withdrawn", distributorName: workspace?.name ?? "your distributor",
+              permissionMissing, withdrawn: c.consent === "withdrawn", outsideHours, distributorName: workspace?.name ?? "your distributor",
               staffName: session.username, today: todayISO, openProposal: c.openProposal ? { id: c.openProposal.id, amount: c.openProposal.amount, date: c.openProposal.date } : null,
             }}
           />

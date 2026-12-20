@@ -29,19 +29,14 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const invoiceId = Number(body?.invoiceId);
   const reason = String(body?.reason ?? "").trim();
-  const category = String(body?.category ?? "OTHER").toUpperCase();
-  if (!invoiceId || !reason) {
-    return NextResponse.json(
-      { error: "Choose the invoice and give a reason." },
-      { status: 400 }
-    );
-  }
-  if (!(DISPUTE_CATEGORIES as readonly string[]).includes(category)) {
-    return NextResponse.json(
-      { error: `category must be one of ${DISPUTE_CATEGORIES.join(", ")}` },
-      { status: 400 }
-    );
-  }
+  // v0.26.0 — no silent defaults for a financial dispute. The category
+  // must be chosen (no "OTHER"/"WRONG_CHARGE" fallback), the retailer
+  // must say whole or part, explain in their own words, and confirm on
+  // a review screen; an accidental single tap can no longer open one.
+  const category = String(body?.category ?? "").toUpperCase();
+  // Ownership first: another shop's invoice is "not found" whatever else
+  // the request carries, so nothing about it leaks through validation.
+  if (!invoiceId) return NextResponse.json({ error: "Choose the invoice." }, { status: 400 });
   const invoice = (await retailerInvoices(retailer.shopId)).find((i) => i.id === invoiceId);
   if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   if (invoice.shop_id !== retailer.shopId) {
@@ -50,12 +45,24 @@ export async function POST(req: Request) {
       { status: 403 }
     );
   }
+  if (body?.confirmed !== true) {
+    return NextResponse.json({ error: "Review the dispute and press Confirm to send it." }, { status: 400 });
+  }
+  if (!(DISPUTE_CATEGORIES as readonly string[]).includes(category)) {
+    return NextResponse.json({ error: "Choose what is wrong with the bill." }, { status: 400 });
+  }
+  if (reason.length < 4 || reason.length > 300) {
+    return NextResponse.json({ error: "Say what happened in 4–300 characters." }, { status: 400 });
+  }
+  const scope = String(body?.scope ?? "");
+  if (scope !== "whole" && scope !== "part") {
+    return NextResponse.json({ error: "Say whether you dispute the whole amount or only part of it." }, { status: 400 });
+  }
   if (invoice.status !== "OPEN") {
     return NextResponse.json({ error: `invoice is ${invoice.status.toLowerCase()}` }, { status: 409 });
   }
-  // v0.24.0: the retailer may dispute part of the balance.
-  const disputedAmount = body?.disputedAmount === undefined || body?.disputedAmount === null || body?.disputedAmount === "" ? null : parseTakaInput(body.disputedAmount);
-  if (disputedAmount !== null && (!Number.isSafeInteger(disputedAmount) || disputedAmount <= 0))
+  const disputedAmount = scope === "whole" ? null : parseTakaInput(body?.disputedAmount);
+  if (scope === "part" && (!Number.isSafeInteger(disputedAmount) || (disputedAmount as number) <= 0))
     return NextResponse.json({ error: "The disputed amount must be a whole taka amount." }, { status: 400 });
   let id: number;
   try { id = await openDispute(invoiceId, reason, category as DisputeCategory, undefined, { openedBy: "retailer", disputedAmount }); }
