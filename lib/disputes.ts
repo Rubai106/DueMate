@@ -2,10 +2,13 @@
 // A person decides every dispute (owner or accountant; the assigned
 // reviewer or the owner when one is assigned). Decisions are permanent
 // (dispute_decisions, 0031) and every step is an event (dispute_events).
-// A decision never moves money: when the retailer is right, the reviewer
-// links the credit note that corrects the balance, which follows its own
-// approval workflow.
-import { getPool, withTx, resolveDispute, DISPUTE_CATEGORY_LABEL, type DisputeCategory } from "./db.ts";
+// A decision never moves money: when the retailer is right and a
+// correction amount is entered, the decision auto-creates the credit
+// note for that amount in 'submitted' (pending approval) and links it —
+// staff then approve or reject it in Credit notes, and only approval
+// changes the balance. A reviewer may instead link a note they already
+// prepared; either way the note follows its own approval workflow.
+import { getPool, withTx, resolveDispute, createAdjustment, DISPUTE_CATEGORY_LABEL, type DisputeCategory } from "./db.ts";
 import { formatTaka } from "./format.ts";
 
 type Result = { status: number; error?: string; [k: string]: unknown };
@@ -127,7 +130,7 @@ export async function decideDispute(tenant: number, actor: { id: number; role: s
   if (correction !== null && b.outcome === "not_upheld")
     return { status: 400, error: "A correction amount only fits a decision where the retailer is right or partly right." };
   const d = (await getPool().query(
-    `SELECT d.id, d.invoice_id, d.status, d.assigned_to, d.disputed_amount,
+    `SELECT d.id, d.reference, d.invoice_id, d.status, d.assigned_to, d.disputed_amount,
             greatest(f.accounting_remainder - coalesce(f.written_off,0), 0)::int AS remaining
        FROM disputes d JOIN invoices i ON i.id=d.invoice_id
        JOIN invoice_financial_state f ON f.id=i.id
@@ -147,11 +150,65 @@ export async function decideDispute(tenant: number, actor: { id: number; role: s
     if (correction !== null && Number(adj.amount) !== correction)
       return { status: 400, error: `The linked credit note is ${formatTaka(Number(adj.amount))}, not the ${formatTaka(correction)} correction entered. Make them match, or unlink the note.` };
   }
+  // Correction with no note linked yet: create the pending credit
+  // note NOW, before the decision is recorded, so the decision can
+  // link it. The idempotency key is the dispute itself — a retried or
+  // repeated decide (including a retry after the invoice changed
+  // mid-decision) reuses the same note instead of minting a second
+  // one, and a re-decide of an already-decided dispute is refused
+  // above before anything is created. If the note cannot be created
+  // (e.g. more than can be credited right now), the dispute stays
+  // open and undecided so staff can fix and retry.
+  let adjustmentId = b.adjustmentId ?? null;
+  let creditNote: { id: number; reference: string; status: string } | null = null;
+  if (correction !== null && !adjustmentId) {
+    // One live note per dispute: the first attempt uses the dispute's
+    // own key. If that note was since rejected/withdrawn (staff turned
+    // it down while the dispute was still open), a fresh pending note
+    // is minted under a generation key chained to the dead note —
+    // still exactly one pending note, never a duplicate pair.
+    let key = `dispute-correction:${disputeId}`;
+    for (let attempt = 0; attempt < 5 && !creditNote; attempt++) {
+      const makeNote = () => createAdjustment({
+        distributorId: tenant, actor, invoiceId: Number(d.invoice_id), category: "other",
+        description: `Dispute correction ${d.reference ?? `#${disputeId}`}`,
+        quantity: null, amount: correction, reason, supportingRef: `dispute:${disputeId}`,
+        idempotencyKey: key, submit: true,
+      });
+      const created = await makeNote().catch(async (e) => {
+        // A concurrent decide of the same dispute can win the insert
+        // between our check and ours; the unique key then rejects this
+        // attempt — re-read through the same idempotent path, which
+        // returns the winner's note instead of a duplicate.
+        if ((e as { code?: string })?.code !== "23505") throw e;
+        return makeNote();
+      });
+      if (created.status >= 400) {
+        const err = String(created.body.error ?? "The credit note could not be created.");
+        return { status: created.status, error: /request key/.test(err)
+          ? "A credit note for a different correction amount already exists for this dispute — approve or reject it in Credit notes first, then decide."
+          : err };
+      }
+      const adj = created.body.adjustment as { id: number; reference: string; status: string };
+      if (adj.status === "submitted" || adj.status === "approved") {
+        adjustmentId = Number(adj.id);
+        creditNote = { id: adjustmentId, reference: adj.reference, status: adj.status };
+      } else {
+        key = `dispute-correction:${disputeId}:after:${adj.id}`;
+      }
+    }
+    if (!creditNote) return { status: 409, error: "The credit note for this correction could not be prepared. Refresh and check Credit notes." };
+  }
   const status = await resolveDispute(Number(d.invoice_id),
     `${DISPUTE_OUTCOMES[b.outcome as DisputeOutcome]}.${correction !== null ? ` Correction: ${formatTaka(correction)} to be credited.` : ""} ${reason}`, undefined,
-    { actor: actor.id, tenant, outcome: b.outcome, adjustmentId: b.adjustmentId ?? null });
+    { actor: actor.id, tenant, outcome: b.outcome, adjustmentId });
   if (!status) return { status: 409, error: "The invoice changed. Refresh and check the dispute." };
-  return { status: 200, invoiceStatus: status, outcome: b.outcome, correctionAmount: correction };
+  return { status: 200, invoiceStatus: status, outcome: b.outcome, correctionAmount: correction, adjustmentId, creditNote,
+    message: creditNote
+      ? creditNote.status === "approved"
+        ? `Decision recorded. Credit note ${creditNote.reference} (${formatTaka(correction!)}) is already approved, so the balance is already corrected.`
+        : `Decision recorded. Credit note ${creditNote.reference} (${formatTaka(correction!)}) is pending approval in Credit notes — the balance changes only once it is approved.`
+      : "Decision recorded." };
 }
 
 export interface DisputeDetail {

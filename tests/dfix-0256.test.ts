@@ -1,4 +1,4 @@
-// Defect fixes D1–D10 (post-v0.25.5 E2E, v0.25.6).
+// Defect fixes D1–D10 (post-v0.25.5 E2E, v0.25.7).
 // Behavioural checks for the pure definitions plus source pins for
 // the UI refresh/count wiring that needs a browser to observe.
 import { test } from "node:test";

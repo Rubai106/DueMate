@@ -1,0 +1,34 @@
+import { NextResponse } from "next/server";
+import { requireStaffUser } from "@/lib/auth";
+import { requireCsrf } from "@/lib/csrf";
+import { resolveEscalation } from "@/lib/escalations";
+
+export const runtime = "nodejs";
+
+// Close a human-review case once a person has handled it. Until now
+// an escalation could be created and assigned but never resolved
+// from the dashboard — the bill stayed paused for human review
+// unless a dispute decision happened to close it. Staff-only,
+// tenant-scoped (another distributor's case is 404), idempotent on
+// an already-closed case.
+export async function POST(req: Request) {
+  const session = await requireStaffUser(req);
+  if (session instanceof Response) return session;
+  const csrf = requireCsrf(req);
+  if (csrf) return csrf;
+  const body = await req.json().catch(() => null);
+  const escalationId = Number(body?.escalationId);
+  if (!Number.isSafeInteger(escalationId) || escalationId <= 0) {
+    return NextResponse.json({ error: "escalationId is required" }, { status: 400 });
+  }
+  const resolved = await resolveEscalation(session.distributorId, escalationId);
+  if (!resolved) {
+    return NextResponse.json({ error: "escalation not found" }, { status: 404 });
+  }
+  return NextResponse.json({
+    ...resolved,
+    message: resolved.alreadyResolved
+      ? "This human-review case was already closed."
+      : "Human-review case closed. This bill is no longer paused for human review.",
+  });
+}

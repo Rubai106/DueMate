@@ -20,6 +20,14 @@ export function ConfirmForm({ invoiceId, amount, balanceVersion, t }: { invoiceI
 
   async function confirm() {
     if (confirmed) return;
+    // Confirming means agreeing the exact remaining balance — an
+    // amount above (or below) it is refused by the server, so say
+    // which field is wrong here, in the page's language, instead of
+    // after a round trip.
+    if (parseTakaInput(value) !== amount) {
+      setMsg(`✕ ${retailerError(t, "confirm amount must match the remaining balance")}`);
+      return;
+    }
     setBusy(true);
     setMsg(null);
     try {
@@ -252,6 +260,10 @@ export function DisputeForm({ invoiceId, remaining, t }: { invoiceId: number; re
     // say so here, with the real remaining figure, not after a round
     // trip that blames the whole-number format.
     const partAmount = part ? parseTakaInput(part) : null;
+    if (partAmount !== null && (!Number.isSafeInteger(partAmount) || partAmount <= 0)) {
+      setMsg(`✕ ${retailerError(t, "disputed amount must be a whole taka amount")}`);
+      return;
+    }
     if (partAmount !== null && remaining !== undefined && partAmount > remaining) {
       setMsg(`✕ ${retailerError(t, "disputed amount exceeds the remaining balance")}`);
       return;

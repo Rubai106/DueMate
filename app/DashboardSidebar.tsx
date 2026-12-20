@@ -20,15 +20,17 @@ export interface SidebarFoot {
   nextStep: { label: string; href: string } | null;
 }
 
-// Badge words say exactly what is counted: `due` is every OPEN invoice
-// (including bills not due yet and held bills), so it reads "open", not
-// "due"; `disputes` is invoices needing a person, so it reads "human
-// review", not a bare "open" that looks like open commitments.
+// Badge words say exactly what is counted: `due` is the Follow-up
+// list itself — every non-settled bill with money still owed,
+// including bills not due yet and held/disputed bills (listed last
+// there, never chased) — so opening a dispute does not drop the
+// count; `disputes` is invoices needing a person, so it reads
+// "human review", not a bare "open" that looks like open commitments.
 const countText = (key: keyof SidebarCounts, n: number) =>
-  key === "shops" ? `${n} owing` : key === "due" ? `${n} open` : `${n} human review`;
+  key === "shops" ? `${n} owing` : key === "due" ? `${n} bills` : `${n} human review`;
 const countTitle = (key: keyof SidebarCounts) =>
   key === "shops" ? "retailers with money still owed"
-  : key === "due" ? "open invoices to follow up — every open bill, including bills not due yet and held bills, not only bills due today"
+  : key === "due" ? "bills in Follow-up — every bill with money still owed, including bills not due yet and held or disputed bills (listed last, never chased), not only bills due today"
   : "invoices needing a person — open dispute or human review, counted once per invoice (not open commitments)";
 
 export default function DashboardSidebar({

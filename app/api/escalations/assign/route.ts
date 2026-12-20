@@ -30,6 +30,9 @@ export async function POST(req: Request) {
   if (!escalation) {
     return NextResponse.json({ error: "escalation not found" }, { status: 404 });
   }
+  if (escalation.status !== "OPEN") {
+    return NextResponse.json({ error: "This human-review case is already closed." }, { status: 409 });
+  }
   const resolved = await resolveAssignee(body?.assignee, session.distributorId);
   if ("error" in resolved) {
     return NextResponse.json({ error: resolved.error }, { status: 400 });

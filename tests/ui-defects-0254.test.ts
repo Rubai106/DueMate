@@ -58,7 +58,7 @@ test("7: practice shows consent unblock guidance when blocked", () => {
   assert.equal(consentBlockedState({ calls_allowed: 1, channel: "seed-demo", consent_version: "demo-1", consent_granted_at: "2026-12-01" }), "incomplete");
   assert.equal(consentBlockedState({ calls_allowed: 1, channel: "seed-demo", consent_version: "demo-1", consent_granted_at: "2026-12-01" }, { demoWorkspace: true }), null);
   const practice = read("app/dashboard/practice/page.tsx");
-  assert.match(practice, /consentBlockedState\(rec, \{ demoWorkspace: demo \}\)/);
+  assert.match(practice, /practiceConsentGate\(rec, \{ demoWorkspace: demo \}\)/);
   assert.doesNotMatch(practice, /consentBlockedState: null/);
 });
 

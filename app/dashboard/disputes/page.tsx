@@ -7,6 +7,7 @@ import {
 import { parseDeliveryRule } from "@/lib/rules";
 import PolicyPanel from "../../PolicyPanel";
 import DisputeResolveCard from "../../DisputeResolveCard";
+import HumanReviewCases from "../../HumanReviewCases";
 import { cardCls, Kicker, TopBar } from "../ui";
 import { dashboardSession } from "../tenant";
 import { disputeDetails, canDecideDisputes } from "@/lib/disputes";
@@ -153,15 +154,8 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
         {humanReviewCount > 0 && (
           <section aria-label="Human review cases" className={cardCls + " mt-6"}>
             <Kicker>Human review · {humanReviewCount} waiting</Kicker>
-            <p className="mt-1 text-sm text-vault-muted">These bills are paused for a person. Assign or reassign them in the controls below — they are shown here so they cannot be missed.</p>
-            <ul className="mt-3 divide-y divide-hairline">
-              {escalationRows.map((e) => (
-                <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 text-sm">
-                  <span><b>{e.shopName}</b> · {e.invoiceNumber} — {e.summary}</span>
-                  <span className={e.assignee ? "text-vault-muted" : "font-semibold text-[#a1261b]"}>{e.assignee ? `With ${e.assignee}` : "Not assigned yet"}</span>
-                </li>
-              ))}
-            </ul>
+            <p className="mt-1 text-sm text-vault-muted">These bills are paused for a person. Assign each case here, and mark it resolved once a person has handled it — closing a case unpauses its bill.</p>
+            <HumanReviewCases cases={escalationRows} staffNames={staffNames} />
           </section>
         )}
 

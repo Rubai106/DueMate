@@ -1,4 +1,4 @@
-import { isDisposableDemo,permissionForShop,retailerShop } from "./db.ts";
+import { isSampleScopeForInvoice,permissionForShop,retailerShop } from "./db.ts";
 import { netFace } from "./db.ts";
 // The call brain, shared by the browser demo (/api/call/respond) and the
 // real phone call (/api/call/twiml). One place builds the distributor-rules
@@ -16,7 +16,7 @@ import {
   type InvoiceRow,
   type ShopRow,
 } from "./db.ts";
-import { hasCallConsent, consentKind } from "./consent.ts";
+import { practiceConsentGate } from "./consent.ts";
 import { canAskPayment, validatePromiseAmount, validatePromiseDate, addDaysISO } from "./rules.ts";
 import { dhakaTodayISO } from "./dates.ts";
 import { groqChatWithUsage, GROQ_CHAT_MODEL } from "./groq.ts";
@@ -77,9 +77,18 @@ export async function canPhoneCall(invoiceId: number, browserDemo = false): Prom
   }
   const shop = await retailerShop(invoice.shop_id);
   const record=await permissionForShop(invoice.shop_id);
-  const demo = browserDemo && consentKind(record)==="demo" && await isDisposableDemo();
-  if (!shop || (!hasCallConsent(record) && !demo)) {
-    return { ok: false, status: 403, error: "No permission — calls blocked for this shop." };
+  // One deterministic gate (lib/consent.ts practiceConsentGate): the
+  // browser path allows a seed-demo grant only inside the sample
+  // scope (disposable dataset OR seeded sample workspace — the same
+  // scope the Practice page uses); the phone path never does. The
+  // refusal carries the gate's reason, so an invoice that started
+  // practice earlier and is blocked now says what changed
+  // (withdrawn / switched off / sample grant outside its scope).
+  const gate = practiceConsentGate(record, {
+    demoWorkspace: browserDemo && (await isSampleScopeForInvoice(invoiceId)),
+  });
+  if (!shop || !gate.allowed) {
+    return { ok: false, status: 403, error: `No permission — calls blocked for this shop. ${gate.reason}` };
   }
   return { ok: true, invoice, shop };
 }

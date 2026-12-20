@@ -3,6 +3,7 @@ import { onboardingProgress } from "@/lib/intelligence-db";
 import { integrationStatus, STATE_LABEL, type IntegrationState } from "@/lib/integrations";
 import { workspaceStatus, trialDaysLeft } from "@/lib/workspace";
 import BusinessDetails from "./BusinessDetails";
+import GroqTestButton from "./GroqTestButton";
 import { TopBar } from "../ui";
 import { dashboardSession } from "../tenant";
 
@@ -64,7 +65,8 @@ export default async function SettingsPage() {
                 <tr key={i.key} className="border-b border-hairline align-top last:border-b-0">
                   <td className="px-3 py-2">{i.name}{i.required && <span className="block text-xs text-vault-muted">Required</span>}</td>
                   <td className={`px-2 py-2 sm:px-3 ${TONE[i.state]}`}>{STATE_LABEL[i.state]}</td>
-                  <td className="px-2 py-2 [overflow-wrap:anywhere] sm:px-3">{i.detail}{i.fix && <span className="block text-xs text-vault-muted">{i.fix}</span>}</td>
+                  <td className="px-2 py-2 [overflow-wrap:anywhere] sm:px-3">{i.detail}{i.fix && <span className="block text-xs text-vault-muted">{i.fix}</span>}
+                    {i.key === "ai" && i.state !== "not_configured" && <GroqTestButton failed={i.state === "error"} />}</td>
                 </tr>))}</tbody>
             </table>
           </div>

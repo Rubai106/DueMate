@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.25.7 — seven medium live-E2E fixes (20 Dec)
+Retailer English errors, dispute snapshot labelling + correction auto pending credit, human-review resolve, Practice consent consistency, follow-up count, Groq retry test, bKash recheck speed/stale clearing.
+
 ## v0.25.6 — third live E2E defect fixes D1–D10 (20 Dec)
 
 Practice stop/thamun acknowledged with transcript kept; retailer English errors plain and correct (Bangla cap message no longer mistranslated); retailer UI refreshes after proposal/dispute with no stale clickable cards; bKash reconciliation dedupes by payment/transaction, settled failures excluded, Today/Money counts agree; Follow-up queue most-overdue first with held/disputed last and the order explained; "Assigned to you" includes assigned disputes; dispute amounts show remaining outstanding, never the original; Money waiting text clears after confirm/reject; routes credit limit rejects -5 with one consistent message; invalid retailer link is a labelled 404 with no Retailer-view session bypass. Regression tests `tests/dfix-0256.test.ts`. No new migration.

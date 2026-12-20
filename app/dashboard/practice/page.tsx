@@ -1,5 +1,5 @@
-import { listShops, listInvoices, getPermissionRecords, openDisputeReasons, invoicePaidTotals, netFace, isDisposableDemo } from "@/lib/db";
-import { consentVerdict, hasCallConsent, consentKind, consentBlockedState } from "@/lib/consent";
+import { listShops, listInvoices, getPermissionRecords, openDisputeReasons, invoicePaidTotals, netFace, isSampleScopeWorkspace } from "@/lib/db";
+import { practiceConsentGate } from "@/lib/consent";
 import LiveCall from "../../LiveCall";
 import CallPanel from "../../CallPanel";
 import { TopBar } from "../ui";
@@ -17,7 +17,7 @@ export default async function PracticePage() {
   const distributorId = await dashboardDistributorId();
   const [shops, invoices, perms, reasons, paid, demo] = await Promise.all([
     listShops(distributorId), listInvoices(distributorId), getPermissionRecords(distributorId),
-    openDisputeReasons(distributorId), invoicePaidTotals(distributorId), isDisposableDemo(),
+    openDisputeReasons(distributorId), invoicePaidTotals(distributorId), isSampleScopeWorkspace(distributorId),
   ]);
   const shopById = new Map(shops.map((shop) => [shop.id, shop]));
   // Every open invoice is practisable, not one per shop: a shop with
@@ -31,12 +31,16 @@ export default async function PracticePage() {
       const remaining = Math.max(0, netFace(inv) - (paid.get(inv.id) ?? 0));
       if (remaining <= 0) return null;
       const rec = perms.get(shop.id);
+      // One gate derivation (lib/consent.ts practiceConsentGate) —
+      // the same verdict + reason the server enforces, so this
+      // picker can never offer a start the server then refuses.
+      const gate = practiceConsentGate(rec, { demoWorkspace: demo });
       return {
         shopId: shop.id, shopName: shop.name, invoiceId: inv.id, number: inv.number, amount: inv.amount,
         remaining, dueDate: String(inv.due_date).slice(0, 10),
         disputed: inv.status === "DISPUTED", disputeReason: inv.status === "DISPUTED" ? reasons.get(inv.id) ?? null : null,
-        permission: hasCallConsent(rec) || (demo && consentKind(rec) === "demo"),
-        consentLabel: consentVerdict(rec), consentBlockedState: consentBlockedState(rec, { demoWorkspace: demo }), consentWithdrawnAt: rec?.withdrawn_at ?? null,
+        permission: gate.allowed,
+        consentLabel: gate.label, consentBlockedState: gate.blockedState, consentReason: gate.reason, consentWithdrawnAt: rec?.withdrawn_at ?? null,
         phone: rec?.withdrawn_at ? "" : shop.phone,
       };
     })

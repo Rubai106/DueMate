@@ -61,13 +61,16 @@ export async function integrationStatus(query: Query | null, env: NodeJS.Process
     try {
       const r = (await query(`SELECT max(created_at) FILTER (WHERE success) AS ok, max(created_at) FILTER (WHERE NOT success) AS fail
         FROM provider_usage_events WHERE provider='groq' AND created_at > now() - interval '30 days' AND ($1::int IS NULL OR distributor_id=$1)`, [tenant])).rows[0];
-      aiLast = { ok: r?.ok ? new Date(String(r.ok)).toISOString().slice(0, 10) : null, fail: r?.fail ? new Date(String(r.fail)).toISOString().slice(0, 10) : null };
+      // Full timestamps, not dates: a same-day retry that succeeds
+      // after a failure (or fails after a success) must flip the
+      // state — date-only comparison called both "active".
+      aiLast = { ok: r?.ok ? new Date(String(r.ok)).toISOString() : null, fail: r?.fail ? new Date(String(r.fail)).toISOString() : null };
     } catch { /* table missing on very old schemas */ }
   }
   out.push({ key: "ai", name: "AI assistance (Groq) — optional", required: false,
     state: !set(env, "GROQ_API_KEY") ? "not_configured" : aiLast.fail && (!aiLast.ok || aiLast.fail > aiLast.ok) ? "error" : aiLast.ok ? "active" : "configured_untested",
     detail: !set(env, "GROQ_API_KEY") ? "Off. Everything works without it; the practice conversation and speech-to-text need it."
-      : aiLast.fail && (!aiLast.ok || aiLast.fail > aiLast.ok) ? `The last request failed (${aiLast.fail}).` : aiLast.ok ? `Last successful request ${aiLast.ok}.` : "Key is set; no request has been made in the last 30 days.",
+      : aiLast.fail && (!aiLast.ok || aiLast.fail > aiLast.ok) ? `The last request failed (${aiLast.fail.slice(0, 10)}). Use “Retry test” to check the key again — a successful test clears this.` : aiLast.ok ? `Last successful request ${aiLast.ok.slice(0, 10)}.` : "Key is set; no request has been made in the last 30 days. Use “Test connection” to verify it.",
     fix: !set(env, "GROQ_API_KEY") ? "Optional: set GROQ_API_KEY (free key at console.groq.com). Text and audio are sent to Groq only when staff use the practice conversation or speech input." : undefined });
 
   // Optional: bKash.

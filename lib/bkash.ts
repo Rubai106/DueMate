@@ -97,6 +97,10 @@ async function bkashPost(
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify(body),
+      // Bounded: a hung bKash endpoint must not hang a manual
+      // re-check (or the callback) indefinitely — 10s per call,
+      // surfaced as the same retryable "could not reach" error.
+      signal: AbortSignal.timeout(10_000),
     });
   } catch {
     throw new BkashApiError("Could not reach bKash — check the network and try again.");

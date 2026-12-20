@@ -64,7 +64,7 @@ test("J-P1-07: the follow-up brief states how call permission was given, next to
   assert.match(page, /attested: "Allowed — the retailer agreed in person or on a call they started \(recorded by staff\)"/);
   assert.match(page, /incomplete: "Not given by the retailer \(staff-only record\)"/);
   const practice = readSrc("app/dashboard/practice/page.tsx");
-  assert.match(practice, /consentLabel: consentVerdict\(rec\)/, "the practice tools still carry the consent line");
+  assert.match(practice, /consentLabel: gate\.label/, "the practice tools still carry the consent line (gate.label is consentVerdict)");
 });
 
 test("J-P1-07: the consent line renders in the manual-call area too", () => {
@@ -85,7 +85,7 @@ test("J-P1-07 / v0.19.0 A1: strict consent IS implemented — the gate requires 
   // return to the boolean gate would let a staff toggle authorise
   // calls again, so this test pins the strict gate.
   const call = readSrc("lib/call.ts");
-  assert.ok(call.includes("hasCallConsent"), "the call gate must consult the recorded-grant rule");
+  assert.ok(call.includes("practiceConsentGate"), "the call gate must consult the recorded-grant rule (practiceConsentGate wraps consentKind/hasCallConsent)");
   assert.ok(!call.includes("getPermissions()"), "the call gate must not use the boolean permission map — only the full records carry the grant");
   assert.ok(!readSrc("lib/consent.ts").includes("THE STRICT OPTION IS NOT IMPLEMENTED"), "the open decision is closed: strict consent is implemented");
   assert.match(readSrc("lib/consent.ts"), /STRICT CONSENT IS NOW IMPLEMENTED/, "the code records that strict consent is implemented");

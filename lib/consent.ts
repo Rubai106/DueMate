@@ -42,7 +42,10 @@
 export interface ConsentRecord {
   withdrawn_at?:string|null;
   scope?:string;
-  calls_allowed: number;
+  /** 1/0 from lib/db.ts row conversion; a raw pg boolean from a
+   *  hand-built record means the same thing and must not flip the
+   *  gate (deterministic: same grant, same verdict, either shape). */
+  calls_allowed: number | boolean;
   channel: string;
   consent_version?: string | null;
   consent_granted_at?: string | null;
@@ -62,7 +65,7 @@ export interface ConsentRecord {
  *  grant, not on an unchecked channel. Anything else (no record,
  *  revoked, unknown channel, missing version/timestamp) is blocked. */
 export function consentKind(record:ConsentRecord|null|undefined) {
-  if(!record || record.calls_allowed!==1 || record.withdrawn_at) return "blocked";
+  if(!record || (record.calls_allowed!==1 && record.calls_allowed!==true) || record.withdrawn_at) return "blocked";
   if(!record.consent_granted_at || !Number.isFinite(Date.parse(record.consent_granted_at)) || (record.scope && record.scope!=="ai-calls")) return "unverified";
   if(record.channel==="seed-demo" && record.consent_version==="demo-1") return "demo";
   if(record.consent_version!=="1") return "unverified";
@@ -106,4 +109,54 @@ export function consentBlockedState(
     return String(record.channel).startsWith("retailer") ? "withdrawn" : "switched-off";
   if (kind === "unverified" || kind === "demo") return "incomplete";
   return "switched-off";
+}
+
+/** THE practice consent gate — one derivation for the Practice page
+ *  picker, the sample script and the server call gate
+ *  (lib/call.ts canPhoneCall), so the same invoice can never look
+ *  startable in the UI and then be refused by the server (or the
+ *  reverse) on the same record. Deterministic: the verdict depends
+ *  only on the permission record and whether this is the sample
+ *  scope (disposable demo dataset OR a seeded sample workspace —
+ *  lib/db.ts isSampleScopeWorkspace / isSampleScopeForInvoice, the
+ *  same scope bKash sandbox uses). A seed-demo grant starts practice
+ *  ONLY inside that scope; outside it the reason says so instead of
+ *  a bare "no permission". When a practice stop/dispute in the
+ *  sample scope changes the record, the next verdict changes with
+ *  it — and `reason` names that change (withdrawn, switched off…)
+ *  so a later block on a previously-started invoice is explained,
+ *  never mysterious. */
+export interface PracticeConsentGate {
+  allowed: boolean;
+  kind: ReturnType<typeof consentKind>;
+  blockedState: ConsentBlockedState | null;
+  label: string;
+  reason: string;
+}
+
+export function practiceConsentGate(
+  record: ConsentRecord | null | undefined,
+  opts: { demoWorkspace?: boolean } = {}
+): PracticeConsentGate {
+  const kind = consentKind(record);
+  const blockedState = consentBlockedState(record, opts);
+  const label = consentVerdict(record);
+  const withdrawnDay = record?.withdrawn_at ? String(record.withdrawn_at).slice(0, 10) : null;
+  const reason =
+    kind === "retailer"
+      ? "Verified retailer consent is on record — practice may start."
+      : kind === "attested"
+        ? "Staff-attested retailer consent is on record — practice may start."
+        : kind === "demo" && opts.demoWorkspace
+          ? "Sample-shop grant — practice may start in this sample workspace. It is not real consent."
+          : kind === "demo"
+            ? "Sample-shop grant only — practice with this shop is blocked outside the sample workspace, because a sample grant is not real consent. The retailer must grant permission (their link, by phone, or in person) before this shop can be used."
+            : blockedState === "withdrawn"
+              ? `Consent was withdrawn${withdrawnDay ? ` on ${withdrawnDay}` : ""} — practice is blocked until the retailer grants permission again (their link, by phone, or in person). A staff switch alone does not unblock it.`
+              : blockedState === "switched-off"
+                ? `Call permission is switched off${withdrawnDay ? ` (since ${withdrawnDay})` : ""} — practice is blocked until the retailer grants permission (their link, by phone, or in person). A staff switch alone does not unblock it.`
+                : blockedState === "incomplete"
+                  ? "The permission on record is incomplete or staff-only — practice is blocked until the retailer grants permission (their link, by phone, or in person), recorded with its version and time."
+                  : "No retailer permission is on record — practice is blocked until the retailer grants it (their link, by phone, or in person).";
+  return { allowed: blockedState === null, kind, blockedState, label, reason };
 }
