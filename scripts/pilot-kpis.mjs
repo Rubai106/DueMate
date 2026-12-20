@@ -27,7 +27,7 @@ const W = (alias) => `${alias}.created_at >= $2::date AND ${alias}.created_at < 
 try {
   const disposable = (await one("SELECT disposable FROM dataset_settings LIMIT 1")).disposable;
   if (disposable) {
-    console.error("This is a disposable demo dataset — its numbers are fixtures, not pilot results. Refusing.");
+    console.error("This is a disposable sample dataset — its numbers are fixtures, not pilot results. Refusing.");
     process.exit(3);
   }
   const inScope = await one(

@@ -6,7 +6,7 @@ import { previewSimulation } from "@/lib/db";
 export const runtime="nodejs";
 export async function POST(req:Request) {
   if (process.env.NODE_ENV==="production" || process.env.DUEMATE_DEMO_DATASET!=="true")
-    return NextResponse.json({error:"Simulation requires a disposable development demo"},{status:403});
+    return NextResponse.json({error:"Simulation requires a disposable sample dataset"},{status:403});
   const staff=await requireStaffUser(req);
   if (staff instanceof Response) return staff;
   const csrf=requireCsrf(req); if(csrf) return csrf;

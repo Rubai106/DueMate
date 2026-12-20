@@ -27,10 +27,10 @@
 # cron-job.org/UptimeRobot free) which also wakes the instance; while
 # it sleeps, retries wait. Backlog counts show on Partner page + tick.
 #
-# FREE PLAN (staging/demo-grade): the web service is on Render's free
+# FREE PLAN (free-tier, not a production SLA): the web service is on Render's free
 # plan (Singapore) and the Neon database is on Neon's free tier. The
 # free instance sleeps after ~15 minutes of inactivity and takes
-# about a minute to wake — acceptable for a demo, not dependable
+# about a minute to wake — acceptable for a sample workspace, not dependable
 # customer-facing production hosting. Live since 13 Dec 2026 at
 # https://duemate-5gbr.onrender.com. Upgrade path when a card exists:
 # paid web plan + a managed/paid Postgres, same region as the service.

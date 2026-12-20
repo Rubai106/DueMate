@@ -9,7 +9,7 @@ import path from "node:path";
 
 const readSrc = (p: string) => readFileSync(path.join(process.cwd(), p), "utf8").replace(/\r\n/g, "\n");
 const dash = (p: string) => readSrc(path.join("app", "dashboard", p));
-const BADGE = /Demo data — seeded shops · Sandbox payments/;
+const BADGE = /Sample data — seeded shops · Sandbox payments/;
 
 test("the demo badge lives once in the TopBar, gated on seeded data", async () => {
   const top = dash("ui.tsx");

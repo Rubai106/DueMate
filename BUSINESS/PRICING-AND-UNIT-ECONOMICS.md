@@ -22,7 +22,7 @@ Define active as an open balance or new activity this month. Quote monthly first
 | Payment recording | Cash ledger and verification, no money processed | 0 |
 | Base direct cost | Text and manual workflow, no paid speech | 556 |
 
-Contribution ৳944 or 62.9% before sales, engineering, tax and overhead. At one paying tenant the full hosting bill yields cost ৳1,960 and a ৳460 loss. With ten tenants but two support hours each, cost rises to ৳931, margin 37.9%. With ৳30,000 hypothetical fixed overhead, at least 32 Route accounts at ৳944 contribution would be needed if costs scaled proportionally. Re-price hosting at real load. Free demo hosting is no production baseline.
+Contribution ৳944 or 62.9% before sales, engineering, tax and overhead. At one paying tenant the full hosting bill yields cost ৳1,960 and a ৳460 loss. With ten tenants but two support hours each, cost rises to ৳931, margin 37.9%. With ৳30,000 hypothetical fixed overhead, at least 32 Route accounts at ৳944 contribution would be needed if costs scaled proportionally. Re-price hosting at real load. Free-tier hosting is no production baseline.
 
 ## Incremental options per account
 

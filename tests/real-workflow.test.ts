@@ -592,6 +592,6 @@ test("demo label: the browser voice call says it is a demo, not a phone call", (
   // LiveCall panel used to repeat the same sentence in its amber box;
   // that repeat is gone, so the sentence must appear once across
   // both files, in the page.
-  assert.match(pageSrc, /Demo — browser only, not a phone call/, "page copy says demo");
-  assert.doesNotMatch(liveSrc, /Demo — browser only, not a phone call/, "the panel no longer repeats the disclaimer");
+  assert.match(pageSrc, /Practice — browser only, not a phone call/, "page copy says demo");
+  assert.doesNotMatch(liveSrc, /Practice — browser only, not a phone call/, "the panel no longer repeats the disclaimer");
 });

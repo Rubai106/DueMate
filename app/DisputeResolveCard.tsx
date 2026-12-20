@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { whatsappUrl } from "../lib/phones.ts";
 import { disputeWhatsAppText } from "./CallPanel";
-import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
+import { inputCls, goldBtn, ghostBtn, displayUsername } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { formatTaka } from "@/lib/format";
 
@@ -82,15 +82,15 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
       {d.decision && <div className="mt-2 rounded-lg border border-hairline p-2">
         <p className="font-semibold">Decision · {OUTCOME_LABELS[d.decision!.outcome ?? ""] ?? "Resolved (recorded before outcomes existed)"}</p>
         <p>{d.decision.decision}</p>
-        <p className="text-xs text-vault-muted">by {d.decision.actor} · bill now {d.decision.resulting_status.toLowerCase().replaceAll("_", " ")} · remaining {formatTaka(d.decision.remaining)}{d.decision.adjustment_id ? ` · credit note #${d.decision.adjustment_id}` : ""}</p>
+        <p className="text-xs text-vault-muted">by {displayUsername(d.decision.actor)} · bill now {d.decision.resulting_status.toLowerCase().replaceAll("_", " ")} · remaining {formatTaka(d.decision.remaining)}{d.decision.adjustment_id ? ` · credit note #${d.decision.adjustment_id}` : ""}</p>
       </div>}
 
       {open && <div className="mt-2 flex flex-wrap items-center gap-2">
         <span className="text-vault-muted">Reviewer:</span>
         {canDecide ? <select aria-label="Assign reviewer" className={inputCls + " w-auto"} disabled={busy} value={d.assignedTo ?? ""}
           onChange={(e) => act({ action: "assign", userId: e.target.value ? Number(e.target.value) : null }, "Reviewer updated.")}>
-          <option value="">Unassigned</option>{reviewers.map((u) => <option key={u.id} value={u.id}>{u.username}</option>)}
-        </select> : <span>{d.assignedName ?? "unassigned"}</span>}
+          <option value="">Unassigned</option>{reviewers.map((u) => <option key={u.id} value={u.id}>{displayUsername(u.username)}</option>)}
+        </select> : <span>{d.assignedName ? displayUsername(d.assignedName) : "unassigned"}</span>}
         {waHref && <a href={waHref} target="_blank" rel="noreferrer" className={ghostBtn}>Talk to them on WhatsApp</a>}
       </div>}
 

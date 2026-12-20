@@ -38,9 +38,9 @@ export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): EnvRe
   // any other database they would mix demo data and logins into real books.
   let demoDb = false;
   try { demoDb = /_demo$/.test(new URL(dbUrl).pathname); } catch { /* reported above */ }
-  for (const [key, what] of [["DUEMATE_DEMO_DATASET", "demo data"], ["DUEMATE_SEED_DEMO_STAFF", "demo logins"]] as const) {
+  for (const [key, what] of [["DUEMATE_DEMO_DATASET", "sample data"], ["DUEMATE_SEED_DEMO_STAFF", "sample logins"]] as const) {
     if (!prod || !truthy(env[key])) continue;
-    if (demoDb) warnings.push(`${key}=true — this is a disposable demo deployment (${what}); never point it at real books.`);
+    if (demoDb) warnings.push(`${key}=true — this is a disposable sample deployment (${what}); never point it at real books.`);
     else errors.push(`${key}=true puts ${what} into a database whose name does not end in "_demo" — unset it for a real deployment.`);
   }
   if (truthy(env.DUEMATE_ALLOW_REAL_DISPATCH)) warnings.push("DUEMATE_ALLOW_REAL_DISPATCH is on — real phone dispatch is enabled. Leave it off unless the operator approved live calling.");

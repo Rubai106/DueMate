@@ -8,6 +8,7 @@ import { ghostBtn, inputCls } from "@/lib/ui";
 import {
   listShops, listInvoices, listPayments,
   listPendingCashPayments, listBkashTrxNotes, listOpenPaymentReconciliations,
+  listBkashAttemptsNeedingVerification,
 } from "@/lib/db";
 import { netFace } from "@/lib/db";
 import { bkashSandbox } from "@/lib/bkash";
@@ -103,6 +104,13 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
   // v0.12.0, §16 item 16: open bKash reconciliations for the owner to
   // work through (scoped to this distributor — see item 7).
   const openReconciliations = await listOpenPaymentReconciliations(distributorId);
+  // Attempts bKash has not definitively answered for, plus recent
+  // failed ones — the owner re-checks them from the same panel, so a
+  // completed-but-failed payment (query raced the execute) is never
+  // stranded without a recovery path.
+  const bkashAttemptsToRecheck = me.role === "admin"
+    ? await listBkashAttemptsNeedingVerification(distributorId)
+    : [];
   const invoiceById = new Map(invoices.map((i) => [i.id, i]));
   const latestMatchedInvoice = latestMatched
     ? invoices.find((i) => i.id === latestMatched.invoice_id)
@@ -127,7 +135,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
   const isEmpty = shops.length === 0 && invoices.length === 0 &&
     payments.length === 0 && pendingCash.length === 0 &&
     unassigned.length === 0 && reviews.length === 0 &&
-    openReconciliations.length === 0;
+    openReconciliations.length === 0 && bkashAttemptsToRecheck.length === 0;
 
   return (
     <>
@@ -242,6 +250,13 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
               </p>
               <div className="mt-4">
                 <BkashReconciliationPanel
+                  attempts={bkashAttemptsToRecheck.map((a) => ({
+                    id: a.id,
+                    invoiceNumber: a.invoice_number,
+                    amount: a.amount,
+                    status: a.status,
+                    createdAt: String(a.created_at),
+                  }))}
                   items={openReconciliations.map((r) => ({
                     id: r.id,
                     invoiceNumber: invoiceById.get(r.invoice_id)?.number ?? `#${r.invoice_id}`,

@@ -5,7 +5,7 @@ import { formatDateBD } from "@/lib/dates";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms
 // live in the shared module now — this file used to carry its
 // own copies.
-import { inputCls, ghostBtn } from "@/lib/ui";
+import { inputCls, ghostBtn, displayUsername } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
 import ConsentUnblockHint, { type ConsentBlockedState } from "./ConsentUnblock";
 
@@ -296,7 +296,7 @@ export default function PolicyPanel({
  <select className={inputCls + " mt-1"} value={assignee} onChange={(e) => setAssignee(e.target.value)}>
  <option value="" className="text-black">Unassigned — anyone can pick it up</option>
  {staffNames.map((n) => (
- <option key={n} value={n} className="text-black">{n}</option>
+ <option key={n} value={n} className="text-black">{displayUsername(n)}</option>
  ))}
  </select>
  </label>
@@ -314,7 +314,7 @@ export default function PolicyPanel({
  <p className="mt-1 text-xs text-vault-muted">
  {e.assignee ? (
  <>
- Assigned to <b className="text-vault-gold">{e.assignee}</b>
+ Assigned to <b className="text-vault-gold">{displayUsername(e.assignee)}</b>
  </>
  ) : (
  "Unassigned — visible to all staff"
@@ -329,7 +329,7 @@ export default function PolicyPanel({
  >
  <option value="" className="text-black">Unassigned</option>
  {staffNames.map((n) => (
- <option key={n} value={n} className="text-black">{n}</option>
+ <option key={n} value={n} className="text-black">{displayUsername(n)}</option>
  ))}
  </select>
  </label>

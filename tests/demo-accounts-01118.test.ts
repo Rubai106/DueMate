@@ -108,8 +108,12 @@ test("With DUEMATE_SEED_DEMO_STAFF=true the demo accounts stay enabled", async (
 
 function runReset(withFlag: boolean): { code: number; stderr: string } {
   const env = { ...process.env };
-  if (withFlag) env.DUEMATE_SEED_DEMO_STAFF = "true";
-  else delete env.DUEMATE_SEED_DEMO_STAFF;
+  // Explicit "false", not delete: reset-demo.mjs loads the repo .env, and
+  // a developer .env with the demo flags on would refill deleted vars and
+  // turn this refusal test into a different refusal (Track C, 20 Dec 2026).
+  // A variable already present in the environment always wins over .env.
+  env.DUEMATE_SEED_DEMO_STAFF = withFlag ? "true" : "false";
+  if (!withFlag) env.DUEMATE_DEMO_DATASET = "false";
   try {
     execFileSync(process.execPath, ["scripts/reset-demo.mjs"], { cwd: repoRoot, env, stdio: "pipe" });
     return { code: 0, stderr: "" };

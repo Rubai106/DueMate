@@ -141,12 +141,10 @@ table {
 }
 .overflow-x-auto {
   -webkit-overflow-scrolling: touch;
-  background:
-    linear-gradient(to right, rgba(247, 244, 236, 0), rgba(247, 244, 236, 0)) 0 0,
-    linear-gradient(to right, rgba(247, 244, 236, 0), rgba(28, 26, 21, 0.14)) 100% 0;
-  background-repeat: no-repeat;
-  background-size: 24px 100%, 24px 100%;
-  background-attachment: local, scroll;
+  /* No scroll-shadow gradient: without cover layers it painted a fade
+     over the right column of every table and tab row even when nothing
+     scrolled (Track C screenshot audit, 20 Dec 2026). A partly visible
+     column is the scroll affordance. */
 }
 th,
 td {

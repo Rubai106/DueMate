@@ -32,3 +32,13 @@ export const ghostBtn =
 // same card instead of their own rounded-3xl + blur version.
 export const cardCls =
   "rounded-2xl border border-hairline bg-vault-panel p-5";
+
+// Display label for a username. The seeded sample accounts keep their
+// internal usernames (sign-in, audit rows), but staff and retailers
+// see a business-facing label, never the seed account name.
+export const displayUsername = (username: string): string =>
+  username === "demo-staff-d1" || username === "demo-staff-d2"
+    ? "Sample staff"
+    : username === "demo-scenario-owner"
+      ? "Sample scenario owner"
+      : username;

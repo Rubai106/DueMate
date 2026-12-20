@@ -42,7 +42,7 @@ export default async function BusinessPage({ searchParams }: { searchParams: Pro
       {impact?.demoExcluded
         ? <p className="mt-2 rounded-xl border border-vault-gold/30 p-3 text-sm">{impact.demoNote}</p>
         : <p className="mt-2 text-sm">Confirmed balances {impact?.confirmed_balances ?? 0} · verified received {formatTaka(Number(impact?.verified_received ?? 0))} · promises kept {promises.kept}/{promises.total} · follow-ups blocked by policy {impact?.blocked ?? 0} · contact withdrawals {impact?.withdrawals ?? 0} · human-help {impact?.human_help ?? 0}</p>}
-      <p className="text-xs text-vault-muted">Outcomes, not causation. No percentage improvement is claimed without a valid comparison period; demo data is not operational performance. <a className="font-semibold text-vault-gold" href="/dashboard/impact">Full impact framework with definitions →</a></p>
+      <p className="text-xs text-vault-muted">Outcomes, not causation. No percentage improvement is claimed without a valid comparison period; sample data is not operational performance. <a className="font-semibold text-vault-gold" href="/dashboard/impact">Full impact framework with definitions →</a></p>
     </section>
   </div></>);
 }

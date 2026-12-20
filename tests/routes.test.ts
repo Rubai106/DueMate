@@ -91,8 +91,8 @@ void adminId;
 // Distributor 1 already locked ৳30,000, so the shared room is ৳20,000.
 // v0.11.0, Phase 3 item 3e: getDb() already ensures distributors 1
 // and 2 exist (same ids and names), so these inserts tolerate them.
-await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (1, $1) ON CONFLICT DO NOTHING", ["DueMate demo distributor"]);
-await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (2, $1) ON CONFLICT DO NOTHING", ["Demo Distributor 2"]);
+await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (1, $1) ON CONFLICT DO NOTHING", ["DueMate sample distributor"]);
+await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (2, $1) ON CONFLICT DO NOTHING", ["Sample Distributor 2"]);
 const shopA = Number(
   (await db.getPool().query("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES ($1, $2, $3, $4) RETURNING id", ["Karim Traders", "01710000002", 50000, 1])).rows[0].id
 );
@@ -365,7 +365,7 @@ test("promises POST 409: over the shared cap, generic next step, no numbers", as
   assert.doesNotMatch(String(body.nextStep), /\d/, "the next step carries no number");
   assert.deepEqual(body.options, []);
   for (const o of body.options as { label: string }[]) {
-    assert.match(o.label, /\(Demo Distributor 2\)$/);
+    assert.match(o.label, /\(Sample Distributor 2\)$/);
   }
   const blob = JSON.stringify(body);
   assert.doesNotMatch(blob, /50000/, "cap number must not appear");

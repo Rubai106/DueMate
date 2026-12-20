@@ -39,9 +39,9 @@ Nothing optional is needed for retailers, invoices, follow-up or payment verific
 | Partner webhooks | `DUEMATE_PARTNER_SECRET_KEY` | 32-byte key that encrypts webhook secrets; without it, registration is refused |
 | Phone calls | — | DueMate places none. `DUEMATE_ALLOW_REAL_DISPATCH` (frozen Twilio code) must stay off |
 
-## Demo only
+## Sample data only
 
-`DUEMATE_DEMO_DATASET=true` and `DUEMATE_SEED_DEMO_STAFF=true` load sample data and demo logins. In production the server refuses to start with them unless the database name ends in `_demo`. Sample data shows a full-width "Demo data" banner on every screen.
+`DUEMATE_DEMO_DATASET=true` and `DUEMATE_SEED_DEMO_STAFF=true` load sample data and sample logins. In production the server refuses to start with them unless the database name ends in `_demo`. Sample data shows a full-width "Sample data" banner on every screen.
 
 ## Errors at startup
 

@@ -69,7 +69,7 @@ DueMate implements these for a smaller market. It does not invent them.
 ## 5. Validation plan [R]
 
 Before any claim of impact:
-1. Run five moderated usability sessions with distributor staff and five with retailers on the synthetic demo, with consent, measuring task success and errors.
+1. Run five moderated usability sessions with distributor staff and five with retailers on the synthetic sample workspace, with consent, measuring task success and errors.
 2. Run a two-week shadow pilot with one distributor alongside their existing khata. Compare promises kept, disputes found earlier and minutes per collection call.
 3. Get a legal review under the PDPO before storing real retailer data.
 

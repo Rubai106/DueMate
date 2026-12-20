@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms live in
 // the shared module now — this page used to carry its own copies in
 // the old navy/gold tokens.
-import { inputCls, goldBtn, ghostBtn, cardCls } from "@/lib/ui";
+import { inputCls, goldBtn, ghostBtn, cardCls, displayUsername } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
 
 interface Me {
@@ -54,7 +54,7 @@ export default function LoginPage() {
     setDemoBusy(true);
     const res = await fetch("/api/auth/demo", { headers: csrfHeaders(), method: "POST" }).catch(() => null);
     if (!res || !res.ok) {
-      setMsg("✕ The demo is not available on this deploy.");
+      setMsg("✕ The sample workspace is not available on this deployment.");
       setDemoBusy(false);
       return;
     }
@@ -126,7 +126,7 @@ export default function LoginPage() {
         ) : me.loggedIn && me.mustChangePassword ? (
           <>
             <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-sm text-[#7a5500]">
-              Signed in as{" "}<b>{me.username}</b> — change your password to continue.
+              Signed in as{" "}<b>{displayUsername(me.username ?? "")}</b> — change your password to continue.
               Staff features stay locked until then.
             </p>
             <label className="mt-4 block text-xs text-muted">
@@ -164,7 +164,7 @@ export default function LoginPage() {
         ) : me.loggedIn ? (
           <>
             <p className="rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-2.5 text-sm text-accent">
-              ✓ Signed in as{" "}<b>{me.username}</b> ({me.role}).
+              ✓ Signed in as{" "}<b>{displayUsername(me.username ?? "")}</b> ({me.role}).
             </p>
             <div className="mt-4 flex flex-col gap-2">
               <a href="/dashboard" className={`${goldBtn} text-center`}>
@@ -230,9 +230,9 @@ export default function LoginPage() {
                   disabled={demoBusy || busy}
                   className={`${goldBtn} mt-3 w-full`}
                 >
-                  Explore the demo as {demo.username ?? "demo-staff-d1"}
+                  Explore the sample workspace
                 </button>
-                <p className="mt-2 text-xs text-muted">Demo shops only.</p>
+                <p className="mt-2 text-xs text-muted">Sample shops only — invented records, no real money.</p>
               </>
             )}
           </>

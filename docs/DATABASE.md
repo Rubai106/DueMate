@@ -1,6 +1,6 @@
 # Database
 
-PostgreSQL 16 (the version CI and the local suite run against; the live demo uses Neon PostgreSQL). Access is through `pg` with parameterised SQL only; schema changes are versioned migrations in `migrations/` run by node-pg-migrate (`npm run migrate`, or at server start). Every migration is additive. **Never run `down()` against real data** — rollback is a restore from backup ([DEPLOYMENT.md](DEPLOYMENT.md#rollback)). Most migrations refuse `down()` outright. Eight older ones still have a working `down()` meant only for throwaway development databases: `0001`–`0003`, `0024`, `0025` and `0027`–`0029` (`0024`'s would remove snapshot immutability). The inventory test pins that list, so a new migration with a destructive `down()` fails the suite.
+PostgreSQL 16 (the version CI and the local suite run against; the live deployment uses Neon PostgreSQL). Access is through `pg` with parameterised SQL only; schema changes are versioned migrations in `migrations/` run by node-pg-migrate (`npm run migrate`, or at server start). Every migration is additive. **Never run `down()` against real data** — rollback is a restore from backup ([DEPLOYMENT.md](DEPLOYMENT.md#rollback)). Most migrations refuse `down()` outright. Eight older ones still have a working `down()` meant only for throwaway development databases: `0001`–`0003`, `0024`, `0025` and `0027`–`0029` (`0024`'s would remove snapshot immutability). The inventory test pins that list, so a new migration with a destructive `down()` fails the suite.
 
 `tests/migration-inventory-0240.test.ts` fails if a migration file is missing from the table below, so this list cannot silently drift from `migrations/`. CI also applies every migration to an empty database twice (the second run must be a no-op) and checks that the number applied equals the number of files.
 
@@ -9,7 +9,7 @@ PostgreSQL 16 (the version CI and the local suite run against; the live demo use
 | Migration | Release | What it adds |
 |---|---|---|
 | `0001_initial_schema` | v0.18.0 | The full schema translated from the earlier SQLite design: shops, invoices, payments, promises, disputes, permissions, calls, receipts, users, sessions and more. |
-| `0002_seed_distributors` | v0.18.0 | The two demo distributors that must exist before any shop (foreign key). Idempotent. |
+| `0002_seed_distributors` | v0.18.0 | The two sample distributors that must exist before any shop (foreign key). Idempotent. |
 | `0003_consent` | v0.19.0 | Strict, recorded retailer consent (version and timestamp) as the only authority for calls. |
 | `0004_release_boundaries` | v0.20 | Retailer proposals, provider postings, payment environments, simulation previews, delivery photos, confirmation sources. Expansion only. |
 | `0005_review_history` | v0.20 | Browser-negotiation confirmation state, allocation reversals, work-queue and open-dispute indexes. |
@@ -40,8 +40,9 @@ PostgreSQL 16 (the version CI and the local suite run against; the live demo use
 | `0030_follow_up` | v0.23.17 | Staff follow-up reports (`follow_up_reviews`), append-only. |
 | `0031_dispute_decisions` | v0.23.17 | Permanent dispute decisions (`dispute_decisions`). |
 | `0032_commitments_disputes_contact` | v0.24.0 | Commitment proposals (confirmed only by the retailer), distributor commitments with events, dispute reference / disputed amount / reviewer / opened-by / reopen link, dispute events and evidence, decision outcome and linked credit note, identity-first follow-up outcomes, contact preference. |
-| `0034_demo_workspace_bkash` | v0.25.1 | `distributors.is_demo` (seeded demo workspaces only); sandbox bKash create/settle/count scoped to demo workspace or disposable dataset; attempt environment carried onto payments; `allocated_payments` view rescoped. Additive; `down()` refuses. |
+| `0034_demo_workspace_bkash` | v0.25.1 | `distributors.is_demo` (seeded sample workspaces only); sandbox bKash create/settle/count scoped to the sample workspace or a disposable dataset; attempt environment carried onto payments; `allocated_payments` view rescoped. Additive; `down()` refuses. |
 | `0035_bkash_checkout_reuse` | v0.25.2 | `payment_attempts.bkash_url` (hosted-checkout URL stored on the attempt; an identical Pay retry returns the same open checkout instead of refusing on its own reservation). Additive; `down()` refuses. |
+| `0036_sample_workspace_names` | v0.25.3 | Renames the seeded sample distributors to business-facing sample names (only the exact seeded names; owner-renamed workspaces untouched). Additive; `down()` refuses. |
 | `0033_follow_up_initiator_shop_changes` | v0.25.0 | `follow_up_reviews.initiated_by` (us / retailer — a conversation the retailer started needs no call permission); append-only `shop_changes` (retailer name and contact preference edits) and `workspace_changes` (business name and owner name edits). Additive; `down()` refuses. |
 
 ## Core model

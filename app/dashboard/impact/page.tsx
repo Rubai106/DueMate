@@ -45,7 +45,7 @@ export default async function ImpactPage({ searchParams }: { searchParams: SP })
           <p className="mt-1 max-w-3xl text-sm text-vault-muted">
             Every figure below is computed from this workspace&apos;s own records for
             the chosen period (Dhaka dates, inclusive), with its definition attached.
-            Demo and synthetic data are excluded. These are outcomes, not proof of
+            Sample and synthetic data are excluded. These are outcomes, not proof of
             causation, and no improvement percentage is claimed without a valid
             comparison period.
           </p>
@@ -85,7 +85,7 @@ export default async function ImpactPage({ searchParams }: { searchParams: SP })
               {report.definitions.map((def) => {
                 const m = report.metrics?.find((x) => x.definition.key === def.key);
                 const value = !m
-                  ? "Excluded (demo data)"
+                  ? "Excluded (sample data)"
                   : m.value === null
                     ? def.unit === "days"
                       ? "Unknown (no recorded resolution time)"

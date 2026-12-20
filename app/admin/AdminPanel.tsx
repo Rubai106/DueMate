@@ -3,7 +3,7 @@ import { useState } from "react";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms live in
 // the shared module now — this file used to carry its own copies in
 // the old navy/gold tokens.
-import { inputCls, goldBtn, ghostBtn, cardCls } from "@/lib/ui";
+import { inputCls, goldBtn, ghostBtn, cardCls, displayUsername } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
 
 export interface AdminUser {
@@ -77,8 +77,8 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
     }
     setMsg(
       data.user.active
-        ? `✓ ${data.user.username} is enabled again.`
-        : `✓ ${data.user.username} is disabled and signed out everywhere.`
+        ? `✓ ${displayUsername(data.user.username)} is enabled again.`
+        : `✓ ${displayUsername(data.user.username)} is disabled and signed out everywhere.`
     );
     await refresh();
   }
@@ -98,7 +98,7 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
               <div key={u.id} className="rounded-xl border border-hairline px-4 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="text-sm">
-                    <b>{u.username}</b>{" "}
+                    <b>{displayUsername(u.username)}</b>{" "}
                     <span className="text-vault-muted">· {u.role}</span>{" "}
                     <span className={u.active ? "text-accent" : "text-[#b3261e]"}>
                       · {u.active ? "enabled" : "disabled"}

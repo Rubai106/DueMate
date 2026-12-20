@@ -204,7 +204,7 @@ export async function impactReport(d: number) {
       withdrawals: null, human_help: null,
       demoExcluded: true,
       demoNote:
-        "This workspace's records are demo/synthetic data, so measured impact values are excluded. " +
+        "This workspace's records are sample/synthetic data, so measured impact values are excluded. " +
         "See the impact framework for the definitions that will be measured on operational records.",
     };
   }
@@ -745,7 +745,7 @@ export async function onboardingProgress(distributorId: number) {
         ? `${real(n(r?.follow_ups))} follow-up(s) recorded, ${real(n(r?.retailer_links))} bill link(s) sent` : "No contact recorded yet" },
   ];
   const warnings: string[] = [];
-  if (demoData) warnings.push("This is the disposable demo dataset. Seeded shops and invoices are sample data and do not count as onboarding progress.");
+  if (demoData) warnings.push("This is the disposable sample dataset. Seeded shops and invoices are sample data and do not count as onboarding progress.");
   if (r?.workspace_status === "trial") warnings.push("Workspace is on trial: bookkeeping is open, but AI-assisted browser negotiation and bKash payment links unlock after approval.");
   if (r?.workspace_status === "suspended") warnings.push("Workspace is suspended: AI-assisted negotiation is off. Contact DueMate support.");
   if (!process.env.RETAILER_LINK_SECRET?.trim()) warnings.push("RETAILER_LINK_SECRET is not set: retailer links use a per-process fallback secret and die on restart. Set it before sending real links.");

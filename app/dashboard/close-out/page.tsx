@@ -71,7 +71,7 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
       note: r.discrepancy === null ? "Shown only when opening and actual closing are both known."
         : r.reconciles ? "Reconciles exactly." : "Does not reconcile — investigate before relying on this period." },
     { label: t.unallocated, value: money(r.unallocated), note: "Current figure, as of today." },
-    { label: t.disputes, value: money(r.disputedOutstanding), note: `${r.openDisputes} open dispute(s) now.` },
+    { label: t.disputes, value: money(r.disputedOutstanding), note: `${r.openDisputes} open dispute${r.openDisputes === 1 ? "" : "s"} now.` },
     { label: "Held at closing (allocation/delivery review, retailer hold)", value: money(r.heldOutstanding),
       note: "Included in opening/closing totals — held money is shown, never hidden." },
     { label: "Snapshot capture times", value: `${humanTime(r.openingCapturedAt)} → ${humanTime(r.closingCapturedAt)}`,

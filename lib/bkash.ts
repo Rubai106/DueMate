@@ -58,10 +58,29 @@ function basicAuth(): string {
 }
 
 interface BkashErrorBody {
-  errorCode?: string;
+  errorCode?: string | number;
   errorMessage?: string;
+  statusCode?: string | number;
   statusMessage?: string;
   message?: string;
+}
+
+/** A bKash API failure carrying bKash's own code when it sent one.
+ *  bKash reports most business errors with HTTP 200 and a non-"0000"
+ *  statusCode/errorCode in the body (e.g. 2033 "Transaction not
+ *  found" from a payment-status query that raced the execute) — the
+ *  code is what lets verification tell "not visible yet, ask again"
+ *  apart from a definitive answer. The message stays short and safe:
+ *  response bodies are never echoed whole (tokens live there). */
+export class BkashApiError extends Error {
+  readonly code?: string;
+  readonly httpStatus?: number;
+  constructor(message: string, code?: string, httpStatus?: number) {
+    super(message);
+    this.name = "BkashApiError";
+    this.code = code;
+    this.httpStatus = httpStatus;
+  }
 }
 
 /** POST a JSON body to a bKash endpoint. On non-2xx, throw a clean Error
@@ -80,7 +99,7 @@ async function bkashPost(
       body: JSON.stringify(body),
     });
   } catch {
-    throw new Error("Could not reach bKash — check the network and try again.");
+    throw new BkashApiError("Could not reach bKash — check the network and try again.");
   }
   let data: Record<string, unknown> = {};
   try {
@@ -88,14 +107,25 @@ async function bkashPost(
   } catch {
     data = {};
   }
-  if (!res.ok) {
-    const b = data as BkashErrorBody;
+  const b = data as BkashErrorBody;
+  const rawCode = b.errorCode ?? b.statusCode;
+  const code = rawCode === undefined || rawCode === null || rawCode === "" ? undefined : String(rawCode);
+  // bKash business errors usually arrive as HTTP 200 with a non-"0000"
+  // statusCode/errorCode and no transactionStatus. Returning that body
+  // as if it were an answer is how a 2033 "Transaction not found" —
+  // the status query racing the execute's completion — used to read
+  // as "no usable status" and terminally fail a payment that had in
+  // fact Completed. A coded failure is an error, whatever the HTTP
+  // status says; callers decide if it is retryable.
+  if (!res.ok || (code !== undefined && code !== "0000")) {
     const msg = b.errorMessage ?? b.statusMessage ?? b.message;
     // A short, safe message: never echo the raw body (tokens live there).
-    throw new Error(
+    throw new BkashApiError(
       msg && typeof msg === "string" && msg.length <= 200
-        ? `bKash request failed: ${msg}`
-        : `bKash request failed (HTTP ${res.status}).`
+        ? `bKash request failed${code ? ` (${code})` : ""}: ${msg}`
+        : `bKash request failed${code ? ` (${code})` : ` (HTTP ${res.status})`}.`,
+      code,
+      res.status
     );
   }
   return data;

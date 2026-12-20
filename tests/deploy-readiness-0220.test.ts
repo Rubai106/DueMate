@@ -27,8 +27,8 @@ test("production refuses each class of mistake with a named, actionable message"
     [{ RETAILER_LINK_SECRET: "" }, /RETAILER_LINK_SECRET is not set/],
     [{ RECEIPT_HMAC_SECRET: "short" }, /RECEIPT_HMAC_SECRET is shorter than 32/],
     [{ RECEIPT_HMAC_SECRET: S1 }, /must be different/],
-    [{ DUEMATE_DEMO_DATASET: "true" }, /DEMO_DATASET=true puts demo data/],
-    [{ DUEMATE_SEED_DEMO_STAFF: "true" }, /SEED_DEMO_STAFF=true puts demo logins/],
+    [{ DUEMATE_DEMO_DATASET: "true" }, /DEMO_DATASET=true puts sample data/],
+    [{ DUEMATE_SEED_DEMO_STAFF: "true" }, /SEED_DEMO_STAFF=true puts sample logins/],
     [{ DUEMATE_TRUSTED_PROXY_HOPS: "one" }, /whole number/],
     [{ NEXT_PUBLIC_APP_URL: "http://x" }, /https/],
     [{ BKASH_USERNAME: "u" }, /half-configured.*missing: BKASH_PASSWORD, BKASH_APP_KEY, BKASH_APP_SECRET/],
@@ -59,7 +59,7 @@ test("development only warns (local work and tests keep running)", () => {
 test("demo flags are allowed (as a warning) only on a disposable *_demo database", () => {
   const r = validateEnvironment({ ...good, DATABASE_URL: "postgres://u:p@localhost:5432/duemate_demo", DUEMATE_DEMO_DATASET: "true", DUEMATE_SEED_DEMO_STAFF: "true" } as NodeJS.ProcessEnv);
   assert.equal(r.errors.length, 0, JSON.stringify(r.errors));
-  assert.equal(r.warnings.filter((w) => /disposable demo deployment/.test(w)).length, 2);
+  assert.equal(r.warnings.filter((w) => /disposable sample deployment/.test(w)).length, 2);
 });
 
 test("live dispatch and live bKash are flagged as warnings", () => {

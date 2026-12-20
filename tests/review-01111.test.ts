@@ -164,7 +164,7 @@ test("v0.11.11-520: span-built headings keep their spaces", () => {
   // span-join, so the space cannot collapse; the string itself must
   // carry it.
   assert.match(readSrc("lib/retailer-i18n.ts"), /Your bills, checked by you\./, "retailer heading keeps its space");
-  assert.match(app("StaffBar.tsx"), /\{me\.username\}<\/b> · \{ROLE/, "the signed-in line shows the name and role, spaced");
+  assert.match(app("StaffBar.tsx"), /\{displayUsername\(me\.username \?\? ""\)\}<\/b> · \{ROLE/, "the signed-in line shows the name and role, spaced");
   assert.match(app("PolicyPanel.tsx"), /Save rule for\{" "\}\{s\.shopName\}/, "Save rule keeps its space");
   assert.match(app("dashboard/practice/page.tsx"), /Practise a conversation/, "the practice heading is plain text");
   assert.match(app("dashboard/add-records/page.tsx"), /The khata,\{" "\}read\./, "add-records heading keeps its space");

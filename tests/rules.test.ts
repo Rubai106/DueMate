@@ -243,16 +243,16 @@ test("Promise options: nothing offered when the cap is fully locked", () => {
 test("Promise options carry the distributor name in every label", () => {
   const { options } = promiseOptions(
     { amount: 9000, dueDateISO: "2026-12-20" },
-    { weeklyCap: 50000, distributorName: "DueMate demo distributor" },
+    { weeklyCap: 50000, distributorName: "DueMate sample distributor" },
     10000,
     "2026-12-01"
   );
   assert.ok(options.length > 0);
   for (const o of options) {
-    assert.match(o.label, /\(DueMate demo distributor\)$/);
+    assert.match(o.label, /\(DueMate sample distributor\)$/);
   }
   const full = options.find((o) => o.amount === 9000 && !o.installments);
-  assert.equal(full?.label, "Pay in full — ৳9,000 by 20 Dec 2026 (DueMate demo distributor)");
+  assert.equal(full?.label, "Pay in full — ৳9,000 by 20 Dec 2026 (DueMate sample distributor)");
 });
 
 test("Promise options without a distributor name have no trailing label", () => {
@@ -269,7 +269,7 @@ test("Promise options without a distributor name have no trailing label", () => 
 test("Promise options with a distributor name still never leak cap numbers", () => {
   const { options, suggestedAmount } = promiseOptions(
     { amount: 25000, dueDateISO: "2026-12-20" },
-    { weeklyCap: 50000, distributorName: "Demo Distributor 2" },
+    { weeklyCap: 50000, distributorName: "Sample Distributor 2" },
     30000,
     "2026-12-01"
   );
@@ -280,7 +280,7 @@ test("Promise options with a distributor name still never leak cap numbers", () 
   assert.doesNotMatch(blob, /20000/, "remaining room must not appear");
   for (const o of options) {
     assert.doesNotMatch(o.label, /50000|30000|cap|room/i);
-    assert.match(o.label, /\(Demo Distributor 2\)$/);
+    assert.match(o.label, /\(Sample Distributor 2\)$/);
   }
 });
 test("Promise options never leak the cap, locked total or remaining room", () => {

@@ -107,7 +107,7 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
                     {matches.map((m) => (
                       <tr key={m.id} className="border-t border-hairline">
                         <td className="py-2">
-                          <a className="font-semibold text-vault-gold hover:text-vault-goldsoft"
+                          <a className="whitespace-nowrap font-semibold text-vault-gold hover:text-vault-goldsoft"
                              href={`/dashboard/evidence?invoice=${encodeURIComponent(m.number)}`}>
                             {m.number}
                           </a>
@@ -152,7 +152,7 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
                 </>
               ) : (
                 <div className="mt-3 overflow-x-auto">
-                  <table data-numeric="true" className="w-full min-w-[420px] text-sm">
+                  <table data-numeric="true" className="w-full text-sm">
                     <thead className="text-left text-xs text-vault-muted">
                       <tr><th className="py-2">Invoice</th><th>Shop</th><th>Still owed</th><th>Status</th></tr>
                     </thead>
@@ -160,13 +160,13 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
                       {recent.rows.map((r) => (
                         <tr key={r.id} className="border-t border-hairline">
                           <td className="py-2.5">
-                            <a className="font-semibold text-vault-gold hover:text-vault-goldsoft"
+                            <a className="whitespace-nowrap font-semibold text-vault-gold hover:text-vault-goldsoft"
                                href={`/dashboard/evidence?invoice=${encodeURIComponent(r.number)}`}>
                               {r.number}
                             </a>
                           </td>
                           <td>{r.shopName}</td>
-                          <td className="font-mono font-semibold">{formatTaka(r.stillOwed)}</td>
+                          <td className="whitespace-nowrap font-mono font-semibold">{formatTaka(r.stillOwed)}</td>
                           <td>{r.status}</td>
                         </tr>
                       ))}

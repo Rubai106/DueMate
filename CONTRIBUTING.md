@@ -6,7 +6,7 @@ honest product claims outrank feature count.
 
 ## Ground rules
 
-- **Never fake it.** No demo data presented as real, no simulated
+- **Never fake it.** No sample data presented as real, no simulated
   integrations presented as live, no invented metrics, interviews, or
   partners. If something is not wired, the UI and docs say so.
 - **The ledger is append-only in spirit.** Payments are verified by

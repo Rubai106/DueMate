@@ -41,7 +41,7 @@ export default async function PracticePage() {
       <TopBar section="practice" />
       <div className="mx-auto max-w-[920px] px-5 pb-24 pt-5 min-[901px]:px-7">
         <p role="note" className="rounded-md border border-[#e6c770] bg-[#fbf1d3] px-4 py-3 text-sm text-[#4a3500]">
-          <b>Demo — browser only, not a phone call.</b> Practice only. Use this to practise a Bangla collection conversation in the browser.
+          <b>Practice — browser only, not a phone call.</b> Use this to practise a Bangla collection conversation in the browser.
           {demo ? " On this sample workspace, practice agreements are saved as sample records."
             : " On your real records it changes nothing — no commitment, no dispute, no permission change, no pause. To follow up with a real retailer, use Who to contact."}
         </p>

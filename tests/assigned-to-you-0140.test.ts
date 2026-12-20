@@ -21,8 +21,8 @@ const { schema, db } = await setupTestSchema("assigned_to_you_0140");
 
 after(() => teardownTestSchema(schema, db));
 
-await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (1, $1) ON CONFLICT DO NOTHING", ["DueMate demo distributor"]);
-await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (2, $1) ON CONFLICT DO NOTHING", ["Demo Distributor 2"]);
+await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (1, $1) ON CONFLICT DO NOTHING", ["DueMate sample distributor"]);
+await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (2, $1) ON CONFLICT DO NOTHING", ["Sample Distributor 2"]);
 const shopA = await db.createShop("Assigned Shop A", "01710000090", 50000, 1);
 const shopB = await db.createShop("Assigned Shop B", "01710000091", 50000, 2);
 const invA = await db.createInvoice(shopA, "INV-AS1", 5000, "2026-12-20");

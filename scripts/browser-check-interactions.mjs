@@ -107,7 +107,7 @@ try {
     process.exit(2);
   }
 } catch (e) {
-  console.error(`Refusing to run: cannot verify disposable demo dataset: ${e.message}`);
+  console.error(`Refusing to run: cannot verify disposable sample dataset: ${e.message}`);
   process.exit(2);
 }
 

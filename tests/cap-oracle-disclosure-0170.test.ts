@@ -26,7 +26,7 @@ test("staff-facing documentation explains residual inference and private retaile
   }
 });
 test("the mechanism the docs describe: option presence follows the room, no figures anywhere", () => {
-  const shop = { weeklyCap: 50000, distributorName: "DueMate demo distributor" };
+  const shop = { weeklyCap: 50000, distributorName: "DueMate sample distributor" };
   // Room 20000 (locked 30000), invoice 25000: full does not fit,
   // partial does (room > 0), instalments do (first 8334 <= 20000).
   const wide = promiseOptions({ amount: 25000, dueDateISO: "2026-12-20" }, shop, 30000, "2026-12-01");

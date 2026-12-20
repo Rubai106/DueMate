@@ -48,21 +48,25 @@ export const runtime = "nodejs";
 // attempt returns success without settling again.
 //
 // `status=cancel` / `status=failure` on the GET redirect mean the
-// retailer did not complete the payment on bKash's page, so no money
-// moved and there is nothing to execute: the attempt is failed
-// directly, with no bKash call (executing a cancelled payment would
-// only error and park it retryable, which a browser redirect can
-// never retry). If money ever did move despite such a redirect, staff
-// re-verify the attempt at POST /api/payments/bkash/reconcile, which
-// runs the full execute + query.
+// retailer did not complete the payment on bKash's page, so there is
+// nothing to execute: the attempt parks in 'pending_verification'
+// with no bKash call. If money ever did move despite such a
+// redirect, the owner re-checks the attempt at
+// POST /api/payments/bkash/reconcile (Settlement → bKash
+// reconciliation), which runs the full execute + query.
 //
 // v0.11.2: verification is retryable, not fail-on-error. A transient
-// failure (network/timeout/5xx from bKash, or a query saying the
-// transaction is still pending/processing) parks the attempt in
-// 'pending_verification' and answers 502 so bKash retries — it never
-// marks the attempt failed. Only a terminal outcome (query says
-// Failed/Cancelled/Expired, or a verified mismatch on amount/currency/
-// transaction ID/paymentID) fails the attempt and returns 200. Verified
+// failure (network/timeout/5xx from bKash, a query saying the
+// transaction is still pending/processing, a query with no usable
+// status, or a coded error like 2033 "Transaction not found" when
+// the query races the execute) is retried with backoff inside the
+// verification, then parks the attempt in 'pending_verification'
+// and answers 502 so bKash retries — it never marks the attempt
+// failed on an unknown. Only a definitive outcome (query says
+// Failed/Cancelled/Expired, or a Completed mismatch on amount/
+// currency/transaction ID/paymentID) fails the attempt and returns
+// 200 — and even a failed attempt can be re-verified later, so a
+// wrong verdict never strands completed money. Verified
 // money that cannot be applied to its invoice (amount above the
 // remaining balance) is recorded as an unmatched payment with an OPEN
 // reconciliation item for staff — never dropped silently. All of that

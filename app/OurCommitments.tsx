@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { csrfHeaders } from "@/lib/csrf-client";
-import { ghostBtn, goldBtn, inputCls } from "@/lib/ui";
+import { ghostBtn, goldBtn, inputCls, displayUsername } from "@/lib/ui";
 
 // v0.24.0 — the distributor's side of a two-way commitment: what we have
 // undertaken to do for this retailer, who does it and by when. The
@@ -55,7 +55,7 @@ export default function OurCommitments({ shopId, rows, invoices, users }: {
         <label className="text-sm">Invoice (optional)<select name="invoiceId" className={inputCls}><option value="">Whole account</option>
           {invoices.map((i) => <option key={i.id} value={i.id}>{i.number}</option>)}</select></label>
         <label className="text-sm">Who does it<select name="assignedTo" className={inputCls}><option value="">Unassigned</option>
-          {users.map((u) => <option key={u.id} value={u.id}>{u.username}</option>)}</select></label>
+          {users.map((u) => <option key={u.id} value={u.id}>{displayUsername(u.username)}</option>)}</select></label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="internal" className="accent-vault-gold" /> Internal only (not shown to the retailer)</label>
         <button className={goldBtn} disabled={busy}>Save commitment</button>
       </form>}
@@ -65,7 +65,7 @@ export default function OurCommitments({ shopId, rows, invoices, users }: {
             <p><span className="font-semibold">{KINDS[c.kind] ?? c.kind}</span>{c.invoice_number ? ` · ${c.invoice_number}` : ""} — {c.description}</p>
             <p className="text-xs text-vault-muted">
               {c.status === "open" ? (c.overdue ? `Overdue since ${c.due_date}` : `Due ${c.due_date}`) : c.status === "done" ? "Done" : "Cancelled"}
-              {c.assigned_name ? ` · ${c.assigned_name}` : " · unassigned"} · recorded by {c.created_by_name}{c.visible_to_retailer ? "" : " · internal"}
+              {c.assigned_name ? ` · ${displayUsername(c.assigned_name)}` : " · unassigned"} · recorded by {displayUsername(c.created_by_name)}{c.visible_to_retailer ? "" : " · internal"}
               {c.close_note ? ` · ${c.close_note}` : ""}</p>
             {c.status === "open" && <form className="mt-2 flex flex-wrap gap-2" onSubmit={(e) => e.preventDefault()}>
               <input aria-label="Note" name="note" placeholder="Note (required to cancel)" maxLength={300} className={inputCls + " max-w-xs"} id={`cn-${c.id}`} />

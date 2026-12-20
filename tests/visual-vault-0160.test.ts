@@ -122,7 +122,7 @@ test("J-P2-02: no local atom definitions remain (except the StaffBar pill)", () 
     // pill for the top bar), not a copy of the shared ghost button —
     // it is the one deliberate exception.
     // v0.25.0: StaffBar uses the shared ghost button too (no exception left).
-    if (rel === "StaffBar.tsx") assert.match(src, /import \{ ghostBtn as sharedGhost \} from "@\/lib\/ui"/, "StaffBar uses the shared button");
+    if (rel === "StaffBar.tsx") assert.match(src, /import \{ ghostBtn as sharedGhost, displayUsername \} from "@\/lib\/ui"/, "StaffBar uses the shared button");
     assert.doesNotMatch(src, /^const (inputCls|goldBtn|ghostBtn) =/m, `${rel} still defines its own atoms`);
   }
 });

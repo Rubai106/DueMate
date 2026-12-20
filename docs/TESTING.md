@@ -1,4 +1,19 @@
-# Testing (v0.25.0)
+# Testing (v0.25.3)
+
+## v0.25.3 results (20 December 2026, local PostgreSQL 16, production build, seeded disposable `duemate_demo`)
+
+| Check | Result |
+|---|---|
+| Full suite (`npm test`, `duemate_test`) | **1,232 tests, 1,232 pass** (first integrated run 1,231/1,232; the one stale import pin was fixed and re-verified, then the full suite re-run) |
+| Typecheck (`npx tsc --noEmit`) | clean |
+| ESLint | 0 errors, 428 warnings (pre-existing) |
+| Production build | succeeds; health reports version 0.25.3, pendingMigrations 0 |
+| 8 browser journeys (`scripts/journeys-0250.mjs`) | **89 checks, 0 failed** |
+| `scripts/browser-check-hardening.mjs` | 40/40 |
+| `scripts/browser-check-interactions.mjs` | 20/20 |
+| `scripts/cash-review.mjs` | passed (preview, owner allocation, split+remainder, reversal) |
+| Every-page screenshots | 37 routes × desktop 1440 + mobile 390 = 74; no horizontal overflow, no visible "demo" wording |
+
 
 All results below come from **local runs in the build sandbox on 19 December 2026**: 2 CPU cores, PostgreSQL 16 on loopback, Node 22. **No GitHub Actions run exists for v0.25.0.** GitHub was not linked in the build session, so nothing was pushed. Local success is not a CI result.
 

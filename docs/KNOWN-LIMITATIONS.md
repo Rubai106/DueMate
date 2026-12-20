@@ -10,7 +10,7 @@ These are stated plainly so nobody has to discover them in production.
 ## Product scope
 
 - **No calls are placed by DueMate.** **Call retailer** opens the device's own dialler through a `tel:` link. DueMate cannot know whether the call connected, how long it lasted or what was said. Staff record what happened afterwards, from eight outcomes.
-- **Practice (demo)** is a scripted browser conversation for training, not a call. On real data it cannot create a commitment.
+- **Practice** is a scripted browser conversation for training, not a call. On real data it cannot create a commitment.
 - **No SMS, WhatsApp API or push notifications.** WhatsApp links only open the user's own WhatsApp with a prepared message.
 - **Retailers answer through a one-time link (24 h), or staff record their answer in person.** A retailer with no smartphone and no in-person contact cannot answer a proposal. The proposal then stays "awaiting" and expires after 14 days or on its date.
 - **Proposals amend by superseding.** There is no counter-offer thread; the retailer declines, and staff record new terms.
@@ -36,9 +36,9 @@ These are stated plainly so nobody has to discover them in production.
 
 ## Compliance
 
-- **No legal review** under Bangladesh's Personal Data Protection Ordinance 2025 (amended 2026): lawful basis, retention periods, data-subject requests and cross-border hosting (the demo database is hosted outside Bangladesh). Get one before handling real retailer data.
+- **No legal review** under Bangladesh's Personal Data Protection Ordinance 2025 (amended 2026): lawful basis, retention periods, data-subject requests and cross-border hosting (the sample database is hosted outside Bangladesh). Get one before handling real retailer data.
 - **No external penetration test.**
 
 ## Not deployed
 
-No production deployment, data migration or live integration was performed for v0.25.0. On 19 December 2026 the public demo reported v0.24.0 at `/api/health/ready`. v0.24.0 was merged to `main` through PR #42 (`a9267c3`).
+No production deployment, data migration or live integration was performed for v0.25.0. On 19 December 2026 the public deployment reported v0.24.0 at `/api/health/ready`. v0.24.0 was merged to `main` through PR #42 (`a9267c3`).

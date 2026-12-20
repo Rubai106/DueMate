@@ -97,8 +97,8 @@ export async function startBkashCheckout(
   // retailer in an operational workspace is told to pay directly
   // instead of seeing a generic failure.
   const demoScope = await isDemoScopeForInvoice(invoiceId);
-  if (bkashSandbox() && !demoScope) return {ok:false,status:403,error:"Sandbox bKash test payments only run in the demo workspace — this shop's workspace is operational, so no test payment was created. Please pay the distributor directly."};
-  if (!bkashSandbox() && demoScope) return {ok:false,status:403,error:"Live bKash payments cannot run in the demo workspace — no payment was created."};
+  if (bkashSandbox() && !demoScope) return {ok:false,status:403,error:"Sandbox bKash test payments only run in the sample workspace — this shop's workspace is operational, so no test payment was created. Please pay the distributor directly."};
+  if (!bkashSandbox() && demoScope) return {ok:false,status:403,error:"Live bKash payments cannot run in the sample workspace — no payment was created."};
 
   // Atomic re-check + reserve: a concurrent create that landed between
   // the read above and this insert sees the reservation, not the stale

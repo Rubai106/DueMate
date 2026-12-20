@@ -1,4 +1,4 @@
-# User guide (v0.25.2)
+# User guide (v0.25.3)
 
 DueMate has six places. You see only the ones your role needs.
 
