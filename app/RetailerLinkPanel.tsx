@@ -36,6 +36,7 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  const [msg, setMsg] = useState<string | null>(null);
  const [busy, setBusy] = useState(false);
  const [copied, setCopied] = useState(false);
+ const [copyFailed, setCopyFailed] = useState(false);
  const [qr, setQr] = useState<string | null>(null);
  const [mintedFor, setMintedFor] = useState<string | null>(null);
 
@@ -159,11 +160,19 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  value = await makeLink();
  if (!value) return;
  }
+ // v0.26.0: say exactly what happened. Success names the shop and
+ // shows the copied link; failure never claims success and leaves the
+ // link selected in a box so it can be copied by hand.
  try {
  await copyText(value);
  setCopied(true);
+ setCopyFailed(false);
+ setMsg(null);
  } catch (err) {
- setMsg(err instanceof Error ? err.message : "Could not copy automatically — try again.");
+ setCopied(false);
+ setCopyFailed(true);
+ const reason = err instanceof Error ? err.message : "";
+ setMsg(`Could not copy automatically${reason ? ` (${reason})` : ""}. Select the link in the box below and copy it by hand.`);
  }
  }
 
@@ -173,16 +182,16 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
 
  return (
  <div>
- <p className="mt-3 text-sm text-vault-muted">One private link per shop. Lasts 24 hours.</p>
- <select
+ {shops.length > 1 && <p className="mt-3 text-sm text-vault-muted">One private link per shop. Lasts 24 hours.</p>}
+ {shops.length > 1 && <select
  className={inputCls + " mt-4"}
  value={selShopId}
- onChange={(e) => { setShopId(Number(e.target.value)); setLink(null); setMintedFor(null); setMsg(null); setCopied(false); }}
+ onChange={(e) => { setShopId(Number(e.target.value)); setLink(null); setMintedFor(null); setMsg(null); setCopied(false); setCopyFailed(false); }}
  >
  {shops.map((s) => (
  <option key={s.id} value={s.id} className="text-black">{s.name}{s.phone ? ` (${s.phone})` : ""}</option>
  ))}
- </select>
+ </select>}
  <button
  onClick={makeAndSend}
  disabled={busy || !selShopId || !waUsable}
@@ -198,8 +207,15 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  disabled={busy || !selShopId}
  className="mt-2 w-full rounded-lg border border-hairline px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:cursor-not-allowed disabled:border-hairline disabled:text-vault-muted/60"
  >
- {copied && link ? "✓ Copied — send it to the retailer" : "Copy link"}
+ {copied && link ? "✓ Copied" : "Copy link"}
  </button>
+ {link && (copied || copyFailed) && (
+ <div role="status" className={`mt-2 rounded-lg border px-3 py-2 text-sm ${copied ? "border-[#bcdcc4] bg-[#eef7f0] text-[#1d5b2c]" : "border-[#ecd894] bg-[#fdf6e2] text-[#5c4200]"}`}>
+ <p className="font-semibold">{copied ? `Copied the bill link for ${mintedFor ?? shop?.name}.` : "Not copied — copy it by hand:"}</p>
+ <input readOnly aria-label="Bill link" value={link} onFocus={(e) => e.currentTarget.select()} className={inputCls + " mt-1 font-mono text-xs"} />
+ <p className="mt-1 text-xs">One use · valid until {expiresAt ? new Date(expiresAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "24 hours from now"}.</p>
+ </div>
+ )}
  {link && (
  <div className="mt-4">
  <p role="status" className="text-sm font-semibold text-accent">Link made for {mintedFor ?? shop?.name} — send it to that shop only. Opening it in this browser replaces any retailer view already open here.</p>

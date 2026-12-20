@@ -166,7 +166,7 @@ export default async function RetailerPage({
             </div>
           </div>
 
-          {proofs.filter(p=>p.invoice_number===inv.number).map(p=><p className="mt-2 text-sm" key={p.code}>{p.reversed?(lang==="bn"?"পরিশোধের বরাদ্দ প্রত্যাহার করা হয়েছে":"Payment allocation reversed"):p.kind==="payment"?(lang==="bn"?"বরাদ্দকৃত পরিশোধ":"Payment allocation"):(lang==="bn"?"প্রতিশ্রুতির প্রমাণ":"Agreement")} · {formatTaka(p.amount)} <a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-black" href={`/receipts/verify?code=${p.code}`}>{p.code}</a></p>)}
+          {proofs.filter(p=>p.invoice_number===inv.number).map(p=><p className="mt-2 text-sm" key={p.code}>{p.reversed?(lang==="bn"?"পরিশোধের বরাদ্দ প্রত্যাহার করা হয়েছে":"Payment allocation reversed"):p.kind==="payment"?(lang==="bn"?"বরাদ্দকৃত পরিশোধ":"Payment allocation"):(lang==="bn"?"প্রতিশ্রুতির প্রমাণ":"Agreement")} · {formatTaka(p.amount)}{p.kind==="commitment"&&p.effective_date?(lang==="bn"?` · ${formatDateBD(p.effective_date)} তারিখের মধ্যে`:` by ${formatDateBD(p.effective_date)}`):""} <a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-black" href={`/receipts/verify?code=${p.code}`}>{p.code}</a></p>)}
           {confirmations.length > 0 && (
             <p className="mt-3 text-sm text-accent">
               ✓ {t.confirmed} {formatTaka(confirmations[0].amount)}
@@ -195,7 +195,7 @@ export default async function RetailerPage({
             ...(inv.status === "OPEN" ? [{ key: "confirm", label: lang==="bn" ? "হিসাব ঠিক আছে — নিশ্চিত করি" : "The amount is right — confirm it",
               node: <ConfirmForm key={inv.balance_version} balanceVersion={inv.balance_version!} invoiceId={inv.id} amount={remaining} t={t} /> }] : []),
             ...(inv.status === "OPEN" ? [{ key: "problem", label: lang==="bn" ? "বিলে সমস্যা আছে — জানাই" : "Something is wrong — report it",
-              node: <DisputeForm invoiceId={inv.id} remaining={remaining} t={t} /> }] : []),
+              node: <DisputeForm invoiceId={inv.id} invoiceNumber={inv.number} remaining={remaining} t={t} /> }] : []),
             ...(["OPEN","RETAILER_HOLD","DELIVERY_REVIEW"].includes(inv.status) ? [{ key: "plan", label: lang==="bn" ? "কবে দিতে পারব জানাই / সাহায্য চাই" : "Say when I can pay, or ask for help",
               node: <AgreementActions bill={inv.number} remaining={remaining} invoiceId={inv.id} version={inv.balance_version!} bn={lang==="bn"} held={inv.status!=="OPEN"}/> }] : []),
             ...(inv.status === "OPEN" && bkashConfigured() ? [{ key: "bkash", label: lang==="bn" ? "bKash-এ পরিশোধ করি" : "Pay with bKash",

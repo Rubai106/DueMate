@@ -39,15 +39,18 @@ test("Ledger has one search: shop, phone, or invoice number (server-side)", () =
   const page = readFileSync(new URL("../app/dashboard/retailers/page.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(page, /type="search"/, "no duplicate client-side search box");
   assert.match(page, /hitShops/, "invoice-number matching is preserved server-side");
-  assert.match(page, /Shop name, phone or invoice number/, "the one search says what it covers");
+  assert.match(page, /[Nn]ame, phone or invoice number/, "the one search says what it covers"); // v0.26.0 wording
   assert.match(page, /name="q"/, "the search input exists");
 });
 
 // v0.25.0: one server-side search over the whole queue, after ranking.
 test("the queue searches after the ranking, over every bill, server-side", () => {
   const src = readFileSync(new URL("../app/dashboard/queue/page.tsx", import.meta.url), "utf8");
-  assert.match(src, /const ranked = prioritise\(input, todayISO\)/, "every unpaid bill is ranked first");
-  assert.match(src, /const ordered = ranked\.filter\(\(r\) => \{/, "filtering happens after ranking");
+  // v0.26.0: reasons come from prioritise() and the order from orderWorklist(),
+  // both over every unpaid bill before the search filter.
+  assert.match(src, /prioritise\(input, todayISO\)/, "every unpaid bill is ranked first");
+  assert.match(src, /orderWorklist\(rows\)[\s\S]*const ordered = orderedAll\.filter/, "ranking happens before the search filter");
+  assert.match(src, /const ordered = orderedAll\.filter\(\(r\) => \{/, "filtering happens after ranking"); // v0.26.0
   assert.match(src, /matchesQuery\(`\$\{shopById\.get\(i\.shop_id\)\?\.name \?\? ""\} \$\{i\.number\}`, find\)/, "the search covers shop name + invoice number");
   assert.match(src, /ordered\.slice\(\(page - 1\) \* PAGE_SIZE, page \* PAGE_SIZE\)/, "paging comes after search, so nothing is hidden");
   assert.match(src, />Show all</, "the search can be cleared");

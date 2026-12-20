@@ -1,4 +1,31 @@
-# Testing (v0.25.7)
+# Testing (v0.26.0)
+
+## v0.26.0 results (20 December 2026, local build sandbox: PostgreSQL 16, production build, disposable `duemate_test`, `duemate_j_demo`, `duemate_demo`; never the live database)
+
+No GitHub Actions run exists for this branch: GitHub was not linked to the build session, so nothing was pushed. These are local results only.
+
+| Check | Result |
+|---|---|
+| Full suite (`npm test`, `duemate_test`) | **1,322 tests: 1,321 pass, 1 fail.** The failure is the SheetJS 0.20.3 pin: the sandbox cannot reach `cdn.sheetjs.com`, so it installed `xlsx@0.18.5` without changing the committed manifests. It fails on `main` too. Baseline `main` `d7fb7ae`: 1,308 tests, 1,307 pass, the same 1 fail. |
+| New regression tests (`tests/regressions-0260.test.ts`) | 14 tests covering all 13 reported defects, plus the phone-change opt-out bug. All pass. |
+| Typecheck (`npx tsc --noEmit`) | clean |
+| ESLint | 0 errors, 428 warnings (same count as `main`) |
+| Production build | succeeds; `/api/health/ready` reports 0.26.0 with 0 pending migrations |
+| Browser journeys (`scripts/journeys-0260.mjs`, journeys 1–9) | **119 checks, 0 failed, 0 skipped**, run at about 22:40 Bangladesh time |
+| `scripts/cash-review.mjs` | passed |
+| `scripts/browser-check-interactions.mjs` | 20/20 |
+| Screenshots | 18 pages × desktop 1280 / tablet 820 / mobile 390, before and after, plus AI-test, Practice and receipt states. No horizontal overflow ([evidence/screenshots-0260](evidence/screenshots-0260/README.md)). |
+
+**Tests changed, with the same intent:**
+- **Source pins whose wording or layout changed.** About 30 pins were updated; each change carries a `v0.26.0` comment saying what it now checks.
+- **The old one-tap dispute body.** `tests/phase1` and `tests/security` now send the explicit review-and-confirm fields. Their security intent (404 for another shop's invoice, 401 without a session) is unchanged, and the route now checks ownership before validation, so that is guaranteed.
+- **Route tests about roles and tenants, not the clock.** `roles-routes-0220` and `tenant-isolation-01116-routes` open the server window all day (`CALL_HOURS_START = CALL_HOURS_END = 00:00`). Bill links and SR visits now respect contact hours. The window itself is pinned in `regressions-0260`.
+
+**Not tested:**
+- **A valid key against the real Groq API.** The sandbox has no route to `api.groq.com`. The 401, 429 and 5xx paths and the success path are tested against a local stub server through `GROQ_API_BASE`.
+- **bKash.** No live or sandbox bKash calls were made; callback wording is pinned in source.
+- **Live site.** No checks were run against it; it refuses automated fetches.
+
 
 ## v0.25.7 results (20 December 2026, local disposable PostgreSQL, production build, disposable `duemate_test` + `duemate_j_demo`; never the live database)
 

@@ -6,6 +6,7 @@ import { bookkeepingGate } from "@/lib/workspace";
 import { positiveInt, routeErrorResponse } from "@/lib/api-helpers";
 import { isRealCalendarDate } from "@/lib/importRows";
 import { recordContactEvent } from "@/lib/intelligence-db";
+import { contactStatusForShops } from "@/lib/contact-status";
 
 export const runtime = "nodejs";
 
@@ -32,6 +33,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "a proposed date needs both the amount and the date the retailer said" }, { status: 400 });
   }
   const note = String(body?.note ?? "").trim().slice(0, 500);
+  // v0.26.0: opt-out and the contact window apply to field visits too —
+  // a retailer who asked not to be contacted is not visited to ask about
+  // money, and nothing is started outside contact hours. Same central
+  // policy the bill-link and follow-up routes use (read-only here; the
+  // visit is recorded as a contact event below).
+  const status = (await contactStatusForShops(g.session.distributorId, [shopId])).get(shopId);
+  if (status?.optedOut)
+    return NextResponse.json({ error: "This retailer asked not to be contacted. Do not visit to ask about money." }, { status: 403 });
+  if (status && !status.insideHours)
+    return NextResponse.json({ error: status.blocks.find((x) => x.key === "outside_hours")?.detail }, { status: 403 });
   try {
     const id = await recordFieldVisit({ distributorId: g.session.distributorId, userId: g.session.id, shopId, invoiceId, outcome, proposedAmount, proposedDate, note });
     // A visit that already happened is recorded as a counted contact

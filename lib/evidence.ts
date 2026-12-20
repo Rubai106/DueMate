@@ -37,6 +37,8 @@ export interface EvidenceInvoice {
   id: number;
   number: string;
   shopName: string;
+  /** v0.26.0: the retailer, so the page can show their unallocated cash. */
+  shopId?: number;
   /** Face value. Never changes after issue. */
   amount: number;
   dueDate: string;
@@ -216,6 +218,8 @@ export interface EvidenceSummary {
   brokenPromises: number;
   /** Written-off remainder, shown separately (not a payment). */
   writtenOff: number;
+  /** v0.26.0: records that need a person (over-recorded / over-allocated). */
+  anomalies: string[];
   /** original − verifiedReceived − approvedCredits − writtenOff. */
   stillOwed: number;
   status: string;
@@ -366,6 +370,11 @@ export function buildInvoiceEvidence(
     });
   }
 
+  // v0.26.0: payments are numbered per invoice in the order they were
+  // recorded ("Payment 1 of 3"). Database ids are global across every
+  // workspace, so showing them made the sequence look like it skipped.
+  const payOrder = [...records.payments].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || a.id - b.id);
+  const payNo = new Map(payOrder.map((p, i) => [p.id, i + 1]));
   for (const p of records.payments) {
     // A reversed payment was verified when it landed and restored by
     // its reversal row below, so it reduces here and the reversal
@@ -384,13 +393,18 @@ export function buildInvoiceEvidence(
     } else {
       detail = `Not matched to this invoice (environment “${p.environment}”); it does not reduce the balance.`;
     }
-    if (p.reference) detail += ` Reference: ${p.reference}`;
+    // A legacy entry larger than the whole invoice (e.g. ৳9,999 typed
+    // against a ৳300 bill before v0.23.8 refused it) is flagged, never
+    // shown as "allocated" and never silently capped or rewritten.
+    const exceeds = p.amount > invoice.amount && !p.reversed;
+    if (exceeds) detail += ` This entry is ${formatTaka(p.amount - invoice.amount)} more than the whole invoice (${formatTaka(invoice.amount)}). It cannot be verified as recorded — the owner should reject it with a reason on Money → Payments, or record the money as cash with no bill. The original entry stays in the history.`;
+    if (p.reference) detail += ` Reference: ${p.reference}.`;
     push({
       key: `payment-${p.id}`,
       at: when(p.createdAt),
       kind: "payment",
       source: "payments",
-      title: `${sourceLabel(p.source)} payment ${formatTaka(p.amount)}${pendingCash ? " — pending check" : p.reversed ? " — later reversed" : p.allocated ? " — verified" : " — not counted"}`,
+      title: `Payment ${payNo.get(p.id)} of ${records.payments.length}: ${sourceLabel(p.source)} ${formatTaka(p.amount)}${exceeds ? " — larger than the invoice, needs review" : pendingCash ? " — reported, not verified" : p.reversed ? " — later reversed" : p.allocated ? " — verified" : " — not counted"}`,
       detail: `${detail} Paid date recorded: ${String(p.paidAt).slice(0, 10)}.`,
       amount: p.amount,
       effect: reduces ? "reduces" : pendingCash ? "pending" : "none",
@@ -406,7 +420,7 @@ export function buildInvoiceEvidence(
       title: `Cash ${formatTaka(a.amount)} assigned to this invoice`,
       detail:
         `Owner decision${a.actorName ? ` by ${a.actorName}` : ""}: ${a.reason} ` +
-        `The linked payment record (payment #${a.allocationPaymentId ?? a.paymentId}) carries the balance change, so this assignment is not counted a second time. ` +
+        `The linked payment record (${payNo.has(a.allocationPaymentId ?? a.paymentId) ? `payment ${payNo.get(a.allocationPaymentId ?? a.paymentId)} above` : "the cash receipt"}) carries the balance change, so this assignment is not counted a second time. ` +
         `Remaining after assignment was recorded as ${formatTaka(a.remaining)}.`,
       amount: a.amount,
       effect: "none",
@@ -528,6 +542,12 @@ export function buildInvoiceEvidence(
     notCounted.push(
       `${formatTaka(reversedTotal)} was reversed and is owed again; it is not counted as received.`
     );
+  // v0.26.0: records that cannot all be true at once are named, not hidden.
+  const anomalies: string[] = [];
+  for (const p of records.payments) if (p.amount > invoice.amount && !p.reversed)
+    anomalies.push(`Payment ${payNo.get(p.id)} (${formatTaka(p.amount)}) is larger than the whole invoice (${formatTaka(invoice.amount)}) — reject it with a reason or move the money to cash with no bill.`);
+  if (verifiedReceived + approvedCredits > invoice.amount)
+    anomalies.push(`Verified payments and credits (${formatTaka(verifiedReceived + approvedCredits)}) are more than the invoice (${formatTaka(invoice.amount)}) by ${formatTaka(verifiedReceived + approvedCredits - invoice.amount)} — reverse the extra allocation with a reason; nothing is changed automatically.`);
   if (notCounted.length === 0)
     notCounted.push("Nothing is pending: every recorded taka is either verified, credited, or still owed.");
 
@@ -559,6 +579,7 @@ export function buildInvoiceEvidence(
         ? "."
         : ` (invoice status ${invoice.status}; collection follows that status, not this arithmetic alone).`),
     notCounted,
+    anomalies,
   };
 
   return { invoice, timeline: entries, summary };

@@ -5,17 +5,25 @@ import { workspaceStatus, trialDaysLeft } from "@/lib/workspace";
 import BusinessDetails from "./BusinessDetails";
 import GroqTestButton from "./GroqTestButton";
 import { TopBar } from "../ui";
+import ContactRulesForm from "./ContactRulesForm";
+import { workspaceContactWindow } from "@/lib/contact-status";
+import { insideWindow, windowLabel } from "@/lib/contact-window";
+import { Card, Chip, PageHeader, type Tone } from "../kit";
 import { dashboardSession } from "../tenant";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+// v0.26.0 — grouped cards: business details, contact rules (editable
+// contact hours), AI assistance (status from lib/integrations.ts
+// aiAssistanceStatus — the same source Practice reads — and the test
+// button), payments, setup and system checks.
 // v0.25.0 — Settings · Setup & integrations: the business details, the four
 // setup steps, and the honest state of every setting and integration
 // (lib/integrations.ts — the same check as `npm run doctor`). Owner only.
-const TONE: Record<IntegrationState, string> = {
-  ok: "text-accent", active: "text-accent", sandbox: "text-[#7a5500]", configured_untested: "text-[#7a5500]",
-  not_configured: "text-vault-muted", disabled: "text-vault-muted", error: "text-[#a1261b] font-semibold",
+
+const CHIP_TONE: Record<IntegrationState, Tone> = {
+  ok: "ok", active: "ok", sandbox: "warn", configured_untested: "warn", not_configured: "muted", disabled: "muted", error: "stop", auth_failed: "stop",
 };
 
 export default async function SettingsPage() {
@@ -24,53 +32,78 @@ export default async function SettingsPage() {
     return (<><TopBar section="settings" /><p className="m-7 rounded-md border border-hairline bg-vault-panel px-4 py-3 text-sm">Only the owner can change settings.</p></>);
   }
   const pool = getPool();
-  const [ws, onboarding, items] = await Promise.all([
+  const [ws, onboarding, items, contactWin] = await Promise.all([
     getWorkspace(distributorId), onboardingProgress(distributorId),
     integrationStatus((sql, p) => pool.query(sql, p as unknown[]), process.env, distributorId),
+    workspaceContactWindow(distributorId),
   ]);
   const status = workspaceStatus(ws);
+  const by = (k: string) => items.find((i) => i.key === k);
+  const ai = by("ai"), bkash = by("bkash");
+  const system = items.filter((i) => !["ai", "bkash"].includes(i.key));
+  const systemBad = system.filter((i) => i.required && i.state !== "ok").length;
+  const inside = insideWindow(contactWin);
+  const statusText = status === "trial" ? `Trial · ${trialDaysLeft(ws)} day(s) left` : status === "suspended" ? "Suspended" : "Approved";
+  const Row = ({ i }: { i: NonNullable<ReturnType<typeof by>> }) => (
+    <li className="py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm font-medium">{i.name.replace(/ — optional$/, "")}{i.required && <span className="ml-1 text-xs font-normal text-vault-muted">· required</span>}</span>
+        <Chip tone={CHIP_TONE[i.state]}>{STATE_LABEL[i.state]}</Chip>
+      </div>
+      <p className="mt-0.5 min-w-0 text-xs text-vault-muted [overflow-wrap:anywhere]">{i.detail}{i.fix && <> {i.fix}</>}</p>
+    </li>
+  );
   return (
     <>
       <TopBar section="settings" />
-      <div className="mx-auto grid max-w-4xl grid-cols-[minmax(0,1fr)] gap-8 px-5 pb-24 pt-5 min-[901px]:px-7">
-        <section aria-labelledby="biz">
-          <h2 id="biz" className="text-base font-semibold">Business</h2>
-          <p className="mb-3 text-sm text-vault-muted">
-            Workspace status: {status === "trial" ? `trial (${trialDaysLeft(ws)} day(s) left) — records are open; online payments and AI assistance unlock after approval` : status === "suspended" ? "suspended — contact DueMate support" : "approved"}
-            {ws?.owner_mobile ? ` · Owner mobile ${ws.owner_mobile}${ws.owner_mobile_verified_at ? " (verified)" : ""}` : ""}
-          </p>
-          <BusinessDetails name={ws?.name ?? ""} ownerName={ws?.owner_name ?? ""} />
-        </section>
+      <div className="mx-auto max-w-5xl px-5 pb-24 pt-5 min-[901px]:px-7">
+        <PageHeader title="Settings" sub={`${ws?.name ?? "Your business"} · ${statusText}`} />
+        <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2">
+          <Card id="business" title="Business details" chip={<Chip tone={status === "suspended" ? "stop" : status === "trial" ? "warn" : "ok"}>{statusText}</Chip>}
+            footer={status === "trial" ? "Records are open during the trial; online payments and AI unlock after approval." : ws?.owner_mobile ? `Owner mobile ${ws.owner_mobile}${ws.owner_mobile_verified_at ? " (verified)" : ""}` : undefined}>
+            <BusinessDetails name={ws?.name ?? ""} ownerName={ws?.owner_name ?? ""} />
+          </Card>
 
-        <section aria-labelledby="setup">
-          <h2 id="setup" className="text-base font-semibold">Setup · {onboarding.doneCount} of {onboarding.steps.length} done</h2>
-          <ol className="mt-2 divide-y divide-hairline rounded-md border border-hairline bg-vault-panel text-sm">
-            {onboarding.steps.map((s, i) => (
-              <li key={s.key} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
-                <span><b className={s.done ? "text-accent" : ""}>{s.done ? "✓" : i + 1}</b> {s.label}<span className="block text-xs text-vault-muted">{s.done ? s.evidence : s.hint}</span></span>
-                {!s.done && <a className="text-sm font-semibold text-vault-gold hover:text-vault-goldsoft" href={s.href}>Do it →</a>}
-              </li>
-            ))}
-          </ol>
-          {onboarding.warnings.length > 0 && <ul className="mt-2 list-disc pl-5 text-sm text-[#7a5500]">{onboarding.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
-        </section>
+          <Card id="contact-rules" title="Contact rules" chip={<Chip tone={inside ? "ok" : "info"}>{inside ? "Open now" : "Closed now"}</Chip>}
+            footer="Applies to calls, visits and bill links started by staff. A conversation the retailer starts can always be recorded.">
+            <p className="mb-3 text-sm">Contact hours: <b className="font-mono">{windowLabel(contactWin)}</b> Bangladesh time{contactWin.source === "server" ? " (server default)" : contactWin.source === "default" ? " (default)" : ""}.</p>
+            <ContactRulesForm openHour={Math.floor(contactWin.openMin / 60)} closeHour={Math.ceil(contactWin.closeMin / 60)} />
+          </Card>
 
-        <section aria-labelledby="integrations">
-          <h2 id="integrations" className="text-base font-semibold">Configuration and integrations</h2>
-          <p className="text-sm text-vault-muted">Retailers, invoices, follow-up and payment verification need only the required items. Nothing optional is needed for daily work. The server administrator can run <code className="font-mono">npm run doctor</code> for the same check.</p>
-          <div className="mt-2 overflow-x-auto rounded-md border border-hairline bg-vault-panel">
-            <table className="w-full text-sm">
-              <thead className="border-b border-hairline text-left text-xs text-vault-muted"><tr><th className="px-3 py-2 font-medium">Item</th><th className="px-3 py-2 font-medium">State</th><th className="px-3 py-2 font-medium">Details</th></tr></thead>
-              <tbody>{items.map((i) => (
-                <tr key={i.key} className="border-b border-hairline align-top last:border-b-0">
-                  <td className="px-3 py-2">{i.name}{i.required && <span className="block text-xs text-vault-muted">Required</span>}</td>
-                  <td className={`px-2 py-2 sm:px-3 ${TONE[i.state]}`}>{STATE_LABEL[i.state]}</td>
-                  <td className="px-2 py-2 [overflow-wrap:anywhere] sm:px-3">{i.detail}{i.fix && <span className="block text-xs text-vault-muted">{i.fix}</span>}
-                    {i.key === "ai" && i.state !== "not_configured" && <GroqTestButton failed={i.state === "error"} />}</td>
-                </tr>))}</tbody>
-            </table>
-          </div>
-        </section>
+          {ai && (
+            <Card id="ai" title="AI assistance (Groq)" chip={<Chip tone={CHIP_TONE[ai.state]}>{STATE_LABEL[ai.state]}</Chip>}
+              footer="Optional. Used only by Practice and speech input. AI never confirms agreements, verifies payments or changes balances.">
+              <p className="text-sm [overflow-wrap:anywhere]">{ai.detail}</p>
+              {ai.fix && <p className={`mt-1 text-sm ${ai.state === "auth_failed" ? "font-semibold text-[#8e2318]" : "text-vault-muted"}`}>{ai.fix}</p>}
+              {ai.state !== "not_configured" && <GroqTestButton failed={ai.state === "error" || ai.state === "auth_failed"} />}
+            </Card>
+          )}
+
+          {bkash && (
+            <Card id="payments" title="Payments (bKash)" chip={<Chip tone={CHIP_TONE[bkash.state]}>{STATE_LABEL[bkash.state]}</Chip>}
+              footer="A bKash payment counts only after bKash confirms it. Cash counts only after the owner verifies it.">
+              <p className="text-sm [overflow-wrap:anywhere]">{bkash.detail}</p>
+              {bkash.fix && <p className="mt-1 text-xs text-vault-muted">{bkash.fix}</p>}
+            </Card>
+          )}
+
+          <Card id="setup" title={`Setup · ${onboarding.doneCount} of ${onboarding.steps.length}`} chip={<Chip tone={onboarding.doneCount === onboarding.steps.length ? "ok" : "warn"}>{onboarding.doneCount === onboarding.steps.length ? "Done" : "In progress"}</Chip>}>
+            <ol className="-my-1 divide-y divide-hairline text-sm">
+              {onboarding.steps.map((s, i) => (
+                <li key={s.key} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span className="min-w-0"><b className={s.done ? "text-accent" : ""}>{s.done ? "✓" : i + 1}</b> {s.label}<span className="block text-xs text-vault-muted">{s.done ? s.evidence : s.hint}</span></span>
+                  {!s.done && <a className="inline-flex min-h-11 items-center text-sm font-semibold text-vault-gold hover:text-vault-goldsoft" href={s.href}>Do it →</a>}
+                </li>
+              ))}
+            </ol>
+            {onboarding.warnings.length > 0 && <ul className="mt-2 list-disc pl-5 text-sm text-[#7a5500]">{onboarding.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
+          </Card>
+
+          <Card id="integrations" title="System" chip={<Chip tone={systemBad ? "stop" : "ok"}>{systemBad ? `${systemBad} need attention` : "Ready"}</Chip>}
+            footer={<>The server administrator can run <code className="font-mono">npm run doctor</code> for the same check. Values are never shown.</>}>
+            <ul className="-my-1 divide-y divide-hairline">{system.map((i) => <Row key={i.key} i={i} />)}</ul>
+          </Card>
+        </div>
       </div>
     </>
   );

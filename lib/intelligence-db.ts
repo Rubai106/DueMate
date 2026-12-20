@@ -1,3 +1,4 @@
+import { resolveContactWindow, asQuiet } from "./contact-window.ts";
 import { ageingReport, getPool, isDemoSeedData, isDisposableDemo, isSampleWorkspace, withTx } from "./db.ts";
 import { POLICY_GATED_EVENT_TYPES } from "./impact.ts";
 import { collectionPolicy, closeOut, type Intent } from "./intelligence.ts";
@@ -387,31 +388,19 @@ function dhakaMinutes(now: Date): number {
   const m = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
   return h * 60 + m;
 }
-function parseHHMM(v: string | undefined): number | null {
-  const m = /^(\d{1,2}):(\d{2})$/.exec((v ?? "").trim());
-  if (!m) return null;
-  const mins = Number(m[1]) * 60 + Number(m[2]);
-  return mins >= 0 && mins < 1440 ? mins : null;
-}
 /** Quiet window: an explicit per-workspace policy row wins; otherwise
  *  the operator's CALL_HOURS window (the same window manual calls
  *  already obey, so the two gates can never disagree); otherwise the
  *  responsible default 20:00–09:00 Asia/Dhaka. */
 function quietWindow(settings: any, channel?: ContactChannel): { start: number; end: number } {
-  if (settings) return { start: Number(settings.quiet_start_hour) * 60, end: Number(settings.quiet_end_hour) * 60 };
-  // Channels with their own timing rule are not re-blocked by the
-  // default quiet window: auto-calls follow the distributor's
-  // configured window (enforced at selection), link minting is
-  // preparation not sending (the retailer opens it when they
-  // choose), and browser negotiation has the retailer present.
-  // An explicit policy-settings row above still imposes quiet
-  // hours on every channel, including these.
-  if (channel === "auto_call" || channel === "retailer_link" ||
-      channel === "sr_retailer_link" || channel === "browser_negotiation") return { start: 0, end: 0 };
-  const start = parseHHMM(process.env.CALL_HOURS_START);
-  const end = parseHHMM(process.env.CALL_HOURS_END);
-  if (start !== null && end !== null) return { start: end, end: start };
-  return { start: 20 * 60, end: 9 * 60 };
+  // v0.26.0: one contact window for every channel (lib/contact-window.ts).
+  // Bill links used to be exempt when the workspace had no policy row,
+  // so "Send bill link" stayed live at 20:50 while calls were refused.
+  // Only a retailer-present practice conversation and the frozen
+  // auto-call path (its own window, enforced at selection) are exempt,
+  // and only without an explicit workspace row.
+  if (!settings && (channel === "auto_call" || channel === "browser_negotiation")) return { start: 0, end: 0 };
+  return asQuiet(resolveContactWindow(settings));
 }
 
 export async function evaluateCollectionPolicy(input: {
@@ -451,7 +440,7 @@ async function evaluateCollectionPolicyInner(input: {
     EXISTS(SELECT 1 FROM follow_up_reviews f WHERE f.distributor_id=$1 AND f.invoice_id=$3
       AND f.review_on > ($5::timestamptz AT TIME ZONE 'Asia/Dhaka')::date
       AND f.id=(SELECT max(id) FROM follow_up_reviews WHERE distributor_id=$1 AND invoice_id=$3)) awaiting_review,
-    (SELECT withdrawn_at IS NOT NULL OR calls_allowed=false FROM shop_permissions WHERE shop_id=$2) withdrawn,
+    (SELECT (withdrawn_at IS NOT NULL OR calls_allowed=false) AND channel <> 'contact-change' FROM shop_permissions WHERE shop_id=$2) withdrawn,
     EXISTS(SELECT 1 FROM disputes ds JOIN invoices i ON i.id=ds.invoice_id
       WHERE i.shop_id=$2 AND ds.status='OPEN' AND ($3::int IS NULL OR ds.invoice_id=$3)) open_dispute,
     EXISTS(SELECT 1 FROM invoices i WHERE i.shop_id=$2 AND i.status='DISPUTED'
@@ -473,7 +462,7 @@ async function evaluateCollectionPolicyInner(input: {
     EXISTS(SELECT 1 FROM follow_up_reviews f WHERE f.distributor_id=$1 AND f.invoice_id=$3
       AND f.review_on > ($5::timestamptz AT TIME ZONE 'Asia/Dhaka')::date
       AND f.id=(SELECT max(id) FROM follow_up_reviews WHERE distributor_id=$1 AND invoice_id=$3)) awaiting_review,
-    (SELECT withdrawn_at IS NOT NULL OR calls_allowed=false FROM shop_permissions WHERE shop_id=$2) withdrawn,
+    (SELECT (withdrawn_at IS NOT NULL OR calls_allowed=false) AND channel <> 'contact-change' FROM shop_permissions WHERE shop_id=$2) withdrawn,
     EXISTS(SELECT 1 FROM disputes ds JOIN invoices i ON i.id=ds.invoice_id
       WHERE i.shop_id=$2 AND ds.status='OPEN' AND ($3::int IS NULL OR ds.invoice_id=$3)) open_dispute,
     EXISTS(SELECT 1 FROM invoices i WHERE i.shop_id=$2 AND i.status='DISPUTED'
@@ -543,7 +532,7 @@ export async function policyStatesForInvoices(
   const invoiceIds = items.map((i) => i.invoiceId);
   const [settings, perms, holds, attempts] = await Promise.all([
     one<any>(`SELECT * FROM collection_policy_settings WHERE distributor_id=$1`, [distributorId]),
-    q<any>(`SELECT shop_id, (withdrawn_at IS NOT NULL OR calls_allowed=false) withdrawn
+    q<any>(`SELECT shop_id, ((withdrawn_at IS NOT NULL OR calls_allowed=false) AND channel <> 'contact-change') withdrawn
       FROM shop_permissions WHERE shop_id = ANY($1::int[])`, [shopIds]),
     q<any>(`SELECT i.id,
         (i.status='DISPUTED' OR EXISTS(SELECT 1 FROM disputes ds WHERE ds.invoice_id=i.id AND ds.status='OPEN')) disputed,

@@ -85,7 +85,9 @@ test("D5: queue is most-overdue first, held last, explained", () => {
   ], "2026-12-20");
   assert.deepEqual(ranked.map((r) => r.index), [1, 2, 0, 3, 4],
     "30-days-overdue small bill first; held/disputed last, most overdue first among themselves");
-  assert.match(read("app/dashboard/queue/page.tsx"), /most overdue first/);
+  // v0.26.0: the rule sentence is lib/worklist.ts ORDER_RULE, shown by the queue page.
+  assert.match(read("lib/worklist.ts"), /Most overdue first/);
+  assert.match(read("app/dashboard/queue/page.tsx"), /ORDER_RULE/);
 });
 
 test("D6: assigned-to-you count includes assigned disputes and updates on assign", () => {

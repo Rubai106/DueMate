@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdminUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
 import { requireAiRateLimit } from "@/lib/ai-rate-limit";
-import { groqChatWithUsage, GROQ_CHAT_MODEL } from "@/lib/groq";
+import { groqChatWithUsage, GROQ_CHAT_MODEL, GroqError, groqErrorKind, groqFailureMessage } from "@/lib/groq";
 import { reserveAiUsage, finalizeAiUsage } from "@/lib/workspace";
 
 export const runtime = "nodejs";
@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   if (limited) return limited;
   if (!(process.env.GROQ_API_KEY ?? "").trim()) {
     return NextResponse.json(
-      { ok: false, error: "GROQ_API_KEY is not set on the server — there is nothing to test. Set it in the host environment, then retry." },
+      { ok: false, kind: "not_configured", error: groqFailureMessage("not_configured") },
       { status: 409 }
     );
   }
@@ -58,16 +58,18 @@ export async function POST(req: Request) {
         : `Groq answered (${result.model}). AI assistance is working, but the result could not be recorded, so the row above may not update — retry the test to refresh it.`,
     });
   } catch (e) {
+    // v0.26.0: say WHY it failed. A 401/403 is an invalid or expired key
+    // (exact fix: a fresh key in Render's environment, then restart); a
+    // 429, 5xx, timeout or network failure is not the key's fault. The
+    // kind is recorded so Settings and Practice show the same state.
+    const kind = groqErrorKind(e);
     try {
-      await finalizeAiUsage(reservation.reservationId!, { success: false });
+      await finalizeAiUsage(reservation.reservationId!, { success: false, errorKind: kind });
     } catch { /* reservation still counts */ }
-    const detail = e instanceof Error ? e.message : "unknown error";
+    const status = e instanceof GroqError && e.status ? e.status : null;
     return NextResponse.json(
-      {
-        ok: false,
-        error: `Groq did not answer (${detail}). Check GROQ_API_KEY on the server (rotated or revoked keys fail like this), then retry the test. Practice and speech stay unavailable until a test succeeds; everything else works without it.`,
-      },
-      { status: 502 }
+      { ok: false, kind, providerStatus: status, error: groqFailureMessage(kind) },
+      { status: 502 } // a provider failure, never 401: that would read as "your session expired"
     );
   }
 }

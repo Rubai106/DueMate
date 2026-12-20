@@ -18,9 +18,68 @@ const ASR_MODEL = GROQ_ASR_MODEL;
 export const GROQ_CHAT_TIMEOUT_MS = 30_000;
 export const GROQ_ASR_TIMEOUT_MS = 60_000;
 
+// v0.26.0 — honest failures. Every non-OK answer becomes a GroqError
+// with a kind, so callers can tell an invalid key (401/403) from a rate
+// limit, a provider outage, a timeout or no network, and Settings and
+// Practice can say the same thing. The key itself never appears in an
+// error, a log line or a response.
+export type GroqErrorKind = "auth" | "rate_limit" | "server" | "network" | "timeout" | "bad_response" | "not_configured";
+
+export class GroqError extends Error {
+  kind: GroqErrorKind;
+  status: number | null;
+  constructor(kind: GroqErrorKind, status: number | null, message: string) {
+    super(message);
+    this.name = "GroqError";
+    this.kind = kind;
+    this.status = status;
+  }
+}
+
+export const GROQ_AUTH_FIX =
+  "Groq authentication failed. Your API key may be invalid or expired. Add a fresh GROQ_API_KEY in Render → your service → Environment, then redeploy or restart the service.";
+
+/** One plain sentence per failure kind (no key, no raw provider body). */
+export function groqFailureMessage(kind: GroqErrorKind | null | undefined): string {
+  switch (kind) {
+    case "auth": return GROQ_AUTH_FIX;
+    case "rate_limit": return "Groq is rate-limiting this key right now (HTTP 429). Wait a minute and retry; the key itself is fine.";
+    case "server": return "Groq's service returned an error (HTTP 5xx). This is on Groq's side — retry in a few minutes.";
+    case "timeout": return "Groq did not answer in time. Check the server's internet connection and retry.";
+    case "network": return "The server could not reach Groq (network error). Check the server's internet connection or firewall, then retry.";
+    case "bad_response": return "Groq answered with something DueMate could not read. Retry; if it keeps happening the model may have changed.";
+    case "not_configured": return "GROQ_API_KEY is not set on the server. Add it in Render → your service → Environment, then redeploy or restart.";
+    default: return "The reason was not recorded for this older failure. Retry the test to check the key now.";
+  }
+}
+
+export function classifyGroqStatus(status: number): GroqErrorKind {
+  if (status === 401 || status === 403) return "auth";
+  if (status === 429) return "rate_limit";
+  if (status >= 500) return "server";
+  return "bad_response";
+}
+
+/** Map anything thrown around a Groq request to a kind. */
+export function groqErrorKind(e: unknown): GroqErrorKind {
+  if (e instanceof GroqError) return e.kind;
+  const name = (e as { name?: string } | null)?.name ?? "";
+  if (name === "TimeoutError" || name === "AbortError") return "timeout";
+  if (e instanceof TypeError) return "network"; // fetch() rejects with TypeError on DNS/connection failure
+  const msg = e instanceof Error ? e.message : "";
+  if (/GROQ_API_KEY is not set/.test(msg)) return "not_configured";
+  return "network";
+}
+
+/** Base URL: overridable only so the test suite can point at a local
+ *  stub server (tests/groq-errors-0260.test.ts). Never set in production. */
+function base(): string {
+  return (process.env.GROQ_API_BASE ?? "https://api.groq.com").replace(/\/+$/, "");
+}
+
 function apiKey(): string {
   const key = process.env.GROQ_API_KEY;
-  if (!key) throw new Error("GROQ_API_KEY is not set");
+  if (!key?.trim()) throw new GroqError("not_configured", null, "GROQ_API_KEY is not set");
   return key;
 }
 
@@ -31,7 +90,7 @@ export async function groqChatWithUsage(
   // keeps the 0.4 default.
   opts?: { timeoutMs?: number; temperature?: number; maxTokens?: number }
 ): Promise<{text:string;inputTokens:number|null;outputTokens:number|null;model:string}> {
-  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+  const res = await fetch(`${base()}/openai/v1/chat/completions`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey()}`,
@@ -41,10 +100,10 @@ export async function groqChatWithUsage(
     body: JSON.stringify({ model: CHAT_MODEL, messages, temperature: opts?.temperature ?? 0.4, ...(opts?.maxTokens ? { max_tokens: opts.maxTokens } : {}) }),
     signal: AbortSignal.timeout(opts?.timeoutMs ?? GROQ_CHAT_TIMEOUT_MS),
   });
-  if (!res.ok) throw new Error(`groq chat ${res.status}`);
-  const data = await res.json();
+  if (!res.ok) throw new GroqError(classifyGroqStatus(res.status), res.status, `groq chat ${res.status}`);
+  const data = await res.json().catch(() => null);
   const text = data?.choices?.[0]?.message?.content;
-  if (typeof text !== "string") throw new Error("groq chat: unexpected response");
+  if (typeof text !== "string") throw new GroqError("bad_response", res.status, "groq chat: unexpected response");
   return { text, inputTokens: data?.usage?.prompt_tokens ?? null, outputTokens: data?.usage?.completion_tokens ?? null, model: CHAT_MODEL };
 }
 
@@ -79,7 +138,7 @@ export async function groqTranscribeWithUsage(
   // verbose_json is what carries the provider-measured duration;
   // plain json returns text only and duration would stay unknown.
   form.append("response_format", "verbose_json");
-  const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+  const res = await fetch(`${base()}/openai/v1/audio/transcriptions`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey()}`,
@@ -88,7 +147,7 @@ export async function groqTranscribeWithUsage(
     body: form,
     signal: AbortSignal.timeout(opts?.timeoutMs ?? GROQ_ASR_TIMEOUT_MS),
   });
-  if (!res.ok) throw new Error(`groq asr ${res.status}`);
+  if (!res.ok) throw new GroqError(classifyGroqStatus(res.status), res.status, `groq asr ${res.status}`);
   return parseTranscriptionResponse(await res.json());
 }
 

@@ -19,6 +19,14 @@ It validates every setting by name, connects to the database and counts unapplie
 | `NEXT_PUBLIC_APP_URL` | Production only: the public `https://` address used in links | Production warns; a non-https value refuses to start |
 | `DUEMATE_TRUSTED_PROXY_HOPS` | Production only: proxies in front of the app, for login rate limiting | Production warns |
 
+## Contact hours
+
+Staff may start a call, a visit or a bill link only inside the contact window. One value, used by every button and every server check:
+
+1. the workspace's own setting — **Settings → Contact rules** (owner; opens 06:00–12:00, closes 18:00–23:00; every change is logged), else
+2. `CALL_HOURS_START` / `CALL_HOURS_END` on the server (`HH:MM`, Bangladesh time; equal values such as `00:00`/`00:00` mean no daily limit — used by the test suite and CI), else
+3. 09:00–20:00 Bangladesh time.
+
 ## Optional integrations
 
 Nothing optional is needed for retailers, invoices, follow-up or payment verification. Settings shows each one honestly:
@@ -30,11 +38,12 @@ Nothing optional is needed for retailers, invoices, follow-up or payment verific
 | Sandbox | Test mode; no real money |
 | Active | There is recorded evidence it worked (a successful AI request in the last 30 days, or a verified live bKash payment) |
 | Disabled | Deliberately off |
-| Needs attention | Misconfigured, or its last request failed |
+| Needs attention | Misconfigured, or its last request failed (the reason is named: rate limit, provider error, timeout, network) |
+| Authentication failed | The provider rejected the key (HTTP 401/403) — replace the key and restart |
 
 | Integration | Variables | Notes |
 |---|---|---|
-| AI assistance (Groq) | `GROQ_API_KEY` | Practice conversation and speech-to-text only. Free tier at console.groq.com; paid use needs the owner's approval |
+| AI assistance (Groq) | `GROQ_API_KEY` | Practice conversation and speech-to-text only. Free tier at console.groq.com; paid use needs the owner's approval. Settings → AI assistance → **Test connection** sends one fixed ping. An invalid or expired key shows **Authentication failed** with the fix: add a fresh `GROQ_API_KEY` in Render → your service → Environment, then redeploy or restart, then **Retry test**. Rate limits (429), Groq outages (5xx), timeouts and network errors are named separately. Practice shows the same status |
 | bKash | `BKASH_USERNAME`, `BKASH_PASSWORD`, `BKASH_APP_KEY`, `BKASH_APP_SECRET`, `BKASH_SANDBOX` | All four or none (half-configured refuses to start). Sandbox by default; live needs a merchant contract and one tested payment |
 | Partner webhooks | `DUEMATE_PARTNER_SECRET_KEY` | 32-byte key that encrypts webhook secrets; without it, registration is refused |
 | Phone calls | — | DueMate places none. `DUEMATE_ALLOW_REAL_DISPATCH` (frozen Twilio code) must stay off |

@@ -255,7 +255,7 @@ test("B19: the queue's batched lookups are tenant-scoped and match the per-row h
   assert.doesNotMatch(queue, /await paymentHistoryForShop\(|await listCallsForInvoice\(|await paidTotalForInvoice\(/, "no per-row query remains");
   // v0.21.3 (R3): ordering runs over the full candidate set, then the
   // display limit slices — never the reverse. (v0.25.0: one order.)
-  assert.match(queue, /const ranked = prioritise\(input, todayISO\)/);
+  assert.match(queue, /prioritise\(input, todayISO\)/); // v0.26.0: reasons map; order from orderWorklist
   assert.match(queue, /ordered\.slice\(\(page - 1\) \* PAGE_SIZE, page \* PAGE_SIZE\)/);
 });
 

@@ -7,6 +7,7 @@ import { formatTaka } from "@/lib/format";
 import { inputCls, ghostBtn } from "@/lib/ui";
 import { listInvoicesPage, listShops } from "@/lib/db";
 import { canViewOfficeReports } from "@/lib/roles";
+import { shopRecords } from "@/lib/shop-profile";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -37,6 +38,9 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
     : null;
   const matches = !result && q ? await searchInvoicesForEvidence(distributorId, q) : [];
   const s = result?.evidence.summary;
+  // v0.26.0: confirmed cash for this shop that is not on any bill yet —
+  // shown beside the invoice so it is never missing from the picture.
+  const unallocated = result?.evidence.invoice.shopId ? (await shopRecords(distributorId, result.evidence.invoice.shopId)).unallocated : [];
   const inv = result?.evidence.invoice;
   // Landing state (no search yet): the most recent invoices in this
   // workspace, so the page is useful before anyone types — the same
@@ -202,6 +206,13 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
             <section className={cardCls + " mt-6"} aria-label="Balance explanation">
               <Kicker>{inv.number} · {inv.shopName} · due {inv.dueDate}{inv.originalDueDate && inv.originalDueDate !== inv.dueDate ? ` (moved from ${inv.originalDueDate} because the delivery was late)` : ""} · {statusLabel(inv.status)}</Kicker>
               <h2 className="mt-2 font-vault text-[1.15rem] font-semibold">Balance explanation</h2>
+              {s.anomalies.length > 0 && (
+                <div role="alert" className="mt-3 rounded-lg border border-[#f0c1ba] bg-[#fdf1ef] px-3 py-2 text-sm text-[#7c1f15]">
+                  <p className="font-semibold">Needs review — these records do not add up. Nothing was changed automatically.</p>
+                  <ul className="mt-1 list-disc pl-5">{s.anomalies.map((a) => <li key={a}>{a}</li>)}</ul>
+                  <a className="mt-1 inline-flex min-h-11 items-center font-semibold text-[#7c1f15]" href="/dashboard/settlement#verify">Open Payments to review →</a>
+                </div>
+              )}
               <p className="mt-2 text-sm">{s.explanation}</p>
               <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {[
@@ -230,6 +241,12 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
                   </li>
                 )}
               </ul>
+              {unallocated.length > 0 && (
+                <p className="mt-3 rounded-lg border border-[#ecd894] bg-[#fdf6e2] px-3 py-2 text-sm text-[#5c4200]">
+                  {inv.shopName} also has <b>{formatTaka(unallocated.reduce((t, u) => t + u.unallocated, 0))}</b> of confirmed cash not yet applied to any bill.
+                  It is not counted on this invoice until the owner assigns it. <a className="font-semibold" href={`/dashboard/settlement?cash=${unallocated[0].id}`}>Assign it →</a>
+                </p>
+              )}
               {result.truncated && (
                 <p className="mt-2 text-sm text-vault-muted">
                   This invoice has more records than one page of evidence shows; the

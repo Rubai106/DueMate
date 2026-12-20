@@ -105,6 +105,8 @@ export function consentBlockedState(
   if (kind === "retailer" || kind === "attested") return null;
   if (kind === "demo" && opts.demoWorkspace) return null;
   if (!record) return "never-granted";
+  // v0.26.0: a corrected phone number ends the old grant; it is not an opt-out.
+  if (record.channel === "contact-change") return "never-granted";
   if (record.withdrawn_at)
     return String(record.channel).startsWith("retailer") ? "withdrawn" : "switched-off";
   if (kind === "unverified" || kind === "demo") return "incomplete";

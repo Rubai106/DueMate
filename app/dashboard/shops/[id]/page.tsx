@@ -14,10 +14,20 @@ import { decisionTextWithoutOutcome, statusLabel } from "@/lib/dispute-labels";
 import OurCommitments from "../../../OurCommitments";
 import RetailerContact from "../../../RetailerContact";
 import RetailerLinkPanel from "../../../RetailerLinkPanel";
+import { contactStatusForShops } from "@/lib/contact-status";
+import { ActionLink, Card, Chip, Empty, Facts, Notice, StatTile, secondaryBtn, type Tone } from "../../kit";
+import { windowLabel } from "@/lib/contact-window";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+// v0.26.0 — redesigned: status and restrictions first (chips + one
+// notice per restriction), four money tiles, then cards for invoices,
+// agreements, payments (verified / reported / bKash in flight /
+// unallocated cash), disputes and activity. Contact actions are
+// disabled — with the reason — when the retailer opted out, the number
+// is invalid, or it is outside contact hours; the server refuses the
+// same actions (lib/contact-status.ts, lib/follow-up.ts, the link route).
 // v0.25.0 — the retailer profile: everything about one retailer in one
 // place. Money uses the same definitions as Today (lib/money.ts); every
 // record says how certain it is (verified, reported, proposed, confirmed,
@@ -43,17 +53,6 @@ const PROMISE_STATE: Record<string, string> = { LOCKED: "Confirmed — due", KEP
 const DISPUTE_OUTCOME: Record<string, string> = { upheld: "Retailer was right", partly_upheld: "Partly right", not_upheld: "Bill stands", withdrawn: "Withdrawn" };
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-function Section({ id, title, children, aside }: { id: string; title: string; children: React.ReactNode; aside?: React.ReactNode }) {
-  return (
-    <section id={id} aria-labelledby={`${id}-h`} className="scroll-mt-4 border-t border-hairline pt-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id={`${id}-h`} className="text-base font-semibold">{title}</h2>{aside}
-      </div>
-      <div className="mt-2">{children}</div>
-    </section>
-  );
-}
-const empty = (t: string) => <p className="text-sm text-vault-muted">{t}</p>;
 
 export default async function ShopProfilePage({ params }: { params: Promise<{ id: string }> }) {
   const { distributorId, role } = await dashboardSession();
@@ -62,11 +61,12 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
   const p = await shopProfile(distributorId, id, role);
   if (!p) notFound();
   const todayISO = dhakaTodayISO();
-  const [ours, users, rec, money, origDue] = await Promise.all([
+  const [ours, users, rec, money, origDue, contactMap] = await Promise.all([
     listDistributorCommitments(distributorId, { shopId: id }), listUsers(distributorId), shopRecords(distributorId, id), moneyByShop(distributorId, todayISO, [id]),
-    originalDueDates(distributorId),
+    originalDueDates(distributorId), contactStatusForShops(distributorId, [id]),
   ]);
   const m = money.get(id) ?? EMPTY_POSITION;
+  const contact = contactMap.get(id)!;
   const usable = isUsableBDPhone(p.shop.phone);
   // Consent labelled by its actual source: a staff toggle is never
   // "allowed by the retailer" and does not authorise calls.
@@ -75,188 +75,264 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
     consent_version: c.consent_version, consent_granted_at: c.consent_granted_at, withdrawn_at: c.withdrawn_at } : null);
   const retailerWithdrew = c.withdrawn && (c.channel ?? "").startsWith("retailer");
   const permission = retailerWithdrew ? "withdrawn" : ["retailer", "attested", "demo"].includes(kind) ? "allowed" : "none";
-  const callsLabel = kind === "retailer" ? "allowed by the retailer (their bill link)"
-    : kind === "attested" ? "retailer agreed — recorded by staff, not on their own link"
-    : kind === "demo" ? "sample data — practice only"
-    : retailerWithdrew ? "retailer asked not to be contacted"
-    : c.withdrawn ? "switched off by staff"
-    : c.allowed ? "switched on by staff only — not retailer permission, calls blocked"
-    : "no permission yet";
+  const callsLabel = kind === "retailer" ? "Allowed by the retailer"
+    : kind === "attested" ? "Allowed — recorded by staff"
+    : kind === "demo" ? "Sample data — practice only"
+    : retailerWithdrew ? "Retailer asked not to be contacted"
+    : c.channel === "contact-change" ? "Not given for the new number"
+    : c.withdrawn ? "Switched off by staff"
+    : c.allowed ? "Staff switch only — calls blocked"
+    : "Not given yet";
   const urgent = p.invoices.filter((i) => i.status === "OPEN" && i.remaining > 0).sort((a, b) => b.days_overdue - a.days_overdue || b.remaining - a.remaining)[0];
-  const position: [string, number, string, boolean?][] = [
-    ["Owed", m.owed, "All unpaid bills after verified payments and approved credit notes"],
-    ["Can be collected", m.collectible, "Open bills with no dispute or hold"],
-    ["Overdue", m.overdue, "Part of the above past its due date"],
-    ["Disputed", m.disputed, "Not asked for until a person decides"],
-    ["On hold", m.on_hold, "Under review — not asked for"],
-    ["Reported, not verified", m.reported, "Not counted until the owner verifies it", true],
-    ["Confirmed commitments", m.committed, "Agreed dates — not money", true],
-    ["Proposals awaiting retailer", m.proposed, "Not confirmed yet", true],
-    ["Verified payments (all time)", p.money.verified, "Money the owner confirmed and matched to bills", true],
-  ];
-  const btn = "inline-flex min-h-11 items-center rounded-md border border-hairline px-3 text-sm font-semibold hover:border-vault-gold";
+  const hoursBlock = contact.blocks.find((b) => b.key === "outside_hours");
+  // One reason per action, the most important first.
+  const reachBlocked = contact.optedOut ? "The retailer asked not to be contacted." : hoursBlock ? hoursBlock.detail : null;
+  const followBlocked = !urgent ? "No unpaid bill to follow up." : reachBlocked;
+  const pendingBkash = rec.bkashAttempts.filter((a) => a.state === "pending");
+  const staleBkash = rec.bkashAttempts.filter((a) => a.state === "stale");
+  const unallocatedTotal = rec.unallocated.reduce((t, u) => t + u.unallocated, 0);
+  const pendingBkashTotal = pendingBkash.reduce((t, a) => t + a.amount, 0);
+  const openDisputes = rec.disputes.filter((d) => d.status === "OPEN");
+  // Next steps that ask someone to contact the retailer are dropped when contact is not allowed.
+  const next = p.next.filter((n) => contact.canReach || !n.href.startsWith("/dashboard/follow-up/"));
+  const chips: [Tone, string][] = [];
+  if (contact.optedOut) chips.push(["stop", "Do not contact"]);
+  if (contact.phoneState === "invalid") chips.push(["warn", "Invalid phone"]);
+  if (contact.phoneState === "missing") chips.push(["muted", "No phone"]);
+  if (openDisputes.length) chips.push(["stop", `${openDisputes.length} open dispute${openDisputes.length === 1 ? "" : "s"}`]);
+  if (pendingBkash.length) chips.push(["info", "bKash payment in progress"]);
+  if (m.overdue > 0) chips.push(["warn", "Overdue"]);
+  if (m.owed === 0 && p.invoices.length > 0) chips.push(["ok", "Nothing owed"]);
+  const PAY_TONE: Record<string, Tone> = { verified: "ok", reported: "warn", rejected: "muted", reversed: "muted" };
+  const BK: Record<string, [Tone, string]> = {
+    pending: ["info", "Pending — not paid yet"], stale: ["muted", "Pending, but the bill is already settled — check"],
+    abandoned: ["muted", "Started, not completed"], failed: ["stop", "Failed or cancelled"], confirmed: ["ok", "Confirmed by bKash"],
+  };
+  const th = "px-3 py-2 font-medium";
   return (
     <>
       <TopBar section="retailers" />
       <div className="mx-auto max-w-[1200px] px-5 pb-24 pt-4 min-[901px]:px-7">
         <nav aria-label="Breadcrumb" className="text-sm text-vault-muted"><a className="text-vault-gold hover:text-vault-goldsoft" href="/dashboard/retailers">Retailers</a> / {p.shop.name}</nav>
+
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-2xl font-semibold">{p.shop.name}</h1>
-            <p className="mt-0.5 text-sm text-vault-muted">
-              {usable ? <span className="font-mono text-vault-ink">{p.shop.phone}</span> : <span className="text-[#7a5500]">No usable phone</span>}
-              {" · "}Calls: {retailerWithdrew ? <span className="text-[#a1261b]">{callsLabel}</span> : callsLabel}
-              {p.shop.preferred_contact && ` · Prefers ${PREF[p.shop.preferred_contact]?.toLowerCase()}`}
-              {p.shop.route && ` · ${p.shop.route}${p.shop.sr ? ` (SR ${p.shop.sr})` : ""}`}
+            <h1 className="text-[1.6rem] font-semibold leading-tight tracking-tight">{p.shop.name}</h1>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-vault-muted">
+              {usable ? <span className="font-mono text-vault-ink">{p.shop.phone}</span> : p.shop.phone ? <span className="font-mono text-[#8e2318]">“{p.shop.phone}”</span> : <span>No phone</span>}
+              <span aria-hidden>·</span><span>Calls: {callsLabel}</span>
+              {p.shop.route && <><span aria-hidden>·</span><span>{p.shop.route}{p.shop.sr ? ` (SR ${p.shop.sr})` : ""}</span></>}
             </p>
+            {chips.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Status">{chips.map(([t, l]) => <Chip key={l} tone={t}>{l}</Chip>)}</div>}
           </div>
           <div className="flex flex-wrap gap-2">
-            {urgent && <a className="inline-flex min-h-11 items-center rounded-md bg-vault-gold px-4 text-sm font-semibold text-white hover:bg-vault-goldsoft" href={`/dashboard/follow-up/${urgent.id}`}>Follow up</a>}
-            {urgent && <a className={btn} href={`/dashboard/follow-up/${urgent.id}?mode=visit`}>Record a visit</a>}
-            <a className={btn} href={`/dashboard/add-records?shopId=${p.shop.id}`}>Add invoice</a>
-            <a className={btn} href="/dashboard/settlement#record">Record cash received</a>
+            <ActionLink primary href={urgent ? `/dashboard/follow-up/${urgent.id}` : "#"} blocked={followBlocked}>Follow up</ActionLink>
+            <ActionLink href={urgent ? `/dashboard/follow-up/${urgent.id}?mode=visit` : "#"} blocked={followBlocked}>Record a visit</ActionLink>
+            <a className={secondaryBtn} href={`/dashboard/add-records?shopId=${p.shop.id}`}>Add invoice</a>
+            <a className={secondaryBtn} href="/dashboard/settlement#record">Record cash</a>
           </div>
         </div>
 
-        <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="order-1 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
-            {p.next.length > 0 && (
-              <section aria-label="Next steps" className="rounded-md border border-vault-gold/40 bg-vault-panel px-4 py-3">
-                <h2 className="text-sm font-semibold">Next step</h2>
-                <ul className="mt-1 space-y-1 text-sm">{p.next.map((n) => <li key={n.text}><a className="text-vault-gold hover:text-vault-goldsoft" href={n.href}>{n.text} →</a></li>)}</ul>
-              </section>
+        <div className="mt-4 grid gap-2">
+          {contact.optedOut && (
+            <Notice tone="stop" action={urgent ? <a className="text-sm font-semibold" href={`/dashboard/follow-up/${urgent.id}?mode=inbound`}>They contacted us →</a> : undefined}>
+              <b>Asked not to be contacted</b> on {formatDateBD(String(contact.optedOutAt).slice(0, 10))}. Calls, visits and bill links are blocked.
+            </Notice>
+          )}
+          {contact.phoneState === "invalid" && (
+            <Notice tone="warn" action={<a className="text-sm font-semibold" href="#contact">Correct the number →</a>}>
+              <b>Invalid phone number</b> “{p.shop.phone}”. Calls and WhatsApp are blocked until it is corrected.
+            </Notice>
+          )}
+          {hoursBlock && !contact.optedOut && <Notice tone="info">{hoursBlock.detail}</Notice>}
+          {staleBkash.length > 0 && (
+            <Notice tone="warn" action={<a className="text-sm font-semibold" href="/dashboard/settlement#bkash">Check on Payments →</a>}>
+              {staleBkash.length} bKash attempt{staleBkash.length === 1 ? " is" : "s are"} still marked pending on a bill that is already settled. Nothing to collect — the owner checks it.
+            </Notice>
+          )}
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatTile label="Owed" value={formatTaka(m.owed)} hint={`${m.open_invoices} unpaid bill${m.open_invoices === 1 ? "" : "s"}`} />
+          <StatTile label="Overdue" value={formatTaka(m.overdue)} tone={m.overdue > 0 ? "warn" : undefined} hint={m.disputed > 0 ? `${formatTaka(m.disputed)} disputed` : "Past due date"} />
+          <StatTile label="Pending — not counted" value={formatTaka(m.reported + pendingBkashTotal)} tone={m.reported + pendingBkashTotal > 0 ? "info" : undefined}
+            hint={[m.reported > 0 ? `${formatTaka(m.reported)} cash reported` : "", pendingBkashTotal > 0 ? `${formatTaka(pendingBkashTotal)} bKash in progress` : ""].filter(Boolean).join(" · ") || "Nothing waiting"} />
+          <StatTile label="Unallocated cash" value={formatTaka(unallocatedTotal)} hint={unallocatedTotal > 0 ? "Confirmed, not on a bill yet" : "None"} href={rec.unallocated[0] ? `/dashboard/settlement?cash=${rec.unallocated[0].id}` : undefined} tone={unallocatedTotal > 0 ? "warn" : undefined} />
+        </div>
+
+        <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-5">
+            {next.length > 0 && (
+              <Card title="Next step">
+                <ul className="space-y-1 text-sm">{next.map((n) => <li key={n.text}><a className="font-medium text-vault-gold hover:text-vault-goldsoft" href={n.href}>{n.text} →</a></li>)}</ul>
+              </Card>
             )}
 
-            <Section id="invoices" title={`Invoices · ${m.open_invoices} unpaid`}>
-              {p.invoices.length === 0 ? empty("No invoices yet.") : (
-                <div className="overflow-x-auto rounded-md border border-hairline bg-vault-panel">
+            <Card id="invoices" title="Invoices" chip={<Chip tone={m.open_invoices ? "warn" : "ok"}>{m.open_invoices} unpaid</Chip>}>
+              {p.invoices.length === 0 ? <Empty>No invoices yet.</Empty> : (
+                <div className="-mx-4 -my-3 overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead className="border-b border-hairline text-left text-xs text-vault-muted"><tr>
-                      <th className="px-3 py-2 font-medium">Invoice</th><th className="px-3 py-2 font-medium">Due</th>
-                      <th className="px-3 py-2 text-right font-medium">Amount</th><th className="hidden px-3 py-2 text-right font-medium sm:table-cell">Paid + credited</th>
-                      <th className="px-3 py-2 text-right font-medium">Remaining</th><th className="px-3 py-2 font-medium">Status</th></tr></thead>
+                      <th className={th}>Invoice</th><th className={th}>Due</th>
+                      <th className={`${th} hidden text-right sm:table-cell`}>Amount</th><th className={`${th} hidden text-right sm:table-cell`}>Paid + credited</th>
+                      <th className={`${th} text-right`}>Remaining</th><th className={th}>Status</th></tr></thead>
                     <tbody>{p.invoices.map((i) => (
                       <tr key={i.id} className="border-b border-hairline last:border-b-0">
-                        <td className="px-3 py-2 font-mono">{i.number}</td>
-                        <td className="px-3 py-2">{formatDateBD(i.due_date)}{i.days_overdue > 0 && i.status === "OPEN" ? <span className="text-[#7a5500]"> · {i.days_overdue}d late</span> : ""}
+                        <td className="whitespace-nowrap px-3 py-2 font-mono"><a className="hover:text-vault-goldsoft" href={`/dashboard/evidence?invoice=${encodeURIComponent(i.number)}`}>{i.number}</a></td>
+                        <td className="whitespace-nowrap px-3 py-2">{formatDateBD(i.due_date)}{i.days_overdue > 0 && i.status === "OPEN" ? <span className="block text-xs text-[#7a5500]">{i.days_overdue}d late</span> : ""}
                           {origDue.get(i.id) && origDue.get(i.id) !== i.due_date.slice(0, 10) && <span className="block text-xs text-vault-muted">moved from {formatDateBD(origDue.get(i.id)!)} because the delivery was late</span>}</td>
-                        <td className="whitespace-nowrap px-2 py-2 text-right font-mono tabular-nums sm:px-3">{formatTaka(i.amount)}</td>
-                        <td className="hidden px-3 py-2 text-right font-mono tabular-nums sm:table-cell">{formatTaka(i.allocated + i.credited)}</td>
-                        <td className="whitespace-nowrap px-2 py-2 text-right font-mono font-semibold tabular-nums sm:px-3">{formatTaka(i.remaining)}</td>
-                        <td className="px-3 py-2">{i.status === "DISPUTED" ? <span className="text-[#a1261b]">Disputed {i.dispute_reference ?? ""}{i.disputed_amount ? ` · ${formatTaka(i.disputed_amount)}` : ""}</span>
-                          : i.status === "SETTLED" ? "Paid" : i.status === "OPEN" ? (i.remaining > 0 ? <a className="text-vault-gold hover:text-vault-goldsoft" href={`/dashboard/follow-up/${i.id}`}>Open · follow up</a> : "Open")
-                          : <span className="text-[#7a5500]">{statusLabel(i.status)}</span>}</td>
+                        <td className="hidden whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums sm:table-cell">{formatTaka(i.amount)}</td>
+                        <td className="hidden whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums sm:table-cell">{formatTaka(i.allocated + i.credited)}</td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums">{formatTaka(i.remaining)}</td>
+                        <td className="px-3 py-2">{i.status === "DISPUTED" ? <Chip tone="stop">Disputed{i.disputed_amount ? ` ${formatTaka(i.disputed_amount)}` : ""}</Chip>
+                          : i.status === "SETTLED" ? <Chip tone="ok">Paid</Chip> : i.status === "OPEN" ? (i.remaining > 0 ? <Chip tone={i.days_overdue > 0 ? "warn" : "info"}>Open</Chip> : <Chip>Open</Chip>)
+                          : <Chip tone="warn">{statusLabel(i.status)}</Chip>}</td>
                       </tr>))}</tbody>
                   </table>
                 </div>
               )}
-            </Section>
+            </Card>
 
-            <Section id="agreements" title="Agreements">
-              <h3 className="text-sm font-semibold text-vault-muted">Proposals — recorded by staff, answered by the retailer</h3>
-              {rec.proposals.length === 0 ? empty("No proposals.") : (
-                <ul className="mt-1 divide-y divide-hairline rounded-md border border-hairline bg-vault-panel text-sm">
-                  {rec.proposals.slice(0, 10).map((x) => (
-                    <li key={x.id} className="flex flex-wrap justify-between gap-2 px-3 py-2">
-                      <span><b>{formatTaka(x.amount)}</b> by {formatDateBD(x.date)} · {x.invoice} <span className="text-vault-muted">· recorded by {x.by} after a {x.channel.replace("_", " ")} conversation</span></span>
-                      <span className={x.status === "awaiting_retailer" ? "font-semibold" : "text-vault-muted"}>{PROPOSAL_STATE[x.status] ?? x.status}{x.decidedVia === "retailer-in-person" ? " (in person, staff-attested)" : x.decidedVia === "retailer-link" ? " (on their link)" : ""}</span>
-                    </li>))}
-                </ul>
+            <Card id="payments" title="Payments" chip={pendingBkash.length ? <Chip tone="info">{pendingBkash.length} bKash pending</Chip> : undefined}>
+              {rec.payments.length === 0 && rec.bkashAttempts.length === 0 && rec.unallocated.length === 0 ? <Empty>No payments recorded.</Empty> : (
+                <div className="grid gap-4">
+                  {rec.bkashAttempts.length > 0 && (
+                    <div>
+                      <h3 className="text-xs font-semibold uppercase tracking-wide text-vault-muted">bKash payments started by the retailer</h3>
+                      <p className="mt-0.5 text-xs text-vault-muted">Started is not paid: only “Confirmed by bKash” changes the balance.</p>
+                      <ul className="mt-2 divide-y divide-hairline rounded-lg border border-hairline text-sm">
+                        {rec.bkashAttempts.slice(0, 10).map((a) => (
+                          <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                            <span><b className="font-mono">{formatTaka(a.amount)}</b> · {a.invoice} <span className="text-vault-muted">· {when(a.at)}{a.environment === "sandbox" ? " · sandbox test" : ""}</span></span>
+                            <Chip tone={BK[a.state]?.[0] ?? "muted"}>{BK[a.state]?.[1] ?? a.state}{a.reconciling ? " · in reconciliation" : ""}</Chip>
+                          </li>))}
+                      </ul>
+                    </div>
+                  )}
+                  {rec.unallocated.length > 0 && (
+                    <div>
+                      <h3 className="text-xs font-semibold uppercase tracking-wide text-vault-muted">Confirmed cash not yet on a bill</h3>
+                      <ul className="mt-2 divide-y divide-hairline rounded-lg border border-hairline text-sm">
+                        {rec.unallocated.map((u) => (
+                          <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                            <span><b className="font-mono">{formatTaka(u.unallocated)}</b> unallocated{u.unallocated !== u.amount ? ` of ${formatTaka(u.amount)} received` : ""} <span className="text-vault-muted">· {formatDateBD(u.paidAt)}</span></span>
+                            <a className="text-sm font-semibold text-vault-gold" href={`/dashboard/settlement?cash=${u.id}`}>Assign to bills →</a>
+                          </li>))}
+                      </ul>
+                    </div>
+                  )}
+                  {rec.payments.length > 0 && (
+                    <div>
+                      <h3 className="text-xs font-semibold uppercase tracking-wide text-vault-muted">Recorded payments</h3>
+                      <ul className="mt-2 divide-y divide-hairline rounded-lg border border-hairline text-sm">
+                        {rec.payments.slice(0, 20).map((x) => (
+                          <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                            <span><b className="font-mono">{formatTaka(x.amount)}</b> · {x.source === "CASH" ? "Cash" : x.source === "BKASH" ? "bKash" : x.source.toLowerCase()}{x.invoice ? ` · ${x.invoice}` : " · no bill named"} <span className="text-vault-muted">· {when(x.at)}</span></span>
+                            <Chip tone={PAY_TONE[x.state]}>{PAY_STATE[x.state][0]}</Chip>
+                          </li>))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
               )}
-              <h3 className="mt-4 text-sm font-semibold text-vault-muted">Confirmed commitments</h3>
-              {rec.commitments.length === 0 ? empty("None yet. A commitment exists only after the retailer answers a proposal — on their link, or staff-attested in person.") : (
-                <ul className="mt-1 divide-y divide-hairline rounded-md border border-hairline bg-vault-panel text-sm">
-                  {rec.commitments.slice(0, 10).map((x) => (
-                    <li key={x.id} className="flex flex-wrap justify-between gap-2 px-3 py-2">
-                      <span><b>{formatTaka(x.amount)}</b> by {formatDateBD(x.date)} · {x.invoice}</span>
-                      <span className={x.status === "LOCKED" && x.date < todayISO ? "font-semibold text-[#7a5500]" : "text-vault-muted"}>{x.status === "LOCKED" && x.date < todayISO ? "Date passed — not paid" : PROMISE_STATE[x.status] ?? x.status}</span>
-                    </li>))}
-                </ul>
-              )}
-              <div className="mt-4">
-                <OurCommitments shopId={p.shop.id} rows={ours.map((c) => ({ ...c, created_at: String(c.created_at), closed_at: c.closed_at ? String(c.closed_at) : null }))}
-                  invoices={p.invoices.filter((i) => i.remaining > 0).map((i) => ({ id: i.id, number: i.number }))}
-                  users={users.filter((u) => u.active === 1 && u.role !== "sr").map((u) => ({ id: u.id, username: u.username }))} />
+            </Card>
+
+            <Card id="agreements" title="Agreements">
+              <div className="grid gap-4">
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-vault-muted">Proposals — the retailer answers</h3>
+                  {rec.proposals.length === 0 ? <Empty>No proposals.</Empty> : (
+                    <ul className="mt-2 divide-y divide-hairline rounded-lg border border-hairline text-sm">
+                      {rec.proposals.slice(0, 10).map((x) => (
+                        <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                          <span><b className="font-mono">{formatTaka(x.amount)}</b> by {formatDateBD(x.date)} · {x.invoice} <span className="text-vault-muted">· {x.by}, {x.channel.replace("_", " ")}</span></span>
+                          <Chip tone={x.status === "awaiting_retailer" ? "info" : x.status === "confirmed" ? "ok" : "muted"}>{PROPOSAL_STATE[x.status] ?? x.status}{x.decidedVia === "retailer-in-person" ? " (in person)" : x.decidedVia === "retailer-link" ? " (their link)" : ""}</Chip>
+                        </li>))}
+                    </ul>
+                  )}
+                </div>
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-vault-muted">Confirmed commitments — original terms</h3>
+                  {rec.commitments.length === 0 ? <Empty>None yet.</Empty> : (
+                    <ul className="mt-2 divide-y divide-hairline rounded-lg border border-hairline text-sm">
+                      {rec.commitments.slice(0, 10).map((x) => (
+                        <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                          <span><b className="font-mono">{formatTaka(x.amount)}</b> by {formatDateBD(x.date)} · {x.invoice}</span>
+                          <Chip tone={x.status === "LOCKED" && x.date < todayISO ? "warn" : x.status === "KEPT" ? "ok" : x.status === "BROKEN" ? "stop" : x.status === "REVIEW" ? "info" : "muted"}>
+                            {x.status === "LOCKED" && x.date < todayISO ? "Date passed — not paid" : x.status === "REVIEW" ? "Under review after a later decision" : PROMISE_STATE[x.status] ?? x.status}</Chip>
+                        </li>))}
+                    </ul>
+                  )}
+                </div>
+                <div>
+                  <OurCommitments shopId={p.shop.id} rows={ours.map((c) => ({ ...c, created_at: String(c.created_at), closed_at: c.closed_at ? String(c.closed_at) : null }))}
+                    invoices={p.invoices.filter((i) => i.remaining > 0).map((i) => ({ id: i.id, number: i.number }))}
+                    users={users.filter((u) => u.active === 1 && u.role !== "sr").map((u) => ({ id: u.id, username: u.username }))} />
+                </div>
               </div>
-            </Section>
+            </Card>
 
-            <Section id="disputes" title="Disputes" aside={rec.disputes.some((d) => d.status === "OPEN") ? <a className="text-sm text-vault-gold hover:text-vault-goldsoft" href="/dashboard/disputes">Open the dispute cases →</a> : null}>
-              {rec.disputes.length === 0 ? empty("No disputes.") : (
-                <ul className="divide-y divide-hairline rounded-md border border-hairline bg-vault-panel text-sm">
+            <Card id="disputes" title="Disputes" chip={openDisputes.length ? <Chip tone="stop">{openDisputes.length} open</Chip> : undefined}
+              actions={openDisputes.length ? <a className="text-sm font-semibold text-vault-gold hover:text-vault-goldsoft" href="/dashboard/disputes">Open cases →</a> : undefined}>
+              {rec.disputes.length === 0 ? <Empty>No disputes.</Empty> : (
+                <ul className="divide-y divide-hairline text-sm">
                   {rec.disputes.map((d) => (
-                    <li key={d.id} className="px-3 py-2">
-                      <p><b>{d.reference}</b> · {d.invoice} · {d.amount ? `${formatTaka(d.amount)} disputed of ${formatTaka(d.remaining)} still outstanding` : `whole remaining ${formatTaka(d.remaining)} disputed`} · <span className={d.status === "OPEN" ? "font-semibold text-[#a1261b]" : "text-vault-muted"}>{d.status === "OPEN" ? "Open — not chased" : `Decided: ${DISPUTE_OUTCOME[d.outcome ?? ""] ?? "resolved"}`}</span></p>
-                      {d.reason && <p className="text-vault-muted">Retailer said: “{d.reason}”</p>}
+                    <li key={d.id} className="py-2 first:pt-0 last:pb-0">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span><b>{d.reference}</b> · {d.invoice} · {d.amount ? <><span className="font-mono">{formatTaka(d.amount)}</span> disputed of {formatTaka(d.remaining)} still outstanding</> : <>whole remaining <span className="font-mono">{formatTaka(d.remaining)}</span> disputed</>}</span>
+                        <Chip tone={d.status === "OPEN" ? "stop" : "muted"}>{d.status === "OPEN" ? "Open" : d.outcome ? DISPUTE_OUTCOME[d.outcome] ?? "Decided" : "Closed"}</Chip>
+                      </div>
+                      {d.reason && <p className="mt-0.5 text-vault-muted">Retailer said: “{d.reason}”</p>}
                       {d.decision && <p className="mt-0.5">Decision{d.decidedAt ? ` (${formatDateBD(d.decidedAt.slice(0, 10))})` : ""}: {decisionTextWithoutOutcome(d.decision)}</p>}
                     </li>))}
                 </ul>
               )}
-            </Section>
+            </Card>
 
-            <Section id="payments" title="Payments">
-              {rec.payments.length === 0 ? empty("No payments recorded.") : (
-                <ul className="divide-y divide-hairline rounded-md border border-hairline bg-vault-panel text-sm">
-                  {rec.payments.slice(0, 20).map((x) => (
-                    <li key={x.id} className="flex flex-wrap justify-between gap-2 px-3 py-2">
-                      <span><b className="font-mono">{formatTaka(x.amount)}</b> · {x.source === "CASH" ? "Cash" : x.source === "BKASH" ? "bKash" : x.source.toLowerCase()}{x.invoice ? ` · ${x.invoice}` : " · not yet matched to a bill"} <span className="text-vault-muted">· {when(x.at)}</span></span>
-                      <span className={PAY_STATE[x.state][1]}>{PAY_STATE[x.state][0]}</span>
+            <Card id="follow-ups" title="Activity">
+              {rec.followUps.length === 0 ? <Empty>No follow-up recorded yet.</Empty> : (
+                <ul className="divide-y divide-hairline text-sm">
+                  {rec.followUps.slice(0, 10).map((x) => (
+                    <li key={x.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2 first:pt-0">
+                      <span><b>{outcomeLabel(x.result)}</b> · {x.invoice} <span className="text-vault-muted">· {x.channel === "phone" ? (x.initiatedBy === "retailer" ? "they phoned us" : "phone call") : x.channel === "visit" ? "shop visit" : x.channel === "in_person" ? "at the office" : "recorded"} · {x.by}{x.reviewOn ? ` · next ${formatDateBD(x.reviewOn)}` : ""}</span></span>
+                      <span className="text-xs text-vault-muted">{when(x.at)}</span>
+                      {x.note && <p className="w-full text-vault-muted">{x.note}</p>}
                     </li>))}
                 </ul>
               )}
-            </Section>
-
-            <Section id="follow-ups" title="Follow-up history">
-              {rec.followUps.length === 0 ? empty("No follow-up recorded yet.") : (
-                <ul className="divide-y divide-hairline rounded-md border border-hairline bg-vault-panel text-sm">
-                  {rec.followUps.slice(0, 20).map((x) => (
-                    <li key={x.id} className="px-3 py-2">
-                      <p><b>{outcomeLabel(x.result)}</b> · {x.invoice} <span className="text-vault-muted">· {x.channel === "phone" ? (x.initiatedBy === "retailer" ? "retailer-initiated, as recorded by staff (not independently verified)" : "phone call") : x.channel === "visit" ? "shop visit" : x.channel === "in_person" ? (x.initiatedBy === "retailer" ? "retailer came to us, as recorded by staff (not independently verified)" : "in person") : "recorded"} by {x.by} · {when(x.at)}{x.reviewOn ? ` · next on ${formatDateBD(x.reviewOn)}` : ""}</span></p>
-                      {x.note && <p className="text-vault-muted">{x.note}</p>}
-                    </li>))}
-                </ul>
-              )}
-            </Section>
-
-            <Section id="timeline" title="Everything, newest first">
-              <details className="text-sm"><summary className="cursor-pointer text-vault-gold">Show the full record ({p.timeline.length} {p.timeline.length === 1 ? "entry" : "entries"})</summary>
+              <details id="timeline" className="mt-3 border-t border-hairline pt-3 text-sm"><summary className="cursor-pointer font-semibold text-vault-gold">Full record ({p.timeline.length} {p.timeline.length === 1 ? "entry" : "entries"})</summary>
                 <ol className="mt-3 space-y-2">{p.timeline.map((t, k) => (
                   <li key={k} className={`border-l-4 pl-3 ${STATE_CLS[t.state] ?? "border-hairline"}`}>
                     <p><span className="font-semibold">{t.title}</span> <span className="text-xs text-vault-muted">· {STATE_LABEL[t.state]} · {when(t.at)}</span></p>
                     <p className="text-vault-muted">{t.detail}</p>
                   </li>))}</ol>
               </details>
-            </Section>
+            </Card>
           </div>
 
-          <aside className="order-2 grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4">
-            <section aria-labelledby="money-h" className="rounded-md border border-hairline bg-vault-panel px-4 py-3">
-              <h2 id="money-h" className="text-sm font-semibold">Money</h2>
-              <dl className="mt-1 text-sm">
-                {position.filter(([label, v]) => label === "Owed" || label === "Can be collected" || v !== 0).map(([label, v, help, muted]) => (
-                  <div key={label} className={`grid grid-cols-[1fr_auto] gap-x-3 border-b border-hairline py-1.5 last:border-b-0 ${muted ? "text-vault-ink/75" : ""}`}>
-                    <dt title={help}>{label}</dt>
-                    <dd className="whitespace-nowrap text-right font-mono tabular-nums">{formatTaka(v)}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-            <section id="contact" aria-labelledby="contact-h" className="scroll-mt-4 rounded-md border border-hairline bg-vault-panel px-4 py-3 text-sm">
-              <h2 id="contact-h" className="font-semibold">Contact</h2>
-              <dl className="mt-1 grid grid-cols-[7rem_1fr] gap-y-1">
-                <dt className="text-vault-muted">Phone</dt><dd className="font-mono">{p.shop.phone || "—"}</dd>
-                <dt className="text-vault-muted">Calls</dt><dd>{callsLabel}{c.granted_by && kind === "attested" ? ` (recorded by ${c.granted_by})` : ""}</dd>
-                <dt className="text-vault-muted">Prefers</dt><dd>{p.shop.preferred_contact ? PREF[p.shop.preferred_contact] : "Not recorded"}{p.shop.contact_note ? ` — ${p.shop.contact_note}` : ""}</dd>
-                <dt className="text-vault-muted">Weekly limit</dt><dd>{role === "admin" ? (p.shop.weekly_cap ? formatTaka(p.shop.weekly_cap) : "Not set") : "Set by the retailer — the figure is shown to the owner only"}</dd>
-                <dt className="text-vault-muted">Credit limit</dt><dd>{p.shop.credit_limit === null ? "Not set" : formatTaka(p.shop.credit_limit)}</dd>
-                <dt className="text-vault-muted">Since</dt><dd>{formatDateBD(p.shop.created_at.slice(0, 10))}</dd>
-              </dl>
+          <aside className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-5">
+            <Card id="contact" title="Contact" chip={contact.optedOut ? <Chip tone="stop">Do not contact</Chip> : contact.phoneState === "invalid" ? <Chip tone="warn">Fix phone</Chip> : undefined}>
+              <Facts rows={[
+                ["Phone", usable ? <span className="font-mono">{p.shop.phone}</span> : p.shop.phone ? <span className="text-[#8e2318]">Invalid — “{p.shop.phone}”</span> : "None"],
+                ["Calls", <>{callsLabel}{c.granted_by && kind === "attested" ? ` (${c.granted_by})` : ""}</>],
+                ["Contact hours", windowLabel(contact.window)],
+                ["Prefers", <>{p.shop.preferred_contact ? PREF[p.shop.preferred_contact] : "Not recorded"}{p.shop.contact_note ? ` — ${p.shop.contact_note}` : ""}</>],
+                ["Weekly limit", role === "admin" ? (p.shop.weekly_cap ? formatTaka(p.shop.weekly_cap) : "Not set") : "Owner only"],
+                ["Credit limit", p.shop.credit_limit === null ? "Not set" : formatTaka(p.shop.credit_limit)],
+                ["Since", formatDateBD(p.shop.created_at.slice(0, 10))],
+              ]} />
               <RetailerContact shopId={p.shop.id} name={p.shop.name} phone={p.shop.phone} preferred={p.shop.preferred_contact} note={p.shop.contact_note} role={role} permission={permission} />
-            </section>
-            <details className="rounded-md border border-hairline bg-vault-panel px-4 py-3 text-sm">
-              <summary className="cursor-pointer font-semibold">Send the retailer their bill link</summary>
-              <p className="mt-1 text-xs text-vault-muted">A private link, valid once for 24 hours. They see their bills, confirm or dispute, and answer proposals — no app or account needed.</p>
-              <div className="mt-2"><RetailerLinkPanel shops={[{ id: p.shop.id, name: p.shop.name, phone: p.shop.phone }]} /></div>
-            </details>
+            </Card>
+            <Card title="Bill link" chip={reachBlocked ? <Chip tone={contact.optedOut ? "stop" : "muted"}>{contact.optedOut ? "Blocked" : "Not now"}</Chip> : undefined}>
+              {reachBlocked ? (
+                <p className="text-sm text-vault-muted">{reachBlocked} The link cannot be made or sent{contact.optedOut ? "" : " until contact hours open"}.</p>
+              ) : (
+                <>
+                  <p className="text-xs text-vault-muted">Private, one use, 24 hours. The retailer sees their bills and answers proposals.</p>
+                  <RetailerLinkPanel shops={[{ id: p.shop.id, name: p.shop.name, phone: p.shop.phone }]} />
+                </>
+              )}
+            </Card>
           </aside>
         </div>
       </div>

@@ -127,7 +127,7 @@ test("gate matrix: every channel blocked by dispute / no-contact / quiet / frequ
         actor: "test", channel, now: nightDhaka, record: false,
       });
       assert.equal(quiet.allowed, false, `${channel} blocked in quiet hours`);
-      assert.match(quiet.reason, /Quiet hours/);
+      assert.match(quiet.reason, /Outside contact hours/); // v0.26.0 wording
       assert.ok(quiet.reconsider.length > 0);
 
       const freq = await mkShop();

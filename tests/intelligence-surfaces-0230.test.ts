@@ -103,8 +103,11 @@ test("a11y basics on new pages: labels, focus, touch targets, no overflow", () =
 
   // v0.25.0: Getting started lives in Settings (the old URL redirects).
   const settings = src("app/dashboard/settings/page.tsx");
-  assert.match(settings, /aria-labelledby=/);
-  assert.match(settings, /overflow-x-auto/);
+  // v0.26.0: sections are kit Cards; a Card with an id is labelled by its heading.
+  assert.match(settings, /<Card id="/);
+  assert.match(src("app/dashboard/kit.tsx"), /aria-labelledby=\{id && title \? `\$\{id\}-h` : undefined\}/);
+  // v0.26.0: Settings has no tables any more (cards with wrapping rows).
+  assert.match(settings, /\[overflow-wrap:anywhere\]/);
   assert.doesNotMatch(settings, /(?<!min-)w-\[\d{3,}px\]/);
   assert.match(src("app/dashboard/settings/BusinessDetails.tsx"), /inputCls/, "inputs carry the shared focus ring");
 

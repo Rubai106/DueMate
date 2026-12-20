@@ -2,7 +2,7 @@
 
 **Trade-credit follow-up for FMCG distributors in Bangladesh, with Bangla-enabled retailer negotiation.** A distributor records retailers and unpaid invoices, sees who needs attention, phones or visits them, and records what happened. The retailer confirms any agreed terms on a private Bangla/English link — or, on a visit, staff record the retailer's answer in person with the retailer present (staff-attested), and every payment is verified before it counts. The retailer journey is Bangla with an English toggle. The staff dashboard is primarily English, and its Bangla copy is a draft that has not been independently reviewed.
 
-**Release v0.25.8, 20 December 2026.** Migrations 0001–0037. bKash settlement now survives the provider race (a completed payment is never marked failed on a not-yet-visible answer; the owner can re-check and recover it exactly once), sample data is labelled "sample" throughout, and the UI audit fixes are in. bKash sandbox checkout runs in the seeded sample workspace on the operational database; operational workspaces refuse test payments with a clear reason, and live payments never run in the sample workspace. History: [CHANGELOG.md](CHANGELOG.md).
+**Release v0.26.0, 20 December 2026.** Migrations 0001–0039. Full audit and redesign: the 13 reported defects are fixed and pinned by regression tests (honest Groq errors, opt-out enforced everywhere, review-and-confirm disputes, agreement receipts kept apart from dispute decisions, visible pending bKash, one contact window enforced on every contact route, reconciled allocations, invalid phones, copy-link confirmation, close-out periods, bKash wording, the queue order, one AI status), plus bugs found on the way (a corrected phone number no longer reads as an opt-out). Pages now lead with figures, status chips and cards instead of paragraphs. Not deployed: the build sandbox could not reach GitHub or the live site. History: [CHANGELOG.md](CHANGELOG.md).
 
 [![CI](https://github.com/Rubai106/DueMate/actions/workflows/ci.yml/badge.svg)](https://github.com/Rubai106/DueMate/actions/workflows/ci.yml)
 
@@ -67,7 +67,7 @@ npm run build && npm start   # http://localhost:3000, sign in as "admin"
 ## Tech stack
 
 - Next.js 15 (App Router), React 19, TypeScript and Tailwind CSS, as a modular monolith. Financial rules live in `lib/`, routes in `app/`.
-- PostgreSQL 16 via `pg`, with versioned additive migrations in `migrations/` (0001–0037).
+- PostgreSQL 16 via `pg`, with versioned additive migrations in `migrations/` (0001–0039).
 - Optional Groq for speech-to-text and the practice conversation; Tesseract for khata photo OCR.
 - The landing coin uses vendored three.js r149 (`public/three.min.js`), served locally, never a CDN.
 - Docker; a Render Blueprint (`render.yaml`); health at `/api/health/ready`.

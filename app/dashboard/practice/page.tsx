@@ -1,4 +1,6 @@
-import { listShops, listInvoices, getPermissionRecords, openDisputeReasons, invoicePaidTotals, netFace, isSampleScopeWorkspace } from "@/lib/db";
+import { aiAssistanceStatus, STATE_LABEL } from "@/lib/integrations";
+import { Chip } from "../kit";
+import { listShops, listInvoices, getPermissionRecords, openDisputeReasons, invoicePaidTotals, netFace, isSampleScopeWorkspace , getPool } from "@/lib/db";
 import { practiceConsentGate } from "@/lib/consent";
 import LiveCall from "../../LiveCall";
 import CallPanel from "../../CallPanel";
@@ -55,6 +57,9 @@ export default async function PracticePage() {
       Number(b.permission && !b.disputed) - Number(a.permission && !a.disputed) ||
       a.dueDate.localeCompare(b.dueDate) || a.invoiceId - b.invoiceId);
 
+  // v0.26.0: the same AI status Settings shows (lib/integrations.ts
+  // aiAssistanceStatus), so the two pages can never disagree.
+  const ai = await aiAssistanceStatus((sql, p) => getPool().query(sql, p as unknown[]), process.env, distributorId);
   return (
     <>
       <TopBar section="practice" />
@@ -64,6 +69,15 @@ export default async function PracticePage() {
           {demo ? " On this sample workspace, practice agreements are saved as sample records."
             : " On your real records it changes nothing — no commitment, no dispute, no permission change, no pause. To follow up with a real retailer, use Who to contact."}
         </p>
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-hairline bg-surface px-3 py-2 text-sm" aria-label="AI status">
+          <span className="font-medium">AI assistance:</span>
+          <Chip tone={ai.state === "active" ? "ok" : ai.state === "configured_untested" ? "warn" : ai.state === "not_configured" ? "muted" : "stop"}>{STATE_LABEL[ai.state]}</Chip>
+          <span className="min-w-0 text-vault-muted">{ai.state === "active" ? "Typed and spoken practice are available."
+            : ai.state === "configured_untested" ? "Not tested yet — the first practice turn will show whether it works."
+            : ai.state === "not_configured" ? "Off — the sample script below works without AI."
+            : ai.fix ?? ai.detail}</span>
+          <a className="ml-auto text-sm font-semibold text-vault-gold hover:text-vault-goldsoft" href="/dashboard/settings#ai">Settings →</a>
+        </div>
         <section aria-label="Practice conversation" className="mt-5">
           <h2 className="text-lg font-semibold">Practise a conversation</h2>
           <p className="mt-1 max-w-2xl text-sm text-vault-muted">

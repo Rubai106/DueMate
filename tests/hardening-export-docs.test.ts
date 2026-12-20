@@ -162,10 +162,10 @@ test("outstanding reconstructed from exported files equals the database", async 
 
 // v0.25.0: INSTALL and PRODUCTION-DEPLOYMENT were merged into docs/DEPLOYMENT.md
 // and docs/CONFIGURATION.md (originals archived), so the release truth moves there.
-test("docs carry one release truth (v0.25.8)", () => {
+test("docs carry one release truth (v0.26.0)", () => {
   const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
   for (const p of ["README.md", "DEPLOY.md", "docs/DEPLOYMENT.md", "docs/USER-GUIDE.md"]) {
-    assert.match(read(p), /v0\.25\.8/, `${p} not on v0.25.8`);
+    assert.match(read(p), /v0\.26\.0/, `${p} not on v0.26.0`);
     assert.doesNotMatch(read(p), /[Dd]eploy v0\.23\.[123]\b|[Ii]nstall v0\.23\.[123]\b/,
       `${p} still instructs deploying an old release`);
   }

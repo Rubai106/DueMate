@@ -4,6 +4,12 @@
 // is pending until the owner confirms; ageing is by due date with disputed
 // balances separate; export keeps every component in its own column.
 import { test, after } from "node:test";
+// v0.26.0: bill links and SR visits now respect the contact window. These
+// tests are about roles and tenant isolation, not the clock, so the window
+// is opened all day (00:00–00:00 = no daily restriction); the window
+// itself is pinned in tests/contact-rules-0260.test.ts.
+process.env.CALL_HOURS_START = "00:00";
+process.env.CALL_HOURS_END = "00:00";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { withCsrf } from "./test-helpers.ts";

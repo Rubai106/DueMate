@@ -33,7 +33,9 @@ If calling is not allowed, each reason is shown on its own, with what to do inst
 | Disputed (with reference) | Nothing on the bill may be asked for; open the dispute case |
 | Account on hold | Help request, historical review, or delivery/allocation review |
 | Waiting for verification | Reported cash or a credit note on this bill must be verified first |
-| Contact policy | Quiet hours or too many attempts this week, with when to reconsider |
+| Outside contact hours | The workspace contact window (Settings → Contact rules; default 09:00–20:00 Bangladesh time). Calls, visits and bill links wait until it opens; a conversation the retailer starts can still be recorded |
+| Contact policy | Too many attempts this week, with when to reconsider |
+| Invalid phone number | A stored number that is not a Bangladeshi mobile (e.g. "abc"). Correct it on the retailer page; a corrected number needs the retailer's permission again |
 | Workspace restricted | The owner contacts support. A "do not contact" request can still be recorded |
 
 ## During the call — the guide

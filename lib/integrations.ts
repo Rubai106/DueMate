@@ -5,8 +5,9 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { validateEnvironment } from "./env-check.ts";
+import { groqFailureMessage, type GroqErrorKind } from "./groq.ts";
 
-export type IntegrationState = "ok" | "not_configured" | "configured_untested" | "sandbox" | "active" | "disabled" | "error";
+export type IntegrationState = "ok" | "not_configured" | "configured_untested" | "sandbox" | "active" | "disabled" | "error" | "auth_failed";
 export interface IntegrationStatus {
   key: string;
   name: string;
@@ -15,6 +16,54 @@ export interface IntegrationStatus {
   detail: string;
   /** What to do next, if anything. */
   fix?: string;
+}
+
+export interface AiStatus extends IntegrationStatus {
+  /** May staff use AI-backed features right now? Only after a request
+   *  actually succeeded (active) or before any test (configured,
+   *  untested — the first real request decides). Never when the last
+   *  request failed or no key is set. */
+  usable: boolean;
+  lastOk: string | null;
+  lastFail: string | null;
+  failKind: string | null;
+}
+
+/** v0.26.0 — AI assistance status from the recorded outcomes only.
+ *  Used by Settings (integrations table) and Practice (status strip). */
+export async function aiAssistanceStatus(query: Query | null, env: NodeJS.ProcessEnv = process.env, tenant: number | null = null): Promise<AiStatus> {
+  const keySet = set(env, "GROQ_API_KEY");
+  let ok: string | null = null, fail: string | null = null, failKind: string | null = null;
+  if (query && keySet) {
+    try {
+      // Only FINALIZED rows are outcomes (a 'reserved' row is written
+      // before the provider is called). Latest outcome wins, by when it
+      // landed, so a successful retry clears an earlier failure.
+      const r = (await query(`SELECT max(coalesce(finalized_at, created_at)) FILTER (WHERE success) AS ok,
+                                     max(coalesce(finalized_at, created_at)) FILTER (WHERE NOT success) AS fail,
+                                     (SELECT error_kind FROM provider_usage_events f WHERE f.provider='groq' AND f.status='finalized' AND NOT f.success
+                                        AND ($1::int IS NULL OR f.distributor_id=$1)
+                                      ORDER BY coalesce(f.finalized_at, f.created_at) DESC LIMIT 1) AS kind
+        FROM provider_usage_events WHERE provider='groq' AND status='finalized'
+          AND coalesce(finalized_at, created_at) > now() - interval '30 days'
+          AND ($1::int IS NULL OR distributor_id=$1)`, [tenant])).rows[0];
+      ok = r?.ok ? new Date(String(r.ok)).toISOString() : null;
+      fail = r?.fail ? new Date(String(r.fail)).toISOString() : null;
+      failKind = r?.kind ? String(r.kind) : null;
+    } catch { /* table or column missing on very old schemas */ }
+  }
+  const failedLast = !!fail && (!ok || fail > ok);
+  const base = { key: "ai", name: "AI assistance (Groq) — optional", required: false, lastOk: ok, lastFail: fail, failKind: failedLast ? failKind : null };
+  if (!keySet) return { ...base, state: "not_configured", usable: false,
+    detail: "Off. Everything works without it; only Practice and speech-to-text need it.",
+    fix: "Optional: set GROQ_API_KEY (free key at console.groq.com). Text and audio go to Groq only when staff use Practice or speech input." };
+  if (failedLast && failKind === "auth") return { ...base, state: "auth_failed", usable: false,
+    detail: `Groq authentication failed on ${fail!.slice(0, 10)}.`, fix: groqFailureMessage("auth") };
+  if (failedLast) return { ...base, state: "error", usable: false,
+    detail: `The last request failed on ${fail!.slice(0, 10)}. ${groqFailureMessage((failKind as GroqErrorKind) ?? null)} Use “Retry test” — a successful test clears this.` };
+  if (ok) return { ...base, state: "active", usable: true, detail: `Working — last successful request ${ok.slice(0, 10)}.` };
+  return { ...base, state: "configured_untested", usable: true,
+    detail: "Key is set but not tested in the last 30 days.", fix: "Use “Test connection” to check it." };
 }
 
 type Query = (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
@@ -55,35 +104,9 @@ export async function integrationStatus(query: Query | null, env: NodeJS.Process
     detail: !appUrl ? "Not set — links in messages use the address of the current request." : mention("NEXT_PUBLIC_APP_URL") ?? appUrl.replace(/^(https?:\/\/[^/]+).*$/, "$1"),
     fix: !appUrl && env.NODE_ENV === "production" ? "Set NEXT_PUBLIC_APP_URL to your https:// address." : undefined });
 
-  // Optional: AI assistance (Groq).
-  let aiLast: { ok: string | null; fail: string | null } = { ok: null, fail: null };
-  if (query && dbOk && set(env, "GROQ_API_KEY")) {
-    try {
-      // Only FINALIZED rows are outcomes. A 'reserved' row is
-      // inserted with success=false BEFORE the provider is called
-      // (and a 'released' row's call provably never happened) —
-      // counting either as a failure flipped this row to "Needs
-      // attention" for a request still in flight, released, or
-      // whose finalize write failed after Groq actually answered.
-      // Order by when the outcome landed (finalized_at), not when
-      // the reservation was made, so a retry that finishes after an
-      // earlier failure clears the state.
-      const r = (await query(`SELECT max(coalesce(finalized_at, created_at)) FILTER (WHERE success) AS ok,
-                                     max(coalesce(finalized_at, created_at)) FILTER (WHERE NOT success) AS fail
-        FROM provider_usage_events WHERE provider='groq' AND status='finalized'
-          AND coalesce(finalized_at, created_at) > now() - interval '30 days'
-          AND ($1::int IS NULL OR distributor_id=$1)`, [tenant])).rows[0];
-      // Full timestamps, not dates: a same-day retry that succeeds
-      // after a failure (or fails after a success) must flip the
-      // state — date-only comparison called both "active".
-      aiLast = { ok: r?.ok ? new Date(String(r.ok)).toISOString() : null, fail: r?.fail ? new Date(String(r.fail)).toISOString() : null };
-    } catch { /* table missing on very old schemas */ }
-  }
-  out.push({ key: "ai", name: "AI assistance (Groq) — optional", required: false,
-    state: !set(env, "GROQ_API_KEY") ? "not_configured" : aiLast.fail && (!aiLast.ok || aiLast.fail > aiLast.ok) ? "error" : aiLast.ok ? "active" : "configured_untested",
-    detail: !set(env, "GROQ_API_KEY") ? "Off. Everything works without it; the practice conversation and speech-to-text need it."
-      : aiLast.fail && (!aiLast.ok || aiLast.fail > aiLast.ok) ? `The last request failed (${aiLast.fail.slice(0, 10)}). Use “Retry test” to check the key again — a successful test clears this.` : aiLast.ok ? `Last successful request ${aiLast.ok.slice(0, 10)}.` : "Key is set; no request has been made in the last 30 days. Use “Test connection” to verify it.",
-    fix: !set(env, "GROQ_API_KEY") ? "Optional: set GROQ_API_KEY (free key at console.groq.com). Text and audio are sent to Groq only when staff use the practice conversation or speech input." : undefined });
+  // Optional: AI assistance (Groq) — ONE derivation (aiAssistanceStatus)
+  // shared with Practice, so the two pages can never disagree.
+  out.push(await aiAssistanceStatus(query && dbOk ? query : null, env, tenant));
 
   // Optional: bKash.
   const bk = ["BKASH_USERNAME", "BKASH_PASSWORD", "BKASH_APP_KEY", "BKASH_APP_SECRET"].filter((k) => set(env, k)).length;
@@ -119,5 +142,5 @@ export async function integrationStatus(query: Query | null, env: NodeJS.Process
 
 export const STATE_LABEL: Record<IntegrationState, string> = {
   ok: "OK", not_configured: "Not configured", configured_untested: "Configured, untested", sandbox: "Sandbox",
-  active: "Active", disabled: "Disabled", error: "Needs attention",
+  active: "Active", disabled: "Disabled", error: "Needs attention", auth_failed: "Authentication failed",
 };

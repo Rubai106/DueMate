@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fill, retailerError, type RetailerStrings } from "@/lib/retailer-i18n";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms live in
@@ -246,59 +246,111 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
   );
 }
 
-export function DisputeForm({ invoiceId, remaining, t }: { invoiceId: number; remaining?: number; t: RetailerStrings }) {  const router = useRouter();
-  const [category, setCategory] = useState("WRONG_CHARGE");
+export function DisputeForm({ invoiceId, invoiceNumber, remaining, t }: { invoiceId: number; invoiceNumber?: string; remaining?: number; t: RetailerStrings }) {
+  // v0.26.0 — review and confirm. A dispute used to open on one tap,
+  // pre-filled with "Wrong charge" and the whole bill. Now nothing is
+  // pre-chosen: the retailer picks the problem, says whole or part (and
+  // types the part), explains in their words, then sees a summary and
+  // must press Confirm. The server refuses anything without that
+  // explicit confirmation (app/api/retailer/dispute/route.ts).
+  const router = useRouter();
+  const [category, setCategory] = useState("");
+  const [scope, setScope] = useState<"" | "whole" | "part">("");
   const [detail, setDetail] = useState("");
   const [part, setPart] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const [review, setReview] = useState(false);
+  const requestKey = useRef(globalThis.crypto?.randomUUID?.() ?? String(Date.now()));
+  const max = remaining ?? 0;
+  const partAmount = scope === "part" ? parseTakaInput(part) : null;
+  const amount = scope === "whole" ? max : partAmount;
 
-  async function report() {
-    if (done) return;
-    // The disputed part can never exceed what is still outstanding —
-    // say so here, with the real remaining figure, not after a round
-    // trip that blames the whole-number format.
-    const partAmount = part ? parseTakaInput(part) : null;
-    if (partAmount !== null && (!Number.isSafeInteger(partAmount) || partAmount <= 0)) {
-      setMsg(`✕ ${retailerError(t, "disputed amount must be a whole taka amount")}`);
-      return;
-    }
-    if (partAmount !== null && remaining !== undefined && partAmount > remaining) {
-      setMsg(`✕ ${retailerError(t, "disputed amount exceeds the remaining balance")}`);
-      return;
-    }
+  function check(): string | null {
+    if (!category) return t.disputeNeedType;
+    if (!scope) return t.disputeNeedScope;
+    if (scope === "part" && (partAmount === null || !Number.isSafeInteger(partAmount) || partAmount <= 0))
+      return fill(t.disputeNeedAmount, { amount: formatTaka(max) });
+    if (scope === "part" && remaining !== undefined && partAmount !== null && partAmount > remaining) return retailerError(t, "disputed amount exceeds the remaining balance");
+    if (detail.trim().length < 4) return t.disputeNeedDetail;
+    return null;
+  }
+
+  async function send() {
+    if (done || busy) return;
+    const problem = check();
+    if (problem) { setMsg(`✕ ${problem}`); setReview(false); return; }
     setBusy(true);
     setMsg(null);
-    const res = await fetch("/api/retailer/dispute", {
-      method: "POST",
-      headers: { ...csrfHeaders(), "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceId, category, reason: detail.trim() || t.disputeLabels[category], disputedAmount: part ? parseTakaInput(part) : null }),
-    });
-    const data = await res.json();
-    // Success line localised here — the API answers in English (see
-    // ConfirmForm above; errors still show server words).
-    setMsg(res.ok ? `✓ ${t.disputeSuccess}` : `✕ ${retailerError(t, data.error)}`);
-    setBusy(false);
-    if (res.ok) { setDone(true); router.refresh(); }
+    try {
+      const res = await fetch("/api/retailer/dispute", {
+        method: "POST",
+        headers: { ...csrfHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ invoiceId, category, reason: detail.trim(), scope, disputedAmount: scope === "part" ? partAmount : null,
+          confirmed: true, requestKey: requestKey.current }),
+      });
+      const data = await res.json().catch(() => ({}));
+      setMsg(res.ok ? `✓ ${t.disputeSuccess}` : `✕ ${retailerError(t, data.error)}`);
+      if (res.ok) { setDone(true); router.refresh(); }
+    } catch {
+      setMsg(`✕ ${retailerError(t, "network")}`);
+    } finally { setBusy(false); }
+  }
+
+  if (review && !done) {
+    return (
+      <div className="mt-3 rounded-xl border border-[#e6c770] bg-[#fbf1d3] p-3 text-sm text-[#4a3500]" role="group" aria-label={t.disputeReviewHeading}>
+        <p className="font-semibold">{t.disputeReviewHeading}</p>
+        <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+          <dt className="text-[#7a5500]">{t.disputeInvoiceLabel}</dt><dd className="font-mono">{invoiceNumber ?? `#${invoiceId}`}</dd>
+          <dt className="text-[#7a5500]">{t.disputeAmountRow}</dt><dd className="font-semibold">{formatTaka(amount ?? 0)}{scope === "whole" ? ` (${t.disputeScopeWhole.replace(/\s*\(\{amount\}\)/, "")})` : ""}</dd>
+          <dt className="text-[#7a5500]">{t.disputeTypeRow}</dt><dd>{t.disputeLabels[category] ?? category}</dd>
+          <dt className="text-[#7a5500]">{t.disputeReasonRow}</dt><dd className="[overflow-wrap:anywhere]">“{detail.trim()}”</dd>
+        </dl>
+        <p className="mt-2 text-xs">{t.disputeReviewNote}</p>
+        <div className="mt-3 grid gap-2">
+          <button type="button" onClick={send} disabled={busy || done} className={`${goldBtn} w-full`}>{busy ? t.reporting : t.disputeConfirm}</button>
+          <button type="button" onClick={() => { setReview(false); setMsg(null); }} disabled={busy} className={`${ghostBtn} w-full`}>{t.disputeBack}</button>
+        </div>
+        {msg && <p role="status" className="mt-2 text-sm leading-relaxed">{msg}</p>}
+      </div>
+    );
   }
 
   return (
     <div className="mt-3">
       <p className="text-xs uppercase tracking-wider text-vault-muted">{t.disputeHeading}</p>
-      <select className={inputCls + " mt-2"} value={category} onChange={(e) => setCategory(e.target.value)}>
+      {done ? <p role="status" className="mt-2 text-sm font-semibold text-accent">✓ {t.disputeSuccess}</p> : <>
+      <select aria-label={t.disputeChooseType} className={inputCls + " mt-2"} value={category} onChange={(e) => setCategory(e.target.value)}>
+        <option value="" className="text-black">{t.disputeChooseType}</option>
         {Object.entries(t.disputeLabels).map(([v, l]) => (
           <option key={v} value={v} className="text-black">{l}</option>
         ))}
       </select>
-      <input className={inputCls + " mt-2"} placeholder={t.disputePlaceholder} value={detail} onChange={(e) => setDetail(e.target.value)} />
-      <label className="mt-2 block text-xs text-vault-muted">{t.disputeAmountLabel}
-        <input className={inputCls + " mt-1"} inputMode="numeric" value={part} onChange={(e) => setPart(e.target.value.replace(/[^0-9]/g, ""))} />
+      <fieldset className="mt-2 grid gap-1.5 text-sm">
+        <legend className="sr-only">{t.disputeAmountRow}</legend>
+        <label className="flex min-h-11 items-center gap-2 rounded-lg border border-hairline px-3">
+          <input type="radio" name={`scope-${invoiceId}`} checked={scope === "whole"} onChange={() => setScope("whole")} className="accent-vault-gold" />
+          {fill(t.disputeScopeWhole, { amount: formatTaka(max) })}
+        </label>
+        <label className="flex min-h-11 items-center gap-2 rounded-lg border border-hairline px-3">
+          <input type="radio" name={`scope-${invoiceId}`} checked={scope === "part"} onChange={() => setScope("part")} className="accent-vault-gold" />
+          {t.disputeScopePart}
+        </label>
+      </fieldset>
+      {scope === "part" && (
+        <label className="mt-2 block text-xs text-vault-muted">{t.disputeAmountRow} (৳)
+          <input className={inputCls + " mt-1"} inputMode="numeric" value={part} onChange={(e) => setPart(e.target.value.replace(/[^0-9০-৯]/g, ""))} />
+        </label>
+      )}
+      <label className="mt-2 block text-xs text-vault-muted">{t.disputeDetailLabel}
+        <input className={inputCls + " mt-1"} placeholder={t.disputePlaceholder} value={detail} onChange={(e) => setDetail(e.target.value)} maxLength={300} />
       </label>
-      <button onClick={report} disabled={busy || done} className={`${ghostBtn} mt-2 w-full`}>
-        {done ? `✓ ${t.disputeSuccess}` : busy ? t.reporting : t.reportButton}
-      </button>
-      {msg && <p className="mt-2 text-sm leading-relaxed text-vault-muted">{msg}</p>}
+      <button type="button" onClick={() => { const p = check(); if (p) { setMsg(`✕ ${p}`); return; } setMsg(null); setReview(true); }}
+        className={`${ghostBtn} mt-2 w-full`}>{t.disputeReview}</button>
+      </>}
+      {msg && !done && <p role="status" className="mt-2 text-sm leading-relaxed text-[#a1261b]">{msg}</p>}
     </div>
   );
 }

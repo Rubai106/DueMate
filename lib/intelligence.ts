@@ -79,7 +79,7 @@ export function collectionPolicy(i: { intent: Intent; openDispute: boolean; hist
   const nowMin = i.dhakaMinutes ?? i.dhakaHour * 60;
   const inQuiet = qsm === qem ? false : qsm > qem ? nowMin >= qsm || nowMin < qem : nowMin >= qsm && nowMin < qem;
   const fmtMin = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-  if (inQuiet) return { allowed: false, reason: `Quiet hours (${fmtMin(qsm)}–${fmtMin(qem)} Asia/Dhaka).`, reconsider: `${fmtMin(qem)} Dhaka`, humanReview: false };
+  if (inQuiet) return { allowed: false, reason: `Outside contact hours (${fmtMin(qem)}–${fmtMin(qsm)} Bangladesh time).`, reconsider: `${fmtMin(qem)} Dhaka`, humanReview: false };
   if (i.attempts7d >= max) return { allowed: false, reason: `Contact-frequency limit (${max} attempts / 7 days).`, reconsider: "When the 7-day window clears", humanReview: false };
   if (i.hoursSinceLast !== null && i.hoursSinceLast < cool) return { allowed: false, reason: `Cooldown (${cool}h between attempts).`, reconsider: `In ${Math.ceil(cool - i.hoursSinceLast)}h`, humanReview: false };
   return { allowed: true, reason: i.intent === "cannot_pay_now" ? "Temporary inability noted; normal respectful follow-up allowed within limits." : i.intent === "declines_proposal" ? "Proposal declined — not consent withdrawal; follow-up allowed within limits." : "No blocking policy condition.", reconsider: "Now", humanReview: false };

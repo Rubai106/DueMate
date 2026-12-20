@@ -1258,6 +1258,10 @@ export interface PendingCashRow {
   amount: number;
   recordedBy: string;
   createdAt: string;
+  /** v0.26.0: what the bill still owes (null for unreferenced cash), so a
+   *  legacy entry larger than the bill is flagged instead of offered for
+   *  a confirmation that can only fail. */
+  invoiceRemaining?: number | null;
 }
 
 /** Cash the staff recorded but the owner has not confirmed yet
@@ -1276,14 +1280,16 @@ export async function listPendingCashPayments(distributorId?: number): Promise<P
   const sql =
     distributorId === undefined
       ? `SELECT p.id, p.invoice_id, i.number AS invoice_number, s.name AS shop_name,
-                p.amount, p.reference, p.created_at
+                p.amount, p.reference, p.created_at,
+                (SELECT greatest(f.accounting_remainder,0) FROM invoice_financial_state f WHERE f.id = p.invoice_id) AS invoice_remaining
          FROM payments p
          LEFT JOIN invoices i ON i.id = p.invoice_id
          LEFT JOIN shops s ON s.id = COALESCE(i.shop_id, p.shop_id)
          WHERE p.source = 'CASH' AND p.matched = false AND NOT EXISTS (SELECT 1 FROM allocation_reversals rev WHERE rev.payment_id=p.id)
          ORDER BY p.id DESC`
       : `SELECT p.id, p.invoice_id, i.number AS invoice_number, s.name AS shop_name,
-                p.amount, p.reference, p.created_at
+                p.amount, p.reference, p.created_at,
+                (SELECT greatest(f.accounting_remainder,0) FROM invoice_financial_state f WHERE f.id = p.invoice_id) AS invoice_remaining
          FROM payments p
          LEFT JOIN invoices i ON i.id = p.invoice_id
          LEFT JOIN shops s ON s.id = COALESCE(i.shop_id, p.shop_id)
@@ -1298,9 +1304,11 @@ export async function listPendingCashPayments(distributorId?: number): Promise<P
     amount: number;
     reference: string;
     created_at: string;
+    invoice_remaining: number | null;
   }>(sql, args);
   return rows.map((r) => ({
     id: r.id,
+    invoiceRemaining: r.invoice_remaining === null || r.invoice_remaining === undefined ? null : Number(r.invoice_remaining),
     invoiceId: r.invoice_id ?? null,
     invoiceNumber: r.invoice_number ?? null,
     shopName: r.shop_name,
@@ -2659,14 +2667,21 @@ async function issueEvidence(client:DbClient, kind:"commitment"|"payment", invoi
 }
 
 export async function verifyReceipt(code: string) {
-  const event=await qOne<{kind:string;invoice_id:number;event_id:number;amount:number;effective_date:string;currency:string;provenance:string;environment:string;fingerprint:string;amended:boolean}>(`
-    SELECT e.*,coalesce(e.promise_id,e.payment_id) AS event_id,
+  const event=await qOne<{kind:string;invoice_id:number;event_id:number;amount:number;effective_date:string;currency:string;provenance:string;environment:string;fingerprint:string;amended:boolean;issued_at:string;current_status:string|null;current_date:string|null}>(`
+    SELECT e.*,coalesce(e.promise_id,e.payment_id) AS event_id,p.status AS current_status,p.promised_date::text AS current_date,
     (e.kind='commitment' AND (p.promised_date<>e.effective_date OR p.status IN ('REVIEW','SUPERSEDED'))) OR EXISTS(SELECT 1 FROM allocation_reversals r WHERE r.payment_id=e.payment_id) AS amended
     FROM agreement_evidence e LEFT JOIN promises p ON p.id=e.promise_id WHERE e.code=$1`,[code]);
   if (event) {
     const valid=evidenceMatches([code,event.kind,event.invoice_id,event.event_id,event.amount,event.currency,event.effective_date,event.provenance,event.environment],event.fingerprint);
+    // v0.26.0: the original terms are what the receipt shows, always.
+    // Anything that happened later (a dispute decision moving the
+    // commitment to review, a delivery delay moving the date) is
+    // reported beside them as a separate fact — never written over them.
     return {valid,code,kind:event.kind,amount:event.amount,promised_date:event.effective_date,provenance:event.provenance,
-      environment:event.environment,amended:event.amended,hashKind:valid?"hmac":null,hashPrefix:event.fingerprint.slice(0,12)};
+      environment:event.environment,amended:event.amended,hashKind:valid?"hmac":null,hashPrefix:event.fingerprint.slice(0,12),
+      issuedAt:event.issued_at?new Date(event.issued_at).toISOString():null,
+      currentStatus:event.kind==="commitment"?event.current_status:null,
+      currentDate:event.kind==="commitment"&&event.current_date&&String(event.current_date).slice(0,10)!==String(event.effective_date).slice(0,10)?String(event.current_date).slice(0,10):null};
   }
   const row = await qOne<ReceiptRow>(
     `SELECT r.code, r.hash, r.promise_id, s.name AS shop_name, p.amount, p.promised_date, i.number AS invoice_number
@@ -4129,7 +4144,7 @@ export async function rejectPendingCash(tenant:number,owner:number,paymentId:num
   });
 }
 export async function recentEvidence(distributorId:number,shopId?:number) {
-  return q<{code:string;kind:string;amount:number;invoice_number:string;provenance:string;environment:string;reversed:boolean}>(`SELECT EXISTS(SELECT FROM allocation_reversals r WHERE r.payment_id=e.payment_id) AS reversed,e.code,e.kind,e.amount,e.provenance,e.environment,i.number AS invoice_number
+  return q<{code:string;kind:string;amount:number;invoice_number:string;provenance:string;environment:string;reversed:boolean;effective_date:string;issued_at:string}>(`SELECT EXISTS(SELECT FROM allocation_reversals r WHERE r.payment_id=e.payment_id) AS reversed,e.code,e.kind,e.amount,e.effective_date::text AS effective_date,e.issued_at,e.provenance,e.environment,i.number AS invoice_number
     FROM agreement_evidence e JOIN invoices i ON i.id=e.invoice_id JOIN shops s ON s.id=i.shop_id
     WHERE s.distributor_id=$1 AND ($2::int IS NULL OR s.id=$2) ORDER BY e.issued_at DESC LIMIT 50`,[distributorId,shopId??null]);
 }

@@ -76,6 +76,7 @@ export async function loadFollowUpCase(tenant: number, invoiceId: number, todayI
     kind === "retailer" || kind === "attested" ? kind
     : kind === "demo" ? (demoDataset ? "demo" : "incomplete")
     : !rec ? "never"
+    : rec.channel === "contact-change" ? "never" // v0.26.0: phone corrected — needs a new grant, not an opt-out
     : rec.withdrawn_at ? (rec.channel.startsWith("retailer") ? "withdrawn" : "switched-off")
     : "incomplete";
   const usable = isUsableBDPhone(inv.phone) ? canonicaliseBDPhone(inv.phone) : null;
@@ -87,7 +88,7 @@ export async function loadFollowUpCase(tenant: number, invoiceId: number, todayI
   if (consent === "withdrawn") blocks.push({ key: "withdrawn", title: "The retailer asked not to be contacted",
     detail: `They withdrew permission${rec?.withdrawn_at ? " on " + rec.withdrawn_at.slice(0, 10) : ""}. Do not call or visit to ask about money.`,
     action: { text: "Only record a conversation if the retailer contacts you. They can grant permission again on their bill link." }, blocksCall: true, blocksCollection: false });
-  if (!usable) blocks.push({ key: "no_phone", title: "No usable phone number",
+  if (!usable) blocks.push({ key: "no_phone", title: inv.phone ? "Invalid phone number" : "No phone number",
     detail: inv.phone ? `“${inv.phone}” is not a valid Bangladeshi mobile number.` : "No phone number is on file.",
     action: { text: "Correct the number on the retailer's profile, or visit the shop instead.", href: `/dashboard/shops/${shopId}#contact` }, blocksCall: true, blocksCollection: false });
   if (consent !== "withdrawn" && consent !== "retailer" && consent !== "attested" && consent !== "demo") blocks.push({ key: "no_permission",
@@ -108,7 +109,7 @@ export async function loadFollowUpCase(tenant: number, invoiceId: number, todayI
     detail: n(inv.pending_declarations) > 0 ? `${formatTaka(n(inv.pending_declarations))} cash was reported on this bill and is not verified yet.` : "A credit note on this bill is waiting for approval.",
     action: { text: "Verify it before asking for more money", href: n(inv.pending_declarations) > 0 ? "/dashboard/settlement#verify" : "/dashboard/adjustments" }, blocksCall: true, blocksCollection: true });
   const explained = blocks.some((b) => ["withdrawn", "disputed", "held", "workspace"].includes(b.key));
-  if (policy && !policy.allowed && !explained) blocks.push({ key: "policy", title: "Not now — your contact policy",
+  if (policy && !policy.allowed && !explained) blocks.push({ key: "policy", title: /contact hours/i.test(policy.reason) ? "Outside contact hours" : "Not now — your contact policy",
     detail: `Follow-up blocked — ${policy.reason}`,
     action: { text: `Try again: ${policy.reconsider.replace(/\.+$/, "")}.${policy.humanReview ? " Human review required before contact." : ""}` }, blocksCall: true, blocksCollection: false });
   if (lf?.review_on && lf.review_on > todayISO) blocks.push({ key: "scheduled", title: `Follow-up planned for ${lf.review_on}`,

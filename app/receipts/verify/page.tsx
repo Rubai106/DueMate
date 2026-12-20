@@ -108,9 +108,19 @@ export default async function VerifyReceiptPage({
             <p className="flex justify-between"><span className="text-muted">Receipt · রসিদ</span><b>#{result.code}</b></p>
             <p>Evidence: {result.kind} · {result.provenance} · {result.environment}</p>
             {result.kind !== "payment" && <p>Payment requires a separate verified allocation.</p>}
-            {result.amended && <p>{result.kind==="payment"?"Payment allocation reversed. The original amount remains in history.":"Agreement changed. The original terms remain below."}</p>}
+            {result.kind === "commitment" && <p className="font-sans text-xs font-semibold uppercase tracking-wide text-muted">Original agreement · মূল চুক্তি (unchanged)</p>}
+            {result.kind === "payment" && result.amended && <p>Payment allocation reversed. The original amount remains in history.</p>}
             <p className="flex justify-between"><span className="text-muted">Amount · টাকার পরিমাণ</span><b>{formatTaka(result.amount)}</b></p>
             <p className="flex justify-between"><span className="text-muted">Event date · তারিখ</span><b>{formatDateBD(result.promised_date)}</b></p>
+            {"issuedAt" in result && result.issuedAt && <p className="flex justify-between"><span className="text-muted">Recorded · লেখা হয়েছে</span><b>{formatDateBD(String(result.issuedAt).slice(0, 10))}</b></p>}
+            {"currentStatus" in result && result.kind === "commitment" && result.amended && (
+              <p className="mt-2 border-t border-dashed border-hairline pt-2 font-sans text-xs leading-relaxed">
+                <b>Later event · পরের ঘটনা:</b>{" "}
+                {result.currentStatus === "REVIEW" ? "this commitment is under review after a later decision on the bill (for example a dispute decision)." :
+                 result.currentStatus === "SUPERSEDED" ? "replaced by newer terms." : `status is now ${String(result.currentStatus ?? "").toLowerCase()}.`}
+                {"currentDate" in result && result.currentDate ? ` Date now ${formatDateBD(String(result.currentDate))}.` : ""}
+                {" "}The original terms above are unchanged.
+              </p>)}
             <p className="flex justify-between"><span className="text-muted">Hash · ফিঙ্গারপ্রিন্ট</span><b>{result.hashKind === "hmac" ? "HMAC-SHA256" : result.hashKind === "legacy" ? "SHA-256 (legacy)" : "unknown"} {result.hashPrefix}…</b></p>
           </div>
         </div>

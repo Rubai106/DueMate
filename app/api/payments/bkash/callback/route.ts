@@ -107,32 +107,44 @@ async function invoiceLabel(invoiceId: number): Promise<string> {
  *  outcome is a 200 page here, not a 502: the retailer's browser
  *  cannot retry a redirect, so the page says to check again shortly
  *  instead — staff reconcile remains the retry path. */
+// v0.26.0 — say exactly what happened: a sandbox test moves no real
+// money; "recorded" only ever follows bKash's own confirmation; a
+// pending or failed attempt is never called a payment. One Bangla line
+// leads each page (the retailer journey is Bangla-first).
+const SANDBOX_LINE = "<b>পরীক্ষামূলক (স্যান্ডবক্স) — আসল টাকা কাটা হয়নি।</b> Sandbox test — no real money moved.";
 async function outcomePage(outcome: BkashVerifyOutcome, attempt: PaymentAttemptRow): Promise<Response> {
   const label = esc(await invoiceLabel(attempt.invoice_id));
+  const page = (status: number, title: string, lines: string[]) =>
+    callbackPage(status, title, attempt.environment === "sandbox" ? [SANDBOX_LINE, ...lines] : lines);
   switch (outcome.kind) {
     case "settled":
-      return callbackPage(200, "Payment recorded", [
-        `${esc(formatTaka(attempt.amount))} recorded towards ${label} (bKash transaction ${esc(outcome.trxID)}).`,
+      return page(200, "bKash confirmed the payment", [
+        "বিকাশ পরিশোধটি নিশ্চিত করেছে এবং আপনার বিলে যোগ হয়েছে।",
+        `bKash confirmed ${esc(formatTaka(attempt.amount))} and it was recorded towards ${label} (bKash transaction ${esc(outcome.trxID)}).`,
         outcome.settled
           ? "The invoice is now settled in full."
           : `${esc(formatTaka(outcome.remaining))} is still outstanding on this invoice.`,
       ]);
     case "unmatched":
-      return callbackPage(200, "Payment received — needs a staff check", [
+      return page(200, "Payment received — needs a staff check", [
         `${esc(formatTaka(attempt.amount))} was received from bKash (transaction ${esc(outcome.trxID)}), but it is more than the ${label} balance, so it has been set aside for staff to sort out. No money was lost.`,
         "Please tell the shop owner — they can find it under the open reconciliation items.",
       ]);
     case "already-verified":
-      return callbackPage(200, "Payment already recorded", [
+      return page(200, "Payment already recorded", [
         `This payment towards ${label} was already recorded${outcome.trxID ? ` (bKash transaction ${esc(outcome.trxID)})` : ""}. Nothing was charged twice.`,
       ]);
     case "failed":
-      return callbackPage(200, "Payment could not be confirmed", [
+      return page(200, "Payment not completed", [
+        "পরিশোধ সম্পন্ন হয়নি — আপনার বিলে কিছু যোগ হয়নি।",
+        "This is not a payment: nothing was recorded on your bill.",
         `bKash could not confirm this payment: ${esc(outcome.reason)}. No money was recorded against ${label}.`,
         "If money left your bKash wallet, tell the shop owner — they can re-check the payment from the staff side.",
       ]);
     case "retryable":
-      return callbackPage(200, "Still checking with bKash", [
+      return page(200, "Waiting for bKash to confirm", [
+        "বিকাশ এখনও নিশ্চিত করেনি — এটি এখনও পরিশোধ হিসেবে গণ্য হয়নি। আবার টাকা পাঠাবেন না।",
+        "Started is not paid: until bKash confirms, nothing counts on your bill. Do not pay again.",
         "bKash has not confirmed this payment yet, so no money has been recorded. Please check your bills page again in a few minutes.",
         "If it is still not there, tell the shop owner — they can re-check the payment from the staff side.",
       ]);

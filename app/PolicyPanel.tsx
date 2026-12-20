@@ -161,7 +161,7 @@ export default function PolicyPanel({
      p.verdict === "Staff-attested retailer consent" ||
      p.verdict.startsWith("Sample shop")) return null;
  if (p.withdrawnAt)
-   return p.channel.startsWith("retailer") ? "withdrawn" : "switched-off";
+   return p.channel === "contact-change" ? "never-granted" : p.channel.startsWith("retailer") ? "withdrawn" : "switched-off";
  if (p.verdict.startsWith("Incomplete")) return "incomplete";
  return "switched-off";
  };
