@@ -155,7 +155,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
               Add a shop and an invoice first — then payments can be recorded against them.
             </p>
             <p className="mt-3">
-              <span className={`inline-block rounded-full border px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] ${isBkashSandbox ? "border-[#9a6a00]/50 bg-[#fdf3d7] text-[#7a5500]" : "border-accent/40 bg-accent-soft text-accent"}`}>
+              <span className={`inline-block rounded-full border px-2.5 py-1 font-mono text-[0.7rem] font-semibold uppercase tracking-[0.08em] ${isBkashSandbox ? "border-[#7a5500]/60 bg-[#fdf3d7] text-[#5c3f00]" : "border-accent/40 bg-accent-soft text-accent"}`}>
                 {isBkashSandbox ? "bKash: Sandbox — test payments only, no real money moves" : "bKash: Live — real payments"}
               </span>
             </p>
@@ -214,7 +214,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
           {/* v0.25.0: one page for money received — verify first, then record. */}
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="max-w-2xl text-sm text-vault-muted">Cash that staff or SRs record is <b>reported</b> until the owner verifies it. Only verified money reduces a bill.{latestMatched ? ` Latest verified: ${formatTaka(latestMatched.amount)} on ${latestMatchedInvoice ? latestMatchedInvoice.number : "Unreferenced cash"}.` : ""}</p>
-            <span className={`rounded-md border px-2 py-0.5 text-xs ${isBkashSandbox ? "border-[#9a6a00]/50 bg-[#fdf3d7] text-[#7a5500]" : "border-accent/40 bg-accent-soft text-accent"}`}>
+            <span className={`rounded-md border px-2 py-0.5 text-xs ${isBkashSandbox ? "border-[#7a5500]/60 bg-[#fdf3d7] text-[#5c3f00]" : "border-accent/40 bg-accent-soft text-accent"}`}>
               {isBkashSandbox ? "bKash: sandbox — test payments only" : "bKash: live"}
             </span>
           </div>
@@ -300,7 +300,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
                   {p.assignment_reason && <span className="break-all">#{p.id} · Assigned{p.invoice_id ? ` to ${invoiceById.get(p.invoice_id)?.number}` : ""} by {p.assigned_by} · {p.assignment_reason}</span>}
                   {Number(p.allocated_amount ?? 0) > 0 && p.invoice_id === null && <span>{formatTaka(Number(p.allocated_amount))} allocated · {formatTaka(p.amount - Number(p.allocated_amount))} unallocated</span>}
                   <b>{formatTaka(p.amount)}</b>
-                  <span className={`shrink-0 rounded-full border border-hairline px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] ${st === "Settled" ? "bg-accent-soft text-accent" : st === "Matched" ? "bg-accent-soft text-accent" : st === "Confirmed" ? "bg-paper text-vault-muted" : "bg-[#fdf3d7] text-[#7a5500]"}`}>
+                  <span className={`shrink-0 rounded-full border border-hairline px-2.5 py-1 font-mono text-[0.7rem] font-semibold uppercase tracking-[0.08em] ${st === "Settled" ? "bg-accent-soft text-accent" : st === "Matched" ? "bg-accent-soft text-accent" : st === "Confirmed" ? "bg-paper text-vault-ink/80" : "bg-[#fdf3d7] text-[#5c3f00]"}`}>
                     {st}
                   </span>
                   {me.loggedIn&&me.role==="admin"&&p.matched===1&&p.invoice_id&&!p.reversed&&p.source!=="HISTORICAL_ALLOCATION"&&<AllocationReview paymentId={p.id}/>}
@@ -326,7 +326,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
                 <div key={p.id} className="mt-2 flex flex-wrap items-center gap-x-3 border-t border-dashed border-hairline pt-2 text-sm">
                   <span className="font-mono text-xs text-vault-muted">{p.reference || "—"}</span>
                   <b>{formatTaka(p.amount)}</b>
-                  <span className="shrink-0 rounded-full border border-[#9a6a00]/50 bg-[#fdf3d7] px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] text-[#7a5500]">
+                  <span className="shrink-0 rounded-full border border-[#9a6a00]/50 bg-[#fdf3d7] px-2.5 py-1 font-mono text-[0.7rem] font-semibold uppercase tracking-[0.08em] text-[#7a5500]">
                     Simulated — no real money
                   </span>
                   {me.loggedIn&&me.role==="admin"&&p.matched===1&&p.invoice_id&&!p.reversed&&p.source!=="HISTORICAL_ALLOCATION"&&<AllocationReview paymentId={p.id}/>}

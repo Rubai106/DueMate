@@ -236,6 +236,6 @@ test("4: human-review list assigns + resolves in place on both surfaces", () => 
   assert.match(list, /router\.refresh\(\)/);
   // Both the prominent Human review section and the PolicyPanel
   // controls render the same in-place list (no assign-only dead end).
-  assert.match(read("app/dashboard/disputes/page.tsx"), /<HumanReviewCases cases=\{escalationRows\} staffNames=\{staffNames\} \/>/);
+  assert.match(read("app/dashboard/disputes/page.tsx"), /<HumanReviewCases cases=\{shownEscalations\} staffNames=\{staffNames\} \/>/);
   assert.match(read("app/PolicyPanel.tsx"), /<HumanReviewCases cases=\{escalations\} staffNames=\{staffNames\} \/>/);
 });

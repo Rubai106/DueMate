@@ -26,9 +26,9 @@ npm run build && npm start              # http://localhost:3000
 
 **SheetJS.** `package.json` pins the spreadsheet parser to the official SheetJS CDN tarball (0.20.3, integrity-pinned) because the npm-registry `xlsx` is frozen at a vulnerable version. The install host must reach `cdn.sheetjs.com`. (The sandbox used to build v0.24.0 and v0.25.0 could not reach it. Its local runs used registry `xlsx@0.18.5` as a stand-in without changing the committed manifests, so the one test that pins 0.20.3 fails there. CI installs 0.20.3.)
 
-## Upgrading to v0.25.7
+## Upgrading to v0.25.8
 
-Deploy v0.25.7; no new migration. Seven medium live-E2E fixes.
+Deploy v0.25.8; migration 0037 runs on boot. Major/minor live-E2E fixes.
 
 ## Upgrading to v0.25.4
 

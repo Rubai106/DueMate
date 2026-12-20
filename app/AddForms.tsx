@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 // v0.16.0, P2 batch, audit J-P2-02: inputCls lives in the shared
@@ -53,13 +53,17 @@ export function AddShopForm() {
  (e.target as HTMLFormElement).reset();
  setWarning(data?.warning ?? null);
  setBusy(false);
+ // Dropdown refresh + preselect: land back on this page with the new
+ // shop chosen in the Add-invoice picker below, so the invoice can be
+ // typed straight away instead of hunting the refreshed dropdown.
+ if (Number(data?.id) > 0) router.replace(`/dashboard/add-records?shopId=${Number(data.id)}`, { scroll: false });
  router.refresh();
  }
  return (
  <form onSubmit={onSubmit} className="grid grid-cols-2 gap-3">
  <label className="col-span-2 text-sm font-medium">Shop name<input name="name" required placeholder="e.g. Karim Traders" className={`${inputCls} mt-1`} /></label>
  <label className="text-sm font-medium">Phone<input name="phone" placeholder="01712345678" className={`${inputCls} mt-1`} /></label>
- <label className="text-sm font-medium">Retailer&apos;s weekly limit ৳ (optional)<input name="weeklyCap" inputMode="numeric" placeholder="Retailer sets this" className={`${inputCls} mt-1`} /><span className="mt-1 block text-xs font-normal text-vault-muted">The retailer sets their own limit and can change it. Leave blank if you don&apos;t know it — a starting limit is used until they set theirs. Commas are fine (50,000).</span></label>
+ <label className="text-sm font-medium">Retailer&apos;s weekly limit ৳ (optional)<input name="weeklyCap" inputMode="numeric" placeholder="Blank = ৳50,000 starting limit" className={`${inputCls} mt-1`} /><span className="mt-1 block text-xs font-normal text-vault-muted">The retailer sets their own limit and can change it. Leave blank if you don&apos;t know it — a starting limit of ৳50,000 a week is used until they set theirs. Commas are fine (50,000).</span></label>
  <button disabled={busy} className={`${btnCls} col-span-2`}>{busy ? "Adding…" : "Add shop"}</button>
  {error && <p className="w-full text-sm text-[#b3261e]">{error}</p>}
  {warning && <p className="w-full text-sm text-[#7a5500]">{warning}</p>}
@@ -67,7 +71,7 @@ export function AddShopForm() {
  );
 }
 
-export function AddInvoiceForm({ shops }: { shops: { id: number; name: string; phone?: string }[] }) {
+export function AddInvoiceForm({ shops, initialShopId }: { shops: { id: number; name: string; phone?: string }[]; initialShopId?: number }) {
  const router = useRouter();
  const [busy, setBusy] = useState(false);
  // v0.12.0, §16 item 17: see AddShopForm — same silent-reset fix.
@@ -77,6 +81,15 @@ export function AddInvoiceForm({ shops }: { shops: { id: number; name: string; p
  // controlled input does not clear on form.reset().
  const [dueDate, setDueDate] = useState("");
  const [saved, setSaved] = useState<string | null>(null);
+ // Preselected shop (from a retailer profile's "Add invoice", or just
+ // after adding the shop above) + dropdown refresh: the picker is
+ // controlled, follows a new preselect, and never points at a shop a
+ // refresh removed from the list.
+ const [shopId, setShopId] = useState(initialShopId && shops.some((s) => s.id === initialShopId) ? initialShopId : 0);
+ useEffect(() => {
+ if (initialShopId && shops.some((s) => s.id === initialShopId)) setShopId(initialShopId);
+ else if (shopId && !shops.some((s) => s.id === shopId)) setShopId(0);
+ }, [initialShopId, shops]); // eslint-disable-line react-hooks/exhaustive-deps
  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
  e.preventDefault();
  setBusy(true);
@@ -108,6 +121,8 @@ export function AddInvoiceForm({ shops }: { shops: { id: number; name: string; p
  }
  (e.target as HTMLFormElement).reset();
  setDueDate("");
+ // form.reset() clears the uncontrolled fields; the controlled shop
+ // picker keeps its shop so the next invoice for it needs no re-pick.
  setBusy(false);
  setSaved("Invoice added — the sidebar counts now include it.");
  // Refresh the whole route (layout included) so the sidebar badges
@@ -116,7 +131,7 @@ export function AddInvoiceForm({ shops }: { shops: { id: number; name: string; p
  }
  return (
  <form onSubmit={onSubmit} className="grid grid-cols-2 gap-3">
- <label className="col-span-2 text-sm font-medium">Shop<select name="shopId" required className={`${inputCls} mt-1`} defaultValue="">
+ <label className="col-span-2 text-sm font-medium">Shop<select name="shopId" required className={`${inputCls} mt-1`} value={shopId || ""} onChange={(e) => setShopId(Number(e.target.value))}>
  <option value="" disabled>Choose shop…</option>
  {shops.map((s) => (
  <option key={s.id} value={s.id} className="text-black">{s.name}{s.phone ? ` (${s.phone})` : ""}</option>

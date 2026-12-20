@@ -45,7 +45,15 @@ export default async function PracticePage() {
       };
     })
     .filter((x) => x !== null)
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.invoiceId - b.invoiceId);
+    // Eligible first (not disputed, permission gate open), then most
+    // overdue: the pickers default to the first entry, so the
+    // default must be a conversation that can actually start — a
+    // disputed/no-permission bill that merely waited longest used
+    // to be the opening selection whenever the client-side
+    // eligible-find fell back to entries[0].
+    .sort((a, b) =>
+      Number(b.permission && !b.disputed) - Number(a.permission && !a.disputed) ||
+      a.dueDate.localeCompare(b.dueDate) || a.invoiceId - b.invoiceId);
 
   return (
     <>

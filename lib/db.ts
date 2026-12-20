@@ -343,7 +343,11 @@ async function lockPolicy(client: DbClient, shopId: number) {
   return qOne<{id:number;weekly_cap:number;version:number}>("SELECT * FROM businesses WHERE id=$1 FOR UPDATE",[shop.business_id],client);
 }
 export async function setShopWeeklyCap(shopId: number, weeklyCap: number): Promise<void> {
-  if (!Number.isInteger(weeklyCap) || weeklyCap < 0 || weeklyCap > 2147483647) throw Error("Use whole taka within the supported range");
+  // Cap 0 is refused, not stored: a 0 cap silently blocks every
+  // promise (checkPromiseLock can never pass) while reading like a
+  // deliberate limit. Pausing commitments is the stop/consent path,
+  // not a zero cap.
+  if (!Number.isInteger(weeklyCap) || weeklyCap <= 0 || weeklyCap > 2147483647) throw Error("The weekly limit must be more than ৳0 — use whole taka within the supported range");
   await withTx(async client => {
     const prev = await lockPolicy(client,shopId);
     if (!prev) throw Error("Shop missing");
@@ -523,6 +527,8 @@ export async function listInvoicesPage(
 }
 
 async function createShopTx(client: Queryable, name: string, phone: string, weeklyCap: number, distributorId = 1): Promise<number> {
+  if (!Number.isInteger(weeklyCap) || weeklyCap <= 0 || weeklyCap > 2147483647)
+    throw Error("The weekly limit must be more than ৳0 — use whole taka within the supported range");
   // Phones are stored canonical (01XXXXXXXXX) at write time — see
   // lib/phones.ts. An empty phone stays empty: a shop imported with no
   // phone is unlinked to any retailer (it can never share a cap with
@@ -1737,11 +1743,17 @@ export async function markPaymentAttemptExecuted(id: number): Promise<boolean> {
 }
 
 export async function markPaymentAttemptFailed(id: number, trxID?: string): Promise<boolean> {
+  // A stored trxID is never overwritten by a later, different one:
+  // the first transaction ID recorded for an attempt is its identity,
+  // and a callback/re-check reporting another is a mismatch for owner
+  // review (settleBkashPaymentAtomic refuses it), not a silent rewrite
+  // that makes the callback and the stored record disagree.
+  const clean = trxID?.trim() ? trxID.trim() : undefined;
   const res =
-    trxID !== undefined
+    clean !== undefined
       ? await exec(
-          "UPDATE payment_attempts SET status = 'failed', bkash_trx_id = $1 WHERE id = $2 AND status IN ('created', 'executed', 'pending_verification', 'failed')",
-          [trxID, id]
+          "UPDATE payment_attempts SET status = 'failed', bkash_trx_id = coalesce(nullif(bkash_trx_id, ''), $1) WHERE id = $2 AND status IN ('created', 'executed', 'pending_verification', 'failed')",
+          [clean, id]
         )
       : await exec(
           "UPDATE payment_attempts SET status = 'failed' WHERE id = $1 AND status IN ('created', 'executed', 'pending_verification', 'failed')",
@@ -1838,6 +1850,18 @@ export async function settleBkashPaymentAtomic(
       client
     );
     const remaining = netFace(invoice) - (paidRow?.total ?? 0);
+    trxID = trxID.trim();
+    // Stored-vs-callback trxID mismatch: an attempt that already
+    // carries a transaction ID (recorded by an earlier terminal
+    // verdict) may only settle on THAT transaction. A query now
+    // naming a different one is a different transaction — refuse
+    // before any posting/payment row is written and leave the stored
+    // ID untouched, so the callback answer and the record can never
+    // silently diverge. Owner review decides which is real.
+    const storedTrx = attempt.bkash_trx_id?.trim();
+    if (storedTrx && storedTrx !== trxID)
+      return { settled: false, remaining, invoiceStatus: invoice.status,
+        reason: "bKash transaction ID does not match the one already recorded for this payment — owner review required" };
     const env = process.env.BKASH_SANDBOX === "false" ? "operational" : "sandbox";
     const demoScope = await isDemoScopeForInvoice(invoiceId, client);
     if (attempt.invoice_id !== invoiceId || attempt.amount !== amount || !Number.isSafeInteger(amount) || amount<=0 || !trxID.trim() ||
@@ -2699,6 +2723,14 @@ export async function openDispute(
   // already hold a transaction pass their client; otherwise this
   // opens its own.
   const run = async (c: pg.PoolClient): Promise<number> => {
+    // Empty-dispute guard at the one choke point every caller shares
+    // (staff route, retailer route, follow-up): no reason or an
+    // unknown category never opens a dispute, whatever the route
+    // already checked.
+    reason = String(reason ?? "").trim();
+    if (!reason) throw Error("a dispute needs a reason — say what is wrong with this bill");
+    if (!(DISPUTE_CATEGORIES as readonly string[]).includes(category))
+      throw Error(`category must be one of ${DISPUTE_CATEGORIES.join(", ")}`);
     const current=await qOne<InvoiceRow>("SELECT * FROM invoices WHERE id=$1 FOR UPDATE",[invoiceId],c);
     const prior=await qOne<{id:number}>("SELECT id FROM disputes WHERE invoice_id=$1 AND status='OPEN' LIMIT 1",[invoiceId],c);
     if(prior && current?.status==="DISPUTED") return prior.id;
@@ -2711,17 +2743,28 @@ export async function openDispute(
     // linked to the previous one, whose decision stays untouched.
     const previous=await qOne<{id:number}>("SELECT id FROM disputes WHERE invoice_id=$1 AND status='RESOLVED' ORDER BY id DESC LIMIT 1",[invoiceId],c);
     const remaining=netFace(current)-await paidTotalForInvoiceTx(c,invoiceId);
+    // A paid bill can still be disputed (wrong goods); only an
+    // amount above what could be at stake is refused.
+    const ceiling=remaining>0?remaining:netFace(current);
     const amount=opts.disputedAmount ?? null;
-    if(amount!==null && (!Number.isSafeInteger(amount) || amount<=0 || amount>remaining))
-      throw Error(`the disputed amount must be a whole taka amount up to the remaining ${formatTaka(remaining)}`);
+    if(amount!==null && (!Number.isSafeInteger(amount) || amount<=0 || amount>ceiling))
+      throw Error(`the disputed amount must be a whole taka amount up to ${formatTaka(ceiling)}`);
+    // FROZEN disputed amount: the figure at opening is stored
+    // explicitly, full disputes included. Storing NULL for "all of
+    // it" made the disputed amount float with whatever the remaining
+    // balance later became (payments/credits after opening silently
+    // grew or shrank the dispute). Displays still cap the CURRENT
+    // exposure at the remaining balance; the record itself never
+    // moves. Legacy NULL rows keep the old whole-remainder reading.
+    const frozen = amount ?? ceiling;
     const res = await c.query(
       "INSERT INTO disputes (invoice_id, reason, category, disputed_amount, opened_by, reopens_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, reference",
-      [invoiceId, reason, category, amount!==null && amount<remaining ? amount : null, opts.openedBy ?? "staff", previous?.id ?? null]
+      [invoiceId, reason, category, frozen, opts.openedBy ?? "staff", previous?.id ?? null]
     );
     await c.query("UPDATE invoices SET status = 'DISPUTED' WHERE id = $1", [invoiceId]);
     await c.query("INSERT INTO dispute_events(dispute_id, actor, event, detail) VALUES ($1,$2,$3,$4)",
       [res.rows[0].id, opts.openedBy ?? "staff", previous ? "reopened" : "opened",
-       `${category}${amount!==null && amount<remaining ? ` · ${formatTaka(amount)} of ${formatTaka(remaining)}` : ""}${previous ? ` · reopens dispute #${previous.id}` : ""}: ${reason.slice(0,200)}`]);
+       `${category} · ${formatTaka(frozen)} of ${formatTaka(remaining)}${previous ? ` · reopens dispute #${previous.id}` : ""}: ${reason.slice(0,200)}`]);
     return Number(res.rows[0].id);
   };
   if (client) return run(client);
@@ -4966,14 +5009,32 @@ export async function updateRoute(distributorId: number, id: number, patch: { na
 /** Put shops on a route (routeId null = take them off any route). Only this
  *  workspace's shops are touched; the count of shops actually moved is
  *  returned so the caller can report ids that were not found. */
-export async function assignShopsToRoute(distributorId: number, routeId: number | null, shopIds: number[]): Promise<number> {
+export async function assignShopsToRoute(distributorId: number, routeId: number | null, shopIds: number[], actorId?: number): Promise<number> {
   return withTx(async (client) => {
+    let routeName: string | null = null;
     if (routeId !== null) {
-      const r = await qOne<{ id: number }>("SELECT id FROM routes WHERE id = $1 AND distributor_id = $2", [routeId, distributorId], client);
+      const r = await qOne<{ id: number; name: string }>("SELECT id, name FROM routes WHERE id = $1 AND distributor_id = $2", [routeId, distributorId], client);
       if (!r) throw new RouteError("route not found", 404);
+      routeName = r.name;
     }
+    // Route history for the shop's full record: capture where each
+    // shop was BEFORE the move, in the same transaction, and write a
+    // shop_changes row per shop that actually changes route (a
+    // re-assign to the same route is not an event). Only when the
+    // actor is known — shop_changes.actor_id is a real user.
+    const before = actorId
+      ? (await client.query(
+          `SELECT s.id, r.name AS route_name FROM shops s LEFT JOIN routes r ON r.id = s.route_id
+            WHERE s.distributor_id = $1 AND s.id = ANY($2::int[]) AND s.route_id IS DISTINCT FROM $3`,
+          [distributorId, shopIds, routeId])).rows as { id: number; route_name: string | null }[]
+      : [];
     const res = await client.query(
       "UPDATE shops SET route_id = $2 WHERE distributor_id = $1 AND id = ANY($3::int[])", [distributorId, routeId, shopIds]);
+    for (const b of before) {
+      await client.query(
+        "INSERT INTO shop_changes(shop_id, distributor_id, actor_id, field, old_value, new_value) VALUES($1,$2,$3,'route',$4,$5)",
+        [b.id, distributorId, actorId, b.route_name, routeName]);
+    }
     return res.rowCount ?? 0;
   });
 }

@@ -9,11 +9,16 @@ export const runtime = "nodejs";
 
 // Add Records (v0.11.11): this page shows only the record forms and the
 // smart record import that belongs with them — nothing else.
-export default async function AddRecordsPage() {
+export default async function AddRecordsPage({ searchParams }: { searchParams?: Promise<{ shopId?: string }> }) {
   // v0.11.16, tenant isolation (review P0): the invoice form's shop
   // list is this distributor's shops only — a shop from another
   // distributor can neither be picked nor invoiced from here.
   const shops = await listShops(await dashboardDistributorId());
+  // ?shopId= preselects that shop in the invoice form (retailer profile
+  // "Add invoice", or just after adding a shop). Only this workspace's
+  // own shops can be preselected — anything else is ignored.
+  const wantedShopId = Number((await searchParams)?.shopId);
+  const initialShopId = shops.some((s) => s.id === wantedShopId) ? wantedShopId : undefined;
   // Only id/name/phone cross to the client form: the full shop row
   // carries the retailer's weekly limit, which staff must never see.
 
@@ -48,7 +53,7 @@ export default async function AddRecordsPage() {
             </div>
             <div className="border-t border-vault-gold/20 pt-8 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
               <h3 className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-vault-gold">Add an invoice</h3>
-              <div className="mt-3"><AddInvoiceForm shops={shops.map((s) => ({ id: s.id, name: s.name, phone: s.phone }))} /></div>
+              <div className="mt-3"><AddInvoiceForm shops={shops.map((s) => ({ id: s.id, name: s.name, phone: s.phone }))} initialShopId={initialShopId} /></div>
             </div>
           </div>
         </section>

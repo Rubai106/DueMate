@@ -64,10 +64,17 @@ export default function InvitePanel({ initialInvites }: { initialInvites: AdminI
       setMsg(`✕ ${data.error ?? "Could not revoke the invite"}`);
       return;
     }
+    // Hidden at once, not after the refresh lands — and the created
+    // link box goes too, so a revoked link is never left on screen
+    // looking shareable.
+    setInvites((prev) => prev.filter((i) => i.id !== invite.id));
+    setLink(null);
     setMsg(`✓ Invite for ${invite.mobile} revoked — the link no longer works.`);
     await refresh();
   }
 
+  // Only pending invites are listed: used, expired and revoked ones
+  // never show as live invites.
   const pending = invites.filter((i) => i.status === "pending");
 
   return (

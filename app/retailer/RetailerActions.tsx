@@ -337,7 +337,7 @@ export function WeeklyCapForm({ currentCap, t }: { currentCap: number; t: Retail
         <input
           className={inputCls}
           type="number"
-          min="0"
+          min="1"
           step="1"
           value={value}
           onChange={(e) => setValue(e.target.value)}
@@ -347,12 +347,12 @@ export function WeeklyCapForm({ currentCap, t }: { currentCap: number; t: Retail
       </div>
       <button
         onClick={save}
-        disabled={busy || !Number.isFinite(parseTakaInput(value)) || parseTakaInput(value) < 0}
+        disabled={busy || !Number.isFinite(parseTakaInput(value)) || parseTakaInput(value) <= 0}
         className={`${goldBtn} mt-2 w-full`}
       >
         {busy ? t.savingCap : t.saveCapButton}
       </button>
-      {(!Number.isFinite(parseTakaInput(value)) || parseTakaInput(value) < 0) && !busy && (
+      {(!Number.isFinite(parseTakaInput(value)) || parseTakaInput(value) <= 0) && !busy && (
         <p className="mt-2 text-xs text-vault-muted">{t.capHint}</p>
       )}
       {msg && <p className="mt-2 text-sm leading-relaxed text-vault-muted">{msg}</p>}

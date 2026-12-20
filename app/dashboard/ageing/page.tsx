@@ -64,7 +64,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
           <Kicker>Overdue ageing · as of {asOf} (Dhaka)</Kicker>
           <h2 className="mt-2 font-vault text-[1.15rem] font-semibold">How late is the money?</h2>
           {dateError && <p role="alert" className="mt-2 rounded-lg border border-red-400/50 px-3 py-2 text-sm text-[#b3261e]">{dateError}</p>}
-          <p className="mt-1 max-w-3xl text-sm text-vault-muted">Grouped by each invoice&apos;s due date. Disputed, held (allocation/delivery review, retailer hold) and historical-review balances are shown separately and are not counted as collectible — but they are included in the totals, never hidden. Cash and credit notes still waiting for a check are shown, not subtracted.</p>
+          <p className="mt-1 max-w-3xl text-sm text-vault-muted">Grouped by each invoice&apos;s due date. Disputed, held (human review, allocation/delivery review, retailer hold, and the undisputed part of a disputed bill) and historical-review balances are shown separately and are not counted as collectible — but they are included in the totals, never hidden. Cash and credit notes still waiting for a check are shown, not subtracted.</p>
           <form className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" method="get">
             <label className="text-sm">Shop or phone<input name="q" defaultValue={sp.q ?? ""} className={inputCls + " mt-1"} /></label>
             <label className="text-sm">Route
@@ -99,7 +99,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
           <ul className="grid gap-3 sm:hidden">
             {AGEING_BUCKETS.map((b) => {
               const r = summary.find((x) => x.bucket === b.key)!;
-              const rows: [string, string][] = [["Outstanding (undisputed)", formatTaka(r.outstanding)], ["Verified paid", formatTaka(r.verified_paid)], ["Disputed", formatTaka(r.disputed)], ["Held", formatTaka(r.held)], ["In review", formatTaka(r.in_review)], ["Cash waiting check", formatTaka(r.pending_cash)], ["Credit notes waiting", formatTaka(r.pending_credits)]];
+              const rows: [string, string][] = [["Outstanding (undisputed)", formatTaka(r.outstanding)], ["Verified paid", formatTaka(r.verified_paid)], ["Disputed", formatTaka(r.disputed)], ["Held (paused — not chased)", formatTaka(r.held)], ["In review", formatTaka(r.in_review)], ["Cash waiting check", formatTaka(r.pending_cash)], ["Credit notes waiting", formatTaka(r.pending_credits)]];
               return (
                 <li key={b.key} className="rounded-md border border-hairline p-3">
                   <a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href={qs({ bucket: b.key, page: undefined })}>{b.label}</a>
@@ -112,7 +112,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
             })}
             <li className="rounded-md border border-hairline p-3 font-semibold">Total · {total.invoices} invoices
               <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 text-sm font-normal">
-                {([["Outstanding (undisputed)", total.outstanding], ["Verified paid", total.verified_paid], ["Disputed", total.disputed], ["Held", total.held], ["In review", total.in_review], ["Cash waiting check", total.pending_cash], ["Credit notes waiting", total.pending_credits]] as [string, number][]).map(([label, v]) => (<div key={label} className="contents"><dt className="text-vault-muted">{label}</dt><dd className="whitespace-nowrap text-right font-mono tabular-nums">{formatTaka(v)}</dd></div>))}
+                {([["Outstanding (undisputed)", total.outstanding], ["Verified paid", total.verified_paid], ["Disputed", total.disputed], ["Held (paused — not chased)", total.held], ["In review", total.in_review], ["Cash waiting check", total.pending_cash], ["Credit notes waiting", total.pending_credits]] as [string, number][]).map(([label, v]) => (<div key={label} className="contents"><dt className="text-vault-muted">{label}</dt><dd className="whitespace-nowrap text-right font-mono tabular-nums">{formatTaka(v)}</dd></div>))}
               </dl>
             </li>
           </ul>
@@ -120,7 +120,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
           <table data-numeric="true" className="w-full min-w-[860px] text-sm">
             <caption className="sr-only">Outstanding by days overdue</caption>
             <thead className="text-left text-xs text-vault-muted">
-              <tr><th className="py-2">Bucket</th><th>Shops</th><th>Invoices</th><th>Outstanding (undisputed)</th><th>Verified paid</th><th>Disputed</th><th>Held</th><th>In review</th><th>Cash waiting check</th><th>Credit notes waiting</th></tr>
+              <tr><th className="py-2">Bucket</th><th>Shops</th><th>Invoices</th><th>Outstanding (undisputed)</th><th>Verified paid</th><th>Disputed</th><th>Held (paused — not chased)</th><th>In review</th><th>Cash waiting check</th><th>Credit notes waiting</th></tr>
             </thead>
             <tbody>
               {AGEING_BUCKETS.map((b) => {
@@ -154,13 +154,13 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
             const t = trend(norm(cur), prev ? norm(prev) : null);
             return <div className="mt-2 text-sm">
               <p>Current outstanding <strong>{formatTaka(Number(cur.total_outstanding))}</strong> (snapshot {String(cur.business_date).slice(0,10)}, refreshed today){prev ? <> vs {formatTaka(Number(prev.total_outstanding))} ({String(prev.business_date).slice(0,10)}): change {formatTaka(t.change ?? 0)}{t.pct !== null ? ` (${t.pct}%)` : ""}</> : " — no earlier snapshot"}. {t.note}</p>
-              <p className="mt-1">Collection quality: verified allocated {formatTaka(Number(cur.verified_allocated))} · pending cash {formatTaka(Number(cur.pending_cash))} (not collected) · promised open {formatTaka(Number(cur.promised_open))} (not money) · approved credits {formatTaka(Number(cur.approved_credits))} (debt reduction, not payment) · disputed {formatTaka(Number(cur.disputed))} · held {formatTaka(Number(cur.held ?? 0))} · in review {formatTaka(Number(cur.in_review))}</p>
+              <p className="mt-1">Collection quality: verified allocated {formatTaka(Number(cur.verified_allocated))} · pending cash {formatTaka(Number(cur.pending_cash))} (not collected) · promised open {formatTaka(Number(cur.promised_open))} (not money) · approved credits {formatTaka(Number(cur.approved_credits))} (debt reduction, not payment) · disputed {formatTaka(Number(cur.disputed))} · held (paused) {formatTaka(Number(cur.held ?? 0))} · in review {formatTaka(Number(cur.in_review))}</p>
               {prev && <p className="mt-1">Ageing movement: {ageingMovement(norm(cur), norm(prev)).map(m=>`${m.bucket} ${formatTaka(m.change)}`).join(" · ")}</p>}
               <p className="mt-1">Promise performance: kept {promisePerf.kept}, broken {promisePerf.broken}, expired {promisePerf.expired}, open {promisePerf.open} (denominator {promisePerf.total}).</p>
               <p className="mt-1">Disputes: {disputeAge.map((d:any)=>`${statusLabel(d.status)}: ${d.n}, ${d.oldest_days===null||d.oldest_days===undefined?"duration unknown":`oldest ${Math.round(Number(d.oldest_days))}d`}${Number(d.unknown_duration)>0?` (${d.unknown_duration} unknown duration)`:""}`).join(" · ") || "none"}</p>
               <form method="get" className="mt-3"><label className="text-sm">Search history (date) <input name="hist" defaultValue={sp.hist ?? ""} className={inputCls} /></label> <button className={ghostBtn} type="submit">Search</button></form>
               <div className="mt-2 overflow-x-auto"><table data-numeric="true" className="w-full text-sm"><caption className="sr-only">Daily snapshot history</caption>
-              <thead className="text-left text-xs text-vault-muted"><tr><th className="py-2">Date</th><th>Outstanding (all non-settled)</th><th>Disputed</th><th className="hidden sm:table-cell">Held</th><th className="hidden sm:table-cell">Pending cash</th><th className="hidden sm:table-cell">Invoices</th><th className="hidden sm:table-cell">Shops</th></tr></thead>
+              <thead className="text-left text-xs text-vault-muted"><tr><th className="py-2">Date</th><th>Outstanding (all non-settled)</th><th>Disputed</th><th className="hidden sm:table-cell">Held (paused)</th><th className="hidden sm:table-cell">Pending cash</th><th className="hidden sm:table-cell">Invoices</th><th className="hidden sm:table-cell">Shops</th></tr></thead>
               <tbody>{snapshots.map((x:any)=><tr key={x.id} className="border-t border-hairline"><td className="py-1">{String(x.business_date).slice(0,10)}</td><td className="font-mono">{formatTaka(Number(x.total_outstanding))}</td><td className="font-mono">{formatTaka(Number(x.disputed))}</td><td className="hidden font-mono sm:table-cell">{formatTaka(Number(x.held ?? 0))}</td><td className="hidden font-mono sm:table-cell">{formatTaka(Number(x.pending_cash))}</td><td className="hidden sm:table-cell">{x.outstanding_invoices}</td><td className="hidden sm:table-cell">{x.shops_with_debt}</td></tr>)}</tbody></table></div>
             </div>; })()}
         </section>
@@ -189,7 +189,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
                       <dt className="text-vault-muted">Paid (verified)</dt><dd className="whitespace-nowrap text-right font-mono tabular-nums">{formatTaka(Number(r.allocated_total))}</dd>
                       <dt className="text-vault-muted">Credits</dt><dd className="whitespace-nowrap text-right font-mono tabular-nums">{formatTaka(Number(r.credited_total))}</dd>
                     </dl>
-                    <p className="mt-1 text-xs text-vault-muted">{r.status === "DISPUTED" ? "Disputed — not chased" : r.status === "OPEN" ? "Open" : "Held / in review"}{r.route_name ? ` · ${r.route_name}` : ""}{r.sr_username ? ` · ${r.sr_username}` : ""}</p>
+                    <p className="mt-1 text-xs text-vault-muted">{r.status === "DISPUTED" ? "Disputed — not chased" : r.human_help ? "Held — human review" : r.status === "OPEN" ? "Open" : r.status === "HISTORICAL_REVIEW" ? "Needs review" : "Held / in review"}{r.route_name ? ` · ${r.route_name}` : ""}{r.sr_username ? ` · ${r.sr_username}` : ""}</p>
                   </li>
                 );
               })}
@@ -207,7 +207,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
                         <td>{String(r.due_date).slice(0, 10)}</td><td>{Number(r.days_overdue)}</td>
                         <td className="font-mono">{formatTaka(Number(r.amount))}</td><td className="font-mono">{formatTaka(Number(r.allocated_total))}</td>
                         <td className="font-mono">{formatTaka(Number(r.credited_total))}</td><td className="font-mono font-semibold">{formatTaka(owed)}</td>
-                        <td>{r.status === "DISPUTED" ? "Disputed — not chased" : r.status === "HISTORICAL_REVIEW" ? "Needs review" : r.status === "ALLOCATION_REVIEW" ? "Held — allocation review" : r.status === "DELIVERY_REVIEW" ? "Held — delivery review" : r.status === "RETAILER_HOLD" ? "Held — retailer hold" : "Open"}
+                        <td>{r.status === "DISPUTED" ? "Disputed — not chased" : r.human_help ? "Held — human review" : r.status === "HISTORICAL_REVIEW" ? "Needs review" : r.status === "ALLOCATION_REVIEW" ? "Held — allocation review" : r.status === "DELIVERY_REVIEW" ? "Held — delivery review" : r.status === "RETAILER_HOLD" ? "Held — retailer hold" : "Open"}
                           {Number(r.pending_declarations) > 0 && <span className="block text-xs text-vault-muted">{formatTaka(Number(r.pending_declarations))} cash waiting check</span>}
                           {Number(r.pending_adjustments) > 0 && <span className="block text-xs text-vault-muted">{formatTaka(Number(r.pending_adjustments))} credit note waiting</span>}
                         </td>

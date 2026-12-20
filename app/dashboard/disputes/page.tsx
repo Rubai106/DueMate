@@ -27,14 +27,18 @@ export const runtime = "nodejs";
 // ?shop= search, at most 100 — the full list lives on each retailer profile.
 const DISPUTES_PAGE = 25;
 const POLICY_SHOPS = 100;
-export default async function DisputesPage({ searchParams }: { searchParams?: Promise<{ page?: string; shop?: string }> }) {
+export default async function DisputesPage({ searchParams }: { searchParams?: Promise<{ page?: string; shop?: string; filter?: string }> }) {
   const sp = (await searchParams) ?? {};
   const page = Math.max(1, Number(sp.page) || 1);
   const shopQuery = (sp.shop ?? "").trim().toLowerCase().slice(0, 80);
+  // TopBar chips land filtered: ?filter=assigned shows only my cases,
+  // ?filter=human puts the human-review cases first. Anything else is
+  // the full page.
+  const filter = sp.filter === "assigned" || sp.filter === "human" ? sp.filter : null;
   // v0.11.16, tenant isolation (review P0): this distributor's rows
   // only, permissions included (scoped query, v0.23.12 scalability). The staff list for escalation assignment is
   // this distributor's active accounts only.
-  const { distributorId, role, userId: meId } = await dashboardSession({ userId: true });
+  const { distributorId, role, userId: meId, username: meUsername } = await dashboardSession({ userId: true });
   const shops = await listShops(distributorId);
   const invoices = await listInvoices(distributorId);
 
@@ -76,7 +80,7 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
   const openCount = Number((await getPool().query(
     "SELECT count(*) FROM disputes d JOIN invoices i ON i.id=d.invoice_id WHERE i.distributor_id=$1 AND d.status='OPEN'", [distributorId])).rows[0].count);
   const [openCaseRows, decidedRows] = await Promise.all([
-    disputeDetails(distributorId, { open: true, oldestFirst: true, limit: DISPUTES_PAGE, offset: (page - 1) * DISPUTES_PAGE }),
+    disputeDetails(distributorId, { open: true, oldestFirst: true, limit: filter === "assigned" ? 200 : DISPUTES_PAGE, offset: filter === "assigned" ? 0 : (page - 1) * DISPUTES_PAGE }),
     disputeDetails(distributorId, { decided: true, limit: 15 }),
   ]);
   const pages = Math.max(1, Math.ceil(openCount / DISPUTES_PAGE));
@@ -115,6 +119,8 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
     id: e.id, shopName: e.shop_name, invoiceNumber: e.invoice_number, summary: e.summary,
     assignee: e.assignee ?? "",
   }));
+  const shownOpenCases = filter === "assigned" ? openCaseRows.filter((d) => d.assigned_to === meId) : openCaseRows;
+  const shownEscalations = filter === "assigned" ? escalationRows.filter((e) => e.assignee === meUsername) : escalationRows;
   // Staff who can take an escalation (v0.11.8, gap 3): active accounts only.
   const staffNames = (await listUsers(distributorId)).filter((u) => u.active === 1).map((u) => u.username);
 
@@ -123,6 +129,13 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
       <TopBar section="disputes" />
 
       <div className="px-5 pb-24 pt-6 min-[901px]:px-7 min-[901px]:pt-[26px]">
+        <nav aria-label="Case filter" className="mb-4 flex flex-wrap gap-2 text-sm">
+          {([["All cases", "/dashboard/disputes", filter === null], ["Assigned to you", "/dashboard/disputes?filter=assigned", filter === "assigned"], ["Human review", "/dashboard/disputes?filter=human", filter === "human"]] as const).map(([label, href, on]) => (
+            <a key={href} href={href} aria-current={on ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full border px-4 font-semibold ${on ? "border-vault-gold bg-vault-gold text-white" : "border-hairline bg-paper text-vault-ink/80 hover:border-vault-gold hover:text-vault-ink"}`}>{label}</a>
+          ))}
+          {filter === "assigned" && <span className="inline-flex items-center text-vault-muted">Showing only cases assigned to you.</span>}
+          {filter === "human" && <span className="inline-flex items-center text-vault-muted">Human-review cases first, then open disputes.</span>}
+        </nav>
         {/* OPEN DISPUTES — first (v0.11.11, review item 19): this nav
             item used to land on the policy block while the open
             dispute itself lived on the Call Queue page. v0.11.16,
@@ -132,40 +145,44 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
             this page. A dispute is resolved without navigating to
             another section; the queue page's card is only a demoted
             sample-script leftover. */}
-        <section aria-label="Open disputes" className={cardCls}>
+        <div className="flex flex-col">
+        <section aria-label="Open disputes" className={cardCls + (filter === "human" ? " order-2 mt-6" : " order-1")}>
           <Kicker>Open disputes</Kicker>
           <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">What needs a person</h2>
           {openCount > 0 && <p className="mt-1 text-sm text-vault-muted">{openCount} open · oldest first{pages > 1 ? ` · page ${page} of ${pages}` : ""}</p>}
-          {openCaseRows.length === 0 ? (
+          {shownOpenCases.length === 0 ? (
             <p className="mt-3 text-sm text-vault-muted">
-              {humanReviewCount > 0
+              {filter === "assigned"
+                ? "No open disputes are assigned to you."
+                : humanReviewCount > 0
                 ? `No open disputes. ${humanReviewCount} human-review case${humanReviewCount === 1 ? "" : "s"} still need${humanReviewCount === 1 ? "s" : ""} a person — listed right below, not buried in the controls.`
                 : "No open disputes — nothing waiting on a person."}
             </p>
           ) : (
             <div className="mt-4 space-y-3">
-              {openCaseRows.map((d) => (
+              {shownOpenCases.map((d) => (
                 <DisputeResolveCard key={d.id} d={toCase(d)} reviewers={reviewers} canDecide={canDecideDisputes(role)} meId={meId} isOwner={role === "admin"} />
               ))}
             </div>
           )}
         </section>
 
-        {humanReviewCount > 0 && (
-          <section aria-label="Human review cases" className={cardCls + " mt-6"}>
-            <Kicker>Human review · {humanReviewCount} waiting</Kicker>
+        {(filter === "assigned" ? shownEscalations.length > 0 : humanReviewCount > 0) && (
+          <section aria-label="Human review cases" className={cardCls + (filter === "human" ? " order-1" : " order-2 mt-6")}>
+            <Kicker>Human review · {filter === "assigned" ? shownEscalations.length : humanReviewCount} waiting</Kicker>
             <p className="mt-1 text-sm text-vault-muted">These bills are paused for a person. Assign each case here, and mark it resolved once a person has handled it — closing a case unpauses its bill.</p>
-            <HumanReviewCases cases={escalationRows} staffNames={staffNames} />
+            <HumanReviewCases cases={shownEscalations} staffNames={staffNames} />
           </section>
         )}
+        </div>
 
-        {pages > 1 && (
+        {filter !== "assigned" && pages > 1 && (
           <nav aria-label="Dispute pages" className="mt-3 flex gap-4 text-sm">
             {page > 1 && <a className="font-semibold text-vault-gold" href={`?page=${page - 1}`}>Previous</a>}
             {page < pages && <a className="font-semibold text-vault-gold" href={`?page=${page + 1}`}>Next</a>}
           </nav>
         )}
-        {decidedRows.length > 0 && (
+        {!filter && decidedRows.length > 0 && (
           <section aria-label="Decided disputes" className={cardCls + " mt-6"}>
             <Kicker>Decided — kept on record</Kicker>
             <p className="mt-1 text-sm text-vault-muted">Decisions are permanent. A later dispute on the same bill reopens the matter as a new case linked to this one.</p>

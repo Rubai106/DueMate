@@ -80,7 +80,7 @@ export type BkashVerifyOutcome =
       trxID: string;
       reason: string;
     }
-  | { kind: "already-verified"; attemptId: number }
+  | { kind: "already-verified"; attemptId: number; trxID?: string }
   | { kind: "failed"; attemptId: number; reason: string }
   | { kind: "retryable"; attemptId: number; reason: string };
 
@@ -233,7 +233,7 @@ export function classifyBkashQuery(
     };
   }
   const status = typeof queried.transactionStatus === "string" ? queried.transactionStatus : "";
-  const queryPaymentID = typeof queried.paymentID === "string" ? queried.paymentID : "";
+  const queryPaymentID = typeof queried.paymentID === "string" ? queried.paymentID.trim() : "";
   if (attempt.operational && queryPaymentID !== attempt.paymentID) {
     return { kind: "retry", reason: "Payment identity requires provider verification" };
   }
@@ -244,7 +244,7 @@ export function classifyBkashQuery(
     };
   }
   if (TERMINAL_STATUSES.has(status)) {
-    const trxID = typeof queried.trxID === "string" ? queried.trxID : "";
+    const trxID = typeof queried.trxID === "string" ? queried.trxID.trim() : "";
     return {
       kind: "terminal",
       reason: `bKash reports the payment as ${status}`,
@@ -263,7 +263,10 @@ export function classifyBkashQuery(
     };
   }
   const queryAmount = Number(queried.amount);
-  const trxID = typeof queried.trxID === "string" ? queried.trxID : "";
+  // Trimmed: a whitespace-padded (or whitespace-only) trxID must not
+  // be stored verbatim / pass as an ID — the stored record and the
+  // callback answer carry the same canonical ID.
+  const trxID = typeof queried.trxID === "string" ? queried.trxID.trim() : "";
   // P2 2f: currency must be EXPLICITLY 'BDT'. A missing (or
   // non-string) currency is "" — never silently defaulted to BDT.
   const currency = typeof queried.currency === "string" ? queried.currency : "";
@@ -291,12 +294,23 @@ export function classifyBkashQuery(
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** Already-verified answer carrying the STORED trxID, so a duplicate
+ *  callback reports the transaction on record — never a fresh query
+ *  value that could differ from what was stored. */
+async function alreadyVerified(attempt: PaymentAttemptRow): Promise<BkashVerifyOutcome> {
+  const fresh = attempt.bkash_payment_id
+    ? await getPaymentAttemptByBkashId(attempt.bkash_payment_id).catch(() => null)
+    : null;
+  const trxID = (fresh?.bkash_trx_id ?? attempt.bkash_trx_id ?? "").trim();
+  return { kind: "already-verified", attemptId: attempt.id, ...(trxID ? { trxID } : {}) };
+}
+
 export async function verifyBkashAttempt(
   attempt: PaymentAttemptRow,
   opts: { recheck?: boolean } = {}
 ): Promise<BkashVerifyOutcome> {
   if (attempt.status === "verified") {
-    return { kind: "already-verified", attemptId: attempt.id };
+    return alreadyVerified(attempt);
   }
   if (!attempt.bkash_payment_id) {
     return { kind: "failed", attemptId: attempt.id, reason: "payment attempt has no bKash paymentID" };
@@ -323,7 +337,7 @@ export async function verifyBkashAttempt(
       // That refusal must not block the query, which is the proof.
       const freshStatus = (await getPaymentAttemptByBkashId(paymentID))?.status;
       if (freshStatus === "verified") {
-        return { kind: "already-verified", attemptId: attempt.id };
+        return alreadyVerified(attempt);
       }
       if (freshStatus === undefined || freshStatus === "created") throw executeError;
     }
@@ -364,7 +378,7 @@ export async function verifyBkashAttempt(
     // A sibling callback may have verified the attempt while this one
     // was talking to bKash — re-check before doing anything else.
     if ((await getPaymentAttemptByBkashId(paymentID))?.status === "verified") {
-      return { kind: "already-verified", attemptId: attempt.id };
+      return alreadyVerified(attempt);
     }
     if (classified.kind === "retry") {
       // Still no definitive answer after the backoff window: park
@@ -380,7 +394,7 @@ export async function verifyBkashAttempt(
       // verified meanwhile.
       if (!(await markPaymentAttemptFailed(attempt.id, classified.trxID))) {
         if ((await getPaymentAttemptByBkashId(paymentID))?.status === "verified") {
-          return { kind: "already-verified", attemptId: attempt.id };
+          return alreadyVerified(attempt);
         }
       }
       return { kind: "failed", attemptId: attempt.id, reason: classified.reason };
@@ -388,7 +402,7 @@ export async function verifyBkashAttempt(
     const trxID = classified.trxID;
     const result = await settleBkashPaymentAtomic(attempt.id, attempt.invoice_id, attempt.amount, trxID);
     if (result.alreadyVerified) {
-      return { kind: "already-verified", attemptId: attempt.id };
+      return alreadyVerified(attempt);
     }
     if (result.paymentId !== undefined) {
       if (result.unmatched) {
@@ -427,7 +441,7 @@ export async function verifyBkashAttempt(
     // If a sibling verified it in the meantime, say so — never mark
     // a verified attempt failed.
     if ((await getPaymentAttemptByBkashId(paymentID))?.status === "verified") {
-      return { kind: "already-verified", attemptId: attempt.id };
+      return alreadyVerified(attempt);
     }
     await markPaymentAttemptFailed(attempt.id, trxID);
     return {
@@ -441,7 +455,7 @@ export async function verifyBkashAttempt(
     // attempt stays retryable — never failed on an error. The caller
     // answers 502 so the provider retries.
     if ((await getPaymentAttemptByBkashId(paymentID))?.status === "verified") {
-      return { kind: "already-verified", attemptId: attempt.id };
+      return alreadyVerified(attempt);
     }
     await markPaymentAttemptPendingVerification(attempt.id);
     scheduleBkashAutoRecheck(attempt.id);
@@ -481,7 +495,8 @@ export function bkashVerifyResponse(outcome: BkashVerifyOutcome): NextResponse {
         trxID: outcome.trxID,
       });
     case "already-verified":
-      return NextResponse.json({ ok: true, attemptId: outcome.attemptId, alreadyVerified: true });
+      return NextResponse.json({ ok: true, attemptId: outcome.attemptId, alreadyVerified: true,
+        ...(outcome.trxID ? { trxID: outcome.trxID } : {}) });
     case "failed":
       return NextResponse.json({ ok: false, error: outcome.reason, attemptId: outcome.attemptId });
     case "retryable":

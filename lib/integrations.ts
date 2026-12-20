@@ -59,8 +59,20 @@ export async function integrationStatus(query: Query | null, env: NodeJS.Process
   let aiLast: { ok: string | null; fail: string | null } = { ok: null, fail: null };
   if (query && dbOk && set(env, "GROQ_API_KEY")) {
     try {
-      const r = (await query(`SELECT max(created_at) FILTER (WHERE success) AS ok, max(created_at) FILTER (WHERE NOT success) AS fail
-        FROM provider_usage_events WHERE provider='groq' AND created_at > now() - interval '30 days' AND ($1::int IS NULL OR distributor_id=$1)`, [tenant])).rows[0];
+      // Only FINALIZED rows are outcomes. A 'reserved' row is
+      // inserted with success=false BEFORE the provider is called
+      // (and a 'released' row's call provably never happened) —
+      // counting either as a failure flipped this row to "Needs
+      // attention" for a request still in flight, released, or
+      // whose finalize write failed after Groq actually answered.
+      // Order by when the outcome landed (finalized_at), not when
+      // the reservation was made, so a retry that finishes after an
+      // earlier failure clears the state.
+      const r = (await query(`SELECT max(coalesce(finalized_at, created_at)) FILTER (WHERE success) AS ok,
+                                     max(coalesce(finalized_at, created_at)) FILTER (WHERE NOT success) AS fail
+        FROM provider_usage_events WHERE provider='groq' AND status='finalized'
+          AND coalesce(finalized_at, created_at) > now() - interval '30 days'
+          AND ($1::int IS NULL OR distributor_id=$1)`, [tenant])).rows[0];
       // Full timestamps, not dates: a same-day retry that succeeds
       // after a failure (or fails after a success) must flip the
       // state — date-only comparison called both "active".

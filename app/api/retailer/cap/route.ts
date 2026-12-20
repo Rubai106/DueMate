@@ -15,7 +15,7 @@ export const runtime = "nodejs";
 // sets it from their own one-time-link session: identity is the
 // session's shop, so the route can only ever touch the caller's own
 // shop (there is no shopId in the body to tamper with). The cap is
-// whole taka, non-negative — the same rule staff use at shop creation
+// whole taka, more than ৳0 — the same rule staff use at shop creation
 // (no invented upper bound). The promise lock reads shops.weekly_cap
 // live, so the new cap applies to the very next promise.
 export async function POST(req: Request) {
@@ -28,9 +28,9 @@ export async function POST(req: Request) {
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
   const weeklyCap = parseTakaInput(body?.weeklyCap);
-  if (typeof body?.weeklyCap !== "number" || !Number.isInteger(weeklyCap) || weeklyCap < 0 || weeklyCap > 2147483647) {
+  if (typeof body?.weeklyCap !== "number" || !Number.isInteger(weeklyCap) || weeklyCap <= 0 || weeklyCap > 2147483647) {
     return NextResponse.json(
-      { error: "The weekly limit must be a whole number of taka, 0 or more." },
+      { error: "The weekly limit must be a whole number of taka, more than ৳0." },
       { status: 400 }
     );
   }

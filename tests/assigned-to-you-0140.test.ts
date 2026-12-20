@@ -49,7 +49,7 @@ test("the TopBar shows the count on every dashboard page and links to Disputes",
   const src = readFileSync(new URL("../app/dashboard/ui.tsx", import.meta.url), "utf8");
   assert.match(src, /countAssignedToYou/, "the TopBar uses the scoped counter (escalations + assigned disputes, v0.25.7 D6)");
   assert.match(src, /Assigned to you \(\{\s*assigned\s*\}\)/, "the count renders as “Assigned to you (N)”");
-  assert.match(src, /href="\/dashboard\/disputes"/, "the count links to the Disputes page");
+  assert.match(src, /href="\/dashboard\/disputes\?filter=assigned"/, "the count links to the Disputes page");
   assert.match(src, /assigned > 0/, "owned cases are highlighted");
   // Every dashboard page renders the shared TopBar, so the count is
   // on every page — not just the overview.

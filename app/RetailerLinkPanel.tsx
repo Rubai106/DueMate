@@ -21,12 +21,13 @@ import { csrfHeaders } from "@/lib/csrf-client";
 // with the shop's phone and a short Bangla message carrying the link
 // verbatim (same lib/phones.ts whatsappUrl() helper, same message
 // wording as before). "Copy link" copies the link value to the
-// clipboard (making one first if there is none yet). The link value
-// itself is NEVER rendered as text anywhere in this panel — no link
-// box, no monospace URL, no WhatsApp URL as text (the WhatsApp URL
-// lives only in the window.open handler, never in rendered output). A QR code of the SAME link renders after
-// a link is made, for the retailer to scan at the shop. The link
-// itself is unchanged.
+// clipboard (making one first if there is none yet). Once made, the
+// link value IS shown as a tappable URL (staff asked to see/check
+// what they are sending) and the QR of the SAME link is clickable
+// too — both open the one-time link, so the panel warns that opening
+// it here replaces any retailer view in this browser. The WhatsApp
+// URL itself is never rendered as text (it lives only in the
+// window.open handler).
 export default function RetailerLinkPanel({ shops }: { shops: { id: number; name: string; phone?: string }[] }) {
  const [shopId, setShopId] = useState(shops[0]?.id ?? 0);
  const [link, setLink] = useState<string | null>(null);
@@ -38,7 +39,10 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  const [qr, setQr] = useState<string | null>(null);
  const [mintedFor, setMintedFor] = useState<string | null>(null);
 
- const shop = shops.find((s) => s.id === shopId);
+ // Dropdown refresh: after a router.refresh() the shops prop can
+ // change under the panel — never point at a shop no longer listed.
+ const selShopId = shops.some((s) => s.id === shopId) ? shopId : (shops[0]?.id ?? 0);
+ const shop = shops.find((s) => s.id === selShopId);
  // WhatsApp only works when the shop has a usable BD mobile number;
  // without one the one-tap button stays disabled (see below).
  const waUsable = toWaMeNumber(shop?.phone) !== null;
@@ -64,7 +68,7 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  // Create one link via the API. Returns the link, or null on failure
  // (with the error in `msg`). Shared by both send options.
  async function makeLink(): Promise<string | null> {
- if (!shopId) return null;
+ if (!selShopId) return null;
  setBusy(true);
  setMsg(null);
  setLink(null);
@@ -73,14 +77,14 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  const res = await fetch("/api/retailer/links", {
  method: "POST",
  headers: { ...csrfHeaders(), "Content-Type": "application/json" },
- body: JSON.stringify({ shopId }),
+ body: JSON.stringify({ shopId: selShopId }),
  });
  const data = await res.json().catch(() => ({}));
  if (!res.ok) {
  setMsg(`✕ ${data.error ?? "Could not make a link."}`);
  return null;
  }
- if (data.shopId !== shopId) { setMsg("✕ The link came back for a different shop - it was not used. Try again."); return null; }
+ if (data.shopId !== selShopId) { setMsg("✕ The link came back for a different shop - it was not used. Try again."); return null; }
  const made = data.link as string;
  setLink(made);
  setMintedFor(data.shopName ?? shop?.name ?? null);
@@ -108,7 +112,7 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  // text — it only lives in this handler. If the browser blocks the
  // open anyway, say so plainly instead of claiming success.
  async function makeAndSend() {
- if (busy || !shopId || !waUsable || !shop) return;
+ if (busy || !selShopId || !waUsable || !shop) return;
  const win = window.open("about:blank", "_blank");
  if (win) {
  try { win.opener = null; } catch { /* keep going — navigation still works */ }
@@ -139,7 +143,7 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  }
 
  // Copy the link value to the clipboard. With no link yet, make one
- // first, then copy it. The link is never shown on the page.
+ // first, then copy it.
  // (v0.11.16, copy-button fix: the copy itself goes through the
  // shared lib/clipboard.ts helper — Clipboard API with a hidden-
  // textarea execCommand fallback, and the real error surfaced in
@@ -172,7 +176,7 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  <p className="mt-3 text-sm text-vault-muted">One private link per shop. Lasts 24 hours.</p>
  <select
  className={inputCls + " mt-4"}
- value={shopId}
+ value={selShopId}
  onChange={(e) => { setShopId(Number(e.target.value)); setLink(null); setMintedFor(null); setMsg(null); setCopied(false); }}
  >
  {shops.map((s) => (
@@ -181,7 +185,7 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  </select>
  <button
  onClick={makeAndSend}
- disabled={busy || !shopId || !waUsable}
+ disabled={busy || !selShopId || !waUsable}
  className="mt-3 w-full rounded-lg bg-[#25D366] px-5 py-2.5 text-sm font-bold text-[#062b16] transition-colors hover:bg-[#1eb856] disabled:cursor-not-allowed disabled:bg-black/[0.06] disabled:text-vault-muted/60"
  >
  {busy ? "Making link…" : "Make a one-time link and send on WhatsApp"}
@@ -191,7 +195,7 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  )}
  <button
  onClick={copy}
- disabled={busy || !shopId}
+ disabled={busy || !selShopId}
  className="mt-2 w-full rounded-lg border border-hairline px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:cursor-not-allowed disabled:border-hairline disabled:text-vault-muted/60"
  >
  {copied && link ? "✓ Copied — send it to the retailer" : "Copy link"}
@@ -199,8 +203,10 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  {link && (
  <div className="mt-4">
  <p role="status" className="text-sm font-semibold text-accent">Link made for {mintedFor ?? shop?.name} — send it to that shop only. Opening it in this browser replaces any retailer view already open here.</p>
+ <a href={link} target="_blank" rel="noreferrer" className="mt-2 block break-all rounded-lg border border-hairline bg-paper px-3 py-2 font-mono text-xs font-semibold text-accent">{link}</a>
  {qr && (
  <div className="mt-4 text-center">
+ <a href={link} target="_blank" rel="noreferrer" aria-label="Open the retailer link (same as scanning the QR code)" className="inline-block rounded-lg focus:outline-none focus:ring-2 focus:ring-vault-gold">
  <img
  src={qr}
  alt="QR code — the retailer scans this at the shop to open their bills link"
@@ -208,8 +214,9 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  height={192}
  className="mx-auto rounded-lg border border-hairline bg-white p-2"
  />
+ </a>
  <p className="mt-2 text-xs text-vault-muted">
- Or scan this QR at the shop — it opens the same one-time link.
+ Or scan this QR at the shop — it opens the same one-time link. Tapping the QR opens it here.
  </p>
  </div>
  )}
