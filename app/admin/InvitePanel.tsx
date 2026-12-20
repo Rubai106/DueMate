@@ -109,6 +109,11 @@ export default function InvitePanel({ initialInvites }: { initialInvites: AdminI
       >
         Create invite link
       </button>
+      {!busy && mobile.trim().length < 11 && (
+        <p className="mt-2 text-xs text-vault-muted">
+          Enter the full 11-digit mobile number first — the button opens once the number is complete. The invite is tied to that number.
+        </p>
+      )}
       {link && (
         <p className="mt-3 break-all rounded-xl border border-accent/40 bg-accent-soft/60 px-4 py-3 text-sm text-vault-muted">
           {link}

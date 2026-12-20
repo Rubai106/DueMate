@@ -24,8 +24,10 @@ type Action =
  // Default to the first shop that can actually be called (v0.11.11,
  // review item 12): the list used to start with the disputed invoice,
  // so the demo opened blocked with a disabled Start button.
- const [shopId, setShopId] = useState(
- () => shops.find((s) => !s.disputed && s.permission)?.shopId ?? shops[0]?.shopId ?? 0
+ // Selection is by invoice, not shop: one shop can have several open
+ // bills in the picker, each practisable on its own.
+ const [invoiceId, setInvoiceId] = useState(
+ () => shops.find((s) => !s.disputed && s.permission)?.invoiceId ?? shops[0]?.invoiceId ?? 0
  );
  const [turns, setTurns] = useState<Turn[]>([]);
  const conversation=useRef({conversation:"",revision:0});
@@ -34,6 +36,10 @@ type Action =
  const [recording, setRecording] = useState(false);
  const [action, setAction] = useState<Action>({ type: "NONE" });
  const [note, setNote] = useState<string | null>(null);
+ // How the conversation ended (stop / dispute / human / decline), shown
+ // as an acknowledgement above the kept transcript — ending must never
+ // just make the conversation vanish behind a generic note.
+ const [outcome, setOutcome] = useState<string | null>(null);
  // v0.12.0, §16 item 17 — typed fallback: when the microphone is
  // denied, broken, or the hall is too noisy, the retailer can type
  // instead. The typed words travel the exact same path as transcribed
@@ -60,7 +66,7 @@ type Action =
  },[]);
  const chunks = useRef<Blob[]>([]);
 
- const shop = shops.find((s) => s.shopId === shopId);
+ const shop = shops.find((s) => s.invoiceId === invoiceId);
  const blocked = !shop || shop.disputed || !shop.permission;
 
  async function speak(text: string) {
@@ -118,8 +124,22 @@ type Action =
  const next = [...history, { role: "assistant" as const, content: data.reply }];
  setTurns(next);
  setAction({ type: "STOP" });
- setNote(data.practice ? "Practice only — nothing changed on the real record: no permission withdrawn, no dispute opened, no collection paused."
- : ["stop","identity"].includes(data.action.detail) ? "Calls stopped for this shop — আর ফোন করব না. No more calls will be made to this shop until permission is given again." : "Collection paused. A person can review this invoice.");
+ // Acknowledge what the retailer actually said — a stop and a dispute
+ // in one breath are both heard, not collapsed into one generic line.
+ const said = (history.at(-1)?.content ?? "").toLowerCase();
+ const heard: string[] = [];
+ if (data.action.detail === "stop" || /stop|don'?t call|no more calls|আর ফোন/.test(said)) heard.push("you asked us to stop calling");
+ if (data.action.detail === "dispute" || /dispute|wrong|ভুল|আপত্তি/.test(said)) heard.push("you dispute this bill");
+ if (data.action.detail === "human") heard.push("you asked for a person");
+ if (data.action.detail === "decline") heard.push("you do not want to agree terms now");
+ if (data.action.detail === "identity") heard.push("this is not the right person or shop");
+ const heardText = heard.length ? `Heard: ${heard.join(", and ")}. ` : "";
+ setOutcome(heardText + (data.practice
+   ? "Conversation ended. Practice only — nothing changed on the real record: no permission withdrawn, no dispute opened, no collection paused. On a real follow-up, collection on this bill would pause and a person would review it."
+   : ["stop","identity"].includes(data.action.detail)
+     ? "Conversation ended. Calls stopped for this shop — আর ফোন করব না. No more calls will be made to this shop until permission is given again."
+     : "Conversation ended. Collection on this bill is paused and a person will review it — no payment is being asked for meanwhile."));
+ setNote(null);
  setLive(false);
  speak(data.reply);
  return;
@@ -147,6 +167,7 @@ type Action =
  setTurns([]);
  setAction({ type: "NONE" });
  setNote(null);
+ setOutcome(null);
  setVoiceUnavailable(false);
  setLive(true);
  await respond([]);
@@ -245,12 +266,12 @@ type Action =
  {companion?"Review this invoice":<>Shop for the practice conversation</>}
  <select disabled={live || !!busy || companion}
  className={inputCls + " mt-2"}
- value={shopId}
- onChange={(e) => { setShopId(Number(e.target.value)); setTurns([]); setLive(false); setNote(null); }}
+ value={invoiceId}
+ onChange={(e) => { setInvoiceId(Number(e.target.value)); setTurns([]); setLive(false); setNote(null); setOutcome(null); }}
  >
  {shops.map((s) => (
- <option key={s.shopId} value={s.shopId} className="text-black">
- {s.shopName} — {s.number} — {formatTaka(s.remaining ?? s.amount)}{(s.remaining ?? s.amount) < s.amount ? ` left of ${formatTaka(s.amount)}` : ""}
+ <option key={s.invoiceId} value={s.invoiceId} className="text-black">
+ {s.shopName} — {s.number} — {formatTaka(s.remaining ?? s.amount)} still owed{(s.remaining ?? s.amount) < s.amount ? ` (of ${formatTaka(s.amount)})` : ""}{s.dueDate ? ` · due ${s.dueDate}` : ""}{s.disputed ? " · disputed" : ""}
  </option>
  ))}
  </select>
@@ -280,7 +301,7 @@ type Action =
  {!live ? (
  <>
  <button onClick={start} disabled={blocked || busy !== ""} className={`${goldBtn} mt-4 w-full`}>
- {busy ? "Connecting…" : companion ? "Start typed review together" : "Start the practice conversation — talk to the AI"}
+ {busy ? "Connecting…" : companion ? "Start typed review together" : turns.length ? "Start again — talk to the AI" : "Start the practice conversation — talk to the AI"}
  </button>
  {blocked && (
  <p className="mt-2 text-xs leading-relaxed text-vault-muted">
@@ -353,12 +374,26 @@ type Action =
  )}
  <button
  disabled={!!busy || recording}
- onClick={() => { setTyped(""); setLive(false); setTurns([]); setAction({ type: "NONE" }); }}
+ onClick={() => { setTyped(""); setLive(false); setAction({ type: "NONE" }); setOutcome("Conversation ended. The transcript stays below — start again whenever you are ready."); }}
  className="mt-3 w-full rounded-lg border border-hairline px-5 py-2 text-sm font-semibold text-vault-ink/70"
  >
  End call
  </button>
  </>
+ )}
+ {!live && turns.length > 0 && (
+ <div className="mt-4">
+ {outcome && <p role="status" className="rounded-xl border border-vault-gold/40 bg-vault-gold/10 px-4 py-3 text-sm font-semibold leading-relaxed">{outcome}</p>}
+ <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-vault-muted">Conversation transcript</p>
+ <div className="mt-2 max-h-80 space-y-3 overflow-y-auto pr-1" aria-label="Conversation transcript">
+ {turns.map((t, i) => (
+ <div key={i} className={t.role === "assistant" ? "pr-8" : "pl-8 text-right"}>
+ <p className={`inline-block rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed ${t.role === "assistant" ? "bg-vault-gold/15 text-left" : "bg-black/[0.03] text-left"}`}>{t.content}</p>
+ </div>
+ ))}
+ </div>
+ <button type="button" onClick={() => { setTurns([]); setOutcome(null); setNote(null); }} className="mt-2 min-h-11 text-sm font-semibold text-vault-gold">Clear transcript</button>
+ </div>
  )}
  {note && <p className="mt-3 text-sm leading-relaxed text-vault-ink/75">{note}</p>}
  <p className="mt-3 text-xs text-vault-muted">

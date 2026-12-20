@@ -95,7 +95,7 @@ export async function loadFollowUpCase(tenant: number, invoiceId: number, todayI
     detail: consent === "switched-off" ? "Calls were switched off for this shop by staff." : consent === "incomplete" ? "The permission on file was recorded by staff only, not given by the retailer." : "The retailer has not said you may call them about their bills.",
     action: { text: "Ask on a visit, or send their bill link where they can say yes. If they agree in person, record it on their profile.", href: `/dashboard/shops/${shopId}#contact` }, blocksCall: true, blocksCollection: false });
   if (inv.status === "DISPUTED" && d) blocks.push({ key: "disputed", title: `Disputed — ${d.reference}`,
-    detail: d.disputed_amount ? `The retailer disputes ${formatTaka(n(d.disputed_amount))} of this bill. Nothing on this bill may be asked for until a person decides.` : "The retailer disputes this bill. Nothing on it may be asked for until a person decides.",
+    detail: d.disputed_amount ? `The retailer disputes ${formatTaka(Math.min(n(d.disputed_amount), n(inv.remaining)))} of this bill. Nothing on this bill may be asked for until a person decides.` : "The retailer disputes this bill. Nothing on it may be asked for until a person decides.",
     action: { text: "Open the dispute case", href: "/dashboard/disputes" }, blocksCall: true, blocksCollection: true });
   else if (inv.human_help) blocks.push({ key: "held", title: "With a person — collection paused",
     detail: "A person is handling this bill (human help was requested). Nobody should ask for payment on it until that is finished.",
@@ -119,7 +119,7 @@ export async function loadFollowUpCase(tenant: number, invoiceId: number, todayI
     invoice: { id: n(inv.id), number: String(inv.number), amount: n(inv.amount), dueDate: String(inv.due_date), remaining: n(inv.remaining), status: String(inv.status),
       version: n(inv.balance_version), daysOverdue: n(inv.days_overdue), pendingCash: n(inv.pending_declarations), pendingCredits: n(inv.pending_adjustments) },
     shopOwed: n(owed.rows[0]?.owed),
-    dispute: d ? { id: n(d.id), reference: String(d.reference), amount: d.disputed_amount === null ? null : n(d.disputed_amount), category: String(d.category) } : null,
+    dispute: d ? { id: n(d.id), reference: String(d.reference), amount: d.disputed_amount === null ? null : Math.min(n(d.disputed_amount), n(inv.remaining)), category: String(d.category) } : null,
     consent,
     lastCommitment: promise.rows[0] ? { amount: n(promise.rows[0].amount), date: String(promise.rows[0].d), status: String(promise.rows[0].status) } : null,
     openProposal: proposal.rows[0] ? { id: n(proposal.rows[0].id), amount: n(proposal.rows[0].amount), date: String(proposal.rows[0].d),

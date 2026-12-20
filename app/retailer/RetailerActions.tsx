@@ -16,8 +16,10 @@ export function ConfirmForm({ invoiceId, amount, balanceVersion, t }: { invoiceI
   const [note, setNote] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
 
   async function confirm() {
+    if (confirmed) return;
     setBusy(true);
     setMsg(null);
     try {
@@ -33,7 +35,7 @@ export function ConfirmForm({ invoiceId, amount, balanceVersion, t }: { invoiceI
     // (English) — localising error strings is a follow-up, recorded
     // in FIX_REPORT.md (Batch 4, item 4).
     setMsg(res.ok ? `✓ ${t.confirmSuccess}` : `✕ ${retailerError(t, data.error)}`);
-    if (res.ok) router.refresh();
+    if (res.ok) { setConfirmed(true); router.refresh(); }
     } catch { setMsg(t.connectionError); }
     finally { setBusy(false); }
   }
@@ -42,11 +44,11 @@ export function ConfirmForm({ invoiceId, amount, balanceVersion, t }: { invoiceI
     <div className="mt-3">
       <p className="text-xs uppercase tracking-wider text-vault-muted">{t.confirmHeading}</p>
       <div className="mt-2 grid grid-cols-2 gap-2">
-        <input className={inputCls} type="number" min="1" max={amount} value={value} onChange={(e) => setValue(e.target.value)} aria-label={t.amountLabel} />
-        <input className={inputCls} placeholder={t.notePlaceholder} value={note} onChange={(e) => setNote(e.target.value)} />
+        <input className={inputCls} type="number" min="1" max={amount} value={value} disabled={confirmed} onChange={(e) => setValue(e.target.value)} aria-label={t.amountLabel} />
+        <input className={inputCls} placeholder={t.notePlaceholder} value={note} disabled={confirmed} onChange={(e) => setNote(e.target.value)} />
       </div>
-      <button onClick={confirm} disabled={busy || !parseTakaInput(value)} className={`${goldBtn} mt-2 w-full`}>
-        {busy ? t.confirming : fill(t.confirmButton, { amount: formatTaka(parseTakaInput(value) || 0) })}
+      <button onClick={confirm} disabled={busy || confirmed || !parseTakaInput(value)} className={`${goldBtn} mt-2 w-full`}>
+        {confirmed ? `✓ ${t.confirmSuccess}` : busy ? t.confirming : fill(t.confirmButton, { amount: formatTaka(parseTakaInput(value) || 0) })}
       </button>
       {!parseTakaInput(value) && !busy && (
         <p className="mt-2 text-xs text-vault-muted">{t.amountHint}</p>

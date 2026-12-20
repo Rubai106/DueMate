@@ -173,7 +173,7 @@ test("item 6: LiveCall locks the REMAINING balance, never the original invoice a
   // per-invoice allocation totals instead of one query per shop.
   // v0.22.0: the face value net of approved credit notes (netFace), minus
   // verified payments — still the remaining balance, never the original amount.
-  assert.match(queue, /remaining: Math\.max\(0, netFace\(primary\) - \(paid\.get\(primary\.id\) \?\? 0\)\)/, "the practice page must pass the remaining balance to the call UI");
+  assert.match(queue, /const remaining = Math\.max\(0, netFace\(inv\) - \(paid\.get\(inv\.id\) \?\? 0\)\)/, "the practice page must pass the remaining balance to the call UI");
   const panel = src("app/CallPanel.tsx");
   assert.match(panel, /remaining/, "CallShop must carry the remaining balance");
 });

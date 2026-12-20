@@ -14,8 +14,8 @@ type Line = Bill & { entered:number };
 // and may leave a remainder unallocated. Nothing is pre-filled or
 // guessed. Entered lines survive invoice searches, so a receipt can
 // be split across bills found one search at a time.
-export default function CashAssignment({paymentId,amount,receiptAmount,bills,owner}: {
-  paymentId:number; amount:number; receiptAmount:number; bills:Bill[]; owner:boolean;
+export default function CashAssignment({paymentId,amount,receiptAmount,bills,owner,searchTerm=""}: {
+  paymentId:number; amount:number; receiptAmount:number; bills:Bill[]; owner:boolean; searchTerm?:string;
 }) {
   const router = useRouter();
   const [lines, setLines] = useState<Record<number,Line>>({});
@@ -50,7 +50,9 @@ export default function CashAssignment({paymentId,amount,receiptAmount,bills,own
     <a className={ghostBtn+" block"} href="/dashboard/settlement#cash-review">Refresh Settlement</a>
   </div>;
   if (!amount) return <p>Payment no longer available. Review the payment history.</p>;
-  if (!bills.length && !entered.length) return <p>No open invoice for this shop fits an allocation. Check the number, holds and pending entries. Leave cash unallocated if unsure.</p>;
+  // A finder search with no match must not hide the bills already
+  // entered or the running total: the message goes at the top of the
+  // form and the entered lines stay visible below it.
 
   const setAmount = (bill: Bill, raw: string) => {
     fail("");
@@ -89,7 +91,15 @@ export default function CashAssignment({paymentId,amount,receiptAmount,bills,own
       fail("Result unknown. Check the payment history before retrying — the same request will not allocate twice.");
     } finally { setBusy(false); }
   }}>
+    {!bills.length && (
+      <p role="status" className="rounded-lg border border-[#e6c770] bg-[#fbf1d3] px-3 py-2 text-sm text-[#5c4200]">
+        {searchTerm
+          ? <>No open invoice for this shop matches “{searchTerm}”. Check the number, or clear the search to see every open bill. Anything you already entered below is kept.</>
+          : <>No open invoice for this shop fits an allocation. Check the number, holds and pending entries. Leave cash unallocated if unsure.</>}
+      </p>
+    )}
     <p>Enter how much of the {formatTaka(amount)} unallocated goes to each invoice. Split it across invoices or leave a remainder — nothing is allocated for you.</p>
+    <p aria-live="polite">Allocating <strong>{formatTaka(total)}</strong> of {formatTaka(amount)} — remainder unallocated <strong>{formatTaka(Math.max(0, remainder))}</strong>.</p>
     <div className="grid gap-2">
       {bills.map(b => {
         const line = lines[b.id];
@@ -104,8 +114,8 @@ export default function CashAssignment({paymentId,amount,receiptAmount,bills,own
       })}
     </div>
     {entered.length > 0 && <div aria-live="polite" className="grid gap-1">
+      <p className="font-semibold">Entered so far — kept across searches</p>
       {entered.map(l => <p key={l.id}>{l.number}: {formatTaka(l.entered)}</p>)}
-      <p>Allocating <strong>{formatTaka(total)}</strong> of {formatTaka(amount)} — remainder unallocated <strong>{formatTaka(Math.max(0, remainder))}</strong>.</p>
       {over && <p role="alert">Amounts exceed an invoice balance or the unallocated remainder.</p>}
     </div>}
     {owner ? <>

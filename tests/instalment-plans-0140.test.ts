@@ -103,23 +103,25 @@ test("closing the first instalment, then locking the second, links the row", asy
 });
 
 test("a Lock refusal leaves the later row TO_ARRANGE", async () => {
-  // Fresh plan on a second invoice, first instalment kept, then the
-  // shop's weekly cap is cut below the second instalment: the lock
-  // is refused and the row stays TO_ARRANGE.
-  const invCap = await db.createInvoice(shop, "INV-P4", 9000, "2026-12-20");
+  // Fresh plan on a fresh shop (the shared shop's other locked bills
+  // would block cutting its cap below this week's commitments),
+  // first instalment kept, then the shop's weekly cap is cut below
+  // the second instalment: the lock is refused and the row stays
+  // TO_ARRANGE.
+  const capShop = await db.createShop("Cap Plan Shop", "01710000083", 50000);
+  await db.setPermission(capShop, true, { capturedBy: "retailer", channel: "retailer-phone" });
+  const invCap = await db.createInvoice(capShop, "INV-P4", 9000, "2026-12-20");
   const lock1 = await db.lockPromiseAtomic(invCap, 3000, "2026-12-20");
   assert.equal(lock1.ok, true);
   const first = (await db.listPromises(1)).find((p) => p.invoice_id === invCap && p.status === "LOCKED");
   assert.ok(first);
   assert.equal((await db.closePromise(first.id, "KEPT")).ok, true);
-  await db.setShopWeeklyCap(shop,100);
+  await db.setShopWeeklyCap(capShop,100);
   const lock2 = await db.lockPromiseAtomic(invCap, 3000, "2026-12-27");
   assert.equal(lock2.ok, false);
   const plans = (await db.listInstalmentPlans(1)).filter((p) => p.invoice_id === invCap);
   assert.equal(plans[1].status, "TO_ARRANGE");
   assert.equal(plans[1].promise_id, null);
-  // Restore the cap for the remaining tests.
-  await db.setShopWeeklyCap(shop,50000);
 });
 
 test("settling the invoice closes the plan", async () => {

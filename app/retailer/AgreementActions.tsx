@@ -16,6 +16,23 @@ export function AgreementActions({invoiceId,version,bn,held,bill,remaining}:{bil
       setMessage(bn?"শুধু পূর্ণ সংখ্যায় টাকা লিখুন।":"Use whole taka in digits only.");
       return;
     }
+    if(action==="propose"){
+      const proposed=parseTakaInput(amount);
+      if(proposed>remaining){
+        setMessage(bn?`এই বিলে এখন ${formatTaka(remaining)} বাকি আছে — এর বেশি প্রস্তাব দেওয়া যাবে না। ${formatTaka(remaining)} বা তার কম লিখুন।`
+          :`This bill still owes ${formatTaka(remaining)} — a proposal cannot be more than that. Enter ${formatTaka(remaining)} or less.`);
+        return;
+      }
+      const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Dhaka",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+      const get=(t:string)=>parts.find(x=>x.type===t)?.value??"";
+      const today=`${get("year")}-${get("month")}-${get("day")}`;
+      if(!date){setMessage(bn?"পরিশোধের তারিখ বেছে নিন।":"Choose the payment date.");return;}
+      if(date<today){
+        setMessage(bn?`এই তারিখ (${date}) পেরিয়ে গেছে। আজ (${today}) বা পরের কোনো তারিখ বেছে নিন।`
+          :`That date (${date}) is in the past. Choose today (${today}) or a later date.`);
+        return;
+      }
+    }
     setBusy(true);setMessage("");
     try {
       const r=await fetch("/api/retailer/agreement",{method:"POST",headers:{...csrfHeaders(),"Content-Type":"application/json"},

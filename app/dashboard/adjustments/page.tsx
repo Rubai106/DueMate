@@ -23,7 +23,10 @@ export default async function AdjustmentsPage() {
     createdAt: String(a.created_at), decidedAt: a.decided_at ? String(a.decided_at) : null,
   }));
   const waiting = view.filter((a) => a.status === "submitted");
-  const approvedTotal = view.filter((a) => a.status === "approved").reduce((s, a) => s + a.amount, 0);
+  const approved = view.filter((a) => a.status === "approved");
+  const approvedTotal = approved.reduce((s, a) => s + a.amount, 0);
+  const drafts = view.filter((a) => a.status === "draft").length;
+  const rejected = view.filter((a) => a.status === "rejected").length;
   return (
     <>
       <TopBar section="credit notes" />
@@ -38,8 +41,9 @@ export default async function AdjustmentsPage() {
             {" "}Nobody approves their own note{policy.owner_self_approval ? ", except the owner when self-approval is switched on" : ""}.
           </p>
           <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <div><dt className="text-xs text-vault-muted">Waiting for approval</dt><dd className="font-vault text-xl">{waiting.length} · {formatTaka(waiting.reduce((s, a) => s + a.amount, 0))}</dd></div>
-            <div><dt className="text-xs text-vault-muted">Approved (shown below)</dt><dd className="font-vault text-xl">{formatTaka(approvedTotal)}</dd></div>
+            <div><dt className="text-xs text-vault-muted">Waiting for approval (shown first below)</dt><dd className="font-vault text-xl">{waiting.length} · {formatTaka(waiting.reduce((s, a) => s + a.amount, 0))}</dd></div>
+            <div><dt className="text-xs text-vault-muted">Approved — choose “Approved” in the list below to see them</dt><dd className="font-vault text-xl">{approved.length} · {formatTaka(approvedTotal)}</dd></div>
+            <div><dt className="text-xs text-vault-muted">Drafts · Rejected</dt><dd className="font-vault text-xl">{drafts} · {rejected}</dd></div>
           </dl>
         </section>
         <AdjustmentsPanel

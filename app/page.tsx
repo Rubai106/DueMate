@@ -232,7 +232,7 @@ export default async function LandingPage() {
           <div className="mt-20 grid grid-cols-1 gap-9 text-left min-[601px]:grid-cols-2 min-[901px]:grid-cols-4 min-[901px]:gap-14">
             <div className="rv border-t border-hairline pt-[30px]">
               <h3 className="text-base font-bold text-ink">Promise Lock</h3>
-              <p className="mt-[10px] text-[0.92rem] leading-[1.6] text-muted">The retailer sets one weekly limit for all their commitments. Staff never see the figure — only whether a proposal fits.</p>
+              <p className="mt-[10px] text-[0.92rem] leading-[1.6] text-muted">The retailer sets one weekly limit for all their commitments. Only the workspace owner sees the figure; other staff see only whether a proposal fits.</p>
             </div>
             <div className="rv border-t border-hairline pt-[30px]">
               <h3 className="text-base font-bold text-ink">Khata import</h3>
@@ -267,7 +267,7 @@ export default async function LandingPage() {
                 <li>Propose a different amount and date; nothing is agreed until they confirm the read-back.</li>
                 <li>Decline further collection contact; DueMate stops, and a later call is refused.</li>
                 <li>Ask for a person instead of the assistant at any point.</li>
-                <li>Share a weekly limit with a distributor only by their own consent — the figure is never shown to staff.</li>
+                <li>Share a weekly limit with a distributor only by their own consent — the figure is shown to the workspace owner only, never to other staff.</li>
               </ul>
             </div>
             <div>

@@ -55,7 +55,8 @@ test("J-P2-04: the Lock privacy explanation appears once", () => {
   const promises = app("dashboard/promises/page.tsx");
   // The canonical one: the Promises page intro (fullest version).
   // (The source spells the apostrophe as &apos; in JSX.)
-  assert.match(promises, /never the limit, never another distributor/, "the Promises intro still explains the Lock privacy");
+  assert.match(promises, /never another distributor&apos;s promises, and never how much room is left/, "the Promises intro still explains the Lock privacy");
+  assert.match(promises, /The limit figure itself is owner-only/, "the intro is honest that the owner can see the limit figure");
   // The panel no longer re-explains it, and the lock verdict no
   // longer carries the privacy line.
   assert.doesNotMatch(panel, /This screen never sees the cap/, "the panel intro repeat is gone");

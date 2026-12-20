@@ -337,6 +337,8 @@ export async function measuredImpact(
   from: string,
   to: string
 ): Promise<ImpactReport> {
+  if (from > to)
+    throw new Error(`From (${from}) is after To (${to}) — swap the dates to see results.`);
   const base = { distributorId, from, to, definitions: IMPACT_METRICS };
   if ((await isDisposableDemo()) || (await isSampleWorkspace(distributorId)) || (await isDemoSeedData(distributorId))) {
     return {
@@ -430,13 +432,15 @@ export async function measuredImpact(
           WHERE s.distributor_id = $1 AND f.status = 'OPEN'
             AND f.due_date < (now() AT TIME ZONE 'Asia/Dhaka')::date
             AND f.collectible > 0
-            AND NOT EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN')) AS overdue_outstanding,
+            AND NOT EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN')
+            AND NOT EXISTS (SELECT 1 FROM disputes d WHERE d.invoice_id = f.id AND d.status = 'OPEN')) AS overdue_outstanding,
         (SELECT count(*)::int
            FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id
           WHERE s.distributor_id = $1 AND f.status = 'OPEN'
             AND f.due_date < (now() AT TIME ZONE 'Asia/Dhaka')::date
             AND f.collectible > 0
-            AND NOT EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN')) AS overdue_invoices`,
+            AND NOT EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN')
+            AND NOT EXISTS (SELECT 1 FROM disputes d WHERE d.invoice_id = f.id AND d.status = 'OPEN')) AS overdue_invoices`,
       [distributorId, from, to, [...POLICY_GATED_EVENT_TYPES], [...POLICY_GATED_OUTCOMES]]
     )
   ).rows[0];

@@ -58,7 +58,7 @@ test("v0.11.11-11b: queue sort is Recommended, explained, and persisted", () => 
 // is labelled so the two identical selects are distinguishable.
 test("v0.11.11-12: demo defaults to a callable shop, dropdowns labelled", () => {
   const queue = app("dashboard/practice/page.tsx");
-  assert.match(queue, /sort\(\(a, b\) => Number\(!b\.disputed && b\.permission\) - Number\(!a\.disputed && a\.permission\)\)/, "practice shops are sorted callable-first");
+  assert.match(queue, /\.sort\(\(a, b\) => a\.dueDate\.localeCompare\(b\.dueDate\) \|\| a\.invoiceId - b\.invoiceId\)/, "practice invoices are sorted most-overdue first");
   const live = app("LiveCall.tsx");
   assert.match(live, /shops\.find\(\(s\) => !s\.disputed && s\.permission\)/, "LiveCall defaults to a callable shop");
   assert.match(live, /Shop for the practice conversation/, "LiveCall dropdown is labelled");

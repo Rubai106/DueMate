@@ -1,6 +1,6 @@
 import { cardCls, Kicker, TopBar } from "../ui";
 import { dashboardSession } from "../tenant";
-import { measuredImpact } from "@/lib/impact";
+import { measuredImpact, IMPACT_METRICS } from "@/lib/impact";
 import { formatTaka } from "@/lib/format";
 import { inputCls, ghostBtn } from "@/lib/ui";
 import { dhakaToday } from "@/lib/api-helpers";
@@ -31,7 +31,8 @@ export default async function ImpactPage({ searchParams }: { searchParams: SP })
   const today = dhakaToday();
   const to = isRealCalendarDate(sp.to ?? "") ? sp.to! : today;
   const from = isRealCalendarDate(sp.from ?? "") ? sp.from! : daysAgoISO(to, 89);
-  const report = await measuredImpact(distributorId, from, to);
+  const dateError = from > to ? `From (${from}) is after To (${to}) — swap the dates to see results.` : null;
+  const report = dateError ? null : await measuredImpact(distributorId, from, to);
 
   return (
     <>
@@ -63,7 +64,8 @@ export default async function ImpactPage({ searchParams }: { searchParams: SP })
               Invoice evidence timeline →
             </a>
           </form>
-          {report.demoExcluded && (
+          {dateError && <p role="alert" className="mt-3 rounded-lg border border-red-400/50 px-3 py-2 text-sm text-[#b3261e]">{dateError}</p>}
+          {report?.demoExcluded && (
             <p className="mt-3 rounded-xl border border-hairline p-3 text-sm">
               {report.demoNote}
             </p>
@@ -82,10 +84,10 @@ export default async function ImpactPage({ searchParams }: { searchParams: SP })
               </tr>
             </thead>
             <tbody>
-              {report.definitions.map((def) => {
-                const m = report.metrics?.find((x) => x.definition.key === def.key);
+              {(report?.definitions ?? IMPACT_METRICS).map((def) => {
+                const m = report?.metrics?.find((x) => x.definition.key === def.key);
                 const value = !m
-                  ? "Excluded (sample data)"
+                  ? (dateError ? "Not measured (dates reversed)" : "Excluded (sample data)")
                   : m.value === null
                     ? def.unit === "days"
                       ? "Unknown (no recorded resolution time)"
@@ -127,7 +129,7 @@ export default async function ImpactPage({ searchParams }: { searchParams: SP })
             </tbody>
           </table>
           <p className="mt-3 text-xs text-vault-muted">
-            Period measured: {report.from} to {report.to} (Asia/Dhaka). Current-state
+            Period measured: {report?.from ?? from} to {report?.to ?? to} (Asia/Dhaka). Current-state
             metrics are labelled “as of today” in their definition.
           </p>
         </section>

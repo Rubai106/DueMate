@@ -69,6 +69,8 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
   }
   const remainingOf = (f: Found) => Number(f.amount) - Number(f.allocated_total) - Number(f.credited_total);
   const shown = rows.filter((a) => filter === "all" || a.status === filter);
+  const countOf = (status: string) => rows.filter((a) => a.status === status).length;
+  const filterLabel = filter === "all" ? "All" : STATUS_LABEL[filter] ?? filter;
 
   return (
     <div className="mt-6 space-y-6">
@@ -140,15 +142,15 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
 
       <section className={cardCls} aria-labelledby="notes-list">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="notes-list" className="font-vault text-[1.05rem] font-semibold">Credit notes</h2>
+          <h2 id="notes-list" className="font-vault text-[1.05rem] font-semibold">Credit notes — {filterLabel} ({shown.length} · {formatTaka(shown.reduce((sum, a) => sum + a.amount, 0))})</h2>
           <label className="text-sm">Show{" "}
             <select className={inputCls + " ml-1 inline-block w-auto"} value={filter} onChange={(e) => setFilter(e.target.value)}>
-              <option value="submitted">Waiting for approval</option><option value="draft">Drafts</option>
-              <option value="approved">Approved</option><option value="rejected">Rejected</option><option value="all">All</option>
+              <option value="submitted">Waiting for approval ({countOf("submitted")})</option><option value="draft">Drafts ({countOf("draft")})</option>
+              <option value="approved">Approved ({countOf("approved")})</option><option value="rejected">Rejected ({countOf("rejected")})</option><option value="all">All ({rows.length})</option>
             </select>
           </label>
         </div>
-        {shown.length === 0 ? <p className="mt-3 text-sm text-vault-muted">Nothing here.</p> : (
+        {shown.length === 0 ? <p className="mt-3 text-sm text-vault-muted">No credit notes are {filterLabel.toLowerCase()}. {countOf("approved") > 0 && filter !== "approved" ? `There ${countOf("approved") === 1 ? "is 1 approved note" : `are ${countOf("approved")} approved notes`} — choose “Approved” above to see ${countOf("approved") === 1 ? "it" : "them"}.` : "Choose another view above to see other notes."}</p> : (
           <ul className="mt-3 space-y-3">
             {shown.map((a) => {
               const own = a.createdBy === meUsername;

@@ -12,8 +12,10 @@ export default function NotFound() {
       </a>
       <h1 className="mt-8 font-vault text-2xl font-semibold">Page not found</h1>
       <p className="mt-3 text-sm leading-relaxed text-vault-muted">
-        This link does not lead anywhere in DueMate. It may have expired —
-        retailer links work once and last 24 hours.
+        This link does not lead anywhere in DueMate. The page may have
+        moved, or the link may have expired. Check the address, or go
+        back to the home page and sign in again if you were working in
+        a workspace.
       </p>
       <a
         href="/"
@@ -22,7 +24,9 @@ export default function NotFound() {
         Go to DueMate home
       </a>
       <p className="mt-6 text-center text-sm text-muted">
-        Retailers never sign in — they use a private one-time link.
+        If a retailer sent you here from their bill link, that link works
+        once and lasts 24 hours — ask them to open the newest one, or
+        send a fresh link from the shop profile.
       </p>
     </main>
   );

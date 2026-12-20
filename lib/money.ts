@@ -7,10 +7,15 @@
 //
 //   owed         remaining on every invoice that is not settled.
 //   collectible  remaining on OPEN invoices with no open human-help
-//                escalation — the only money anyone may ask for. A
-//                bill a person is handling (collection paused) is
-//                on_hold, never collectible, even while its stored
-//                status is still OPEN.
+//                escalation and no open dispute — the only money
+//                anyone may ask for. A bill a person is handling
+//                (collection paused), a disputed bill, and every
+//                held/paused status (RETAILER_HOLD, *_REVIEW) is
+//                on_hold/disputed, never collectible, even while its
+//                stored status is still OPEN. This is THE definition:
+//                Today, Retailers, routes, ageing, impact and the
+//                profile all exclude the same set, and overdue
+//                amount + invoice count are the same set.
 //   overdue      the part of collectible past its due date (Dhaka date).
 //   disputed     on DISPUTED invoices: the amount in dispute (all of the
 //                remaining when the whole bill is disputed).
@@ -43,18 +48,21 @@ const POSITION_SQL = `
   WITH f AS (
     SELECT f.shop_id, f.status, f.due_date,
            CASE WHEN f.status = 'SETTLED' THEN 0 ELSE greatest(f.accounting_remainder, 0) END AS remaining,
-           CASE WHEN EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN')
+           CASE WHEN f.status <> 'OPEN'
+                  OR EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN')
+                  OR EXISTS (SELECT 1 FROM disputes d WHERE d.invoice_id = f.id AND d.status = 'OPEN')
                 THEN 0 ELSE f.collectible END AS collectible,
            f.pending_declarations, f.pending_adjustments,
-           (SELECT d.disputed_amount FROM disputes d WHERE d.invoice_id = f.id AND d.status = 'OPEN' ORDER BY d.id DESC LIMIT 1) AS disputed_amount
+           (SELECT d.disputed_amount FROM disputes d WHERE d.invoice_id = f.id AND d.status = 'OPEN' ORDER BY d.id DESC LIMIT 1) AS disputed_amount,
+           EXISTS (SELECT 1 FROM disputes d WHERE d.invoice_id = f.id AND d.status = 'OPEN') AS has_open_dispute
       FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id
      WHERE s.distributor_id = $1 AND ($3::int[] IS NULL OR f.shop_id = ANY($3::int[]))
   ), m AS (
     SELECT shop_id,
            sum(remaining) AS owed,
            sum(collectible) AS collectible,
-           sum(collectible) FILTER (WHERE due_date < $2::date) AS overdue,
-           sum(CASE WHEN status = 'DISPUTED' THEN least(coalesce(disputed_amount, remaining), remaining) ELSE 0 END) AS disputed,
+           sum(collectible) FILTER (WHERE collectible > 0 AND due_date < $2::date) AS overdue,
+           sum(CASE WHEN status = 'DISPUTED' OR has_open_dispute THEN least(coalesce(disputed_amount, remaining), remaining) ELSE 0 END) AS disputed,
            sum(pending_declarations) AS reported,
            sum(pending_adjustments) AS pending_credits,
            count(*) FILTER (WHERE remaining > 0) AS open_invoices,
@@ -122,4 +130,23 @@ export async function verifiedReceived(tenant: number, fromISO: string, toISO: s
         AND a.paid_at BETWEEN $2::date AND $3::date`,
     [tenant, fromISO, toISO]);
   return { amount: n(rows[0]?.amount), count: n(rows[0]?.count) };
+}
+
+/** One shop-status label from the money position (Retailers list).
+ *  "On hold" only when every open bill is held/paused/with a person
+ *  (nothing collectible); a shop with collectible overdue money reads
+ *  Overdue even if another bill is held, and a fully held shop never
+ *  reads Overdue just because the held bill is past its due date. */
+export function shopStatusLabel(p: MoneyPosition): { text: string; tone: "red" | "amber" | "green" | "grey" } {
+  if (p.owed <= 0) return { text: "Nothing owed", tone: "grey" };
+  if (p.collectible <= 0 && p.disputed > 0 && p.on_hold <= 0) return { text: "Disputed", tone: "red" };
+  if (p.collectible <= 0 && (p.on_hold > 0 || p.disputed > 0)) return { text: "On hold", tone: "amber" };
+  if (p.overdue > 0) return { text: "Overdue", tone: "amber" };
+  if (p.disputed > 0) return { text: "Disputed", tone: "red" };
+  if (p.on_hold > 0) return { text: "On hold", tone: "amber" };
+  if (p.reported > 0) return { text: "Cash to verify", tone: "amber" };
+  if (p.committed > 0) return { text: "Committed", tone: "green" };
+  if (p.proposals > 0) return { text: "Proposal sent", tone: "grey" };
+  if (p.collectible > 0) return { text: "Not yet due", tone: "grey" };
+  return { text: "Nothing owed", tone: "grey" };
 }

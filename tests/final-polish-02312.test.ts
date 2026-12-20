@@ -38,7 +38,8 @@ test("B: retailer balances use the accounting remainder (approved credit notes s
 test("C: a search for a settled invoice still finds its retailer", () => {
   const page = src("app/dashboard/retailers/page.tsx");
   assert.match(page, /if \(query \|\| show === "all"\) return true;/, "a search shows every match, settled or not");
-  assert.match(page, /return \{ text: "Nothing owed", tone: "grey" \}/, "a settled retailer reads Nothing owed, not paused");
+  assert.match(page, /const statusOf = shopStatusLabel;/, "the retailers list uses the shared status label");
+  assert.match(src("lib/money.ts"), /if \(p\.owed <= 0\) return \{ text: "Nothing owed", tone: "grey" \}/, "a settled retailer reads Nothing owed, not paused");
 });
 
 test("D: close-out validates dates before deriving default range", () => {

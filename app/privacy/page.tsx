@@ -34,7 +34,7 @@ export default function PrivacyPage() {
       <h2>What we do not do</h2>
       <ul>
         <li>No credit score is computed about a retailer, and nothing is sold or shared for advertising.</li>
-        <li>A retailer&apos;s weekly limit is never shown to the distributor&apos;s staff as a number.</li>
+        <li>A retailer&apos;s weekly limit is shown as a number to the workspace owner only, on the shop profile. Other staff never see the figure — they see only whether a proposal fits within it.</li>
         <li>Khata photos are read on our own server (Tesseract) and the file is deleted straight after reading; only the rows you confirm are saved.</li>
         <li>DueMate does not place phone calls on this release and sends no SMS.</li>
       </ul>

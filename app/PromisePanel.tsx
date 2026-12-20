@@ -21,6 +21,8 @@ export interface LockedPromise {
  id: number;
  label: string;
  promisedDate: string;
+ /** Still owed on the invoice; 0 means paid, so closing early is fine. */
+ outstanding?: number;
  originalPromisedDate?: string | null;
  deliveryLateDays: number;
  // The shop's delivery rule (days shifted per late day, max shift).
@@ -106,6 +108,16 @@ export default function PromisePanel({
  }) : null;
  const shiftDays = fairness?.shiftDays ?? 0;
  const shifted = fairness?.adjusted ?? "";
+ // Closing early would mark a commitment kept or broken before its day
+ // while money is still owed — neither is true yet. Kept/Broken stay
+ // disabled until the promised date arrives, or the bill is paid.
+ const todayDhaka = (() => {
+   const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+   const get = (t: string) => parts.find((x) => x.type === t)?.value ?? "";
+   return `${get("year")}-${get("month")}-${get("day")}`;
+ })();
+ const closeDueDate = shifted || prom?.promisedDate || "";
+ const closeTooEarly = !!prom && closeDueDate > todayDhaka && (prom.outstanding ?? 1) > 0;
 
  // v0.24.0: one request key per (invoice, amount, date) in this session,
  // so a double-click or retry records the proposal once.
@@ -460,16 +472,22 @@ export default function PromisePanel({
  ) : (
  <>
  <div className="mt-3 grid grid-cols-2 gap-2">
- <button onClick={() => closeOut("KEPT")} className={goldBtn}>
+ <button onClick={() => closeOut("KEPT")} disabled={closeTooEarly} className={goldBtn}>
  Kept — issue receipt
  </button>
  <button
  onClick={() => closeOut("BROKEN")}
- className="rounded-lg border border-hairline px-5 py-2.5 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-red-300 hover:text-[#b3261e]"
+ disabled={closeTooEarly}
+ className="rounded-lg border border-hairline px-5 py-2.5 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-red-300 hover:text-[#b3261e] disabled:cursor-not-allowed disabled:bg-black/[0.06] disabled:text-vault-muted/60 disabled:hover:border-hairline disabled:hover:text-vault-muted/60"
  >
  Broken
  </button>
  </div>
+ {closeTooEarly && (
+ <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+ Not due yet — this commitment is for {formatDateBD(closeDueDate)} and money is still owed, so it cannot be marked kept or broken today. These buttons open on the promised date, or sooner if the bill is paid in full.
+ </p>
+ )}
  {closeMsg && <p className="mt-3 text-sm leading-relaxed text-vault-ink/75">{closeMsg}</p>}
  </>
  )}

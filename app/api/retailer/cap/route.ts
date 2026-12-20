@@ -37,7 +37,15 @@ export async function POST(req: Request) {
   const shop = await retailerShop(retailer.shopId);
   if (!shop) return NextResponse.json({ error: "shop not found" }, { status: 404 });
   const cap = weeklyCap;
-  await setShopWeeklyCap(shop.id, cap);
+  try {
+    await setShopWeeklyCap(shop.id, cap);
+  } catch (e) {
+    // e.g. cap below this week's already-committed promises.
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : "The weekly limit could not be changed." },
+      { status: 400 }
+    );
+  }
   return NextResponse.json({
     shopId: shop.id,
     weeklyCap: cap,

@@ -51,7 +51,7 @@ test("2: dispute count includes human-review escalations, once per invoice", asy
   await db.createEscalation(invB, "disputed too", "");
   assert.equal((await db.sidebarCounts(1)).disputes, 2);
   const page = src("app/dashboard/disputes/page.tsx");
-  assert.match(page, /with human review below/);
+  assert.match(page, /human-review case/);
 });
 
 test("3: original due date survives the shift for ledger + evidence", async () => {

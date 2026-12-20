@@ -19,22 +19,29 @@ export default async function PracticePage() {
     listShops(distributorId), listInvoices(distributorId), getPermissionRecords(distributorId),
     openDisputeReasons(distributorId), invoicePaidTotals(distributorId), isDisposableDemo(),
   ]);
-  const byShop = new Map<number, typeof invoices>();
-  for (const inv of invoices) byShop.set(inv.shop_id, [...(byShop.get(inv.shop_id) ?? []), inv]);
-  const practiceShops = shops.map((shop) => {
-    const invs = byShop.get(shop.id) ?? [];
-    const primary = invs.find((i) => i.status === "DISPUTED") ?? invs.find((i) => i.status === "OPEN");
-    if (!primary) return null;
-    const rec = perms.get(shop.id);
-    return {
-      shopId: shop.id, shopName: shop.name, invoiceId: primary.id, number: primary.number, amount: primary.amount,
-      remaining: Math.max(0, netFace(primary) - (paid.get(primary.id) ?? 0)),
-      disputed: primary.status === "DISPUTED", disputeReason: primary.status === "DISPUTED" ? reasons.get(primary.id) ?? null : null,
-      permission: hasCallConsent(rec) || (demo && consentKind(rec) === "demo"),
-      consentLabel: consentVerdict(rec), consentBlockedState: consentBlockedState(rec, { demoWorkspace: demo }), consentWithdrawnAt: rec?.withdrawn_at ?? null,
-      phone: rec?.withdrawn_at ? "" : shop.phone,
-    };
-  }).filter((x) => x !== null).sort((a, b) => Number(!b.disputed && b.permission) - Number(!a.disputed && a.permission));
+  const shopById = new Map(shops.map((shop) => [shop.id, shop]));
+  // Every open invoice is practisable, not one per shop: a shop with
+  // four open bills contributes four entries. Most overdue first, so
+  // the picker opens on the bill that has waited longest.
+  const practiceShops = invoices
+    .filter((i) => i.status === "OPEN" || i.status === "DISPUTED")
+    .map((inv) => {
+      const shop = shopById.get(inv.shop_id);
+      if (!shop) return null;
+      const remaining = Math.max(0, netFace(inv) - (paid.get(inv.id) ?? 0));
+      if (remaining <= 0) return null;
+      const rec = perms.get(shop.id);
+      return {
+        shopId: shop.id, shopName: shop.name, invoiceId: inv.id, number: inv.number, amount: inv.amount,
+        remaining, dueDate: String(inv.due_date).slice(0, 10),
+        disputed: inv.status === "DISPUTED", disputeReason: inv.status === "DISPUTED" ? reasons.get(inv.id) ?? null : null,
+        permission: hasCallConsent(rec) || (demo && consentKind(rec) === "demo"),
+        consentLabel: consentVerdict(rec), consentBlockedState: consentBlockedState(rec, { demoWorkspace: demo }), consentWithdrawnAt: rec?.withdrawn_at ?? null,
+        phone: rec?.withdrawn_at ? "" : shop.phone,
+      };
+    })
+    .filter((x) => x !== null)
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.invoiceId - b.invoiceId);
 
   return (
     <>

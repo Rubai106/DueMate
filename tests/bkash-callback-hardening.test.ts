@@ -399,7 +399,7 @@ test("C8 GET redirect ?paymentID&status=success verifies and settles like POST",
   }
 });
 
-test("C8 GET redirect ?status=cancel leaves verification pending and makes NO bKash call", async () => {
+test("C8 GET redirect ?status=cancel fails the attempt (retry unlocked) and makes NO bKash call", async () => {
   const restore = await stubBkashFetch();
   try {
     mode = { query: { status: "Completed", amount: "attempt", currency: "BDT" } };
@@ -407,10 +407,11 @@ test("C8 GET redirect ?status=cancel leaves verification pending and makes NO bK
     calls = [];
     const { res, text } = await fireGetCallback(paymentID, "cancel");
     assert.equal(res.status, 200);
-    assert.match(text, /Payment awaiting verification/);
+    assert.match(text, /Payment did not go through/);
+    assert.match(text, /try paying again/);
     assert.doesNotMatch(text, /No money was taken/);
     assert.equal(calls.length, 0, "a cancel needs no grant, execute or query — no allocation posted");
-    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "pending_verification");
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "failed", "failed releases the reservation; owner re-check can still recover it");
     assert.equal(await db.paidTotalForInvoice(invGetCancel), 0);
     assert.equal((await db.listPayments()).filter((p) => p.invoice_id === invGetCancel).length, 0);
   } finally {
@@ -418,7 +419,7 @@ test("C8 GET redirect ?status=cancel leaves verification pending and makes NO bK
   }
 });
 
-test("C8 GET redirect ?status=failure leaves verification pending and makes NO bKash call", async () => {
+test("C8 GET redirect ?status=failure fails the attempt (retry unlocked) and makes NO bKash call", async () => {
   const restore = await stubBkashFetch();
   try {
     mode = { query: { status: "Completed", amount: "attempt", currency: "BDT" } };
@@ -426,10 +427,10 @@ test("C8 GET redirect ?status=failure leaves verification pending and makes NO b
     calls = [];
     const { res, text } = await fireGetCallback(paymentID, "failure");
     assert.equal(res.status, 200);
-    assert.match(text, /awaiting verification/);
+    assert.match(text, /Payment did not go through/);
     assert.doesNotMatch(text, /No money was taken/);
     assert.equal(calls.length, 0, "a failure at bKash's page needs no grant, execute or query");
-    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "pending_verification");
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "failed", "failed releases the reservation; owner re-check can still recover it");
     assert.equal(await db.paidTotalForInvoice(invGetFail), 0);
   } finally {
     restore();

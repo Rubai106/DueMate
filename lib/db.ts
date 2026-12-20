@@ -347,6 +347,19 @@ export async function setShopWeeklyCap(shopId: number, weeklyCap: number): Promi
   await withTx(async client => {
     const prev = await lockPolicy(client,shopId);
     if (!prev) throw Error("Shop missing");
+    // The cap may not drop below what is already committed this week
+    // (locked promises across the business, Monday–Sunday Dhaka week):
+    // a cap of 0 under a live ৳100 promise would silently break the
+    // Promise Lock invariant. Reject with the committed figure.
+    const committed = Number((await client.query(
+      `SELECT coalesce(sum(p.amount),0)::bigint AS total FROM promises p
+        JOIN invoices i ON i.id = p.invoice_id JOIN shops s ON s.id = i.shop_id
+       WHERE s.business_id = $1 AND p.status = 'LOCKED'
+         AND p.promised_date BETWEEN date_trunc('week', $2::date)::date
+                                 AND date_trunc('week', $2::date)::date + 6`,
+      [prev.id, dhakaTodayISO()])).rows[0]?.total ?? 0);
+    if (weeklyCap < committed)
+      throw Error(`Your weekly limit cannot be below the ${formatTaka(committed)} already committed this week. Choose ${formatTaka(committed)} or more, or wait until next week.`);
     await client.query("UPDATE businesses SET weekly_cap=$1,version=version+1 WHERE id=$2",[weeklyCap,prev.id]);
     await client.query(`INSERT INTO capacity_events(shop_id,business_id,kind,actor,reason,details)
       VALUES($1,$2,'cap','retailer','Retailer revised weekly limit',$3)`,[shopId,prev.id,JSON.stringify({prior:prev.weekly_cap,cap:weeklyCap,version:prev.version+1})]);
@@ -1940,10 +1953,13 @@ export async function listOpenPaymentReconciliations(distributorId?: number): Pr
     );
   }
   return q<PaymentReconciliationRow>(
-    `SELECT pr.* FROM payment_reconciliations pr
-     JOIN invoices i ON i.id = pr.invoice_id
-     JOIN shops s ON s.id = i.shop_id
-     WHERE pr.status = 'OPEN' AND s.distributor_id = $1 ORDER BY pr.id`,
+    `SELECT * FROM (
+       SELECT DISTINCT ON (pr.attempt_id) pr.* FROM payment_reconciliations pr
+       JOIN invoices i ON i.id = pr.invoice_id
+       JOIN shops s ON s.id = i.shop_id
+       WHERE pr.status = 'OPEN' AND s.distributor_id = $1
+       ORDER BY pr.attempt_id, pr.id DESC
+     ) deduped ORDER BY id`,
     [distributorId]
   );
 }
@@ -1969,7 +1985,7 @@ export async function listBkashAttemptsNeedingVerification(
   // answered for must never be crowded out of the panel); failed
   // attempts stay bounded to the latest 20.
   return q<BkashAttemptNeedingVerificationRow>(
-    `SELECT * FROM (
+    `SELECT * FROM (SELECT DISTINCT ON (id) * FROM (
        SELECT pa.*, i.number AS invoice_number
          FROM payment_attempts pa
          JOIN invoices i ON i.id = pa.invoice_id
@@ -1977,6 +1993,10 @@ export async function listBkashAttemptsNeedingVerification(
         WHERE s.distributor_id = $1
           AND pa.bkash_payment_id IS NOT NULL
           AND pa.status = 'pending_verification'
+          -- An attempt with an OPEN reconciliation item is already
+          -- listed as that item; never show the same attempt twice.
+          AND NOT EXISTS (SELECT 1 FROM payment_reconciliations pr
+                           WHERE pr.attempt_id = pa.id AND pr.status = 'OPEN')
        UNION ALL
        SELECT * FROM (
          SELECT pa.*, i.number AS invoice_number
@@ -1986,10 +2006,12 @@ export async function listBkashAttemptsNeedingVerification(
           WHERE s.distributor_id = $1
             AND pa.bkash_payment_id IS NOT NULL
             AND pa.status = 'failed'
+            AND NOT EXISTS (SELECT 1 FROM payment_reconciliations pr
+                             WHERE pr.attempt_id = pa.id AND pr.status = 'OPEN')
           ORDER BY pa.id DESC
           LIMIT 20
        ) recent_failed
-     ) attempts
+     ) attempts ORDER BY id, (status = 'pending_verification') DESC) deduped
      ORDER BY (status = 'pending_verification') DESC, id DESC`,
     [distributorId]
   );
@@ -2850,12 +2872,31 @@ export async function resolveDispute(invoiceId: number, note?: string, client?: 
     const unreviewed=await c.query(`SELECT 1 FROM allocation_reversals r JOIN payments p ON p.id=r.payment_id
       WHERE p.invoice_id=$1 AND p.source<>'HISTORICAL_ALLOCATION'
         AND NOT EXISTS(SELECT FROM allocation_reviews a WHERE a.original_payment=r.payment_id) LIMIT 1`,[invoiceId]);
-    const remainder=netFace(locked)-await paidTotalForInvoiceTx(c,invoiceId);
+    // Remaining from the same source every other surface reads
+    // (invoice_financial_state.accounting_remainder = face − verified
+    // − approved credits), clamped at 0 — never the original face.
+    const remainder=Math.max(0, Number((await c.query(
+      "SELECT accounting_remainder FROM invoice_financial_state WHERE id=$1",[invoiceId])).rows[0]?.accounting_remainder ?? 0));
     if(unreviewed.rowCount) await c.query("UPDATE invoices SET status='ALLOCATION_REVIEW' WHERE id=$1",[invoiceId]);
     else if(remainder<=0) await settleInvoiceTx(c,invoiceId);
     else await c.query("UPDATE invoices SET status=$1 WHERE id=$2",[review?"DELIVERY_REVIEW":"OPEN",invoiceId]);
     const status=(await c.query("SELECT status FROM invoices WHERE id=$1",[invoiceId])).rows[0].status;
-    if(reviewer) for(const row of resolved.rows) {
+    // A decision ends the human-review hold on this bill: open
+    // escalations close with it, so the invoice does not stay
+    // "with a person" (and uncollectible) after being decided.
+    await c.query("UPDATE escalations SET status='DONE' WHERE invoice_id=$1 AND status='OPEN'",[invoiceId]);
+    // History must record the decision even when no OPEN dispute row
+    // was flipped (already-resolved row): fall back to the latest
+    // dispute on the invoice if it has no decision yet.
+    let decidedRows = resolved.rows;
+    if (reviewer && decidedRows.length === 0) {
+      const latest = await c.query(
+        `SELECT d.id FROM disputes d WHERE d.invoice_id=$1
+          AND NOT EXISTS (SELECT 1 FROM dispute_decisions x WHERE x.dispute_id=d.id)
+          ORDER BY d.id DESC LIMIT 1`,[invoiceId]);
+      decidedRows = latest.rows;
+    }
+    if(reviewer) for(const row of decidedRows) {
       await c.query(`INSERT INTO dispute_decisions(dispute_id,actor_id,decision,resulting_status,remaining,outcome,adjustment_id)
         VALUES($1,$2,$3,$4,$5,$6,$7)`,[row.id,reviewer.actor,clean,status,remainder,reviewer.outcome??null,reviewer.adjustmentId??null]);
       await c.query("INSERT INTO dispute_events(dispute_id,actor,event,detail) VALUES($1,$2,'decided',$3)",
@@ -4479,7 +4520,7 @@ interface Actor { id: number; role: string }
  *  the reported remainder use the accounting remainder
  *  (netFace - verified paid) only. Counting reserved-unpaid as paid
  *  settled invoices that still owed the reserved amount. */
-async function outstandingForAdjustmentTx(client: pg.PoolClient, invoice: InvoiceRow): Promise<{ cap: number; accounting: number }> {
+async function outstandingForAdjustmentTx(client: pg.PoolClient, invoice: InvoiceRow): Promise<{ cap: number; accounting: number; reserved: number }> {
   const paid = await paidTotalForInvoiceTx(client, invoice.id);
   const reserved = await qOne<{ total: number }>(
     `SELECT COALESCE(SUM(amount),0) AS total FROM payment_attempts
@@ -4489,7 +4530,8 @@ async function outstandingForAdjustmentTx(client: pg.PoolClient, invoice: Invoic
     client
   );
   const accounting = netFace(invoice) - paid;
-  return { cap: accounting - Number(reserved?.total ?? 0), accounting };
+  const reservedTotal = Number(reserved?.total ?? 0);
+  return { cap: accounting - reservedTotal, accounting, reserved: reservedTotal };
 }
 
 async function adjustmentEventTx(client: pg.PoolClient, adjId: number, actor: number, action: string, from: string | null, to: string, note = "", selfApproved = false) {
@@ -4534,9 +4576,17 @@ export async function createAdjustment(input: {
     );
     if (!invoice) return { status: 404, body: { error: "invoice not found" } };
     if (invoice.status === "SETTLED") return { status: 409, body: { error: "this invoice is already settled" } };
-    const { cap: outstanding } = await outstandingForAdjustmentTx(client, invoice);
-    if (input.amount > outstanding) {
-      return { status: 409, body: { error: `the credit (৳${input.amount}) is more than the outstanding balance (৳${Math.max(0, outstanding)})`, outstanding: Math.max(0, outstanding) } };
+    const { cap, accounting, reserved } = await outstandingForAdjustmentTx(client, invoice);
+    if (input.amount > cap) {
+      // Outstanding is the accounting remainder (what is really owed);
+      // a live bKash reservation only caps how much may be credited
+      // right now — it must not make the message claim ৳0 is owed.
+      const outstanding = Math.max(0, accounting);
+      return { status: 409, body: {
+        error: reserved > 0 && input.amount <= outstanding
+          ? `the credit (৳${input.amount}) is more than can be credited right now (৳${Math.max(0, cap)}): ৳${outstanding} is outstanding, but ৳${reserved} is reserved by a bKash checkout that may still complete. Wait for it to finish or expire, then try again.`
+          : `the credit (৳${input.amount}) is more than the outstanding balance (৳${outstanding})`,
+        outstanding, creditCap: Math.max(0, cap) } };
     }
     await client.query("SELECT pg_advisory_xact_lock(hashtext('duemate:credit-note:' || $1::text))", [input.distributorId]);
     const seq = Number((await qOne<{ n: number }>(
@@ -4640,13 +4690,16 @@ export async function decideAdjustment(input: {
     if (state?.historical_hold) {
       return { status: 409, body: { error: "this invoice is in historical review — finish the review before crediting it" } };
     }
-    const { cap: outstanding, accounting } = await outstandingForAdjustmentTx(client, invoice);
-    if (adj.amount > outstanding) {
+    const { cap, accounting, reserved } = await outstandingForAdjustmentTx(client, invoice);
+    if (adj.amount > cap) {
+      const outstanding = Math.max(0, accounting);
       return {
         status: 409,
         body: {
-          error: `the balance changed since this note was submitted: ৳${Math.max(0, outstanding)} is now outstanding, the note is ৳${adj.amount}. Reject it and submit a corrected note.`,
-          outstanding: Math.max(0, outstanding),
+          error: reserved > 0 && adj.amount <= outstanding
+            ? `৳${outstanding} is outstanding, but ৳${reserved} is reserved by a bKash checkout that may still complete, so at most ৳${Math.max(0, cap)} can be credited right now. Wait for the checkout to finish or expire, then approve.`
+            : `the balance changed since this note was submitted: ৳${outstanding} is now outstanding, the note is ৳${adj.amount}. Reject it and submit a corrected note.`,
+          outstanding, creditCap: Math.max(0, cap),
         },
       };
     }
@@ -5006,14 +5059,17 @@ export async function ageingReport(distributorId: number, filter: AgeingFilter, 
     `SELECT ${BUCKET_SQL("$2")} AS bucket,
             count(DISTINCT f.shop_id) FILTER (WHERE f.status <> 'SETTLED')::int AS shops,
             count(*) FILTER (WHERE f.status <> 'SETTLED')::int AS invoices,
-            coalesce(sum(f.collectible) FILTER (WHERE f.status = 'OPEN' AND NOT ${HUMAN_HELD_SQL}), 0)::bigint AS outstanding,
+            coalesce(sum(f.collectible) FILTER (WHERE f.status = 'OPEN' AND NOT ${HUMAN_HELD_SQL}
+              AND NOT EXISTS (SELECT 1 FROM disputes dd WHERE dd.invoice_id = f.id AND dd.status = 'OPEN')), 0)::bigint AS outstanding,
             -- v0.24.0: on a partly disputed bill only the disputed part is
             -- 'disputed'; the undisputed rest is 'held' (collection on the
             -- bill stays paused until a person decides).
             coalesce(sum(CASE WHEN f.status = 'DISPUTED' THEN least(coalesce((SELECT dd.disputed_amount FROM disputes dd WHERE dd.invoice_id = f.id AND dd.status = 'OPEN' ORDER BY dd.id DESC LIMIT 1), greatest(f.amount - f.allocated_total - f.credited_total, 0)), greatest(f.amount - f.allocated_total - f.credited_total, 0)) END), 0)::bigint AS disputed,
             coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)) FILTER (WHERE f.status = 'HISTORICAL_REVIEW'), 0)::bigint AS in_review,
             coalesce(sum(CASE WHEN f.status IN ('ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD')
-                                   OR (f.status = 'OPEN' AND ${HUMAN_HELD_SQL}) THEN greatest(f.amount - f.allocated_total - f.credited_total, 0)
+                                   OR (f.status = 'OPEN' AND (${HUMAN_HELD_SQL}
+                                       OR EXISTS (SELECT 1 FROM disputes dd WHERE dd.invoice_id = f.id AND dd.status = 'OPEN')))
+                              THEN greatest(f.amount - f.allocated_total - f.credited_total, 0)
                               WHEN f.status = 'DISPUTED' THEN greatest(f.amount - f.allocated_total - f.credited_total, 0) - least(coalesce((SELECT dd.disputed_amount FROM disputes dd WHERE dd.invoice_id = f.id AND dd.status = 'OPEN' ORDER BY dd.id DESC LIMIT 1), greatest(f.amount - f.allocated_total - f.credited_total, 0)), greatest(f.amount - f.allocated_total - f.credited_total, 0)) END), 0)::bigint AS held,
             coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)) FILTER (WHERE f.status <> 'SETTLED'), 0)::bigint AS total_remainder,
             coalesce(sum(f.allocated_total), 0)::bigint AS verified_paid,
@@ -5069,7 +5125,7 @@ export async function ageingInvoices(distributorId: number, filter: AgeingFilter
 
 export interface RouteSummaryRow {
   route_id: number | null; route_name: string; sr_username: string | null; shops: number;
-  overdue_invoices: number; overdue_amount: number; disputed_invoices: number;
+  overdue_invoices: number; overdue_amount: number; disputed_invoices: number; human_invoices: number;
   active_commitments: number; verified_last_30: number; visits_today: number; visits_unreviewed: number;
 }
 
@@ -5081,10 +5137,19 @@ export async function routeSummaries(distributorId: number, asOf: string): Promi
     `WITH sh AS (SELECT id, route_id FROM shops WHERE distributor_id = $1),
      inv AS (SELECT sh.route_id,
                count(*) FILTER (WHERE f.status = 'OPEN' AND f.collectible > 0 AND f.due_date < $2::date
-                                  AND NOT EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN'))::int AS overdue_invoices,
-               coalesce(sum(f.collectible) FILTER (WHERE f.status = 'OPEN' AND f.due_date < $2::date
-                                  AND NOT EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN')), 0)::bigint AS overdue_amount,
-               count(*) FILTER (WHERE f.status = 'DISPUTED')::int AS disputed_invoices
+                                  AND NOT EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN')
+                                  AND NOT EXISTS (SELECT 1 FROM disputes d WHERE d.invoice_id = f.id AND d.status = 'OPEN'))::int AS overdue_invoices,
+               coalesce(sum(f.collectible) FILTER (WHERE f.status = 'OPEN' AND f.collectible > 0 AND f.due_date < $2::date
+                                  AND NOT EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN')
+                                  AND NOT EXISTS (SELECT 1 FROM disputes d WHERE d.invoice_id = f.id AND d.status = 'OPEN')), 0)::bigint AS overdue_amount,
+               -- Disputed/human-review cases: a bill with a person on it
+               -- counts here even while its stored status is still OPEN.
+               count(*) FILTER (WHERE greatest(f.accounting_remainder, 0) > 0
+                                  AND (f.status = 'DISPUTED'
+                                       OR EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN')
+                                       OR EXISTS (SELECT 1 FROM disputes d WHERE d.invoice_id = f.id AND d.status = 'OPEN')))::int AS disputed_invoices,
+               count(*) FILTER (WHERE greatest(f.accounting_remainder, 0) > 0
+                                  AND EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN'))::int AS human_invoices
              FROM invoice_financial_state f JOIN sh ON sh.id = f.shop_id GROUP BY sh.route_id),
      pr AS (SELECT sh.route_id, count(*)::int AS n FROM promises p JOIN invoices i ON i.id = p.invoice_id JOIN sh ON sh.id = i.shop_id
              WHERE p.status = 'LOCKED' GROUP BY sh.route_id),
@@ -5099,6 +5164,7 @@ export async function routeSummaries(distributorId: number, asOf: string): Promi
      SELECT r.id AS route_id, coalesce(r.name, 'No route') AS route_name, u.username AS sr_username,
             coalesce(cnt.n, 0) AS shops, coalesce(inv.overdue_invoices, 0) AS overdue_invoices,
             coalesce(inv.overdue_amount, 0) AS overdue_amount, coalesce(inv.disputed_invoices, 0) AS disputed_invoices,
+            coalesce(inv.human_invoices, 0) AS human_invoices,
             coalesce(pr.n, 0) AS active_commitments, coalesce(pay.total, 0) AS verified_last_30,
             coalesce(vis.today, 0) AS visits_today, coalesce(vis.unreviewed, 0) AS visits_unreviewed
      FROM r LEFT JOIN users u ON u.id = r.sr_user_id
@@ -5139,16 +5205,23 @@ export async function exportLedgerRows(distributorId: number, asOf: string) {
   );
 }
 
-/** Up to 20 open/disputed invoices matching an invoice number or shop name
- *  (for pickers that must work at tens of thousands of invoices). */
+/** Up to 20 collectible invoices matching an invoice number or shop name
+ *  (for cash/credit pickers that must work at tens of thousands of
+ *  invoices). Held, disputed and human-review bills are excluded —
+ *  nobody may allocate cash or credit against a paused bill — and
+ *  `collectible` is the outstanding remainder, not the face value. */
 export async function lookupInvoices(distributorId: number, query: string) {
   const like = `%${query.toLowerCase()}%`;
   return q<{ id: number; number: string; shop_name: string; amount: number; credited_total: number; allocated_total: number;
     collectible: number; pending_adjustments: number; status: string; due_date: string }>(
-    `SELECT f.id, f.number, s.name AS shop_name, f.amount, f.credited_total, f.allocated_total, f.collectible,
+    `SELECT f.id, f.number, s.name AS shop_name, f.amount, f.credited_total, f.allocated_total,
+            greatest(f.accounting_remainder, 0) AS collectible,
             f.pending_adjustments, f.status, f.due_date
      FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id
-     WHERE s.distributor_id = $1 AND f.status IN ('OPEN','DISPUTED') AND (lower(f.number) LIKE $2 OR lower(s.name) LIKE $2)
+     WHERE s.distributor_id = $1 AND f.status = 'OPEN' AND greatest(f.accounting_remainder, 0) > 0
+       AND NOT EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN')
+       AND NOT EXISTS (SELECT 1 FROM disputes d WHERE d.invoice_id = f.id AND d.status = 'OPEN')
+       AND (lower(f.number) LIKE $2 OR lower(s.name) LIKE $2)
      ORDER BY (lower(f.number) = lower($3)) DESC, f.due_date LIMIT 20`,
     [distributorId, like, query]
   );
