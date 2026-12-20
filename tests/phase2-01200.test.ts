@@ -310,7 +310,13 @@ test("item 14: simulated payments never headline or join real totals (source pin
   // v0.25.0: "Verified in <month>" comes from verifiedReceived, which
   // excludes simulated sources in SQL, like the money strip did.
   assert.match(dash, /verifiedReceived\(distributorId, monthStart, todayISO\)/, "dashboard figures come from the shared definition");
-  assert.match(src("lib/money.ts"), /a\.source NOT IN \('STRIPE_SIM','STRIPE'\)/, "simulated payments never count as verified");
+  // v0.25.4: verifiedReceived reads allocated_payments, whose view
+  // (migration 0034) only admits operational/demo/sandbox money —
+  // simulated payments carry environment='simulation' (0004/0034
+  // trigger) and never enter the view, so they never count.
+  assert.match(src("lib/money.ts"), /FROM allocated_payments a/, "verified totals come from the scoped view");
+  assert.match(src("migrations/0034_demo_workspace_bkash.js"), /environment IN \('demo','sandbox'\)/, "view admits only operational/demo/sandbox money");
+  assert.match(src("migrations/0034_demo_workspace_bkash.js"), /environment='simulation'/, "simulated sources are forced to simulation environment");
   const strip = src("lib/money-strip.ts");
   assert.match(strip, /isSimulatedPaymentSource/, "the strip excludes simulated payments by source");
   assert.match(strip, /STRIPE_SIM/, "simulated Stripe checkout never counts as collected");

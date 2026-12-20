@@ -165,7 +165,7 @@ test("outstanding reconstructed from exported files equals the database", async 
 test("docs carry one release truth (v0.25.4)", () => {
   const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
   for (const p of ["README.md", "DEPLOY.md", "docs/DEPLOYMENT.md", "docs/USER-GUIDE.md"]) {
-    assert.match(read(p), /v0\.25\.3/, `${p} not on v0.25.4`);
+    assert.match(read(p), /v0\.25\.4/, `${p} not on v0.25.4`);
     assert.doesNotMatch(read(p), /[Dd]eploy v0\.23\.[123]\b|[Ii]nstall v0\.23\.[123]\b/,
       `${p} still instructs deploying an old release`);
   }
