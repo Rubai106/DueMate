@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 // lib/tts-audio.ts, app/api/import/ocr and migrations.
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy" updated="12 December 2026" version={SIGNUP_CONSENT_VERSION}>
+    <LegalPage title="Privacy" updated="21 December 2026" version={SIGNUP_CONSENT_VERSION}>
       <p>
         DueMate is a receivables workspace used by a distributor (the &ldquo;workspace&rdquo;), its staff, and the
         retailers it supplies. The distributor decides which shops and invoices to put in DueMate and is responsible
@@ -27,6 +27,8 @@ export default function PrivacyPage() {
         <li><b>Workspace sign-up:</b> business name, owner name, a mobile number used as the sign-in name, a scrypt hash of the password (never the password), and the date and version of the terms you accepted. The mobile number is <b>not verified</b> by any code; the DueMate team confirms it with you (for example by calling back) before approval, and records how.</li>
         <li><b>Staff accounts:</b> name, mobile number (sign-in name), role, password hash, active sessions (8 hours).</li>
         <li><b>Ledger:</b> shop names and phone numbers, invoices, cash and bKash payment records, retailer commitments, disputes, delivery notes and delivery photos (up to 5 MB each, stored in the database), and an audit history of owner decisions that is never edited.</li>
+        <li><b>Dispute evidence:</b> notes and photos (PNG/JPEG, up to 2 MB each) that staff or the retailer attach to a dispute, stored in the database with the case. Do not put private details that the dispute does not need into evidence notes or photos.</li>
+        <li><b>Partner integrations (only if the workspace owner sets them up):</b> partner API keys (stored hashed) and webhook endpoint addresses, with delivery records. See &ldquo;Outside services&rdquo; for exactly what is sent.</li>
         <li><b>Retailer actions:</b> balance confirmations, disputes, proposals, refusals, requests for a person, the weekly limit the retailer sets, and recorded call permission with its source and version.</li>
         <li><b>Security records:</b> failed sign-in counts, signup attempts (network address and mobile, kept up to one day), and platform-administration decisions.</li>
       </ul>
@@ -43,7 +45,8 @@ export default function PrivacyPage() {
       <ul>
         <li><b>Groq (United States):</b> only when a workspace that has been approved uses the optional voice or AI-assisted negotiation. Spoken audio is sent for transcription and conversation text for a reply. Groq&apos;s own logs may be kept for up to 30 days under its terms.</li>
         <li><b>Google text-to-speech:</b> when a spoken reply is played, the reply text is sent to Google to make the audio.</li>
-        <li><b>bKash:</b> when a retailer chooses to pay with bKash (approved workspaces only), the amount and invoice reference go to bKash, and DueMate records the payment only after bKash&apos;s own status check confirms it.</li>
+        <li><b>bKash:</b> when a retailer chooses to pay with bKash (approved workspaces only), the amount and invoice reference go to bKash, and DueMate records the payment only after bKash&apos;s own status check confirms it. On the public sample workspace bKash runs in <b>sandbox</b> mode with sample data only — no real money moves, and sandbox payments cannot run in an operational workspace (nor live payments in the sample one).</li>
+        <li><b>Partner API and webhooks (only if the workspace owner enables them):</b> a partner system the owner authorises can read that workspace&apos;s invoices (invoice id and number, shop id, amount, currency, due date, status), and webhook notifications the owner registers receive the same ids-and-amounts payload when an invoice is created. No shop name, phone number or other contact detail is sent. Webhooks can never create, settle or change a ledger entry.</li>
         <li>Typed negotiation turns that DueMate understands on its own (an amount and date, yes, stop, a dispute, asking for a person) are not sent to any AI provider.</li>
       </ul>
 
@@ -64,7 +67,7 @@ export default function PrivacyPage() {
       <h2>Retailers&apos; choices</h2>
       <ul>
         <li>Confirm a balance, dispute it, decline further contact, or ask for a person — from the bills page at any time.</li>
-        <li>Give or withdraw permission for calls; saying &ldquo;stop&rdquo; in a conversation withdraws it.</li>
+        <li>Give or withdraw permission for calls; saying &ldquo;stop&rdquo; in a conversation withdraws it. Staff-started calls, visits and bill links then stop, and correcting the shop&apos;s phone number does not undo the withdrawal.</li>
         <li>Delete call transcripts from the bills page.</li>
       </ul>
 

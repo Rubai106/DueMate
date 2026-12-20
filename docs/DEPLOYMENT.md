@@ -29,7 +29,7 @@ npm run build && npm start              # http://localhost:3000
 ## Upgrading to v0.26.0
 
 1. Back up the database (`pg_dump --format=custom`).
-2. Deploy v0.26.0. Migrations `0038_contact_window_and_ai_errors` and `0039_phone_change_is_not_opt_out` run on boot. Both are additive. 0039 relabels permission rows that the phone-change trigger had turned off, so those retailers read as "no permission for the new number" instead of "asked not to be contacted"; each relabel is recorded in `consent_events`.
+2. Deploy v0.26.0. Migrations `0038_contact_window_and_ai_errors` and `0039_phone_change_is_not_opt_out` run on boot. Both are additive. 0039 relabels permission rows that the phone-change trigger had turned off, so those retailers read as "no permission for the new number" instead of "asked not to be contacted"; each relabel is recorded in `consent_events`. A real retailer withdrawal is preserved, never relabelled — an opted-out retailer stays opted out when staff correct the number.
 3. Check `/api/health/ready`: version 0.26.0, `pendingMigrations: 0`.
 4. **Contact hours now apply to bill links too.** The window is the workspace's own setting (Settings → Contact rules), else `CALL_HOURS_START`/`CALL_HOURS_END` on the server, else 09:00–20:00 Bangladesh time. Check the value in Settings after the upgrade.
 5. If Settings shows **AI assistance: Authentication failed**, add a fresh `GROQ_API_KEY` in Render → your service → Environment, redeploy or restart, then press **Retry test**.
@@ -38,9 +38,9 @@ npm run build && npm start              # http://localhost:3000
 
 Deploy v0.25.8; migration 0037 runs on boot. Major/minor live-E2E fixes.
 
-## Upgrading to v0.25.4
+## Upgrading to v0.25.3 / v0.25.4
 
-Deploy v0.25.4; migration `0036_sample_workspace_names` applies at start (additive: renames only the exact seeded sample distributors to business-facing sample names). bKash settlement verification retries not-yet-visible provider answers instead of failing a completed payment, and the owner can re-check a stuck attempt from Settlement. Never below v0.25.4 once 0036 data exists.
+Deploy v0.25.4 (migration `0036_sample_workspace_names` arrived with v0.25.3 and applies at start (additive: renames only the exact seeded sample distributors to business-facing sample names). bKash settlement verification retries not-yet-visible provider answers instead of failing a completed payment, and the owner can re-check a stuck attempt from Settlement. Never below v0.25.4 once 0036 data exists.
 
 ## Upgrading to v0.25.2
 
@@ -67,4 +67,4 @@ Take a daily `pg_dump --format=custom`. Test a restore every month with `npm run
 
 ## Deployment status
 
-As of 19 December 2026, the public deployment at `https://duemate-5gbr.onrender.com` reported version **0.24.0** on `/api/health/ready`. v0.25.0 has **not** been deployed. No production or staging deployment, data migration or live integration was performed for this release.
+v0.26.0 is merged to `main` via PR #53 (`eb504b5`), CI is green, and it is live at `https://duemate-5gbr.onrender.com` (free-tier hosting; all data synthetic). Check `/api/health/ready` for the running version and `pendingMigrations: 0` after any deploy.

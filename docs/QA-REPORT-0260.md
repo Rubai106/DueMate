@@ -1,7 +1,7 @@
 # QA report — v0.26.0 (full audit, defect fixes and redesign)
 
 - **Branch:** `fix/audit-redesign-0260`, from `main` at `d7fb7ae` (v0.25.8, migrations 0001–0037). Five commits.
-- **Results:** local runs only. GitHub was not linked to the build session, so nothing was pushed and no PR, CI run, merge or deployment exists. The live site refuses automated fetches, so it was not checked.
+- **Results:** the checks below are the local build-sandbox runs. The branch has since been **merged to `main` via PR #53 (`eb504b5`) and is live, with CI green**. A post-merge blocker fix is live on top: migration 0039 now preserves a real retailer withdrawal, so an opt-out survives a later phone correction (regression test 8b). The live site refuses automated fetches, so it was not checked from the sandbox.
 
 ## 1. The 13 reported defects
 
@@ -82,13 +82,14 @@ A small kit, `app/dashboard/kit.tsx`, gives one look across pages:
 | Visual QA, 3 widths | no overflow | — | — |
 | Real Groq key test | — | — | Blocked: no network route to api.groq.com (stub server used) |
 | bKash (sandbox or live) | — | — | Not run: no provider calls made |
-| GitHub push / PR / CI / merge | — | — | Blocked: GitHub not linked to this session |
-| Deployed version and live checks | — | — | Blocked: not deployed; the live site refuses automated fetches |
+| GitHub push / PR / CI / merge | merged via PR #53 (`eb504b5`) | — | CI green on `main` |
+| Deployed version and live checks | v0.26.0 live | — | Not checked from the build sandbox; the live site refuses automated fetches |
+| Post-merge blocker fix | opt-out survives phone correction (test 8b) | — | Live; adds one regression test to the suite counts above |
 
 ## 6. Remaining limitations
 
 See [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md). New this release:
 - The contact window is whole hours only, within the table's 06–12 / 18–23 limits.
 - SR visit recording respects the window.
-- A corrected phone number needs the retailer's permission again.
+- A corrected phone number needs the retailer's permission again — but a real opt-out is preserved across the correction, never relabelled as "no permission yet".
 - Legacy over-recorded cash is flagged for the owner to reject; it is not repaired automatically.

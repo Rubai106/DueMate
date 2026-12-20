@@ -2,12 +2,12 @@
 
 ## v0.26.0 results (20 December 2026, local build sandbox: PostgreSQL 16, production build, disposable `duemate_test`, `duemate_j_demo`, `duemate_demo`; never the live database)
 
-No GitHub Actions run exists for this branch: GitHub was not linked to the build session, so nothing was pushed. These are local results only.
+The table below is the local build-sandbox run. Since then the branch was **merged to `main` via PR #53 (`eb504b5`) and is live, with CI green** — CI installs the pinned SheetJS 0.20.3, so the one local failure below does not occur there. A post-merge blocker fix (a real retailer opt-out survives a phone correction, migration 0039 + regression test 8b) is live on top; it adds one regression test to the counts below.
 
 | Check | Result |
 |---|---|
 | Full suite (`npm test`, `duemate_test`) | **1,322 tests: 1,321 pass, 1 fail.** The failure is the SheetJS 0.20.3 pin: the sandbox cannot reach `cdn.sheetjs.com`, so it installed `xlsx@0.18.5` without changing the committed manifests. It fails on `main` too. Baseline `main` `d7fb7ae`: 1,308 tests, 1,307 pass, the same 1 fail. |
-| New regression tests (`tests/regressions-0260.test.ts`) | 14 tests covering all 13 reported defects, plus the phone-change opt-out bug. All pass. |
+| New regression tests (`tests/regressions-0260.test.ts`) | 14 tests covering all 13 reported defects, plus the phone-change opt-out bug. All pass. (Post-merge blocker fix adds test 8b: a real opt-out survives a phone correction.) |
 | Typecheck (`npx tsc --noEmit`) | clean |
 | ESLint | 0 errors, 428 warnings (same count as `main`) |
 | Production build | succeeds; `/api/health/ready` reports 0.26.0 with 0 pending migrations |
@@ -24,7 +24,7 @@ No GitHub Actions run exists for this branch: GitHub was not linked to the build
 **Not tested:**
 - **A valid key against the real Groq API.** The sandbox has no route to `api.groq.com`. The 401, 429 and 5xx paths and the success path are tested against a local stub server through `GROQ_API_BASE`.
 - **bKash.** No live or sandbox bKash calls were made; callback wording is pinned in source.
-- **Live site.** No checks were run against it; it refuses automated fetches.
+- **Live site.** No checks were run against it from the build sandbox; it refuses automated fetches. The merged release is live on `main` (`eb504b5`, PR #53) with CI green.
 
 
 ## v0.25.7 results (20 December 2026, local disposable PostgreSQL, production build, disposable `duemate_test` + `duemate_j_demo`; never the live database)
@@ -52,7 +52,7 @@ No GitHub Actions run exists for this branch: GitHub was not linked to the build
 | Every-page screenshots | 37 routes × desktop 1440 + mobile 390 = 74; no horizontal overflow, no visible "demo" wording |
 
 
-All results below come from **local runs in the build sandbox on 19 December 2026**: 2 CPU cores, PostgreSQL 16 on loopback, Node 22. **No GitHub Actions run exists for v0.25.0.** GitHub was not linked in the build session, so nothing was pushed. Local success is not a CI result.
+All results below come from **local runs in the build sandbox on 19 December 2026**: 2 CPU cores, PostgreSQL 16 on loopback, Node 22. **No GitHub Actions run existed for v0.25.0 at the time of these runs** (it was merged later). GitHub was not linked in the build session, so nothing was pushed then. Local success is not a CI result.
 
 ## v0.25.0 results
 
@@ -113,7 +113,7 @@ DATABASE_URL=postgres://…/duemate_test npm test   # node:test, DB-backed, refu
 npm run build
 ```
 
-CI (`.github/workflows/ci.yml`) runs on every push and on pull requests to `main`. Since v0.25.0 the main job also checks migration idempotency, and a separate `journeys` job runs `npm run doctor` and the eight journeys against a built server. The main job's steps are:
+CI (`.github/workflows/ci.yml`) runs on every push and on pull requests to `main`. Since v0.25.0 the main job also checks migration idempotency, and a separate `journeys` job runs `npm run doctor` and the nine journeys (`scripts/journeys-0260.mjs`, 119 checks) against a built server. CI is green on `main` at v0.26.0. The main job's steps are:
 1. `npm ci`
 2. lint
 3. typecheck
@@ -169,7 +169,7 @@ Updated pins: tests that asserted old behaviour now assert the stricter rules. S
 
 ## Browser journeys
 
-**Current (v0.25.0):** `scripts/journeys-0250.mjs` (8 journeys, CI) and `scripts/browser-check-hardening.mjs`; `scripts/browser-check-interactions.mjs` also runs in CI. **Superseded — do not trust a red/green from them on v0.25.0:** `scripts/browser-check.mjs` (v0.21.x copy/labels), `scripts/journeys-0240.mjs` (v0.24.0 UI names) and `scripts/review-browser.mjs` (pre-overhaul). Each carries a SUPERSEDED header; they are kept for history, not deleted. The v0.24.0 record below is history.
+**Current (v0.26.0):** `scripts/journeys-0260.mjs` (9 journeys, 119 checks, CI) and `scripts/browser-check-hardening.mjs`; `scripts/browser-check-interactions.mjs` also runs in CI. **Superseded — do not trust a red/green from them on v0.26.0:** `scripts/browser-check.mjs` (v0.21.x copy/labels), `scripts/journeys-0240.mjs` (v0.24.0 UI names), `scripts/journeys-0250.mjs` (v0.25.0, 8 journeys) and `scripts/review-browser.mjs` (pre-overhaul). They are kept for history, not deleted. The v0.24.0 record below is history.
 
 `scripts/journeys-0240.mjs` ran a production build, real Chrome and a fresh disposable `_demo` database. The browser is blocked from every origin but the app. Result: **50 checks, 0 failed** ([evidence/journeys/journeys.json](evidence/journeys/journeys.json), screenshots in the same folder).
 

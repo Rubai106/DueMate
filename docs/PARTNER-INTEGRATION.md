@@ -1,7 +1,10 @@
 # Partner integration
 
 Read-only partner access to one DueMate workspace, plus outbound
-webhook notifications. Machine-readable contract:
+webhook notifications. Checked against the code at v0.26.0: the
+partner contract did not change in that release. What leaves
+DueMate through this surface is ids and money identity only (see
+the payload notes below) — no shop name, no phone number. Machine-readable contract:
 [`openapi-partner.yaml`](./openapi-partner.yaml). Implementation:
 `lib/partner.ts`, `lib/webhook-sender.ts`, `app/api/partner/v1/`, migration `0022`.
 
