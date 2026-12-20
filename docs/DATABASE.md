@@ -43,6 +43,7 @@ PostgreSQL 16 (the version CI and the local suite run against; the live deployme
 | `0034_demo_workspace_bkash` | v0.25.1 | `distributors.is_demo` (seeded sample workspaces only); sandbox bKash create/settle/count scoped to the sample workspace or a disposable dataset; attempt environment carried onto payments; `allocated_payments` view rescoped. Additive; `down()` refuses. |
 | `0035_bkash_checkout_reuse` | v0.25.2 | `payment_attempts.bkash_url` (hosted-checkout URL stored on the attempt; an identical Pay retry returns the same open checkout instead of refusing on its own reservation). Additive; `down()` refuses. |
 | `0036_sample_workspace_names` | v0.25.4 | Renames the seeded sample distributors to business-facing sample names (only the exact seeded names; owner-renamed workspaces untouched). Additive; `down()` refuses. |
+| `0037_shop_change_route` | v0.25.8 | `shop_changes` route-move events for the complete shop record. Additive; `down()` refuses. |
 | `0033_follow_up_initiator_shop_changes` | v0.25.0 | `follow_up_reviews.initiated_by` (us / retailer — a conversation the retailer started needs no call permission); append-only `shop_changes` (retailer name and contact preference edits) and `workspace_changes` (business name and owner name edits). Additive; `down()` refuses. |
 
 ## Core model

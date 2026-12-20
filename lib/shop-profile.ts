@@ -35,6 +35,19 @@ export async function shopProfile(tenant: number, shopId: number, role = ""): Pr
      WHERE s.id=$1 AND s.distributor_id=$2`, [shopId, tenant])).rows[0];
   if (!shop) return null;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
+  // Weekly-cap figures are owner-only (see weekly_cap above): the
+  // full record shows THAT the cap changed to every staff role, but
+  // the numbers only to the owner.
+  const capDetail = role === "admin"
+    ? `'৳' || coalesce(ce.details->>'prior', '?') || ' → ৳' || coalesce(ce.details->>'cap', '?') || ' · ' || ce.reason`
+    : `ce.reason`;
+  // Payment events follow the allocated_payments scope: operational
+  // always; demo/sandbox only inside a demo scope (disposable
+  // dataset or this tenant is a demo workspace) — the full record
+  // used to hide a sample workspace's own payments entirely.
+  const paymentEnv = `(p.environment='operational' OR p.environment IS NULL
+    OR (p.environment IN ('demo','sandbox') AND ((SELECT disposable FROM dataset_settings)
+        OR EXISTS (SELECT 1 FROM distributors WHERE id=$2 AND is_demo))))`;
   const [inv, timeline, proposals, ours, decisions, promises] = await Promise.all([
     pool.query(
       `SELECT f.id, f.number, f.amount, f.due_date::text AS due_date, f.status, f.allocated_total AS allocated, f.credited_total AS credited,
@@ -55,7 +68,7 @@ export async function shopProfile(tenant: number, shopId: number, role = ""): Pr
          UNION ALL
          SELECT p.created_at, 'payment', CASE WHEN p.matched THEN 'Payment verified' ELSE 'Payment reported — not verified' END,
                 inv.number || ' · ' || '৳' || to_char(p.amount, 'FM999,999,999,990') || ' · ' || p.source, CASE WHEN p.matched THEN 'verified' ELSE 'reported' END
-           FROM payments p JOIN inv ON inv.id=p.invoice_id WHERE p.environment='operational' OR p.environment IS NULL
+           FROM payments p JOIN inv ON inv.id=p.invoice_id WHERE ${paymentEnv}
          UNION ALL
          SELECT r.created_at, 'reversal', 'Payment allocation reversed', inv.number || ' · ' || '৳' || to_char(r.original_amount, 'FM999,999,999,990') || ' · ' || left(r.reason, 120), 'info'
            FROM allocation_reversals r JOIN payments p ON p.id=r.payment_id JOIN inv ON inv.id=p.invoice_id
@@ -88,7 +101,53 @@ export async function shopProfile(tenant: number, shopId: number, role = ""): Pr
          SELECT v.created_at, 'visit', 'Field visit · ' || replace(v.outcome, '_', ' '),
                 coalesce('৳' || to_char(v.proposed_amount, 'FM999,999,999,990') || ' by ' || v.proposed_date::text || ' (staff-entered) · ', '') || left(v.note, 120), 'info'
            FROM field_visits v WHERE v.shop_id=$1 AND v.distributor_id=$2
-       ) t ORDER BY at DESC LIMIT 150`, [shopId, tenant]),
+         UNION ALL
+         -- Payment confirmation is its own moment (owner confirms
+         -- reported cash): matched_at after created_at. A payment
+         -- verified at recording has matched_at = created_at and is
+         -- already the 'payment' entry above, not a second event.
+         SELECT p.matched_at, 'payment_confirmation', 'Payment confirmed',
+                inv.number || ' · ' || '৳' || to_char(p.amount, 'FM999,999,999,990') || ' · ' || p.source, 'verified'
+           FROM payments p JOIN inv ON inv.id=p.invoice_id
+          WHERE p.matched_at IS NOT NULL AND p.matched_at > p.created_at
+            AND ${paymentEnv}
+         UNION ALL
+         SELECT c.created_at, 'balance_confirmation', 'Balance confirmed by the retailer',
+                inv.number || ' · ' || '৳' || to_char(c.amount, 'FM999,999,999,990') || coalesce(' · ' || nullif(left(c.note, 120), ''), ''), 'agreed'
+           FROM confirmations c JOIN inv ON inv.id=c.invoice_id
+         UNION ALL
+         SELECT ce.effective_at, 'cap', 'Weekly limit · ' || replace(ce.kind, '_', ' '),
+                ${capDetail} || ' · by ' || ce.actor, 'info'
+           FROM capacity_events ce JOIN shops s2 ON s2.id=ce.shop_id
+          WHERE ce.shop_id=$1 AND s2.distributor_id=$2
+         UNION ALL
+         SELECT ce.recorded_at, 'consent',
+                CASE WHEN ce.allowed THEN 'Call permission granted' ELSE 'Call permission switched off / withdrawn' END,
+                'via ' || ce.channel || ' · ' || ce.scope || coalesce(' · version ' || ce.version, '') || ' · recorded by ' || ce.actor,
+                CASE WHEN ce.allowed THEN 'agreed' ELSE 'disputed' END
+           FROM consent_events ce JOIN shops s2 ON s2.id=ce.shop_id
+          WHERE ce.shop_id=$1 AND s2.distributor_id=$2
+         UNION ALL
+         -- Contact attempts/outcomes. 'follow_up' rows duplicate the
+         -- follow_up_reviews entry above, so they are not repeated.
+         SELECT ce.created_at, 'contact', 'Contact · ' || replace(ce.event_type, '_', ' '),
+                ce.outcome || coalesce(' · ' || nullif(left(ce.policy_result, 160), ''), '') || ' · by ' || ce.actor, 'info'
+           FROM contact_events ce
+          WHERE ce.shop_id=$1 AND ce.distributor_id=$2 AND ce.event_type <> 'follow_up'
+         UNION ALL
+         SELECT ca.valid_from, 'contact', 'Contact number recorded',
+                CASE WHEN ca.valid_until IS NULL THEN 'current number on record' ELSE 'number since replaced' END, 'info'
+           FROM contact_assignments ca JOIN shops s2 ON s2.id=ca.shop_id
+          WHERE ca.shop_id=$1 AND s2.distributor_id=$2
+         UNION ALL
+         SELECT sc.created_at,
+                CASE sc.field WHEN 'route' THEN 'route' WHEN 'name' THEN 'shop_change' ELSE 'contact' END,
+                CASE sc.field WHEN 'route' THEN 'Route changed' WHEN 'name' THEN 'Shop name changed'
+                              WHEN 'preferred_contact' THEN 'Preferred contact changed' ELSE 'Contact note changed' END,
+                coalesce(nullif(left(sc.old_value, 120), ''), '(none)') || ' → ' || coalesce(nullif(left(sc.new_value, 120), ''), '(none)'), 'info'
+           FROM shop_changes sc
+          WHERE sc.shop_id=$1 AND sc.distributor_id=$2
+       ) t ORDER BY at DESC LIMIT 300`, [shopId, tenant]),
     pool.query(`SELECT count(*)::int AS n FROM commitment_proposals WHERE shop_id=$1 AND distributor_id=$2 AND status='awaiting_retailer' AND promised_date >= (now() AT TIME ZONE 'Asia/Dhaka')::date AND created_at >= now() - interval '14 days'`, [shopId, tenant]),
     pool.query(`SELECT count(*) FILTER (WHERE due_date < $3::date)::int AS overdue, count(*)::int AS open FROM distributor_commitments
                 WHERE shop_id=$1 AND distributor_id=$2 AND status='open'`, [shopId, tenant, today]),

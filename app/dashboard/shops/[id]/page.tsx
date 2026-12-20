@@ -113,7 +113,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
           <div className="flex flex-wrap gap-2">
             {urgent && <a className="inline-flex min-h-11 items-center rounded-md bg-vault-gold px-4 text-sm font-semibold text-white hover:bg-vault-goldsoft" href={`/dashboard/follow-up/${urgent.id}`}>Follow up</a>}
             {urgent && <a className={btn} href={`/dashboard/follow-up/${urgent.id}?mode=visit`}>Record a visit</a>}
-            <a className={btn} href="/dashboard/add-records">Add invoice</a>
+            <a className={btn} href={`/dashboard/add-records?shopId=${p.shop.id}`}>Add invoice</a>
             <a className={btn} href="/dashboard/settlement#record">Record cash received</a>
           </div>
         </div>

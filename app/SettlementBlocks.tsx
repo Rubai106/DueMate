@@ -103,6 +103,10 @@ export default function SettlementBlocks({
  const trxSelId = openInvoices.some((i) => i.id === trxInvId) ? trxInvId : (openInvoices[0]?.id ?? 0);
  const offlineSelId = shops.some((s) => s.id === offlineShopId) ? offlineShopId : (shops[0]?.id ?? 0);
  const hasInvoices = openInvoices.length > 0;
+ // Cash for a bill can never exceed what it still owes — disable the
+ // record button (figure named below) instead of bouncing off submit.
+ const cashSel = openInvoices.find((i) => i.id === cashSelId);
+ const cashOverBalance = !!cashSel && cashAmount !== "" && parseTakaInput(cashAmount) > cashSel.remaining;
 
  // Pending cash the viewer may see: the owner sees every staff
  // member's recorded cash; staff see only the cash they recorded
@@ -332,7 +336,7 @@ export default function SettlementBlocks({
  </div>
  <button
  onClick={cashRecord}
- disabled={busy !== "" || refreshing || !cashAmount}
+ disabled={busy !== "" || refreshing || !cashAmount || cashOverBalance}
  className={`${goldBtn} mt-3 w-full`}
  >
  {busy === "cash" ? "Recording…" : "Record cash collected"}
@@ -340,6 +344,11 @@ export default function SettlementBlocks({
  {!cashAmount && busy === "" && (
  <p className="mt-2 text-xs leading-relaxed text-vault-muted">
  Enter the amount above first — the button stays grey until there is one.
+ </p>
+ )}
+ {cashOverBalance && cashSel && (
+ <p role="alert" className="mt-2 text-xs font-semibold leading-relaxed text-[#b3261e]">
+ That is more than the {formatTaka(cashSel.remaining)} still owed on {cashSel.number}. Record {formatTaka(cashSel.remaining)} or less here, or record the extra as cash received offline below.
  </p>
  )}
  <p className="mt-3 text-xs text-vault-muted">Recorded under your signed-in staff account — no name to type.</p>

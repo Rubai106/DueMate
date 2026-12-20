@@ -298,7 +298,7 @@ test("item 4c: the receipt verifier input has a programmatic label and a visible
   const page = src("app/receipts/verify/page.tsx");
   assert.match(page, /<label htmlFor="receipt-code"/, "a <label> names the input");
   assert.match(page, /id="receipt-code"/, "the input has the id the label points at");
-  assert.match(page, /aria-label="Receipt code"/, "the input also carries an aria-label");
+  assert.match(page, /aria-label="Receipt code · রসিদের কোড"/, "the input also carries an aria-label");
   // v0.16.0, P2 batch, audit J-P2-03: the ring lives in the shared
   // inputCls now (lib/ui.ts) — asserted there, and the verifier
   // input must use inputCls. Same assertion, same strength; the

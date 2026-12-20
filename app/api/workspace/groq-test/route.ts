@@ -41,15 +41,21 @@ export async function POST(req: Request) {
       [{ role: "user", content: "Reply with the single word: OK" }],
       { timeoutMs: 15_000, temperature: 0, maxTokens: 8 }
     );
+    let recorded = false;
     try {
-      await finalizeAiUsage(reservation.reservationId!, {
+      recorded = await finalizeAiUsage(reservation.reservationId!, {
         success: true, model: result.model,
         inputTokens: result.inputTokens, outputTokens: result.outputTokens,
       });
     } catch { /* reservation still counts; the test itself succeeded */ }
     return NextResponse.json({
       ok: true,
-      message: `Groq answered (${result.model}). AI assistance is working — the row above now shows the successful test.`,
+      // Only claim the status row flipped when the outcome was
+      // actually recorded — a failed finalize leaves the row
+      // 'reserved', which the status derivation ignores.
+      message: recorded
+        ? `Groq answered (${result.model}). AI assistance is working — the row above now shows the successful test.`
+        : `Groq answered (${result.model}). AI assistance is working, but the result could not be recorded, so the row above may not update — retry the test to refresh it.`,
     });
   } catch (e) {
     try {

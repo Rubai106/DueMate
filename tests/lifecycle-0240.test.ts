@@ -240,7 +240,7 @@ test("dispute: reference, partial amount, opened-by and an opening event", async
   assert.equal(detail.events[0].event, "opened");
   assert.equal(detail.category_label, "Missing or damaged products");
   const full = await db.openDispute(await inv("LC-21", 5000), "whole bill wrong", "WRONG_AMOUNT", undefined, { openedBy: "staff:1", disputedAmount: 5000 });
-  assert.equal((await pool.query("SELECT disputed_amount FROM disputes WHERE id=$1", [full])).rows[0].disputed_amount, null, "the whole remainder is recorded as a full dispute");
+  assert.equal((await pool.query("SELECT disputed_amount FROM disputes WHERE id=$1", [full])).rows[0].disputed_amount, 5000, "the whole remainder is frozen as the disputed amount at opening (not NULL, which floated with the balance)");
 });
 
 test("dispute evidence: notes and photos (type sniffed), size limit, retailer only on own shop, decided disputes closed", async () => {

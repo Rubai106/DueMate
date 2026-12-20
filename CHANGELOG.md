@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.25.8 — major/minor live-E2E fixes (20 Dec)
+bKash trxID never overwritten (mismatch refused), dispute amount frozen at opening, shop full-record includes payment/confirmation/cap/consent/contact/route events (migration 0037), Groq status finalized-only, Practice eligible-first default, cap-0 guard; UI minors: shop preselect, dropdown refresh, blank-limit stated, retailer link URL/QR, over-balance submit disabled, find-invoice clear, filter links, revoked invite hidden, ageing held label, Bangla receipt labels, chip contrast, copy typos.
+
 ## v0.25.7 — seven medium live-E2E fixes (20 Dec)
 Retailer English errors, dispute snapshot labelling + correction auto pending credit, human-review resolve, Practice consent consistency, follow-up count, Groq retry test, bKash recheck speed/stale clearing.
 

@@ -45,44 +45,45 @@ export default async function VerifyReceiptPage({
         Due<span className="text-accent">Mate</span>
       </a>
       <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.3em] text-accent">PromiseProof</p>
-      <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">Check a receipt</h1>
+      <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">Check a receipt <span className="block text-2xl">রসিদ যাচাই করুন</span></h1>
 
       {/* Programmatic label (v0.11.16, review item 10): the input used
           to have a placeholder but no label. The focus ring is a real
           visible ring, not just a border change — the default outline
           is removed, so focus must not rely on the border alone. */}
       <label htmlFor="receipt-code" className="mx-auto mt-8 block w-full max-w-md text-left text-sm font-semibold text-ink">
-        Receipt code
+        Receipt code · রসিদের কোড
       </label>
       <form method="get" className="mx-auto mt-2 flex w-full max-w-md gap-2">
         <input
           id="receipt-code"
           name="code"
           defaultValue={code}
-          aria-label="Receipt code"
-          placeholder="Receipt code, e.g. DM-K7M2QX9P4R8T3W6Z"
+          aria-label="Receipt code · রসিদের কোড"
+          placeholder="Receipt code / রসিদের কোড, e.g. DM-K7M2QX9P4R8T3W6Z"
           className={inputCls}
         />
         <button
           type="submit"
           className={`${goldBtn} shrink-0`}
         >
-          Check
+          Check · যাচাই করুন
         </button>
       </form>
 
       {!code && (
         <p className="mt-8 text-sm leading-relaxed text-muted">
-          Enter a PromiseProof receipt code above, or scan the QR on a receipt. No login needed.
+          Enter a PromiseProof receipt code above, or scan the QR on a receipt. No login needed. উপরে রসিদের কোড লিখুন, অথবা রসিদের QR স্ক্যান করুন। লগইন লাগবে না।
         </p>
       )}
 
       {code && !result && (
         <div className="mx-auto mt-8 max-w-md rounded-2xl border border-[#b3261e]/40 bg-[#b3261e]/5 p-6 text-left">
-          <b className="font-display text-xl font-black text-[#b3261e]">Not a valid receipt ✕</b>
+          <b className="font-display text-xl font-black text-[#b3261e]">Not a valid receipt · এটি সঠিক রসিদ নয় ✕</b>
           <p className="mt-2 text-sm leading-relaxed text-[#454b42]">
             No receipt with code <span className="font-mono font-bold">{code}</span> exists.
             Check the code for a typo, or ask the distributor for the correct one.
+            এই কোডে কোনো রসিদ নেই। কোডটি আবার মিলিয়ে দেখুন, অথবা পরিবেশকের কাছে সঠিক কোডটি চান।
           </p>
         </div>
       )}
@@ -96,7 +97,7 @@ export default async function VerifyReceiptPage({
           }`}
         >
           <b className={`font-display text-xl font-black ${result.valid ? "text-accent" : "text-[#b3261e]"}`}>
-            {result.valid ? "Valid receipt ✓" : "Receipt does not check out ✕"}
+            {result.valid ? "Valid receipt · সঠিক রসিদ ✓" : "Receipt does not check out · রসিদটি মিলছে না ✕"}
           </b>
           <p className="mt-2 text-sm leading-relaxed text-[#454b42]">
             {result.valid
@@ -104,19 +105,19 @@ export default async function VerifyReceiptPage({
               : "This receipt's facts do not match its fingerprint — it may have been altered. Ask a person to review it."}
           </p>
           <div className="mt-4 space-y-1.5 border-t border-dashed border-hairline pt-4 font-mono text-[13px]">
-            <p className="flex justify-between"><span className="text-muted">Receipt</span><b>#{result.code}</b></p>
+            <p className="flex justify-between"><span className="text-muted">Receipt · রসিদ</span><b>#{result.code}</b></p>
             <p>Evidence: {result.kind} · {result.provenance} · {result.environment}</p>
             {result.kind !== "payment" && <p>Payment requires a separate verified allocation.</p>}
             {result.amended && <p>{result.kind==="payment"?"Payment allocation reversed. The original amount remains in history.":"Agreement changed. The original terms remain below."}</p>}
-            <p className="flex justify-between"><span className="text-muted">Amount</span><b>{formatTaka(result.amount)}</b></p>
-            <p className="flex justify-between"><span className="text-muted">Event date</span><b>{formatDateBD(result.promised_date)}</b></p>
-            <p className="flex justify-between"><span className="text-muted">Hash</span><b>{result.hashKind === "hmac" ? "HMAC-SHA256" : result.hashKind === "legacy" ? "SHA-256 (legacy)" : "unknown"} {result.hashPrefix}…</b></p>
+            <p className="flex justify-between"><span className="text-muted">Amount · টাকার পরিমাণ</span><b>{formatTaka(result.amount)}</b></p>
+            <p className="flex justify-between"><span className="text-muted">Event date · তারিখ</span><b>{formatDateBD(result.promised_date)}</b></p>
+            <p className="flex justify-between"><span className="text-muted">Hash · ফিঙ্গারপ্রিন্ট</span><b>{result.hashKind === "hmac" ? "HMAC-SHA256" : result.hashKind === "legacy" ? "SHA-256 (legacy)" : "unknown"} {result.hashPrefix}…</b></p>
           </div>
         </div>
       )}
 
       <p className="mt-8 text-sm">
-        <Link href="/" className={`${ghostBtn} inline-flex`}>Back to DueMate</Link>
+        <Link href="/" className={`${ghostBtn} inline-flex`}>Back to DueMate · DueMate-এ ফিরুন</Link>
       </p>
       <p className="mt-3 text-xs leading-relaxed text-muted">
         A receipt code works like the receipt itself: anyone holding it can check it.

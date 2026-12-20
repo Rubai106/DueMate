@@ -124,7 +124,7 @@ async function outcomePage(outcome: BkashVerifyOutcome, attempt: PaymentAttemptR
       ]);
     case "already-verified":
       return callbackPage(200, "Payment already recorded", [
-        `This payment towards ${label} was already recorded. Nothing was charged twice.`,
+        `This payment towards ${label} was already recorded${outcome.trxID ? ` (bKash transaction ${esc(outcome.trxID)})` : ""}. Nothing was charged twice.`,
       ]);
     case "failed":
       return callbackPage(200, "Payment could not be confirmed", [
@@ -190,7 +190,9 @@ export async function POST(req: Request) {
   }
   if (attempt.status === "verified") {
     // Idempotent: a duplicate callback must not settle twice.
-    return NextResponse.json({ ok: true, attemptId: attempt.id, alreadyVerified: true });
+    const storedTrx = attempt.bkash_trx_id?.trim();
+    return NextResponse.json({ ok: true, attemptId: attempt.id, alreadyVerified: true,
+      ...(storedTrx ? { trxID: storedTrx } : {}) });
   }
 
   return bkashVerifyResponse(await verifyBkashAttempt(attempt));
@@ -218,7 +220,8 @@ export async function GET(req: Request) {
   if (attempt.status === "verified") {
     // Idempotent: a duplicate redirect (e.g. the retailer refreshing
     // the page) must not settle twice.
-    return outcomePage({ kind: "already-verified", attemptId: attempt.id }, attempt);
+    const storedTrx = attempt.bkash_trx_id?.trim();
+    return outcomePage({ kind: "already-verified", attemptId: attempt.id, ...(storedTrx ? { trxID: storedTrx } : {}) }, attempt);
   }
   if (status === "cancel" || status === "failure" || status === "cancelled") {
     await markPaymentAttemptFailed(attempt.id);

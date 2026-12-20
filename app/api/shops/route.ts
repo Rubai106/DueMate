@@ -37,8 +37,8 @@ export async function POST(req: Request) {
   if (rawPhone && !isUsableBDPhone(rawPhone))
     return NextResponse.json({ error: PHONE_FORMAT_ERROR }, { status: 400 });
   const weeklyCap = parseTakaInput(body?.weeklyCap ?? 50000);
-  if (!Number.isInteger(weeklyCap) || weeklyCap < 0 || weeklyCap>2147483647)
-    return NextResponse.json({ error: "The weekly cap must be a whole number of taka, 0 or more." }, { status: 400 });
+  if (!Number.isInteger(weeklyCap) || weeklyCap <= 0 || weeklyCap>2147483647)
+    return NextResponse.json({ error: "The weekly cap must be a whole number of taka, more than ৳0." }, { status: 400 });
   // v0.21.0: trial workspaces are capped at 20 shops (approved
   // workspaces are never capped) — refused with a clear message,
   // never a silent failure. Gate + create run under the per-workspace

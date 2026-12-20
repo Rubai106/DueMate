@@ -21,7 +21,7 @@ export async function POST(req: Request) {
   const shopIds = Array.isArray(body?.shopIds) ? body.shopIds.map(positiveInt).filter((n: number | null): n is number => n !== null) : [];
   if (shopIds.length === 0 || shopIds.length > 2000) return NextResponse.json({ error: "choose 1–2000 shops" }, { status: 400 });
   try {
-    const moved = await assignShopsToRoute(session.distributorId, routeId, shopIds);
+    const moved = await assignShopsToRoute(session.distributorId, routeId, shopIds, session.id);
     return NextResponse.json({ moved, notFound: shopIds.length - moved });
   } catch (e) {
     return routeErrorResponse(e);

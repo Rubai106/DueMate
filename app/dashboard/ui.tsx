@@ -94,12 +94,12 @@ export async function TopBar({ section }: { section: string }) {
           {/* "Assigned to you (N)" (audit J-P1-12): always shown — zero is an
               answer, and a staff member otherwise never learns they own a case. */}
           {me.loggedIn && (
-            <a href="/dashboard/disputes" title="Open human-review cases and disputes assigned to you" className={`rounded-md px-2.5 py-1 text-xs font-semibold ${assigned > 0 ? "bg-vault-gold text-white hover:bg-vault-goldsoft" : "text-vault-muted hover:text-vault-ink"}`}>
+            <a href="/dashboard/disputes?filter=assigned" title="Open human-review cases and disputes assigned to you" className={`rounded-md px-2.5 py-1 text-xs font-semibold ${assigned > 0 ? "bg-vault-gold text-white hover:bg-vault-goldsoft" : "border border-hairline bg-paper text-vault-ink/80 hover:text-vault-ink"}`}>
               Assigned to you ({assigned})
             </a>
           )}
           {me.loggedIn && humanReview > 0 && (
-            <a href="/dashboard/disputes" title="Invoices needing a person — open dispute or human review, including cases not assigned to anyone yet" className="rounded-md bg-vault-gold px-2.5 py-1 text-xs font-semibold text-white hover:bg-vault-goldsoft">
+            <a href="/dashboard/disputes?filter=human" title="Invoices needing a person — open dispute or human review, including cases not assigned to anyone yet" className="rounded-md bg-vault-gold px-2.5 py-1 text-xs font-semibold text-white hover:bg-vault-goldsoft">
               Human review ({humanReview})
             </a>
           )}

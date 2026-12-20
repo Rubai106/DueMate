@@ -204,7 +204,7 @@ test("dispute WhatsApp: same message shape for another shop + invoice", () => {
 // import, so these tests pin its source contract plus the real
 // link -> wa.me chain underneath it. The live-page check verifies
 // the rendered panel: button visible, confirmation line + Copy + QR
-// after a tap, and no link text anywhere in the DOM.
+// after a tap, with the link URL displayed and the QR clickable.
 const panelSrc = readFileSync(path.join(process.cwd(), "app", "RetailerLinkPanel.tsx"), "utf8");
 
 test("direct-send: one tap creates the link via POST, then builds the wa.me URL with the returned link", async () => {
@@ -230,12 +230,14 @@ test("direct-send: one tap creates the link via POST, then builds the wa.me URL 
   assert.match(panelSrc, /WhatsApp didn't open \(popup blocked\)/, "a blocked open says so plainly instead of claiming success");
 });
 
-test("direct-send: no link text rendered anywhere in the panel", () => {
-  assert.doesNotMatch(panelSrc, /\{link\}/, "the link value is never interpolated as JSX text");
-  assert.ok(!panelSrc.includes("break-all"), "no raw-link box");
+test("direct-send: link URL displayed and QR clickable, WhatsApp URL never rendered", () => {
+  // Staff asked to see/check the exact link they send: the made link
+  // shows as a tappable URL and the QR is a link to the same place.
+  assert.match(panelSrc, /href=\{link\}[^>]*>[\s\S]{0,200}?\{link\}<\/a>/, "the made link is displayed as a tappable URL");
+  assert.match(panelSrc, /aria-label="Open the retailer link \(same as scanning the QR code\)"/, "the QR code itself is clickable");
   assert.ok(!panelSrc.includes("wa.me"), "no wa.me URL as text anywhere — it only lives in the whatsappUrl() handler result");
   assert.ok(!panelSrc.includes("href={waHref}"), "no WhatsApp anchor carrying the URL");
-  assert.match(panelSrc, /Link made — WhatsApp opened for \$\{shop\.name\}\./, "after-send confirmation names the shop only, no link text");
+  assert.match(panelSrc, /Link made — WhatsApp opened for \$\{shop\.name\}\./, "after-send confirmation names the shop");
 });
 
 test("direct-send: the real chain — minted link + whatsappUrl gives a wa.me URL carrying the link verbatim", async () => {
@@ -252,12 +254,12 @@ test("direct-send: the real chain — minted link + whatsappUrl gives a wa.me UR
 
 test("direct-send: disabled without a usable phone, with the existing note", () => {
   assert.match(panelSrc, /const waUsable = toWaMeNumber\(shop\?\.phone\) !== null/, "usability is the phone helper's verdict");
-  assert.match(panelSrc, /disabled=\{busy \|\| !shopId \|\| !waUsable\}/, "one-tap button disabled without a usable phone");
+  assert.match(panelSrc, /disabled=\{busy \|\| !selShopId \|\| !waUsable\}/, "one-tap button disabled without a usable phone");
   assert.match(panelSrc, /Add the shop&apos;s phone number to send on WhatsApp\./, "existing no-phone note stays");
   assert.equal(phones.whatsappUrl("", "hello"), null, "no phone -> no wa.me URL at all");
 });
 
-test("direct-send: copy option makes a link first when there is none, then copies it without showing it", async () => {
+test("direct-send: copy option makes a link first when there is none, then copies it", async () => {
   assert.match(panelSrc, /Copy link/, "copy option stays");
   assert.match(panelSrc, /✓ Copied — send it to the retailer/, "copied confirmation");
   const copyAt = panelSrc.indexOf("async function copy()");

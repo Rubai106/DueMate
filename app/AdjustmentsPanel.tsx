@@ -68,6 +68,11 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
     if (!r.ok) setMsg({ kind: "err", text: r.body.error ?? "Not saved" }); else location.reload();
   }
   const remainingOf = (f: Found) => Number(f.amount) - Number(f.allocated_total) - Number(f.credited_total);
+  // A credit note can never exceed what the bill still owes — the
+  // submit buttons stay disabled (with the figure named) instead of
+  // letting staff submit and bounce off the server.
+  const noteAmount = Number(form.amount);
+  const overBalance = !!picked && form.amount !== "" && noteAmount > remainingOf(picked);
   const shown = rows.filter((a) => filter === "all" || a.status === filter);
   const countOf = (status: string) => rows.filter((a) => a.status === status).length;
   const filterLabel = filter === "all" ? "All" : STATUS_LABEL[filter] ?? filter;
@@ -84,6 +89,9 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
               <input className={inputCls + " mt-1"} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="e.g. INV-1042 or Rahim Store" />
             </label>
             <button className={ghostBtn} type="submit">Find invoice</button>
+            {(query || searched !== null || picked) && (
+              <button className={ghostBtn} type="button" onClick={() => { setQuery(""); setFound([]); setSearched(null); setPicked(null); setMsg(null); }}>Clear</button>
+            )}
           </form>
           {found.length > 0 && !picked && (
             <ul className="mt-3 divide-y divide-hairline rounded-lg border border-hairline" aria-label="Matching invoices">
@@ -106,7 +114,7 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
             <div className="mt-4 space-y-3">
               <p className="text-sm">
                 <strong>{picked.shop_name} · {picked.number}</strong> — invoice {formatTaka(Number(picked.amount))}, verified paid {formatTaka(Number(picked.allocated_total))},
-                credits {formatTaka(Number(picked.credited_total))}, <strong>still owed {formatTaka(remainingOf(picked))}</strong>.{" "}
+                credits {formatTaka(Number(picked.credited_total))}, <strong>still owed {formatTaka(remainingOf(picked))}</strong>{Number(picked.pending_adjustments) > 0 ? <>, with {formatTaka(Number(picked.pending_adjustments))} in credit notes already waiting</> : null}.{" "}
                 <button type="button" className="font-semibold text-vault-gold hover:text-vault-goldsoft" onClick={() => setPicked(null)}>Change</button>
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -131,9 +139,14 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
                   <input className={inputCls + " mt-1"} value={form.supportingRef} onChange={(e) => setForm({ ...form, supportingRef: e.target.value })} />
                 </label>
               </div>
+              {overBalance && (
+                <p role="alert" className="text-sm font-semibold text-[#b3261e]">
+                  That is more than the {formatTaka(remainingOf(picked))} this bill still owes — a credit note cannot exceed the balance. Enter {formatTaka(remainingOf(picked))} or less.
+                </p>
+              )}
               <div className="flex flex-wrap gap-2">
-                <button type="button" className={goldBtn} disabled={busy} onClick={() => create(true)}>Submit for approval</button>
-                <button type="button" className={ghostBtn} disabled={busy} onClick={() => create(false)}>Save as draft</button>
+                <button type="button" className={goldBtn} disabled={busy || overBalance} onClick={() => create(true)}>Submit for approval</button>
+                <button type="button" className={ghostBtn} disabled={busy || overBalance} onClick={() => create(false)}>Save as draft</button>
               </div>
             </div>
           )}
