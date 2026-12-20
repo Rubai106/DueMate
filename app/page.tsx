@@ -134,7 +134,7 @@ export default async function LandingPage() {
             <div className="relative z-[2] mx-auto mt-10 max-w-[560px] px-6">
               <div className="rounded-xl border border-accent/40 bg-accent-soft px-5 py-4 text-left">
                 <p className="landing-mono text-[0.68rem] font-medium uppercase tracking-[0.28em] text-accent">
-                  Synthetic demo · commitment receipt
+                  Synthetic sample · commitment receipt
                 </p>
                 <p className="mt-2 text-[0.95rem] leading-relaxed text-ink">
                   {heroReceipt.shop_name} · {heroReceipt.invoice_number} · {formatTaka(heroReceipt.amount)} ·{" "}
@@ -275,7 +275,7 @@ export default async function LandingPage() {
               <ul className="mt-3 space-y-2 text-[0.93rem] leading-[1.6] text-muted">
                 <li>A promise is not a payment.</li>
                 <li>Cash a collector reports is pending until the owner confirms it.</li>
-                <li>Demo or simulated payments never enter collected totals.</li>
+                <li>Sample or simulated payments never enter collected totals.</li>
                 <li>A written-off amount is not collected money.</li>
                 <li>Old payment records are reviewed by the owner, never edited away: decisions are appended, and reopening an
                   invoice asks the retailer to re-confirm only the unverified remainder.</li>

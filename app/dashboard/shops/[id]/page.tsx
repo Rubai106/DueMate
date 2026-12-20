@@ -216,7 +216,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
             </Section>
 
             <Section id="timeline" title="Everything, newest first">
-              <details className="text-sm"><summary className="cursor-pointer text-vault-gold">Show the full record ({p.timeline.length} entries)</summary>
+              <details className="text-sm"><summary className="cursor-pointer text-vault-gold">Show the full record ({p.timeline.length} {p.timeline.length === 1 ? "entry" : "entries"})</summary>
                 <ol className="mt-3 space-y-2">{p.timeline.map((t, k) => (
                   <li key={k} className={`border-l-4 pl-3 ${STATE_CLS[t.state] ?? "border-hairline"}`}>
                     <p><span className="font-semibold">{t.title}</span> <span className="text-xs text-vault-muted">· {STATE_LABEL[t.state]} · {when(t.at)}</span></p>

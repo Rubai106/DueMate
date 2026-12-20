@@ -76,7 +76,7 @@ export async function TopBar({ section }: { section: string }) {
           nobody should mistake invented shops for real money. */}
       {demoData && (
         <p role="note" className="border-b border-[#e6c770] bg-[#fbf1d3] px-5 py-2 text-sm text-[#5c4200] min-[901px]:px-7">
-          <b>Demo data — seeded shops · Sandbox payments.</b> These retailers, invoices and payments are invented for practice — none of it is real money.
+          <b>Sample data — seeded shops · Sandbox payments.</b> These retailers, invoices and payments are invented for practice — none of it is real money.
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-5 py-2 min-[901px]:px-7">

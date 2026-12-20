@@ -217,6 +217,13 @@ try {
     await ctx.close();
   }
 
+  // Night runs (23:00–06:00 Dhaka): the explicit policy row above blocks
+  // retailer-link minting too, which journeys 3/4/6 need. Remove it so the
+  // defaults apply (link minting is preparation, exempt from default quiet
+  // hours); phone proposals below are recorded as retailer-started, the
+  // same way journey 2 records night conversations.
+  if (!globalThis.canCallNow) await db.query("DELETE FROM collection_policy_settings WHERE distributor_id=$1", [D1]);
+
   // ============ Journey 3 — Agreement ========================================
   {
     const { ctx, p } = await page(1280);
@@ -236,11 +243,11 @@ try {
     record("3 agreement", "the page says plainly it is not a commitment yet", notYet);
     const dupKey = randomUUID();
     const v = Number((await state(I(2))).balance_version);
-    const d1 = await api(p, "/api/follow-up", "POST", { key: dupKey, invoiceId: I(2), version: v, result: "proposed", channel: "phone", identity: "verified", amount: 2000, proposedDate: plus(4) });
-    const d2 = await api(p, "/api/follow-up", "POST", { key: dupKey, invoiceId: I(2), version: v, result: "proposed", channel: "phone", identity: "verified", amount: 2000, proposedDate: plus(4) });
+    const d1 = await api(p, "/api/follow-up", "POST", { key: dupKey, invoiceId: I(2), version: v, result: "proposed", channel: "phone", identity: "verified", amount: 2000, proposedDate: plus(4), ...(globalThis.canCallNow ? {} : { initiatedBy: "retailer" }) });
+    const d2 = await api(p, "/api/follow-up", "POST", { key: dupKey, invoiceId: I(2), version: v, result: "proposed", channel: "phone", identity: "verified", amount: 2000, proposedDate: plus(4), ...(globalThis.canCallNow ? {} : { initiatedBy: "retailer" }) });
     record("3 agreement", "a duplicate submission records one proposal", d1.status === 201 && d2.status === 200 && d2.body?.duplicate === true &&
       Number((await q1("SELECT count(*)::int AS n FROM commitment_proposals WHERE invoice_id=$1", [I(2)])).n) === 1);
-    const amend = await api(p, "/api/follow-up", "POST", { key: randomUUID(), invoiceId: I(2), version: v, result: "proposed", channel: "phone", identity: "verified", amount: 2500, proposedDate: plus(5) });
+    const amend = await api(p, "/api/follow-up", "POST", { key: randomUUID(), invoiceId: I(2), version: v, result: "proposed", channel: "phone", identity: "verified", amount: 2500, proposedDate: plus(5), ...(globalThis.canCallNow ? {} : { initiatedBy: "retailer" }) });
     const props2 = (await db.query("SELECT amount,status FROM commitment_proposals WHERE invoice_id=$1 ORDER BY id", [I(2)])).rows;
     record("3 agreement", "amended terms replace the earlier proposal", amend.status === 201 && props2[0].status === "superseded" && props2[1].status === "awaiting_retailer" && props2[1].amount === 2500);
     await p.goto(base + `/dashboard/follow-up/${I(1)}`, { waitUntil: "networkidle" });
@@ -283,13 +290,20 @@ try {
     await r2.ctx.close();
     // In person, on staff's device: the retailer types the amount themselves.
     const v1 = await page(390); await signIn(v1.p, staff);
-    await v1.p.goto(base + `/dashboard/follow-up/${I(4)}?mode=visit`, { waitUntil: "networkidle" });
+    // Night runs: staff-initiated outcomes (visit included) are refused in
+    // quiet hours by policy, so record the same terms as a retailer who
+    // came to the office — the in-person handover below is identical.
+    await v1.p.goto(base + `/dashboard/follow-up/${I(4)}?mode=${globalThis.canCallNow ? "visit" : "inbound"}`, { waitUntil: "networkidle" });
     await v1.p.getByRole("radio", { name: /Spoke with the retailer/ }).check();
+    if (!globalThis.canCallNow) await v1.p.locator("select[name=where]").selectOption("office");
     await v1.p.getByRole("checkbox").check();
     await v1.p.getByLabel("What came of it?").selectOption("proposed");
     await v1.p.locator("input[name=amount]").fill("1500");
     await v1.p.getByLabel("Pay by").fill(plus(7));
-    record("3 agreement", "a visit needs no phone number or permission to record terms", (await save(v1.p)) === 201);
+    record("3 agreement", globalThis.canCallNow
+      ? "a visit needs no phone number or permission to record terms"
+      : "at night the same terms record as a retailer who came to the office (quiet hours refuse staff-initiated outcomes)",
+      (await save(v1.p)) === 201);
     await v1.p.getByRole("button", { name: "Let the retailer answer on this device" }).click();
     await v1.p.getByRole("button", { name: "I have handed the device to the retailer" }).click();
     await shot(v1.p, "j3-handover-390");
@@ -404,6 +418,12 @@ try {
     await ow.p.getByText("Send the corrected bill for J-1").first().waitFor();
     const dc = await q1("SELECT * FROM distributor_commitments WHERE shop_id=$1 ORDER BY id DESC LIMIT 1", [shopA]);
     record("6 two-way", "the owner records what we promised, assigned to the accountant, visible to the retailer", dc?.assigned_to === acct.id && dc.status === "open" && dc.visible_to_retailer === true);
+    // Night runs deleted the policy row (above), so the default link cap
+    // (3 per 7 days) applies instead of the row's 6 — and this journey
+    // mints its 4th link for shop A below. Clear the synthetic link
+    // attempts to restore the same headroom the daytime row gives.
+    if (!globalThis.canCallNow) await db.query(
+      "DELETE FROM contact_events WHERE distributor_id=$1 AND event_type IN ('retailer_link','sr_retailer_link')", [D1]);
     // (Shop A: while any of a retailer's bills is disputed, the contact
     // policy refuses to send a new bill link — see KNOWN-LIMITATIONS.)
     const link = (await api(ow.p, "/api/retailer/links", "POST", { shopId: shopA })).body.link;

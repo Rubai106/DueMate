@@ -135,8 +135,8 @@ export async function runPreflight(opts: PreflightOptions = {}): Promise<Preflig
       id: "twilio",
       label: "Twilio provider",
       status: "warn",
-      detail: "Twilio is not configured — no live phone calls; the browser demo call still works.",
-      fix: "Configure Twilio (DEPLOY.md) for real phone calls, or demo with the browser call.",
+      detail: "Twilio is not configured — no live phone calls; the browser practice call still works.",
+      fix: "Configure Twilio (DEPLOY.md) for real phone calls, or practise with the browser call.",
     });
   } else {
     const r = await probe("https://api.twilio.com/");
@@ -166,33 +166,33 @@ export async function runPreflight(opts: PreflightOptions = {}): Promise<Preflig
   if (!flagOn) {
     checks.push({
       id: "demo-accounts",
-      label: "Demo accounts present and active",
+      label: "Sample accounts present and active",
       status: "fail",
-      detail: "DUEMATE_SEED_DEMO_STAFF is not true — the startup migration disables the demo logins.",
+      detail: "DUEMATE_SEED_DEMO_STAFF is not true — the startup migration disables the sample logins.",
       fix: "Set DUEMATE_SEED_DEMO_STAFF=true in the environment before the next deploy/restart, then re-seed with scripts/reset-demo.mjs.",
     });
   } else if (!d1 || d1.active !== 1) {
     checks.push({
       id: "demo-accounts",
-      label: "Demo accounts present and active",
+      label: "Sample accounts present and active",
       status: "fail",
-      detail: "demo-staff-d1 is missing or inactive — the demo entry cannot appear.",
+      detail: "The sample staff account is missing or inactive — the sample entry cannot appear.",
       fix: "Re-seed with scripts/reset-demo.mjs (DUEMATE_SEED_DEMO_STAFF=true).",
     });
   } else if (!d2 || d2.active !== 1) {
     checks.push({
       id: "demo-accounts",
-      label: "Demo accounts present and active",
+      label: "Sample accounts present and active",
       status: "warn",
-      detail: "demo-staff-d1 is active; demo-staff-d2 is missing or inactive.",
-      fix: "Re-seed with scripts/reset-demo.mjs to restore both demo logins.",
+      detail: "The first sample staff account is active; the second is missing or inactive.",
+      fix: "Re-seed with scripts/reset-demo.mjs to restore both sample logins.",
     });
   } else {
     checks.push({
       id: "demo-accounts",
-      label: "Demo accounts present and active",
+      label: "Sample accounts present and active",
       status: "pass",
-      detail: "demo-staff-d1 and demo-staff-d2 are both present and active.",
+      detail: "Both sample staff accounts are present and active.",
     });
   }
 
@@ -209,16 +209,16 @@ export async function runPreflight(opts: PreflightOptions = {}): Promise<Preflig
     seedOk && countsExact
       ? {
           id: "seed-counts",
-          label: "Seed loaded (exact demo fixture)",
+          label: "Seed loaded (exact sample fixture)",
           status: "pass",
-          detail: `Database is exactly the demo seed: ${countsDetail(c)}.`,
+          detail: `Database is exactly the sample seed: ${countsDetail(c)}.`,
         }
       : {
           id: "seed-counts",
-          label: "Seed loaded (exact demo fixture)",
+          label: "Seed loaded (exact sample fixture)",
           status: "fail",
-          detail: `Database is not the demo seed: ${countsDetail(c)} (expected 5 shops / 6 invoices / 2 promises / 1 receipt / 1 dispute).`,
-          fix: "Run scripts/reset-demo.mjs (DUEMATE_SEED_DEMO_STAFF=true) to restore the seeded demo database.",
+          detail: `Database is not the sample seed: ${countsDetail(c)} (expected 5 shops / 6 invoices / 2 promises / 1 receipt / 1 dispute).`,
+          fix: "Run scripts/reset-demo.mjs (DUEMATE_SEED_DEMO_STAFF=true) to restore the seeded sample database.",
         },
   );
 
@@ -250,7 +250,7 @@ export async function runPreflight(opts: PreflightOptions = {}): Promise<Preflig
           label: "Auto-call setting",
           status: "warn",
           detail: `Auto-call is ON for distributor 1 (${settings.windowStart}–${settings.windowEnd} Dhaka, max ${settings.maxPerDay}/day) — the next tick will dial.`,
-          fix: "Turn auto-call off on the dashboard for a staged demo, unless live dialling is intended.",
+          fix: "Turn auto-call off on the dashboard for a staged walkthrough, unless live dialling is intended.",
         }
       : {
           id: "auto-call",
@@ -293,7 +293,7 @@ export async function runPreflight(opts: PreflightOptions = {}): Promise<Preflig
               id: "sample-khata",
               label: "Sample khata path is honest",
               status: "pass",
-              detail: "The sample-khata button has its image — the first-step demo path works.",
+              detail: "The sample-khata button has its image — the first-step sample path works.",
             }
           : {
               id: "sample-khata",

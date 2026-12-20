@@ -113,11 +113,11 @@ try {
 
   await q(
     "INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (1, $1) ON CONFLICT (id) DO NOTHING",
-    ["DueMate demo distributor"]
+    ["DueMate sample distributor"]
   );
   await q(
     "INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (2, $1) ON CONFLICT (id) DO NOTHING",
-    ["Demo Distributor 2"]
+    ["Sample Distributor 2"]
   );
 
   // Demo staff accounts (v0.11.16, tenant isolation review P0) — one per
@@ -153,7 +153,7 @@ try {
   const alam = await insertShop("Alam Store", "01710000003", 40000, 1);
   const newm = await insertShop("New Market Store", "01710000004", 60000, 1);
   // Cross-distributor retailer: the SAME shop phone as Karim Traders, but
-  // under Demo Distributor 2 — so Karim's weekly Promise Lock cap is shared
+  // under Sample Distributor 2 — so Karim's weekly Promise Lock cap is shared
   // across both distributors (the ৳30,000 LOCKED promise on INV-221 already
   // counts against this shop's room too).
   const karimD2 = await insertShop("Karim Traders (Distributor 2)", "01710000002", 50000, 2);

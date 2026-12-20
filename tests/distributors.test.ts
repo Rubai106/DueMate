@@ -28,8 +28,8 @@ const { checkPromiseLock, promiseOptions } = await import("../lib/rules.ts");
 // Two distributors, one retailer (same phone 01710000002), cap ৳50,000.
 // v0.11.0, Phase 3 item 3e: getDb() already ensures distributors 1
 // and 2 exist (same ids and names), so these inserts tolerate them.
-await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (1, $1) ON CONFLICT DO NOTHING", ["DueMate demo distributor"]);
-await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (2, $1) ON CONFLICT DO NOTHING", ["Demo Distributor 2"]);
+await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (1, $1) ON CONFLICT DO NOTHING", ["DueMate sample distributor"]);
+await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (2, $1) ON CONFLICT DO NOTHING", ["Sample Distributor 2"]);
 const shopA = Number(
   (await db.getPool().query("INSERT INTO shops (name, phone, weekly_cap, distributor_id) VALUES ($1, $2, $3, $4) RETURNING id", ["Karim Traders", "01710000002", 50000, 1])).rows[0].id
 );
@@ -65,7 +65,7 @@ test("promise options for the second distributor are reduced by the first's lock
   const shared = await db.lockedTotalForShop(shopB, D(0));
   const { options, suggestedAmount } = promiseOptions(
     { amount: 20000, dueDateISO: D(2) },
-    { weeklyCap: 50000, distributorName: "Demo Distributor 2" },
+    { weeklyCap: 50000, distributorName: "Sample Distributor 2" },
     shared,
     D(-11)
   );
@@ -73,7 +73,7 @@ test("promise options for the second distributor are reduced by the first's lock
   assert.equal(suggestedAmount, 20000);
   const full = options.find((o) => o.amount === 20000 && !o.installments);
   assert.ok(full, "full option offered at exactly the shared room");
-  assert.match(full.label, /\(Demo Distributor 2\)$/);
+  assert.match(full.label, /\(Sample Distributor 2\)$/);
 });
 
 test("options shrink when the other distributor locks more", async () => {
@@ -82,7 +82,7 @@ test("options shrink when the other distributor locks more", async () => {
   assert.equal(shared, 45000);
   const { options, suggestedAmount } = promiseOptions(
     { amount: 20000, dueDateISO: D(2) },
-    { weeklyCap: 50000, distributorName: "Demo Distributor 2" },
+    { weeklyCap: 50000, distributorName: "Sample Distributor 2" },
     shared,
     D(-11)
   );
@@ -93,22 +93,22 @@ test("options shrink when the other distributor locks more", async () => {
   assert.equal(partial.needsAmount, true, "partial option asks for a typed amount");
   assert.equal("amount" in partial, false, "partial option carries no amount field");
   assert.ok(!options.some((o) => o.amount === 5000), "no option amount equals the room");
-  assert.match(partial.label, /\(Demo Distributor 2\)$/);
+  assert.match(partial.label, /\(Sample Distributor 2\)$/);
 });
 
 test("distributor names resolve from the shops table", async () => {
-  assert.equal(await db.getDistributorNameForShop(shopA), "DueMate demo distributor");
-  assert.equal(await db.getDistributorNameForShop(shopB), "Demo Distributor 2");
+  assert.equal(await db.getDistributorNameForShop(shopA), "DueMate sample distributor");
+  assert.equal(await db.getDistributorNameForShop(shopB), "Sample Distributor 2");
   assert.deepEqual(
     (await db.listDistributors()).map((d) => d.name),
-    ["DueMate demo distributor", "Demo Distributor 2"]
+    ["DueMate sample distributor", "Sample Distributor 2"]
   );
 });
 
 test("cross-distributor option labels never leak cap numbers", () => {
   const { options } = promiseOptions(
     { amount: 20000, dueDateISO: D(2) },
-    { weeklyCap: 50000, distributorName: "Demo Distributor 2" },
+    { weeklyCap: 50000, distributorName: "Sample Distributor 2" },
     45000,
     D(-11)
   );

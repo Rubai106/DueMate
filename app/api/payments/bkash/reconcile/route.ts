@@ -24,17 +24,24 @@ export const runtime = "nodejs";
 // re-verified or applied from here.
 // Two actions, one endpoint:
 //
-// 1. Re-verify a retryable attempt —
+// 1. Re-verify a retryable or failed attempt —
 //    { "action": "reverify", "attemptId": 123 }
-//    Only an attempt in 'pending_verification' can be re-verified: a
+//    An attempt in 'pending_verification' can be re-verified: a
 //    transient failure (network/timeout/5xx, or a query saying the
 //    transaction is still pending) parked it there, and this runs the
 //    exact same execute + query verification as the callback
 //    (lib/bkash-verify.ts), so a retry settles exactly like the first
-//    callback would have. Any other status is a 409 — a verified
-//    attempt needs nothing, a failed one was a terminal outcome, and
-//    a created/executed one has not been verified yet (its callback
-//    is still expected, or it never left bKash).
+//    callback would have. A 'failed' attempt can be re-verified too:
+//    a failed verdict can be wrong — the status query racing the
+//    execute (2033 "Transaction not found") once terminally failed a
+//    payment that had Completed at bKash, stranding the money. The
+//    re-check settles ONLY on a fresh query saying Completed for the
+//    exact amount; a genuinely failed/cancelled payment simply
+//    fails again, and verified money that no longer fits the invoice
+//    lands as an unmatched reconciliation item. Any other status is
+//    a 409 — a verified attempt needs nothing, and a created/executed
+//    one has not been verified yet (its callback is still expected,
+//    or it never left bKash).
 //
 // 2. Resolve an open reconciliation item —
 //    { "action": "resolve", "reconciliationId": 5,
@@ -81,9 +88,9 @@ export async function POST(req: Request) {
         { status: 409 }
       );
     }
-    if (attempt.status !== "pending_verification") {
+    if (attempt.status !== "pending_verification" && attempt.status !== "failed") {
       return NextResponse.json(
-        { error: `payment attempt is ${attempt.status} — only a pending_verification attempt can be re-verified` },
+        { error: `payment attempt is ${attempt.status} — only a pending_verification or failed attempt can be re-verified` },
         { status: 409 }
       );
     }

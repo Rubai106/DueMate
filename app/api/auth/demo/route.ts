@@ -39,11 +39,11 @@ export async function POST(req: Request) {
   if (csrf) return csrf;
   const gate = await demoEntryAvailable();
   if (!gate.available) {
-    return NextResponse.json({ error: "demo unavailable" }, { status: 404 });
+    return NextResponse.json({ error: "sample workspace unavailable" }, { status: 404 });
   }
   const user = await getUserByUsername("demo-staff-d1");
   if (!user || user.active !== 1) {
-    return NextResponse.json({ error: "demo unavailable" }, { status: 404 });
+    return NextResponse.json({ error: "sample workspace unavailable" }, { status: 404 });
   }
   const token = newSessionToken();
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();

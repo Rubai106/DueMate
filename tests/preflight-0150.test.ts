@@ -243,7 +243,7 @@ test("preflight: the CLI script prints the checklist and exits 1 when a check fa
   assert.equal(code, 1, "a failing check must exit 1");
   assert.match(out, /\[FAIL\] Auto-call tick secret set/);
   assert.match(out, /Fix: Set AUTO_CALL_TICK_SECRET by hand in the Render dashboard/);
-  assert.match(out, /\[PASS\] Demo accounts present and active/);
+  assert.match(out, /\[PASS\] Sample accounts present and active/);
   assert.match(out, /\[PASS\] Seed loaded/);
   assert.match(out, /\[SKIP\] Live site awake/);
   assert.match(out, /1 check\(s\) FAIL/);

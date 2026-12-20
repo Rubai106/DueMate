@@ -23,14 +23,14 @@ test("J-P2-04: the demo disclaimer appears once on the Queue page", () => {
   const live = app("LiveCall.tsx");
   // The canonical one: the AI-demo section note (browser-only, no
   // provider yet, the call button is not a working call either).
-  const count = (page.match(/Demo — browser only, not a phone call/g) ?? []).length;
+  const count = (page.match(/Practice — browser only, not a phone call/g) ?? []).length;
   assert.equal(count, 1, `the demo disclaimer appears ${count} times on the queue page, expected 1`);
-  assert.doesNotMatch(live, /Demo — browser only, not a phone call/, "the LiveCall panel no longer repeats it");
+  assert.doesNotMatch(live, /Practice — browser only, not a phone call/, "the LiveCall panel no longer repeats it");
   // The sample-script note is a one-line pointer now, not a second
   // explanation — and it still says what it is.
   assert.match(page, /fixed wording, for training/, "the sample script is still labelled training material");
   assert.doesNotMatch(page, /It is not a call and not the demo/, "the sample note no longer re-explains the demo");
-  assert.doesNotMatch(app("dashboard/queue/page.tsx"), /Demo — browser only/, "the work queue carries no demo");
+  assert.doesNotMatch(app("dashboard/queue/page.tsx"), /Practice — browser only/, "the work queue carries no demo");
 });
 
 test("J-P2-04: the payment-state legend appears once (per-row meanings gone)", () => {

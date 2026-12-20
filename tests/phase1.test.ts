@@ -22,6 +22,7 @@ process.env.BKASH_USERNAME = "test-user";
 process.env.BKASH_PASSWORD = "test-pass";
 process.env.BKASH_APP_KEY = "test-key";
 process.env.BKASH_APP_SECRET = "test-secret";
+process.env.BKASH_QUERY_RETRY_DELAYS_MS = "0,0,0";
 process.env.RETAILER_LINK_SECRET = "phase1-test-retailer-secret";
 delete process.env.TWILIO_ACCOUNT_SID;
 delete process.env.TWILIO_AUTH_TOKEN;
@@ -49,6 +50,7 @@ after(async () => {
   delete process.env.BKASH_PASSWORD;
   delete process.env.BKASH_APP_KEY;
   delete process.env.BKASH_APP_SECRET;
+  delete process.env.BKASH_QUERY_RETRY_DELAYS_MS;
   delete process.env.CALL_HOURS_START;
   delete process.env.CALL_HOURS_END;
   delete process.env.RETAILER_LINK_SECRET;
@@ -576,17 +578,19 @@ test("1d callback settles ONLY from the query: execute's perfect answer is ignor
   }
 });
 
-test("1d callback with a query missing transactionStatus settles nothing (execute said Completed)", async () => {
+test("1d callback with a query missing transactionStatus settles nothing and parks pending_verification, never failed (execute said Completed)", async () => {
   const boss = await bossSession();
   bkashQuery = { status: "", amount: "20000" };
   const restore = await stubBkashFetch();
   try {
     const { attemptId, paymentID } = await createBkashAttempt(invBk2, 20000);
     const { res, body } = await fireCallback(paymentID);
-    assert.equal(res.status, 200);
+    // v0.25.3: a missing status is an unknown answer, not a terminal
+    // one — retryable 502, attempt parked for the owner re-check.
+    assert.equal(res.status, 502);
     assert.equal(body.ok, false);
-    assert.match(String(body.error), /not completed/);
-    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "failed");
+    assert.equal(body.retryable, true);
+    assert.equal((await db.getPaymentAttempt(attemptId))?.status, "pending_verification");
     assert.equal((await db.listInvoices()).find((i) => i.id === invBk2)?.status, "OPEN");
     assert.equal(await db.paidTotalForInvoice(invBk2), 0);
     assert.equal((await db.listPayments()).filter((p) => p.invoice_id === invBk2).length, 0);

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { csrfHeaders } from "@/lib/csrf-client";
-import { ghostBtn as sharedGhost } from "@/lib/ui";
+import { ghostBtn as sharedGhost, displayUsername } from "@/lib/ui";
 const barBtn = sharedGhost + " inline-flex min-h-11 items-center";
 
 interface Me {
@@ -46,7 +46,7 @@ export default function StaffBar({ initialMe }: { initialMe?: Me | null }) {
  <span className="text-[#7a5500]">Change your password to unlock staff features</span>
  ) : null}
  <span className="min-w-0 truncate text-vault-muted">
- <b className="font-semibold text-vault-ink">{me.username}</b> · {ROLE[me.role ?? ""] ?? me.role}
+ <b className="font-semibold text-vault-ink">{displayUsername(me.username ?? "")}</b> · {ROLE[me.role ?? ""] ?? me.role}
  </span>
  {me.mustChangePassword ? (
  <a href="/login" className={barBtn}>Change password</a>

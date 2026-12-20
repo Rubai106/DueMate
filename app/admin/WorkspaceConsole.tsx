@@ -244,7 +244,7 @@ export default function WorkspaceConsole({
                       month: "short",
                       year: "numeric",
                     })}{" "}
-                    · {ws.shops} shops · {ws.invoices} invoices · {ws.users} users
+                    · {ws.shops} shop{ws.shops === 1 ? "" : "s"} · {ws.invoices} invoice{ws.invoices === 1 ? "" : "s"} · {ws.users} user{ws.users === 1 ? "" : "s"}
                     {own ? " · your workspace" : ""}
                   </span>
                   {ws.plan && (
@@ -429,7 +429,7 @@ export default function WorkspaceConsole({
         </p>
         {aiCost ? (
           <p className="mt-2 text-xs leading-relaxed text-vault-muted">
-            {aiCost.totalEvents} metered event(s): {aiCost.pricedEvents} priced,{" "}
+            {aiCost.totalEvents} metered event{aiCost.totalEvents === 1 ? "" : "s"}: {aiCost.pricedEvents} priced,{" "}
             {aiCost.unpricedEvents} unpriced, {aiCost.knownFreeEvents} known-free (gTTS).
             {aiCost.totalsByCurrency.length > 0
               ? ` Priced cost: ${aiCost.totalsByCurrency.map((t) => `${(t.costMinor / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })} ${t.currency}`).join(" + ")}.`

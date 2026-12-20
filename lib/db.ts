@@ -243,8 +243,8 @@ export async function disableStaleDemoAccounts(): Promise<{ disabled: number }> 
   });
   if (changed > 0) {
     console.warn(
-      `[DueMate] Disabled ${changed} published-password demo account(s) (demo-staff-d1/demo-staff-d2) on upgrade — ` +
-        "set DUEMATE_SEED_DEMO_STAFF=true only on a disposable demo database to keep them."
+      `[DueMate] Disabled ${changed} published-password sample account(s) (demo-staff-d1/demo-staff-d2) on upgrade — ` +
+        "set DUEMATE_SEED_DEMO_STAFF=true only on a disposable sample database to keep them."
     );
   }
   return { disabled: changed };
@@ -1670,11 +1670,22 @@ export async function listPayments(distributorId?: number): Promise<PaymentRow[]
  *  as a starting state — a retry (callback or staff reconcile) must
  *  be able to move a retryable attempt forward to executed, failed,
  *  or verified, and a second transient failure must be able to park
- *  it again. Verified/failed stay terminal: nothing moves out of
- *  them. */
+ *  it again.
+ *  Recovery: 'failed' is also a starting state. A failed verdict can
+ *  be WRONG — the 2026-12-20 sandbox payment completed at bKash but
+ *  the status query raced it (2033 "Transaction not found") and the
+ *  attempt was terminally failed, stranding the money with no path
+ *  back. So failed is no longer terminal: a fresh verification
+ *  (duplicate callback, or the owner re-check in reconcile) may move
+ *  it to executed/pending_verification, and settleBkashPaymentAtomic
+ *  may verify it — but only on a fresh query that says Completed for
+ *  the exact amount (lib/bkash-verify.ts is the only caller that
+ *  proves that), and the provider_postings unique trxID still stops
+ *  the same money being recorded twice. 'verified' is the only
+ *  terminal state: nothing moves out of it. */
 export async function markPaymentAttemptExecuted(id: number): Promise<boolean> {
   const res = await exec(
-    "UPDATE payment_attempts SET status = 'executed' WHERE id = $1 AND status IN ('created', 'executed', 'pending_verification')",
+    "UPDATE payment_attempts SET status = 'executed' WHERE id = $1 AND status IN ('created', 'executed', 'pending_verification', 'failed')",
     [id]
   );
   return (res.rowCount ?? 0) === 1;
@@ -1684,11 +1695,11 @@ export async function markPaymentAttemptFailed(id: number, trxID?: string): Prom
   const res =
     trxID !== undefined
       ? await exec(
-          "UPDATE payment_attempts SET status = 'failed', bkash_trx_id = $1 WHERE id = $2 AND status IN ('created', 'executed', 'pending_verification')",
+          "UPDATE payment_attempts SET status = 'failed', bkash_trx_id = $1 WHERE id = $2 AND status IN ('created', 'executed', 'pending_verification', 'failed')",
           [trxID, id]
         )
       : await exec(
-          "UPDATE payment_attempts SET status = 'failed' WHERE id = $1 AND status IN ('created', 'executed', 'pending_verification')",
+          "UPDATE payment_attempts SET status = 'failed' WHERE id = $1 AND status IN ('created', 'executed', 'pending_verification', 'failed')",
           [id]
         );
   return (res.rowCount ?? 0) === 1;
@@ -1698,11 +1709,13 @@ export async function markPaymentAttemptFailed(id: number, trxID?: string): Prom
  *  verification failure (network/timeout/5xx from bKash, or a query
  *  saying the transaction is still pending/processing) leaves the
  *  attempt in 'pending_verification' instead of failing it. Moves
- *  only from created/executed/pending_verification — a verified or
- *  failed attempt is never parked. Returns whether it moved. */
+ *  from created/executed/pending_verification/failed (a failed
+ *  attempt being re-checked that hits a transient error parks here,
+ *  visible for another re-check) — a verified attempt is never
+ *  parked. Returns whether it moved. */
 export async function markPaymentAttemptPendingVerification(id: number): Promise<boolean> {
   const res = await exec(
-    "UPDATE payment_attempts SET status = 'pending_verification' WHERE id = $1 AND status IN ('created', 'executed', 'pending_verification')",
+    "UPDATE payment_attempts SET status = 'pending_verification' WHERE id = $1 AND status IN ('created', 'executed', 'pending_verification', 'failed')",
     [id]
   );
   return (res.rowCount ?? 0) === 1;
@@ -1728,7 +1741,12 @@ export async function markPaymentAttemptPendingVerification(id: number): Promise
  *  with a note). The attempt is still marked verified — bKash did
  *  confirm the money — and the result carries unmatched: true plus
  *  the reconciliation id, so the caller can say so instead of
- *  dropping collected money silently. */
+ *  dropping collected money silently.
+ *  Recovery: 'failed' is a starting state too, so a completed-but-
+ *  failed attempt (query raced the execute, 2033) settles on a fresh
+ *  Completed proof; if its invoice was meanwhile covered another
+ *  way, it lands in the unmatched/reconciliation path above instead
+ *  of vanishing. */
 export async function settleBkashPaymentAtomic(
   attemptId: number,
   invoiceId: number,
@@ -1756,7 +1774,13 @@ export async function settleBkashPaymentAtomic(
     if (attempt.status === "verified") {
       return { settled: false, alreadyVerified: true, remaining: 0, invoiceStatus: "UNKNOWN" };
     }
-    if (attempt.status !== "created" && attempt.status !== "executed" && attempt.status !== "pending_verification") {
+    // 'failed' may settle too — recovery for a wrong terminal verdict
+    // (see the transition comment above). This function does not
+    // itself prove the money moved: the caller (lib/bkash-verify.ts)
+    // must have a fresh query saying Completed for the exact amount,
+    // and the provider_postings insert below refuses a trxID that
+    // was already recorded, so recovery can never double-record.
+    if (attempt.status !== "created" && attempt.status !== "executed" && attempt.status !== "pending_verification" && attempt.status !== "failed") {
       return { settled: false, remaining: 0, invoiceStatus: "UNKNOWN", reason: `payment attempt is ${attempt.status}` };
     }
     const invoice = await qOne<InvoiceRow>("SELECT * FROM invoices WHERE id = $1 FOR UPDATE", [invoiceId], client);
@@ -1788,7 +1812,7 @@ export async function settleBkashPaymentAtomic(
           ? `invoice is ${invoice.status.toLowerCase()} — payment recorded for reconciliation`
           : "amount exceeds the invoice balance — recorded for reconciliation";
       const changed = await client.query(
-        "UPDATE payment_attempts SET status = 'verified', bkash_trx_id = $1 WHERE id = $2 AND status IN ('created', 'executed', 'pending_verification')",
+        "UPDATE payment_attempts SET status = 'verified', bkash_trx_id = $1 WHERE id = $2 AND status IN ('created', 'executed', 'pending_verification', 'failed')",
         [trxID, attemptId]
       );
       if ((changed.rowCount ?? 0) !== 1) {
@@ -1809,7 +1833,7 @@ export async function settleBkashPaymentAtomic(
     // Conditional transition: only created/executed/pending_verification
     // -> verified.
     const changed = await client.query(
-      "UPDATE payment_attempts SET status = 'verified', bkash_trx_id = $1 WHERE id = $2 AND status IN ('created', 'executed', 'pending_verification')",
+      "UPDATE payment_attempts SET status = 'verified', bkash_trx_id = $1 WHERE id = $2 AND status IN ('created', 'executed', 'pending_verification', 'failed')",
       [trxID, attemptId]
     );
     if ((changed.rowCount ?? 0) !== 1) {
@@ -1904,6 +1928,37 @@ export async function listOpenPaymentReconciliations(distributorId?: number): Pr
      JOIN invoices i ON i.id = pr.invoice_id
      JOIN shops s ON s.id = i.shop_id
      WHERE pr.status = 'OPEN' AND s.distributor_id = $1 ORDER BY pr.id`,
+    [distributorId]
+  );
+}
+
+export interface BkashAttemptNeedingVerificationRow extends PaymentAttemptRow {
+  invoice_number: string;
+}
+
+/** bKash attempts the owner may need to re-check, SCOPED to one
+ *  distributor (through the invoice's shop): every
+ *  'pending_verification' attempt (bKash's answer was not known when
+ *  last asked), plus recent 'failed' attempts that reached bKash —
+ *  a failed verdict can be wrong when the status query raced the
+ *  execute (2033 "Transaction not found" on a payment that then
+ *  Completed), and until now those had no recovery path at all.
+ *  Failed attempts are bounded to the latest 20 so ordinary
+ *  cancelled/failed checkouts do not flood the panel; re-checking
+ *  one settles only on a fresh Completed query (reconcile route). */
+export async function listBkashAttemptsNeedingVerification(
+  distributorId: number
+): Promise<BkashAttemptNeedingVerificationRow[]> {
+  return q<BkashAttemptNeedingVerificationRow>(
+    `SELECT pa.*, i.number AS invoice_number
+     FROM payment_attempts pa
+     JOIN invoices i ON i.id = pa.invoice_id
+     JOIN shops s ON s.id = i.shop_id
+     WHERE s.distributor_id = $1
+       AND pa.bkash_payment_id IS NOT NULL
+       AND pa.status IN ('pending_verification', 'failed')
+     ORDER BY pa.id DESC
+     LIMIT 20`,
     [distributorId]
   );
 }
@@ -3740,7 +3795,7 @@ export async function deleteRetailerSession(tokenHash: string): Promise<void> {
 export async function previewSimulation(tenant:number,invoiceId:number,mode:string,key:string) {
   return withTx(async client=>{
     if (process.env.DUEMATE_DEMO_DATASET!=="true" || !(await client.query("SELECT disposable FROM dataset_settings")).rows[0].disposable)
-      return {status:403,error:"Simulation requires a disposable demo"};
+      return {status:403,error:"Simulation requires a disposable sample dataset"};
     const invoice=await qOne<InvoiceRow>("SELECT i.* FROM invoices i JOIN shops s ON s.id=i.shop_id WHERE i.id=$1 AND s.distributor_id=$2 FOR UPDATE OF i",[invoiceId,tenant],client);
     if(!invoice) return {status:404,error:"Invoice not found"};
     const prior=await qOne<{id:number;mode:string;amount:number}>("SELECT * FROM simulation_previews WHERE invoice_id=$1 AND command_key=$2",[invoiceId,key],client);
@@ -3748,7 +3803,7 @@ export async function previewSimulation(tenant:number,invoiceId:number,mode:stri
     if(!prior && invoice.status!=="OPEN") return {status:409,error:"Invoice is closed or under review"};
     const amount=prior?.amount??netFace(invoice)-await paidTotalForInvoiceTx(client,invoiceId);
     const id=prior?.id??(await client.query("INSERT INTO simulation_previews(invoice_id,command_key,mode,amount) VALUES($1,$2,$3,$4) RETURNING id",[invoiceId,key,mode,amount])).rows[0].id;
-    return {status:200,id,amount,outcome:mode==="wrong"?"unmatched":"simulated_match",message:"Demo preview recorded. Your invoice balance is unchanged."};
+    return {status:200,id,amount,outcome:mode==="wrong"?"unmatched":"simulated_match",message:"Sample preview recorded. Your invoice balance is unchanged."};
   });
 }
 export async function confirmCurrentBalance(shopId:number,invoiceId:number,amount:number,version:number,note:string) {

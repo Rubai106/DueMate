@@ -64,7 +64,7 @@ async function bossSession(): Promise<string> {
 test("promiseOptions: the partial label carries no room number", () => {
   const { options } = promiseOptions(
     { amount: 25000, dueDateISO: D(8) },
-    { weeklyCap: 50000, distributorName: "DueMate demo distributor" },
+    { weeklyCap: 50000, distributorName: "DueMate sample distributor" },
     30000,
     D(-11)
   );
@@ -76,7 +76,7 @@ test("promiseOptions: the partial label carries no room number", () => {
   assert.doesNotMatch(partial.label, /৳/, "the partial label carries no amount at all");
   const partialBy = new Date(D(-8) + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   assert.ok(partial.label.includes(`Partial payment by ${partialBy}`), partial.label);
-  assert.match(partial.label, /\(DueMate demo distributor\)$/);
+  assert.match(partial.label, /\(DueMate sample distributor\)$/);
 });
 
 test("promiseOptions: instalments are labelled first-instalment, rest still to arrange", () => {

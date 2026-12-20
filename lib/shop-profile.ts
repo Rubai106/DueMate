@@ -109,7 +109,7 @@ export async function shopProfile(tenant: number, shopId: number, role = ""): Pr
     committed: n(promises.rows[0]?.committed),
   };
   const next: { text: string; href: string }[] = [];
-  if (n(decisions.rows[0]?.n) > 0) next.push({ text: `${decisions.rows[0].n} dispute(s) waiting for a decision — no payment requests on those bills until decided`, href: "/dashboard/disputes" });
+  if (n(decisions.rows[0]?.n) > 0) next.push({ text: `${decisions.rows[0].n} dispute${Number(decisions.rows[0].n) === 1 ? "" : "s"} waiting for a decision — no payment requests on those bills until decided`, href: "/dashboard/disputes" });
   if (money.pending_cash > 0) next.push({ text: `Verify reported cash before asking for more money`, href: "/dashboard/settlement#verify" });
   if (money.pending_credits > 0) next.push({ text: `A credit note is waiting for approval`, href: "/dashboard/adjustments" });
   if (n(ours.rows[0]?.overdue) > 0) next.push({ text: `${ours.rows[0].overdue} of our own commitments to this shop are overdue`, href: `#our-commitments` });

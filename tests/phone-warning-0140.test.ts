@@ -50,7 +50,7 @@ test("fixture login", async () => {
   // Fixture setup lives inside the test: a mid-file top-level await
   // fires after the first test() registers and node:test aborts the
   // file ("unsettled top-level await").
-  await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (1, $1) ON CONFLICT DO NOTHING", ["DueMate demo distributor"]);
+  await db.getPool().query("INSERT INTO distributors (id, name) OVERRIDING SYSTEM VALUE VALUES (1, $1) ON CONFLICT DO NOTHING", ["DueMate sample distributor"]);
   const staff = await db.createUser("staff-pw", auth.hashPassword("staffpass1"), "staff", 1);
   await db.setUserPassword(staff, auth.hashPassword("staffpass1"), new Date().toISOString());
   const res = await loginRoute.POST(

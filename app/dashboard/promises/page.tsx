@@ -10,6 +10,7 @@ import { TopBar } from "../ui";
 import { dashboardDistributorId } from "../tenant";
 import { formatDateBD, dhakaTodayISO, isPromiseExpired } from "@/lib/dates";
 import { formatTaka } from "@/lib/format";
+import { displayUsername } from "@/lib/ui";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -153,7 +154,7 @@ export default async function PromisesPage() {
           {ourOpen.length === 0 ? <p className="text-sm text-vault-muted">None open. Record one on a retailer&apos;s profile (for example: send a corrected bill, collect returns).</p> : (
             <ul className="mt-2 divide-y divide-hairline rounded-md border border-hairline bg-vault-panel text-sm">{ourOpen.map((c) => (
               <li key={c.id} className="px-3 py-2"><a className="font-semibold text-vault-ink hover:text-vault-goldsoft" href={`/dashboard/shops/${c.shop_id}#agreements`}>{c.shop_name}</a> · {DISTRIBUTOR_COMMITMENT_KINDS[c.kind as keyof typeof DISTRIBUTOR_COMMITMENT_KINDS] ?? c.kind} — {c.description}
-                <span className={`block text-xs ${c.overdue ? "font-semibold text-[#a1261b]" : "text-vault-muted"}`}>{c.overdue ? `Late — was due ${formatDateBD(c.due_date)}` : `Due ${formatDateBD(c.due_date)}`}{c.assigned_name ? ` · ${c.assigned_name}` : " · nobody assigned"}</span></li>))}</ul>
+                <span className={`block text-xs ${c.overdue ? "font-semibold text-[#a1261b]" : "text-vault-muted"}`}>{c.overdue ? `Late — was due ${formatDateBD(c.due_date)}` : `Due ${formatDateBD(c.due_date)}`}{c.assigned_name ? ` · ${displayUsername(c.assigned_name)}` : " · nobody assigned"}</span></li>))}</ul>
           )}
         </section>
 

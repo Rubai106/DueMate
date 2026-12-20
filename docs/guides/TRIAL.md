@@ -10,4 +10,4 @@ A self-registered workspace starts as a **trial for 30 days**. The server enforc
 
 The trial status and the next step are shown on Today. Pricing after the trial is not set, and nothing in the app promises unlimited use.
 
-Workspaces that existed before self-registration (and demo workspaces) are not limited.
+Workspaces that existed before self-registration (and sample workspaces) are not limited.

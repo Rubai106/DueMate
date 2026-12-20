@@ -66,10 +66,10 @@ import { pathToFileURL } from "node:url";
 import pg from "pg";
 import { loadEnvFile } from "../lib/load-env.mjs";
 
-export const DEMO_WORKSPACE_NAME = "DEMO — DueMate scenario workspace (synthetic)";
-export const DEMO_SHOP_NAME = "DEMO Synthetic Store";
-export const DEMO_INVOICE_NUMBER = "DEMO-INV-001";
-export const DEMO_INVOICE2_NUMBER = "DEMO-INV-002";
+export const DEMO_WORKSPACE_NAME = "Sample — DueMate scenario workspace (synthetic)";
+export const DEMO_SHOP_NAME = "Synthetic Sample Store";
+export const DEMO_INVOICE_NUMBER = "SAMPLE-INV-001";
+export const DEMO_INVOICE2_NUMBER = "SAMPLE-INV-002";
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 
@@ -138,7 +138,7 @@ export async function seedDemoScenario(client) {
   const hash = scryptSync(randomBytes(32).toString("hex"), salt, 64).toString("hex");
   const user = await one(
     `INSERT INTO users (username, password_hash, role, distributor_id, active, display_name)
-     VALUES ('demo-scenario-owner', $1, 'admin', $2, false, 'DEMO scenario actor (synthetic, cannot sign in)')
+     VALUES ('sample-scenario-owner', $1, 'admin', $2, false, 'Sample scenario actor (synthetic, cannot sign in)')
      RETURNING id`,
     [`${salt}:${hash}`, distributorId]
   );
@@ -161,7 +161,7 @@ export async function seedDemoScenario(client) {
   // Step 2 — follow-up contact recorded, policy allowed.
   await q(
     `INSERT INTO contact_events (distributor_id, shop_id, invoice_id, event_type, actor, outcome, policy_result, created_at)
-     VALUES ($1, $2, $3, 'follow_up', 'demo-scenario', 'allowed', 'Synthetic demo contact; within policy.', $4)`,
+     VALUES ($1, $2, $3, 'follow_up', 'sample-scenario', 'allowed', 'Synthetic sample contact; within policy.', $4)`,
     [distributorId, shopId, invoiceId, stamp(-13)]
   );
 
@@ -170,22 +170,22 @@ export async function seedDemoScenario(client) {
     `INSERT INTO field_visits (distributor_id, shop_id, invoice_id, recorded_by, outcome,
        proposed_amount, proposed_date, note, created_at, reviewed_by, reviewed_at, review_note)
      VALUES ($1, $2, $3, $4, 'proposed_date', 20000, $5,
-       'Synthetic demo visit: shop proposed part payment.', $6, $4, $7,
-       'Synthetic demo review.')`,
+       'Synthetic sample visit: shop proposed part payment.', $6, $4, $7,
+       'Synthetic sample review.')`,
     [distributorId, shopId, invoiceId, actorId, day(-9), stamp(-12), stamp(-12, 15)]
   );
 
   // Step 4 — retailer confirms the balance (agreement, not money).
   await q(
     `INSERT INTO confirmations (invoice_id, amount, note, created_at)
-     VALUES ($1, 50000, 'Synthetic demo balance confirmation.', $2)`,
+     VALUES ($1, 50000, 'Synthetic sample balance confirmation.', $2)`,
     [invoiceId, stamp(-11)]
   );
 
   // Step 5 — promise locked (kept at step 6).
   await q(
     `INSERT INTO promises (invoice_id, amount, promised_date, status, confirmation_source, created_at)
-     VALUES ($1, 20000, $2, 'KEPT', 'demo-scenario', $3)`,
+     VALUES ($1, 20000, $2, 'KEPT', 'sample-scenario', $3)`,
     [invoiceId, day(-9), stamp(-11, 12)]
   );
 
@@ -194,20 +194,20 @@ export async function seedDemoScenario(client) {
   // disposable dataset, excluded from impact metrics everywhere.
   const cash = await one(
     `INSERT INTO payments (invoice_id, shop_id, amount, source, reference, matched, environment, paid_at, created_at)
-     VALUES ($1, $2, 20000, 'CASH', 'DEMO synthetic cash receipt', true, 'demo', $3, $4) RETURNING id`,
+     VALUES ($1, $2, 20000, 'CASH', 'Sample synthetic cash receipt', true, 'demo', $3, $4) RETURNING id`,
     [invoiceId, shopId, day(-9), stamp(-9)]
   );
   await q(
     `INSERT INTO cash_assignments (payment_id, invoice_id, shop_id, actor_id, amount, prior_version, remaining, reason, created_at)
-     VALUES ($1, $2, $3, $4, 20000, 1, 30000, 'Synthetic demo: owner confirmed cash against this invoice.', $5)`,
+     VALUES ($1, $2, $3, $4, 20000, 1, 30000, 'Synthetic sample: owner confirmed cash against this invoice.', $5)`,
     [cash.id, invoiceId, shopId, actorId, stamp(-9, 12)]
   );
 
   // Step 7 — dispute opened (synthetic damaged-goods claim).
   await q(
     `INSERT INTO disputes (invoice_id, reason, category, status, resolution_note, created_at)
-     VALUES ($1, 'Synthetic demo dispute: part of the delivery arrived damaged.', 'DAMAGED_GOODS', 'RESOLVED',
-       'Synthetic demo resolution: damaged part credited by credit note DEMO-CN-001.', $2)`,
+     VALUES ($1, 'Synthetic sample dispute: part of the delivery arrived damaged.', 'DAMAGED_GOODS', 'RESOLVED',
+       'Synthetic sample resolution: damaged part credited by credit note SAMPLE-CN-001.', $2)`,
     [invoiceId, stamp(-7)]
   );
 
@@ -215,17 +215,17 @@ export async function seedDemoScenario(client) {
   const note = await one(
     `INSERT INTO invoice_adjustments (distributor_id, invoice_id, shop_id, reference, category,
        description, amount, reason, status, created_by, created_at, submitted_at, decided_by, decided_at, decision_note)
-     VALUES ($1, $2, $3, 'DEMO-CN-001', 'damaged', 'Synthetic demo damaged goods', 5000,
-       'Synthetic demo: damaged part of the delivery, agreed with the shop.', 'approved',
-       $4, $5, $5, $4, $6, 'Synthetic demo approval (self-approved in the scenario).')
+     VALUES ($1, $2, $3, 'SAMPLE-CN-001', 'damaged', 'Synthetic sample damaged goods', 5000,
+       'Synthetic sample: damaged part of the delivery, agreed with the shop.', 'approved',
+       $4, $5, $5, $4, $6, 'Synthetic sample approval (self-approved in the scenario).')
      RETURNING id`,
     [distributorId, invoiceId, shopId, actorId, stamp(-6), stamp(-6, 14)]
   );
   await q(
     `INSERT INTO adjustment_events (adjustment_id, actor_user_id, action, from_status, to_status, note, self_approved, created_at)
-     VALUES ($1, $2, 'created', NULL, 'draft', 'Synthetic demo credit note.', false, $3),
-            ($1, $2, 'submitted', 'draft', 'submitted', 'Synthetic demo submission.', false, $3),
-            ($1, $2, 'approved', 'submitted', 'approved', 'Synthetic demo approval.', true, $4)`,
+     VALUES ($1, $2, 'created', NULL, 'draft', 'Synthetic sample credit note.', false, $3),
+            ($1, $2, 'submitted', 'draft', 'submitted', 'Synthetic sample submission.', false, $3),
+            ($1, $2, 'approved', 'submitted', 'approved', 'Synthetic sample approval.', true, $4)`,
     [note.id, actorId, stamp(-6), stamp(-6, 14)]
   );
   await q("UPDATE invoices SET credited_total = 5000 WHERE id = $1", [invoiceId]);
@@ -233,14 +233,14 @@ export async function seedDemoScenario(client) {
   // Step 9 — new promise for the remaining ৳25,000.
   await q(
     `INSERT INTO promises (invoice_id, amount, promised_date, status, confirmation_source, created_at)
-     VALUES ($1, 25000, $2, 'LOCKED', 'demo-scenario', $3)`,
+     VALUES ($1, 25000, $2, 'LOCKED', 'sample-scenario', $3)`,
     [invoiceId, day(5), stamp(-4)]
   );
 
   // Step 10 — cash recorded, pending owner check (not subtracted).
   await q(
     `INSERT INTO payments (invoice_id, shop_id, amount, source, reference, matched, environment, paid_at, created_at)
-     VALUES ($1, $2, 10000, 'CASH', 'DEMO synthetic cash awaiting owner check', false, 'demo', $3, $4)`,
+     VALUES ($1, $2, 10000, 'CASH', 'Sample synthetic cash awaiting owner check', false, 'demo', $3, $4)`,
     [invoiceId, shopId, day(-1), stamp(-1)]
   );
 
@@ -257,7 +257,7 @@ export async function seedDemoScenario(client) {
   );
   await q(
     `INSERT INTO allocation_reversals (payment_id, actor, reason, original_amount, created_at)
-     VALUES ($1, $2, 'Synthetic demo reversal: cash was recorded against the wrong invoice.', 8000, $3)`,
+     VALUES ($1, $2, 'Synthetic sample reversal: cash was recorded against the wrong invoice.', 8000, $3)`,
     [reversedPayment.id, actorId, stamp(-2)]
   );
   await q(
@@ -269,7 +269,7 @@ export async function seedDemoScenario(client) {
       JSON.stringify({
         paymentId: reversedPayment.id,
         amount: 8000,
-        reason: "Synthetic demo reversal: cash was recorded against the wrong invoice.",
+        reason: "Synthetic sample reversal: cash was recorded against the wrong invoice.",
       }),
       stamp(-2),
     ]
@@ -278,8 +278,8 @@ export async function seedDemoScenario(client) {
   // Step 12 — follow-up blocked by policy (quiet hours), recorded.
   await q(
     `INSERT INTO contact_events (distributor_id, shop_id, invoice_id, event_type, actor, outcome, policy_result, created_at)
-     VALUES ($1, $2, $3, 'follow_up', 'demo-scenario', 'blocked',
-       'Synthetic demo: blocked by quiet hours; no contact was made.', $4)`,
+     VALUES ($1, $2, $3, 'follow_up', 'sample-scenario', 'blocked',
+       'Synthetic sample: blocked by quiet hours; no contact was made.', $4)`,
     [distributorId, shopId, invoiceId, stamp(0, 3)]
   );
 
@@ -321,7 +321,7 @@ async function main() {
       throw new Error("Refusing --reset: the database is not marked disposable yet (seed once first).");
     if (state.scenario_present && !reset)
       throw new Error(
-        "The demo scenario workspace already exists. Re-run with --reset to wipe the disposable demo database and reseed."
+        "The sample scenario workspace already exists. Re-run with --reset to wipe the disposable sample database and reseed."
       );
 
     if (reset) {
@@ -339,11 +339,11 @@ async function main() {
     const seeded = await seedDemoScenario(client);
     await client.query("COMMIT");
     console.log(
-      `Demo scenario seeded (synthetic, isolated workspace #${seeded.distributorId}).\n` +
+      `Sample scenario seeded (synthetic, isolated workspace #${seeded.distributorId}).\n` +
         `  ${DEMO_INVOICE_NUMBER}: ৳50,000 − ৳20,000 verified − ৳5,000 credit = ৳25,000 owed, ` +
         `৳25,000 promised, ৳10,000 cash pending check.\n` +
         `  ${DEMO_INVOICE2_NUMBER}: ৳8,000 verified then reversed — owed again, ALLOCATION_REVIEW.\n` +
-        `  View: /dashboard/evidence?invoice=${DEMO_INVOICE_NUMBER} (demo dataset only; impact values stay excluded).`
+        `  View: /dashboard/evidence?invoice=${DEMO_INVOICE_NUMBER} (sample dataset only; impact values stay excluded).`
     );
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});

@@ -78,7 +78,7 @@ export const IMPACT_METRICS: ImpactMetricDefinition[] = [
     denominator: null,
     period: IMPACT_PERIOD_LABEL,
     source: "allocated_payments view joined to invoices",
-    exclusions: "Pending/unconfirmed cash, promises, credit notes, reversed allocations and every non-operational environment (demo, sandbox, simulation, legacy-review) are excluded.",
+    exclusions: "Pending/unconfirmed cash, promises, credit notes, reversed allocations and every non-operational environment (sample, sandbox, simulation, legacy-review) are excluded.",
     limitations: "paid_at is the recorded payment date; cash confirmed late is counted on its recorded date, not the confirmation date.",
     unit: "taka",
   },
@@ -343,7 +343,7 @@ export async function measuredImpact(
       ...base,
       demoExcluded: true,
       demoNote:
-        "This workspace's records are demo/synthetic data, so measured impact values are excluded. " +
+        "This workspace's records are sample/synthetic data, so measured impact values are excluded. " +
         "The definitions below are what will be measured on operational records.",
       metrics: null,
     };

@@ -285,10 +285,10 @@ type Action =
  {blocked && (
  <p className="mt-2 text-xs leading-relaxed text-vault-muted">
  {shop?.disputed
- ? "Disabled — a dispute is open on this invoice. Pick another shop to try the demo."
+ ? "Disabled — a dispute is open on this invoice. Pick another shop to practise with."
  : !shop?.permission
- ? "Disabled — calls are paused for this shop. Pick another shop to try the demo."
- : "Pick a shop above to try the demo."}
+ ? "Disabled — calls are paused for this shop. Pick another shop to practise with."
+ : "Pick a shop above to practise with."}
  </p>
  )}
  </>

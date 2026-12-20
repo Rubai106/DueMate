@@ -34,7 +34,7 @@ No external penetration test. Field-visit and dispute notes are free text and ma
 ## v0.25.0 changes
 
 - **Contact rules on the server.** `saveReview` refuses with 403 a phone conversation started by staff without the retailer's call permission. It also refuses contact with a retailer who withdrew permission, unless the retailer started it. "Stop contacting" from a call or visit is recorded as the retailer's own withdrawal.
-- **Practice cannot commit.** `/api/call/respond` refuses `commit: true` outside a disposable demo dataset.
+- **Practice cannot commit.** `/api/call/respond` refuses `commit: true` outside a disposable sample dataset.
 - **In-person answer is staff-attested.** It runs in a staff session and the amount to type is shown on the same screen, so it does not prove the retailer typed it. It requires the typed amount for both confirm and decline, goes through the same decision function as the link, and is recorded by staff name as `retailer-in-person`. Treat it as weaker evidence than the retailer's own link; a dishonest staff member with physical access could fake it, which is why the record names them.
 - **Change logs.** Retailer renames, contact-preference changes and workspace-detail changes are append-only (`shop_changes`, `workspace_changes`, refused by trigger on UPDATE/DELETE).
 - **Retailer page wording.** The retailer page no longer claims an "automated assistant" calls them. It states that DueMate never calls.

@@ -13,7 +13,7 @@ Next.js server pages    app/dashboard/**/page.tsx ← read-only, tenant from app
 domain modules  lib/*.ts   (financial rules, all writes in transactions)
    │  pg, parameterised SQL
    ▼
-PostgreSQL 16   migrations/ (0001–0034), views, guard and audit triggers
+PostgreSQL 16   migrations/ (0001–0036), views, guard and audit triggers
 ```
 
 ## Layers and responsibilities
@@ -43,7 +43,7 @@ PostgreSQL 16   migrations/ (0001–0034), views, guard and audit triggers
 | Integration | State |
 |---|---|
 | Groq (speech-to-text, reply phrasing) | Optional; off without `GROQ_API_KEY`. |
-| gTTS (speech synthesis) | Optional, for the browser demo voice. Audio ids are HMAC-keyed. |
+| gTTS (speech synthesis) | Optional, for the browser practice voice. Audio ids are HMAC-keyed. |
 | bKash | Sandbox only; live merchant use needs a contract and testing. |
 | Twilio telephony | Code present, **frozen and off**; dispatch is refused unless an operator explicitly enables it. Not part of the supported workflow. |
 | Phone calls | The follow-up page's **Call retailer** `tel:` link opens the user's own dialler. DueMate cannot observe the call. |

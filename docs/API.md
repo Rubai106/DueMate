@@ -31,7 +31,7 @@ DueMate's HTTP API is the Next.js route handlers under `app/api/`. It is the sam
 | `POST /api/follow-up` (changed) | New `initiatedBy: "us" \| "retailer"` (default `us`). When `us`, and the outcome is not "stop": a retailer who withdrew permission is refused (**403**) unless the channel is in person, and a phone call needs call permission on record (**403**). "Stop" records the withdrawal with channel `retailer-phone` or `retailer-in-person`. |
 | `POST /api/shops/:id/details` | Rename (owner or accountant), contact preference and contact note (any staff role). Each change is logged in append-only `shop_changes`. |
 | `POST /api/workspace/details` | Owner only. Business name and owner's name (optional). Logged in append-only `workspace_changes`. |
-| `POST /api/call/respond` (changed) | `commit: true` returns **403** except on a disposable demo dataset. The practice conversation never creates a commitment on real data. |
+| `POST /api/call/respond` (changed) | `commit: true` returns **403** except on a disposable sample dataset. The practice conversation never creates a commitment on real data. |
 
 ## Route inventory
 
@@ -45,7 +45,7 @@ Generated from `app/api/**/route.ts` (v0.25.0).
 | `/api/admin/retention/run` | POST | Owner (admin) session |
 | `/api/ageing` | GET | Staff session (owner, accountant, staff; SR refused) |
 | `/api/auth/change-password` | POST | Staff session (owner, accountant, staff; SR refused) |
-| `/api/auth/demo` | GET,POST | Disposable demo databases only |
+| `/api/auth/demo` | GET,POST | Disposable sample databases only |
 | `/api/auth/login` | POST | Public (rate-limited) |
 | `/api/auth/logout` | POST | Session |
 | `/api/auth/me` | GET | Session (any) |

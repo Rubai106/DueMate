@@ -61,7 +61,7 @@ test("sandbox checkout in an operational workspace refuses with a clear reason",
   assert.equal(res.ok, false);
   if (!res.ok) {
     assert.equal(res.status, 403);
-    assert.match(res.error, /only run in the demo workspace/);
+    assert.match(res.error, /only run in the sample workspace/);
     assert.match(res.error, /pay the distributor directly/i);
   }
 });
@@ -75,7 +75,7 @@ test("live checkout is refused in the demo workspace, allowed operationally", as
   const demoInv2 = await db.createInvoice(demoShop, "INV-DEMO-LIVE", 100, "2026-12-27");
   const demo = await startBkashCheckout(demoInv2, 50);
   assert.equal(demo.ok, false);
-  if (!demo.ok) assert.match(demo.error, /Live bKash payments cannot run in the demo workspace/);
+  if (!demo.ok) assert.match(demo.error, /Live bKash payments cannot run in the sample workspace/);
   const op = await startBkashCheckout(opInv, 100);
   assert.equal(op.ok, true, JSON.stringify(op));
   delete process.env.BKASH_SANDBOX;
