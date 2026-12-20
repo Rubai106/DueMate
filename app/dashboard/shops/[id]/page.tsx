@@ -185,7 +185,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
                 <ul className="divide-y divide-hairline rounded-md border border-hairline bg-vault-panel text-sm">
                   {rec.disputes.map((d) => (
                     <li key={d.id} className="px-3 py-2">
-                      <p><b>{d.reference}</b> · {d.invoice} · {d.amount ? `${formatTaka(d.amount)} disputed` : "whole bill"} · <span className={d.status === "OPEN" ? "font-semibold text-[#a1261b]" : "text-vault-muted"}>{d.status === "OPEN" ? "Open — not chased" : `Decided: ${DISPUTE_OUTCOME[d.outcome ?? ""] ?? "resolved"}`}</span></p>
+                      <p><b>{d.reference}</b> · {d.invoice} · {d.amount ? `${formatTaka(d.amount)} disputed of ${formatTaka(d.remaining)} still outstanding` : `whole remaining ${formatTaka(d.remaining)} disputed`} · <span className={d.status === "OPEN" ? "font-semibold text-[#a1261b]" : "text-vault-muted"}>{d.status === "OPEN" ? "Open — not chased" : `Decided: ${DISPUTE_OUTCOME[d.outcome ?? ""] ?? "resolved"}`}</span></p>
                       {d.reason && <p className="text-vault-muted">Retailer said: “{d.reason}”</p>}
                       {d.decision && <p className="mt-0.5">Decision{d.decidedAt ? ` (${formatDateBD(d.decidedAt.slice(0, 10))})` : ""}: {decisionTextWithoutOutcome(d.decision)}</p>}
                     </li>))}

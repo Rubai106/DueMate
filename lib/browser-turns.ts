@@ -24,7 +24,7 @@ const NOT_MY_SHOP=/not my shop|আমার দোকান\s*(?:না|নয�
 const DENIED_OR_QUOTED=/\b(?:didn'?t|did not|never)\s+(?:say|said|tell|told)\b|বলিনি|বলি নাই|\bbolini\b|\bboli nai\b/i;
 // A stop request anywhere in the message — Banglish and English forms the
 // whole-message check missed ("ami 5000 dibo kintu ar call korben na").
-const STOP_ANYWHERE=/\b(?:ar|r)\s+(?:call|phone|fon|kol)\s+(?:korben|diben|dien|koiren|koiro|korio|dio)\s+na\b|\b(?:don'?t|do not|never)\s+(?:call|phone|contact|ring)\s+(?:me|us|again)\b|\bstop\s+(?:calling|contacting|messaging)\b|\bno more calls\b/i;
+const STOP_ANYWHERE=/\b(?:ar|r)\s+(?:call|phone|fon|kol)\s+(?:korben|diben|dien|koiren|koiro|korio|dio)\s+na\b|\b(?:don'?t|do not|never)\s+(?:call|phone|contact|ring)\s+(?:me|us|again)\b|\bstop\s+(?:calling|contacting|messaging)\b|\bno more calls\b|\b(?:thamun|thamen)\b|থামুন|থামেন/i;
 // The bill or amount itself is disputed — this wins over any offer in the same message.
 const BILL_DISPUTED=/\b(?:bill|amount|balance|invoice|hisab|hishab)\s+(?:is\s+|was\s+)?(?:wrong|incorrect|not correct|vul|bhul|bhool)\b|\b(?:wrong|incorrect)\s+(?:bill|amount|balance|invoice)\b|\bvul\s+(?:bill|hisab)\b/i;
 // v0.22.0 — the same in Bangla script: the invoice is wrong, is not this

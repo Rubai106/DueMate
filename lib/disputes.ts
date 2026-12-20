@@ -128,7 +128,7 @@ export async function decideDispute(tenant: number, actor: { id: number; role: s
     return { status: 400, error: "A correction amount only fits a decision where the retailer is right or partly right." };
   const d = (await getPool().query(
     `SELECT d.id, d.invoice_id, d.status, d.assigned_to, d.disputed_amount,
-            greatest(f.amount - f.allocated_total - f.credited_total, 0)::int AS remaining
+            greatest(f.accounting_remainder - coalesce(f.written_off,0), 0)::int AS remaining
        FROM disputes d JOIN invoices i ON i.id=d.invoice_id
        JOIN invoice_financial_state f ON f.id=i.id
      WHERE d.id=$1 AND i.distributor_id=$2`, [disputeId, tenant])).rows[0];
@@ -177,7 +177,7 @@ export async function disputeDetails(tenant: number, opts: { invoiceId?: number;
   const pool = getPool();
   const rows = (await pool.query(
     `SELECT d.id, d.reference, d.invoice_id, i.number AS invoice_number, i.shop_id, s.name AS shop_name, d.category, d.reason, d.status,
-            d.disputed_amount, greatest(f.amount - f.allocated_total - f.credited_total, 0)::int AS remaining, d.assigned_to,
+            d.disputed_amount, greatest(f.accounting_remainder - coalesce(f.written_off,0), 0)::int AS remaining, d.assigned_to,
             a.username AS assigned_name, d.opened_by, d.reopens_id, r.reference AS reopens_reference, d.created_at, d.resolved_at
      FROM disputes d JOIN invoices i ON i.id=d.invoice_id JOIN shops s ON s.id=i.shop_id
      JOIN invoice_financial_state f ON f.id=i.id LEFT JOIN users a ON a.id=d.assigned_to LEFT JOIN disputes r ON r.id=d.reopens_id

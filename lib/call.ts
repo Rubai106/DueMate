@@ -1392,6 +1392,13 @@ function isFuzzyStopRequest(text: string): boolean {
 }
 
 export function isStopRequest(text: string): boolean {
+  // Bare stop words as the whole turn (v0.25.6, D1): a retailer who
+  // just says "stop", "thamun" or "থামুন" in the practice conversation
+  // has asked to stop — it must end with an acknowledgement, not be
+  // read as an ordinary turn. Whole-turn only, so "stop the delivery"
+  // or "don't stop" never match.
+  const bare = text.trim().toLowerCase().replace(/[.!।]+$/, "").trim();
+  if (/^(?:please\s+)?(?:stop|just stop|thamun|thamen|thamo|থামুন|থামেন|থামো)(?:\s+please)?$/.test(bare)) return true;
   if (isFuzzyStopRequest(text)) return true;
   const lower = normaliseStopText(text.toLowerCase());
   return STOP_PHRASES.some((p) => {

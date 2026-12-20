@@ -161,6 +161,7 @@ export async function requireAdminUser(req: Request): Promise<SessionUser | Resp
  *  existence, never who the users are. */
 export async function getMePayload(req: Request): Promise<{
   loggedIn: boolean;
+  userId?: number;
   username?: string;
   role?: string;
   distributorId?: number;
@@ -173,6 +174,7 @@ export async function getMePayload(req: Request): Promise<{
   if (!s) return { loggedIn: false, usersExist };
   return {
     loggedIn: true,
+    userId: s.user.id,
     username: s.user.username,
     role: s.user.role,
     distributorId: s.user.distributor_id ?? 1,

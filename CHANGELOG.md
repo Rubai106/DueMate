@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.25.6 — third live E2E defect fixes D1–D10 (20 Dec)
+
+Practice stop/thamun acknowledged with transcript kept; retailer English errors plain and correct (Bangla cap message no longer mistranslated); retailer UI refreshes after proposal/dispute with no stale clickable cards; bKash reconciliation dedupes by payment/transaction, settled failures excluded, Today/Money counts agree; Follow-up queue most-overdue first with held/disputed last and the order explained; "Assigned to you" includes assigned disputes; dispute amounts show remaining outstanding, never the original; Money waiting text clears after confirm/reject; routes credit limit rejects -5 with one consistent message; invalid retailer link is a labelled 404 with no Retailer-view session bypass. Regression tests `tests/dfix-0256.test.ts`. No new migration.
+
 ## v0.25.5 — second live E2E defect fixes D1–D10 (20 Dec)
 
 bKash failure/cancel callback marks attempt failed and clears retry lock; collectable/overdue/routes/shop-status exclude human-review consistently; honest badge labels + human-review pill; Practice stop/dispute acknowledgement with transcript kept, all open invoices at outstanding; weekly-limit owner-only copy and cap cannot go below committed; dispute remaining/history/escalate fixes; ROI/Impact validation; credit-note message/header; reconciliation dedupe; Kept/Broken disabled before due date, retailer confirm disables, finder keeps bills/total, specific proposal validation.

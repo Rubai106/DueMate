@@ -80,6 +80,10 @@ export default function SettlementBlocks({
  const [refreshing, startRefresh] = useTransition();
  const refresh = () => startRefresh(() => router.refresh());
  const [resolvedCash, setResolvedCash] = useState<ReadonlySet<number>>(new Set());
+ // Stale "waiting" text (v0.25.6, D8): a record message says the cash
+ // is waiting for the owner; once that cash is confirmed/rejected the
+ // message is cleared, and recording new cash clears the old confirm
+ // message — the page never says "waiting" about money already decided.
  const [busy, setBusy] = useState("");
  const [offlineShopId, setOfflineShopId] = useState(shops[0]?.id ?? 0);
  const [offlineAmount, setOfflineAmount] = useState("");
@@ -133,7 +137,7 @@ export default function SettlementBlocks({
  });
  const data = await res.json();
  setCashMsg(res.ok ? { ok: true, text: `${sel?.shopName ?? ""} · ${sel?.number ?? ""} — ${data.message}` } : { ok: false, text: data.error ?? "Failed" });
- if (res.ok) {sessionStorage.removeItem(commandSlot("invoice"));setCashAmount("");}
+ if (res.ok) {sessionStorage.removeItem(commandSlot("invoice"));setCashAmount("");setConfirmMsg(null);}
  refresh();
  } catch {
  setCashMsg({ ok: false, text: "Couldn't reach the server — check the connection and try again" });
@@ -153,7 +157,7 @@ export default function SettlementBlocks({
  body: JSON.stringify({ paymentId }),
  });
  const data = await res.json();
- if (res.ok) setResolvedCash((prev) => new Set(prev).add(paymentId));
+ if (res.ok) { setResolvedCash((prev) => new Set(prev).add(paymentId)); setCashMsg(null); setOfflineMsg(null); }
  setConfirmMsg(res.ok ? `✓ ${item.shopName} · ${item.invoiceNumber ?? "Unreferenced cash"} — ${data.message}` : `✕ ${data.error ?? "Failed"}`);
  refresh();
  } catch {
@@ -176,7 +180,7 @@ export default function SettlementBlocks({
  body: JSON.stringify({ paymentId, reason }),
  });
  const data = await res.json();
- if (res.ok) setResolvedCash((prev) => new Set(prev).add(paymentId));
+ if (res.ok) { setResolvedCash((prev) => new Set(prev).add(paymentId)); setCashMsg(null); setOfflineMsg(null); }
  setConfirmMsg(res.ok ? `✓ ${item.shopName} · ${item.invoiceNumber ?? "Unreferenced cash"} — ${data.message}` : `✕ ${data.error ?? "Failed"}`);
  refresh();
  } catch {
@@ -201,7 +205,7 @@ export default function SettlementBlocks({
  });
  const data = await res.json();
  setOfflineMsg(res.ok ? { ok: true, text: `${shops.find((x) => x.id === offlineSelId)?.name ?? "Shop"} — ${data.message}` } : { ok: false, text: data.error ?? "Failed" });
- if (res.ok) {sessionStorage.removeItem(commandSlot("offline"));setOfflineAmount("");}
+ if (res.ok) {sessionStorage.removeItem(commandSlot("offline"));setOfflineAmount("");setConfirmMsg(null);}
  refresh();
  } catch {
  setOfflineMsg({ ok: false, text: "Couldn't reach the server — check the connection and try again" });
@@ -242,7 +246,7 @@ export default function SettlementBlocks({
  return (
  <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-2">
  <div id="verify" className={blockCls + " scroll-mt-4"}>
- <span className={blockTitle}>Cash waiting for owner confirmation</span>
+ <span className={blockTitle}>Cash waiting for owner confirmation ({visiblePending.length})</span>
  {visiblePending.length === 0 ? (
  <p className="mt-4 text-sm text-vault-muted">No cash waiting for confirmation.</p>
  ) : (

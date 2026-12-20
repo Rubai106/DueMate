@@ -43,10 +43,23 @@ export async function todayActions(tenant: number, todayISO: string, userId = 0)
        (SELECT count(*)::int FROM field_visits WHERE distributor_id=$1 AND reviewed_at IS NULL) AS visits_n,
        (SELECT count(*)::int FROM escalations e JOIN invoices i ON i.id=e.invoice_id
          WHERE i.distributor_id=$1 AND e.status='OPEN') AS help_n,
-       (SELECT count(*)::int FROM payment_attempts pa JOIN invoices i ON i.id=pa.invoice_id
-         WHERE i.distributor_id=$1 AND pa.status='pending_verification') AS bkash_n,
-       (SELECT coalesce(sum(pa.amount),0)::bigint FROM payment_attempts pa JOIN invoices i ON i.id=pa.invoice_id
-         WHERE i.distributor_id=$1 AND pa.status='pending_verification') AS bkash_sum`,
+       -- Same definition as the Money reconciliation panel (v0.25.6,
+       -- D4): one row per bKash payment id, and an attempt already
+       -- listed as an open reconciliation item is not counted again.
+       (SELECT count(*)::int FROM (SELECT DISTINCT ON (pa.bkash_payment_id) pa.id
+          FROM payment_attempts pa JOIN invoices i ON i.id=pa.invoice_id
+         WHERE i.distributor_id=$1 AND pa.status='pending_verification'
+           AND pa.bkash_payment_id IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM payment_reconciliations pr
+                            WHERE pr.attempt_id=pa.id AND pr.status='OPEN')
+         ORDER BY pa.bkash_payment_id, pa.id DESC) x) AS bkash_n,
+       (SELECT coalesce(sum(amount),0)::bigint FROM (SELECT DISTINCT ON (pa.bkash_payment_id) pa.amount
+          FROM payment_attempts pa JOIN invoices i ON i.id=pa.invoice_id
+         WHERE i.distributor_id=$1 AND pa.status='pending_verification'
+           AND pa.bkash_payment_id IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM payment_reconciliations pr
+                            WHERE pr.attempt_id=pa.id AND pr.status='OPEN')
+         ORDER BY pa.bkash_payment_id, pa.id DESC) y) AS bkash_sum`,
     [tenant, todayISO, userId]);
   const r = rows[0] ?? {};
   const n = (k: string) => Number(r[k] ?? 0);

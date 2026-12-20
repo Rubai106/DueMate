@@ -1,4 +1,14 @@
-# Testing (v0.25.5)
+# Testing (v0.25.6)
+
+## v0.25.6 results (20 December 2026, local disposable PostgreSQL, production build, disposable `duemate_test` + `duemate_j_demo`; never the live database)
+
+| Check | Result |
+|---|---|
+| Full suite (`npm test`, `duemate_test`) | **1,279 tests, 1,278 pass, 1 skipped, 0 fail** (first run 1,275 pass / 4 stale pins for the D5 queue copy and D10 invalid-link 404; pins updated, then the full suite re-run clean) |
+| Typecheck (`npx tsc --noEmit`) | clean |
+| ESLint | 0 errors, 428 warnings (pre-existing) |
+| Production build | succeeds; health reports version 0.25.6, pendingMigrations 0 |
+| 8 browser journeys (`scripts/journeys-0250.mjs`) | **98 checks, 0 failed** |
 
 ## v0.25.5 results (20 December 2026, local PostgreSQL 16, production build, seeded disposable `duemate_demo`)
 

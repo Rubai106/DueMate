@@ -83,7 +83,7 @@ test("2c: GET does not consume — GET twice, then POST works and opens a sessio
   const afterGet = await getLink(fresh.token);
   assert.match(afterGet.text, /doesn&apos;t work/);
   const afterPost = await postLink(fresh.token);
-  assert.equal(afterPost.status, 200);
+  assert.equal(afterPost.status, 404, "used link is a 404 (v0.25.6 D10)");
   assert.match(await afterPost.text(), /doesn&apos;t work/);
 });
 
@@ -91,7 +91,7 @@ test("2c: GET of an invalid, tampered or expired link explains itself and consum
   const { token } = await retailerLinks.mintRetailerLink(shop);
   const tampered = token.slice(0, -2) + "xx";
   const bad = await getLink(tampered);
-  assert.equal(bad.res.status, 200);
+  assert.equal(bad.res.status, 404, "invalid link is a 404 (v0.25.6 D10)");
   assert.match(bad.text, /doesn&apos;t work/);
   assert.match(bad.text, /already been used/);
   const expired = await retailerLinks.mintRetailerLink(shop, -1000);
@@ -106,7 +106,7 @@ test("2c: POST of an already-used link does not open a session", async () => {
   const first = await postLink(token);
   assert.equal(first.status, 303);
   const second = await postLink(token);
-  assert.equal(second.status, 200, "second POST is not a redirect");
+  assert.equal(second.status, 404, "second POST is a 404, not a redirect");
   assert.match(await second.text(), /doesn&apos;t work/);
   assert.equal(setCookieOf(second), "", "second POST sets no session cookie");
 });

@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { formatTaka } from "@/lib/format";
 import { inputCls } from "@/lib/ui";
@@ -41,19 +42,25 @@ async function post(url: string, body: unknown) {
 export default function RetailerAgreements({ bn, proposals, commitments, disputes }: {
   bn: boolean; proposals: RetailerProposal[]; commitments: RetailerCommitment[]; disputes: RetailerDispute[];
 }) {
+  const router = useRouter();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // Decided proposals leave the list the moment the server answers —
+  // the stale card must not stay clickable while a refresh lands.
+  const [decided, setDecided] = useState<ReadonlySet<number>>(new Set());
+  const visibleProposals = proposals.filter((p) => !decided.has(p.id));
   const [notes, setNotes] = useState<Record<number, string>>({});
   const L = (b: string, e: string) => (bn ? b : e);
   async function decide(id: number, decision: "confirm" | "decline") {
     setBusy(true); setMsg(null);
     const r = await post("/api/retailer/proposals", { proposalId: id, decision });
     setBusy(false);
-    if (!r.ok) { setMsg({ ok: false, text: retailerError(retailerStrings(bn ? "bn" : "en"), r.body.error, L("সংরক্ষণ হয়নি", "Not saved")) }); return; }
+    if (!r.ok) { setMsg({ ok: false, text: retailerError(retailerStrings(bn ? "bn" : "en"), r.body.error, L("সংরক্ষণ হয়নি", "Not saved")) }); router.refresh(); return; }
+    setDecided((prev) => new Set(prev).add(id));
     setMsg({ ok: true, text: decision === "confirm"
       ? L(`নিশ্চিত হয়েছে। রেফারেন্স ${r.body.reference}। এটি একটি প্রতিশ্রুতি — টাকা পরিশোধ নয়।`, `Confirmed. Reference ${r.body.reference}. This is a commitment, not a payment.`)
       : L("প্রস্তাবটি গ্রহণ করেননি। আর কিছু বদলায়নি।", "You declined the proposal. Nothing else changed.") });
-    setTimeout(() => location.reload(), 1200);
+    router.refresh();
   }
   async function addNote(id: number, form: HTMLFormElement) {
     setBusy(true); setMsg(null);
@@ -64,18 +71,18 @@ export default function RetailerAgreements({ bn, proposals, commitments, dispute
     const body = await res.json().catch(() => ({}));
     setBusy(false);
     setMsg(res.ok ? { ok: true, text: L("আপনার তথ্য যোগ হয়েছে।", "Added to your dispute.") } : { ok: false, text: retailerError(retailerStrings(bn ? "bn" : "en"), body.error, L("যোগ হয়নি", "Not added")) });
-    if (res.ok) { setNotes({ ...notes, [id]: "" }); form.reset(); }
+    if (res.ok) { setNotes({ ...notes, [id]: "" }); form.reset(); router.refresh(); }
   }
-  if (proposals.length === 0 && commitments.length === 0 && disputes.length === 0) return null;
+  if (visibleProposals.length === 0 && commitments.length === 0 && disputes.length === 0 && !msg) return null;
   return (
     <div className="mx-auto mt-6 max-w-md space-y-4 text-left">
       {msg && <p role={msg.ok ? "status" : "alert"} className={`rounded-xl border px-3 py-2 text-sm ${msg.ok ? "border-emerald-400/40" : "border-red-400/50"}`}>{msg.text}</p>}
 
-      {proposals.length > 0 && <section aria-labelledby="ret-proposals" className="rounded-2xl border border-vault-gold/60 bg-vault-panel p-4">
+      {visibleProposals.length > 0 && <section aria-labelledby="ret-proposals" className="rounded-2xl border border-vault-gold/60 bg-vault-panel p-4">
         <h2 id="ret-proposals" className="font-display text-lg font-bold">{L("আপনার উত্তরের অপেক্ষায়", "Waiting for your answer")}</h2>
         <p className="mt-1 text-sm text-vault-muted">{L("পরিবেশকের লোক আপনার সঙ্গে কথা বলে এটি লিখেছেন। আপনি নিশ্চিত না করা পর্যন্ত এটি কোনো প্রতিশ্রুতি নয়। না বললে কোনো সমস্যা নেই।",
           "Your distributor's staff wrote this down after talking with you. It is not a commitment until you confirm it. Saying no is fine.")}</p>
-        <ul className="mt-3 space-y-3">{proposals.map((p) => (
+        <ul className="mt-3 space-y-3">{visibleProposals.map((p) => (
           <li key={p.id} className="rounded-xl border border-hairline p-3">
             <p className="font-semibold">{L(`চালান ${p.invoice_number}: ${p.promised_date} তারিখের মধ্যে ${formatTaka(p.amount)}`, `Invoice ${p.invoice_number}: ${formatTaka(p.amount)} by ${p.promised_date}`)}</p>
             <p className="text-xs text-vault-muted">{p.retailer_said_yes ? L("আপনি কথায় রাজি হয়েছিলেন বলে লেখা হয়েছে — এখানে নিশ্চিত করুন।", "Recorded as agreed in conversation — confirm it here.")

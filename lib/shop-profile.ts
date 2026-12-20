@@ -145,7 +145,7 @@ export interface ShopRecords {
   payments: { id: number; at: string; invoice: string | null; amount: number; source: string; state: "verified" | "reported" | "rejected" | "reversed" }[];
   commitments: { id: number; invoice: string; amount: number; date: string; status: string; source: string | null }[];
   proposals: { id: number; invoice: string; invoiceId: number; amount: number; date: string; status: string; channel: string; by: string; at: string; decidedVia: string | null }[];
-  disputes: { id: number; reference: string; invoice: string; status: string; amount: number | null; category: string; outcome: string | null; reason: string | null; decision: string | null; decidedAt: string | null; at: string }[];
+  disputes: { id: number; reference: string; invoice: string; status: string; amount: number | null; remaining: number; category: string; outcome: string | null; reason: string | null; decision: string | null; decidedAt: string | null; at: string }[];
   followUps: { id: number; at: string; invoice: string; result: string; channel: string | null; by: string; initiatedBy: string; reviewOn: string | null; note: string | null }[];
 }
 
@@ -165,8 +165,11 @@ export async function shopRecords(tenant: number, shopId: number): Promise<ShopR
     pool.query(`SELECT c.id, i.number, c.invoice_id, c.amount, c.promised_date::text AS d, c.status, c.channel, u.username, c.created_at, c.decided_via
                   FROM commitment_proposals c JOIN invoices i ON i.id = c.invoice_id JOIN users u ON u.id = c.recorded_by
                  WHERE c.shop_id = $1 AND c.distributor_id = $2 ORDER BY c.id DESC LIMIT 50`, [shopId, tenant]),
-    pool.query(`SELECT d.id, d.reference, i.number, d.status, d.disputed_amount, d.category, d.reason, x.outcome, x.decision, x.decided_at, d.created_at
-                  FROM disputes d JOIN invoices i ON i.id = d.invoice_id LEFT JOIN dispute_decisions x ON x.dispute_id = d.id
+    pool.query(`SELECT d.id, d.reference, i.number, d.status, d.disputed_amount, d.category, d.reason, x.outcome, x.decision, x.decided_at, d.created_at,
+                       greatest(f.accounting_remainder - coalesce(f.written_off,0), 0)::int AS remaining
+                  FROM disputes d JOIN invoices i ON i.id = d.invoice_id
+                  JOIN invoice_financial_state f ON f.id = i.id
+                  LEFT JOIN dispute_decisions x ON x.dispute_id = d.id
                  WHERE i.shop_id = $1 AND i.distributor_id = $2 ORDER BY d.id DESC LIMIT 50`, [shopId, tenant]),
     pool.query(`SELECT r.id, r.created_at, i.number, r.result, r.channel, u.username, r.initiated_by, r.review_on::text AS review_on, r.note
                   FROM follow_up_reviews r JOIN invoices i ON i.id = r.invoice_id JOIN users u ON u.id = r.actor_id
@@ -178,7 +181,12 @@ export async function shopRecords(tenant: number, shopId: number): Promise<ShopR
     commitments: prom.rows.map((r) => ({ id: r.id, invoice: r.number, amount: Number(r.amount), date: r.d, status: r.status, source: r.confirmation_source })),
     proposals: prop.rows.map((r) => ({ id: r.id, invoice: r.number, invoiceId: r.invoice_id, amount: Number(r.amount), date: r.d, status: r.status, channel: r.channel,
       by: r.username, at: iso(r.created_at), decidedVia: r.decided_via })),
-    disputes: disp.rows.map((r) => ({ id: r.id, reference: r.reference, invoice: r.number, status: r.status, amount: r.disputed_amount === null ? null : Number(r.disputed_amount),
+    // Amount in dispute is capped at what is still outstanding
+    // (v0.25.6, D7): a dispute opened on the original ৳700 reads as
+    // ৳300 once ৳400 has been paid or credited — never the original.
+    disputes: disp.rows.map((r) => ({ id: r.id, reference: r.reference, invoice: r.number, status: r.status,
+      amount: r.disputed_amount === null ? null : Math.min(Number(r.disputed_amount), Number(r.remaining)),
+      remaining: Number(r.remaining),
       category: r.category, outcome: r.outcome, reason: r.reason ?? null, decision: r.decision ?? null, decidedAt: r.decided_at ? iso(r.decided_at) : null, at: iso(r.created_at) })),
     followUps: fu.rows.map((r) => ({ id: r.id, at: iso(r.created_at), invoice: r.number, result: r.result, channel: r.channel, by: r.username,
       initiatedBy: r.initiated_by, reviewOn: r.review_on, note: r.note })),
