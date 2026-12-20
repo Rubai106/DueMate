@@ -109,33 +109,48 @@ export function DeleteCallHistoryForm({ t }: { t: RetailerStrings }) {
 // so. When a grant is already on file the form says so instead of
 // asking again; stopping calls is by saying so on a call (which
 // revokes the grant at once) or by asking the distributor.
-export function ConsentGrantForm({ t, alreadyGranted }: { t: RetailerStrings; alreadyGranted: boolean }) {
+export function ConsentGrantForm({ t, alreadyGranted, source = null }: {
+  t: RetailerStrings; alreadyGranted: boolean;
+  /** Where the recorded grant came from, so the label never claims
+   *  the retailer tapped here when staff attested it in person. */
+  source?: "link" | "in-person" | "phone" | null;
+}) {
   const [granted, setGranted] = useState(alreadyGranted);
+  const [grantedSource, setGrantedSource] = useState(source);
+  const [armed, setArmed] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function grant() {
+    // Withdrawing is two taps, like deleting transcripts: the first
+    // arms it and says what happens, the second withdraws.
+    if (granted && !armed) { setArmed(true); setMsg(null); return; }
     setBusy(true);
     setMsg(null);
     const res = await fetch("/api/retailer/consent", { headers: {...csrfHeaders(),"Content-Type":"application/json"}, method: "POST",body:JSON.stringify({allowed:!granted}) });
     const data = await res.json().catch(() => ({}));
     setMsg(res.ok ? (granted ? t.consentStopped : `✓ ${t.consentSuccess}`) : `✕ ${retailerError(t, data.error, t.consentError)}`);
     setBusy(false);
-    if (res.ok) setGranted(!granted);
+    setArmed(false);
+    if (res.ok) { setGrantedSource(granted ? null : "link"); setGranted(!granted); }
   }
 
+  const grantedText = grantedSource === "link" ? t.consentGrantedLink
+    : grantedSource === "in-person" || grantedSource === "phone"
+      ? fill(t.consentGrantedAttested, { how: grantedSource === "in-person" ? t.consentHowInPerson : t.consentHowPhone })
+      : t.consentGranted;
   return (
     <div className="mt-3">
       <p className="text-xs uppercase tracking-wider text-vault-muted">{t.consentHeading}</p>
       <p className="mt-2 text-sm leading-relaxed text-vault-muted">
-        {granted ? t.consentGranted : t.consentBody}
+        {granted ? grantedText : t.consentBody}
       </p>
       {(
         <button onClick={grant} disabled={busy} className={`${goldBtn} mt-2 w-full`}>
-          {busy ? t.consenting : granted ? t.consentWithdrawButton : t.consentButton}
+          {busy ? t.consenting : granted ? (armed ? t.consentWithdrawConfirmButton : t.consentWithdrawButton) : t.consentButton}
         </button>
       )}
-      {msg && <p className="mt-2 text-sm leading-relaxed text-vault-muted">{msg}</p>}
+      {msg && <p role="status" className="mt-2 text-sm leading-relaxed text-vault-muted">{msg}</p>}
     </div>
   );
 }
@@ -176,12 +191,15 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
     <div className="mt-3">
       <p className="text-xs uppercase tracking-wider text-vault-muted">{t.payHeading}</p>
       {sandbox && (
-        <p className="mt-2 rounded-xl border border-pink-400/40 bg-pink-400/10 px-4 py-3 text-sm text-pink-200">
+        <p className="mt-2 rounded-xl border border-[#e2136e]/50 bg-[#fde7f1] px-4 py-3 text-sm font-semibold text-[#8a0f45]">
           {t.paySandbox}
         </p>
       )}
       <p className="mt-2 text-sm leading-relaxed text-vault-muted">
         {fill(t.payBody, { remaining: formatTaka(remaining) })}
+      </p>
+      <p className="mt-1 text-sm font-semibold text-vault-ink">
+        {fill(t.payOutstanding, { remaining: formatTaka(remaining) })}
       </p>
       <div className="mt-2 grid grid-cols-2 gap-2">
         <input

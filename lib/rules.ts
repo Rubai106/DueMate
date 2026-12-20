@@ -431,16 +431,23 @@ export function prioritise(
     keptPromises: number;
     totalPromises: number;
     disputeOpen: boolean;
+    /** Collection paused / with a person (retailer hold, review hold,
+     *  or an open human-help escalation on a still-OPEN bill). Held
+     *  bills rank after every live bill, however overdue or large. */
+    held?: boolean;
     paidOnTime?: number;
     totalPaid?: number;
   }[],
   todayISO: string
-): { index: number; score: number; reason: string }[] {
+): { index: number; score: number; reason: string; held: boolean }[] {
   const today = new Date(todayISO + "T00:00:00Z").getTime();
   return invoices
     .map((inv, index) => {
-      if (inv.disputeOpen) {
-        return { index, score: -1, reason: "Dispute open — do not ask for payment" };
+      if (inv.disputeOpen || inv.held) {
+        return { index, score: -1, held: true,
+          reason: inv.disputeOpen
+            ? "Dispute open — do not ask for payment"
+            : "Collection paused — with a person, do not ask for payment" };
       }
       const daysToDue = Math.round(
         (new Date(inv.dueDateISO + "T00:00:00Z").getTime() - today) / 86400000
@@ -476,9 +483,11 @@ export function prioritise(
       // overdue, not due soon, no promise or payment history) rendering
       // an empty pill. The due date is always known, so it fills in.
       if (bits.length === 0) bits.push(daysToDue === 0 ? "due today" : daysToDue === 1 ? "due tomorrow" : `due in ${daysToDue} days`);
-      return { index, score, reason: bits.join(" · ") };
+      return { index, score, reason: bits.join(" · "), held: false };
     })
-    .sort((a, b) => b.score - a.score);
+    // Held last by partition, not by score alone: a live bill can
+    // score 0, and no held bill may ever outrank one staff may chase.
+    .sort((a, b) => Number(a.held) - Number(b.held) || b.score - a.score);
 }
 
 export type QueueSortMode = "rule" | "amount" | "due";
@@ -492,13 +501,15 @@ export type QueueSortMode = "rule" | "amount" | "due";
  *  partition the client used to apply to the truncated list. Ties keep
  *  priority order, so the result is deterministic. */
 export function orderQueue(
-  candidates: { amount: number; dueDateISO: string; disputeOpen: boolean }[],
-  prioritised: { index: number; score: number; reason: string }[],
+  candidates: { amount: number; dueDateISO: string; disputeOpen: boolean; held?: boolean }[],
+  prioritised: { index: number; score: number; reason: string; held?: boolean }[],
   mode: QueueSortMode
-): { index: number; score: number; reason: string }[] {
+): { index: number; score: number; reason: string; held?: boolean }[] {
   if (mode === "rule") return prioritised;
-  const live = prioritised.filter((r) => !candidates[r.index].disputeOpen);
-  const held = prioritised.filter((r) => candidates[r.index].disputeOpen);
+  const isHeld = (r: { index: number; held?: boolean }) =>
+    r.held === true || candidates[r.index].disputeOpen || candidates[r.index].held === true;
+  const live = prioritised.filter((r) => !isHeld(r));
+  const held = prioritised.filter((r) => isHeld(r));
   if (mode === "amount") {
     live.sort((a, b) => candidates[b.index].amount - candidates[a.index].amount);
   } else {

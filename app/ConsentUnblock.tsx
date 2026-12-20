@@ -15,11 +15,8 @@
 // own Bangla bill link, or agreeing in person / on a call they
 // started, recorded as staff-attested consent. A staff switch alone
 // never unblocks a call (strict consent, lib/consent.ts).
-export type ConsentBlockedState =
-  | "never-granted"
-  | "withdrawn"
-  | "switched-off"
-  | "incomplete";
+export type { ConsentBlockedState } from "@/lib/consent";
+import type { ConsentBlockedState } from "@/lib/consent";
 
 const STATE_LINE: Record<ConsentBlockedState, string> = {
   "never-granted": "Never granted — the retailer has not given call permission.",

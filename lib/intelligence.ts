@@ -44,8 +44,13 @@ export function entitlement(plan: Plan, usage: Record<string, number>, trialEnds
 }
 export function roi(i: { staff: number; hoursPerMonth: number; costPerHour: number; reductionPct: number; subscription: number | null; otherCost: number }) {
   const labour = i.staff * i.hoursPerMonth * i.costPerHour;
-  const saving = Math.round(labour * Math.min(100, Math.max(0, i.reductionPct)) / 100);
-  return { labour, potentialSaving: saving, breakEvenSubscription: Math.max(0, saving - i.otherCost),
+  // A reduction outside 0–100% is clamped, and the clamp is reported
+  // so the page can say so instead of silently changing the input.
+  const effectiveReductionPct = Math.min(100, Math.max(0, i.reductionPct));
+  const saving = Math.round(labour * effectiveReductionPct / 100);
+  return { labour, potentialSaving: saving, effectiveReductionPct,
+    reductionClamped: effectiveReductionPct !== i.reductionPct,
+    breakEvenSubscription: Math.max(0, saving - i.otherCost),
     netAtSubscription: i.subscription === null ? null : saving - i.otherCost - i.subscription,
     label: "Assumption-based scenario. Not measured savings; promises are never assumed to become collections.",
     sensitivity: [0, 10, 25, 50].map(p => ({ reductionPct: p, potentialSaving: Math.round(labour * p / 100) })) };

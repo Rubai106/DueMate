@@ -1,5 +1,5 @@
 import { listShops, listInvoices, getPermissionRecords, openDisputeReasons, invoicePaidTotals, netFace, isDisposableDemo } from "@/lib/db";
-import { consentVerdict, hasCallConsent, consentKind } from "@/lib/consent";
+import { consentVerdict, hasCallConsent, consentKind, consentBlockedState } from "@/lib/consent";
 import LiveCall from "../../LiveCall";
 import CallPanel from "../../CallPanel";
 import { TopBar } from "../ui";
@@ -31,7 +31,7 @@ export default async function PracticePage() {
       remaining: Math.max(0, netFace(primary) - (paid.get(primary.id) ?? 0)),
       disputed: primary.status === "DISPUTED", disputeReason: primary.status === "DISPUTED" ? reasons.get(primary.id) ?? null : null,
       permission: hasCallConsent(rec) || (demo && consentKind(rec) === "demo"),
-      consentLabel: consentVerdict(rec), consentBlockedState: null, consentWithdrawnAt: rec?.withdrawn_at ?? null,
+      consentLabel: consentVerdict(rec), consentBlockedState: consentBlockedState(rec, { demoWorkspace: demo }), consentWithdrawnAt: rec?.withdrawn_at ?? null,
       phone: rec?.withdrawn_at ? "" : shop.phone,
     };
   }).filter((x) => x !== null).sort((a, b) => Number(!b.disputed && b.permission) - Number(!a.disputed && a.permission));

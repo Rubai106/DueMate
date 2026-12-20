@@ -101,8 +101,9 @@ test("POST /api/shops warns on a duplicate phone, and leaks nothing", async () =
   const second = await createShopApi(cookie, "Dup Two", "+8801710000103");
   assert.equal(second.status, 201, "duplicate is a warning, never a block");
   assert.ok(
-    String(second.body.warning).includes("separate retailer grant"),
-    "warning distinguishes a contact from a verified business"
+    String(second.body.warning).includes("Another shop already uses this phone number") &&
+      String(second.body.warning).includes("share one weekly limit"),
+    "warning says plainly that the number is shared and what that means"
   );
   assert.ok(
     !String(second.body.warning).includes("Dup One"),

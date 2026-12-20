@@ -21,7 +21,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const body = await req.json().catch(() => null);
   const limit = body?.limit === null ? null : Number(body?.limit);
   if (limit !== null && (!Number.isInteger(limit) || limit < 0 || limit > 1e11)) {
-    return NextResponse.json({ error: "the limit must be a whole number of taka, 0 or more (or null for no limit)" }, { status: 400 });
+    return NextResponse.json({ error: "Enter the limit as a whole number of taka (0 or more), or clear it to set no limit." }, { status: 400 });
   }
   if (!(await setShopCreditLimit(session.distributorId, shopId, limit))) return NextResponse.json({ error: "shop not found" }, { status: 404 });
   return NextResponse.json({ shopId, ...(await shopExposure(session.distributorId, shopId)) });

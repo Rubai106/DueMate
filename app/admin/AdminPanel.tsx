@@ -56,8 +56,9 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
   async function toggleActive(user: AdminUser) {
     // Disabling is two taps (v0.11.11, review item 6): the first tap
     // arms the button and shows what disabling does; the second tap
-    // does it. Disabling a lone admin is warned, not blocked — the
-    // owner may still do it, knowingly.
+    // does it. The only active admin cannot be disabled at all (the
+    // button is disabled and the server refuses too) — add another
+    // admin first.
     if (user.active && confirmingId !== user.id) {
       setConfirmingId(user.id);
       setMsg(null);
@@ -107,15 +108,20 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
                       · {u.passwordChanged ? "password set" : "must change password"}
                     </span>
                   </div>
-                  <button onClick={() => toggleActive(u)} className={ghostBtn}>
+                  <button onClick={() => toggleActive(u)} disabled={soleAdmin}
+                    title={soleAdmin ? "The only active admin cannot be disabled — add another admin first" : undefined}
+                    className={ghostBtn + (soleAdmin ? " cursor-not-allowed opacity-50" : "")}>
                     {u.active ? (confirming ? "Confirm disable" : "Disable") : "Enable"}
                   </button>
                 </div>
-                {confirming && (
+                {soleAdmin && (
                   <p className="mt-2 text-xs leading-relaxed text-[#7a5500]">
-                    {soleAdmin
-                      ? "This is the only active admin — disabling it leaves nobody able to manage accounts. Tap “Confirm disable” again to do it anyway."
-                      : "Disabling signs this account out everywhere. Tap “Confirm disable” again to do it."}
+                    This is the only active admin, so it cannot be disabled — add another admin first, or nobody could manage accounts.
+                  </p>
+                )}
+                {confirming && !soleAdmin && (
+                  <p className="mt-2 text-xs leading-relaxed text-[#7a5500]">
+                    Disabling signs this account out everywhere. Tap “Confirm disable” again to do it.
                   </p>
                 )}
               </div>

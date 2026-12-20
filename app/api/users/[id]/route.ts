@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getUserById, setUserActive, deleteSessionsForUser, toPublicUser, getWorkspace } from "@/lib/db";
+import { getUserById, setUserActive, disableUserIfNotSoleAdmin, deleteSessionsForUser, toPublicUser, getWorkspace } from "@/lib/db";
 import { requireAdminUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
 
@@ -63,7 +63,22 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       { status: 400 }
     );
   }
-  await setUserActive(userId, active);
+  // The workspace must always keep an active admin: disabling the
+  // only one (whoever asks) would leave nobody able to manage
+  // accounts, verify cash or change settings. Checked atomically in
+  // disableUserIfNotSoleAdmin so concurrent disables cannot race
+  // past it. Add another admin first, then disable this one.
+  if (!active) {
+    const disabled = await disableUserIfNotSoleAdmin(userId, session.distributorId);
+    if (!disabled) {
+      return NextResponse.json(
+        { error: "This is the only active admin — add another admin before disabling this account, or nobody could manage the workspace." },
+        { status: 409 }
+      );
+    }
+  } else {
+    await setUserActive(userId, active);
+  }
   if (!active) await deleteSessionsForUser(userId);
   const updated = await getUserById(userId);
   return NextResponse.json({ user: updated ? toPublicUser(updated) : null });

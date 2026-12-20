@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { parseTakaInput } from "@/lib/format";
 import { createShop, findDuplicateShop, hasShopWithPhone, listShops, withTx } from "@/lib/db";
 import { requireStaffUser, requireAdminUser } from "@/lib/auth";
-import { canonicaliseBDPhone, isUsableBDPhone, DUPLICATE_PHONE_WARNING, PHONE_WARNING } from "@/lib/phones";
+import { canonicaliseBDPhone, isUsableBDPhone, DUPLICATE_PHONE_WARNING, PHONE_WARNING, PHONE_FORMAT_ERROR } from "@/lib/phones";
 import { requireCsrf } from "@/lib/csrf";
 import { shopLimitGate, bookkeepingGate } from "@/lib/workspace";
 import { withPlanLock } from "@/lib/plan-locks";
@@ -28,6 +28,14 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const name = String(body?.name ?? "").trim();
   if (!name || name.length>160) return NextResponse.json({ error: "Enter the shop name." }, { status: 400 });
+  // A typed phone must be a Bangladeshi mobile (013–019, or the
+  // +880/880 spelling). Refusing a wrong number here means the typo
+  // is fixed while the retailer is in front of staff, instead of the
+  // shop silently having calls + WhatsApp off. Blank stays allowed:
+  // a shop with no phone yet is legitimate and only warned about.
+  const rawPhone = String(body?.phone ?? "").trim();
+  if (rawPhone && !isUsableBDPhone(rawPhone))
+    return NextResponse.json({ error: PHONE_FORMAT_ERROR }, { status: 400 });
   const weeklyCap = parseTakaInput(body?.weeklyCap ?? 50000);
   if (!Number.isInteger(weeklyCap) || weeklyCap < 0 || weeklyCap>2147483647)
     return NextResponse.json({ error: "The weekly cap must be a whole number of taka, 0 or more." }, { status: 400 });
@@ -64,7 +72,7 @@ export async function POST(req: Request) {
   if (await hasShopWithPhone(stored, id)) warnings.push(DUPLICATE_PHONE_WARNING);
   if (!isUsableBDPhone(stored)) warnings.push(PHONE_WARNING);
   return NextResponse.json(
-    { id, warning: warnings.length ? warnings.join(" — ") : null },
+    { id, warning: warnings.length ? warnings.join(" ") : null, warnings },
     { status: 201 }
   );
 }

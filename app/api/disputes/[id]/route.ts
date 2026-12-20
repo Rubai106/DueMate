@@ -33,7 +33,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   else if (b?.action === "evidence") r = await addDisputeEvidence({ tenant: staff.distributorId, actor: `staff:${staff.id}` }, id, String(b.note ?? ""));
   else if (b?.action === "decide") {
     r = await decideDispute(staff.distributorId, staff, id, { outcome: String(b.outcome ?? ""), reason: String(b.reason ?? ""),
-      adjustmentId: b.adjustmentId ? Number(b.adjustmentId) : null });
+      adjustmentId: b.adjustmentId ? Number(b.adjustmentId) : null,
+      correctionAmount: b.correctionAmount === undefined || b.correctionAmount === null || b.correctionAmount === "" ? null : Number(b.correctionAmount) });
   } else return NextResponse.json({ error: "Choose an action." }, { status: 400 });
   return NextResponse.json(r, { status: r.status });
 }

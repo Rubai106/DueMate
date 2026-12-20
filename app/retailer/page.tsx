@@ -6,7 +6,7 @@ import { capacityScope } from "@/lib/capacity";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { retailerShop, retailerInvoices, permissionForShop } from "@/lib/db";
-import { hasCallConsent } from "@/lib/consent";
+import { hasCallConsent, consentKind } from "@/lib/consent";
 import { getRetailerShopId } from "@/lib/retailer-links";
 import { bkashSandbox,bkashConfigured } from "@/lib/bkash";
 import { formatDateBD } from "@/lib/dates";
@@ -255,10 +255,14 @@ export default async function RetailerPage({
           gate requires; a staff toggle alone no longer authorises
           a call. */}
       <div className={`mt-8 w-full ${cardCls} text-left`}>
-        <ConsentGrantForm
-          t={t}
-          alreadyGranted={hasCallConsent(await permissionForShop(shop.id))}
-        />
+        {await (async () => {
+          const rec = await permissionForShop(shop.id);
+          const kind = consentKind(rec);
+          const source = kind === "retailer" ? "link" as const
+            : kind === "attested" ? (rec?.channel === "retailer-in-person" ? "in-person" as const : "phone" as const)
+            : null;
+          return <ConsentGrantForm t={t} alreadyGranted={hasCallConsent(rec)} source={source} />;
+        })()}
       </div>
 
       <details className={`mt-4 w-full ${cardCls} text-left`}>

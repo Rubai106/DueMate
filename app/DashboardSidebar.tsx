@@ -21,9 +21,11 @@ export interface SidebarFoot {
 }
 
 const countText = (key: keyof SidebarCounts, n: number) =>
-  key === "shops" ? String(n) : key === "due" ? `${n} due` : `${n} open`;
+  key === "shops" ? `${n} owing` : key === "due" ? `${n} due` : `${n} open`;
 const countTitle = (key: keyof SidebarCounts) =>
-  key === "shops" ? "retailers with money owed" : key === "due" ? "invoices to follow up" : "disputes open";
+  key === "shops" ? "retailers with money still owed"
+  : key === "due" ? "open invoices to follow up"
+  : "invoices needing a person — open dispute or human review, counted once per invoice";
 
 export default function DashboardSidebar({
   counts,

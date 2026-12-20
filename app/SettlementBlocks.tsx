@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatDateBD } from "@/lib/dates";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms
@@ -71,6 +71,15 @@ export default function SettlementBlocks({
  bkashSandbox?: boolean;
 }) {
  const router = useRouter();
+ // router.refresh() is async: without a transition the busy flag
+ // cleared while the old props were still on screen, so a confirmed
+ // card stayed clickable and the Money lists read stale. Buttons
+ // stay disabled until the refreshed props land, and a confirmed /
+ // rejected card leaves the list at once (optimistic, server already
+ // answered ok).
+ const [refreshing, startRefresh] = useTransition();
+ const refresh = () => startRefresh(() => router.refresh());
+ const [resolvedCash, setResolvedCash] = useState<ReadonlySet<number>>(new Set());
  const [busy, setBusy] = useState("");
  const [offlineShopId, setOfflineShopId] = useState(shops[0]?.id ?? 0);
  const [offlineAmount, setOfflineAmount] = useState("");
@@ -94,9 +103,10 @@ export default function SettlementBlocks({
  // Pending cash the viewer may see: the owner sees every staff
  // member's recorded cash; staff see only the cash they recorded
  // themselves — and never a Confirm button.
- const visiblePending = isAdmin
+ const visiblePending = (isAdmin
  ? pendingCash
- : pendingCash.filter((p) => p.recordedBy === currentUsername);
+ : pendingCash.filter((p) => p.recordedBy === currentUsername)
+ ).filter((p) => !resolvedCash.has(p.id));
 
  // A saved key belongs to this tab, operator, command type and exact declaration.
  function commandSlot(kind:string){return "duemate.cash."+currentUsername+"."+kind;}
@@ -122,9 +132,9 @@ export default function SettlementBlocks({
  body: JSON.stringify({ invoiceId: cashSelId, amount: parseTakaInput(cashAmount), idempotencyKey:declarationKey("invoice",cashSelId,parseTakaInput(cashAmount)) }),
  });
  const data = await res.json();
- setCashMsg(res.ok ? { ok: true, text: data.message } : { ok: false, text: data.error ?? "Failed" });
+ setCashMsg(res.ok ? { ok: true, text: `${sel?.shopName ?? ""} · ${sel?.number ?? ""} — ${data.message}` } : { ok: false, text: data.error ?? "Failed" });
  if (res.ok) {sessionStorage.removeItem(commandSlot("invoice"));setCashAmount("");}
- router.refresh();
+ refresh();
  } catch {
  setCashMsg({ ok: false, text: "Couldn't reach the server — check the connection and try again" });
  } finally {
@@ -132,7 +142,8 @@ export default function SettlementBlocks({
  }
  }
 
- async function cashConfirm(paymentId: number) {
+ async function cashConfirm(item: PendingCashItem) {
+ const paymentId = item.id;
  setBusy(`confirm-${paymentId}`);
  setConfirmMsg(null);
  try {
@@ -142,8 +153,9 @@ export default function SettlementBlocks({
  body: JSON.stringify({ paymentId }),
  });
  const data = await res.json();
- setConfirmMsg(res.ok ? `✓ ${data.message}` : `✕ ${data.error ?? "Failed"}`);
- router.refresh();
+ if (res.ok) setResolvedCash((prev) => new Set(prev).add(paymentId));
+ setConfirmMsg(res.ok ? `✓ ${item.shopName} · ${item.invoiceNumber ?? "Unreferenced cash"} — ${data.message}` : `✕ ${data.error ?? "Failed"}`);
+ refresh();
  } catch {
  setConfirmMsg("✕ Couldn't reach the server — check the connection and try again");
  } finally {
@@ -151,7 +163,8 @@ export default function SettlementBlocks({
  }
  }
 
- async function cashReject(paymentId: number) {
+ async function cashReject(item: PendingCashItem) {
+ const paymentId = item.id;
  const reason = (rejectReasons[paymentId] ?? "").trim();
  if (reason.length < 4) { setConfirmMsg("✕ Write why this pending cash is being rejected (at least 4 characters) in the box above the Reject button."); return; }
  setBusy(`reject-${paymentId}`);
@@ -163,8 +176,9 @@ export default function SettlementBlocks({
  body: JSON.stringify({ paymentId, reason }),
  });
  const data = await res.json();
- setConfirmMsg(res.ok ? `✓ ${data.message}` : `✕ ${data.error ?? "Failed"}`);
- router.refresh();
+ if (res.ok) setResolvedCash((prev) => new Set(prev).add(paymentId));
+ setConfirmMsg(res.ok ? `✓ ${item.shopName} · ${item.invoiceNumber ?? "Unreferenced cash"} — ${data.message}` : `✕ ${data.error ?? "Failed"}`);
+ refresh();
  } catch {
  setConfirmMsg("✕ Couldn't reach the server — check the connection and try again");
  } finally {
@@ -186,9 +200,9 @@ export default function SettlementBlocks({
  body: JSON.stringify({ shopId: offlineSelId, amount: parseTakaInput(offlineAmount), idempotencyKey:declarationKey("offline",offlineSelId,parseTakaInput(offlineAmount)) }),
  });
  const data = await res.json();
- setOfflineMsg(res.ok ? { ok: true, text: data.message } : { ok: false, text: data.error ?? "Failed" });
+ setOfflineMsg(res.ok ? { ok: true, text: `${shops.find((x) => x.id === offlineSelId)?.name ?? "Shop"} — ${data.message}` } : { ok: false, text: data.error ?? "Failed" });
  if (res.ok) {sessionStorage.removeItem(commandSlot("offline"));setOfflineAmount("");}
- router.refresh();
+ refresh();
  } catch {
  setOfflineMsg({ ok: false, text: "Couldn't reach the server — check the connection and try again" });
  } finally {
@@ -207,9 +221,10 @@ export default function SettlementBlocks({
  body: JSON.stringify({ invoiceId: trxSelId, trxNumber: trxNumber.trim() }),
  });
  const data = await res.json();
- setTrxMsg(res.ok ? { ok: true, text: data.message } : { ok: false, text: data.error ?? "Failed" });
+ const trxSel = openInvoices.find((i) => i.id === trxSelId);
+ setTrxMsg(res.ok ? { ok: true, text: `${trxSel?.shopName ?? ""} · ${trxSel?.number ?? ""} — ${data.message}` } : { ok: false, text: data.error ?? "Failed" });
  if (res.ok) setTrxNumber("");
- router.refresh();
+ refresh();
  } catch {
  setTrxMsg({ ok: false, text: "Couldn't reach the server — check the connection and try again" });
  } finally {
@@ -246,8 +261,8 @@ export default function SettlementBlocks({
  {isAdmin ? (
  <>
  <button
- onClick={() => cashConfirm(p.id)}
- disabled={busy !== ""}
+ onClick={() => cashConfirm(p)}
+ disabled={busy !== "" || refreshing}
  className={`${goldBtn} mt-3 w-full`}
  >
  {busy === `confirm-${p.id}` ? "Confirming…" : p.invoiceId === null ? "Confirm cash received" : "Confirm — count it as paid"}
@@ -262,8 +277,8 @@ export default function SettlementBlocks({
  />
  </label>
  <button
- onClick={() => cashReject(p.id)}
- disabled={busy !== ""}
+ onClick={() => cashReject(p)}
+ disabled={busy !== "" || refreshing}
  className="mt-2 w-full rounded-lg border border-[#b3261e]/40 px-4 py-2 text-sm font-semibold text-[#b3261e]"
  >
  {busy === `reject-${p.id}` ? "Rejecting…" : "Reject this pending cash"}
@@ -313,7 +328,7 @@ export default function SettlementBlocks({
  </div>
  <button
  onClick={cashRecord}
- disabled={busy !== "" || !cashAmount}
+ disabled={busy !== "" || refreshing || !cashAmount}
  className={`${goldBtn} mt-3 w-full`}
  >
  {busy === "cash" ? "Recording…" : "Record cash collected"}
@@ -367,7 +382,7 @@ export default function SettlementBlocks({
  </div>
  <button
  onClick={offlineRecord}
- disabled={busy !== "" || !offlineAmount || !offlineSelId}
+ disabled={busy !== "" || refreshing || !offlineAmount || !offlineSelId}
  className={`${goldBtn} mt-3 w-full`}
  >
  {busy === "offline" ? "Recording…" : "Record cash received offline"}
@@ -398,7 +413,7 @@ export default function SettlementBlocks({
  bKash statement.
  </p>
  {/* bKash sandbox vs live, unmistakable (v0.11.16). */}
- <p className="mt-2 text-xs font-semibold leading-relaxed text-[#9a6a00]">
+ <p className="mt-2 text-xs font-semibold leading-relaxed text-[#7a5500]">
  {bkashSandbox
  ? "bKash: Sandbox — test payments only, no real money moves."
  : "bKash: Live — real payments."}
@@ -412,7 +427,7 @@ export default function SettlementBlocks({
  >
  {openInvoices.map((i) => (
  <option key={i.id} value={i.id} className="text-black">
- {i.number} — {i.shopName} — {formatTaka(i.amount)}
+ {i.number} — {i.shopName} — {formatTaka(i.remaining)} still owed
  </option>
  ))}
  </select>
@@ -428,7 +443,7 @@ export default function SettlementBlocks({
  </div>
  <button
  onClick={trxNoteSave}
- disabled={busy !== "" || !trxNumber.trim()}
+ disabled={busy !== "" || refreshing || !trxNumber.trim()}
  className={`${goldBtn} mt-3 w-full`}
  >
  {busy === "trx" ? "Saving…" : "Save transaction number"}

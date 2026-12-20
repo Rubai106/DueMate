@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
   const routeId = body?.routeId === null ? null : positiveInt(body?.routeId);
-  if (body?.routeId !== null && routeId === null) return NextResponse.json({ error: "routeId is required (or null)" }, { status: 400 });
+  if (body?.routeId !== null && routeId === null) return NextResponse.json({ error: "Choose a route, or choose Unassigned to take this shop off its route." }, { status: 400 });
   const shopIds = Array.isArray(body?.shopIds) ? body.shopIds.map(positiveInt).filter((n: number | null): n is number => n !== null) : [];
   if (shopIds.length === 0 || shopIds.length > 2000) return NextResponse.json({ error: "choose 1–2000 shops" }, { status: 400 });
   try {

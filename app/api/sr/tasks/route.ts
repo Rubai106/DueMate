@@ -13,6 +13,10 @@ export async function GET(req: Request) {
   const shopIds = [...g.shopIds];
   if (shopIds.length === 0) return NextResponse.json({ invoices: [], total: 0, visits: [], note: "No route is assigned to you yet — ask the owner." });
   const list = await ageingInvoices(g.session.distributorId, { asOf: dhakaToday(), shopIds }, "overdue", 300, 0);
+  // Held bills (disputed, on hold, or with a person) rank after every
+  // bill an SR may actually chase, however overdue they are.
+  list.rows.sort((a, b) =>
+    Number(a.status !== "OPEN" || a.human_help) - Number(b.status !== "OPEN" || b.human_help));
   const visits = await listFieldVisits(g.session.distributorId, { recordedBy: g.session.id, limit: 30 });
   return NextResponse.json({ invoices: list.rows, total: list.total, visits });
 }

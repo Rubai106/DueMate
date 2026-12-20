@@ -112,6 +112,10 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
     ? await listBkashAttemptsNeedingVerification(distributorId)
     : [];
   const invoiceById = new Map(invoices.map((i) => [i.id, i]));
+  const outstandingOf = (invoiceId: number) => {
+    const i = invoiceById.get(invoiceId);
+    return i ? Math.max(0, netFace(i) - Number(i.allocated_total ?? 0)) : 0;
+  };
   const latestMatchedInvoice = latestMatched
     ? invoices.find((i) => i.id === latestMatched.invoice_id)
     : undefined;
@@ -151,7 +155,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
               Add a shop and an invoice first — then payments can be recorded against them.
             </p>
             <p className="mt-3">
-              <span className={`inline-block rounded-full border px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] ${isBkashSandbox ? "border-[#9a6a00]/50 bg-[#fdf3d7] text-[#9a6a00]" : "border-accent/40 bg-accent-soft text-accent"}`}>
+              <span className={`inline-block rounded-full border px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] ${isBkashSandbox ? "border-[#9a6a00]/50 bg-[#fdf3d7] text-[#7a5500]" : "border-accent/40 bg-accent-soft text-accent"}`}>
                 {isBkashSandbox ? "bKash: Sandbox — test payments only, no real money moves" : "bKash: Live — real payments"}
               </span>
             </p>
@@ -184,6 +188,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
             <input className="hidden" type="hidden" name="offset" value={offset}/>
             <label className="min-w-0">Find invoice by number<input name="bill" maxLength={80} defaultValue={term} className={inputCls}/></label>
             <button className={ghostBtn}>Search invoices</button>
+            {term && <a className={ghostBtn + " inline-flex min-h-11 items-center"} href={`?cash=${selected.id}&offset=${offset}#cash-review`}>Clear invoice search “{term}”</a>}
           </form>
           {eligible.length>30 && <p>Showing 30 of {eligible.length}. Search by exact number for another invoice.</p>}
         </>}
@@ -219,6 +224,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
                 <input name="q" defaultValue={pickerQuery} className={inputCls + " mt-1"} />
               </label>
               <button className="rounded-lg border border-hairline px-3 py-2" type="submit">Search</button>
+              {pickerQuery && <a className="rounded-lg border border-hairline px-3 py-2 font-semibold" href="/dashboard/settlement">Clear search “{pickerQuery}”</a>}
               <span className="text-xs text-vault-muted">
                 {openTotal > PICKER_LIMIT ? `The lists below hold the ${PICKER_LIMIT} most overdue of ${openTotal} matching open invoices.` : `${openTotal} matching open invoices.`}
               </span>
@@ -242,7 +248,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
               (refunded offline, written off). Staff see nothing here;
               the route enforces the same owner-only rule. */}
           {me.role === "admin" && (
-            <div className="mt-8 text-left">
+            <div id="bkash" className="mt-8 scroll-mt-4 text-left">
               <h3 className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-accent">bKash reconciliation</h3>
               <p className="mt-2 text-xs leading-relaxed text-vault-muted">
                 Verified bKash money that could not be matched to an invoice yet. Apply it when there is room on the
@@ -253,6 +259,8 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
                   attempts={bkashAttemptsToRecheck.map((a) => ({
                     id: a.id,
                     invoiceNumber: a.invoice_number,
+                    shopName: shopName.get(invoiceById.get(a.invoice_id)?.shop_id ?? -1) ?? "",
+                    outstanding: outstandingOf(a.invoice_id),
                     amount: a.amount,
                     status: a.status,
                     createdAt: String(a.created_at),
@@ -260,6 +268,8 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
                   items={openReconciliations.map((r) => ({
                     id: r.id,
                     invoiceNumber: invoiceById.get(r.invoice_id)?.number ?? `#${r.invoice_id}`,
+                    shopName: shopName.get(invoiceById.get(r.invoice_id)?.shop_id ?? -1) ?? "",
+                    outstanding: outstandingOf(r.invoice_id),
                     amount: r.amount,
                     trxId: r.trx_id,
                     reason: r.reason,
@@ -289,7 +299,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
                   {p.assignment_reason && <span className="break-all">#{p.id} · Assigned{p.invoice_id ? ` to ${invoiceById.get(p.invoice_id)?.number}` : ""} by {p.assigned_by} · {p.assignment_reason}</span>}
                   {Number(p.allocated_amount ?? 0) > 0 && p.invoice_id === null && <span>{formatTaka(Number(p.allocated_amount))} allocated · {formatTaka(p.amount - Number(p.allocated_amount))} unallocated</span>}
                   <b>{formatTaka(p.amount)}</b>
-                  <span className={`shrink-0 rounded-full border border-hairline px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] ${st === "Settled" ? "bg-accent-soft text-accent" : st === "Matched" ? "bg-accent-soft text-accent" : st === "Confirmed" ? "bg-paper text-vault-muted" : "bg-[#fdf3d7] text-[#9a6a00]"}`}>
+                  <span className={`shrink-0 rounded-full border border-hairline px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] ${st === "Settled" ? "bg-accent-soft text-accent" : st === "Matched" ? "bg-accent-soft text-accent" : st === "Confirmed" ? "bg-paper text-vault-muted" : "bg-[#fdf3d7] text-[#7a5500]"}`}>
                     {st}
                   </span>
                   {me.loggedIn&&me.role==="admin"&&p.matched===1&&p.invoice_id&&!p.reversed&&p.source!=="HISTORICAL_ALLOCATION"&&<AllocationReview paymentId={p.id}/>}
@@ -315,7 +325,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
                 <div key={p.id} className="mt-2 flex flex-wrap items-center gap-x-3 border-t border-dashed border-hairline pt-2 text-sm">
                   <span className="font-mono text-xs text-vault-muted">{p.reference || "—"}</span>
                   <b>{formatTaka(p.amount)}</b>
-                  <span className="shrink-0 rounded-full border border-[#9a6a00]/50 bg-[#fdf3d7] px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] text-[#9a6a00]">
+                  <span className="shrink-0 rounded-full border border-[#9a6a00]/50 bg-[#fdf3d7] px-2.5 py-1 font-mono text-[0.6rem] uppercase tracking-[0.1em] text-[#7a5500]">
                     Simulated — no real money
                   </span>
                   {me.loggedIn&&me.role==="admin"&&p.matched===1&&p.invoice_id&&!p.reversed&&p.source!=="HISTORICAL_ALLOCATION"&&<AllocationReview paymentId={p.id}/>}

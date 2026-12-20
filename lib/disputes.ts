@@ -6,6 +6,7 @@
 // links the credit note that corrects the balance, which follows its own
 // approval workflow.
 import { getPool, withTx, resolveDispute, DISPUTE_CATEGORY_LABEL, type DisputeCategory } from "./db.ts";
+import { formatTaka } from "./format.ts";
 
 type Result = { status: number; error?: string; [k: string]: unknown };
 export const DISPUTE_OUTCOMES = {
@@ -110,7 +111,7 @@ export async function addDisputeEvidence(scope: { tenant: number; actor: string 
 }
 
 export async function decideDispute(tenant: number, actor: { id: number; role: string }, disputeId: number,
-  b: { outcome: string; reason: string; adjustmentId?: number | null }): Promise<Result> {
+  b: { outcome: string; reason: string; adjustmentId?: number | null; correctionAmount?: number | null }): Promise<Result> {
   if (!canDecideDisputes(actor.role)) return { status: 403, error: "Only the owner or an accountant decides disputes." };
   if (!(b.outcome in DISPUTE_OUTCOMES)) return { status: 400, error: "Choose the decision." };
   // "Withdrawn by the retailer" records the retailer's own act. Staff
@@ -120,23 +121,37 @@ export async function decideDispute(tenant: number, actor: { id: number; role: s
     return { status: 403, error: "Only the retailer can withdraw their dispute — staff cannot record a withdrawal for them. Decide the case instead." };
   const reason = String(b.reason ?? "").trim();
   if (reason.length < 8 || reason.length > 500) return { status: 400, error: "Explain the decision in 8–500 characters — the retailer can see it." };
+  const correction = b.correctionAmount ?? null;
+  if (correction !== null && (!Number.isInteger(correction) || correction <= 0))
+    return { status: 400, error: "Enter the correction amount in whole taka, above 0 — or leave it empty." };
+  if (correction !== null && b.outcome === "not_upheld")
+    return { status: 400, error: "A correction amount only fits a decision where the retailer is right or partly right." };
   const d = (await getPool().query(
-    `SELECT d.id, d.invoice_id, d.status, d.assigned_to FROM disputes d JOIN invoices i ON i.id=d.invoice_id
+    `SELECT d.id, d.invoice_id, d.status, d.assigned_to, d.disputed_amount,
+            greatest(f.amount - f.allocated_total - f.credited_total, 0)::int AS remaining
+       FROM disputes d JOIN invoices i ON i.id=d.invoice_id
+       JOIN invoice_financial_state f ON f.id=i.id
      WHERE d.id=$1 AND i.distributor_id=$2`, [disputeId, tenant])).rows[0];
   if (!d) return { status: 404, error: "dispute not found" };
   if (d.status !== "OPEN") return { status: 409, error: "This dispute is already decided." };
   if (d.assigned_to && d.assigned_to !== actor.id && actor.role !== "admin")
     return { status: 403, error: "This dispute is assigned to another reviewer." };
+  const correctionCap = Math.min(Number(d.remaining), d.disputed_amount ? Number(d.disputed_amount) : Number(d.remaining));
+  if (correction !== null && correction > correctionCap)
+    return { status: 400, error: `The correction cannot be more than the ${formatTaka(correctionCap)} in dispute on this bill.` };
   if (b.adjustmentId) {
     const adj = (await getPool().query(
-      "SELECT status FROM invoice_adjustments WHERE id=$1 AND invoice_id=$2 AND distributor_id=$3", [b.adjustmentId, d.invoice_id, tenant])).rows[0];
+      "SELECT status, amount FROM invoice_adjustments WHERE id=$1 AND invoice_id=$2 AND distributor_id=$3", [b.adjustmentId, d.invoice_id, tenant])).rows[0];
     if (!adj) return { status: 404, error: "That credit note is not on this invoice." };
     if (!["submitted", "approved"].includes(adj.status)) return { status: 409, error: "Link a credit note that is submitted or approved." };
+    if (correction !== null && Number(adj.amount) !== correction)
+      return { status: 400, error: `The linked credit note is ${formatTaka(Number(adj.amount))}, not the ${formatTaka(correction)} correction entered. Make them match, or unlink the note.` };
   }
-  const status = await resolveDispute(Number(d.invoice_id), `${DISPUTE_OUTCOMES[b.outcome as DisputeOutcome]}. ${reason}`, undefined,
+  const status = await resolveDispute(Number(d.invoice_id),
+    `${DISPUTE_OUTCOMES[b.outcome as DisputeOutcome]}.${correction !== null ? ` Correction: ${formatTaka(correction)} to be credited.` : ""} ${reason}`, undefined,
     { actor: actor.id, tenant, outcome: b.outcome, adjustmentId: b.adjustmentId ?? null });
   if (!status) return { status: 409, error: "The invoice changed. Refresh and check the dispute." };
-  return { status: 200, invoiceStatus: status, outcome: b.outcome };
+  return { status: 200, invoiceStatus: status, outcome: b.outcome, correctionAmount: correction };
 }
 
 export interface DisputeDetail {

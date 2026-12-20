@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  getPaymentAttempt,
   getPaymentAttemptByBkashId,
   markPaymentAttemptExecuted,
   markPaymentAttemptFailed,
@@ -94,23 +95,91 @@ const TERMINAL_STATUSES = new Set(["Failed", "Cancelled", "Canceled", "Expired"]
 
 /** Backoff between status-query retries, in ms. The first query runs
  *  immediately after execute; these are the waits before each
- *  re-query (default: 4 queries over ~3 seconds). Long enough for
- *  bKash to make a just-executed transaction visible, short enough
- *  that the retailer's redirect page is not held hostage — anything
- *  longer parks in pending_verification for the owner re-check.
+ *  re-query (default: 7 queries over ~30 seconds). Long enough for
+ *  bKash to make a just-executed transaction visible; anything still
+ *  unknown parks in pending_verification, auto-rechecks with
+ *  backoff, and shows as pending until it settles or fails for real.
  *  BKASH_QUERY_RETRY_DELAYS_MS="0,0,0" overrides (tests). */
 export function bkashQueryRetryDelaysMs(): number[] {
   const raw = process.env.BKASH_QUERY_RETRY_DELAYS_MS;
   if (raw !== undefined) {
     const parsed = raw
       .split(",")
+      .filter((part) => part.trim() !== "")
       .map((part) => Number(part.trim()))
       .filter((n) => Number.isFinite(n) && n >= 0)
-      .slice(0, 5)
-      .map((n) => Math.min(n, 10_000));
+      .slice(0, 10)
+      .map((n) => Math.min(n, 15_000));
     if (parsed.length > 0 || raw.trim() === "") return parsed;
   }
-  return [300, 900, 1800];
+  // ~30 seconds of backoff in the callback itself (7 queries): the
+  // sandbox race showed bKash can take well over the old ~3s window
+  // to make a completed transaction visible to the status endpoint,
+  // and parking for a manual owner re-check stranded settled money
+  // behind a human step. Anything still unknown after this window
+  // parks in pending_verification AND auto-rechecks (below).
+  return [500, 1500, 3000, 6000, 9000, 10000];
+}
+
+/** Waits before each automatic re-check of a parked
+ *  pending_verification attempt. BKASH_AUTO_RECHECK_DELAYS_MS
+ *  overrides (tests use milliseconds). */
+export function bkashAutoRecheckDelaysMs(): number[] {
+  const raw = process.env.BKASH_AUTO_RECHECK_DELAYS_MS;
+  if (raw !== undefined) {
+    const parsed = raw
+      .split(",")
+      .filter((part) => part.trim() !== "")
+      .map((part) => Number(part.trim()))
+      .filter((n) => Number.isFinite(n) && n >= 0)
+      .slice(0, 10)
+      .map((n) => Math.min(n, 3_600_000));
+    if (parsed.length > 0 || raw.trim() === "") return parsed;
+  }
+  return [30_000, 60_000, 120_000, 300_000, 600_000];
+}
+
+// In-process auto-recheck: a parked attempt re-verifies itself with
+// backoff instead of waiting for the owner to notice it in
+// Settlement. Timers are unref'd (never hold the process open) and
+// deduplicated per attempt; if the process restarts first, the
+// attempt stays pending_verification and the Today/Settlement
+// pending indicator is the honest fallback. A re-check settles only
+// on the same fresh Completed query proof as the callback.
+const autoRecheckTimers = new Map<number, ReturnType<typeof setTimeout>>();
+const autoRecheckTries = new Map<number, number>();
+
+export function bkashAutoRecheckScheduled(attemptId: number): boolean {
+  return autoRecheckTimers.has(attemptId);
+}
+
+export function scheduleBkashAutoRecheck(attemptId: number): boolean {
+  if (autoRecheckTimers.has(attemptId)) return false;
+  const delays = bkashAutoRecheckDelaysMs();
+  const tries = autoRecheckTries.get(attemptId) ?? 0;
+  if (tries >= delays.length) return false;
+  const timer = setTimeout(() => {
+    autoRecheckTimers.delete(attemptId);
+    autoRecheckTries.set(attemptId, tries + 1);
+    void (async () => {
+      try {
+        const attempt = await getPaymentAttempt(attemptId);
+        if (!attempt || attempt.status !== "pending_verification") {
+          autoRecheckTries.delete(attemptId);
+          return;
+        }
+        const outcome = await verifyBkashAttempt(attempt);
+        if (outcome.kind !== "retryable") autoRecheckTries.delete(attemptId);
+      } catch {
+        // Best-effort: the attempt remains pending_verification and
+        // visible for the owner re-check; never crash the server
+        // from a background timer.
+      }
+    })();
+  }, delays[tries]);
+  timer.unref?.();
+  autoRecheckTimers.set(attemptId, timer);
+  return true;
 }
 
 export type BkashQueryClass =
@@ -285,6 +354,7 @@ export async function verifyBkashAttempt(
       // the owner can re-check from Settlement → bKash
       // reconciliation. Never failed on an unknown.
       await markPaymentAttemptPendingVerification(attempt.id);
+      scheduleBkashAutoRecheck(attempt.id);
       return { kind: "retryable", attemptId: attempt.id, reason: classified.reason };
     }
     if (classified.kind === "terminal") {
@@ -356,6 +426,7 @@ export async function verifyBkashAttempt(
       return { kind: "already-verified", attemptId: attempt.id };
     }
     await markPaymentAttemptPendingVerification(attempt.id);
+    scheduleBkashAutoRecheck(attempt.id);
     const message = e instanceof Error ? e.message : "bKash verification failed.";
     return { kind: "retryable", attemptId: attempt.id, reason: message };
   }
@@ -397,7 +468,8 @@ export function bkashVerifyResponse(outcome: BkashVerifyOutcome): NextResponse {
       return NextResponse.json({ ok: false, error: outcome.reason, attemptId: outcome.attemptId });
     case "retryable":
       return NextResponse.json(
-        { ok: false, error: outcome.reason, attemptId: outcome.attemptId, retryable: true },
+        { ok: false, error: outcome.reason, attemptId: outcome.attemptId, retryable: true,
+          pendingVerification: true, autoRecheck: bkashAutoRecheckScheduled(outcome.attemptId) },
         { status: 502 }
       );
   }

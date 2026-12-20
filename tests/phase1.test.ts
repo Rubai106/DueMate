@@ -585,7 +585,7 @@ test("1d callback with a query missing transactionStatus settles nothing and par
   try {
     const { attemptId, paymentID } = await createBkashAttempt(invBk2, 20000);
     const { res, body } = await fireCallback(paymentID);
-    // v0.25.3: a missing status is an unknown answer, not a terminal
+    // v0.25.4: a missing status is an unknown answer, not a terminal
     // one — retryable 502, attempt parked for the owner re-check.
     assert.equal(res.status, 502);
     assert.equal(body.ok, false);

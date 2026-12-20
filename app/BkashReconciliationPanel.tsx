@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms
 // live in the shared module now — this file used to carry its
@@ -12,6 +12,9 @@ import { csrfHeaders } from "@/lib/csrf-client";
 export interface ReconciliationItem {
   id: number;
   invoiceNumber: string;
+  shopName?: string;
+  /** What is still outstanding on the invoice right now. */
+  outstanding?: number;
   amount: number;
   trxId: string | null;
   reason: string;
@@ -20,6 +23,9 @@ export interface ReconciliationItem {
 export interface BkashAttemptItem {
   id: number;
   invoiceNumber: string;
+  shopName?: string;
+  /** What is still outstanding on the invoice right now. */
+  outstanding?: number;
   amount: number;
   status: string; // pending_verification | failed
   createdAt: string;
@@ -52,6 +58,16 @@ export default function BkashReconciliationPanel({
   attempts?: BkashAttemptItem[];
 }) {
   const router = useRouter();
+  // As in SettlementBlocks: refresh is async, so keep every button
+  // disabled until the new props land, and drop a settled attempt /
+  // resolved item from the list the moment the server confirms it —
+  // the stale card must not stay clickable (double re-check).
+  const [refreshing, startRefresh] = useTransition();
+  const refresh = () => startRefresh(() => router.refresh());
+  const [doneAttempts, setDoneAttempts] = useState<ReadonlySet<number>>(new Set());
+  const [doneItems, setDoneItems] = useState<ReadonlySet<number>>(new Set());
+  const visibleAttempts = attempts.filter((a) => !doneAttempts.has(a.id));
+  const visibleItems = items.filter((i) => !doneItems.has(i.id));
   const [busyId, setBusyId] = useState<number | null>(null);
   const [busyAttemptId, setBusyAttemptId] = useState<number | null>(null);
   const [notes, setNotes] = useState<Record<number, string>>({});
@@ -74,23 +90,25 @@ export default function BkashReconciliationPanel({
     }
     const data = await res.json().catch(() => null);
     setBusyAttemptId(null);
+    if (data?.ok || data?.unmatched) setDoneAttempts((prev) => new Set(prev).add(attempt.id));
+    const where = `${attempt.shopName ? attempt.shopName + " · " : ""}${attempt.invoiceNumber}`;
     if (data?.ok && data?.alreadyVerified) {
-      setMsg(`✓ ${formatTaka(attempt.amount)} on ${attempt.invoiceNumber} was already recorded.`);
+      setMsg(`✓ ${formatTaka(attempt.amount)} on ${where} was already recorded.`);
     } else if (data?.ok) {
       setMsg(
-        `✓ bKash confirms ${formatTaka(attempt.amount)} on ${attempt.invoiceNumber}` +
+        `✓ bKash confirms ${formatTaka(attempt.amount)} on ${where}` +
           (data?.settled ? " — invoice settled." : ` — ${formatTaka(Number(data?.remaining ?? 0))} still outstanding.`)
       );
     } else if (data?.unmatched) {
       setMsg(
-        `bKash confirms ${formatTaka(attempt.amount)} on ${attempt.invoiceNumber}, but it is more than the invoice balance — it is now an open reconciliation item below. No money was lost.`
+        `bKash confirms ${formatTaka(attempt.amount)} on ${where}, but it is more than the invoice balance — it is now an open reconciliation item below. No money was lost.`
       );
     } else if (data?.retryable) {
-      setMsg(`bKash still has not confirmed ${formatTaka(attempt.amount)} on ${attempt.invoiceNumber} — try the re-check again in a few minutes. Nothing was recorded yet.`);
+      setMsg(`bKash still has not confirmed ${formatTaka(attempt.amount)} on ${where} — try the re-check again in a few minutes. Nothing was recorded yet.`);
     } else {
       setMsg(data?.error ?? "bKash could not confirm that payment — nothing was recorded.");
     }
-    router.refresh();
+    refresh();
   }
 
   async function act(item: ReconciliationItem, resolution: "apply" | "note") {
@@ -123,35 +141,41 @@ export default function BkashReconciliationPanel({
       setMsg(data?.error ?? "Could not resolve that item — nothing changed.");
       return;
     }
+    setDoneItems((prev) => new Set(prev).add(item.id));
+    const where = `${item.shopName ? item.shopName + " · " : ""}${item.invoiceNumber}`;
     setMsg(
       resolution === "apply"
-        ? `✓ Applied ${formatTaka(item.amount)} to ${item.invoiceNumber}${data?.settled ? " — invoice settled." : "."}`
-        : `✓ Closed with a note — ${item.invoiceNumber}.`
+        ? `✓ Applied ${formatTaka(item.amount)} to ${where}${data?.settled ? " — invoice settled." : "."}`
+        : `✓ Closed with a note — ${where}.`
     );
-    router.refresh();
+    refresh();
   }
 
-  if (items.length === 0 && attempts.length === 0) {
+  if (visibleItems.length === 0 && visibleAttempts.length === 0) {
     return (
-      <p className="mt-3 text-sm leading-relaxed text-vault-muted">
-        No open reconciliations — every verified bKash payment is applied.
-      </p>
+      <div className="mt-3">
+        {msg && <p role="status" className="mb-2 text-sm leading-relaxed text-vault-ink/75">{msg}</p>}
+        <p className="text-sm leading-relaxed text-vault-muted">
+          No open reconciliations — every verified bKash payment is applied.
+        </p>
+      </div>
     );
   }
 
   return (
     <div className="mt-3 space-y-3">
-      {attempts.length > 0 && (
+      {visibleAttempts.length > 0 && (
         <div className="space-y-3">
           <p className="text-xs leading-relaxed text-vault-muted">
             Payments to re-check with bKash — bKash has not confirmed these yet, or marked
             them failed. If money left the retailer&apos;s wallet, re-check: it records the
             payment only if bKash now confirms it completed.
           </p>
-          {attempts.map((attempt) => (
+          {visibleAttempts.map((attempt) => (
             <div key={attempt.id} className="rounded-xl border border-hairline bg-vault-panel p-4">
               <p className="text-sm text-vault-ink">
-                <b>{formatTaka(attempt.amount)}</b> · {attempt.invoiceNumber}
+                <b>{formatTaka(attempt.amount)}</b> · {attempt.shopName ? `${attempt.shopName} · ` : ""}{attempt.invoiceNumber}
+                {attempt.outstanding !== undefined && <span className="text-xs text-vault-muted"> · {formatTaka(attempt.outstanding)} still outstanding on this invoice</span>}
                 <span className="text-xs text-vault-muted">
                   {" "}· {attempt.status === "failed"
                     ? "marked failed — re-check if money left the wallet"
@@ -162,7 +186,7 @@ export default function BkashReconciliationPanel({
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
                   onClick={() => void recheck(attempt)}
-                  disabled={busyAttemptId !== null}
+                  disabled={busyAttemptId !== null || refreshing}
                   className={goldBtn}
                 >
                   {busyAttemptId === attempt.id ? "Checking with bKash…" : "Re-check with bKash"}
@@ -172,15 +196,16 @@ export default function BkashReconciliationPanel({
           ))}
         </div>
       )}
-      {items.map((item) => (
+      {visibleItems.map((item) => (
         <div key={item.id} className="rounded-xl border border-hairline bg-vault-panel p-4">
           <p className="text-sm text-vault-ink">
-            <b>{formatTaka(item.amount)}</b> · {item.invoiceNumber}
+            <b>{formatTaka(item.amount)}</b> · {item.shopName ? `${item.shopName} · ` : ""}{item.invoiceNumber}
+            {item.outstanding !== undefined && <span className="text-xs text-vault-muted"> · {formatTaka(item.outstanding)} still outstanding on this invoice</span>}
             {item.trxId ? <span className="font-mono text-xs text-vault-muted"> · {item.trxId}</span> : null}
           </p>
           <p className="mt-1 text-xs leading-relaxed text-vault-muted">{item.reason}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button onClick={() => void act(item, "apply")} disabled={busyId !== null} className={goldBtn}>
+            <button onClick={() => void act(item, "apply")} disabled={busyId !== null || refreshing} className={goldBtn}>
               {busyId === item.id ? "Working…" : "Apply to invoice"}
             </button>
             <input
@@ -190,13 +215,13 @@ export default function BkashReconciliationPanel({
               placeholder="Note — e.g. refunded to the retailer offline"
               aria-label={`Resolution note for ${item.invoiceNumber}`}
             />
-            <button onClick={() => void act(item, "note")} disabled={busyId !== null} className={ghostBtn}>
+            <button onClick={() => void act(item, "note")} disabled={busyId !== null || refreshing} className={ghostBtn}>
               Close with note
             </button>
           </div>
         </div>
       ))}
-      {msg && <p className="text-sm leading-relaxed text-vault-ink/75">{msg}</p>}
+      {msg && <p role="status" className="text-sm leading-relaxed text-vault-ink/75">{msg}</p>}
     </div>
   );
 }

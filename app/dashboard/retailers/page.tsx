@@ -82,14 +82,13 @@ export default async function RetailersPage({ searchParams }: { searchParams?: P
           </form>
           <a href="/dashboard/add-records" className="inline-flex min-h-11 items-center rounded-md bg-vault-gold px-4 text-sm font-semibold text-white hover:bg-vault-goldsoft">Add retailer</a>
         </div>
-        {!query && (
-          <nav aria-label="Show" className="mt-4 flex flex-wrap gap-1 text-sm">
-            {SHOW.map(([k, label]) => (
-              <a key={k} href={href({ show: k, page: "1" })} aria-current={show === k ? "true" : undefined}
-                className={`inline-flex min-h-11 items-center rounded-md px-3 ${show === k ? "bg-vault-ink text-white" : "text-vault-muted hover:bg-vault-navy3"}`}>{label}</a>
-            ))}
-          </nav>
-        )}
+        <nav aria-label="Show" className="mt-4 flex flex-wrap items-center gap-1 text-sm">
+          {SHOW.map(([k, label]) => (
+            <a key={k} href={"/dashboard/retailers?" + new URLSearchParams({ show: k, page: "1" })} aria-current={!query && show === k ? "true" : undefined}
+              className={`inline-flex min-h-11 items-center rounded-md px-3 ${!query && show === k ? "bg-vault-ink text-white" : "text-vault-muted hover:bg-vault-navy3"}`}>{label}</a>
+          ))}
+          {query && <span className="ml-2 text-xs text-vault-muted">Searching all retailers — the filter above is paused while you search. <a className="font-semibold text-vault-gold" href={"/dashboard/retailers?show=" + show}>Clear search</a> to use it again.</span>}
+        </nav>
         <p className="mt-3 text-sm text-vault-muted" aria-live="polite">
           {rows.length === 0
             ? query ? `No retailer matches “${query}”.` : shops.length === 0 ? "No retailers yet." : "No retailer in this view."
