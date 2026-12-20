@@ -82,7 +82,7 @@ test("9: retailer consent label by source, withdraw confirmation, toast language
   assert.doesNotMatch(read("app/retailer/RetailerAgreements.tsx"), /String\(r\.body\.error|String\(body\.error/);
   const bn = retailerError(retailerStrings("bn"), "invoice not found");
   assert.match(bn, /[\u0980-\u09FF]/);
-  assert.equal(retailerError(retailerStrings("en"), "invoice not found"), "invoice not found");
+  assert.match(retailerError(retailerStrings("en"), "invoice not found"), /could not find that bill/);
   // bKash reconciliation panel shows outstanding + shop.
   const panel = read("app/BkashReconciliationPanel.tsx");
   assert.match(panel, /still outstanding on this invoice/);

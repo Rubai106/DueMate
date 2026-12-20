@@ -371,6 +371,9 @@ const BN_ERRORS: Array<[RegExp, string]> = [
   [/settled/i, "এই বিল পরিশোধ হয়ে গেছে। এতে আর কিছু করার দরকার নেই।"],
   [/closed or under review|under review|paused/i, "এই বিল এখন পর্যালোচনায় আছে, তাই এটি বদলানো যাচ্ছে না। প্রয়োজনে সাহায্য চান।"],
   [/not found|does not belong|unavailable/i, "বিলটি পাওয়া যায়নি। পরিবেশকের পাঠানো লিংকটি আবার খুলুন।"],
+  [/cannot be below.*committed/i, "এই সপ্তাহে ইতিমধ্যে প্রতিশ্রুত টাকার চেয়ে সীমা কম করা যাবে না। বেশি সীমা লিখুন, অথবা আগামী সপ্তাহ পর্যন্ত অপেক্ষা করুন।"],
+  [/category must be one of/i, "বিলে কী সমস্যা, সেটি বেছে নিন।"],
+  [/disputed amount must be|disputed amount.*up to the remaining/i, "আপত্তির টাকার পরিমাণ বকেয়ার মধ্যে পূর্ণ সংখ্যায় লিখুন।"],
   [/reason/i, "অনুগ্রহ করে কারণটি লিখুন।"],
   [/choose the invoice/i, "অনুগ্রহ করে বিলটি বেছে নিন।"],
   [/weekly limit/i, "সাপ্তাহিক সীমাটি পূর্ণ টাকায় লিখুন (০ বা তার বেশি)।"],
@@ -380,9 +383,36 @@ const BN_ERRORS: Array<[RegExp, string]> = [
   [/too many|rate|wait/i, "অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।"],
   [/csrf|session|sign in|expired|link/i, "লিংকের মেয়াদ শেষ হয়েছে। পরিবেশকের কাছ থেকে নতুন লিংক চেয়ে নিন।"],
 ];
+// English mode (v0.25.6, D2): the API answers in English, but some of
+// those answers are internal shorthand ("invoice is retailer_hold",
+// "category must be one of …", "allowed (boolean) is required") or
+// name the wrong fix. Map those to a plain, correct English line;
+// already-plain sentences pass through unchanged.
+const EN_ERRORS: Array<[RegExp, string]> = [
+  [/sandbox bKash test payments only run in the sample workspace/i, "Test bKash payments are not available for this shop. Please pay your distributor directly."],
+  [/live bKash payments cannot run in the sample workspace/i, "Real bKash payments cannot run in this sample account. No money was taken."],
+  [/online payment links unlock|online payment is not available/i, "Online payment is not available for this shop right now. Please pay your distributor directly."],
+  [/category must be one of/i, "Choose what is wrong with this bill."],
+  [/allowed \(boolean\) is required/i, "Your call permission could not be saved. Reload the page and try again."],
+  [/invoice is (retailer_hold|delivery_review|allocation_review|historical_review)/i, "This bill is paused while a person reviews it, so it cannot be changed right now. Ask for help if you need it."],
+  [/invoice is disputed/i, "This bill already has an open dispute. A person is reviewing it — no payment is being asked for meanwhile."],
+  [/invoice is settled|already settled/i, "This bill is already settled. Nothing more is owed on it."],
+  [/shop not found|invoice not found|does not belong/i, "We could not find that bill from this link. Open the newest link your distributor sent, or ask them for a new one."],
+  [/csrf|sign in required|session/i, "This link session has ended. Ask your distributor for a new link and open it again."],
+  [/checkout is already open/i, "A bKash payment for this bill is already open. Finish that payment, or wait a little and try again."],
+  [/exceeds the invoice balance/i, "That amount is more than this bill still owes. Enter the amount still owed, or less."],
+  [/disputed amount/i, "Enter the disputed amount in whole taka, no more than this bill still owes."],
+];
 export function retailerError(t: RetailerStrings, error: unknown, fallback?: string): string {
   const text = typeof error === "string" && error.trim() ? error : "";
-  if (t === en) return text || fallback || "The request could not be completed. Reload the page or ask for help.";
+  if (t === en) {
+    for (const [pattern, line] of EN_ERRORS) if (pattern.test(text)) return line;
+    // Never leak internal shorthand (snake_case statuses, field names)
+    // to an English reader either.
+    if (text && /[a-z]+_[a-z]+|\(boolean\)|must be one of/i.test(text))
+      return fallback || "The request could not be completed. Reload the page or ask for help.";
+    return text || fallback || "The request could not be completed. Reload the page or ask for help.";
+  }
   for (const [pattern, line] of BN_ERRORS) if (pattern.test(text)) return line;
   // A Bangla fallback from the caller beats the generic line; an
   // English fallback never leaks into the Bangla page (v0.23.8).

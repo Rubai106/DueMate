@@ -131,7 +131,7 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
           </p>
         )}
         <p className="mt-3 text-sm text-vault-muted">
-          {total} bill{total === 1 ? "" : "s"} · ordered by how overdue, how soon due and size, with a small lift for retailers who kept earlier commitments. Disputed and held bills are listed last and never chased.
+          {total} bill{total === 1 ? "" : "s"} · most overdue first — the oldest due date is always at the top. Bills due on the same day are ordered by size, with a small lift for retailers who kept earlier commitments. Disputed and held bills are listed last, however overdue, and never chased.
         </p>
         {total === 0 ? (
           <div className="mt-4 rounded-md border border-hairline bg-vault-panel px-5 py-8 text-center text-sm">

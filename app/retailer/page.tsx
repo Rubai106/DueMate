@@ -191,11 +191,11 @@ export default async function RetailerPage({
                 : `A credit note of ${formatTaka(Number(inv.pending_adjustments))} (return, damage or discount) is being checked. It is not deducted until it is approved.`}
             </p>
           )}
-          <BillChoices bn={lang==="bn"} options={[
+          <BillChoices key={`${inv.id}-${inv.status}-${inv.balance_version}`} bn={lang==="bn"} options={[
             ...(inv.status === "OPEN" ? [{ key: "confirm", label: lang==="bn" ? "হিসাব ঠিক আছে — নিশ্চিত করি" : "The amount is right — confirm it",
               node: <ConfirmForm key={inv.balance_version} balanceVersion={inv.balance_version!} invoiceId={inv.id} amount={remaining} t={t} /> }] : []),
             ...(inv.status === "OPEN" ? [{ key: "problem", label: lang==="bn" ? "বিলে সমস্যা আছে — জানাই" : "Something is wrong — report it",
-              node: <DisputeForm invoiceId={inv.id} t={t} /> }] : []),
+              node: <DisputeForm invoiceId={inv.id} remaining={remaining} t={t} /> }] : []),
             ...(["OPEN","RETAILER_HOLD","DELIVERY_REVIEW"].includes(inv.status) ? [{ key: "plan", label: lang==="bn" ? "কবে দিতে পারব জানাই / সাহায্য চাই" : "Say when I can pay, or ask for help",
               node: <AgreementActions bill={inv.number} remaining={remaining} invoiceId={inv.id} version={inv.balance_version!} bn={lang==="bn"} held={inv.status!=="OPEN"}/> }] : []),
             ...(inv.status === "OPEN" && bkashConfigured() ? [{ key: "bkash", label: lang==="bn" ? "bKash-এ পরিশোধ করি" : "Pay with bKash",
@@ -237,7 +237,7 @@ export default async function RetailerPage({
       <details className={`mt-8 w-full ${cardCls} text-left`}>
         <summary className="cursor-pointer font-semibold">{lang==="bn" ? "আমার সাপ্তাহিক সীমা" : "My weekly limit"}</summary>
         <p className="mb-2 mt-3 text-sm">{(scope?.members??1)>1 ? (lang==="bn"?"অনুমোদিত যৌথ সীমা":"Verified shared limit") : (lang==="bn"?"শুধু এই দোকানের সীমা। যৌথ সীমা যাচাই হয়নি।":"This shop only. Shared capacity unverified.")}</p>
-        <WeeklyCapForm currentCap={shop.weekly_cap} t={t} />
+        <WeeklyCapForm key={shop.weekly_cap} currentCap={shop.weekly_cap} t={t} />
         <CapacityLink bn={lang==="bn"} members={scope?.members??1}/>
       </details>
 

@@ -249,7 +249,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
               the route enforces the same owner-only rule. */}
           {me.role === "admin" && (
             <div id="bkash" className="mt-8 scroll-mt-4 text-left">
-              <h3 className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-accent">bKash reconciliation</h3>
+              <h3 className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-accent">bKash reconciliation ({bkashAttemptsToRecheck.length + openReconciliations.length})</h3>
               <p className="mt-2 text-xs leading-relaxed text-vault-muted">
                 Verified bKash money that could not be matched to an invoice yet. Apply it when there is room on the
                 invoice, or close it with a note saying how the money was handled.
@@ -263,6 +263,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
                     outstanding: outstandingOf(a.invoice_id),
                     amount: a.amount,
                     status: a.status,
+                    invoiceStatus: a.invoice_status,
                     createdAt: String(a.created_at),
                   }))}
                   items={openReconciliations.map((r) => ({

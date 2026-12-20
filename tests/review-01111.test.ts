@@ -49,8 +49,8 @@ test("v0.11.11-11: queue reason carries no amount — the row shows it once", ()
 test("v0.11.11-11b: queue sort is Recommended, explained, and persisted", () => {
   // v0.25.0: one order, explained in a line; no sort modes to remember.
   const q = app("dashboard/queue/page.tsx");
-  assert.match(q, /ordered by how overdue, how soon due and size/, "the order is explained");
-  assert.match(q, /Disputed and held bills are listed last and never chased/, "the bottom of the list is explained");
+  assert.match(q, /most overdue first — the oldest due date is always at the top/, "the order is explained");
+  assert.match(q, /Disputed and held bills are listed last, however overdue, and never chased/, "the bottom of the list is explained");
   assert.doesNotMatch(q, /Rule order|duemate-queue-sort/, "no unexplained or hidden sort state"); 
 });
 

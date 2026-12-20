@@ -10,7 +10,9 @@ const known=["Historical payment under review","Review the current balance or op
 test("every retailer error renders as Bangla on the Bangla page",()=>{
   for(const e of known){const line=retailerError(bn,e);assert.match(line,/[ঀ-৿]/,String(e));assert.doesNotMatch(line,/[A-Za-z]{4,}/,String(e));}
 });
-test("English page keeps the server message, with a fallback",()=>{
-  assert.equal(retailerError(en,"Invoice is settled"),"Invoice is settled");
+test("English page keeps plain server messages, maps shorthand, with a fallback",()=>{
+  // v0.25.6 (D2): internal shorthand is mapped to a plain sentence.
+  assert.match(retailerError(en,"Invoice is settled"),/already settled/);
+  assert.equal(retailerError(en,"Choose the invoice and give a reason."),"Choose the invoice and give a reason.");
   assert.equal(retailerError(en,undefined,"Fallback"),"Fallback");
 });

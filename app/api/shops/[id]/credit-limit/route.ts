@@ -19,7 +19,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const shopId = positiveInt((await params).id);
   if (!shopId) return NextResponse.json({ error: "shop id is required" }, { status: 400 });
   const body = await req.json().catch(() => null);
-  const limit = body?.limit === null ? null : Number(body?.limit);
+  const limit = body?.limit === null ? null : typeof body?.limit === "number" ? body.limit : NaN;
   if (limit !== null && (!Number.isInteger(limit) || limit < 0 || limit > 1e11)) {
     return NextResponse.json({ error: "Enter the limit as a whole number of taka (0 or more), or clear it to set no limit." }, { status: 400 });
   }

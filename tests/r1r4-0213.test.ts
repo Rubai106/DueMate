@@ -163,7 +163,9 @@ test("R3: queue ordering runs over the full candidate set before the 100-row lim
   }));
   dueCandidates.push({ amount: 1000, dueDateISO: "2026-12-20", keptPromises: 0, totalPromises: 0, disputeOpen: false });
   const duePrioritised = prioritise(dueCandidates, today);
-  assert.equal(duePrioritised[duePrioritised.length - 1].index, 149, "earliest-due small invoice is rule-ranked last");
+  // v0.25.6 (D5): most overdue / earliest due is the primary key, so
+  // the earliest-due small invoice now ranks first, not last.
+  assert.equal(duePrioritised[0].index, 149, "earliest-due small invoice is rule-ranked first");
   const byDue = orderQueue(dueCandidates, duePrioritised, "due");
   assert.equal(byDue[0].index, 149, "Due first surfaces the true earliest due date");
 

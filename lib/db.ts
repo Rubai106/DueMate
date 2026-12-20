@@ -1947,18 +1947,28 @@ export async function getPaymentReconciliation(id: number): Promise<PaymentRecon
  *  server-side diagnostics only — staff-facing callers must pass
  *  their distributor. */
 export async function listOpenPaymentReconciliations(distributorId?: number): Promise<PaymentReconciliationRow[]> {
+  // One open item per verified payment (v0.25.6, D4): dedupe by
+  // transaction id when there is one (the same completed payment can
+  // leave rows under more than one attempt), else by attempt. The
+  // count on the Money page is this list's length — they agree by
+  // construction.
   if (distributorId === undefined) {
     return q<PaymentReconciliationRow>(
-      "SELECT * FROM payment_reconciliations WHERE status = 'OPEN' ORDER BY id"
+      `SELECT * FROM (
+         SELECT DISTINCT ON (coalesce(trx_id, 'attempt:' || attempt_id::text)) *
+           FROM payment_reconciliations WHERE status = 'OPEN'
+          ORDER BY coalesce(trx_id, 'attempt:' || attempt_id::text), id DESC
+       ) deduped ORDER BY id`
     );
   }
   return q<PaymentReconciliationRow>(
     `SELECT * FROM (
-       SELECT DISTINCT ON (pr.attempt_id) pr.* FROM payment_reconciliations pr
+       SELECT DISTINCT ON (coalesce(pr.trx_id, 'attempt:' || pr.attempt_id::text)) pr.*
+         FROM payment_reconciliations pr
        JOIN invoices i ON i.id = pr.invoice_id
        JOIN shops s ON s.id = i.shop_id
        WHERE pr.status = 'OPEN' AND s.distributor_id = $1
-       ORDER BY pr.attempt_id, pr.id DESC
+       ORDER BY coalesce(pr.trx_id, 'attempt:' || pr.attempt_id::text), pr.id DESC
      ) deduped ORDER BY id`,
     [distributorId]
   );
@@ -1966,6 +1976,7 @@ export async function listOpenPaymentReconciliations(distributorId?: number): Pr
 
 export interface BkashAttemptNeedingVerificationRow extends PaymentAttemptRow {
   invoice_number: string;
+  invoice_status: string;
 }
 
 /** bKash attempts the owner may need to re-check, SCOPED to one
@@ -1984,9 +1995,16 @@ export async function listBkashAttemptsNeedingVerification(
   // Every pending_verification attempt is listed (money bKash has not
   // answered for must never be crowded out of the panel); failed
   // attempts stay bounded to the latest 20.
+  // Dedupe by bKash payment id (v0.25.6, D4): one checkout, one row,
+  // however many attempt rows point at it. Failed attempts on an
+  // already-SETTLED invoice are excluded — the bill is paid, there is
+  // nothing to recover, and they flooded the panel. A
+  // pending_verification attempt on a settled invoice stays: bKash
+  // has not answered, and if the money did move it must surface as a
+  // reconciliation item, never vanish.
   return q<BkashAttemptNeedingVerificationRow>(
-    `SELECT * FROM (SELECT DISTINCT ON (id) * FROM (
-       SELECT pa.*, i.number AS invoice_number
+    `SELECT * FROM (SELECT DISTINCT ON (bkash_payment_id) * FROM (
+       SELECT pa.*, i.number AS invoice_number, i.status AS invoice_status
          FROM payment_attempts pa
          JOIN invoices i ON i.id = pa.invoice_id
          JOIN shops s ON s.id = i.shop_id
@@ -1999,19 +2017,20 @@ export async function listBkashAttemptsNeedingVerification(
                            WHERE pr.attempt_id = pa.id AND pr.status = 'OPEN')
        UNION ALL
        SELECT * FROM (
-         SELECT pa.*, i.number AS invoice_number
+         SELECT pa.*, i.number AS invoice_number, i.status AS invoice_status
            FROM payment_attempts pa
            JOIN invoices i ON i.id = pa.invoice_id
            JOIN shops s ON s.id = i.shop_id
           WHERE s.distributor_id = $1
             AND pa.bkash_payment_id IS NOT NULL
             AND pa.status = 'failed'
+            AND i.status <> 'SETTLED'
             AND NOT EXISTS (SELECT 1 FROM payment_reconciliations pr
                              WHERE pr.attempt_id = pa.id AND pr.status = 'OPEN')
           ORDER BY pa.id DESC
           LIMIT 20
        ) recent_failed
-     ) attempts ORDER BY id, (status = 'pending_verification') DESC) deduped
+     ) attempts ORDER BY bkash_payment_id, (status = 'pending_verification') DESC, id DESC) deduped
      ORDER BY (status = 'pending_verification') DESC, id DESC`,
     [distributorId]
   );
@@ -3234,6 +3253,24 @@ export async function countAssignedOpenEscalations(distributorId: number, userna
   return (await listEscalations(distributorId)).filter(
     (e) => e.assignee === username && e.status === "OPEN"
   ).length;
+}
+
+/** Everything assigned to one person (v0.25.6, D6): open escalations
+ *  handed to their username PLUS open disputes where they are the
+ *  assigned reviewer. The TopBar count used escalations only, so
+ *  assigning a dispute to yourself never moved "Assigned to you". */
+export async function countAssignedToYou(distributorId: number, username: string, userId: number): Promise<number> {
+  const row = await qOne<{ n: number }>(
+    `SELECT (
+       (SELECT count(*) FROM escalations e JOIN invoices i ON i.id = e.invoice_id
+         WHERE i.distributor_id = $1 AND e.status = 'OPEN' AND e.assignee = $2)
+       +
+       (SELECT count(*) FROM disputes d JOIN invoices i ON i.id = d.invoice_id
+         WHERE i.distributor_id = $1 AND d.status = 'OPEN' AND d.assigned_to = $3)
+     )::int AS n`,
+    [distributorId, username, userId]
+  );
+  return Number(row?.n ?? 0);
 }
 
 export async function outstandingTotal(distributorId?: number): Promise<number> {

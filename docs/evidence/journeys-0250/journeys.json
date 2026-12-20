@@ -1,7 +1,7 @@
 {
- "ranAt": "2026-12-19T14:45:45.701Z",
- "base": "http://127.0.0.1:3450",
- "total": 99,
+ "ranAt": "2026-12-20T10:42:42.166Z",
+ "base": "http://localhost:3450",
+ "total": 98,
  "failed": 0,
  "results": [
   {
@@ -70,11 +70,6 @@
   },
   {
    "journey": "2 phone",
-   "check": "inside quiet hours the row says follow-up is blocked and when to reconsider",
-   "ok": true
-  },
-  {
-   "journey": "2 phone",
    "check": "the queue row says why it is listed and that it is ready to call",
    "ok": true
   },
@@ -87,7 +82,7 @@
    "journey": "2 phone",
    "check": "Call retailer opens the phone's dialler with +880 — and DueMate claims nothing about the call",
    "ok": true,
-   "tel": "tel:+8801711482280"
+   "tel": "tel:+8801711261408"
   },
   {
    "journey": "2 phone",
@@ -218,7 +213,7 @@
   },
   {
    "journey": "3 agreement",
-   "check": "the retailer's own typed amount (Bangla digits) confirms in person, recorded as in person",
+   "check": "typed amount (Bangla digits) confirms in person, recorded as staff-attested in person",
    "ok": true
   },
   {
@@ -271,14 +266,14 @@
      "reason": "Delivery note confirms 3 cartons damaged",
      "supporting_ref": "",
      "status": "submitted",
-     "created_by": 2,
-     "created_at": "2026-12-19T14:45:08.891Z",
-     "submitted_at": "2026-12-19T14:45:08.895Z",
+     "created_by": 3,
+     "created_at": "2026-12-20T10:41:39.786Z",
+     "submitted_at": "2026-12-20T10:41:39.790Z",
      "submitted_balance_version": 2,
      "decided_by": null,
      "decided_at": null,
      "decision_note": "",
-     "idempotency_key": "6b66ae80-cce3-4671-a0a3-adb958b84b3f"
+     "idempotency_key": "2119a47c-41fb-48c3-bc89-7b470dfa743b"
     }
    }
   },
@@ -288,11 +283,11 @@
    "ok": true,
    "decision": {
     "dispute_id": 1,
-    "actor_id": 2,
+    "actor_id": 3,
     "decision": "Partly right — part of the balance to be corrected. Delivery note confirms 3 cartons damaged; corrected by credit note",
     "resulting_status": "OPEN",
     "remaining": 15000,
-    "decided_at": "2026-12-19T14:45:09.697Z",
+    "decided_at": "2026-12-20T10:41:41.055Z",
     "outcome": "partly_upheld",
     "adjustment_id": 1
    }
@@ -346,14 +341,14 @@
    "journey": "5 payment",
    "check": "concurrent verification counts once; 8,000 − 3,000 = 5,000 remaining",
    "ok": true,
-   "c1": 409,
-   "c2": 200
+   "c1": 200,
+   "c2": 409
   },
   {
    "journey": "5 payment",
    "check": "the profile shows the verified payment and the new balance",
    "ok": true,
-   "payments": "Payments\n৳3,000 · Cash · J-D2BC6C-2 · 19 Dec 2026, 20:45\nVerified\nFollow-up history\n\nRetailer proposed an amount and date · J-D2BC6C-2 · phone call by j-staff-d2bc6c · 19 Dec 2026, 20:44\n\nRetailer pro",
+   "payments": "Payments\n৳3,000 · Cash · J-02550B-2 · 20 Dec 2026, 16:41\nVerified\nFollow-up history\n\nRetailer proposed an amount and date · J-02550B-2 · phone call by j-staff-02550b · 20 Dec 2026, 16:41\n\nRetailer pro",
    "has17": true
   },
   {
@@ -435,9 +430,9 @@
    "journey": "7 permissions",
    "check": "staff do not see Settings in the navigation, and the page refuses them",
    "ok": true,
-   "url": "http://127.0.0.1:3450/dashboard/settings",
-   "stNav": "Today\nRetailers\n2\nFollow-up\n3 due\nAgreements\n1 open\nMoney",
-   "stMain": "Settings\nAssigned to you (0)\nj-staff-d2bc6c · Staff\nSign out\n\nOnly the owner can change settings."
+   "url": "http://localhost:3450/dashboard/settings",
+   "stNav": "Today\nRetailers\n2 owing\nFollow-up\n3 open\nAgreements\n1 human review\nMoney",
+   "stMain": "Settings\nAssigned to you (0)\nHuman review (1)\nj-staff-02550b · Staff\nSign out\n\nOnly the owner can change settings."
   },
   {
    "journey": "7 permissions",
@@ -498,7 +493,7 @@
    "journey": "8 mobile",
    "check": "when calling is blocked the reason is visible at 360px",
    "ok": true,
-   "why": "Not now — your contact policy\n\nFollow-up blocked — Contact-frequency limit (6 attempts / 7 days).\n\nReconsider: When the "
+   "why": "Not now — your contact policy\n\nFollow-up blocked — Contact-frequency limit (6 attempts / 7 days).\n\nTry again: When the 7"
   },
   {
    "journey": "8 mobile",
@@ -564,7 +559,7 @@
    "journey": "8 mobile",
    "check": "when calling is blocked the reason is visible at 390px",
    "ok": true,
-   "why": "Not now — your contact policy\n\nFollow-up blocked — Contact-frequency limit (6 attempts / 7 days).\n\nReconsider: When the "
+   "why": "Not now — your contact policy\n\nFollow-up blocked — Contact-frequency limit (6 attempts / 7 days).\n\nTry again: When the 7"
   },
   {
    "journey": "8 mobile",

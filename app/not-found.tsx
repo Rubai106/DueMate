@@ -6,8 +6,8 @@ export const dynamic = "force-dynamic";
 
 export default function NotFound() {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 py-12 text-center">
-      <a href="/" className="text-[1.7rem] font-extrabold tracking-[-0.02em] text-ink">
+    <main aria-label="Page not found" className="mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 py-12 text-center">
+      <a href="/" aria-label="DueMate home" className="text-[1.7rem] font-extrabold tracking-[-0.02em] text-ink">
         Due<span className="text-accent">Mate</span>
       </a>
       <h1 className="mt-8 font-vault text-2xl font-semibold">Page not found</h1>

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { inputCls,ghostBtn } from "@/lib/ui";
 import { formatTaka } from "@/lib/format";
+import { retailerError, retailerStrings } from "@/lib/retailer-i18n";
 
 export default function CapacityLink({bn,members}:{bn:boolean;members:number}){
   const router=useRouter();
@@ -14,7 +15,7 @@ export default function CapacityLink({bn,members}:{bn:boolean;members:number}){
       const res=await fetch("/api/retailer/capacity-link",{method:"POST",headers:{...csrfHeaders(),"Content-Type":"application/json"},
         body:JSON.stringify({action,token,expectedCap:cap,reason:action==="unlink"?"Retailer requested separate capacity":"Retailer requested a shared weekly planning limit"})});
       const data=await res.json();
-      if(!res.ok){setMsg(bn?"অনুরোধটি সম্পন্ন হয়নি। কোড ও সীমা আবার দেখুন।":data.error);setCap(null);return;}
+      if(!res.ok){setMsg(retailerError(retailerStrings(bn?"bn":"en"),data.error,bn?"অনুরোধটি সম্পন্ন হয়নি। কোড ও সীমা আবার দেখুন।":"That did not work. Check the code and limit, then try again."));setCap(null);return;}
       if(action==="invite"){setIssued(data.token);setMsg(bn?"কোডটি ১৫ মিনিট কার্যকর।":"Invitation expires in 15 minutes.");}
       else if(action==="inspect"){setCap(data.weeklyCap);setMsg(bn?"যোগ করলে এই সীমা দুই পক্ষের প্রতিশ্রুতিতে প্রযোজ্য হবে।":"Joining shares this limit across both relationships.");}
       else{setIssued("");setToken("");setCap(null);setMsg(bn?"সীমার পরিধি সংশোধিত হয়েছে।":"Capacity scope updated.");router.refresh();}

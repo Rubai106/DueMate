@@ -238,14 +238,24 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
   );
 }
 
-export function DisputeForm({ invoiceId, t }: { invoiceId: number; t: RetailerStrings }) {  const router = useRouter();
+export function DisputeForm({ invoiceId, remaining, t }: { invoiceId: number; remaining?: number; t: RetailerStrings }) {  const router = useRouter();
   const [category, setCategory] = useState("WRONG_CHARGE");
   const [detail, setDetail] = useState("");
   const [part, setPart] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
 
   async function report() {
+    if (done) return;
+    // The disputed part can never exceed what is still outstanding —
+    // say so here, with the real remaining figure, not after a round
+    // trip that blames the whole-number format.
+    const partAmount = part ? parseTakaInput(part) : null;
+    if (partAmount !== null && remaining !== undefined && partAmount > remaining) {
+      setMsg(`✕ ${retailerError(t, "disputed amount exceeds the remaining balance")}`);
+      return;
+    }
     setBusy(true);
     setMsg(null);
     const res = await fetch("/api/retailer/dispute", {
@@ -258,7 +268,7 @@ export function DisputeForm({ invoiceId, t }: { invoiceId: number; t: RetailerSt
     // ConfirmForm above; errors still show server words).
     setMsg(res.ok ? `✓ ${t.disputeSuccess}` : `✕ ${retailerError(t, data.error)}`);
     setBusy(false);
-    if (res.ok) router.refresh();
+    if (res.ok) { setDone(true); router.refresh(); }
   }
 
   return (
@@ -273,8 +283,8 @@ export function DisputeForm({ invoiceId, t }: { invoiceId: number; t: RetailerSt
       <label className="mt-2 block text-xs text-vault-muted">{t.disputeAmountLabel}
         <input className={inputCls + " mt-1"} inputMode="numeric" value={part} onChange={(e) => setPart(e.target.value.replace(/[^0-9]/g, ""))} />
       </label>
-      <button onClick={report} disabled={busy} className={`${ghostBtn} mt-2 w-full`}>
-        {busy ? t.reporting : t.reportButton}
+      <button onClick={report} disabled={busy || done} className={`${ghostBtn} mt-2 w-full`}>
+        {done ? `✓ ${t.disputeSuccess}` : busy ? t.reporting : t.reportButton}
       </button>
       {msg && <p className="mt-2 text-sm leading-relaxed text-vault-muted">{msg}</p>}
     </div>

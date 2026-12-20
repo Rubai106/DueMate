@@ -128,7 +128,7 @@ type Action =
  // in one breath are both heard, not collapsed into one generic line.
  const said = (history.at(-1)?.content ?? "").toLowerCase();
  const heard: string[] = [];
- if (data.action.detail === "stop" || /stop|don'?t call|no more calls|আর ফোন/.test(said)) heard.push("you asked us to stop calling");
+ if (data.action.detail === "stop" || /stop|thamun|thamen|don'?t call|no more calls|আর ফোন|থামুন|থামেন/.test(said)) heard.push("you asked us to stop calling");
  if (data.action.detail === "dispute" || /dispute|wrong|ভুল|আপত্তি/.test(said)) heard.push("you dispute this bill");
  if (data.action.detail === "human") heard.push("you asked for a person");
  if (data.action.detail === "decline") heard.push("you do not want to agree terms now");

@@ -6,6 +6,7 @@ import { csrfHeaders } from "@/lib/csrf-client";
 import { inputCls, goldBtn } from "@/lib/ui";
 import { formatTaka, parseTakaInput } from "@/lib/format";
 import DateInput from "../DateInput";
+import { retailerError, retailerStrings } from "@/lib/retailer-i18n";
 
 export function AgreementActions({invoiceId,version,bn,held,bill,remaining}:{bill:string;remaining:number;invoiceId:number;version:number;bn:boolean;held:boolean}) {
   const router=useRouter();
@@ -38,11 +39,11 @@ export function AgreementActions({invoiceId,version,bn,held,bill,remaining}:{bil
       const r=await fetch("/api/retailer/agreement",{method:"POST",headers:{...csrfHeaders(),"Content-Type":"application/json"},
         body:JSON.stringify({invoiceId,balanceVersion:version,amount:parseTakaInput(amount),date,reference,action})});
       const data=await r.json();
-      if(!r.ok) {setReference("");setMessage(bn?"প্রস্তাবটি গ্রহণ করা যায়নি। বিল দেখুন বা একজনের সাহায্য নিন।":data.error);router.refresh();return;}
+      if(!r.ok) {setReference("");setMessage(retailerError(retailerStrings(bn?"bn":"en"),data.error,bn?"প্রস্তাবটি গ্রহণ করা যায়নি। বিল দেখুন বা একজনের সাহায্য নিন।":"That proposal could not be accepted. Check the bill or ask for help."));router.refresh();return;}
       // v0.21.2: one read-back for every commitment path (lib/readback.ts) —
       // written-out date with weekday, and "a promise is not a payment".
       if(data.proposal){setReference(data.proposal);setMessage(commitmentReadBack(data.amount,data.date??date,bn?"bn":"en"));}
-      else {setReference("");setReceipt(data.reference??"");setMessage(data.hold?(bn?"আদায়ের অনুরোধ বন্ধ করা হয়েছে। একজন মানুষ যোগাযোগ না করা পর্যন্ত টাকা চাওয়া হবে না।":"Collection paused. Nobody will ask for payment until a person follows up."):(data.amount&&data.date?commitmentRecorded(data.amount,data.date,bn?"bn":"en"):(bn?"প্রতিশ্রুতি সংরক্ষিত হয়েছে।":"Agreement recorded.")));router.refresh();}
+      else {setReference("");setReceipt(data.reference??"");setAmount("");setDate("");setMessage(data.hold?(bn?"আদায়ের অনুরোধ বন্ধ করা হয়েছে। একজন মানুষ যোগাযোগ না করা পর্যন্ত টাকা চাওয়া হবে না।":"Collection paused. Nobody will ask for payment until a person follows up."):(data.amount&&data.date?commitmentRecorded(data.amount,data.date,bn?"bn":"en"):(bn?"প্রতিশ্রুতি সংরক্ষিত হয়েছে।":"Agreement recorded.")));router.refresh();}
     }catch{setMessage(bn?"সংযোগ বিচ্ছিন্ন। আবার চেষ্টা করুন।":"Connection interrupted. Please retry.");}
     finally{setBusy(false);}
   }

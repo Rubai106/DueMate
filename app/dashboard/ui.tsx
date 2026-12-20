@@ -4,7 +4,7 @@
 import SectionTabs from "./SectionTabs";
 import { cookies } from "next/headers";
 import { getMePayload } from "@/lib/auth";
-import { countAssignedOpenEscalations, isDemoSeedData, sidebarCounts } from "@/lib/db";
+import { countAssignedToYou, isDemoSeedData, sidebarCounts } from "@/lib/db";
 import StaffBar from "../StaffBar";
 
 // v0.16.0, P2 batch, audit J-P2-02: the card class lives in the
@@ -67,7 +67,7 @@ export async function TopBar({ section }: { section: string }) {
   const served = me.loggedIn && !me.mustChangePassword && me.role !== "sr";
   const assigned =
     served && me.username && me.distributorId !== undefined
-      ? await countAssignedOpenEscalations(me.distributorId, me.username)
+      ? await countAssignedToYou(me.distributorId, me.username, me.userId ?? 0)
       : 0;
   // Human-review cases waiting on a person, assigned or not. Without
   // this, "Assigned to you (0)" sat next to open human cases and read
@@ -94,7 +94,7 @@ export async function TopBar({ section }: { section: string }) {
           {/* "Assigned to you (N)" (audit J-P1-12): always shown — zero is an
               answer, and a staff member otherwise never learns they own a case. */}
           {me.loggedIn && (
-            <a href="/dashboard/disputes" className={`rounded-md px-2.5 py-1 text-xs font-semibold ${assigned > 0 ? "bg-vault-gold text-white hover:bg-vault-goldsoft" : "text-vault-muted hover:text-vault-ink"}`}>
+            <a href="/dashboard/disputes" title="Open human-review cases and disputes assigned to you" className={`rounded-md px-2.5 py-1 text-xs font-semibold ${assigned > 0 ? "bg-vault-gold text-white hover:bg-vault-goldsoft" : "text-vault-muted hover:text-vault-ink"}`}>
               Assigned to you ({assigned})
             </a>
           )}

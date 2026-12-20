@@ -28,6 +28,7 @@ export interface BkashAttemptItem {
   outstanding?: number;
   amount: number;
   status: string; // pending_verification | failed
+  invoiceStatus?: string;
   createdAt: string;
 }
 
@@ -167,7 +168,7 @@ export default function BkashReconciliationPanel({
       {visibleAttempts.length > 0 && (
         <div className="space-y-3">
           <p className="text-xs leading-relaxed text-vault-muted">
-            Payments to re-check with bKash — bKash has not confirmed these yet, or marked
+            Payments to re-check with bKash ({visibleAttempts.length}) — bKash has not confirmed these yet, or marked
             them failed. If money left the retailer&apos;s wallet, re-check: it records the
             payment only if bKash now confirms it completed.
           </p>
@@ -177,7 +178,9 @@ export default function BkashReconciliationPanel({
                 <b>{formatTaka(attempt.amount)}</b> · {attempt.shopName ? `${attempt.shopName} · ` : ""}{attempt.invoiceNumber}
                 {attempt.outstanding !== undefined && <span className="text-xs text-vault-muted"> · {formatTaka(attempt.outstanding)} still outstanding on this invoice</span>}
                 <span className="text-xs text-vault-muted">
-                  {" "}· {attempt.status === "failed"
+                  {" "}· {attempt.invoiceStatus === "SETTLED"
+                    ? "invoice already settled — re-check only if money left the wallet; a confirmed payment becomes a reconciliation item, never a second settlement"
+                    : attempt.status === "failed"
                     ? "marked failed — re-check if money left the wallet"
                     : "awaiting bKash confirmation"}
                   {" "}· {attempt.createdAt.slice(0, 10)}
@@ -195,6 +198,9 @@ export default function BkashReconciliationPanel({
             </div>
           ))}
         </div>
+      )}
+      {visibleItems.length > 0 && (
+        <p className="text-xs leading-relaxed text-vault-muted">Open reconciliation items ({visibleItems.length}) — verified bKash money not yet applied to a bill.</p>
       )}
       {visibleItems.map((item) => (
         <div key={item.id} className="rounded-xl border border-hairline bg-vault-panel p-4">

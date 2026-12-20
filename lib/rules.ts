@@ -444,7 +444,7 @@ export function prioritise(
   return invoices
     .map((inv, index) => {
       if (inv.disputeOpen || inv.held) {
-        return { index, score: -1, held: true,
+        return { index, score: -1, held: true, dueDateISO: inv.dueDateISO,
           reason: inv.disputeOpen
             ? "Dispute open — do not ask for payment"
             : "Collection paused — with a person, do not ask for payment" };
@@ -483,11 +483,19 @@ export function prioritise(
       // overdue, not due soon, no promise or payment history) rendering
       // an empty pill. The due date is always known, so it fills in.
       if (bits.length === 0) bits.push(daysToDue === 0 ? "due today" : daysToDue === 1 ? "due tomorrow" : `due in ${daysToDue} days`);
-      return { index, score, reason: bits.join(" · "), held: false };
+      return { index, score, reason: bits.join(" · "), held: false, dueDateISO: inv.dueDateISO };
     })
-    // Held last by partition, not by score alone: a live bill can
-    // score 0, and no held bill may ever outrank one staff may chase.
-    .sort((a, b) => Number(a.held) - Number(b.held) || b.score - a.score);
+    // Most overdue first (v0.25.6, D5): due date is the primary key,
+    // so a large, trusted bill 1 day overdue can never jump ahead of a
+    // small bill 30 days overdue. Score (size, kept promises, on-time
+    // history) only orders bills due on the same day. Held/disputed
+    // bills are last by partition — no held bill may ever outrank one
+    // staff may chase — and are themselves most-overdue first.
+    .sort((a, b) => Number(a.held) - Number(b.held)
+      || a.dueDateISO.localeCompare(b.dueDateISO)
+      || b.score - a.score
+      || a.index - b.index)
+    .map(({ dueDateISO: _dueDateISO, ...row }) => row);
 }
 
 export type QueueSortMode = "rule" | "amount" | "due";

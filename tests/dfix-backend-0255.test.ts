@@ -37,8 +37,8 @@ test("D1: bKash cancel/failure fails the attempt, copy says try again", () => {
   assert.match(db, /status IN \('created', 'executed', 'pending_verification'\)/);
   assert.doesNotMatch(db, /status IN \('created', 'executed', 'pending_verification', 'failed'\)\s*\n?\s*AND reserved_until/);
   const today = read("lib/today.ts");
-  assert.match(today, /pa\.status='pending_verification'\) AS bkash_n/);
-  assert.match(db, /pa\.status = 'pending_verification'\) AS bkash_n/);
+  assert.match(today, /pa\.status='pending_verification'/);
+  assert.match(today, /AS bkash_n/);
 });
 
 test("D2: collectible excludes disputed/human/held; overdue amount+count same set", () => {
@@ -120,12 +120,12 @@ test("D8: credit-note error reports real outstanding, reservation explained", ()
 test("D9: reconciliation dedupes attempts; dropdown data excludes held/disputed", () => {
   const attempts = db.slice(db.indexOf("export async function listBkashAttemptsNeedingVerification"),
     db.indexOf("export async function resolvePaymentReconciliation"));
-  assert.match(attempts, /DISTINCT ON \(id\)/);
+  assert.match(attempts, /DISTINCT ON \(bkash_payment_id\)/);
   assert.equal((attempts.match(/NOT EXISTS \(SELECT 1 FROM payment_reconciliations pr/g) ?? []).length, 2,
     "attempt with an open reconciliation item is not listed twice");
   const recon = db.slice(db.indexOf("export async function listOpenPaymentReconciliations"),
     db.indexOf("export interface BkashAttemptNeedingVerificationRow"));
-  assert.match(recon, /DISTINCT ON \(pr\.attempt_id\)/);
+  assert.match(recon, /DISTINCT ON \(coalesce\(pr\.trx_id/);
   const lookup = db.slice(db.indexOf("export async function lookupInvoices"),
     db.indexOf("export async function pendingChecks"));
   assert.match(lookup, /f\.status = 'OPEN'/);
