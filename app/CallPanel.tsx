@@ -28,6 +28,9 @@ export interface CallShop {
   *  demo grant) is in place — drives the unblock hint. */
  consentBlockedState?: ConsentBlockedState | null;
  consentWithdrawnAt?: string | null;
+ /** Invoice due date (yyyy-mm-dd), shown in the picker so several
+  *  open bills from one shop can be told apart. */
+ dueDate?: string;
  phone: string | null;
 }
 
@@ -46,13 +49,15 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  // review item 12) — same as LiveCall: the disputed invoice used to
  // be the default, so the script opened on the one shop that cannot
  // be called.
- const [shopId, setShopId] = useState(
- () => shops.find((s) => !s.disputed && s.permission)?.shopId ?? shops[0]?.shopId ?? 0
+ // Selection is by invoice, not shop: one shop can have several open
+ // bills in the picker, each practisable on its own.
+ const [invoiceId, setInvoiceId] = useState(
+ () => shops.find((s) => !s.disputed && s.permission)?.invoiceId ?? shops[0]?.invoiceId ?? 0
  );
  const [step, setStep] = useState(-1);
  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
- const shop = shops.find((s) => s.shopId === shopId);
+ const shop = shops.find((s) => s.invoiceId === invoiceId);
  const blocked = !shop || shop.disputed || !shop.permission;
 
  const script: { who: "ai" | "shop"; bn: string; en: string }[] = shop
@@ -96,12 +101,12 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  Shop for this call script
  <select
  className={inputCls + " mt-2"}
- value={shopId}
- onChange={(e) => { setShopId(Number(e.target.value)); setStep(-1); }}
+ value={invoiceId}
+ onChange={(e) => { setInvoiceId(Number(e.target.value)); setStep(-1); }}
  >
  {shops.map((s) => (
- <option key={s.shopId} value={s.shopId} className="text-black">
- {s.shopName} — {s.number} — {formatTaka(s.amount)}
+ <option key={s.invoiceId} value={s.invoiceId} className="text-black">
+ {s.shopName} — {s.number} — {formatTaka(s.remaining)} still owed{s.remaining < s.amount ? ` (of ${formatTaka(s.amount)})` : ""}{s.dueDate ? ` · due ${s.dueDate}` : ""}{s.disputed ? " · disputed" : ""}
  </option>
  ))}
  </select>

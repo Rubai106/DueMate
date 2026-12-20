@@ -76,10 +76,12 @@ export function AddInvoiceForm({ shops }: { shops: { id: number; name: string; p
  // it can preview inline — cleared here on success, since a
  // controlled input does not clear on form.reset().
  const [dueDate, setDueDate] = useState("");
+ const [saved, setSaved] = useState<string | null>(null);
  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
  e.preventDefault();
  setBusy(true);
  setError(null);
+ setSaved(null);
  const fd = new FormData(e.currentTarget);
  let res: Response | null = null;
  try {
@@ -107,6 +109,9 @@ export function AddInvoiceForm({ shops }: { shops: { id: number; name: string; p
  (e.target as HTMLFormElement).reset();
  setDueDate("");
  setBusy(false);
+ setSaved("Invoice added — the sidebar counts now include it.");
+ // Refresh the whole route (layout included) so the sidebar badges
+ // update immediately instead of waiting for the next navigation.
  router.refresh();
  }
  return (
@@ -125,6 +130,7 @@ export function AddInvoiceForm({ shops }: { shops: { id: number; name: string; p
      yyyy-mm-dd — so the field now shows the format it must be. */}
  <label className="col-span-2 text-sm font-medium">Due date<DateInput name="dueDate" required className={`${inputCls} mt-1`} value={dueDate} onChange={setDueDate} ariaLabel="Due date" /></label>
  <button disabled={busy} className={`${btnCls} col-span-2`}>{busy ? "Adding…" : "Add invoice"}</button>
+ {saved && <p role="status" className="w-full text-sm text-accent">{saved}</p>}
  {error && <p className="w-full text-sm text-[#b3261e]">{error}</p>}
  </form>
  );

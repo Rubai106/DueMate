@@ -33,7 +33,7 @@ export default async function RoutesPage() {
           <Kicker>Routes and SRs · {asOf}</Kicker>
           <h2 className="mt-2 font-vault text-[1.15rem] font-semibold">Who is collecting where</h2>
           <table data-numeric="true" className="mt-3 w-full min-w-[820px] text-sm">
-            <thead className="text-left text-xs text-vault-muted"><tr><th className="py-2">Route</th><th>SR</th><th>Shops</th><th>Overdue invoices</th><th>Overdue amount</th><th>Disputed</th><th>Active commitments</th><th>Verified (30 days)</th><th>Visits today</th><th>Visits to review</th></tr></thead>
+            <thead className="text-left text-xs text-vault-muted"><tr><th className="py-2">Route</th><th>SR</th><th>Shops</th><th>Overdue invoices</th><th>Overdue amount</th><th>Disputed / human review</th><th>Active commitments</th><th>Verified (30 days)</th><th>Visits today</th><th>Visits to review</th></tr></thead>
             <tbody>
               {summaries.filter((s) => s.route_id !== null || s.shops > 0).map((s) => (
                 <tr key={s.route_id ?? "none"} className="border-t border-hairline">

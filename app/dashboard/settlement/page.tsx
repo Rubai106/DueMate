@@ -72,12 +72,12 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
   const offset = Math.min(Math.max(0, Math.trunc(Number(params?.offset) || 0)), Math.max(0,unassigned.length-1));
   const selected = unassigned.find(p => p.id === Number(params?.cash));
   const term = String(params?.bill ?? "").trim().toLowerCase().slice(0,80);
-  const eligible = selected ? invoices.filter(i => i.shop_id === selected.shop_id && i.status === "OPEN" &&
+  const eligible = selected ? invoices.filter(i => i.shop_id === selected.shop_id && i.status === "OPEN" && !i.human_help &&
     !Number(i.pending_adjustments) && !Number(i.pending_declarations) && Number(i.collectible) > 0 &&
     i.number.toLowerCase().includes(term)).sort((a,b)=>Number(b.number.toLowerCase()===term)-Number(a.number.toLowerCase()===term)) : [];
 
   const openMatching = invoices
-    .filter((i) => i.status === "OPEN")
+    .filter((i) => i.status === "OPEN" && !i.human_help && Math.max(0, netFace(i) - Number(i.allocated_total ?? 0)) > 0)
     .filter((i) => !pickerQuery || i.number.toLowerCase().includes(pickerQuery) || (shopName.get(i.shop_id) ?? "").toLowerCase().includes(pickerQuery))
     .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)) || a.id - b.id);
   const openTotal = openMatching.length;
@@ -193,7 +193,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
           {eligible.length>30 && <p>Showing 30 of {eligible.length}. Search by exact number for another invoice.</p>}
         </>}
         {params?.cash && <CashAssignment key={String(params.cash)} owner={me.role==="admin"} paymentId={Number(params.cash)}
-          amount={selected ? remainderOf(selected) : 0} receiptAmount={selected?.amount ?? 0} bills={eligible.slice(0,30).map(i=>({id:i.id,number:i.number,
+          amount={selected ? remainderOf(selected) : 0} receiptAmount={selected?.amount ?? 0} searchTerm={term} bills={eligible.slice(0,30).map(i=>({id:i.id,number:i.number,
             version:i.balance_version!,balance:Number(i.collectible),due:String(i.due_date).slice(0,10)}))}/>}
       </section>
       {reviews.length>0 && <section className={cardCls} aria-label="Historical payment review"><h2>Historical payment review</h2>

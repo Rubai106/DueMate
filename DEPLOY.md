@@ -1,8 +1,8 @@
-# DueMate local release and operations · v0.25.4
+# DueMate local release and operations · v0.25.5
 
 Current deployment instructions: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [docs/CONFIGURATION.md](docs/CONFIGURATION.md) and the [evidence-closure plan](CONGRESS/evidence-closure/README.md) for human validation (protocols only; not completed evidence), plus the [deployment runbook](CONGRESS/production-readiness/DEPLOYMENT-RUNBOOK.md). Historical packets: [RC2 report](CONGRESS/rc2/README.md) · [RC2 deployment notes](CONGRESS/rc2/deployment.md)
 
-**Status on 20 December 2026.** Current release: v0.25.4 (bKash settlement race/recovery, sample wording, UI audit fixes; migrations through `0036_sample_workspace_names`). Never install below v0.22.5; once migration 0021–0023 data exists never below v0.23.2; once 0032 data exists never below v0.24.0; once 0033 data exists never below v0.25.0.
+**Status on 20 December 2026.** Current release: v0.25.5 (bKash settlement race/recovery, sample wording, UI audit fixes; migrations through `0036_sample_workspace_names`). Never install below v0.22.5; once migration 0021–0023 data exists never below v0.23.2; once 0032 data exists never below v0.24.0; once 0033 data exists never below v0.25.0.
 
 ### Separate the three databases
 

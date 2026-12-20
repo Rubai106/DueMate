@@ -100,11 +100,14 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
   // v0.22.0 (performance): the escalation picker carries every disputed
   // invoice plus the 500 most overdue others — not every unsettled invoice
   // (48,000 options at 50k invoices).
+  // Escalate picker: only bills that can still be handed to a person —
+  // already-disputed, held/paused and human-review bills are excluded,
+  // and the amount is what is still outstanding, not the face value.
   const openCases = invoices
-    .filter((i) => i.status !== "SETTLED")
-    .sort((a, b) => Number(b.status === "DISPUTED") - Number(a.status === "DISPUTED") || String(a.due_date).localeCompare(String(b.due_date)))
-    .slice(0, 500 + invoices.filter((i) => i.status === "DISPUTED").length)
-    .map((i) => ({ invoiceId: i.id, label: `${shopsById.get(i.shop_id)?.name ?? ""} · ${i.number} · ${formatTaka(Number(i.accounting_remainder ?? i.amount))}` }));
+    .filter((i) => i.status === "OPEN" && !i.human_help && Math.max(0, Number(i.accounting_remainder ?? 0)) > 0)
+    .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)))
+    .slice(0, 500)
+    .map((i) => ({ invoiceId: i.id, label: `${shopsById.get(i.shop_id)?.name ?? ""} · ${i.number} · ${formatTaka(Math.max(0, Number(i.accounting_remainder ?? i.amount)))} still owed` }));
   const allEscalations = await listEscalations(distributorId);
   const humanReviewCount = allEscalations.filter((e) => e.status === "OPEN").length;
   const escalationRows = allEscalations.filter((e) => e.status === "OPEN").map((e) => ({
@@ -135,7 +138,7 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
           {openCaseRows.length === 0 ? (
             <p className="mt-3 text-sm text-vault-muted">
               {humanReviewCount > 0
-                ? `No open disputes — but ${humanReviewCount} case${humanReviewCount === 1 ? " is" : "s are"} with human review below, still waiting on a person.`
+                ? `No open disputes. ${humanReviewCount} human-review case${humanReviewCount === 1 ? "" : "s"} still need${humanReviewCount === 1 ? "s" : ""} a person — listed right below, not buried in the controls.`
                 : "No open disputes — nothing waiting on a person."}
             </p>
           ) : (
@@ -146,6 +149,21 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
             </div>
           )}
         </section>
+
+        {humanReviewCount > 0 && (
+          <section aria-label="Human review cases" className={cardCls + " mt-6"}>
+            <Kicker>Human review · {humanReviewCount} waiting</Kicker>
+            <p className="mt-1 text-sm text-vault-muted">These bills are paused for a person. Assign or reassign them in the controls below — they are shown here so they cannot be missed.</p>
+            <ul className="mt-3 divide-y divide-hairline">
+              {escalationRows.map((e) => (
+                <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 text-sm">
+                  <span><b>{e.shopName}</b> · {e.invoiceNumber} — {e.summary}</span>
+                  <span className={e.assignee ? "text-vault-muted" : "font-semibold text-[#a1261b]"}>{e.assignee ? `With ${e.assignee}` : "Not assigned yet"}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {pages > 1 && (
           <nav aria-label="Dispute pages" className="mt-3 flex gap-4 text-sm">
@@ -168,7 +186,7 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
         {/* Contact permission, delivery rules and human review — the
             controls that only live here, collapsed so the cases above
             stay the page. */}
-        <details className="mt-10 rounded-md border border-hairline bg-vault-panel px-4 py-3">
+        <details open={humanReviewCount > 0} className="mt-10 rounded-md border border-hairline bg-vault-panel px-4 py-3">
           <summary className="min-h-11 cursor-pointer py-2 font-semibold">Contact permission, delivery rules and human review</summary>
           <p className="text-sm text-vault-muted">Call permission per shop, the late-delivery date-shift rule, and handing a case to a person. A person can always step in.</p>
           <div className="mt-4">

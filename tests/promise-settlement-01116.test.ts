@@ -136,7 +136,8 @@ test("item 1: instalment options show the first instalment AND the remaining bal
 test("item 2: Promise Lock explainer reveals no other distributor's data", () => {
   const page = src("app/dashboard/promises/page.tsx");
   assert.match(page, /shared across every distributor they deal with/, "the shared capacity is explained");
-  assert.match(page, /never the limit, never another distributor/, "the explainer says what is never shown");
+  assert.match(page, /never another distributor&apos;s promises, and never how much room is left/, "the explainer says what is never shown");
+  assert.match(page, /The limit figure itself is owner-only/, "the explainer is honest that the owner can see the limit figure");
   // The rendered explainer paragraph itself (not code comments) must
   // carry no cap total, no room number, and no other distributor's
   // amount — it must contain no digits at all.

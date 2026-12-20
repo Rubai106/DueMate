@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import {
   getPaymentAttemptByBkashId,
   invoiceById,
-  markPaymentAttemptPendingVerification,
+  markPaymentAttemptFailed,
   type PaymentAttemptRow,
 } from "@/lib/db";
 import { verifyBkashAttempt, bkashVerifyResponse, type BkashVerifyOutcome } from "@/lib/bkash-verify";
@@ -49,11 +49,15 @@ export const runtime = "nodejs";
 //
 // `status=cancel` / `status=failure` on the GET redirect mean the
 // retailer did not complete the payment on bKash's page, so there is
-// nothing to execute: the attempt parks in 'pending_verification'
-// with no bKash call. If money ever did move despite such a
-// redirect, the owner re-checks the attempt at
-// POST /api/payments/bkash/reconcile (Settlement → bKash
-// reconciliation), which runs the full execute + query.
+// nothing to execute: the attempt is marked 'failed' with no bKash
+// call, which releases its reservation so the retailer can try again
+// at once and the dashboard stops counting it as waiting. Parking it
+// in 'pending_verification' (the old behaviour) locked the retry and
+// inflated the waiting count. If money ever did move despite such a
+// redirect, a failed attempt is still recoverable: the owner re-checks
+// it at POST /api/payments/bkash/reconcile (Settlement → bKash
+// reconciliation), which runs the full execute + query and settles
+// only on a fresh Completed answer.
 //
 // v0.11.2: verification is retryable, not fail-on-error. A transient
 // failure (network/timeout/5xx from bKash, a query saying the
@@ -217,8 +221,12 @@ export async function GET(req: Request) {
     return outcomePage({ kind: "already-verified", attemptId: attempt.id }, attempt);
   }
   if (status === "cancel" || status === "failure" || status === "cancelled") {
-    await markPaymentAttemptPendingVerification(attempt.id);
-    return callbackPage(200,"Payment awaiting verification",["The checkout closed. Staff can check the provider record before you try paying again."]);
+    await markPaymentAttemptFailed(attempt.id);
+    const label = esc(await invoiceLabel(attempt.invoice_id));
+    return callbackPage(200, "Payment did not go through", [
+      `No money was recorded against ${label}. You can try paying again from your bills page.`,
+      "If money left your bKash wallet, tell the shop owner — they can re-check this payment from the staff side.",
+    ]);
   }
   return outcomePage(await verifyBkashAttempt(attempt), attempt);
 }

@@ -1,13 +1,13 @@
-# Testing (v0.25.4)
+# Testing (v0.25.5)
 
-## v0.25.4 results (20 December 2026, local PostgreSQL 16, production build, seeded disposable `duemate_demo`)
+## v0.25.5 results (20 December 2026, local PostgreSQL 16, production build, seeded disposable `duemate_demo`)
 
 | Check | Result |
 |---|---|
 | Full suite (`npm test`, `duemate_test`) | **1,232 tests, 1,232 pass** (first integrated run 1,231/1,232; the one stale import pin was fixed and re-verified, then the full suite re-run) |
 | Typecheck (`npx tsc --noEmit`) | clean |
 | ESLint | 0 errors, 428 warnings (pre-existing) |
-| Production build | succeeds; health reports version 0.25.4, pendingMigrations 0 |
+| Production build | succeeds; health reports version 0.25.5, pendingMigrations 0 |
 | 8 browser journeys (`scripts/journeys-0250.mjs`) | **89 checks, 0 failed** |
 | `scripts/browser-check-hardening.mjs` | 40/40 |
 | `scripts/browser-check-interactions.mjs` | 20/20 |

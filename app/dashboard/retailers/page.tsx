@@ -1,5 +1,5 @@
 import { listShops, getPool } from "@/lib/db";
-import { moneyByShop, EMPTY_POSITION, type MoneyPosition } from "@/lib/money";
+import { moneyByShop, EMPTY_POSITION, shopStatusLabel } from "@/lib/money";
 import { outcomeLabel } from "@/lib/follow-up";
 import { dhakaTodayISO, formatDateBD } from "@/lib/dates";
 import { isUsableBDPhone } from "@/lib/phones";
@@ -19,16 +19,7 @@ const PAGE_SIZE = 50;
 type Show = "owing" | "overdue" | "hold" | "all";
 const SHOW: [Show, string][] = [["owing", "Owing money"], ["overdue", "Overdue"], ["hold", "Disputed or on hold"], ["all", "All retailers"]];
 
-function statusOf(p: MoneyPosition): { text: string; tone: "red" | "amber" | "green" | "grey" } {
-  if (p.disputed > 0) return { text: "Disputed", tone: "red" };
-  if (p.on_hold > 0) return { text: "On hold", tone: "amber" };
-  if (p.reported > 0) return { text: "Cash to verify", tone: "amber" };
-  if (p.committed > 0) return { text: "Committed", tone: "green" };
-  if (p.proposals > 0) return { text: "Proposal sent", tone: "grey" };
-  if (p.overdue > 0) return { text: "Overdue", tone: "amber" };
-  if (p.collectible > 0) return { text: "Not yet due", tone: "grey" };
-  return { text: "Nothing owed", tone: "grey" };
-}
+const statusOf = shopStatusLabel;
 const TONE = { red: "text-[#a1261b]", amber: "text-[#7a5500]", green: "text-accent", grey: "text-vault-muted" };
 
 export default async function RetailersPage({ searchParams }: { searchParams?: Promise<{ q?: string; page?: string; show?: string }> }) {

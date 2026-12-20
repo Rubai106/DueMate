@@ -85,6 +85,14 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
     else if (outcome === "stop") result = "stop";
     if (!result) { setError("Choose what came of the conversation."); return; }
     if (needsIdentity && !identity) { setError("Confirm that you spoke with the owner or the person who handles their accounts — otherwise choose “Could not speak with the right person”."); return; }
+    if (outcome === "spoke" && (sub === "proposed" || sub === "agreed")) {
+      const proposalAmount = parseTakaInput(String(f.get("amount") ?? ""));
+      const proposalDate = String(f.get("proposedDate") ?? "");
+      if (!proposalAmount || proposalAmount <= 0) { setError("Enter the amount the retailer suggested — it must be more than ৳0."); return; }
+      if (proposalAmount > c.remaining) { setError(`That amount is more than this bill still owes (${formatTaka(c.remaining)}). Enter ${formatTaka(c.remaining)} or less — a proposal cannot promise more than the balance.`); return; }
+      if (!proposalDate) { setError("Choose the pay-by date the retailer suggested."); return; }
+      if (proposalDate < c.today) { setError(`That pay-by date (${proposalDate}) is in the past. Choose today (${c.today}) or a later date.`); return; }
+    }
     key.current ||= crypto.randomUUID();
     setBusy(true); setError("");
     try {

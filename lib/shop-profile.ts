@@ -133,7 +133,7 @@ export async function shopProfile(tenant: number, shopId: number, role = ""): Pr
     money,
     invoices: rows.map((r) => ({ id: r.id, number: r.number, amount: n(r.amount), due_date: r.due_date, status: r.status, allocated: n(r.allocated),
       credited: n(r.credited), remaining: n(r.remaining), days_overdue: n(r.days_overdue), dispute_reference: r.dispute_reference,
-      disputed_amount: r.disputed_amount === null ? null : n(r.disputed_amount) })),
+      disputed_amount: r.disputed_amount === null ? null : Math.min(n(r.disputed_amount), n(r.remaining)) })),
     timeline: timeline.rows.map((t) => ({ at: String(t.at instanceof Date ? t.at.toISOString() : t.at), kind: t.kind, title: t.title, detail: t.detail, state: t.state })),
     next,
   };

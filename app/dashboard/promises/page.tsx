@@ -111,7 +111,7 @@ export default async function PromisesPage() {
         <p className="max-w-3xl text-sm text-vault-muted">
           Discussion → <b>proposal</b> (staff record it after talking with the retailer, in Follow-up) → <b>the retailer answers</b> on their own link, or staff record the answer in person with the retailer present (staff-attested) → <b>confirmed commitment</b> → kept or missed.
           A commitment is never a payment: a bill goes down only when money is verified.
-          The retailer sets one weekly limit shared across every distributor they deal with; you see only your own commitments — never the limit, never another distributor&apos;s promises, and never how much room is left.
+          The retailer sets one weekly limit shared across every distributor they deal with; you see only your own commitments — never another distributor&apos;s promises, and never how much room is left. The limit figure itself is owner-only: the workspace owner can see it on the shop profile, other staff see only whether a proposal fits.
         </p>
 
         <section id="proposals" aria-labelledby="proposals-h" className="scroll-mt-4">

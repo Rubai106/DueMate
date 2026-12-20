@@ -36,6 +36,11 @@ await db.setUserActive(karimId, false);
 
 const shop = await db.createShop("Escalation Shop", "01710000029", 50000);
 const invoice = await db.createInvoice(shop, "INV-E1", 10000, "2026-12-20");
+// One open escalation per bill: a second escalate on the same invoice
+// is a 409 ("already with a person"), so each case that creates a case
+// gets its own invoice instead of reusing the first test's.
+let invoiceSeq = 1;
+const freshInvoice = () => db.createInvoice(shop, `INV-E${++invoiceSeq}`, 10000, "2026-12-20");
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -88,11 +93,12 @@ test("gap3: escalation with an assignee stores it and names the dashboard notify
 test("gap3: unknown or disabled assignee is 400 and stores nothing", async () => {
   const cookie = await bossSession();
   const before = (await db.listEscalations()).length;
+  const inv = await freshInvoice();
   const ghost = await postJson(
     escalateRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/escalations",
     cookie,
-    { invoiceId: invoice, summary: "Ghost handoff", assignee: "nobody" }
+    { invoiceId: inv, summary: "Ghost handoff", assignee: "nobody" }
   );
   assert.equal(ghost.res.status, 400);
   assert.match(String(ghost.body.error), /no staff account named/);
@@ -100,7 +106,7 @@ test("gap3: unknown or disabled assignee is 400 and stores nothing", async () =>
     escalateRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/escalations",
     cookie,
-    { invoiceId: invoice, summary: "Disabled handoff", assignee: "karim" }
+    { invoiceId: inv, summary: "Disabled handoff", assignee: "karim" }
   );
   assert.equal(disabled.res.status, 400);
   assert.match(String(disabled.body.error), /disabled/);
@@ -113,7 +119,7 @@ test("gap3: no assignee means unassigned and visible to all staff", async () => 
     escalateRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/escalations",
     cookie,
-    { invoiceId: invoice, summary: "Nobody owns this yet" }
+    { invoiceId: await freshInvoice(), summary: "Nobody owns this yet" }
   );
   assert.equal(res.status, 201);
   assert.equal(body.assignee, "");
@@ -126,12 +132,22 @@ test("gap3: no assignee means unassigned and visible to all staff", async () => 
 
 test("gap3: reassign moves the case, clearing returns it to unassigned", async () => {
   const cookie = await bossSession();
+  const inv = await freshInvoice();
   const created = await postJson(
     escalateRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/escalations",
     cookie,
-    { invoiceId: invoice, summary: "Needs a second pair of eyes" }
+    { invoiceId: inv, summary: "Needs a second pair of eyes" }
   );
+  assert.equal(created.res.status, 201, `escalate must work: ${JSON.stringify(created.body)}`);
+  const duplicate = await postJson(
+    escalateRoute.POST as (req: Request) => Promise<Response>,
+    "http://localhost/api/escalations",
+    cookie,
+    { invoiceId: inv, summary: "Same bill again" }
+  );
+  assert.equal(duplicate.res.status, 409, "a bill already with a person cannot be escalated again");
+  assert.match(String(duplicate.body.error), /already with a person/);
   const id = Number(created.body.id);
   const moved = await postJson(
     assignRoute.POST as (req: Request) => Promise<Response>,
@@ -159,8 +175,9 @@ test("gap3: assign refuses unknown people and missing cases, and needs a session
     escalateRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/escalations",
     cookie,
-    { invoiceId: invoice, summary: "Assign guards" }
+    { invoiceId: await freshInvoice(), summary: "Assign guards" }
   );
+  assert.equal(created.res.status, 201, `escalate must work: ${JSON.stringify(created.body)}`);
   const id = Number(created.body.id);
   const ghost = await postJson(
     assignRoute.POST as (req: Request) => Promise<Response>,
@@ -187,7 +204,7 @@ test("gap3: assign refuses unknown people and missing cases, and needs a session
     escalateRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/escalations",
     null,
-    { invoiceId: invoice, summary: "No session" }
+    { invoiceId: await freshInvoice(), summary: "No session" }
   );
   assert.equal(noAuthCreate.res.status, 401);
 });

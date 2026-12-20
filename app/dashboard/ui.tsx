@@ -4,7 +4,7 @@
 import SectionTabs from "./SectionTabs";
 import { cookies } from "next/headers";
 import { getMePayload } from "@/lib/auth";
-import { countAssignedOpenEscalations, isDemoSeedData } from "@/lib/db";
+import { countAssignedOpenEscalations, isDemoSeedData, sidebarCounts } from "@/lib/db";
 import StaffBar from "../StaffBar";
 
 // v0.16.0, P2 batch, audit J-P2-02: the card class lives in the
@@ -69,6 +69,13 @@ export async function TopBar({ section }: { section: string }) {
     served && me.username && me.distributorId !== undefined
       ? await countAssignedOpenEscalations(me.distributorId, me.username)
       : 0;
+  // Human-review cases waiting on a person, assigned or not. Without
+  // this, "Assigned to you (0)" sat next to open human cases and read
+  // as "nothing needs a person" when cases were simply unassigned.
+  const humanReview =
+    served && me.distributorId !== undefined
+      ? (await sidebarCounts(me.distributorId)).disputes
+      : 0;
   const demoData = served && me.loggedIn && me.distributorId !== undefined && await isDemoSeedData(me.distributorId);
   return (
     <>
@@ -89,6 +96,11 @@ export async function TopBar({ section }: { section: string }) {
           {me.loggedIn && (
             <a href="/dashboard/disputes" className={`rounded-md px-2.5 py-1 text-xs font-semibold ${assigned > 0 ? "bg-vault-gold text-white hover:bg-vault-goldsoft" : "text-vault-muted hover:text-vault-ink"}`}>
               Assigned to you ({assigned})
+            </a>
+          )}
+          {me.loggedIn && humanReview > 0 && (
+            <a href="/dashboard/disputes" title="Invoices needing a person — open dispute or human review, including cases not assigned to anyone yet" className="rounded-md bg-vault-gold px-2.5 py-1 text-xs font-semibold text-white hover:bg-vault-goldsoft">
+              Human review ({humanReview})
             </a>
           )}
           <StaffBar initialMe={me} />

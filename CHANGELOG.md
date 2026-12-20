@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.25.5 — second live E2E defect fixes D1–D10 (20 Dec)
+
+bKash failure/cancel callback marks attempt failed and clears retry lock; collectable/overdue/routes/shop-status exclude human-review consistently; honest badge labels + human-review pill; Practice stop/dispute acknowledgement with transcript kept, all open invoices at outstanding; weekly-limit owner-only copy and cap cannot go below committed; dispute remaining/history/escalate fixes; ROI/Impact validation; credit-note message/header; reconciliation dedupe; Kept/Broken disabled before due date, retailer confirm disables, finder keeps bills/total, specific proposal validation.
+
 ## v0.25.4 — live E2E defect fixes (20 Dec)
 
 - Money UI refreshes after cash confirm/bKash re-check (no stale double-confirm); can-be-collected excludes paused/human-assistance retailers and held bills rank last in Follow-up; add-shop phone validation; bKash longer auto-settle retry with pending indicator; sidebar badge/tooltip counts corrected; verified totals consistent across pages; Practice consent-unblock guidance; owner cannot disable own sole admin; retailer consent source label, withdraw confirmation, outstanding amounts, contrast; dispute decision history + partly-right correction amount; toasts, search-filter clarity, close-out date message, ROI clamp note, jargon removed. Regression tests `tests/e2e-backend-fixes-0254.test.ts` and `tests/ui-defects-0254.test.ts`.

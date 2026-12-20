@@ -31,8 +31,15 @@ export async function POST(req: Request) {
   if (!invoiceId || !summary) {
     return NextResponse.json({ error: "Choose the invoice and write a one-line summary." }, { status: 400 });
   }
-  if (!(await listInvoices(session.distributorId)).some((i) => i.id === invoiceId)) {
+  const target = (await listInvoices(session.distributorId)).find((i) => i.id === invoiceId);
+  if (!target) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
+  }
+  if (target.status !== "OPEN" || target.human_help) {
+    return NextResponse.json(
+      { error: target.human_help ? "This bill is already with a person for human review." : `This bill is ${target.status.toLowerCase().replaceAll("_", " ")} — it cannot be escalated again.` },
+      { status: 409 }
+    );
   }
   const resolved = await resolveAssignee(body?.assignee, session.distributorId);
   if ("error" in resolved) {

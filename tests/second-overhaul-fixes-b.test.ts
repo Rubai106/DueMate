@@ -104,11 +104,11 @@ test("9: blocked phone tab offers inbound and visit recording, not a dead end", 
   assert.match(ui, /setMode\("visit"\)/);
 });
 
-test("10: disputes legacy panel collapsed, duplicate sign-out gone, controls kept", () => {
+test("10: disputes legacy panel collapsed unless human review waits, duplicate sign-out gone, controls kept", () => {
   const page = src("app/dashboard/disputes/page.tsx");
   assert.doesNotMatch(page, /Responsible AI/);
   assert.match(page, /Contact permission, delivery rules and human review/);
-  assert.match(page, /<details className="mt-10/);
+  assert.match(page, /<details open=\{humanReviewCount > 0\} className="mt-10/);
   const panel = src("app/PolicyPanel.tsx");
   assert.doesNotMatch(panel, /Sign out/);
   assert.doesNotMatch(panel, /Staff access/);

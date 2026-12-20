@@ -43,15 +43,26 @@ export function entitlement(plan: Plan, usage: Record<string, number>, trialEnds
     note: "Expiry/downgrade never deletes data; historical records and exports stay accessible." };
 }
 export function roi(i: { staff: number; hoursPerMonth: number; costPerHour: number; reductionPct: number; subscription: number | null; otherCost: number }) {
-  const labour = i.staff * i.hoursPerMonth * i.costPerHour;
+  // Negative (or non-finite) inputs are nonsense — staff of -2 must
+  // never produce a negative labour cost. Clamp to 0 and report which
+  // inputs were invalid so the page can say so plainly.
+  const nonNeg = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
+  const invalidInputs = ([
+    ["staff", i.staff], ["hoursPerMonth", i.hoursPerMonth], ["costPerHour", i.costPerHour],
+    ["otherCost", i.otherCost], ...(i.subscription === null ? [] : [["subscription", i.subscription]] as [string, number][]),
+  ] as [string, number][]).filter(([, v]) => !Number.isFinite(v) || v < 0).map(([k]) => k);
+  const staff = nonNeg(i.staff), hours = nonNeg(i.hoursPerMonth), rate = nonNeg(i.costPerHour);
+  const otherCost = nonNeg(i.otherCost);
+  const subscription = i.subscription === null ? null : nonNeg(i.subscription);
+  const labour = staff * hours * rate;
   // A reduction outside 0–100% is clamped, and the clamp is reported
   // so the page can say so instead of silently changing the input.
   const effectiveReductionPct = Math.min(100, Math.max(0, i.reductionPct));
   const saving = Math.round(labour * effectiveReductionPct / 100);
   return { labour, potentialSaving: saving, effectiveReductionPct,
     reductionClamped: effectiveReductionPct !== i.reductionPct,
-    breakEvenSubscription: Math.max(0, saving - i.otherCost),
-    netAtSubscription: i.subscription === null ? null : saving - i.otherCost - i.subscription,
+    breakEvenSubscription: Math.max(0, saving - otherCost),
+    netAtSubscription: subscription === null ? null : saving - otherCost - subscription, invalidInputs,
     label: "Assumption-based scenario. Not measured savings; promises are never assumed to become collections.",
     sensitivity: [0, 10, 25, 50].map(p => ({ reductionPct: p, potentialSaving: Math.round(labour * p / 100) })) };
 }

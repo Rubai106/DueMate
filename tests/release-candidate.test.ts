@@ -23,7 +23,7 @@ test("separate family contacts, two grants, a coordinated race, and retailer unl
   const racers=await Promise.all([db.lockPromiseAtomic(i,20000,today),db.lockPromiseAtomic(j,20000,today)]);
   assert.equal(racers.filter(r=>r.ok).length,1);
   assert.equal(await db.lockedTotalForShop(a,today),50000);
-  await db.setShopWeeklyCap(b,1000);
+  await assert.rejects(db.setShopWeeklyCap(b,1000),/already committed this week/);
   assert.equal(await db.lockedTotalForShop(a,today),50000);
   await capacityMembership(b,"unlink","",0,"Wrong branch correction");
   assert.notEqual((await db.retailerShop(a))!.business_id,(await db.retailerShop(b))!.business_id);
