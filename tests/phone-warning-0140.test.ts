@@ -71,12 +71,15 @@ function reqWithCookie(url: string, body: unknown): Request {
   return new Request(url, withCsrf( { method: "POST", headers, body: JSON.stringify(body) }));
 }
 
-test("POST /api/shops warns on an unusable phone but still creates the shop", async () => {
+test("POST /api/shops refuses a typed phone that is not a Bangladeshi mobile", async () => {
+  // v0.25.4 (live E2E item 3): a wrong number typed at add-shop time
+  // is refused so the typo is fixed immediately; only a BLANK phone
+  // still creates with the warning (next test).
   const res = await shopsRoute.POST(reqWithCookie("http://localhost/api/shops", { name: "Bad Phone Shop", phone: "12345" }));
-  assert.equal(res.status, 201);
+  assert.equal(res.status, 400);
   const data = await res.json();
-  assert.equal(data.warning, PHONE_WARNING);
-  assert.ok((await db.listShops(1)).some((s) => s.name === "Bad Phone Shop"), "the shop IS created — the warning never blocks");
+  assert.match(data.error, /Bangladeshi mobile/);
+  assert.ok(!(await db.listShops(1)).some((s) => s.name === "Bad Phone Shop"), "no shop created with a wrong number");
 });
 
 test("POST /api/shops passes clean on a good number, warns on no number", async () => {

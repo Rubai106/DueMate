@@ -6,7 +6,11 @@
 //   remaining = invoice amount − verified (allocated) payments − approved credit notes.
 //
 //   owed         remaining on every invoice that is not settled.
-//   collectible  remaining on OPEN invoices — the only money anyone may ask for.
+//   collectible  remaining on OPEN invoices with no open human-help
+//                escalation — the only money anyone may ask for. A
+//                bill a person is handling (collection paused) is
+//                on_hold, never collectible, even while its stored
+//                status is still OPEN.
 //   overdue      the part of collectible past its due date (Dhaka date).
 //   disputed     on DISPUTED invoices: the amount in dispute (all of the
 //                remaining when the whole bill is disputed).
@@ -39,7 +43,9 @@ const POSITION_SQL = `
   WITH f AS (
     SELECT f.shop_id, f.status, f.due_date,
            CASE WHEN f.status = 'SETTLED' THEN 0 ELSE greatest(f.accounting_remainder, 0) END AS remaining,
-           f.collectible, f.pending_declarations, f.pending_adjustments,
+           CASE WHEN EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN')
+                THEN 0 ELSE f.collectible END AS collectible,
+           f.pending_declarations, f.pending_adjustments,
            (SELECT d.disputed_amount FROM disputes d WHERE d.invoice_id = f.id AND d.status = 'OPEN' ORDER BY d.id DESC LIMIT 1) AS disputed_amount
       FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id
      WHERE s.distributor_id = $1 AND ($3::int[] IS NULL OR f.shop_id = ANY($3::int[]))
@@ -101,15 +107,19 @@ export function totalPosition(byShop: Iterable<MoneyPosition>): MoneyPosition {
   return t;
 }
 
-/** Verified money received in a period: owner-confirmed allocations, not
- *  simulated payments, by the Dhaka date the payment was matched. */
+/** Verified money received in a period — the ONE definition every
+ *  surface uses (Today, impact, plan, close-out, routes, ageing):
+ *  owner-confirmed allocations in allocated_payments (the view already
+ *  scopes sandbox/demo money to sample workspaces and excludes
+ *  simulated payments), bucketed by paid_at, the Dhaka business date
+ *  the money arrived. Settled invoices count — verified money does
+ *  not disappear when a bill finishes. */
 export async function verifiedReceived(tenant: number, fromISO: string, toISO: string): Promise<{ amount: number; count: number }> {
   const { rows } = await getPool().query(
     `SELECT coalesce(sum(a.amount),0)::bigint AS amount, count(*)::int AS count
        FROM allocated_payments a JOIN invoices i ON i.id = a.invoice_id
-       JOIN payments p ON p.id = a.id
-      WHERE i.distributor_id = $1 AND a.source NOT IN ('STRIPE_SIM','STRIPE')
-        AND (coalesce(p.matched_at, p.created_at) AT TIME ZONE 'Asia/Dhaka')::date BETWEEN $2::date AND $3::date`,
+      WHERE i.distributor_id = $1
+        AND a.paid_at BETWEEN $2::date AND $3::date`,
     [tenant, fromISO, toISO]);
   return { amount: n(rows[0]?.amount), count: n(rows[0]?.count) };
 }

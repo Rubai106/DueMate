@@ -1,4 +1,4 @@
-import { ageingReport, getPool, isDemoSeedData, isDisposableDemo, withTx } from "./db.ts";
+import { ageingReport, getPool, isDemoSeedData, isDisposableDemo, isSampleWorkspace, withTx } from "./db.ts";
 import { POLICY_GATED_EVENT_TYPES } from "./impact.ts";
 import { collectionPolicy, closeOut, type Intent } from "./intelligence.ts";
 const q = async <T>(sql: string, p: unknown[] = []) => (await getPool().query(sql, p)).rows as T[];
@@ -198,7 +198,7 @@ export async function impactReport(d: number) {
   // workspace is exactly the demo seed, measured values are withheld
   // (null, never zero) — synthetic records must not be presented as
   // operational performance on the business dashboard either.
-  if ((await isDisposableDemo()) || (await isDemoSeedData(d))) {
+  if ((await isDisposableDemo()) || (await isSampleWorkspace(d)) || (await isDemoSeedData(d))) {
     return {
       confirmed_balances: null, verified_received: null, blocked: null,
       withdrawals: null, human_help: null,

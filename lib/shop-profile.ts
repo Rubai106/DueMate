@@ -38,7 +38,10 @@ export async function shopProfile(tenant: number, shopId: number, role = ""): Pr
   const [inv, timeline, proposals, ours, decisions, promises] = await Promise.all([
     pool.query(
       `SELECT f.id, f.number, f.amount, f.due_date::text AS due_date, f.status, f.allocated_total AS allocated, f.credited_total AS credited,
-              greatest(f.amount-f.allocated_total-f.credited_total,0) AS remaining, f.collectible, f.pending_declarations, f.pending_adjustments,
+              greatest(f.amount-f.allocated_total-f.credited_total,0) AS remaining,
+              CASE WHEN EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id=f.id AND e.status='OPEN') THEN 0 ELSE f.collectible END AS collectible,
+              EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id=f.id AND e.status='OPEN') AS human_help,
+              f.pending_declarations, f.pending_adjustments,
               greatest($3::date - f.due_date, 0) AS days_overdue, d.reference AS dispute_reference, d.disputed_amount
        FROM invoice_financial_state f JOIN invoices i ON i.id=f.id
        LEFT JOIN LATERAL (SELECT reference, disputed_amount FROM disputes WHERE invoice_id=f.id AND status='OPEN' ORDER BY id DESC LIMIT 1) d ON true
@@ -115,7 +118,7 @@ export async function shopProfile(tenant: number, shopId: number, role = ""): Pr
   if (n(ours.rows[0]?.overdue) > 0) next.push({ text: `${ours.rows[0].overdue} of our own commitments to this shop are overdue`, href: `#our-commitments` });
   if (n(proposals.rows[0]?.n) > 0) next.push({ text: `A proposal is waiting for the retailer's own answer — send their review link if they have not seen it`, href: `#agreements` });
   if (n(promises.rows[0]?.past_due) > 0) next.push({ text: `A confirmed commitment's date has passed without a verified payment — follow up`, href: "#agreements" });
-  const urgent = rows.filter((r) => r.status === "OPEN" && n(r.collectible) > 0 && n(r.pending_declarations) === 0 && n(r.pending_adjustments) === 0)
+  const urgent = rows.filter((r) => r.status === "OPEN" && !r.human_help && n(r.collectible) > 0 && n(r.pending_declarations) === 0 && n(r.pending_adjustments) === 0)
     .sort((a, b) => n(b.days_overdue) - n(a.days_overdue) || n(b.collectible) - n(a.collectible))[0];
   if (money.overdue > 0 && next.length === 0 && urgent) next.push({ text: `Overdue with nothing pending — follow up on ${urgent.number}`, href: `/dashboard/follow-up/${urgent.id}` });
   return {
@@ -142,7 +145,7 @@ export interface ShopRecords {
   payments: { id: number; at: string; invoice: string | null; amount: number; source: string; state: "verified" | "reported" | "rejected" | "reversed" }[];
   commitments: { id: number; invoice: string; amount: number; date: string; status: string; source: string | null }[];
   proposals: { id: number; invoice: string; invoiceId: number; amount: number; date: string; status: string; channel: string; by: string; at: string; decidedVia: string | null }[];
-  disputes: { id: number; reference: string; invoice: string; status: string; amount: number | null; category: string; outcome: string | null; reason: string | null; at: string }[];
+  disputes: { id: number; reference: string; invoice: string; status: string; amount: number | null; category: string; outcome: string | null; reason: string | null; decision: string | null; decidedAt: string | null; at: string }[];
   followUps: { id: number; at: string; invoice: string; result: string; channel: string | null; by: string; initiatedBy: string; reviewOn: string | null; note: string | null }[];
 }
 
@@ -162,7 +165,7 @@ export async function shopRecords(tenant: number, shopId: number): Promise<ShopR
     pool.query(`SELECT c.id, i.number, c.invoice_id, c.amount, c.promised_date::text AS d, c.status, c.channel, u.username, c.created_at, c.decided_via
                   FROM commitment_proposals c JOIN invoices i ON i.id = c.invoice_id JOIN users u ON u.id = c.recorded_by
                  WHERE c.shop_id = $1 AND c.distributor_id = $2 ORDER BY c.id DESC LIMIT 50`, [shopId, tenant]),
-    pool.query(`SELECT d.id, d.reference, i.number, d.status, d.disputed_amount, d.category, x.outcome, x.decision, d.created_at
+    pool.query(`SELECT d.id, d.reference, i.number, d.status, d.disputed_amount, d.category, d.reason, x.outcome, x.decision, x.decided_at, d.created_at
                   FROM disputes d JOIN invoices i ON i.id = d.invoice_id LEFT JOIN dispute_decisions x ON x.dispute_id = d.id
                  WHERE i.shop_id = $1 AND i.distributor_id = $2 ORDER BY d.id DESC LIMIT 50`, [shopId, tenant]),
     pool.query(`SELECT r.id, r.created_at, i.number, r.result, r.channel, u.username, r.initiated_by, r.review_on::text AS review_on, r.note
@@ -176,7 +179,7 @@ export async function shopRecords(tenant: number, shopId: number): Promise<ShopR
     proposals: prop.rows.map((r) => ({ id: r.id, invoice: r.number, invoiceId: r.invoice_id, amount: Number(r.amount), date: r.d, status: r.status, channel: r.channel,
       by: r.username, at: iso(r.created_at), decidedVia: r.decided_via })),
     disputes: disp.rows.map((r) => ({ id: r.id, reference: r.reference, invoice: r.number, status: r.status, amount: r.disputed_amount === null ? null : Number(r.disputed_amount),
-      category: r.category, outcome: r.outcome, reason: r.decision, at: iso(r.created_at) })),
+      category: r.category, outcome: r.outcome, reason: r.reason ?? null, decision: r.decision ?? null, decidedAt: r.decided_at ? iso(r.decided_at) : null, at: iso(r.created_at) })),
     followUps: fu.rows.map((r) => ({ id: r.id, at: iso(r.created_at), invoice: r.number, result: r.result, channel: r.channel, by: r.username,
       initiatedBy: r.initiated_by, reviewOn: r.review_on, note: r.note })),
   };

@@ -160,7 +160,7 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
                     <span className="font-mono">{formatTaka(a.amount)} · {STATUS_LABEL[a.status] ?? a.status}</span>
                   </div>
                   <p className="mt-1 text-sm text-vault-muted">{a.description}{a.quantity ? ` (qty ${a.quantity})` : ""} — {a.reason}{a.supportingRef ? ` · ref ${a.supportingRef}` : ""}</p>
-                  <p className="mt-1 text-xs text-vault-muted">Prepared by {a.createdBy}{a.decidedBy ? ` · ${a.status} by ${a.decidedBy}` : ""}{a.decisionNote ? ` — “${a.decisionNote}”` : ""}</p>
+                  <p className="mt-1 text-xs text-vault-muted">Prepared by {a.createdBy}{a.decidedBy ? ` · ${STATUS_LABEL[a.status] ?? a.status} by ${a.decidedBy}` : ""}{a.decisionNote ? ` — “${a.decisionNote}”` : ""}</p>
                   {(mayDecide || (a.status === "draft" && own) || (a.status === "submitted" && own)) && (
                     <div className="mt-2 flex flex-wrap items-end gap-2">
                       {mayDecide && (

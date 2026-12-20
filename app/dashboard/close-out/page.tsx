@@ -39,8 +39,14 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
   const today = dhakaToday();
   const to = isRealCalendarDate(sp.to ?? "") ? sp.to! : today;
   const from = isRealCalendarDate(sp.from ?? "") && sp.from! < to ? sp.from! : addDays(to, -30);
-  const dateError = (sp.from || sp.to) && (from !== sp.from || to !== sp.to)
-    ? "Those dates could not be used (from must be a real date before to) - showing the last 30 days instead." : null;
+  const reversed = isRealCalendarDate(sp.from ?? "") && isRealCalendarDate(sp.to ?? "") && sp.from! > sp.to!;
+  const sameDay = isRealCalendarDate(sp.from ?? "") && sp.from === sp.to;
+  const dateError = reversed
+    ? `The start date (${sp.from}) is after the end date (${sp.to}) — showing the last 30 days instead. Swap the dates and apply again.`
+    : sameDay
+      ? `Start and end are the same day (${sp.from}) — a close-out period needs the start before the end, so the last 30 days are showing instead.`
+      : (sp.from || sp.to) && (from !== sp.from || to !== sp.to)
+        ? "Those dates could not be used (both must be real yyyy-mm-dd dates, start before end) — showing the last 30 days instead." : null;
   // Closing on today: capture today's snapshot first (owner/
   // accountant visit, same as the ageing page) so actual closing
   // is a real dated figure, not a reconstruction.
@@ -92,12 +98,12 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
           <form className="mt-4 flex flex-wrap items-end gap-3" method="get">
             <div>
               <label htmlFor="close-from" className="text-sm">{t.periodFrom} (yyyy-mm-dd)</label>
-              <input id="close-from" name="from" type="text" inputMode="numeric" placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" defaultValue={from}
+              <input id="close-from" name="from" type="text" inputMode="numeric" placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" defaultValue={dateError && sp.from ? sp.from : from}
                 className={inputCls + " mt-1 min-h-11"} />
             </div>
             <div>
               <label htmlFor="close-to" className="text-sm">{t.periodTo} (yyyy-mm-dd)</label>
-              <input id="close-to" name="to" type="text" inputMode="numeric" placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" defaultValue={to}
+              <input id="close-to" name="to" type="text" inputMode="numeric" placeholder="yyyy-mm-dd" pattern="\d{4}-\d{2}-\d{2}" defaultValue={dateError && sp.to ? sp.to : to}
                 className={inputCls + " mt-1 min-h-11"} />
             </div>
             <button className={ghostBtn + " min-h-11"} type="submit">{t.applyPeriod}</button>

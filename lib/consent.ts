@@ -82,3 +82,28 @@ export function consentVerdict(record:ConsentRecord|null|undefined):string {
     default: return "No permission — calls blocked";
   }
 }
+
+/** Why calls are blocked for consent, or null when they are not.
+ *  One derivation for every surface (queue, practice, policy panel)
+ *  so a blocked shop always carries the same unblock guidance —
+ *  practice used to hard-code null and showed a bare "no permission".
+ *  A demo grant counts as unblocked only in the sample workspace. */
+export type ConsentBlockedState =
+  | "never-granted"
+  | "withdrawn"
+  | "switched-off"
+  | "incomplete";
+
+export function consentBlockedState(
+  record: ConsentRecord | null | undefined,
+  opts: { demoWorkspace?: boolean } = {}
+): ConsentBlockedState | null {
+  const kind = consentKind(record);
+  if (kind === "retailer" || kind === "attested") return null;
+  if (kind === "demo" && opts.demoWorkspace) return null;
+  if (!record) return "never-granted";
+  if (record.withdrawn_at)
+    return String(record.channel).startsWith("retailer") ? "withdrawn" : "switched-off";
+  if (kind === "unverified" || kind === "demo") return "incomplete";
+  return "switched-off";
+}

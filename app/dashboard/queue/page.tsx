@@ -51,7 +51,8 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
     const st = stats.get(i.shop_id) ?? { kept: 0, total: 0 };
     const h = history.get(i.shop_id) ?? { paidOnTime: 0, totalPaid: 0 };
     return { amount: Number(i.accounting_remainder ?? i.amount), dueDateISO: i.due_date, keptPromises: st.kept, totalPromises: st.total,
-      disputeOpen: i.status !== "OPEN", paidOnTime: h.paidOnTime, totalPaid: h.totalPaid, inv: i };
+      disputeOpen: i.status === "DISPUTED", held: i.status !== "OPEN" || i.human_help === true,
+      paidOnTime: h.paidOnTime, totalPaid: h.totalPaid, inv: i };
   });
   const find = String(params.find ?? "").trim().slice(0, 80);
   const ranked = prioritise(input, todayISO);
@@ -79,6 +80,7 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
 
   const statusOf = (i: (typeof invoices)[number]): Status => {
     if (i.status === "DISPUTED") return { text: "Disputed — do not ask", tone: "stop" };
+    if (i.human_help) return { text: "With a person — collection paused, do not ask", tone: "stop" };
     if (i.status !== "OPEN") return { text: "On hold — do not ask", tone: "stop" };
     if (Number(i.pending_declarations) > 0 || Number(i.pending_adjustments) > 0) return { text: "Verify payment first", tone: "wait" };
     const lp = locked.get(i.id);
@@ -120,8 +122,15 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
             {(find || dueOnly) && <a className={ghostBtn + " inline-flex min-h-11 items-center"} href="/dashboard/queue">Show all</a>}
           </form>
         </div>
+        {dueOnly && (
+          <p className="mt-3 text-sm">
+            <span className="inline-flex items-center gap-2 rounded-full border border-hairline bg-vault-panel px-3 py-1">
+              Filter: callbacks and follow-ups due today or earlier
+              <a className="font-semibold text-vault-gold" href={find ? "/dashboard/queue?find=" + encodeURIComponent(find) : "/dashboard/queue"} aria-label="Clear the due-date filter">✕ Clear</a>
+            </span>
+          </p>
+        )}
         <p className="mt-3 text-sm text-vault-muted">
-          {dueOnly ? "Callbacks and follow-ups due today or earlier. " : ""}
           {total} bill{total === 1 ? "" : "s"} · ordered by how overdue, how soon due and size, with a small lift for retailers who kept earlier commitments. Disputed and held bills are listed last and never chased.
         </p>
         {total === 0 ? (
@@ -139,8 +148,8 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
               const rv = reviews.get(i.id);
               const remaining = input[r.index].amount;
               return (
-                <li key={i.id} className={`grid grid-cols-[2rem_minmax(0,1fr)] gap-x-2 px-3 py-3 sm:grid-cols-[2rem_minmax(0,1fr)_auto_auto] sm:items-center sm:gap-x-4 ${input[r.index].disputeOpen ? "bg-[rgba(0,0,0,0.015)]" : ""}`}>
-                  <span className="pt-0.5 text-right font-mono text-sm text-vault-muted">{input[r.index].disputeOpen ? "—" : (page - 1) * PAGE_SIZE + idx + 1}</span>
+                <li key={i.id} className={`grid grid-cols-[2rem_minmax(0,1fr)] gap-x-2 px-3 py-3 sm:grid-cols-[2rem_minmax(0,1fr)_auto_auto] sm:items-center sm:gap-x-4 ${input[r.index].held ? "bg-[rgba(0,0,0,0.015)]" : ""}`}>
+                  <span className="pt-0.5 text-right font-mono text-sm text-vault-muted">{input[r.index].held ? "—" : (page - 1) * PAGE_SIZE + idx + 1}</span>
                   <div className="min-w-0">
                     <a href={`/dashboard/shops/${i.shop_id}`} className="font-semibold text-vault-ink hover:text-vault-goldsoft">{shop?.name}</a>
                     <span className="ml-2 font-mono text-xs text-vault-muted">{i.number}</span>

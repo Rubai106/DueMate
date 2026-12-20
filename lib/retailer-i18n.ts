@@ -90,6 +90,7 @@ export interface RetailerStrings {
   openingBkash: string;
   payAmountHint: string;
   payAmountLabel: string;
+  payOutstanding: string;
   // Weekly cap
   capHeading: string;
   capBody: string;
@@ -119,6 +120,11 @@ export interface RetailerStrings {
   consenting: string;
   consentSuccess: string;
   consentGranted: string;
+  consentGrantedLink: string;
+  consentGrantedAttested: string;
+  consentHowInPerson: string;
+  consentHowPhone: string;
+  consentWithdrawConfirmButton: string;
   consentError: string;
   // Paste-a-link
   pasteHeading: string;
@@ -191,6 +197,7 @@ const en: RetailerStrings = {
   openingBkash: "Opening bKash…",
   payAmountHint: "Enter an amount between ৳1 and {remaining}.",
   payAmountLabel: "bKash amount",
+  payOutstanding: "Still outstanding on this invoice: {remaining}",
   capHeading: "Your weekly promise cap — you set it",
   capBody:
     "Promises in any one week cannot total more than this cap. It is yours to set — the distributor cannot raise it for you, and a promise above it is refused with a smaller amount suggested instead. Current cap: {cap} per week.",
@@ -219,6 +226,13 @@ const en: RetailerStrings = {
   consentSuccess: "Thank you — your permission is recorded. You can withdraw it here any time.",
   consentGranted:
     "You have allowed your distributor's staff to phone you about your bills. You can withdraw this any time.",
+  consentGrantedLink:
+    "You allowed your distributor's staff to phone you about your bills, on this link. You can withdraw this any time.",
+  consentGrantedAttested:
+    "Staff recorded that you agreed to calls about your bills ({how}). If that is not right, withdraw it here — staff must stop calling.",
+  consentHowInPerson: "agreed in person",
+  consentHowPhone: "agreed on a call you started",
+  consentWithdrawConfirmButton: "Tap again to withdraw — staff will stop calling",
   consentError: "Your permission could not be saved.",
   pasteHeading: "Already have a link?",
   pasteLabel: "Paste your retailer link here",
@@ -290,6 +304,7 @@ const bn: RetailerStrings = {
   openingBkash: "বিকাশ খোলা হচ্ছে…",
   payAmountHint: "৳1 থেকে {remaining}-এর মধ্যে একটি অঙ্ক লিখুন।",
   payAmountLabel: "বিকাশের অঙ্ক",
+  payOutstanding: "এই চালানে এখনও বাকি: {remaining}",
   capHeading: "আপনার সাপ্তাহিক প্রতিশ্রুতির সীমা — আপনিই ঠিক করুন",
   capBody:
     "কোনো এক সপ্তাহে প্রতিশ্রুতি মোট এই সীমার বেশি হতে পারবে না। এটি আপনার — পরিবেশক আপনার জন্য এটি বাড়াতে পারবেন না, আর সীমার বেশি প্রতিশ্রুতি দিলে তা ফিরিয়ে দিয়ে ছোট অঙ্কের প্রস্তাব দেওয়া হয়। বর্তমান সীমা: প্রতি সপ্তাহে {cap}।",
@@ -317,6 +332,11 @@ const bn: RetailerStrings = {
   consenting: "সংরক্ষণ করা হচ্ছে…",
   consentSuccess: "ধন্যবাদ — আপনার অনুমতি লিপিবদ্ধ হয়েছে। যেকোনো সময় এখানে তা প্রত্যাহার করতে পারবেন।",
   consentGranted: "আপনি আপনার পরিবেশকের কর্মীদের বিল নিয়ে ফোন করার অনুমতি দিয়েছেন। যেকোনো সময় তা প্রত্যাহার করতে পারবেন।",
+  consentGrantedLink: "আপনি এই লিংকেই আপনার পরিবেশকের কর্মীদের বিল নিয়ে ফোন করার অনুমতি দিয়েছেন। যেকোনো সময় তা প্রত্যাহার করতে পারবেন।",
+  consentGrantedAttested: "কর্মীরা লিখেছেন যে আপনি বিল নিয়ে ফোনে রাজি হয়েছেন ({how})। এটি ঠিক না হলে এখান থেকে প্রত্যাহার করুন — কর্মীদের ফোন বন্ধ করতে হবে।",
+  consentHowInPerson: "সামনাসামনি রাজি হয়েছেন",
+  consentHowPhone: "আপনার শুরু করা ফোনে রাজি হয়েছেন",
+  consentWithdrawConfirmButton: "প্রত্যাহার করতে আবার চাপুন — কর্মীরা ফোন বন্ধ করবেন",
   consentError: "আপনার অনুমতি সংরক্ষণ করা যায়নি।",
   pasteHeading: "ইতিমধ্যে লিংক আছে?",
   pasteLabel: "আপনার খুচরা বিক্রেতার লিংক এখানে বসান",

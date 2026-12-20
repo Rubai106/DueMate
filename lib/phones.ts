@@ -37,7 +37,7 @@ export function canonicaliseBDPhone(phone: string): string {
  *  building a link to a wrong number. Pure and client-safe. */
 export function toWaMeNumber(phone: string | null | undefined): string | null {
   const canonical = canonicaliseBDPhone(phone ?? "");
-  if (!/^01\d{9}$/.test(canonical)) return null;
+  if (!/^01[3-9]\d{8}$/.test(canonical)) return null;
   return "880" + canonical.slice(1);
 }
 
@@ -48,8 +48,17 @@ export function toWaMeNumber(phone: string | null | undefined): string | null {
  *  or a WhatsApp message, and the failure used to surface only at
  *  call time, mid-queue (audit J-P1-14). */
 export function isUsableBDPhone(phone: string | null | undefined): boolean {
-  return /^01\d{9}$/.test(canonicaliseBDPhone(phone ?? ""));
+  // Bangladeshi mobile prefixes are 013–019; 010/011/012 are not
+  // mobile numbers and can never receive a call or WhatsApp message.
+  return /^01[3-9]\d{8}$/.test(canonicaliseBDPhone(phone ?? ""));
 }
+
+/** Plain-language refusal for a typed phone that is not a Bangladeshi
+ *  mobile. Empty stays allowed (a shop with no phone is legitimate and
+ *  only warned about); a non-empty wrong number is refused at entry so
+ *  a typo is fixed now, not discovered mid-queue. */
+export const PHONE_FORMAT_ERROR =
+  "Enter a valid Bangladeshi mobile number — 11 digits starting 013–019 (for example 01712345678), or +880 followed by the number. Leave it blank if you do not have the shop's number yet.";
 
 /** The one-line flag shown wherever an unusable phone matters. */
 export const PHONE_WARNING = "No usable phone — calls + WhatsApp off";
@@ -60,7 +69,8 @@ export const PHONE_WARNING = "No usable phone — calls + WhatsApp off";
  *  number share one weekly promise cap, across distributors. The
  *  warning says so at creation — a shared family phone or a
  *  reassigned number is a real merge, not a typo to ignore. */
-export const DUPLICATE_PHONE_WARNING = "This contact appears on another relationship. Shared capacity requires a separate retailer grant.";
+export const DUPLICATE_PHONE_WARNING =
+  "Another shop already uses this phone number. This shop was added, but both shops count as the same retailer and share one weekly limit — if this is a different retailer, correct the number on the shop profile.";
 
 /** Full wa.me send link for a message, or null when the shop has no
  *  usable phone. The message goes through encodeURIComponent verbatim

@@ -36,7 +36,7 @@ export default function CashAssignment({paymentId,amount,receiptAmount,bills,own
   // re-render with the post-allocation amount and the live
   // `remainder` (amount - entered) would go negative, erasing the
   // "remains unallocated" confirmation (CI #143 race).
-  const [success, done] = useState<{codes:string[]; remainder:number}|null>(null);
+  const [success, done] = useState<{codes:string[]; remainder:number; bills:string[]}|null>(null);
   const [requestKey] = useState(() =>
     globalThis.crypto?.randomUUID?.() ?? `cash-${paymentId}-${Date.now()}`);
   const entered = Object.values(lines).filter(l => l.entered > 0);
@@ -45,7 +45,7 @@ export default function CashAssignment({paymentId,amount,receiptAmount,bills,own
   const over = entered.some(l => l.entered > l.balance) || total > amount;
 
   if (success) return <div role="status" className="break-words">
-    Cash #{paymentId} allocated{success.remainder > 0 ? ` — ${formatTaka(success.remainder)} remains unallocated` : ""}.{" "}
+    Cash #{paymentId} allocated to {success.bills.join(", ")}{success.remainder > 0 ? ` — ${formatTaka(success.remainder)} remains unallocated` : ""}.{" "}
     {success.codes.map(code => <a key={code} className={ghostBtn+" inline-block my-2 mr-2"} href={"/receipts/verify?code="+encodeURIComponent(code)}>Verify receipt {code}</a>)}
     <a className={ghostBtn+" block"} href="/dashboard/settlement#cash-review">Refresh Settlement</a>
   </div>;
@@ -78,7 +78,7 @@ export default function CashAssignment({paymentId,amount,receiptAmount,bills,own
       const data = await response.json();
       if (response.ok && Array.isArray(data.codes) && data.codes.length) {
         try { sessionStorage.removeItem(`cash-split-${paymentId}`); } catch { /* ignore */ }
-        done({codes:data.codes, remainder:Math.max(0,remainder)});
+        done({codes:data.codes, remainder:Math.max(0,remainder), bills:entered.map(l => `${l.number} (${formatTaka(l.entered)})`)});
         // Refresh only when fully allocated: with a remainder the
         // refresh re-renders this panel with the reduced amount and
         // can erase the success confirmation before it is read

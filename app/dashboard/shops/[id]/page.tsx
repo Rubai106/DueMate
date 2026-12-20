@@ -10,6 +10,7 @@ import { dhakaTodayISO, formatDateBD } from "@/lib/dates";
 import { isUsableBDPhone } from "@/lib/phones";
 import { formatTaka } from "@/lib/format";
 import { consentKind } from "@/lib/consent";
+import { decisionTextWithoutOutcome, statusLabel } from "@/lib/dispute-labels";
 import OurCommitments from "../../../OurCommitments";
 import RetailerContact from "../../../RetailerContact";
 import RetailerLinkPanel from "../../../RetailerLinkPanel";
@@ -144,7 +145,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
                         <td className="whitespace-nowrap px-2 py-2 text-right font-mono font-semibold tabular-nums sm:px-3">{formatTaka(i.remaining)}</td>
                         <td className="px-3 py-2">{i.status === "DISPUTED" ? <span className="text-[#a1261b]">Disputed {i.dispute_reference ?? ""}{i.disputed_amount ? ` · ${formatTaka(i.disputed_amount)}` : ""}</span>
                           : i.status === "SETTLED" ? "Paid" : i.status === "OPEN" ? (i.remaining > 0 ? <a className="text-vault-gold hover:text-vault-goldsoft" href={`/dashboard/follow-up/${i.id}`}>Open · follow up</a> : "Open")
-                          : <span className="text-[#7a5500]">On hold · {i.status.toLowerCase().replaceAll("_", " ")}</span>}</td>
+                          : <span className="text-[#7a5500]">{statusLabel(i.status)}</span>}</td>
                       </tr>))}</tbody>
                   </table>
                 </div>
@@ -185,7 +186,8 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
                   {rec.disputes.map((d) => (
                     <li key={d.id} className="px-3 py-2">
                       <p><b>{d.reference}</b> · {d.invoice} · {d.amount ? `${formatTaka(d.amount)} disputed` : "whole bill"} · <span className={d.status === "OPEN" ? "font-semibold text-[#a1261b]" : "text-vault-muted"}>{d.status === "OPEN" ? "Open — not chased" : `Decided: ${DISPUTE_OUTCOME[d.outcome ?? ""] ?? "resolved"}`}</span></p>
-                      {d.reason && <p className="text-vault-muted">“{d.reason}”</p>}
+                      {d.reason && <p className="text-vault-muted">Retailer said: “{d.reason}”</p>}
+                      {d.decision && <p className="mt-0.5">Decision{d.decidedAt ? ` (${formatDateBD(d.decidedAt.slice(0, 10))})` : ""}: {decisionTextWithoutOutcome(d.decision)}</p>}
                     </li>))}
                 </ul>
               )}

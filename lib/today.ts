@@ -42,12 +42,18 @@ export async function todayActions(tenant: number, todayISO: string, userId = 0)
        (SELECT count(*)::int FROM invoice_adjustments WHERE distributor_id=$1 AND status='submitted') AS notes_n,
        (SELECT count(*)::int FROM field_visits WHERE distributor_id=$1 AND reviewed_at IS NULL) AS visits_n,
        (SELECT count(*)::int FROM escalations e JOIN invoices i ON i.id=e.invoice_id
-         WHERE i.distributor_id=$1 AND e.status='OPEN') AS help_n`,
+         WHERE i.distributor_id=$1 AND e.status='OPEN') AS help_n,
+       (SELECT count(*)::int FROM payment_attempts pa JOIN invoices i ON i.id=pa.invoice_id
+         WHERE i.distributor_id=$1 AND pa.status='pending_verification') AS bkash_n,
+       (SELECT coalesce(sum(pa.amount),0)::bigint FROM payment_attempts pa JOIN invoices i ON i.id=pa.invoice_id
+         WHERE i.distributor_id=$1 AND pa.status='pending_verification') AS bkash_sum`,
     [tenant, todayISO, userId]);
   const r = rows[0] ?? {};
   const n = (k: string) => Number(r[k] ?? 0);
   const s = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
   const all: TodayAction[] = [
+    { key: "bkash-pending", count: n("bkash_n"), amount: n("bkash_sum"), roles: ["admin"],
+      text: `${s(n("bkash_n"), "bKash payment is", "bKash payments are")} waiting for bKash to confirm — auto-rechecking, nothing recorded yet`, href: "/dashboard/settlement#bkash" },
     { key: "cash", count: n("cash_n"), amount: n("cash_sum"), roles: ["admin"],
       text: `${s(n("cash_n"), "invoice has", "invoices have")} cash reported but not verified`, href: "/dashboard/settlement#verify" },
     { key: "disputes-mine", count: n("disputes_mine"),

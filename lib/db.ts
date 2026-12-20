@@ -422,6 +422,8 @@ export interface InvoiceRow {
   historical_stage?: "investigating" | "reconciliation" | null;
   written_off?: number | string;
   collectible?: number;
+  /** Open human-help escalation: collection paused even if OPEN. */
+  human_help?: boolean;
   accounting_remainder?: number;
   stored_status?:string;
 }
@@ -440,14 +442,28 @@ export async function listShops(distributorId?: number): Promise<ShopRow[]> {
 }
 
 export async function listInvoices(distributorId?: number): Promise<InvoiceRow[]> {
+  // human_help: an open escalation pauses collection on a bill whose
+  // stored status may still be OPEN — ranking and "can be collected"
+  // must see it, not only the contact policy.
+  const human = "EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = i.id AND e.status = 'OPEN') AS human_help";
   if (distributorId === undefined) {
-    return q<InvoiceRow>("SELECT * FROM invoice_financial_state ORDER BY due_date");
+    return q<InvoiceRow>(`SELECT i.*, ${human} FROM invoice_financial_state i ORDER BY i.due_date`);
   }
   return q<InvoiceRow>(
-    `SELECT i.* FROM invoice_financial_state i JOIN shops s ON s.id = i.shop_id
+    `SELECT i.*, ${human} FROM invoice_financial_state i JOIN shops s ON s.id = i.shop_id
      WHERE s.distributor_id = $1 ORDER BY i.due_date`,
     [distributorId]
   );
+}
+
+/** True when this workspace is a seeded sample workspace
+ *  (distributors.is_demo) — its records are sample data even on the
+ *  operational live database, so measured-impact surfaces must
+ *  exclude them and say so, never present them as performance. */
+export async function isSampleWorkspace(distributorId: number): Promise<boolean> {
+  const row = await qOne<{ is_demo: boolean }>(
+    "SELECT is_demo FROM distributors WHERE id = $1", [distributorId]);
+  return row?.is_demo === true;
 }
 
 export const INVOICES_DEFAULT_LIMIT = 200;
@@ -1949,16 +1965,32 @@ export interface BkashAttemptNeedingVerificationRow extends PaymentAttemptRow {
 export async function listBkashAttemptsNeedingVerification(
   distributorId: number
 ): Promise<BkashAttemptNeedingVerificationRow[]> {
+  // Every pending_verification attempt is listed (money bKash has not
+  // answered for must never be crowded out of the panel); failed
+  // attempts stay bounded to the latest 20.
   return q<BkashAttemptNeedingVerificationRow>(
-    `SELECT pa.*, i.number AS invoice_number
-     FROM payment_attempts pa
-     JOIN invoices i ON i.id = pa.invoice_id
-     JOIN shops s ON s.id = i.shop_id
-     WHERE s.distributor_id = $1
-       AND pa.bkash_payment_id IS NOT NULL
-       AND pa.status IN ('pending_verification', 'failed')
-     ORDER BY pa.id DESC
-     LIMIT 20`,
+    `SELECT * FROM (
+       SELECT pa.*, i.number AS invoice_number
+         FROM payment_attempts pa
+         JOIN invoices i ON i.id = pa.invoice_id
+         JOIN shops s ON s.id = i.shop_id
+        WHERE s.distributor_id = $1
+          AND pa.bkash_payment_id IS NOT NULL
+          AND pa.status = 'pending_verification'
+       UNION ALL
+       SELECT * FROM (
+         SELECT pa.*, i.number AS invoice_number
+           FROM payment_attempts pa
+           JOIN invoices i ON i.id = pa.invoice_id
+           JOIN shops s ON s.id = i.shop_id
+          WHERE s.distributor_id = $1
+            AND pa.bkash_payment_id IS NOT NULL
+            AND pa.status = 'failed'
+          ORDER BY pa.id DESC
+          LIMIT 20
+       ) recent_failed
+     ) attempts
+     ORDER BY (status = 'pending_verification') DESC, id DESC`,
     [distributorId]
   );
 }
@@ -3589,6 +3621,29 @@ export async function setUserActive(id: number, active: boolean): Promise<void> 
   await exec("UPDATE users SET active = $1 WHERE id = $2", [active, id]);
 }
 
+/** Disable one account unless it is the workspace's only active
+ *  admin. Atomic: the distributor row lock serialises concurrent
+ *  disables, so two admins cannot disable each other at the same
+ *  moment and leave nobody able to manage accounts. Returns false
+ *  when the sole-admin guard refused (nothing changed). */
+export async function disableUserIfNotSoleAdmin(id: number, distributorId: number): Promise<boolean> {
+  return withTx(async (client) => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`users:${distributorId}`]);
+    const target = (await client.query(
+      "SELECT role, active FROM users WHERE id = $1 AND distributor_id = $2 FOR UPDATE",
+      [id, distributorId])).rows[0];
+    if (!target) return false;
+    if (target.role === "admin" && target.active) {
+      const admins = (await client.query(
+        "SELECT count(*)::int AS n FROM users WHERE distributor_id = $1 AND role = 'admin' AND active",
+        [distributorId])).rows[0];
+      if (Number(admins?.n ?? 0) <= 1) return false;
+    }
+    await client.query("UPDATE users SET active = false WHERE id = $1", [id]);
+    return true;
+  });
+}
+
 export async function setUserPassword(id: number, hash: string, changedAt: string): Promise<void> {
   await exec("UPDATE users SET password_hash = $1, password_changed_at = $2 WHERE id = $3", [hash, changedAt, id]);
 }
@@ -4799,9 +4854,13 @@ export async function shopExposure(distributorId: number, shopId: number): Promi
   return qOne(
     `SELECT s.credit_limit::bigint AS "creditLimit",
             coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)) FILTER (WHERE f.status IN ('OPEN','DISPUTED','HISTORICAL_REVIEW','ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD')), 0)::bigint AS outstanding,
-            coalesce(sum(CASE WHEN f.status IN ('ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD') THEN greatest(f.amount - f.allocated_total - f.credited_total, 0)
+            coalesce(sum(CASE WHEN f.status IN ('ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD')
+                                   OR (f.status = 'OPEN' AND EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN'))
+                              THEN greatest(f.amount - f.allocated_total - f.credited_total, 0)
                               WHEN f.status = 'DISPUTED' THEN greatest(f.amount - f.allocated_total - f.credited_total, 0) - least(coalesce((SELECT dd.disputed_amount FROM disputes dd WHERE dd.invoice_id = f.id AND dd.status = 'OPEN' ORDER BY dd.id DESC LIMIT 1), greatest(f.amount - f.allocated_total - f.credited_total, 0)), greatest(f.amount - f.allocated_total - f.credited_total, 0)) END), 0)::bigint AS held,
-            coalesce(sum(f.collectible) FILTER (WHERE f.status = 'OPEN' AND f.due_date < (now() AT TIME ZONE 'Asia/Dhaka')::date - 30), 0)::bigint AS overdue30
+            coalesce(sum(f.collectible) FILTER (WHERE f.status = 'OPEN'
+              AND NOT EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN')
+              AND f.due_date < (now() AT TIME ZONE 'Asia/Dhaka')::date - 30), 0)::bigint AS overdue30
      FROM shops s LEFT JOIN invoice_financial_state f ON f.shop_id = s.id
      WHERE s.id = $1 AND s.distributor_id = $2 GROUP BY s.id`,
     [shopId, distributorId]
@@ -4892,6 +4951,17 @@ const AGEING_BASE = `
   FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id LEFT JOIN routes r ON r.id = s.route_id
   WHERE s.distributor_id = $1 AND $2::date IS NOT NULL AND f.status IN ('OPEN','DISPUTED','HISTORICAL_REVIEW','ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD')`;
 
+// Ageing report base also reads SETTLED invoices, but only so their
+// verified payments / approved credits stay in the verified totals —
+// verified money must not vanish when a bill settles (the same total
+// impact/plan/today/close-out report). Every unpaid figure below
+// filters SETTLED back out.
+const AGEING_REPORT_BASE = `
+  FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id LEFT JOIN routes r ON r.id = s.route_id
+  WHERE s.distributor_id = $1 AND $2::date IS NOT NULL AND f.status IN ('OPEN','DISPUTED','HISTORICAL_REVIEW','ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD','SETTLED')`;
+
+const HUMAN_HELD_SQL = "EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN')";
+
 function ageingWhere(filter: AgeingFilter, params: unknown[]): string {
   let w = "";
   if (filter.routeId === "none") w += " AND s.route_id IS NULL";
@@ -4915,12 +4985,12 @@ export interface AgeingRow {
   bucket: AgeingBucket;
   shops: number;
   invoices: number;
-  outstanding: number;       // collectible on OPEN invoices (undisputed)
+  outstanding: number;       // collectible on OPEN invoices with no human-help hold (undisputed, askable)
   disputed: number;          // remainder on DISPUTED invoices — not in outstanding
   in_review: number;         // remainder on invoices in historical review
   held: number;              // remainder on held invoices (allocation/delivery review, retailer hold)
   total_remainder: number;   // every non-settled remainder in the bucket
-  verified_paid: number;     // verified allocations already received on these invoices
+  verified_paid: number;     // verified allocations received, settled invoices included
   approved_credits: number;  // approved credit notes on these invoices
   pending_cash: number;      // cash reported, not yet confirmed
   pending_credits: number;   // credit notes submitted, not yet approved
@@ -4934,21 +5004,23 @@ export async function ageingReport(distributorId: number, filter: AgeingFilter, 
   const where = ageingWhere(filter, params);
   const rows = await q<AgeingRow>(
     `SELECT ${BUCKET_SQL("$2")} AS bucket,
-            count(DISTINCT f.shop_id)::int AS shops, count(*)::int AS invoices,
-            coalesce(sum(f.collectible) FILTER (WHERE f.status = 'OPEN'), 0)::bigint AS outstanding,
+            count(DISTINCT f.shop_id) FILTER (WHERE f.status <> 'SETTLED')::int AS shops,
+            count(*) FILTER (WHERE f.status <> 'SETTLED')::int AS invoices,
+            coalesce(sum(f.collectible) FILTER (WHERE f.status = 'OPEN' AND NOT ${HUMAN_HELD_SQL}), 0)::bigint AS outstanding,
             -- v0.24.0: on a partly disputed bill only the disputed part is
             -- 'disputed'; the undisputed rest is 'held' (collection on the
             -- bill stays paused until a person decides).
             coalesce(sum(CASE WHEN f.status = 'DISPUTED' THEN least(coalesce((SELECT dd.disputed_amount FROM disputes dd WHERE dd.invoice_id = f.id AND dd.status = 'OPEN' ORDER BY dd.id DESC LIMIT 1), greatest(f.amount - f.allocated_total - f.credited_total, 0)), greatest(f.amount - f.allocated_total - f.credited_total, 0)) END), 0)::bigint AS disputed,
             coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)) FILTER (WHERE f.status = 'HISTORICAL_REVIEW'), 0)::bigint AS in_review,
-            coalesce(sum(CASE WHEN f.status IN ('ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD') THEN greatest(f.amount - f.allocated_total - f.credited_total, 0)
+            coalesce(sum(CASE WHEN f.status IN ('ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD')
+                                   OR (f.status = 'OPEN' AND ${HUMAN_HELD_SQL}) THEN greatest(f.amount - f.allocated_total - f.credited_total, 0)
                               WHEN f.status = 'DISPUTED' THEN greatest(f.amount - f.allocated_total - f.credited_total, 0) - least(coalesce((SELECT dd.disputed_amount FROM disputes dd WHERE dd.invoice_id = f.id AND dd.status = 'OPEN' ORDER BY dd.id DESC LIMIT 1), greatest(f.amount - f.allocated_total - f.credited_total, 0)), greatest(f.amount - f.allocated_total - f.credited_total, 0)) END), 0)::bigint AS held,
-            coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)), 0)::bigint AS total_remainder,
+            coalesce(sum(greatest(f.amount - f.allocated_total - f.credited_total, 0)) FILTER (WHERE f.status <> 'SETTLED'), 0)::bigint AS total_remainder,
             coalesce(sum(f.allocated_total), 0)::bigint AS verified_paid,
             coalesce(sum(f.credited_total), 0)::bigint AS approved_credits,
-            coalesce(sum(f.pending_declarations), 0)::bigint AS pending_cash,
-            coalesce(sum(f.pending_adjustments), 0)::bigint AS pending_credits
-     ${AGEING_BASE}${where} GROUP BY 1`,
+            coalesce(sum(f.pending_declarations) FILTER (WHERE f.status <> 'SETTLED'), 0)::bigint AS pending_cash,
+            coalesce(sum(f.pending_adjustments) FILTER (WHERE f.status <> 'SETTLED'), 0)::bigint AS pending_credits
+     ${AGEING_REPORT_BASE}${where} GROUP BY 1`,
     params,
     client ?? getPool()
   );
@@ -4969,6 +5041,7 @@ export interface AgeingInvoiceRow {
   id: number; number: string; shop_id: number; shop_name: string; route_name: string | null; sr_username: string | null;
   due_date: string; days_overdue: number; amount: number; allocated_total: number; credited_total: number;
   collectible: number; status: string; pending_declarations: number; pending_adjustments: number; credit_limit: number | null;
+  human_help: boolean;
 }
 
 /** One bucket's invoices, sorted server-side across the whole set, paged. */
@@ -4984,7 +5057,9 @@ export async function ageingInvoices(distributorId: number, filter: AgeingFilter
   const rows = await q<AgeingInvoiceRow>(
     `SELECT f.id, f.number, f.shop_id, s.name AS shop_name, r.name AS route_name, u.username AS sr_username,
             f.due_date, greatest($2::date - f.due_date, 0) AS days_overdue, f.amount, f.allocated_total, f.credited_total,
-            f.collectible, f.status, f.pending_declarations, f.pending_adjustments, s.credit_limit
+            CASE WHEN ${HUMAN_HELD_SQL} THEN 0 ELSE f.collectible END AS collectible,
+            f.status, f.pending_declarations, f.pending_adjustments, s.credit_limit,
+            ${HUMAN_HELD_SQL} AS human_help
      ${AGEING_BASE.replace("LEFT JOIN routes r ON r.id = s.route_id", "LEFT JOIN routes r ON r.id = s.route_id LEFT JOIN users u ON u.id = r.sr_user_id")}${where}
      ORDER BY ${order} LIMIT $${params.length - 1} OFFSET $${params.length}`,
     params
@@ -5005,14 +5080,16 @@ export async function routeSummaries(distributorId: number, asOf: string): Promi
   return q<RouteSummaryRow>(
     `WITH sh AS (SELECT id, route_id FROM shops WHERE distributor_id = $1),
      inv AS (SELECT sh.route_id,
-               count(*) FILTER (WHERE f.status = 'OPEN' AND f.collectible > 0 AND f.due_date < $2::date)::int AS overdue_invoices,
-               coalesce(sum(f.collectible) FILTER (WHERE f.status = 'OPEN' AND f.due_date < $2::date), 0)::bigint AS overdue_amount,
+               count(*) FILTER (WHERE f.status = 'OPEN' AND f.collectible > 0 AND f.due_date < $2::date
+                                  AND NOT EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN'))::int AS overdue_invoices,
+               coalesce(sum(f.collectible) FILTER (WHERE f.status = 'OPEN' AND f.due_date < $2::date
+                                  AND NOT EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN')), 0)::bigint AS overdue_amount,
                count(*) FILTER (WHERE f.status = 'DISPUTED')::int AS disputed_invoices
              FROM invoice_financial_state f JOIN sh ON sh.id = f.shop_id GROUP BY sh.route_id),
      pr AS (SELECT sh.route_id, count(*)::int AS n FROM promises p JOIN invoices i ON i.id = p.invoice_id JOIN sh ON sh.id = i.shop_id
              WHERE p.status = 'LOCKED' GROUP BY sh.route_id),
      pay AS (SELECT sh.route_id, coalesce(sum(a.amount),0)::bigint AS total FROM allocated_payments a JOIN invoices i ON i.id = a.invoice_id
-             JOIN sh ON sh.id = i.shop_id WHERE a.paid_at >= $2::date - 30 GROUP BY sh.route_id),
+             JOIN sh ON sh.id = i.shop_id WHERE a.paid_at > $2::date - 30 AND a.paid_at <= $2::date GROUP BY sh.route_id),
      vis AS (SELECT sh.route_id,
                count(*) FILTER (WHERE (v.created_at AT TIME ZONE 'Asia/Dhaka')::date = $2::date)::int AS today,
                count(*) FILTER (WHERE v.reviewed_at IS NULL)::int AS unreviewed
@@ -5045,9 +5122,12 @@ export async function exportLedgerRows(distributorId: number, asOf: string) {
   }>(
     `SELECT s.name AS shop, r.name AS route, f.number AS invoice, f.due_date,
             greatest($2::date - f.due_date, 0) AS days_overdue, f.status, f.amount AS face_value,
-            f.allocated_total AS verified_paid, f.credited_total AS approved_credits, f.collectible AS outstanding,
+            f.allocated_total AS verified_paid, f.credited_total AS approved_credits,
+            CASE WHEN EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN') THEN 0 ELSE f.collectible END AS outstanding,
             CASE WHEN f.status = 'DISPUTED' THEN least(coalesce((SELECT dd.disputed_amount FROM disputes dd WHERE dd.invoice_id = f.id AND dd.status = 'OPEN' ORDER BY dd.id DESC LIMIT 1), greatest(f.amount - f.allocated_total - f.credited_total, 0)), greatest(f.amount - f.allocated_total - f.credited_total, 0)) ELSE 0 END AS disputed_remainder,
-            CASE WHEN f.status IN ('ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD','HISTORICAL_REVIEW') THEN greatest(f.amount - f.allocated_total - f.credited_total, 0)
+            CASE WHEN f.status IN ('ALLOCATION_REVIEW','DELIVERY_REVIEW','RETAILER_HOLD','HISTORICAL_REVIEW')
+                      OR (f.status = 'OPEN' AND EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN'))
+                 THEN greatest(f.amount - f.allocated_total - f.credited_total, 0)
                  WHEN f.status = 'DISPUTED' THEN greatest(f.amount - f.allocated_total - f.credited_total, 0) - least(coalesce((SELECT dd.disputed_amount FROM disputes dd WHERE dd.invoice_id = f.id AND dd.status = 'OPEN' ORDER BY dd.id DESC LIMIT 1), greatest(f.amount - f.allocated_total - f.credited_total, 0)), greatest(f.amount - f.allocated_total - f.credited_total, 0)) ELSE 0 END AS held_remainder,
             CASE WHEN f.status = 'SETTLED' THEN 0 ELSE greatest(f.amount - f.allocated_total - f.credited_total, 0) END AS remainder,
             f.pending_declarations AS pending_cash, f.pending_adjustments AS pending_credits, f.written_off,
@@ -5076,7 +5156,7 @@ export async function lookupInvoices(distributorId: number, query: string) {
 
 /** v0.22.0 — what is waiting for a person to check (not collected yet). */
 export async function pendingChecks(distributorId: number) {
-  const r = await qOne<{ cash_n: number; cash_sum: number; notes_n: number; notes_sum: number; visits_n: number }>(
+  const r = await qOne<{ cash_n: number; cash_sum: number; notes_n: number; notes_sum: number; visits_n: number; bkash_n: number; bkash_sum: number }>(
     `SELECT
        (SELECT count(*)::int FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id
           WHERE s.distributor_id = $1 AND f.pending_declarations > 0) AS cash_n,
@@ -5084,16 +5164,28 @@ export async function pendingChecks(distributorId: number) {
           WHERE s.distributor_id = $1) AS cash_sum,
        (SELECT count(*)::int FROM invoice_adjustments WHERE distributor_id = $1 AND status = 'submitted') AS notes_n,
        (SELECT coalesce(sum(amount),0)::bigint FROM invoice_adjustments WHERE distributor_id = $1 AND status = 'submitted') AS notes_sum,
-       (SELECT count(*)::int FROM field_visits WHERE distributor_id = $1 AND reviewed_at IS NULL) AS visits_n`,
+       (SELECT count(*)::int FROM field_visits WHERE distributor_id = $1 AND reviewed_at IS NULL) AS visits_n,
+       (SELECT count(*)::int FROM payment_attempts pa JOIN invoices i ON i.id = pa.invoice_id JOIN shops s ON s.id = i.shop_id
+         WHERE s.distributor_id = $1 AND pa.status = 'pending_verification') AS bkash_n,
+       (SELECT coalesce(sum(pa.amount),0)::bigint FROM payment_attempts pa JOIN invoices i ON i.id = pa.invoice_id JOIN shops s ON s.id = i.shop_id
+         WHERE s.distributor_id = $1 AND pa.status = 'pending_verification') AS bkash_sum`,
     [distributorId]
   );
-  return { cashN: Number(r?.cash_n ?? 0), cashSum: Number(r?.cash_sum ?? 0), notesN: Number(r?.notes_n ?? 0), notesSum: Number(r?.notes_sum ?? 0), visitsN: Number(r?.visits_n ?? 0) };
+  return { cashN: Number(r?.cash_n ?? 0), cashSum: Number(r?.cash_sum ?? 0), notesN: Number(r?.notes_n ?? 0), notesSum: Number(r?.notes_sum ?? 0), visitsN: Number(r?.visits_n ?? 0),
+    bkashPendingN: Number(r?.bkash_n ?? 0), bkashPendingSum: Number(r?.bkash_sum ?? 0) };
 }
 
-/** v0.22.0 — sidebar counts without loading every row. */
+/** v0.22.0 — sidebar counts without loading every row. `shops` is
+ *  retailers with money still owed (the Retailers page's "Owing
+ *  money" definition, owed > 0), not every shop on file; `disputes`
+ *  is invoices needing a person (open dispute or human-review
+ *  escalation, once per invoice) for the Agreements badge. */
 export async function sidebarCounts(distributorId: number): Promise<{ shops: number; due: number; disputes: number }> {
   const r = await qOne<{ shops: number; due: number; disputes: number }>(
-    `SELECT (SELECT count(*)::int FROM shops WHERE distributor_id = $1) AS shops,
+    `SELECT (SELECT count(DISTINCT f.shop_id)::int FROM invoice_financial_state f
+              JOIN shops s ON s.id = f.shop_id
+              WHERE s.distributor_id = $1 AND f.status <> 'SETTLED'
+                AND greatest(f.accounting_remainder, 0) > 0) AS shops,
             (SELECT count(*)::int FROM invoices WHERE distributor_id = $1 AND status = 'OPEN') AS due,
             (SELECT count(DISTINCT i.id)::int FROM invoices i
               WHERE i.distributor_id = $1

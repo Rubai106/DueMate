@@ -5,7 +5,8 @@ import { whatsappUrl } from "../lib/phones.ts";
 import { disputeWhatsAppText } from "./CallPanel";
 import { inputCls, goldBtn, ghostBtn, displayUsername } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
-import { formatTaka } from "@/lib/format";
+import { formatTaka, parseTakaInput } from "@/lib/format";
+import { decisionTextWithoutOutcome, statusLabel } from "@/lib/dispute-labels";
 
 // v0.24.0 — one dispute as a case: what is disputed and how much, who
 // reviews it, the evidence from both sides, every step so far, earlier
@@ -40,6 +41,7 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
   const [outcome, setOutcome] = useState("");
   const [reason, setReason] = useState("");
   const [adj, setAdj] = useState("");
+  const [correction, setCorrection] = useState("");
   const open = d.status === "OPEN";
   const mayDecide = canDecide && open && (!d.assignedTo || d.assignedTo === meId || isOwner);
   const waHref = whatsappUrl(d.phone, disputeWhatsAppText(d.shopName, d.number));
@@ -50,7 +52,7 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
       const r = await fetch(`/api/disputes/${d.id}`, { method: "POST", headers: { ...csrfHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const b = await r.json().catch(() => ({}));
       if (!r.ok) { setMsg({ ok: false, text: b.error ?? "Not saved." }); return; }
-      setMsg({ ok: true, text: ok }); router.refresh();
+      setMsg({ ok: true, text: `${d.shopName} · ${d.number} — ${ok}` }); router.refresh();
     } catch { setMsg({ ok: false, text: "No answer from the server. Refresh to check before trying again." }); }
     finally { setBusy(false); }
   }
@@ -64,7 +66,7 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
         : await fetch(`/api/disputes/${d.id}`, { method: "POST", headers: { ...csrfHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ action: "evidence", note: fd.get("note") }) });
       const b = await r.json().catch(() => ({}));
       if (!r.ok) { setMsg({ ok: false, text: b.error ?? "Not added." }); return; }
-      form.reset(); setMsg({ ok: true, text: "Evidence added." }); router.refresh();
+      form.reset(); setMsg({ ok: true, text: `${d.shopName} · ${d.number} — Evidence added.` }); router.refresh();
     } catch { setMsg({ ok: false, text: "No answer from the server." }); }
     finally { setBusy(false); }
   }
@@ -81,8 +83,8 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
 
       {d.decision && <div className="mt-2 rounded-lg border border-hairline p-2">
         <p className="font-semibold">Decision · {OUTCOME_LABELS[d.decision!.outcome ?? ""] ?? "Resolved (recorded before outcomes existed)"}</p>
-        <p>{d.decision.decision}</p>
-        <p className="text-xs text-vault-muted">by {displayUsername(d.decision.actor)} · bill now {d.decision.resulting_status.toLowerCase().replaceAll("_", " ")} · remaining {formatTaka(d.decision.remaining)}{d.decision.adjustment_id ? ` · credit note #${d.decision.adjustment_id}` : ""}</p>
+        <p>{decisionTextWithoutOutcome(d.decision.decision)}</p>
+        <p className="text-xs text-vault-muted">by {displayUsername(d.decision.actor)} · bill now: {statusLabel(d.decision.resulting_status)} · remaining {formatTaka(d.decision.remaining)}{d.decision.adjustment_id ? ` · credit note #${d.decision.adjustment_id}` : ""}</p>
       </div>}
 
       {open && <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -109,14 +111,20 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
       </details>
 
       {mayDecide && <form className="mt-3 grid gap-2 border-t border-hairline pt-3" onSubmit={(e) => { e.preventDefault();
-        void act({ action: "decide", outcome, reason, adjustmentId: adj ? Number(adj) : null }, "Decision recorded."); }}>
+        void act({ action: "decide", outcome, reason, adjustmentId: adj ? Number(adj) : null, correctionAmount: correction ? parseTakaInput(correction) : null }, "Decision recorded."); }}>
         <fieldset><legend className="font-semibold">Decision</legend>
           {OUTCOMES.map(([k, v]) => <label key={k} className="flex min-h-11 items-center gap-2"><input className="accent-vault-gold" type="radio" name={`o-${d.id}`} checked={outcome === k} onChange={() => setOutcome(k)} />{v}</label>)}
         </fieldset>
         <label>Reason — the retailer will see this (8–500 characters)<textarea className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} minLength={8} maxLength={500} required /></label>
-        {(outcome === "upheld" || outcome === "partly_upheld") && <div>
+        {(outcome === "upheld" || outcome === "partly_upheld") && <div className="grid gap-2">
+          <label>{outcome === "partly_upheld" ? "Correction amount — how much of the bill is wrong (৳)" : "Correction amount (৳, optional)"}
+            <input className={inputCls} inputMode="numeric" value={correction}
+              onChange={(e) => setCorrection(e.target.value.replace(/[^0-9]/g, ""))}
+              placeholder={d.disputedAmount ? `Up to ${formatTaka(d.disputedAmount)} in dispute` : `Up to ${formatTaka(d.remaining)} remaining`} />
+            <span className="mt-1 block text-xs text-vault-muted">Recorded with the decision. The balance itself only changes through an approved credit note for this amount.</span>
+          </label>
           {d.adjustments.length > 0 ? <label>Credit note that corrects the balance<select className={inputCls} value={adj} onChange={(e) => setAdj(e.target.value)}>
-            <option value="">None yet</option>{d.adjustments.map((a) => <option key={a.id} value={a.id}>{a.reference} · {formatTaka(a.amount)} · {a.status}</option>)}</select></label>
+            <option value="">None yet</option>{d.adjustments.map((a) => <option key={a.id} value={a.id}>{a.reference} · {formatTaka(a.amount)} · {statusLabel(a.status)}</option>)}</select></label>
             : <p className="text-vault-muted">No credit note on this bill yet. <a className="text-vault-gold" href="/dashboard/adjustments">Prepare one</a> — a decision never changes the balance by itself.</p>}
         </div>}
         <button className={goldBtn} disabled={busy || !outcome || reason.trim().length < 8}>{busy ? "Saving…" : "Record decision"}</button>

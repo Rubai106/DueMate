@@ -17,7 +17,7 @@
 // invent). A rate with a zero denominator is null ("not measured"),
 // never 0%.
 
-import { getPool, isDemoSeedData, isDisposableDemo } from "./db.ts";
+import { getPool, isDemoSeedData, isDisposableDemo, isSampleWorkspace } from "./db.ts";
 
 export interface ImpactMetricDefinition {
   key: string;
@@ -193,12 +193,12 @@ export const IMPACT_METRICS: ImpactMetricDefinition[] = [
   {
     key: "overdue_outstanding_now",
     label: "Overdue amount still owed",
-    formula: "Sum of accounting remainder for OPEN invoices past their due date, as of today",
-    numerator: "invoice_financial_state accounting_remainder where status OPEN and due_date before today (Dhaka)",
+    formula: "Sum of collectible balance for OPEN invoices past their due date with no human-help hold, as of today — the same overdue figure as Today",
+    numerator: "invoice_financial_state collectible where status OPEN, due_date before today (Dhaka), and no open human-help escalation",
     denominator: null,
     period: "As of today (current state, not the chosen period).",
     source: "invoice_financial_state view joined to shops of this workspace",
-    exclusions: "Disputed and historical-review invoices are excluded (not chased as ordinary debt); pending cash and pending credit notes are not subtracted.",
+    exclusions: "Disputed, historical-review and human-help-held invoices are excluded (collection paused, not chased as ordinary debt); pending cash and pending credit notes are not subtracted.",
     limitations: "A snapshot of recorded debt; it cannot see payments made outside DueMate and never recorded.",
     unit: "taka",
   },
@@ -338,7 +338,7 @@ export async function measuredImpact(
   to: string
 ): Promise<ImpactReport> {
   const base = { distributorId, from, to, definitions: IMPACT_METRICS };
-  if ((await isDisposableDemo()) || (await isDemoSeedData(distributorId))) {
+  if ((await isDisposableDemo()) || (await isSampleWorkspace(distributorId)) || (await isDemoSeedData(distributorId))) {
     return {
       ...base,
       demoExcluded: true,
@@ -425,16 +425,18 @@ export async function measuredImpact(
         (SELECT count(*)::int FROM field_visits
           WHERE distributor_id = $1
             AND (created_at AT TIME ZONE 'Asia/Dhaka')::date BETWEEN $2::date AND $3::date) AS visits,
-        (SELECT coalesce(sum(f.accounting_remainder),0)::bigint
+        (SELECT coalesce(sum(f.collectible),0)::bigint
            FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id
           WHERE s.distributor_id = $1 AND f.status = 'OPEN'
             AND f.due_date < (now() AT TIME ZONE 'Asia/Dhaka')::date
-            AND f.accounting_remainder > 0) AS overdue_outstanding,
+            AND f.collectible > 0
+            AND NOT EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN')) AS overdue_outstanding,
         (SELECT count(*)::int
            FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id
           WHERE s.distributor_id = $1 AND f.status = 'OPEN'
             AND f.due_date < (now() AT TIME ZONE 'Asia/Dhaka')::date
-            AND f.accounting_remainder > 0) AS overdue_invoices`,
+            AND f.collectible > 0
+            AND NOT EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN')) AS overdue_invoices`,
       [distributorId, from, to, [...POLICY_GATED_EVENT_TYPES], [...POLICY_GATED_OUTCOMES]]
     )
   ).rows[0];

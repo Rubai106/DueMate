@@ -1,4 +1,5 @@
 import { ageingInvoices, ageingReport, AGEING_BUCKETS, listRoutes, listUsers, type AgeingBucket } from "@/lib/db";
+import { statusLabel } from "@/lib/dispute-labels";
 import { cardCls, Kicker, TopBar } from "../ui";
 import { dashboardSession } from "../tenant";
 import { captureSnapshot, listSnapshots, promisePerformance, disputeAgeing, periodSources } from "@/lib/intelligence-db";
@@ -156,7 +157,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
               <p className="mt-1">Collection quality: verified allocated {formatTaka(Number(cur.verified_allocated))} · pending cash {formatTaka(Number(cur.pending_cash))} (not collected) · promised open {formatTaka(Number(cur.promised_open))} (not money) · approved credits {formatTaka(Number(cur.approved_credits))} (debt reduction, not payment) · disputed {formatTaka(Number(cur.disputed))} · held {formatTaka(Number(cur.held ?? 0))} · in review {formatTaka(Number(cur.in_review))}</p>
               {prev && <p className="mt-1">Ageing movement: {ageingMovement(norm(cur), norm(prev)).map(m=>`${m.bucket} ${formatTaka(m.change)}`).join(" · ")}</p>}
               <p className="mt-1">Promise performance: kept {promisePerf.kept}, broken {promisePerf.broken}, expired {promisePerf.expired}, open {promisePerf.open} (denominator {promisePerf.total}).</p>
-              <p className="mt-1">Disputes: {disputeAge.map((d:any)=>`${d.status} ${d.n}, ${d.oldest_days===null||d.oldest_days===undefined?"duration unknown":`oldest ${Math.round(Number(d.oldest_days))}d`}${Number(d.unknown_duration)>0?` (${d.unknown_duration} unknown duration)`:""}`).join(" · ") || "none"}</p>
+              <p className="mt-1">Disputes: {disputeAge.map((d:any)=>`${statusLabel(d.status)}: ${d.n}, ${d.oldest_days===null||d.oldest_days===undefined?"duration unknown":`oldest ${Math.round(Number(d.oldest_days))}d`}${Number(d.unknown_duration)>0?` (${d.unknown_duration} unknown duration)`:""}`).join(" · ") || "none"}</p>
               <form method="get" className="mt-3"><label className="text-sm">Search history (date) <input name="hist" defaultValue={sp.hist ?? ""} className={inputCls} /></label> <button className={ghostBtn} type="submit">Search</button></form>
               <div className="mt-2 overflow-x-auto"><table data-numeric="true" className="w-full text-sm"><caption className="sr-only">Daily snapshot history</caption>
               <thead className="text-left text-xs text-vault-muted"><tr><th className="py-2">Date</th><th>Outstanding (all non-settled)</th><th>Disputed</th><th className="hidden sm:table-cell">Held</th><th className="hidden sm:table-cell">Pending cash</th><th className="hidden sm:table-cell">Invoices</th><th className="hidden sm:table-cell">Shops</th></tr></thead>

@@ -46,6 +46,7 @@ export async function loadFollowUpCase(tenant: number, invoiceId: number, todayI
     `SELECT f.id, f.number, f.amount, f.due_date::text AS due_date, f.status, f.balance_version,
             greatest(f.accounting_remainder,0) AS remaining, f.pending_declarations, f.pending_adjustments,
             greatest($3::date - f.due_date, 0) AS days_overdue,
+            EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN') AS human_help,
             s.id AS shop_id, s.name, s.phone, s.preferred_contact, s.contact_note
        FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id
       WHERE f.id = $1 AND s.distributor_id = $2`, [invoiceId, tenant, todayISO])).rows[0];
@@ -96,6 +97,9 @@ export async function loadFollowUpCase(tenant: number, invoiceId: number, todayI
   if (inv.status === "DISPUTED" && d) blocks.push({ key: "disputed", title: `Disputed — ${d.reference}`,
     detail: d.disputed_amount ? `The retailer disputes ${formatTaka(n(d.disputed_amount))} of this bill. Nothing on this bill may be asked for until a person decides.` : "The retailer disputes this bill. Nothing on it may be asked for until a person decides.",
     action: { text: "Open the dispute case", href: "/dashboard/disputes" }, blocksCall: true, blocksCollection: true });
+  else if (inv.human_help) blocks.push({ key: "held", title: "With a person — collection paused",
+    detail: "A person is handling this bill (human help was requested). Nobody should ask for payment on it until that is finished.",
+    action: { text: "See the case on the Disputes page", href: "/dashboard/disputes" }, blocksCall: true, blocksCollection: true });
   else if (inv.status !== "OPEN" && inv.status !== "SETTLED") blocks.push({ key: "held", title: "Account on hold",
     detail: inv.status === "RETAILER_HOLD" ? "The retailer asked for a person to help. Collection is paused until it is handled."
       : inv.status === "HISTORICAL_REVIEW" ? "Old payment records for this bill are being reviewed." : "This bill is under review (delivery or payment allocation).",

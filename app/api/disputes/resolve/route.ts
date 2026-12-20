@@ -47,10 +47,10 @@ export async function POST(req: Request) {
   // remains only for a DISPUTED invoice with no open dispute row
   // (nothing to decide), so such an invoice is never stuck.
   if (open) {
-    const r = await decideDispute(session.distributorId, session, Number(open.id), { outcome: typeof body?.outcome === "string" ? body.outcome : "", reason: note ?? "", adjustmentId: body.adjustmentId ? Number(body.adjustmentId) : null });
+    const r = await decideDispute(session.distributorId, session, Number(open.id), { outcome: typeof body?.outcome === "string" ? body.outcome : "", reason: note ?? "", adjustmentId: body.adjustmentId ? Number(body.adjustmentId) : null, correctionAmount: body.correctionAmount === undefined || body.correctionAmount === null || body.correctionAmount === "" ? null : Number(body.correctionAmount) });
     return NextResponse.json(r.status === 200 ? { invoiceId, status: r.invoiceStatus, outcome: r.outcome } : r, { status: r.status });
   }
   const status=await resolveDispute(invoiceId,note,undefined,{actor:session.id,tenant:session.distributorId});
   if(!status) return NextResponse.json({error:"Invoice changed. Refresh and check the dispute."},{status:409});
-  return NextResponse.json({ invoiceId, status, message: "Decision recorded. Invoice status — "+status.toLowerCase().replaceAll("_"," ")+". No payment recorded." });
+  return NextResponse.json({ invoiceId, status, message: "Decision recorded for invoice "+invoice.number+". The bill is open again. No payment recorded." });
 }

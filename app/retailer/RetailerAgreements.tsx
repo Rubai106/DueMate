@@ -3,6 +3,8 @@ import { useState } from "react";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { formatTaka } from "@/lib/format";
 import { inputCls } from "@/lib/ui";
+import { retailerError, retailerStrings } from "@/lib/retailer-i18n";
+import { decisionTextWithoutOutcome } from "@/lib/dispute-labels";
 
 // v0.24.0 — the retailer's side of the commitment lifecycle and disputes.
 //  • Proposals the distributor's staff recorded after talking with them:
@@ -47,7 +49,7 @@ export default function RetailerAgreements({ bn, proposals, commitments, dispute
     setBusy(true); setMsg(null);
     const r = await post("/api/retailer/proposals", { proposalId: id, decision });
     setBusy(false);
-    if (!r.ok) { setMsg({ ok: false, text: String(r.body.error ?? L("সংরক্ষণ হয়নি", "Not saved")) }); return; }
+    if (!r.ok) { setMsg({ ok: false, text: retailerError(retailerStrings(bn ? "bn" : "en"), r.body.error, L("সংরক্ষণ হয়নি", "Not saved")) }); return; }
     setMsg({ ok: true, text: decision === "confirm"
       ? L(`নিশ্চিত হয়েছে। রেফারেন্স ${r.body.reference}। এটি একটি প্রতিশ্রুতি — টাকা পরিশোধ নয়।`, `Confirmed. Reference ${r.body.reference}. This is a commitment, not a payment.`)
       : L("প্রস্তাবটি গ্রহণ করেননি। আর কিছু বদলায়নি।", "You declined the proposal. Nothing else changed.") });
@@ -61,7 +63,7 @@ export default function RetailerAgreements({ bn, proposals, commitments, dispute
       body: file instanceof File && file.size > 0 ? fd : (() => { const f = new FormData(); f.set("note", String(fd.get("note") ?? "")); return f; })() });
     const body = await res.json().catch(() => ({}));
     setBusy(false);
-    setMsg(res.ok ? { ok: true, text: L("আপনার তথ্য যোগ হয়েছে।", "Added to your dispute.") } : { ok: false, text: String(body.error ?? L("যোগ হয়নি", "Not added")) });
+    setMsg(res.ok ? { ok: true, text: L("আপনার তথ্য যোগ হয়েছে।", "Added to your dispute.") } : { ok: false, text: retailerError(retailerStrings(bn ? "bn" : "en"), body.error, L("যোগ হয়নি", "Not added")) });
     if (res.ok) { setNotes({ ...notes, [id]: "" }); form.reset(); }
   }
   if (proposals.length === 0 && commitments.length === 0 && disputes.length === 0) return null;
@@ -100,7 +102,7 @@ export default function RetailerAgreements({ bn, proposals, commitments, dispute
           <li key={d.id} className="border-t border-hairline pt-2">
             <p className="font-semibold">{d.reference} · {d.invoice_number} · {d.status === "OPEN" ? L("যাচাই চলছে — এই চালানের টাকা চাওয়া বন্ধ", "Under review — no payment requests on this bill") : L("সিদ্ধান্ত হয়েছে", "Decided")}</p>
             <p className="text-vault-muted">{d.category_label}{d.disputed_amount ? ` · ${formatTaka(d.disputed_amount)}` : ""}{d.reopens_reference ? L(` · ${d.reopens_reference} আবার খোলা`, ` · reopens ${d.reopens_reference}`) : ""}</p>
-            {d.decision && <p className="mt-1">{OUTCOME[d.decision.outcome ?? ""]?.[bn ? 0 : 1] ?? L("সিদ্ধান্ত", "Decision")}: {d.decision.decision}</p>}
+            {d.decision && <p className="mt-1">{OUTCOME[d.decision.outcome ?? ""]?.[bn ? 0 : 1] ?? L("সিদ্ধান্ত", "Decision")}: {decisionTextWithoutOutcome(d.decision.decision)}</p>}
             {d.status === "OPEN" && <form className="mt-2 grid gap-2" onSubmit={(e) => { e.preventDefault(); void addNote(d.id, e.currentTarget); }}>
               <label className="text-xs">{L("আরও কিছু বলার বা ছবি দেওয়ার থাকলে", "Add an explanation or a photo")}
                 <textarea name="note" maxLength={500} value={notes[d.id] ?? ""} onChange={(e) => setNotes({ ...notes, [d.id]: e.target.value })}
