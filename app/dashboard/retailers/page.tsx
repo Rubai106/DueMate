@@ -80,7 +80,7 @@ export default async function RetailersPage({ searchParams }: { searchParams?: P
 
   return (
     <>
-      <TopBar section="retailers" />
+      <TopBar section="retailers" hideTitle />
       <div className="px-5 pb-24 pt-5 min-[901px]:px-7">
         <PageHeader title="Retailers" sub={`${shops.length} retailer${shops.length === 1 ? "" : "s"} · ${owingShops.length} owing money`}
           actions={<a href="/dashboard/add-records" className={primaryBtn}>Add retailer</a>} />

@@ -111,7 +111,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
   const th = "px-3 py-2 font-medium";
   return (
     <>
-      <TopBar section="retailers" />
+      <TopBar section="retailers" hideTitle />
       <div className="mx-auto max-w-[1200px] px-5 pb-24 pt-4 min-[901px]:px-7">
         <nav aria-label="Breadcrumb" className="text-sm text-vault-muted"><a className="text-vault-gold hover:text-vault-goldsoft" href="/dashboard/retailers">Retailers</a> / {p.shop.name}</nav>
 
@@ -129,7 +129,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
             <ActionLink primary href={urgent ? `/dashboard/follow-up/${urgent.id}` : "#"} blocked={followBlocked}>Follow up</ActionLink>
             <ActionLink href={urgent ? `/dashboard/follow-up/${urgent.id}?mode=visit` : "#"} blocked={followBlocked}>Record a visit</ActionLink>
             <a className={secondaryBtn} href={`/dashboard/add-records?shopId=${p.shop.id}`}>Add invoice</a>
-            <a className={secondaryBtn} href="/dashboard/settlement#record">Record cash</a>
+            <a className={secondaryBtn} href={`/dashboard/settlement?shopId=${p.shop.id}${urgent ? `&invoiceId=${urgent.id}` : ""}#record`}>Record cash</a>
           </div>
         </div>
 

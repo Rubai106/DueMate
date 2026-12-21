@@ -3,7 +3,7 @@ import { statusLabel } from "@/lib/dispute-labels";
 import { cardCls, Kicker, TopBar } from "../ui";
 import { dashboardSession } from "../tenant";
 import { captureSnapshot, listSnapshots, promisePerformance, disputeAgeing, periodSources } from "@/lib/intelligence-db";
-import { trend, ageingMovement, explainChange } from "@/lib/intelligence";
+import { trend, ageingMovement, explainChange, AGEING_BUCKET_LABEL } from "@/lib/intelligence";
 import { canExport, canViewOfficeReports } from "@/lib/roles";
 import { formatTaka } from "@/lib/format";
 import { inputCls, ghostBtn } from "@/lib/ui";
@@ -155,7 +155,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
             return <div className="mt-2 text-sm">
               <p>Current outstanding <strong>{formatTaka(Number(cur.total_outstanding))}</strong> (snapshot {String(cur.business_date).slice(0,10)}, refreshed today){prev ? <> vs {formatTaka(Number(prev.total_outstanding))} ({String(prev.business_date).slice(0,10)}): change {formatTaka(t.change ?? 0)}{t.pct !== null ? ` (${t.pct}%)` : ""}</> : " — no earlier snapshot"}. {t.note}</p>
               <p className="mt-1">Collection quality: verified allocated {formatTaka(Number(cur.verified_allocated))} · pending cash {formatTaka(Number(cur.pending_cash))} (not collected) · promised open {formatTaka(Number(cur.promised_open))} (not money) · approved credits {formatTaka(Number(cur.approved_credits))} (debt reduction, not payment) · disputed {formatTaka(Number(cur.disputed))} · held (paused) {formatTaka(Number(cur.held ?? 0))} · in review {formatTaka(Number(cur.in_review))}</p>
-              {prev && <p className="mt-1">Ageing movement: {ageingMovement(norm(cur), norm(prev)).map(m=>`${m.bucket} ${formatTaka(m.change)}`).join(" · ")}</p>}
+              {prev && <p className="mt-1">Ageing movement: {ageingMovement(norm(cur), norm(prev)).map(m=>`${AGEING_BUCKET_LABEL[m.bucket] ?? m.bucket} ${formatTaka(m.change)}`).join(" · ")}</p>}
               <p className="mt-1">Promise performance: kept {promisePerf.kept}, broken {promisePerf.broken}, expired {promisePerf.expired}, open {promisePerf.open} (denominator {promisePerf.total}).</p>
               <p className="mt-1">Disputes: {disputeAge.map((d:any)=>`${statusLabel(d.status)}: ${d.n}, ${d.oldest_days===null||d.oldest_days===undefined?"duration unknown":`oldest ${Math.round(Number(d.oldest_days))}d`}${Number(d.unknown_duration)>0?` (${d.unknown_duration} unknown duration)`:""}`).join(" · ") || "none"}</p>
               <form method="get" className="mt-3"><label className="text-sm">Search history (date) <input name="hist" defaultValue={sp.hist ?? ""} className={inputCls} /></label> <button className={ghostBtn} type="submit">Search</button></form>
@@ -182,7 +182,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
                 return (
                   <li key={r.id} className="rounded-md border border-hairline p-3 text-sm">
                     <a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href={`/dashboard/shops/${r.shop_id}`}>{r.shop_name}</a>
-                    <span className="text-vault-muted"> · {r.number} · due {String(r.due_date).slice(0, 10)} · {Number(r.days_overdue)} days late</span>
+                    <span className="text-vault-muted"> · {r.number} · due {String(r.due_date).slice(0, 10)} · {Number(r.days_overdue)} day{Number(r.days_overdue) === 1 ? "" : "s"} late</span>
                     <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3">
                       <dt className="text-vault-muted">Still owed</dt><dd className="whitespace-nowrap text-right font-mono font-semibold tabular-nums">{formatTaka(owed)}</dd>
                       <dt className="text-vault-muted">Invoice amount</dt><dd className="whitespace-nowrap text-right font-mono tabular-nums">{formatTaka(Number(r.amount))}</dd>

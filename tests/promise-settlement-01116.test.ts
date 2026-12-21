@@ -224,7 +224,7 @@ test("item 3: settlement shows the sandbox status and the demo-data indicator", 
   // seeded demo data. The sandbox labelling below is unchanged.)
   const top = src("app/dashboard/ui.tsx");
   assert.match(top, /Sample data — seeded shops · Sandbox payments/, "the exact demo-data indicator is in the TopBar");
-  assert.match(top, /isDemoSeedData\(me\.distributorId\)/, "the TopBar badge is gated on seeded data");
+  assert.match(top, /isSampleScopeWorkspace\(me\.distributorId\)/, "the TopBar badge is gated on seeded data");
   const page = src("app/dashboard/settlement/page.tsx");
   assert.doesNotMatch(page, /Sample data — seeded shops · Sandbox payments/, "the Settlement page carries no badge copy of its own");
   assert.match(page, /bKash: Sandbox — test payments only, no real money moves/, "sandbox bKash is unmistakable");

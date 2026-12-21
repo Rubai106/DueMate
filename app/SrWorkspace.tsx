@@ -72,7 +72,7 @@ export default function SrWorkspace() {
         <section key={s.id} className={cardCls} aria-label={s.name}>
           <button type="button" className="flex w-full flex-wrap items-baseline justify-between gap-2 text-left" aria-expanded={open === s.id} onClick={() => { setOpen(open === s.id ? null : s.id); reset(); setLink(null); }}>
             <span className="font-semibold">{s.name}</span>
-            <span className="font-mono text-sm">{formatTaka(s.owed)}{s.maxLate > 0 ? ` · ${s.maxLate} days late` : " · not yet due"}</span>
+            <span className="font-mono text-sm">{formatTaka(s.owed)}{s.maxLate > 0 ? ` · ${s.maxLate} day${s.maxLate === 1 ? '' : 's'} late` : " · not yet due"}</span>
           </button>
           {open === s.id && (
             <div className="mt-3 space-y-3">

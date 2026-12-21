@@ -45,14 +45,14 @@ export default async function FollowUpPage({ params, searchParams }: { params: P
     ["Phone", c.shop.usablePhone ?? <span className="text-[#7a5500]">No usable number</span>],
     ["Call permission", CONSENT_TEXT[c.consent]],
     ...(c.shop.preferredContact ? [["Prefers", PREF[c.shop.preferredContact] ?? c.shop.preferredContact] as [string, React.ReactNode]] : []),
-    ["This bill", <>{c.invoice.number} · <b>{formatTaka(c.invoice.remaining)}</b> open · due {formatDateBD(c.invoice.dueDate)}{c.invoice.daysOverdue > 0 ? ` · ${c.invoice.daysOverdue} days overdue` : ""}</>],
+    ["This bill", <>{c.invoice.number} · <b>{formatTaka(c.invoice.remaining)}</b> open · due {formatDateBD(c.invoice.dueDate)}{c.invoice.daysOverdue > 0 ? ` · ${c.invoice.daysOverdue} day${c.invoice.daysOverdue === 1 ? "" : "s"} overdue` : ""}</>],
     ["All bills", <>{formatTaka(c.shopOwed)} owed in total</>],
     ["Last commitment", c.lastCommitment ? `${formatTaka(c.lastCommitment.amount)} by ${formatDateBD(c.lastCommitment.date)} · ${c.lastCommitment.status === "LOCKED" ? "confirmed by the retailer" : c.lastCommitment.status.toLowerCase()}` : "None"],
     ["Last follow-up", c.lastFollowUp ? `${outcomeLabel(c.lastFollowUp.result)} · ${formatDateBD(c.lastFollowUp.day)}${c.lastFollowUp.reviewOn ? ` · next on ${formatDateBD(c.lastFollowUp.reviewOn)}` : ""}` : "None recorded"],
   ];
   return (
     <>
-      <TopBar section="follow-up" />
+      <TopBar section="follow-up" hideTitle />
       <div className="mx-auto max-w-[920px] px-5 pb-24 pt-5 min-[901px]:px-7">
         <p className="text-sm"><a href="/dashboard/queue" className="text-vault-gold hover:text-vault-goldsoft">← Who to contact</a></p>
         <h1 className="mt-2 text-2xl font-semibold">

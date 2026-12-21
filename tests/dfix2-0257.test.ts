@@ -148,15 +148,15 @@ test("bKash waiting: manual recheck is short, stale waiting rows clear", () => {
     /verifyBkashAttempt\(attempt, \{ recheck: true \}\)/);
   // A hung bKash endpoint cannot hang the re-check.
   assert.match(read("lib/bkash.ts"), /signal: AbortSignal\.timeout\(10_000\)/);
-  // Stale sweep: >24h pending → failed (recoverable), tenant-scoped,
+  // Stale sweep: >2h pending → failed (recoverable), tenant-scoped,
   // never an attempt with an open reconciliation item; swept where
   // waiting is listed (panel) and counted (pendingChecks, Today).
   const db = read("lib/db.ts");
-  assert.match(db, /export const BKASH_STALE_PENDING_HOURS = 24/);
+  assert.match(db, /export const BKASH_STALE_PENDING_HOURS = 2/);
   const sweep = db.slice(db.indexOf("export async function expireStaleBkashAttempts"),
     db.indexOf("export interface BkashAttemptNeedingVerificationRow"));
   assert.match(sweep, /SET status = 'failed'/);
-  assert.match(sweep, /pa\.status = 'pending_verification'/);
+  assert.match(sweep, /pa\.status IN \('pending_verification', 'executed'\)/);
   assert.match(sweep, /s\.distributor_id = \$1/);
   assert.match(sweep, /NOT EXISTS \(SELECT 1 FROM payment_reconciliations/);
   const list = db.slice(db.indexOf("export async function listBkashAttemptsNeedingVerification"),

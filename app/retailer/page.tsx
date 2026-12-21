@@ -166,7 +166,7 @@ export default async function RetailerPage({
             </div>
           </div>
 
-          {proofs.filter(p=>p.invoice_number===inv.number).map(p=><p className="mt-2 text-sm" key={p.code}>{p.reversed?(lang==="bn"?"পরিশোধের বরাদ্দ প্রত্যাহার করা হয়েছে":"Payment allocation reversed"):p.kind==="payment"?(lang==="bn"?"বরাদ্দকৃত পরিশোধ":"Payment allocation"):(lang==="bn"?"প্রতিশ্রুতির প্রমাণ":"Agreement")} · {formatTaka(p.amount)}{p.kind==="commitment"&&p.effective_date?(lang==="bn"?` · ${formatDateBD(p.effective_date)} তারিখের মধ্যে`:` by ${formatDateBD(p.effective_date)}`):""} <a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-black" href={`/receipts/verify?code=${p.code}`}>{p.code}</a></p>)}
+          {proofs.filter(p=>p.invoice_number===inv.number).map(p=><p className="mt-2 text-sm" key={p.code}>{p.reversed?(lang==="bn"?"পরিশোধের বরাদ্দ প্রত্যাহার করা হয়েছে":"Payment allocation reversed"):p.kind==="payment"?(lang==="bn"?"বরাদ্দকৃত পরিশোধ":"Payment allocation"):(lang==="bn"?"প্রতিশ্রুতির প্রমাণ":"Agreement")} · {formatTaka(p.amount)}{p.kind==="commitment"&&p.effective_date?(lang==="bn"?` · ${formatDateBD(p.effective_date)} তারিখের মধ্যে`:` by ${formatDateBD(p.effective_date)}`):""} <a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-white" href={`/receipts/verify?code=${encodeURIComponent(p.code)}`}>{p.code}</a></p>)}
           {confirmations.length > 0 && (
             <p className="mt-3 text-sm text-accent">
               ✓ {t.confirmed} {formatTaka(confirmations[0].amount)}

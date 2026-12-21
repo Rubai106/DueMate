@@ -2025,10 +2025,10 @@ export async function listOpenPaymentReconciliations(distributorId?: number): Pr
 /** How long a bKash attempt may sit in 'pending_verification'
  *  ("waiting for bKash to confirm") before it is stale. The
  *  callback's own retry window is ~30s and auto-rechecks run for
- *  ~20 minutes; a row still waiting a day later is not going to
+ *  ~20 minutes; a row still waiting two hours later is not going to
  *  resolve itself (auto-recheck timers do not survive a restart),
  *  and it inflated every waiting count meanwhile. */
-export const BKASH_STALE_PENDING_HOURS = 24;
+export const BKASH_STALE_PENDING_HOURS = 2;
 
 /** Mark stale waiting attempts failed so the waiting rows/counts
  *  clear. Scoped to one distributor; attempts with an OPEN
@@ -2045,7 +2045,7 @@ export async function expireStaleBkashAttempts(distributorId: number): Promise<n
     `UPDATE payment_attempts pa SET status = 'failed'
        FROM invoices i JOIN shops s ON s.id = i.shop_id
       WHERE pa.invoice_id = i.id AND s.distributor_id = $1
-        AND pa.status = 'pending_verification'
+        AND pa.status IN ('pending_verification', 'executed')
         AND pa.created_at < now() - ($2 || ' hours')::interval
         AND NOT EXISTS (SELECT 1 FROM payment_reconciliations pr
                          WHERE pr.attempt_id = pa.id AND pr.status = 'OPEN')`,
@@ -2072,8 +2072,8 @@ export interface BkashAttemptNeedingVerificationRow extends PaymentAttemptRow {
 export async function listBkashAttemptsNeedingVerification(
   distributorId: number
 ): Promise<BkashAttemptNeedingVerificationRow[]> {
-  // Stale waiting rows (>24h) are marked failed first, so the panel
-  // never shows a day-old "awaiting confirmation" that nothing is
+  // Stale waiting rows (>2h) are marked failed first, so the panel
+  // never shows an old "awaiting confirmation" that nothing is
   // actually re-checking (expireStaleBkashAttempts).
   await expireStaleBkashAttempts(distributorId);
   // Every pending_verification attempt is listed (money bKash has not
@@ -4839,7 +4839,25 @@ export async function decideAdjustment(input: {
     if (state?.historical_hold) {
       return { status: 409, body: { error: "this invoice is in historical review — finish the review before crediting it" } };
     }
-    const { cap, accounting, reserved } = await outstandingForAdjustmentTx(client, invoice);
+    const { cap: rawCap, accounting, reserved } = await outstandingForAdjustmentTx(client, invoice);
+    // A credit approved while a dispute is open may only eat the
+    // UNDISPUTED part (2026-12-21 E2E): eating the disputed part
+    // shrank the retailer's correction cap. Dispute-correction notes
+    // are approved after resolution (invoice no longer DISPUTED).
+    let cap = rawCap;
+    if (invoice.status === "DISPUTED") {
+      const open = await qOne<{ disputed_amount: number | null }>(
+        "SELECT disputed_amount FROM disputes WHERE invoice_id = $1 AND status = 'OPEN' ORDER BY id DESC LIMIT 1", [invoice.id], client);
+      const disputed = open?.disputed_amount === null || open?.disputed_amount === undefined
+        ? Math.max(0, accounting) : Number(open.disputed_amount);
+      cap = Math.min(cap, Math.max(0, accounting - disputed));
+      // Full credit is allowed: it settles the bill economically and
+      // resolution then closes it (whole-workflow 11).
+      if (Number(adj.amount) >= accounting) cap = Math.max(cap, accounting);
+      if (adj.amount > cap) return { status: 409, body: {
+        error: `This bill is disputed. At most ৳${Math.max(0, cap)} (the undisputed part) can be credited before the dispute is decided — decide the dispute first, or credit up to that now.`,
+        outstanding: Math.max(0, accounting), creditCap: Math.max(0, cap) } };
+    }
     if (adj.amount > cap) {
       const outstanding = Math.max(0, accounting);
       return {

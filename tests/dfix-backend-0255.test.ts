@@ -78,9 +78,9 @@ test("D5: weekly cap below this week's committed promises is rejected", () => {
   assert.match(route, /status: 400/);
 });
 
-test("D6: dispute amounts use remaining; decision clears human flag + records history", () => {
+test("D6: dispute amounts frozen; decision clears human flag + records history", () => {
   const disputes = read("lib/disputes.ts");
-  assert.match(disputes, /Math\.min\(Number\(r\.disputed_amount\), Number\(r\.remaining\)\)/);
+  assert.match(disputes, /disputed_amount: r\.disputed_amount === null \? null : Number\(r\.disputed_amount\)/);
   const resolve = db.slice(db.indexOf("export async function resolveDispute"), db.indexOf("export async function resolutionNotesForDistributor"));
   assert.match(resolve, /accounting_remainder FROM invoice_financial_state/);
   assert.match(resolve, /UPDATE escalations SET status='DONE' WHERE invoice_id=\$1 AND status='OPEN'/);

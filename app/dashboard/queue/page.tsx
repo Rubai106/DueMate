@@ -65,7 +65,7 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
     latestReviews(distributorId, allIds),
     getPool().query("SELECT invoice_id FROM commitment_proposals WHERE invoice_id=ANY($1::int[]) AND distributor_id=$2 AND status='awaiting_retailer' AND promised_date >= $3::date AND created_at >= now() - interval '14 days'",
       [allIds, distributorId, todayISO]),
-    getPool().query("SELECT DISTINCT invoice_id FROM payment_attempts WHERE invoice_id=ANY($1::int[]) AND (status IN ('executed','pending_verification') OR (status='created' AND reserved_until > now()))", [allIds]),
+    getPool().query("SELECT DISTINCT invoice_id FROM payment_attempts WHERE invoice_id=ANY($1::int[]) AND ((status IN ('executed','pending_verification') AND created_at > now() - interval '2 hours') OR (status='created' AND reserved_until > now()))", [allIds]),
     contactStatusForShops(distributorId, [...new Set(input.map((x) => x.inv.shop_id))]),
     policyStatesForInvoices(distributorId, input.map((x) => ({ invoiceId: x.inv.id, shopId: x.inv.shop_id }))).catch(() => new Map()),
   ]);
@@ -125,7 +125,7 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
 
   return (
     <>
-      <TopBar section="follow-up" />
+      <TopBar section="follow-up" hideTitle />
       <div className="px-5 pb-24 pt-5 min-[901px]:px-7">
         <PageHeader title="Who to contact" sub={ORDER_RULE} />
         <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">

@@ -380,6 +380,16 @@ export async function verifyBkashAttempt(
     if ((await getPaymentAttemptByBkashId(paymentID))?.status === "verified") {
       return alreadyVerified(attempt);
     }
+    if (classified.kind === "retry" && attempt.status === "failed") {
+      // A re-check of an already-failed attempt that still cannot
+      // confirm must not resurrect it as "in progress" on Today /
+      // Follow-up (2026-12-21 E2E). It stays failed — still listed
+      // for owner re-check for a week, and a fresh Completed query
+      // on a later re-check still settles it.
+      await markPaymentAttemptFailed(attempt.id);
+      return { kind: "failed", attemptId: attempt.id,
+        reason: "bKash still has not confirmed this payment, so it stays marked failed — nothing was recorded. Re-check again later; if bKash then confirms it, it will be recorded." };
+    }
     if (classified.kind === "retry") {
       // Still no definitive answer after the backoff window: park
       // retryable. The callback answers 502 so bKash retries, and
@@ -456,6 +466,11 @@ export async function verifyBkashAttempt(
     // answers 502 so the provider retries.
     if ((await getPaymentAttemptByBkashId(paymentID))?.status === "verified") {
       return alreadyVerified(attempt);
+    }
+    if (attempt.status === "failed") {
+      await markPaymentAttemptFailed(attempt.id).catch(() => false);
+      return { kind: "failed", attemptId: attempt.id,
+        reason: "bKash could not be reached to re-check this payment, so it stays marked failed — nothing was recorded. Re-check again later." };
     }
     await markPaymentAttemptPendingVerification(attempt.id);
     scheduleBkashAutoRecheck(attempt.id);

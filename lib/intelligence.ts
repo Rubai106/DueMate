@@ -9,6 +9,11 @@ export function trend(cur: SnapshotLike, prev: SnapshotLike | null) {
   const change = cur.total_outstanding - prev.total_outstanding;
   return { change, pct: prev.total_outstanding ? Math.round((change / prev.total_outstanding) * 1000) / 10 : null, note: "Snapshot change is not collections; period collections come from verified allocations." };
 }
+export const AGEING_BUCKET_LABEL: Record<string, string> = {
+  not_due: "Not due", d1_7: "1–7 days overdue", d8_15: "8–15 days overdue",
+  d16_30: "16–30 days overdue", d30_plus: "30+ days overdue",
+  d8_30: "8–30 days overdue", d31_60: "31–60 days overdue", d61_plus: "61+ days overdue",
+};
 export function ageingMovement(cur: SnapshotLike, prev: SnapshotLike | null) {
   if (!prev) return [];
   return Object.keys(cur.buckets).map(k => ({ bucket: k, change: (cur.buckets[k] ?? 0) - (prev.buckets[k] ?? 0) }));

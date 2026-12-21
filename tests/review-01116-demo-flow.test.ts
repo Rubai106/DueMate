@@ -165,7 +165,7 @@ test("v0.11.16-4c: Overview carries the demo-data indicator, word for word", () 
   // gated on seeded data, with no copy of its own.)
   const top = readSrc(path.join(process.cwd(), "app", "dashboard", "ui.tsx"));
   assert.match(top, /Sample data — seeded shops · Sandbox payments/, "the exact demo-data indicator is in the TopBar");
-  assert.match(top, /isDemoSeedData\(me\.distributorId\)/, "the TopBar badge is gated on seeded data");
+  assert.match(top, /isSampleScopeWorkspace\(me\.distributorId\)/, "the TopBar badge is gated on seeded data");
   const o = dash("page.tsx");
   assert.doesNotMatch(o, /Sample data — seeded shops · Sandbox payments/, "the Overview carries no badge copy of its own");
 });

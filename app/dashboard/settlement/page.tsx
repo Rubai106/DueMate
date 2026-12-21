@@ -55,7 +55,7 @@ const HISTORY_LABEL:Record<string,string>={pending:"Awaiting owner decision",sub
 // export has every payment.
 const PICKER_LIMIT = 500;
 const PAYMENTS_LIMIT = 300;
-export default async function SettlementPage({ searchParams }: { searchParams?: Promise<{ q?: string; cash?:string; offset?:string; bill?:string }> }) {
+export default async function SettlementPage({ searchParams }: { searchParams?: Promise<{ q?: string; cash?:string; offset?:string; bill?:string; shopId?:string; invoiceId?:string }> }) {
   const pickerQuery = ((await searchParams)?.q ?? "").trim().toLowerCase().slice(0, 80);
   // v0.11.16, tenant isolation (review P0): every row on this page
   // is the signed-in admin/staff user's distributor's only. v0.22.0: read
@@ -83,7 +83,16 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
     .filter((i) => !pickerQuery || i.number.toLowerCase().includes(pickerQuery) || (shopName.get(i.shop_id) ?? "").toLowerCase().includes(pickerQuery))
     .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)) || a.id - b.id);
   const openTotal = openMatching.length;
-  const openInvoices = await Promise.all(openMatching.slice(0, PICKER_LIMIT)
+  // Preselect from a shop page (2026-12-21 E2E): validated against
+  // this tenant's own shops/invoices; bogus or cross-tenant values
+  // are ignored. The chosen invoice is moved into the picker even
+  // outside the limit/search, or the select falls back to [0].
+  const wantShopId = shops.some((s) => s.id === Number(params?.shopId)) ? Number(params?.shopId) : 0;
+  const wantInvoice = invoices.find((i) => i.id === Number(params?.invoiceId) && i.status === "OPEN"
+    && (!wantShopId || i.shop_id === wantShopId));
+  const pickerRows = wantInvoice && !openMatching.slice(0, PICKER_LIMIT).some((i) => i.id === wantInvoice.id)
+    ? [wantInvoice, ...openMatching.slice(0, PICKER_LIMIT - 1)] : openMatching.slice(0, PICKER_LIMIT);
+  const openInvoices = await Promise.all(pickerRows
     .map(async (i) => ({
       id: i.id,
       number: i.number,
@@ -146,7 +155,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
 
   return (
     <>
-      <TopBar section="settlement" />
+      <TopBar section="settlement" hideTitle />
       {isEmpty ? (
         <div className="px-5 pb-24 pt-6 min-[901px]:px-7 min-[901px]:pt-[26px]">
           <section aria-label="Settlement" className={cardCls + " px-5 py-10 text-center"}>
@@ -252,6 +261,8 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
               trxNotes={await listBkashTrxNotes(distributorId)}
               shops={shops.map((s) => ({ id: s.id, name: s.name }))}
               bkashSandbox={isBkashSandbox}
+              initialInvoiceId={wantInvoice?.id ?? 0}
+              initialShopId={wantShopId || (wantInvoice?.shop_id ?? 0)}
             />
           </div>
           {/* bKash RECONCILIATION (v0.12.0, §16 item 16) — owner

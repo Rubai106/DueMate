@@ -105,7 +105,7 @@ export default function BkashReconciliationPanel({
         `bKash confirms ${formatTaka(attempt.amount)} on ${where}, but it is more than the invoice balance — it is now an open reconciliation item below. No money was lost.`
       );
     } else if (data?.retryable) {
-      setMsg(`bKash still has not confirmed ${formatTaka(attempt.amount)} on ${where} — it keeps auto-rechecking in the background, or press re-check again. Nothing was recorded yet. If it is still unconfirmed after a day it is marked failed (still re-checkable here for a week), so it does not sit as "waiting" forever.`);
+      setMsg(`bKash still has not confirmed ${formatTaka(attempt.amount)} on ${where} — it keeps auto-rechecking in the background, or press re-check again. Nothing was recorded yet. If it is still unconfirmed after two hours it is marked failed (still re-checkable here for a week), so it does not sit as "waiting" forever.`);
     } else {
       setMsg(data?.error ?? "bKash could not confirm that payment — nothing was recorded.");
     }

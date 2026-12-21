@@ -4,7 +4,7 @@
 import SectionTabs from "./SectionTabs";
 import { cookies } from "next/headers";
 import { getMePayload } from "@/lib/auth";
-import { countAssignedToYou, isDemoSeedData, sidebarCounts } from "@/lib/db";
+import { countAssignedToYou, isSampleScopeWorkspace, sidebarCounts } from "@/lib/db";
 import StaffBar from "../StaffBar";
 
 // v0.16.0, P2 batch, audit J-P2-02: the card class lives in the
@@ -49,7 +49,7 @@ export function SectionHeading({ children }: { children: React.ReactNode }) {
 
 // The mockup's frame bar, live: address + identity. Each route page
 // renders it with its own section name.
-export async function TopBar({ section }: { section: string }) {
+export async function TopBar({ section, hideTitle = false }: { section: string; hideTitle?: boolean }) {
   const me = await getMePayload(
     new Request("http://localhost/", {
       headers: { cookie: (await cookies()).toString() },
@@ -76,7 +76,7 @@ export async function TopBar({ section }: { section: string }) {
     served && me.distributorId !== undefined
       ? (await sidebarCounts(me.distributorId)).disputes
       : 0;
-  const demoData = served && me.loggedIn && me.distributorId !== undefined && await isDemoSeedData(me.distributorId);
+  const demoData = served && me.loggedIn && me.distributorId !== undefined && await isSampleScopeWorkspace(me.distributorId);
   return (
     <>
       {/* v0.25.0: sample data is a full-width banner, never a small badge —
@@ -88,7 +88,7 @@ export async function TopBar({ section }: { section: string }) {
       )}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-5 py-2 min-[901px]:px-7">
         {/* Every dashboard page exposes one h1; the overview renders its own. */}
-        {section !== "overview" && <h1 className="sr-only">{section.charAt(0).toUpperCase() + section.slice(1)}</h1>}
+        {section !== "overview" && !hideTitle && <h1 className="sr-only">{section.charAt(0).toUpperCase() + section.slice(1)}</h1>}
         <span className="min-w-0 flex-1" />
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
           {/* "Assigned to you (N)" (audit J-P1-12): always shown — zero is an

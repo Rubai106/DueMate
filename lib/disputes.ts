@@ -250,9 +250,10 @@ export async function disputeDetails(tenant: number, opts: { invoiceId?: number;
   return rows.map((r) => ({
     ...r,
     category_label: DISPUTE_CATEGORY_LABEL[r.category as DisputeCategory] ?? r.category,
-    // Never more than what is still owed: a dispute opened on the
-    // original ৳700 reads as ৳300 once ৳400 has been paid/credited.
-    disputed_amount: r.disputed_amount === null ? null : Math.min(Number(r.disputed_amount), Number(r.remaining)),
+    // Frozen at opening (2026-12-21 E2E): the disputed amount never
+    // drifts when cash/credit later moves the balance; `remaining`
+    // beside it says what is still outstanding.
+    disputed_amount: r.disputed_amount === null ? null : Number(r.disputed_amount),
     events: events.rows.filter((e) => e.dispute_id === r.id),
     evidence: evidence.rows.filter((e) => e.dispute_id === r.id),
     decision: decisions.rows.find((x) => x.dispute_id === r.id) ?? null,

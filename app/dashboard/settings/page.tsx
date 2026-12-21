@@ -55,7 +55,7 @@ export default async function SettingsPage() {
   );
   return (
     <>
-      <TopBar section="settings" />
+      <TopBar section="settings" hideTitle />
       <div className="mx-auto max-w-5xl px-5 pb-24 pt-5 min-[901px]:px-7">
         <PageHeader title="Settings" sub={`${ws?.name ?? "Your business"} · ${statusText}`} />
         <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2">
