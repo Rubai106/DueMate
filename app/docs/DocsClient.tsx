@@ -22,7 +22,7 @@ const UL = ({ items }: { items: string[] }) => (
 const Badge = ({ t, c }: { t: string; c: string }) => (
   <span className={`inline-block rounded-full border px-2.5 py-1 text-xs font-bold ${c}`}>{t}</span>
 );
-const LIVE = <Badge t="LIVE" c="border-[#17603c]/50 bg-[#dcefe2] text-[#0f4a2c]" />;
+const LIVE = <Badge t="LIVE" c="border-[#136a4f]/50 bg-[#dcefe2] text-[#0f4a2c]" />;
 const PART = <Badge t="PARTIAL" c="border-[#7a5500]/50 bg-[#f3e5c3] text-[#5c3f00]" />;
 const PLAN = <Badge t="PLANNED" c="border-[#5c5546]/50 bg-[#e8e2d2] text-[#3d382e]" />;
 
@@ -36,10 +36,10 @@ function Diagram({ title, boxes }: { title: string; boxes: string[] }) {
           const [head, ...rest] = b.split("|");
           return (
             <g key={b}>
-              <rect x={x} y={14} width={bw} height={60} rx={10} fill={i === boxes.length - 1 ? "#123524" : "#fffdf8"} stroke="#17603c" />
-              <text x={x + bw / 2} y={40} textAnchor="middle" fontSize="13" fontWeight="700" fill={i === boxes.length - 1 ? "#f7f4ec" : "#123524"}>{head}</text>
+              <rect x={x} y={14} width={bw} height={60} rx={10} fill={i === boxes.length - 1 ? "#0d3b2d" : "#ffffff"} stroke="#136a4f" />
+              <text x={x + bw / 2} y={40} textAnchor="middle" fontSize="13" fontWeight="700" fill={i === boxes.length - 1 ? "#f4f6f5" : "#0d3b2d"}>{head}</text>
               <text x={x + bw / 2} y={58} textAnchor="middle" fontSize="10.5" fill={i === boxes.length - 1 ? "#cfe3d4" : "#5c5546"}>{rest.join(" ")}</text>
-              {i < boxes.length - 1 && <text x={x + bw + gap / 2} y={50} textAnchor="middle" fontSize="16" fill="#17603c">→</text>}
+              {i < boxes.length - 1 && <text x={x + bw + gap / 2} y={50} textAnchor="middle" fontSize="16" fill="#136a4f">→</text>}
             </g>
           );
         })}
@@ -55,7 +55,7 @@ export default function DocsClient({ live }: { live: LiveState }) {
     S("problem", "Problem", <><P>Small FMCG distributors in Bangladesh sell to retailers on <b>baki</b> (khata credit). Dues live in paper notebooks and memory. Collection is pressure-based: the retailer who is chased hardest pays first, disputes poison relationships, and a promise extracted under pressure is a promise broken.</P><UL items={["No shared, trusted record of what is owed, promised, or disputed.", "Retailers over-promise to end the conversation, then default.", "Late delivery by the distributor still counts against the retailer.", "Cash collection has no verifiable receipt trail."]} /></>, "baki khata dues"),
     S("solution", "Solution — Promise Lock", <><P>DueMate turns pressure into a <b>kept promise</b>. The retailer sets a weekly payment cap; the system refuses promises above it and locks promises inside it, with a verifiable receipt. Staff propose terms; the retailer answers on their own link, or staff record the answer in person with the retailer present (staff-attested — DueMate cannot verify who typed the amount).</P><P><b>Worked example:</b> ৳30,000 already promised of a ৳50,000 cap → a ৳25,000 promise is <b>refused</b> → ৳20,000 is <b>locked</b> with receipt. Disputes pause collection (Dispute-First). Late delivery moves the promise date fairly (Two-Way Promises). Staff record cash; only the owner confirms payment. Never a credit score.</P></>, "cap refused locked receipt"),
     S("why-now", "Why now", <P>Retailers already carry smartphones and WhatsApp; distributors already feel working-capital pain from slow baki recovery. Bangla voice AI is now good enough for staff practice conversations — while deterministic rules, not model discretion, decide every lock. No app install is needed: the retailer opens a private 24-hour Bangla link.</P>),
-    S("tour", "Product tour", <><P>Live product: <a className="font-semibold text-[#17603c]" href="/">duemate-5gbr.onrender.com</a> — register a workspace, add a shop and invoice, mint a retailer link, and run the Promise Lock example above. Sample data is labelled synthetic. Free-tier hosting sleeps after ~15 minutes idle; first load can take about a minute.</P><UL items={["Owner / staff dashboard: Today, Follow-up (who to contact, one page per bill), Retailers, Money (payments, ageing, close-out), Agreements, Settings — six destinations by role.", "Retailer: no account, private Bangla link, dispute + promise + receipt.", "Platform admin: workspaces, plans, approvals, /docs visibility control."]} /></>),
+    S("tour", "Product tour", <><P>Live product: <a className="font-semibold text-[#136a4f]" href="/">duemate-5gbr.onrender.com</a> — register a workspace, add a shop and invoice, mint a retailer link, and run the Promise Lock example above. Sample data is labelled synthetic. Free-tier hosting sleeps after ~15 minutes idle; first load can take about a minute.</P><UL items={["Owner / staff dashboard: Today, Follow-up (who to contact, one page per bill), Retailers, Money (payments, ageing, close-out), Agreements, Settings — six destinations by role.", "Retailer: no account, private Bangla link, dispute + promise + receipt.", "Platform admin: workspaces, plans, approvals, /docs visibility control."]} /></>),
     S("market", "Market opportunity", <P>Every distributor–retailer pair trading on baki is the market: FMCG distribution is built on retailer credit, and the khata is still the system of record. We state no invented market size — sizing from distributor interviews is part of the evidence-closure plan, not a claim today.</P>),
     S("business", "Business model", <><P>Subscription per distributor workspace, with plan limits enforced in code (trial: 30 days, 20 shops, 100 invoices, 20 AI provider requests per Dhaka month). New workspaces are approval-gated; AI practice and payment links stay locked until approved. The Bangla AI conversation is practice-only (staff training in the browser) — it does not negotiate with real retailers and never creates a commitment on real records.</P><P>Cash recording is how payments are settled today. bKash is sandbox-only — a merchant account needs NID/TIN/bank onboarding we have not done, and we do not pretend otherwise.</P></>, "pricing subscription trial"),
     S("traction", "Traction — honest status", <><P><b>No pilot, no paying customers, no interviews yet.</b> What exists is a working, tested product and a written evidence-closure plan (discovery/WTP interviews, permissioned pilot, native Bangla review, external security assessment, NRB collaborator). Instruments are ready; results are not claimed.</P><UL items={[`Release v${live.version}; ${live.testCount} automated tests.`, "20 concurrent authenticated users profiled locally: 480 reads + 20 writes, 0 errors (local evidence, not a live capacity claim).", "Congress finalist — FinSphere, SME Capital Engine, team SCREWERS."]} /></>, "pilot users revenue"),
@@ -66,8 +66,8 @@ export default function DocsClient({ live }: { live: LiveState }) {
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {[{ n: "Samin Yeasar Rubai", r: "Product & engineering — BRAC University CSE", i: "SR" },
           { n: "Simanta Das", r: "Video, portal & presentation", i: "SD" }].map((m) => (
-          <div key={m.n} className="flex items-center gap-3 rounded-xl border border-[#e3ddcf] bg-[#fffdf8] p-4">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#123524] font-bold text-[#f7f4ec]">{m.i}</span>
+          <div key={m.n} className="flex items-center gap-3 rounded-xl border border-[#e1e7e3] bg-[#ffffff] p-4">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#0d3b2d] font-bold text-[#f4f6f5]">{m.i}</span>
             <span><b className="block text-[#1c1a15]">{m.n}</b><span className="text-sm text-[#5c5546]">{m.r}</span></span>
           </div>
         ))}
@@ -89,7 +89,7 @@ export default function DocsClient({ live }: { live: LiveState }) {
           ["This /docs module with admin visibility + schedule", LIVE],
           ["bKash payment links (sandbox only, sample workspace; pending attempts shown on the retailer page and never counted as paid)", PART], ["Real phone call (PSTN / WhatsApp calling)", PLAN],
           ["Gateway-phone calling proof of concept", PLAN], ["Native Bangla review of all retailer copy", PLAN],
-        ].map(([f, b]) => <tr key={f as string} className="border-b border-[#e3ddcf]"><td className="py-2 pr-3 text-[#3d382e]">{f}</td><td className="py-2 text-right">{b}</td></tr>)}
+        ].map(([f, b]) => <tr key={f as string} className="border-b border-[#e1e7e3]"><td className="py-2 pr-3 text-[#3d382e]">{f}</td><td className="py-2 text-right">{b}</td></tr>)}
         </tbody></table></div>
     ), "status live planned"),
     S("architecture", "Architecture", <><Diagram title="UI → API → services → database" boxes={["Web UI|Next.js / React", "API routes|auth + CSRF", "Domain services|promise rules", "PostgreSQL|Neon"]} /><P>One Next.js application (TypeScript) on Render; PostgreSQL on Neon; migrations run on boot. Financial rules live in deterministic domain code with regression tests — the AI layer proposes words, never amounts.</P></>, "diagram stack"),
@@ -113,8 +113,8 @@ export default function DocsClient({ live }: { live: LiveState }) {
 
   return (
     <main className="mx-auto max-w-6xl px-5 pb-24 pt-10">
-      <header className="rounded-2xl bg-[#123524] p-6 text-[#f7f4ec] sm:p-8">
-        <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#9fc7ab]">DueMate · Live documentation</p>
+      <header className="rounded-2xl bg-[#0d3b2d] p-6 text-[#f4f6f5] sm:p-8">
+        <p className="text-xs font-bold text-[#9fc7ab]">DueMate · Live documentation</p>
         <h1 className="mt-2 text-3xl font-black sm:text-4xl">Baki dues. Promises kept.</h1>
         <p className="mt-2 max-w-2xl text-[15px] text-[#d8e6dc]">Pitch deck, technical documentation and live system status in one page. Understand it in 2 minutes; evaluate it in 10.</p>
         <div className="mt-5 flex flex-wrap gap-2 text-sm">
@@ -129,21 +129,21 @@ export default function DocsClient({ live }: { live: LiveState }) {
         <nav className="min-w-0 lg:sticky lg:top-6 lg:self-start">
           <ul className="flex flex-wrap gap-1 lg:flex-col">
             {shown.map((s) => (
-              <li key={s.id}><a href={`#${s.id}`} className="block rounded-lg px-3 py-1.5 text-sm font-semibold text-[#17603c] hover:bg-[#efe9d8]">{s.title}</a></li>
+              <li key={s.id}><a href={`#${s.id}`} className="block rounded-lg px-3 py-1.5 text-sm font-semibold text-[#136a4f] hover:bg-[#eef1ef]">{s.title}</a></li>
             ))}
           </ul>
         </nav>
         <div className="min-w-0 space-y-4">
-          {shown.length === 0 && <p className="rounded-xl border border-[#e3ddcf] bg-[#fffdf8] p-5 text-sm">No section matches “{q}”.</p>}
+          {shown.length === 0 && <p className="rounded-xl border border-[#e1e7e3] bg-[#ffffff] p-5 text-sm">No section matches “{q}”.</p>}
           {shown.map((s) => (
-            <section key={s.id} id={s.id} className="min-w-0 scroll-mt-6 rounded-2xl border border-[#e3ddcf] bg-[#fffdf8] p-5 sm:p-6">
-              <h2 className="text-xl font-black text-[#123524]">{s.title}</h2>
+            <section key={s.id} id={s.id} className="min-w-0 scroll-mt-6 rounded-2xl border border-[#e1e7e3] bg-[#ffffff] p-5 sm:p-6">
+              <h2 className="text-xl font-black text-[#0d3b2d]">{s.title}</h2>
               {s.body}
             </section>
           ))}
           <footer className="p-2 text-sm text-[#5c5546]">
             Team SCREWERS · FinSphere (SME Capital Engine) · NRB Global Innovation Congress.
-            Repo: github.com/Rubai106/DueMate · <a className="font-semibold text-[#17603c]" href="/">Live product</a>
+            Repo: github.com/Rubai106/DueMate · <a className="font-semibold text-[#136a4f]" href="/">Live product</a>
           </footer>
         </div>
       </div>

@@ -2,6 +2,7 @@ import { peekStaffInvite } from "@/lib/invites";
 import { cardCls, goldBtn } from "@/lib/ui";
 import InviteForm from "./InviteForm";
 import { ROLE_LABEL, isRole } from "@/lib/roles";
+import Wordmark from "@/app/Wordmark";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -20,9 +21,7 @@ export default async function InvitePage({
 
   return (
     <main className="relative z-10 mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 py-12 text-center">
-      <a href="/" className="text-[1.7rem] font-extrabold tracking-[-0.02em] text-ink">
-        Due<span className="text-accent">Mate</span>
-      </a>
+      <Wordmark />
       {peek ? (
         <>
           <h1 className="mt-6 font-display text-4xl font-black">

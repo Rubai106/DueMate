@@ -1,3 +1,4 @@
+import Wordmark from "@/app/Wordmark";
 // Shared shell for /privacy and /terms (v0.21.2, final audit B1). Plain,
 // readable text pages in the site's colours — no decoration.
 export default function LegalPage({
@@ -15,9 +16,7 @@ export default function LegalPage({
     <div className="min-h-screen bg-paper font-body text-ink">
       <header className="border-b border-hairline">
         <div className="mx-auto flex h-[60px] max-w-[760px] items-center justify-between px-6">
-          <a href="/" className="text-[1.05rem] font-extrabold text-ink">
-            Due<span className="text-vault-gold">Mate</span>
-          </a>
+          <Wordmark size="md" />
           <nav aria-label="Legal" className="flex gap-5 text-sm">
             <a href="/privacy" className="text-muted hover:text-vault-ink">Privacy</a>
             <a href="/terms" className="text-muted hover:text-vault-ink">Terms</a>

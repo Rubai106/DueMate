@@ -131,14 +131,20 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
   const proposal = saved?.proposal ?? c.openProposal;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-      <p className="text-xs text-vault-muted" aria-label="Four separate actions">
-        <b className="text-vault-ink">1</b> Contact the retailer → <b className="text-vault-ink">2</b> Record what happened → <b className="text-vault-ink">3</b> Proposal, if terms were discussed → <b className="text-vault-ink">4</b> The retailer answers — on their link, or in person with staff recording it
-      </p>
+      {/* v0.27.0: the four separate actions as a step strip (same words). */}
+      <ol className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4" aria-label="Four separate actions">
+        {["Contact the retailer", "Record what happened", "Proposal, if terms were discussed", "The retailer answers — on their link, or in person with staff recording it"].map((t, i) => (
+          <li key={t} className="flex items-start gap-2 rounded-lg border border-hairline bg-surface px-2.5 py-2 text-vault-muted">
+            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accent-soft text-[11px] font-bold text-accent">{i + 1}</span>
+            <span className="min-w-0 leading-snug">{t}</span>
+          </li>
+        ))}
+      </ol>
 
-      <div role="tablist" aria-label="How you are contacting the retailer" className="flex flex-wrap gap-1 border-b border-hairline">
+      <div role="tablist" aria-label="How you are contacting the retailer" className="flex flex-wrap gap-1 rounded-xl border border-hairline bg-[#eef1ef] p-1">
         {([["call", "Phone call"], ["visit", "Shop visit"], ["inbound", "They contacted us"]] as [Mode, string][]).map(([m, label]) =>
           <button key={m} role="tab" type="button" aria-selected={mode === m} onClick={() => { setMode(m); setOutcome(""); setSaved(null); setDialled(false); }}
-            className={`-mb-px min-h-11 border-b-2 px-3 text-sm ${mode === m ? "border-vault-gold font-semibold" : "border-transparent text-vault-muted hover:text-vault-ink"}`}>{label}</button>)}
+            className={`min-h-10 flex-1 rounded-lg px-3 text-sm ${mode === m ? "bg-surface font-semibold text-vault-ink shadow-card" : "text-vault-muted hover:text-vault-ink"}`}>{label}</button>)}
       </div>
 
       {mode === "call" && (
@@ -266,13 +272,13 @@ function Guide({ c }: { c: CaseProps }) {
       "I'll write this down and send you a link — you confirm or decline it yourself. Confirming is not paying."],
   ];
   return (
-    <details className="rounded-md border border-hairline bg-vault-panel p-3 text-sm" open>
+    <details className="rounded-xl border border-hairline bg-vault-panel p-4 text-sm shadow-card" open>
       <summary className="cursor-pointer font-semibold">Conversation guide (বাংলা / English)</summary>
       <p className="mt-1 text-xs text-vault-muted">Speak naturally — these are suggestions, not a script. Never pressure, and never mention the bill before you know who you are speaking with.</p>
       <dl className="mt-2 grid gap-2">
         {lines.map(([h, bn, en]) => (
           <div key={h} className="border-t border-hairline pt-2">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-vault-muted">{h}</dt>
+            <dt className="text-xs font-semibold text-vault-muted">{h}</dt>
             <dd lang="bn" className="mt-0.5 font-medium leading-relaxed">{bn}</dd>
             <dd className="text-vault-muted">{en}</dd>
           </div>
@@ -346,7 +352,7 @@ function Handover({ c, proposal, onClose }: { c: CaseProps; proposal: { id: numb
     } finally { setBusy(false); }
   }
   return (
-    <div role="dialog" aria-modal="true" aria-label="Retailer confirmation" className="fixed inset-0 z-50 overflow-y-auto bg-[#f7f4ec] p-5">
+    <div role="dialog" aria-modal="true" aria-label="Retailer confirmation" className="fixed inset-0 z-50 overflow-y-auto bg-[#f4f6f5] p-5">
       <div className="mx-auto max-w-md">
         {step === "staff" && (<>
           <h2 className="text-xl font-semibold">Hand the device to the retailer</h2>

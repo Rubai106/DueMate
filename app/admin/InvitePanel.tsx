@@ -79,7 +79,7 @@ export default function InvitePanel({ initialInvites }: { initialInvites: AdminI
 
   return (
     <div className={`${cardCls} text-left`}>
-      <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">Invite staff</p>
+      <p className="font-mono text-[11px] text-vault-muted">Invite staff</p>
       <p className="mt-2 text-xs leading-relaxed text-vault-muted">
         Invite by mobile number and share the link. They set their own name and
         password — their username is their mobile number.

@@ -52,9 +52,11 @@ test("grammar: disputed when opened vs still owed now; plurals; duplicate error"
     /error: "You already have an invoice with this number\."/);
 });
 
-test("version stamp: package 0.26.2, Settings footer reads it, changelogs entry", () => {
+test("version stamp: package version, Settings footer reads it, changelogs entry", () => {
   const pkg = JSON.parse(read("package.json")) as { version: string };
-  assert.equal(pkg.version, "0.26.2");
+  // v0.27.0 (UI/UX refresh) bumped the package; the v0.26.2 changelog
+  // entries below must still be there.
+  assert.equal(pkg.version, "0.27.0");
   const settings = read("app/dashboard/settings/page.tsx");
   assert.match(settings, /import pkg from "\.\.\/\.\.\/\.\.\/package\.json"/);
   assert.match(settings, /<footer[^>]*>DueMate v\{pkg\.version\}<\/footer>/);

@@ -28,15 +28,17 @@ export const isSimulatedPayment = (source: string): boolean =>
 
 // Design 1 "Vault Sidebar" (v0.11.8): section labels are Manrope,
 // gold, wide-tracked — the same .label atom as the mockup.
+// v0.27.0: a small accent eyebrow without wide tracking or uppercase
+// (letter-spacing breaks Bangla shaping; the kit's PageHeader is the title).
 export function Kicker({ children }: { children: React.ReactNode }) {
   return (
-    <p className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-vault-gold">{children}</p>
+    <p className="text-xs font-semibold text-vault-gold">{children}</p>
   );
 }
 
 export function SectionHeading({ children }: { children: React.ReactNode }) {
   return (
-    <h2 className="mt-2 font-vault text-[1.5rem] font-semibold leading-tight tracking-[-0.01em] text-vault-ink">
+    <h2 className="mt-1 font-vault text-[1.45rem] font-semibold leading-tight tracking-tight text-vault-ink">
       {children}
     </h2>
   );
@@ -82,11 +84,11 @@ export async function TopBar({ section, hideTitle = false }: { section: string; 
       {/* v0.25.0: sample data is a full-width banner, never a small badge —
           nobody should mistake invented shops for real money. */}
       {demoData && (
-        <p role="note" className="border-b border-[#e6c770] bg-[#fbf1d3] px-5 py-2 text-sm text-[#5c4200] min-[901px]:px-7">
-          <b>Sample data — seeded shops · Sandbox payments.</b> These retailers, invoices and payments are invented for practice — none of it is real money.
+        <p role="note" className="border-b border-[#ecd894] bg-[#fdf6e2] px-5 py-1.5 text-[0.8rem] text-[#5c4200] min-[901px]:px-7">
+          <b className="font-semibold">Sample data — seeded shops · Sandbox payments.</b> These retailers, invoices and payments are invented for practice — none of it is real money.
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-5 py-2 min-[901px]:px-7">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline bg-surface px-5 py-2 min-[901px]:px-7">
         {/* Every dashboard page exposes one h1; the overview renders its own. */}
         {section !== "overview" && !hideTitle && <h1 className="sr-only">{section.charAt(0).toUpperCase() + section.slice(1)}</h1>}
         <span className="min-w-0 flex-1" />
@@ -94,12 +96,12 @@ export async function TopBar({ section, hideTitle = false }: { section: string; 
           {/* "Assigned to you (N)" (audit J-P1-12): always shown — zero is an
               answer, and a staff member otherwise never learns they own a case. */}
           {me.loggedIn && (
-            <a href="/dashboard/disputes?filter=assigned" title="Open human-review cases and disputes assigned to you" className={`rounded-md px-2.5 py-1 text-xs font-semibold ${assigned > 0 ? "bg-vault-gold text-white hover:bg-vault-goldsoft" : "border border-hairline bg-paper text-vault-ink/80 hover:text-vault-ink"}`}>
+            <a href="/dashboard/disputes?filter=assigned" title="Open human-review cases and disputes assigned to you" className={`inline-flex min-h-8 items-center rounded-full px-3 text-xs font-semibold ${assigned > 0 ? "bg-vault-gold text-white hover:bg-vault-goldsoft" : "border border-hairline bg-paper text-vault-ink/80 hover:text-vault-ink"}`}>
               Assigned to you ({assigned})
             </a>
           )}
           {me.loggedIn && humanReview > 0 && (
-            <a href="/dashboard/disputes?filter=human" title="Invoices needing a person — open dispute or human review, including cases not assigned to anyone yet" className="rounded-md bg-vault-gold px-2.5 py-1 text-xs font-semibold text-white hover:bg-vault-goldsoft">
+            <a href="/dashboard/disputes?filter=human" title="Invoices needing a person — open dispute or human review, including cases not assigned to anyone yet" className="inline-flex min-h-8 items-center rounded-full bg-[#fbe5e2] px-3 text-xs font-semibold text-[#8e2318] ring-1 ring-inset ring-[#f0c1ba] hover:bg-[#f8d7d2]">
               Human review ({humanReview})
             </a>
           )}
@@ -133,7 +135,7 @@ export function HBar({
   const pct = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
   return (
     <div className="flex items-center gap-3">
-      <span className="w-28 shrink-0 font-mono text-[0.68rem] uppercase tracking-[0.08em] text-vault-muted">
+      <span className="w-28 shrink-0 text-xs font-semibold text-vault-muted">
         {label}
       </span>
       <div className="h-3 min-w-0 flex-1 overflow-hidden rounded-full bg-[rgba(169,178,204,0.15)]">

@@ -42,7 +42,7 @@ export default function DocsSettingsPanel() {
     <div className={`${cardCls} text-left`}>
       <h2 className="font-display text-lg font-black">Live /docs page</h2>
       <p className="mt-1 text-sm text-vault-muted">
-        Public pitch + technical documentation at <a className="font-semibold text-[#17603c]" href="/docs">/docs</a>.
+        Public pitch + technical documentation at <a className="font-semibold text-[#136a4f]" href="/docs">/docs</a>.
         Currently <b>{visibleNow ? "public" : "hidden"}</b>.
         {s.updatedBy ? ` Last changed by ${s.updatedBy}.` : ""}
       </p>

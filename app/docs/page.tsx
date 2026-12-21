@@ -31,10 +31,10 @@ export default async function DocsPage() {
   if (!docsVisible(settings)) {
     return (
       <main className="mx-auto max-w-xl px-5 pb-24 pt-24 text-center">
-        <h1 className="text-3xl font-black text-[#123524]">Not available</h1>
+        <h1 className="text-3xl font-black text-[#0d3b2d]">Not available</h1>
         <p className="mt-3 text-[15px] text-[#5c5546]">
           The DueMate documentation page is currently switched off or outside its
-          scheduled window. The product itself is at <a className="font-semibold text-[#17603c]" href="/">the homepage</a>.
+          scheduled window. The product itself is at <a className="font-semibold text-[#136a4f]" href="/">the homepage</a>.
         </p>
       </main>
     );

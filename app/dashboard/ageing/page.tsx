@@ -9,6 +9,7 @@ import { formatTaka } from "@/lib/format";
 import { inputCls, ghostBtn } from "@/lib/ui";
 import { dhakaToday } from "@/lib/api-helpers";
 import { isRealCalendarDate } from "@/lib/importRows";
+import { Disclosure } from "../kit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -64,7 +65,10 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
           <Kicker>Overdue ageing · as of {asOf} (Dhaka)</Kicker>
           <h2 className="mt-2 font-vault text-[1.15rem] font-semibold">How late is the money?</h2>
           {dateError && <p role="alert" className="mt-2 rounded-lg border border-red-400/50 px-3 py-2 text-sm text-[#b3261e]">{dateError}</p>}
-          <p className="mt-1 max-w-3xl text-sm text-vault-muted">Grouped by each invoice&apos;s due date. Disputed, held (human review, allocation/delivery review, retailer hold, and — for the figures only — the undisputed part of a disputed bill; the whole bill is still paused and nothing on it is chased until a person decides) and historical-review balances are shown separately and are not counted as collectible — but they are included in the totals, never hidden. Cash and credit notes still waiting for a check are shown, not subtracted.</p>
+          <p className="mt-1 text-sm text-vault-muted">Grouped by each invoice&apos;s due date. Disputed, held and review balances are shown separately — included in the totals, never hidden.</p>
+          <Disclosure summary="What is counted where" className="mt-1">
+                      <p className="max-w-3xl">Grouped by each invoice&apos;s due date. Disputed, held (human review, allocation/delivery review, retailer hold, and — for the figures only — the undisputed part of a disputed bill; the whole bill is still paused and nothing on it is chased until a person decides) and historical-review balances are shown separately and are not counted as collectible — but they are included in the totals, never hidden. Cash and credit notes still waiting for a check are shown, not subtracted.</p>
+          </Disclosure>
           <form className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" method="get">
             <label className="text-sm">Shop or phone<input name="q" defaultValue={sp.q ?? ""} className={inputCls + " mt-1"} /></label>
             <label className="text-sm">Route

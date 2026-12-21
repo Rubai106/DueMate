@@ -226,7 +226,7 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
                   ["Reversed", `${formatTaka(s.reversedTotal)} (${s.reversedCount})`],
                 ].map(([label, value]) => (
                   <div key={label} className="rounded-xl border border-hairline p-3">
-                    <p className="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-vault-muted">{label}</p>
+                    <p className="text-xs font-semibold text-vault-muted">{label}</p>
                     <p className="mt-1 font-mono text-sm font-semibold">{value}</p>
                   </div>
                 ))}
@@ -261,7 +261,7 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
                 {result.evidence.timeline.map((e) => (
                   <li key={e.key} className="relative border-l border-hairline pb-5 pl-5 last:pb-0">
                     <span className="absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full bg-vault-gold" aria-hidden="true" />
-                    <p className="font-mono text-[0.65rem] uppercase tracking-[0.12em] text-vault-muted">
+                    <p className="text-xs font-semibold text-vault-muted">
                       {e.at.slice(0, 10)} · {e.source} · {EFFECT_LABEL[e.effect]}
                       {e.balanceAfter !== null && <> · owed after: {formatTaka(e.balanceAfter)}</>}
                     </p>

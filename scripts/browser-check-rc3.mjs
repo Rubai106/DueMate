@@ -1,11 +1,13 @@
+// Historical RC3 check — superseded by journeys-0260/uiux-check-0270 for gating.
+// Env: BASE, OUT, CHROME, ADMIN_PW.
 // Browser acceptance for the historical reconciliation flow + 320px overflow probe.
-import {chromium} from "/home/claude/work/repo/node_modules/playwright-core/index.mjs";
+import {chromium} from "playwright-core";
 import {writeFileSync} from "node:fs";
-const base="http://127.0.0.1:3432", out="/home/claude/work/evidence", log=[];
+const base=process.env.BASE??"http://127.0.0.1:3432", out=process.env.OUT??"docs/evidence/browser-check-rc3", log=[];
 const pw=process.env.ADMIN_PW;
 const save=()=>writeFileSync(out+"/browser-check.json",JSON.stringify(log,null,1));
 process.on("uncaughtException",e=>{log.push({check:"ERROR",error:String(e).slice(0,400)});save();process.exit(1);});
-const browser=await chromium.launch({executablePath:"/usr/bin/google-chrome",headless:true});
+const browser=await chromium.launch({executablePath:process.env.CHROME??"/usr/bin/google-chrome",headless:true});
 async function login(user,pass,w){
   const ctx=await browser.newContext({viewport:{width:w,height:900},reducedMotion:"reduce"});
   await ctx.route("**/*",r=>new URL(r.request().url()).origin===base?r.continue():r.abort());

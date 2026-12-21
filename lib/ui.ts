@@ -17,21 +17,23 @@
 // background). The default outline is removed by focus:outline-none,
 // so focus must not rely on the border alone.
 export const inputCls =
-  "w-full min-w-0 rounded-lg bg-vault-navy3 border border-hairline px-3 py-2 text-sm text-vault-ink placeholder:text-vault-muted/60 focus:outline-none focus:border-vault-gold focus-visible:ring-2 focus-visible:ring-vault-gold focus-visible:ring-offset-2 focus-visible:ring-offset-[#f7f4ec]";
+  "w-full min-w-0 rounded-lg bg-vault-navy3 border border-hairline px-3 py-2 text-sm text-vault-ink placeholder:text-vault-muted/60 focus:outline-none focus:border-vault-gold focus-visible:ring-2 focus-visible:ring-vault-gold focus-visible:ring-offset-2 focus-visible:ring-offset-[#f4f6f5]";
 
 export const goldBtn =
-  "rounded-lg bg-vault-gold px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-vault-goldsoft disabled:cursor-not-allowed disabled:bg-black/[0.06] disabled:text-vault-muted/60";
+  "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-vault-gold px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-vault-goldsoft disabled:cursor-not-allowed disabled:bg-black/[0.06] disabled:text-vault-muted/60";
 
 export const ghostBtn =
-  "rounded-lg border border-hairline px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:cursor-not-allowed disabled:border-hairline disabled:text-vault-muted/60";
+  "rounded-lg border border-hairline bg-surface px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:cursor-not-allowed disabled:border-hairline disabled:text-vault-muted/60";
 
 // Flat Design 1 card: panel bg, 1px hairline border, 16px radius.
 // No blur, no shadow — separation comes from borders and background
 // steps only. This is the same value app/dashboard/ui.tsx carried;
 // it lives here now so the retailer/login/admin pages use the exact
 // same card instead of their own rounded-3xl + blur version.
+// v0.27.0: white card, 12px radius, one soft shadow — the same surface
+// as the dashboard kit's Card and StatTile.
 export const cardCls =
-  "rounded-2xl border border-hairline bg-vault-panel p-5";
+  "rounded-xl border border-hairline bg-vault-panel p-5 shadow-card";
 
 // Display label for a username. The seeded sample accounts keep their
 // internal usernames (sign-in, audit rows), but staff and retailers

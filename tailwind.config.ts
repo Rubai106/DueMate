@@ -5,6 +5,9 @@ export default {
   theme: {
     extend: {
       colors: {
+        // v0.27.0 — light neutral palette: soft grey-green page, white
+        // cards, dark ink, one restrained teal-green accent (contrast is
+        // measured in tests/focus-rings-targets-0160). Before that:
         // Green + warm paper palette (design apply, Dec 2026). The
         // legacy token NAMES stay (navy/gold/vault) so every existing
         // class keeps working; only the values change, mapped by the
@@ -17,32 +20,37 @@ export default {
         // green readable as text on paper (4.6:1) — NOT the pale
         // accent-soft tint, which would vanish as text. Use
         // accent-soft explicitly for soft tinted backgrounds.
-        paper: "#f7f4ec",
-        surface: "#fffdf8",
-        ink: "#1c1a15",
-        muted: "#5c665e",
-        hairline: "#e3ddcf",
+        paper: "#f4f6f5",
+        surface: "#ffffff",
+        ink: "#14201a",
+        muted: "#56625b",
+        hairline: "#e1e7e3",
         accent: {
-          DEFAULT: "#17603c",
-          soft: "#dcebe0",
-          panel: "#1a4630",
-          deep: "#123524",
+          DEFAULT: "#136a4f",
+          soft: "#e0f0e8",
+          panel: "#165a44",
+          deep: "#0d3b2d",
         },
-        navy: { 950: "#f7f4ec", 900: "#fffdf8", 800: "#dcebe0" },
-        gold: { DEFAULT: "#17603c", soft: "#1a4630" },
+        navy: { 950: "#f4f6f5", 900: "#ffffff", 800: "#e0f0e8" },
+        gold: { DEFAULT: "#136a4f", soft: "#165a44" },
         vault: {
-          navy: "#f7f4ec",
-          navy2: "#fffdf8",
+          navy: "#f4f6f5",
+          navy2: "#ffffff",
           navy3: "#ffffff",
-          side: "#123524",
-          panel: "#fffdf8",
-          gold: "#17603c",
-          gold2: "#123524",
-          goldsoft: "#2e7d52",
-          ink: "#1c1a15",
-          muted: "#5c665e",
-          muted2: "#667065",
+          side: "#0d3b2d",
+          panel: "#ffffff",
+          gold: "#136a4f",
+          gold2: "#0d3b2d",
+          goldsoft: "#1a7a5b",
+          ink: "#14201a",
+          muted: "#56625b",
+          muted2: "#5e6a63",
         },
+      },
+      boxShadow: {
+        // One soft elevation for cards and tiles (v0.27.0): borders still
+        // separate surfaces; the shadow only lifts them off the page.
+        card: "0 1px 2px rgba(16, 32, 26, 0.04), 0 1px 3px rgba(16, 32, 26, 0.04)",
       },
       fontFamily: {
         // v0.11.15: ONE sans throughout — Manrope (English) + Hind

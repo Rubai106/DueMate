@@ -11,8 +11,15 @@
 //   Notice      one-line callout for something that blocks an action
 //   ActionLink  a button-styled link that can be disabled with a reason
 //   Facts       label → value pairs (compact definition list)
+//   Disclosure  secondary explanation, collapsed (v0.27.0)
+//   SectionLabel a small heading inside a card (v0.27.0)
 // Server-safe: no hooks, no client state.
+//
+// v0.27.0 — UI/UX refresh: white cards with one soft shadow, tiles with an
+// optional icon badge, chips with a leading mark (so status never depends
+// on colour alone), and table/row classes shared by every list.
 import type { ReactNode } from "react";
+import { Icon, type IconName } from "./icons";
 
 export type Tone = "ok" | "warn" | "stop" | "info" | "muted";
 
@@ -21,12 +28,22 @@ const CHIP: Record<Tone, string> = {
   warn: "bg-[#fbf1d3] text-[#6b4a00] ring-[#ecd894]",
   stop: "bg-[#fbe5e2] text-[#8e2318] ring-[#f0c1ba]",
   info: "bg-[#e8eef6] text-[#24466b] ring-[#c9d6e6]",
-  muted: "bg-[#efece4] text-[#585d55] ring-[#ddd8cb]",
+  muted: "bg-[#eef1ef] text-[#585d55] ring-[#ddd8cb]",
+};
+
+// The leading mark differs by tone (dot, ring, bar…) as well as by colour.
+const MARK: Record<Tone, string> = {
+  ok: "h-1.5 w-1.5 rounded-full bg-current",
+  warn: "h-1.5 w-1.5 rotate-45 bg-current",
+  stop: "h-[3px] w-2 rounded-sm bg-current",
+  info: "h-1.5 w-1.5 rounded-full ring-[1.5px] ring-current",
+  muted: "h-1.5 w-1.5 rounded-full bg-current opacity-60",
 };
 
 export function Chip({ tone = "muted", children, title }: { tone?: Tone; children: ReactNode; title?: string }) {
   return (
-    <span title={title} className={`inline-flex max-w-full items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold leading-5 ring-1 ring-inset ${CHIP[tone]}`}>
+    <span title={title} className={`inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold leading-5 ring-1 ring-inset ${CHIP[tone]}`}>
+      <span aria-hidden="true" className={`shrink-0 ${MARK[tone]}`} />
       <span className="truncate">{children}</span>
     </span>
   );
@@ -36,7 +53,7 @@ export function PageHeader({ title, sub, actions }: { title: ReactNode; sub?: Re
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-[1.6rem] font-semibold leading-tight tracking-tight">{title}</h1>
+        <h1 className="text-[1.5rem] font-semibold leading-tight tracking-tight sm:text-[1.65rem]">{title}</h1>
         {sub && <p className="mt-1 text-sm text-vault-muted">{sub}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -44,16 +61,24 @@ export function PageHeader({ title, sub, actions }: { title: ReactNode; sub?: Re
   );
 }
 
-export function StatTile({ label, value, hint, href, tone }: { label: string; value: ReactNode; hint?: ReactNode; href?: string; tone?: Tone }) {
+const TILE_ICON: Record<Tone | "none", string> = {
+  ok: "bg-[#e3f1e6] text-[#1d5b2c]", warn: "bg-[#fbf1d3] text-[#6b4a00]", stop: "bg-[#fbe5e2] text-[#8e2318]",
+  info: "bg-[#e8eef6] text-[#24466b]", muted: "bg-[#eef1ef] text-[#585d55]", none: "bg-accent-soft text-accent",
+};
+
+export function StatTile({ label, value, hint, href, tone, icon }: { label: string; value: ReactNode; hint?: ReactNode; href?: string; tone?: Tone; icon?: IconName }) {
   const bar = tone === "stop" ? "before:bg-[#c2412f]" : tone === "warn" ? "before:bg-[#d4a017]" : tone === "ok" ? "before:bg-accent" : "before:bg-transparent";
   const body = (
     <>
-      <span className="block text-xs font-medium text-vault-muted">{label}</span>
+      <span className="flex items-start justify-between gap-2">
+        <span className="block text-xs font-medium text-vault-muted">{label}</span>
+        {icon && <span className={`-mr-1 -mt-0.5 grid h-8 w-8 place-items-center rounded-lg ${TILE_ICON[tone ?? "none"]}`}><Icon name={icon} className="h-[18px] w-[18px]" /></span>}
+      </span>
       <span className="mt-1 block font-mono text-[1.45rem] font-semibold leading-tight tabular-nums text-vault-ink">{value}</span>
-      {hint && <span className="mt-1 block text-xs text-vault-muted">{hint}</span>}
+      {hint && <span className="mt-auto block pt-1 text-xs text-vault-muted">{hint}</span>}
     </>
   );
-  const cls = `relative flex h-full min-h-[104px] flex-col rounded-xl border border-hairline bg-surface px-4 py-3 before:absolute before:inset-y-3 before:left-0 before:w-[3px] before:rounded-r ${bar}`;
+  const cls = `relative flex h-full min-h-[108px] flex-col rounded-xl border border-hairline bg-surface px-4 py-3 shadow-card before:absolute before:inset-y-3 before:left-0 before:w-[3px] before:rounded-r ${bar}`;
   return href
     ? <a href={href} className={`${cls} transition-colors hover:border-vault-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold`}>{body}</a>
     : <div className={cls}>{body}</div>;
@@ -63,11 +88,11 @@ export function Card({ title, chip, actions, children, id, className = "", foote
   title?: ReactNode; chip?: ReactNode; actions?: ReactNode; children: ReactNode; id?: string; className?: string; footer?: ReactNode;
 }) {
   return (
-    <section id={id} aria-labelledby={id && title ? `${id}-h` : undefined} aria-label={!id && typeof title === "string" ? title : undefined} className={`scroll-mt-4 rounded-xl border border-hairline bg-surface ${className}`}>
+    <section id={id} aria-labelledby={id && title ? `${id}-h` : undefined} aria-label={!id && typeof title === "string" ? title : undefined} className={`scroll-mt-4 rounded-xl border border-hairline bg-surface shadow-card ${className}`}>
       {(title || chip || actions) && (
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {title && <h2 id={id ? `${id}-h` : undefined} className="text-[0.95rem] font-semibold">{title}</h2>}
+            {title && <h2 id={id ? `${id}-h` : undefined} className="text-[0.95rem] font-semibold text-vault-ink">{title}</h2>}
             {chip}
           </div>
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -123,3 +148,37 @@ export function Facts({ rows }: { rows: [ReactNode, ReactNode][] }) {
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="py-2 text-sm text-vault-muted">{children}</p>;
 }
+
+/** Secondary explanation, collapsed by default (or open with `open`). The
+ *  text stays on the page — one tap away, never removed. */
+export function Disclosure({ summary, children, open, className = "" }: { summary: ReactNode; children: ReactNode; open?: boolean; className?: string }) {
+  return (
+    <details open={open} className={`group text-sm ${className}`}>
+      <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 font-semibold text-vault-gold hover:text-vault-goldsoft [&::-webkit-details-marker]:hidden">
+        <Icon name="info" className="h-4 w-4" />{summary}
+        <span aria-hidden="true" className="text-xs transition-transform group-open:rotate-90">›</span>
+      </summary>
+      <div className="mt-1.5 space-y-1.5 leading-relaxed text-vault-muted">{children}</div>
+    </details>
+  );
+}
+
+/** A small heading inside a card or section — sentence case, no wide tracking
+ *  (Bangla-safe: no letter-spacing). */
+export function SectionLabel({ children, count, as: Tag = "h3" }: { children: ReactNode; count?: number; as?: "h2" | "h3" | "p" }) {
+  return (
+    <Tag className="flex items-center gap-2 text-[0.8rem] font-semibold text-vault-ink">
+      {children}
+      {count !== undefined && <span className="rounded-full bg-[#eef1ef] px-1.5 text-[11px] font-semibold tabular-nums text-vault-muted">{count}</span>}
+    </Tag>
+  );
+}
+
+/** Shared table classes: header row, cells, money cells (right-aligned,
+ *  tabular figures so amounts line up). */
+export const tableCls = "w-full border-collapse text-sm";
+export const thCls = "border-b border-hairline bg-[#f7f9f8] px-3 py-2 text-left text-xs font-semibold text-vault-muted";
+export const tdCls = "border-b border-hairline px-3 py-2.5 align-top";
+export const moneyCls = "text-right font-mono tabular-nums";
+
+export { Icon };

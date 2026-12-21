@@ -514,7 +514,7 @@ try {
     } else {
       // Shop A was contacted many times this week by the journeys above, so
       // the weekly limit blocks another call: the reason must be visible.
-      const why = await m.p.locator("[role=note]").first().innerText();
+      const why = (await m.p.locator("[role=note]").allInnerTexts()).join(" | ");
       record("8 mobile", `when calling is blocked the reason is visible at ${width}px`, /Follow-up blocked|No call permission|Not now/.test(why), { why: why.slice(0, 120) });
     }
     await m.p.getByRole("tab", { name: "Shop visit" }).click();
@@ -560,9 +560,17 @@ try {
     record("9 defects", "2: Retailers lists them under Do not contact", (await ow.p.locator("main").innerText()).includes(`Opted Out Store ${tag}`));
     await ow.p.goto(base + `/dashboard/queue`, { waitUntil: "networkidle" });
     t = await ow.p.locator("main").innerText();
-    const doNotAsk = t.indexOf("DO NOT ASK"), optedAt = t.indexOf(`Opted Out Store ${tag}`);
+    // v0.27.0: the group headings are sentence case now (no CSS uppercase), and
+    // the summary tiles above the list use the same words — so read the list
+    // itself (the container of the group <h2> headings), not the whole page.
+    const list = await ow.p.evaluate(() => {
+      const h = [...document.querySelectorAll("main h2")].find((e) => /^Do not ask/.test(e.textContent ?? ""));
+      return h?.parentElement?.parentElement?.innerText ?? "";
+    });
+    const doNotAsk = list.indexOf("Do not ask"), optedAt = list.indexOf(`Opted Out Store ${tag}`);
     record("9 defects", "2/12: the queue flags them and lists them in the Do not ask group, after every bill to follow up", doNotAsk > -1 && optedAt > doNotAsk && /Asked not to be contacted/.test(t));
-    record("9 defects", "12: groups appear in the stated order (now → waiting → do not ask)", t.indexOf("FOLLOW UP NOW") < t.indexOf("WAITING") && t.indexOf("WAITING") < doNotAsk);
+    const nowAt = list.indexOf("Follow up now"), waitAt = list.indexOf("Waiting — nothing to ask yet");
+    record("9 defects", "12: groups appear in the stated order (now → waiting → do not ask)", nowAt > -1 && waitAt > nowAt && doNotAsk > waitAt);
     await shot(ow.p, "j9-queue-1280");
     // 8 — invalid phone: flagged, calls refused, a correction restores it without an opt-out.
     await ow.p.goto(base + `/dashboard/shops/${legacy}`, { waitUntil: "networkidle" });

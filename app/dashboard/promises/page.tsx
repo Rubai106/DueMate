@@ -11,6 +11,7 @@ import { dashboardDistributorId } from "../tenant";
 import { formatDateBD, dhakaTodayISO, isPromiseExpired } from "@/lib/dates";
 import { formatTaka } from "@/lib/format";
 import { displayUsername } from "@/lib/ui";
+import { Disclosure, PageHeader, StatTile } from "../kit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -103,20 +104,32 @@ export default async function PromisesPage() {
     listProposals(distributorId, { open: true, limit: 100 }),
     listDistributorCommitments(distributorId, { open: true, limit: 100 }),
   ]);
-  const sec = "scroll-mt-4 border-t border-hairline pt-5";
+  // v0.27.0: each part of the page is a card; the four counts lead as tiles.
+  const sec = "scroll-mt-4 rounded-xl border border-hairline bg-surface p-4 shadow-card sm:p-5";
   return (
     <>
-      <TopBar section="commitments" />
-      <div className="mx-auto grid max-w-[1100px] grid-cols-[minmax(0,1fr)] gap-7 px-5 pb-24 pt-5 min-[901px]:px-7">
-        <p className="max-w-3xl text-sm text-vault-muted">
+      <TopBar section="commitments" hideTitle />
+      <div className="mx-auto grid max-w-[1100px] grid-cols-[minmax(0,1fr)] gap-5 px-5 pb-24 pt-5 min-[901px]:px-7">
+        <div>
+          <PageHeader title="Commitments" sub="Proposal → the retailer answers → confirmed commitment → kept or missed. A commitment is never a payment." />
+          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatTile label="Waiting for the retailer" value={awaiting.length} hint="Proposals sent" href="#proposals" icon="clock" tone={awaiting.length ? "info" : undefined} />
+            <StatTile label="Confirmed commitments" value={lockedPromises.length} hint="Agreed — not money yet" href="#confirmed" icon="calendar" />
+            <StatTile label="Missed" value={brokenPromises.length} hint="Back in Follow-up" href="#confirmed" icon="alert" tone={brokenPromises.length ? "stop" : undefined} />
+            <StatTile label="What we promised" value={ourOpen.length} hint="Open distributor commitments" href="#ours" icon="agreements" tone={ourOpen.some((c) => c.overdue) ? "warn" : undefined} />
+          </div>
+        </div>
+        <Disclosure summary="How commitments and the weekly limit work">
+        <p className="max-w-3xl">
           Discussion → <b>proposal</b> (staff record it after talking with the retailer, in Follow-up) → <b>the retailer answers</b> on their own link, or staff record the answer in person with the retailer present (staff-attested) → <b>confirmed commitment</b> → kept or missed.
           A commitment is never a payment: a bill goes down only when money is verified.
           The retailer sets one weekly limit shared across every distributor they deal with; you see only your own commitments — never another distributor&apos;s promises, and never how much room is left. The limit figure itself is owner-only: the workspace owner can see it on the shop profile, other staff see only whether a proposal fits.
         </p>
+        </Disclosure>
 
-        <section id="proposals" aria-labelledby="proposals-h" className="scroll-mt-4">
+        <section id="proposals" aria-labelledby="proposals-h" className={sec}>
           <h2 id="proposals-h" className="text-base font-semibold">Waiting for the retailer&apos;s answer · {awaiting.length}</h2>
-          <p className="text-sm text-vault-muted">Nothing to do unless the retailer has not seen the terms — send their review link from the follow-up page. You can withdraw a proposal. There is no confirm button here — the retailer answers on their link, or staff record their answer in person with the retailer present.</p>
+          <p className="mt-0.5 text-sm text-vault-muted">Nothing to do unless the retailer has not seen the terms — send their review link from the follow-up page. There is no confirm button here: the retailer answers on their link, or staff record their answer in person with the retailer present.</p>
           <div className="mt-2"><ProposalList rows={awaiting.map((p) => ({ id: p.id, shopId: p.shop_id, shopName: p.shop_name, invoiceNumber: p.invoice_number, amount: Number(p.amount),
             date: p.promised_date, proposedBy: p.proposed_by, retailerSaidYes: p.retailer_said_yes, channel: p.channel, recordedBy: p.recorded_by_name, createdAt: new Date(p.created_at).toISOString() }))} /></div>
         </section>
@@ -124,7 +137,7 @@ export default async function PromisesPage() {
         <section id="confirmed" aria-labelledby="confirmed-h" className={sec}>
           <h2 id="confirmed-h" className="text-base font-semibold">Confirmed commitments · {lockedPromises.length}</h2>
           {lockedPromises.length === 0 ? <p className="text-sm text-vault-muted">None open. A commitment appears here after the retailer answers a proposal (their link, or staff-attested in person).</p> : (
-            <ul className="mt-2 divide-y divide-hairline rounded-md border border-hairline bg-vault-panel text-sm">
+            <ul className="mt-2 divide-y divide-hairline rounded-lg border border-hairline bg-vault-panel text-sm">
               {lockedPromises.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-3 py-2">
                   <span><b>{p.shopName}</b> · {p.invoiceNumber} · Promised <b>{formatTaka(p.amount)}</b> · Promised for <b>{formatDateBD(p.promisedDate)}</b>
@@ -138,7 +151,7 @@ export default async function PromisesPage() {
           )}
           {brokenPromises.length > 0 && (<>
             <h3 className="mt-4 text-sm font-semibold">Missed · {brokenPromises.length}</h3>
-            <ul className="mt-1 divide-y divide-hairline rounded-md border border-hairline bg-vault-panel text-sm">
+            <ul className="mt-1 divide-y divide-hairline rounded-lg border border-hairline bg-vault-panel text-sm">
               {brokenPromises.slice(0, 50).map((p) => (
                 <li key={p.id} className="flex flex-wrap justify-between gap-2 px-3 py-2">
                   <span><b>{p.shop_name}</b> · {p.invoice_number} · {formatTaka(p.amount)} by {formatDateBD(p.promised_date)}</span>
@@ -152,7 +165,7 @@ export default async function PromisesPage() {
         <section id="ours" aria-labelledby="ours-h" className={sec}>
           <h2 id="ours-h" className="text-base font-semibold">What we promised retailers · {ourOpen.length} open</h2>
           {ourOpen.length === 0 ? <p className="text-sm text-vault-muted">None open. Record one on a retailer&apos;s profile (for example: send a corrected bill, collect returns).</p> : (
-            <ul className="mt-2 divide-y divide-hairline rounded-md border border-hairline bg-vault-panel text-sm">{ourOpen.map((c) => (
+            <ul className="mt-2 divide-y divide-hairline rounded-lg border border-hairline bg-vault-panel text-sm">{ourOpen.map((c) => (
               <li key={c.id} className="px-3 py-2"><a className="font-semibold text-vault-ink hover:text-vault-goldsoft" href={`/dashboard/shops/${c.shop_id}#agreements`}>{c.shop_name}</a> · {DISTRIBUTOR_COMMITMENT_KINDS[c.kind as keyof typeof DISTRIBUTOR_COMMITMENT_KINDS] ?? c.kind} — {c.description}
                 <span className={`block text-xs ${c.overdue ? "font-semibold text-[#a1261b]" : "text-vault-muted"}`}>{c.overdue ? `Late — was due ${formatDateBD(c.due_date)}` : `Due ${formatDateBD(c.due_date)}`}{c.assigned_name ? ` · ${displayUsername(c.assigned_name)}` : " · nobody assigned"}</span></li>))}</ul>
           )}
@@ -175,7 +188,7 @@ export default async function PromisesPage() {
                 const hasLocked = promises.some((p) => p.invoice_id === invoiceId && p.status === "LOCKED" && !isPromiseExpired(p.status, p.promised_date, todayISO));
                 const next = rows.find((r) => r.status === "TO_ARRANGE");
                 return (
-                  <div key={invoiceId} className="rounded-md border border-hairline bg-vault-panel px-3 py-2">
+                  <div key={invoiceId} className="rounded-lg border border-hairline bg-vault-panel px-3 py-2">
                     <b className="text-sm">{first.shop_name} · {first.invoice_number} — plan of {total}</b>
                     <div className="mt-1 space-y-1">
                       {rows.map((r) => (
@@ -195,7 +208,7 @@ export default async function PromisesPage() {
           <h2 id="receipts-h" className="text-base font-semibold">Receipt history · {receipts.length} kept commitment{receipts.length === 1 ? "" : "s"}</h2>
           <p className="text-sm text-vault-muted">Voluntary · positive only · no score. Each kept commitment gets a receipt anyone can check, without signing in.</p>
           {receipts.length > 0 && (
-            <ul className="mt-2 divide-y divide-hairline rounded-md border border-hairline bg-vault-panel text-sm">
+            <ul className="mt-2 divide-y divide-hairline rounded-lg border border-hairline bg-vault-panel text-sm">
               {receipts.map((r) => (
                 <li key={r.code} className="flex flex-wrap justify-between gap-2 px-3 py-2">
                   <span><b className="font-mono">#{r.code}</b> · {r.shop_name} · {r.invoice_number} · {formatTaka(r.amount)} · {formatDateBD(r.promised_date)}</span>

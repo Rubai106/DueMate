@@ -12,8 +12,8 @@ export default function SectionTabs({ role }: { role: string }) {
   // One page in this destination: the page's own heading says where you are.
   if (pages.length < 2) return null;
   return (
-    <div className="border-b border-hairline px-5 min-[901px]:px-7">
-      <p className="pt-4 text-xs font-semibold uppercase tracking-[0.08em] text-vault-muted">{active.group.label}</p>
+    <div className="border-b border-hairline bg-surface px-5 min-[901px]:px-7">
+      <p className="pt-3 text-xs font-semibold text-vault-muted">{active.group.label}</p>
       {(
         <nav aria-label={`${active.group.label} pages`} className="-mb-px mt-1 flex gap-1 overflow-x-auto">
           {pages.map((p) => {
@@ -24,7 +24,7 @@ export default function SectionTabs({ role }: { role: string }) {
                 href={p.href}
                 aria-current={on ? "page" : undefined}
                 className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 px-3 text-sm ${
-                  on ? "border-vault-gold font-semibold text-vault-ink" : "border-transparent text-vault-muted hover:text-vault-ink"
+                  on ? "border-vault-gold font-semibold text-vault-gold" : "border-transparent font-medium text-vault-muted hover:text-vault-ink"
                 }`}
               >
                 {p.label}

@@ -32,7 +32,7 @@ export interface LockedPromise {
 
 const blockCls =
  "rounded-2xl border border-hairline bg-vault-panel p-5 text-left sm:p-6";
-const blockTitle = "font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted";
+const blockTitle = "font-mono text-[11px] uppercase text-vault-muted";
 
 
 /** Instalment display (v0.11.16, review P1 item 4 decision — label
@@ -293,7 +293,7 @@ export default function PromisePanel({
  return (
  <div className="grid gap-4">
  {lockedPromises.length > 0 && (
- <label className="block max-w-xl text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ <label className="block max-w-xl text-xs font-semibold text-vault-muted">
  Commitment — delivery and closing below act on this one
  <select className={inputCls + " mt-2"} value={selPromiseId} onChange={(e) => { setPromiseId(Number(e.target.value)); setCloseMsg(null); setDeliveryMsg(null); }}>
  {lockedPromises.map((p) => (
@@ -312,7 +312,7 @@ export default function PromisePanel({
  {/* v0.16.0, P2 batch, audit J-P2-04: the Lock privacy explanation
      lives once, in the Promises page intro above this panel — this
      paragraph repeated it. */}
- <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ <label className="mt-4 block text-xs font-semibold text-vault-muted">
  Invoice to propose terms for
  <select className={inputCls + " mt-2"} value={selInvId} onChange={(e) => { setInvId(Number(e.target.value)); setVerdict(null); }}>
  {lockOptions.map((o) => (
@@ -347,7 +347,7 @@ export default function PromisePanel({
  )}
  {options.length > 0 && (
  <div className="mt-4">
- <p className="text-xs uppercase tracking-wider text-vault-muted">Ways to pay that fit</p>
+ <p className="text-xs text-vault-muted">Ways to pay that fit</p>
  <div className="mt-3 space-y-2">
  {options.map((o, i) => {
  const inst = instalmentStillToArrange(o);
@@ -403,7 +403,7 @@ export default function PromisePanel({
  {/* Lateness is never negative (v0.11.11, review item 15): with no
      recorded delay the line used to read "DELIVERY LATE BY —0DAYS".
      Zero days late is on time, and the line says so. */}
- <p className="mt-4 text-xs uppercase tracking-wider text-vault-muted">
+ <p className="mt-4 text-xs text-vault-muted">
  {days === 0 ? (
  <>Delivery <b className="text-vault-ink">on time</b> (from the confirmed delivery record, never typed in)</>
  ) : (
@@ -411,13 +411,13 @@ export default function PromisePanel({
  )}
  </p>
  <div className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
- <div><b className="block font-vault text-xl font-black">{fairness ? formatDateBD(fairness.promised) : ""}</b><span className="text-[10px] uppercase tracking-[0.16em] text-vault-muted">Promised</span></div>
- <div><b className="block font-vault text-xl font-black text-vault-gold">{shifted ? formatDateBD(shifted) : ""}</b><span className="text-[10px] uppercase tracking-[0.16em] text-vault-muted">Adjusted</span></div>
- <div><b className="block font-vault text-xl font-black">{shiftDays}d</b><span className="text-[10px] uppercase tracking-[0.16em] text-vault-muted">Shift ({prom?.ruleShiftPerLateDay}d per late day, max {prom?.ruleMaxShiftDays}d)</span></div>
+ <div><b className="block font-vault text-xl font-black">{fairness ? formatDateBD(fairness.promised) : ""}</b><span className="text-[10px] text-vault-muted">Promised</span></div>
+ <div><b className="block font-vault text-xl font-black text-vault-gold">{shifted ? formatDateBD(shifted) : ""}</b><span className="text-[10px] text-vault-muted">Adjusted</span></div>
+ <div><b className="block font-vault text-xl font-black">{shiftDays}d</b><span className="text-[10px] text-vault-muted">Shift ({prom?.ruleShiftPerLateDay}d per late day, max {prom?.ruleMaxShiftDays}d)</span></div>
  </div>
  {delayMsg && <p className="mt-3 text-sm leading-relaxed text-vault-ink/75">{delayMsg}</p>}
 
- <p className="mt-4 text-xs uppercase tracking-wider text-vault-muted">Record the delivery</p>
+ <p className="mt-4 text-xs text-vault-muted">Record the delivery</p>
  <p className="mt-1 text-xs leading-relaxed text-vault-muted">
  The agreed delivery date is what lateness is measured against — actual date minus agreed date, early is never negative.
  </p>
@@ -436,7 +436,7 @@ export default function PromisePanel({
  {/* Delivery evidence (v0.15.0, Batch 4, audit J-P1-11): a REQUIRED
      structured note — what, how many, in what condition — plus a
      type. A photo delivery additionally carries a PNG photo. */}
- <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-vault-muted">Delivery evidence — required</p>
+ <p className="mt-3 text-xs font-semibold text-vault-muted">Delivery evidence — required</p>
  <div className="mt-2 flex gap-2" role="group" aria-label="Evidence type">
  <button type="button" onClick={() => setEvidenceType("note")} aria-pressed={evidenceType === "note"} className={`${ghostBtn} flex-1 ${evidenceType === "note" ? "border-vault-gold text-vault-ink" : ""}`}>Note</button>
  <button type="button" onClick={() => setEvidenceType("photo")} aria-pressed={evidenceType === "photo"} className={`${ghostBtn} flex-1 ${evidenceType === "photo" ? "border-vault-gold text-vault-ink" : ""}`}>Photo</button>

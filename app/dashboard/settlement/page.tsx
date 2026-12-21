@@ -1,4 +1,4 @@
-import { PageHeader, StatTile } from "../kit";
+import { Chip, Disclosure, Icon, PageHeader, StatTile } from "../kit";
 import { verifiedReceived } from "@/lib/money";
 import CashAssignment from "../../CashAssignment";
 import AllocationReview from "../../AllocationReview";
@@ -167,7 +167,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
               Add a shop and an invoice first — then payments can be recorded against them.
             </p>
             <p className="mt-3">
-              <span className={`inline-block rounded-full border px-2.5 py-1 font-mono text-[0.7rem] font-semibold uppercase tracking-[0.08em] ${isBkashSandbox ? "border-[#7a5500]/60 bg-[#fdf3d7] text-[#5c3f00]" : "border-accent/40 bg-accent-soft text-accent"}`}>
+              <span className={`inline-block rounded-full border px-2.5 py-1 font-mono text-[0.7rem] font-semibold ${isBkashSandbox ? "border-[#7a5500]/60 bg-[#fdf3d7] text-[#5c3f00]" : "border-accent/40 bg-accent-soft text-accent"}`}>
                 {isBkashSandbox ? "bKash: Sandbox — test payments only, no real money moves" : "bKash: Live — real payments"}
               </span>
             </p>
@@ -179,25 +179,30 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
         </div>
       ) : (
       <>
-      <div className="px-5 pb-24 pt-6 min-[901px]:px-7 min-[901px]:pt-[26px]">
+      <div className="mx-auto max-w-[1200px] px-5 pb-24 pt-6 min-[901px]:px-7 min-[901px]:pt-[26px]">
       {/* v0.26.0: the four money states this page deals with, as figures
           first — each tile jumps to its block. Pending money is never
           added to confirmed money. */}
       <PageHeader title="Payments" sub={isBkashSandbox ? "bKash: sandbox — test payments only, no real money moves" : "bKash: live"} />
       <div className="mb-5 mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Cash to verify" value={formatTaka(pendingCash.reduce((t, p) => t + p.amount, 0))} hint={`${pendingCash.length} entr${pendingCash.length === 1 ? "y" : "ies"} — not counted yet`} tone={pendingCash.length ? "warn" : undefined} href="#verify" />
-        <StatTile label="bKash in progress" value={bkashAttemptsToRecheck.filter((a) => a.status !== "failed").length} hint="Started, not confirmed — not counted" tone={bkashAttemptsToRecheck.some((a) => a.status !== "failed") ? "info" : undefined} href="#bkash" />
-        <StatTile label="Unallocated cash" value={formatTaka(unassigned.reduce((t, p) => t + remainderOf(p), 0))} hint={`${unassigned.length} receipt${unassigned.length === 1 ? "" : "s"} — confirmed, not on a bill`} tone={unassigned.length ? "warn" : undefined} href="#cash-review" />
-        <StatTile label={`Verified in ${new Date(`${dhakaTodayISO()}T12:00:00+06:00`).toLocaleDateString("en-GB", { month: "long", timeZone: "Asia/Dhaka" })}`} value={formatTaka(monthVerified.amount)} hint={`${monthVerified.count} payment${monthVerified.count === 1 ? "" : "s"} counted`} tone={monthVerified.amount ? "ok" : undefined} />
+        <StatTile label="Cash to verify" value={formatTaka(pendingCash.reduce((t, p) => t + p.amount, 0))} hint={`${pendingCash.length} entr${pendingCash.length === 1 ? "y" : "ies"} — not counted yet`} tone={pendingCash.length ? "warn" : undefined} href="#verify" icon="wallet" />
+        <StatTile label="bKash in progress" value={bkashAttemptsToRecheck.filter((a) => a.status !== "failed").length} hint="Started, not confirmed — not counted" tone={bkashAttemptsToRecheck.some((a) => a.status !== "failed") ? "info" : undefined} href="#bkash" icon="clock" />
+        <StatTile label="Unallocated cash" value={formatTaka(unassigned.reduce((t, p) => t + remainderOf(p), 0))} hint={`${unassigned.length} receipt${unassigned.length === 1 ? "" : "s"} — confirmed, not on a bill`} tone={unassigned.length ? "warn" : undefined} href="#cash-review" icon="receipt" />
+        <StatTile label={`Verified in ${new Date(`${dhakaTodayISO()}T12:00:00+06:00`).toLocaleDateString("en-GB", { month: "long", timeZone: "Asia/Dhaka" })}`} value={formatTaka(monthVerified.amount)} hint={`${monthVerified.count} payment${monthVerified.count === 1 ? "" : "s"} counted`} tone={monthVerified.amount ? "ok" : undefined} icon="check" />
       </div>
       <section id="cash-review" aria-label="Cash allocation" className={cardCls+" grid gap-3 text-sm break-words"}>
-        <h2 className="text-lg font-semibold">Confirmed cash awaiting allocation ({unassigned.length})</h2>
-        {unassigned.length === 0 ? <p>No confirmed cash waiting for an invoice.</p> : <>
-          <p>Check the shop and ledger. Unallocated cash reduces no invoice. Split a receipt across invoices or allocate part of it — the remainder stays here.</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-base font-semibold">Confirmed cash awaiting allocation ({unassigned.length})</h2>
+          {unassigned.length > 0 ? <Chip tone="warn">Unallocated — reduces no bill</Chip> : <Chip tone="ok">Nothing waiting</Chip>}
+        </div>
+        {unassigned.length === 0 ? <p className="text-vault-muted">No confirmed cash waiting for an invoice.</p> : <>
+          <Disclosure summary="How allocation works"><p>Check the shop and ledger. Unallocated cash reduces no invoice. Split a receipt across invoices or allocate part of it — the remainder stays here.</p></Disclosure>
           <div className="grid gap-2 md:grid-cols-2">
-            {unassigned.slice(offset,offset+10).map(p=><a key={p.id} className="rounded-lg border border-hairline p-3 hover:border-accent"
+            {unassigned.slice(offset,offset+10).map(p=><a key={p.id} className="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-hairline px-3 py-2.5 hover:border-accent"
               href={`?cash=${p.id}&offset=${offset}#cash-review`}>
-              #{p.id} · {shopName.get(p.shop_id!)} · {formatTaka(remainderOf(p))} unallocated{Number(p.allocated_amount ?? 0) > 0 ? ` of ${formatTaka(p.amount)}` : ""} · {p.paid_at.slice(0,10)} · Review
+              <span className="min-w-0"><span className="font-semibold">{shopName.get(p.shop_id!)}</span> <span className="text-vault-muted">#{p.id} · {p.paid_at.slice(0,10)}</span>
+                <span className="block text-xs text-vault-muted">{formatTaka(remainderOf(p))} unallocated{Number(p.allocated_amount ?? 0) > 0 ? ` of ${formatTaka(p.amount)}` : ""}</span></span>
+              <span className="shrink-0 font-semibold text-vault-gold">Review →</span>
             </a>)}
           </div>
           {offset>0 && <a className={ghostBtn} href={`?offset=${Math.max(0,offset-10)}#cash-review`}>Previous payments</a>}
@@ -218,7 +223,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
           amount={selected ? remainderOf(selected) : 0} receiptAmount={selected?.amount ?? 0} searchTerm={term} bills={eligible.slice(0,30).map(i=>({id:i.id,number:i.number,
             version:i.balance_version!,balance:Number(i.collectible),due:String(i.due_date).slice(0,10)}))}/>}
       </section>
-      {reviews.length>0 && <section className={cardCls} aria-label="Historical payment review"><h2>Historical payment review</h2>
+      {reviews.length>0 && <section className={cardCls + " mt-4"} aria-label="Historical payment review"><h2 className="text-base font-semibold">Historical payment review</h2>
         {reviews.map(r=><details key={r.id} className="my-3"><summary>{r.number??"Unreferenced"} · {formatTaka(r.snapshot.amount)} · {HISTORY_LABEL[r.decision]??r.decision}</summary>
           <p>{r.snapshot.source} · originally {r.snapshot.matched?"matched":"unmatched"} · {r.reason}</p>
           <p>Accounting remainder {formatTaka(Number(r.accounting_remainder||0))} · eligible to collect {formatTaka(Number(r.collectible||0))}</p>
@@ -232,13 +237,16 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
             to sit here unconditionally — it now lives once in the
             TopBar, shown only on seeded demo data.) */}
         {/* SETTLEMENT, MATCHED (full working panel) */}
-        <section id="settlement-full" className="mt-4 scroll-mt-4">
-          {/* v0.25.0: one page for money received — verify first, then record. */}
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="max-w-2xl text-sm text-vault-muted">Cash that staff or SRs record is <b>reported</b> until the owner verifies it. Only verified money reduces a bill.{latestMatched ? ` Latest verified: ${formatTaka(latestMatched.amount)} on ${latestMatchedInvoice ? latestMatchedInvoice.number : "Unreferenced cash"}.` : ""}</p>
-            <span className={`rounded-md border px-2 py-0.5 text-xs ${isBkashSandbox ? "border-[#7a5500]/60 bg-[#fdf3d7] text-[#5c3f00]" : "border-accent/40 bg-accent-soft text-accent"}`}>
-              {isBkashSandbox ? "bKash: sandbox — test payments only" : "bKash: live"}
-            </span>
+        <section id="settlement-full" className="mt-6 scroll-mt-4">
+          {/* v0.25.0: one page for money received — verify first, then record.
+              v0.27.0: the rule as a status flow (Reported → Verified), one line. */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-surface px-4 py-3 shadow-card">
+            <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-vault-muted">
+              <Chip tone="warn">Reported</Chip><Icon name="arrow" className="h-4 w-4" /><Chip tone="ok">Verified</Chip>
+              <span>Cash that staff or SRs record is <b className="text-vault-ink">reported</b> until the owner verifies it. Only verified money reduces a bill.</span>
+              {latestMatched ? <span className="w-full text-xs">{` Latest verified: ${formatTaka(latestMatched.amount)} on ${latestMatchedInvoice ? latestMatchedInvoice.number : "Unreferenced cash"}.`}</span> : null}
+            </p>
+            <Chip tone={isBkashSandbox ? "warn" : "ok"}>{isBkashSandbox ? "bKash: sandbox — test payments only" : "bKash: live"}</Chip>
           </div>
           {(openTotal > PICKER_LIMIT || pickerQuery) && (
             <form method="get" className="mt-4 flex flex-wrap items-end gap-2 text-sm">
@@ -272,9 +280,9 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
               (refunded offline, written off). Staff see nothing here;
               the route enforces the same owner-only rule. */}
           {me.role === "admin" && (
-            <div id="bkash" className="mt-8 scroll-mt-4 text-left">
-              <h3 className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-accent">bKash reconciliation ({bkashAttemptsToRecheck.length + openReconciliations.length})</h3>
-              <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+            <div id="bkash" className={cardCls + " mt-6 scroll-mt-4 text-left"}>
+              <h3 className="flex items-center gap-2 text-base font-semibold"><Icon name="money" className="h-5 w-5 text-accent" />bKash reconciliation ({bkashAttemptsToRecheck.length + openReconciliations.length})</h3>
+              <p className="mt-1 text-xs leading-relaxed text-vault-muted">
                 Verified bKash money that could not be matched to an invoice yet. Apply it when there is room on the
                 invoice, or close it with a note saying how the money was handled.
               </p>
@@ -305,28 +313,29 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
           )}
 
           {payments.filter((p) => !isSimulatedPayment(p.source)).length > 0 && (
-            <div className="mt-8 text-left">
-              <h3 className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-accent">Payments on record</h3>
+            <div className={cardCls + " mt-6 text-left"}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="flex items-center gap-2 text-base font-semibold"><Icon name="receipt" className="h-5 w-5 text-accent" />Payments on record</h3>
+                <span className="flex flex-wrap gap-1.5"><Chip tone="warn">Recorded</Chip><Chip tone="muted">Confirmed</Chip><Chip tone="ok">Matched</Chip><Chip tone="ok">Settled</Chip></span>
+              </div>
               {/* One state per payment (v0.11.16) — recorded, confirmed,
                   matched or settled — with what each one means. */}
-              <p className="mt-2 text-xs leading-relaxed text-vault-muted">
-                Recorded — written down, counts for nothing yet. Confirmed — the owner confirmed the cash. Only assigned cash reduces an invoice.
-                Matched — verified and linked to an invoice, it counts. Settled — the payment closed the invoice, nothing more is owed.
-              </p>
+              <Disclosure summary="What each state means" className="mt-2">
+                <p>Recorded — written down, counts for nothing yet. Confirmed — the owner confirmed the cash. Only assigned cash reduces an invoice.
+                Matched — verified and linked to an invoice, it counts. Settled — the payment closed the invoice, nothing more is owed.</p>
+              </Disclosure>
               {payments.filter((p) => !isSimulatedPayment(p.source)).length > PAYMENTS_LIMIT && (
                 <p className="mt-2 text-xs text-vault-muted">Showing the latest {PAYMENTS_LIMIT} of {payments.filter((p) => !isSimulatedPayment(p.source)).length} payments. <a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href="/api/export/ledger">Export the ledger</a> for every invoice&apos;s verified and pending totals.</p>
               )}
               {payments.filter((p) => !isSimulatedPayment(p.source)).sort((a, b) => b.id - a.id).slice(0, PAYMENTS_LIMIT).map((p) => {
                 const st = p.reversed?"Reversed":paymentState(p, p.invoice_id !== null && (invoiceSettled.get(p.invoice_id) ?? false));
                 return (
-                <div key={p.id} className="mt-2 flex flex-wrap items-center gap-x-3 border-t border-dashed border-hairline pt-2 text-sm">
-                  <span className="font-mono text-xs text-vault-muted">{p.reference || "—"}</span>
+                <div key={p.id} className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-hairline pt-2.5 text-sm">
+                  <span className="min-w-0 text-xs text-vault-muted">{p.reference || "—"}</span>
                   {p.assignment_reason && <span className="break-all">#{p.id} · Assigned{p.invoice_id ? ` to ${invoiceById.get(p.invoice_id)?.number}` : ""} by {p.assigned_by} · {p.assignment_reason}</span>}
                   {Number(p.allocated_amount ?? 0) > 0 && p.invoice_id === null && <span>{formatTaka(Number(p.allocated_amount))} allocated · {formatTaka(p.amount - Number(p.allocated_amount))} unallocated</span>}
                   <b>{formatTaka(p.amount)}</b>
-                  <span className={`shrink-0 rounded-full border border-hairline px-2.5 py-1 font-mono text-[0.7rem] font-semibold uppercase tracking-[0.08em] ${st === "Settled" ? "bg-accent-soft text-accent" : st === "Matched" ? "bg-accent-soft text-accent" : st === "Confirmed" ? "bg-paper text-vault-ink/80" : "bg-[#fdf3d7] text-[#5c3f00]"}`}>
-                    {st}
-                  </span>
+                  <Chip tone={st === "Settled" || st === "Matched" ? "ok" : st === "Confirmed" ? "muted" : st === "Reversed" ? "stop" : "warn"}>{st}</Chip>
                   {me.loggedIn&&me.role==="admin"&&p.matched===1&&p.invoice_id&&!p.reversed&&p.source!=="HISTORICAL_ALLOCATION"&&<AllocationReview paymentId={p.id}/>}
                   {p.reversed && p.reviewed_amount!=null && <span>Owner reviewed · {formatTaka(p.reviewed_amount)} reapplied</span>}
                   {me.loggedIn && me.role==="admin" && p.reversed && p.reviewed_amount==null && p.source!=="HISTORICAL_ALLOCATION" && <AllocationReview paymentId={p.id} reversed/>}
@@ -341,18 +350,16 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
               apart from real money, labelled as what they are. The
               matching on these is real; the money is not. */}
           {payments.filter((p) => isSimulatedPayment(p.source)).length > 0 && (
-            <div className="mt-8 text-left">
-              <h3 className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-accent">Simulated test payments</h3>
+            <div className={cardCls + " mt-6 text-left"}>
+              <h3 className="text-base font-semibold">Simulated test payments</h3>
               <p className="mt-2 text-xs leading-relaxed text-vault-muted">
                 Test payments only — no real money moved. They count for nothing in the totals above.
               </p>
               {payments.filter((p) => isSimulatedPayment(p.source)).map((p) => (
-                <div key={p.id} className="mt-2 flex flex-wrap items-center gap-x-3 border-t border-dashed border-hairline pt-2 text-sm">
-                  <span className="font-mono text-xs text-vault-muted">{p.reference || "—"}</span>
+                <div key={p.id} className="mt-2 flex flex-wrap items-center gap-x-3 border-t border-hairline pt-2.5 text-sm">
+                  <span className="text-xs text-vault-muted">{p.reference || "—"}</span>
                   <b>{formatTaka(p.amount)}</b>
-                  <span className="shrink-0 rounded-full border border-[#9a6a00]/50 bg-[#fdf3d7] px-2.5 py-1 font-mono text-[0.7rem] font-semibold uppercase tracking-[0.08em] text-[#7a5500]">
-                    Simulated — no real money
-                  </span>
+                  <Chip tone="warn">Simulated — no real money</Chip>
                   {me.loggedIn&&me.role==="admin"&&p.matched===1&&p.invoice_id&&!p.reversed&&p.source!=="HISTORICAL_ALLOCATION"&&<AllocationReview paymentId={p.id}/>}
                   {p.paid_at && <span className="text-xs text-vault-muted">{formatDateBD(p.paid_at.slice(0, 10))}</span>}
                 </div>

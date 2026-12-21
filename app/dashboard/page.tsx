@@ -81,20 +81,21 @@ export default async function Today() {
         )}
 
         <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile label="Outstanding" value={formatTaka(m.owed)} hint={`${shopsOwing} retailer${shopsOwing === 1 ? "" : "s"} owe money`} href="/dashboard/retailers" />
-          <StatTile label="Overdue" value={formatTaka(m.overdue)} tone={m.overdue > 0 ? "warn" : undefined} hint={`${m.overdue_invoices} invoice${m.overdue_invoices === 1 ? "" : "s"} past due`} href="/dashboard/queue" />
-          <StatTile label={`Verified in ${monthLabel}`} value={formatTaka(received.amount)} tone={received.amount > 0 ? "ok" : undefined} hint={`${received.count} verified payment${received.count === 1 ? "" : "s"}`} href="/dashboard/settlement" />
-          <StatTile label="Commitments due" value={dueToday.length} tone={dueToday.length ? "info" : undefined} hint={dueToday.length ? `${formatTaka(dueToday.reduce((t, r) => t + Number(r.amount), 0))} due today or earlier` : "None due today"} href="/dashboard/promises#confirmed" />
+          <StatTile label="Outstanding" value={formatTaka(m.owed)} hint={`${shopsOwing} retailer${shopsOwing === 1 ? "" : "s"} owe money`} href="/dashboard/retailers" icon="wallet" />
+          <StatTile label="Overdue" value={formatTaka(m.overdue)} tone={m.overdue > 0 ? "warn" : undefined} hint={`${m.overdue_invoices} invoice${m.overdue_invoices === 1 ? "" : "s"} past due`} href="/dashboard/queue" icon="clock" />
+          <StatTile label={`Verified in ${monthLabel}`} value={formatTaka(received.amount)} tone={received.amount > 0 ? "ok" : undefined} hint={`${received.count} verified payment${received.count === 1 ? "" : "s"}`} href="/dashboard/settlement" icon="check" />
+          <StatTile label="Commitments due" value={dueToday.length} tone={dueToday.length ? "info" : undefined} hint={dueToday.length ? `${formatTaka(dueToday.reduce((t, r) => t + Number(r.amount), 0))} due today or earlier` : "None due today"} href="/dashboard/promises#confirmed" icon="calendar" />
         </div>
 
-        <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2">
+        <div className="mt-5 grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-2">
           <Card id="needs-action" title="Needs action" chip={mine.length ? <Chip tone="warn">{mine.reduce((t, a) => t + a.count, 0)}</Chip> : <Chip tone="ok">All clear</Chip>}>
             {mine.length === 0 ? <Empty>Nothing is waiting for you.</Empty> : (
               <ul className="-mx-4 -my-3 divide-y divide-hairline">
                 {mine.map((a) => (
                   <li key={a.key}>
-                    <a href={a.href} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-vault-navy3">
-                      <span className="min-w-0">{a.text}{a.amount ? <span className="text-vault-muted"> · {formatTaka(a.amount)}</span> : null}</span>
+                    <a href={a.href} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-[#f7f9f8]">
+                      <span aria-hidden="true" className="h-2 w-2 shrink-0 rotate-45 bg-[#d4a017]" />
+                      <span className="min-w-0 flex-1">{a.text}{a.amount ? <span className="text-vault-muted"> · {formatTaka(a.amount)}</span> : null}</span>
                       <span aria-hidden className="text-vault-gold">→</span>
                     </a>
                   </li>
@@ -111,7 +112,7 @@ export default async function Today() {
                   const c = contact.get(id);
                   return (
                     <li key={id}>
-                      <a href={`/dashboard/shops/${id}`} className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2 text-sm hover:bg-vault-navy3">
+                      <a href={`/dashboard/shops/${id}`} className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2 text-sm hover:bg-[#f7f9f8]">
                         <span className="min-w-0">
                           <span className="font-semibold">{nameOf.get(id) ?? `Retailer ${id}`}</span>
                           {c?.phoneState === "invalid" && <span className="ml-2"><Chip tone="warn">Invalid phone</Chip></span>}

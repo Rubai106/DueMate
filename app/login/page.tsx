@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 // the old navy/gold tokens.
 import { inputCls, goldBtn, ghostBtn, cardCls, displayUsername } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
+import Wordmark from "@/app/Wordmark";
 
 interface Me {
   loggedIn: boolean;
@@ -113,9 +114,7 @@ export default function LoginPage() {
 
   return (
     <main className="relative z-10 mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 py-12 text-center">
-      <a href="/" className="text-[1.7rem] font-extrabold tracking-[-0.02em] text-ink">
-        Due<span className="text-accent">Mate</span>
-      </a>
+      <Wordmark />
       <h1 className="mt-6 font-display text-4xl font-black">
         Sign in
       </h1>

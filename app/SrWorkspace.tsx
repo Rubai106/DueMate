@@ -70,9 +70,14 @@ export default function SrWorkspace() {
       {shops.length === 0 && !data.note && <p className={cardCls + " text-sm"}>No unpaid invoices on your routes.</p>}
       {shops.map((s) => (
         <section key={s.id} className={cardCls} aria-label={s.name}>
-          <button type="button" className="flex w-full flex-wrap items-baseline justify-between gap-2 text-left" aria-expanded={open === s.id} onClick={() => { setOpen(open === s.id ? null : s.id); reset(); setLink(null); }}>
-            <span className="font-semibold">{s.name}</span>
-            <span className="font-mono text-sm">{formatTaka(s.owed)}{s.maxLate > 0 ? ` · ${s.maxLate} day${s.maxLate === 1 ? '' : 's'} late` : " · not yet due"}</span>
+          <button type="button" className="flex min-h-11 w-full items-center gap-3 text-left" aria-expanded={open === s.id} onClick={() => { setOpen(open === s.id ? null : s.id); reset(); setLink(null); }}>
+            <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent"><svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9h16l-1.2-4.5H5.2z" /><path d="M5 9v11h14V9" /></svg></span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">{s.name}</span>
+              <span className={`mt-0.5 inline-block text-xs font-semibold ${s.maxLate > 0 ? "text-[#8e2318]" : "text-vault-muted"}`}>{s.maxLate > 0 ? `${s.maxLate} day${s.maxLate === 1 ? '' : 's'} late` : "not yet due"}</span>
+            </span>
+            <span className="font-mono text-base font-semibold tabular-nums">{formatTaka(s.owed)}</span>
+            <span aria-hidden="true" className={`text-vault-muted transition-transform ${open === s.id ? "rotate-90" : ""}`}>›</span>
           </button>
           {open === s.id && (
             <div className="mt-3 space-y-3">

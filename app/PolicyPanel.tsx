@@ -179,7 +179,7 @@ export default function PolicyPanel({
 
  return (
  <div className="rounded-2xl border border-hairline bg-vault-panel p-5 text-left sm:p-6">
- <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">Contact permission</p>
+ <p className="font-mono text-[11px] text-vault-muted">Contact permission</p>
  {/* What the switch does (v0.11.11, review item 22): it only
      controls whether staff may call. An open dispute blocks calls
      anyway, and switching calls off never closes a dispute. */}
@@ -219,7 +219,7 @@ export default function PolicyPanel({
  })}
  </div>
 
- <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">Delivery rules (Two-Way Promise)</p>
+ <p className="mt-6 font-mono text-[11px] text-vault-muted">Delivery rules (Two-Way Promise)</p>
  <p className="mt-2 text-xs leading-relaxed text-vault-muted">
  Each late delivery day moves the payment date by the days below, up to the maximum.
  Lateness comes from the confirmed delivery record — never typed in.
@@ -269,7 +269,7 @@ export default function PolicyPanel({
  </div>
  {ruleMsg && <p className="mt-3 text-sm text-vault-ink/70">{ruleMsg}</p>}
 
- <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">Escalate to a person</p>
+ <p className="mt-6 font-mono text-[11px] text-vault-muted">Escalate to a person</p>
  <select className={inputCls + " mt-3"} value={selCaseId} onChange={(e) => setCaseId(Number(e.target.value))}>
  {openCases.map((c) => (
  <option key={c.invoiceId} value={c.invoiceId} className="text-black">{c.label}</option>
@@ -299,7 +299,7 @@ export default function PolicyPanel({
 
  {escalations.length > 0 && (
  <>
- <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.25em] text-vault-gold">With human review</p>
+ <p className="mt-6 font-mono text-[11px] text-vault-gold">With human review</p>
  <HumanReviewCases cases={escalations} staffNames={staffNames} />
  </>
  )}
