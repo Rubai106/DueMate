@@ -277,7 +277,7 @@ test("item 11: dashboard shows the money strip, a conditional first step + demo 
   assert.match(dash, /showChecklist && workspace/, "the setup checklist shows only while setup is unfinished");
   assert.match(dash, /href="\/dashboard\/add-records"/, "Today links to adding retailers and invoices");
   const top = src("app/dashboard/ui.tsx");
-  assert.match(top, /isDemoSeedData\(me\.distributorId\)/, "demo badge must be conditional on actual seeded state");
+  assert.match(top, /isSampleScopeWorkspace\(me\.distributorId\)/, "demo badge must be conditional on actual seeded state");
   // J-P1-01 removes the pilot card from the Overview entirely — the
   // honest "no pilot yet" line belongs in the submission summary,
   // not on the working dashboard.

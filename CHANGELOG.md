@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.26.1 — Live E2E fixes (21 Dec)
+
+Failed bKash re-checks stay failed instead of returning to "in progress" (stale pending expires after two hours, still re-checkable); shop visits recorded on a bill appear in Routes; Record cash from a shop preselects that shop's bill; disputed amounts stay frozen and credits cannot eat the disputed part before a decision; ageing labels, duplicate headings, contrast and wording lows fixed.
+
 ## v0.26.0 — Full audit, 13 defect fixes and redesign (20 Dec)
 
 Branch `fix/audit-redesign-0260`, based on `main` at `d7fb7ae` (v0.25.8). **Merged to `main` via PR #53 (`eb504b5`) and live; CI green** (suite 1,322 tests — 1,321 pass in the local sandbox, where the SheetJS 0.20.3 pin cannot be fetched; nine browser journeys, 119 checks). Migrations `0038_contact_window_and_ai_errors` and `0039_phone_change_is_not_opt_out` are additive. Every defect below has a regression test (`tests/regressions-0260.test.ts`) and a browser check (`scripts/journeys-0260.mjs`, journey 9). QA report: [docs/QA-REPORT-0260.md](docs/QA-REPORT-0260.md).

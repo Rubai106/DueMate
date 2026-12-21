@@ -14,14 +14,14 @@ const BADGE = /Sample data — seeded shops · Sandbox payments/;
 test("the demo badge lives once in the TopBar, gated on seeded data", async () => {
   const top = dash("ui.tsx");
   assert.match(top, BADGE, "the exact badge text is in the TopBar");
-  assert.match(top, /isDemoSeedData\(me\.distributorId\)/, "the badge is gated on the signed-in distributor's seed state");
-  assert.match(top, /me\.loggedIn && me\.distributorId !== undefined && await isDemoSeedData/, "the badge needs a signed-in distributor");
+  assert.match(top, /isSampleScopeWorkspace\(me\.distributorId\)/, "the badge is gated on the signed-in distributor's seed state");
+  assert.match(top, /me\.loggedIn && me\.distributorId !== undefined && await isSampleScopeWorkspace/, "the badge needs a signed-in distributor");
 });
 
 test("the Overview and Settlement pages carry no badge copy of their own", () => {
   assert.doesNotMatch(dash("page.tsx"), BADGE, "the Overview renders the badge through the TopBar only");
   assert.doesNotMatch(dash("settlement/page.tsx"), BADGE, "the Settlement page renders the badge through the TopBar only");
-  assert.doesNotMatch(dash("page.tsx"), /isDemoSeedData/, "the Overview no longer checks the seed itself");
+  assert.doesNotMatch(dash("page.tsx"), /isSampleScopeWorkspace/, "the Overview no longer checks the seed itself");
 });
 
 // v0.25.0: the separate "First step" card is replaced by the four-step

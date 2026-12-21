@@ -60,13 +60,13 @@ export function AddShopForm() {
  router.refresh();
  }
  return (
- <form onSubmit={onSubmit} className="grid grid-cols-2 gap-3">
+ <form onSubmit={onSubmit} onChange={() => setWarning(null)} className="grid grid-cols-2 gap-3">
  <label className="col-span-2 text-sm font-medium">Shop name<input name="name" required placeholder="e.g. Karim Traders" className={`${inputCls} mt-1`} /></label>
  <label className="text-sm font-medium">Phone<input name="phone" placeholder="01712345678" className={`${inputCls} mt-1`} /></label>
  <label className="text-sm font-medium">Retailer&apos;s weekly limit ৳ (optional)<input name="weeklyCap" inputMode="numeric" placeholder="Blank = ৳50,000 starting limit" className={`${inputCls} mt-1`} /><span className="mt-1 block text-xs font-normal text-vault-muted">The retailer sets their own limit and can change it. Leave blank if you don&apos;t know it — a starting limit of ৳50,000 a week is used until they set theirs. Commas are fine (50,000).</span></label>
  <button disabled={busy} className={`${btnCls} col-span-2`}>{busy ? "Adding…" : "Add shop"}</button>
  {error && <p className="w-full text-sm text-[#b3261e]">{error}</p>}
- {warning && <p className="w-full text-sm text-[#7a5500]">{warning}</p>}
+ {warning && <p role="status" className="w-full text-sm text-[#7a5500]">{warning} <button type="button" className="font-semibold" onClick={() => setWarning(null)}>Dismiss</button></p>}
  </form>
  );
 }

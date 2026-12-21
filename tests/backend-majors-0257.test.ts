@@ -64,7 +64,7 @@ test("disputed amount is frozen at opening, full disputes included", async () =>
   const rec = await shopRecords(D1, shop);
   const d = rec.disputes.find((x) => x.id === id)!;
   assert.equal(d.remaining, 3000);
-  assert.equal(d.amount, 3000, "current exposure caps at remaining; the frozen record stays 5000");
+  assert.equal(d.amount, 5000, "displayed disputed amount stays frozen; remaining is separate");
 });
 
 test("bKash trxID mismatch: stored ID wins, different query ID refuses, duplicate callback reports stored", async () => {

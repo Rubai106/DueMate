@@ -12,7 +12,7 @@ export interface TodayAction {
 }
 
 export async function todayActions(tenant: number, todayISO: string, userId = 0): Promise<TodayAction[]> {
-  // Clear day-old "waiting for bKash" rows before counting them
+  // Clear stale "waiting for bKash" rows before counting them
   // (lib/db.ts expireStaleBkashAttempts) — the count must agree
   // with the Settlement panel, which sweeps the same way.
   await expireStaleBkashAttempts(tenant);

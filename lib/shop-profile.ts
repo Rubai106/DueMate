@@ -86,7 +86,7 @@ export async function shopProfile(tenant: number, shopId: number, role = ""): Pr
          UNION ALL
          SELECT fr.created_at, 'follow_up', 'Follow-up: ' || fr.result, inv.number || coalesce(' · ' || fr.channel, '') || coalesce(' · identity ' || fr.identity, '')
                 || coalesce(' · ' || fr.note, ''), 'info'
-           FROM follow_up_reviews fr JOIN inv ON inv.id=fr.invoice_id
+           FROM follow_up_reviews fr JOIN inv ON inv.id=fr.invoice_id WHERE fr.channel IS DISTINCT FROM 'visit'
          UNION ALL
          SELECT e.created_at, 'dispute', 'Dispute ' || d.reference || ' · ' || e.event, inv.number || ' · ' || left(e.detail, 200), 'disputed'
            FROM dispute_events e JOIN disputes d ON d.id=e.dispute_id JOIN inv ON inv.id=d.invoice_id
@@ -198,7 +198,7 @@ export async function shopProfile(tenant: number, shopId: number, role = ""): Pr
     money,
     invoices: rows.map((r) => ({ id: r.id, number: r.number, amount: n(r.amount), due_date: r.due_date, status: r.status, allocated: n(r.allocated),
       credited: n(r.credited), remaining: n(r.remaining), days_overdue: n(r.days_overdue), dispute_reference: r.dispute_reference,
-      disputed_amount: r.disputed_amount === null ? null : Math.min(n(r.disputed_amount), n(r.remaining)) })),
+      disputed_amount: r.disputed_amount === null ? null : n(r.disputed_amount) })),
     timeline: timeline.rows.map((t) => ({ at: String(t.at instanceof Date ? t.at.toISOString() : t.at), kind: t.kind, title: t.title, detail: t.detail, state: t.state })),
     next,
   };
@@ -279,11 +279,9 @@ export async function shopRecords(tenant: number, shopId: number): Promise<ShopR
     commitments: prom.rows.map((r) => ({ id: r.id, invoice: r.number, amount: Number(r.amount), date: r.d, status: r.status, source: r.confirmation_source })),
     proposals: prop.rows.map((r) => ({ id: r.id, invoice: r.number, invoiceId: r.invoice_id, amount: Number(r.amount), date: r.d, status: r.status, channel: r.channel,
       by: r.username, at: iso(r.created_at), decidedVia: r.decided_via })),
-    // Amount in dispute is capped at what is still outstanding
-    // (v0.25.6, D7): a dispute opened on the original ৳700 reads as
-    // ৳300 once ৳400 has been paid or credited — never the original.
+    // Amount in dispute is frozen at opening; remaining is separate.
     disputes: disp.rows.map((r) => ({ id: r.id, reference: r.reference, invoice: r.number, status: r.status,
-      amount: r.disputed_amount === null ? null : Math.min(Number(r.disputed_amount), Number(r.remaining)),
+      amount: r.disputed_amount === null ? null : Number(r.disputed_amount),
       remaining: Number(r.remaining),
       category: r.category, outcome: r.outcome, reason: r.reason ?? null, decision: r.decision ?? null, decidedAt: r.decided_at ? iso(r.decided_at) : null, at: iso(r.created_at) })),
     bkashAttempts: att.rows.map((r) => {

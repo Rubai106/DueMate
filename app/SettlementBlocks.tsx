@@ -60,6 +60,8 @@ export default function SettlementBlocks({
  trxNotes = [],
  shops = [],
  bkashSandbox = true,
+ initialInvoiceId = 0,
+ initialShopId = 0,
 }: {
  openInvoices: OpenInvoice[];
  isAdmin?: boolean;
@@ -70,6 +72,8 @@ export default function SettlementBlocks({
  /** bKash sandbox vs live, from the server (v0.11.16): sandbox is the
   *  default — the bKash block must say so plainly. */
  bkashSandbox?: boolean;
+ initialInvoiceId?: number;
+ initialShopId?: number;
 }) {
  const router = useRouter();
  // router.refresh() is async: without a transition the busy flag
@@ -86,15 +90,15 @@ export default function SettlementBlocks({
  // message is cleared, and recording new cash clears the old confirm
  // message — the page never says "waiting" about money already decided.
  const [busy, setBusy] = useState("");
- const [offlineShopId, setOfflineShopId] = useState(shops[0]?.id ?? 0);
+ const [offlineShopId, setOfflineShopId] = useState(shops.some((s) => s.id === initialShopId) ? initialShopId : (shops[0]?.id ?? 0));
  const [offlineAmount, setOfflineAmount] = useState("");
  const [offlineMsg, setOfflineMsg] = useState<{ ok: boolean; text: string } | null>(null);
- const [cashInvId, setCashInvId] = useState(openInvoices[0]?.id ?? 0);
+ const [cashInvId, setCashInvId] = useState(openInvoices.some((i) => i.id === initialInvoiceId) ? initialInvoiceId : (openInvoices[0]?.id ?? 0));
  const [cashAmount, setCashAmount] = useState("");
  const [cashMsg, setCashMsg] = useState<{ ok: boolean; text: string } | null>(null);
  const [confirmMsg, setConfirmMsg] = useState<string | null>(null);
  const [rejectReasons, setRejectReasons] = useState<Record<number, string>>({});
- const [trxInvId, setTrxInvId] = useState(openInvoices[0]?.id ?? 0);
+ const [trxInvId, setTrxInvId] = useState(openInvoices.some((i) => i.id === initialInvoiceId) ? initialInvoiceId : (openInvoices[0]?.id ?? 0));
  const [trxNumber, setTrxNumber] = useState("");
  const [trxMsg, setTrxMsg] = useState<{ ok: boolean; text: string } | null>(null);
 

@@ -167,6 +167,24 @@ const who="staff:"+actor;
       await c.query("UPDATE invoices SET status='RETAILER_HOLD' WHERE id=$1",[invoiceId]);
       await c.query("INSERT INTO escalations(invoice_id,summary) VALUES($1,'Staff reported a request for human help. Collection paused.')",[invoiceId]);
     }
+    // A shop visit recorded here is a field visit too (2026-12-21
+    // E2E: visit saved on the bill but Routes showed none, because
+    // Routes reads field_visits and this path only wrote the review).
+    // Same transaction, mapped outcome; Routes/visits-today/review
+    // queue now agree with the bill's history.
+    if (channel === "visit") {
+      const visitOutcome = result === "proposed" || result === "accepted" ? "proposed_date"
+        : result === "payment_reported" ? "payment_reported"
+        : result === "dispute" ? "disputed"
+        : result === "unavailable" || result === "missed" ? "not_available"
+        : result === "declined" || result === "stop" ? "refused" : "other";
+      await c.query(`INSERT INTO field_visits (distributor_id, shop_id, invoice_id, recorded_by, outcome, proposed_amount, proposed_date, note)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [tenant, shop.id, invoiceId, actor, visitOutcome,
+         ["proposed","accepted"].includes(result) ? amount : null,
+         ["proposed","accepted"].includes(result) ? proposedDate : null,
+         note ?? ""]);
+    }
     await c.query(`INSERT INTO follow_up_reviews
       (invoice_id,distributor_id,actor_id,request_key,balance_version,result,category,detail,review_on,channel,identity,amount,proposal_id,note,initiated_by)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,

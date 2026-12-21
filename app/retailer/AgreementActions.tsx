@@ -56,7 +56,7 @@ export function AgreementActions({invoiceId,version,bn,held,bill,remaining}:{bil
       <p>{bn?"পরিমাণ বা তারিখ বদলাতে উপরে লিখুন। এতে টাকা কাটা হবে না।":"Edit above to change the terms. No money will move."}</p>
       {held && <p>{bn?"নিশ্চিত করলে এই বিলের বিরতি শেষ হবে।":"Confirming will reopen this paused bill."}</p>}
     </div>}
-    <p role="status">{message}</p>{receipt&&<a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-black" href={`/receipts/verify?code=${encodeURIComponent(receipt)}`}>{receipt}</a>}
+    <p role="status">{message}</p>{receipt&&<a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-white" href={`/receipts/verify?code=${encodeURIComponent(receipt)}`}>{receipt}</a>}
     <button className={goldBtn} onClick={()=>submit(reference?"confirm":"propose")}>{reference?(bn?"হ্যাঁ, নিশ্চিত করছি":"Confirm these terms"):(bn?"প্রস্তাবটি দেখুন":"Review my proposal")}</button>
     {!held&&<div className="flex flex-wrap gap-2"><button className={inputCls} onClick={()=>submit("decline")}>{bn?"এখন দিতে পারব না":"I cannot pay now"}</button>
     <button className={inputCls} onClick={()=>submit("human")}>{bn?"একজনের সাহায্য চাই":"Request human help"}</button></div>}</fieldset>;

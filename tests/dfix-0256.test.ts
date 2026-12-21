@@ -100,9 +100,9 @@ test("D6: assigned-to-you count includes assigned disputes and updates on assign
   assert.match(read("app/DisputeResolveCard.tsx"), /router\.refresh\(\)/);
 });
 
-test("D7: dispute amounts show remaining outstanding, not the original", () => {
+test("D7: dispute amounts frozen, remaining shown separately", () => {
   const profile = read("lib/shop-profile.ts");
-  assert.match(profile, /Math\.min\(Number\(r\.disputed_amount\), Number\(r\.remaining\)\)/);
+  assert.match(profile, /amount: r\.disputed_amount === null \? null : Number\(r\.disputed_amount\)/);
   assert.match(profile, /accounting_remainder - coalesce\(f\.written_off,0\)/);
   assert.match(read("app/dashboard/shops/[id]/page.tsx"), /still outstanding/);
   assert.match(read("lib/disputes.ts"), /accounting_remainder - coalesce\(f\.written_off,0\)/);

@@ -24,9 +24,9 @@ export default function NotFound() {
         Go to DueMate home
       </a>
       <p className="mt-6 text-center text-sm text-muted">
-        If a retailer sent you here from their bill link, that link works
-        once and lasts 24 hours — ask them to open the newest one, or
-        send a fresh link from the shop profile.
+        If you arrived here from a bill link, that link works once and
+        lasts 24 hours — open the newest link the distributor sent you,
+        or ask them to send a fresh one from the shop profile.
       </p>
     </main>
   );
