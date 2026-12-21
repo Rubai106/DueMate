@@ -20,6 +20,14 @@ import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+// Fixture dates relative to Dhaka today + 7 days, not hardcoded:
+// promise fixtures written against 2026-12-20 expired the next day
+// (past promised dates are refused). Offsets preserve relationships.
+import { addDaysISO } from "../lib/rules.ts";
+import { dhakaTodayISO } from "../lib/dates.ts";
+const BASE = addDaysISO(dhakaTodayISO(), 7);
+const D = (offset: number) => addDaysISO(BASE, offset);
+
 
 register("./auth-hooks.mjs", import.meta.url);
 const { schema, db } = await setupTestSchema("security",{disposable:true});
@@ -71,17 +79,17 @@ void adminId;
 const shopA = await db.createShop("Security Shop A", "01710000001", 50000);
 await db.setPermission(shopA, true, { capturedBy: "retailer", channel: "retailer-phone" }); // default-deny (Phase 2 item 2d): the callable fixture grants explicitly — retailer channel, since v0.19.0 strict consent
 const shopB = await db.createShop("Security Shop B", "01710000002", 50000);
-const invP1 = await db.createInvoice(shopA, "INV-S1", 10000, "2026-12-20");
-const invP3 = await db.createInvoice(shopA, "INV-S3", 10000, "2026-12-20");
-const invC1 = await db.createInvoice(shopA, "INV-S4", 10000, "2026-12-20");
-const invS1 = await db.createInvoice(shopA, "INV-S5", 5000, "2026-12-20");
-const invD1 = await db.createInvoice(shopA, "INV-S6", 10000, "2026-12-20");
-const invD2 = await db.createInvoice(shopB, "INV-S7", 10000, "2026-12-20");
-const invD3 = await db.createInvoice(shopB, "INV-S8", 10000, "2026-12-20");
-const invR1 = await db.createInvoice(shopB, "INV-S9", 10000, "2026-12-20");
-const invCall = await db.createInvoice(shopA, "INV-S10", 10000, "2026-12-20");
-const promiseP1 = await db.createPromise(invP1, 4000, "2026-12-20");
-const promiseP3 = await db.createPromise(invP3, 3000, "2026-12-20");
+const invP1 = await db.createInvoice(shopA, "INV-S1", 10000, D(0));
+const invP3 = await db.createInvoice(shopA, "INV-S3", 10000, D(0));
+const invC1 = await db.createInvoice(shopA, "INV-S4", 10000, D(0));
+const invS1 = await db.createInvoice(shopA, "INV-S5", 5000, D(0));
+const invD1 = await db.createInvoice(shopA, "INV-S6", 10000, D(0));
+const invD2 = await db.createInvoice(shopB, "INV-S7", 10000, D(0));
+const invD3 = await db.createInvoice(shopB, "INV-S8", 10000, D(0));
+const invR1 = await db.createInvoice(shopB, "INV-S9", 10000, D(0));
+const invCall = await db.createInvoice(shopA, "INV-S10", 10000, D(0));
+const promiseP1 = await db.createPromise(invP1, 4000, D(0));
+const promiseP3 = await db.createPromise(invP3, 3000, D(0));
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -243,7 +251,7 @@ test("invoices GET/POST: 401 anon, 403 must-change, works with a staff session",
         invoicesRoute.POST as (req: Request) => Promise<Response>,
         "http://localhost/api/invoices",
         c,
-        { shopId: shopA, number: "INV-S11", amount: 7000, dueDate: "2026-12-20" }
+        { shopId: shopA, number: "INV-S11", amount: 7000, dueDate: D(0) }
       ),
     mustChange
   );
@@ -251,7 +259,7 @@ test("invoices GET/POST: 401 anon, 403 must-change, works with a staff session",
     invoicesRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/invoices",
     boss,
-    { shopId: shopA, number: "INV-S11", amount: 7000, dueDate: "2026-12-20" }
+    { shopId: shopA, number: "INV-S11", amount: 7000, dueDate: D(0) }
   );
   assert.equal(created.res.status, 201);
   assert.equal(typeof created.body.id, "number");
@@ -279,7 +287,7 @@ test("promises GET/POST: 401 anon, 403 must-change, works with a staff session",
         promisesRoute.POST as (req: Request) => Promise<Response>,
         "http://localhost/api/promises",
         c,
-        { invoiceId: invC1, amount: 2000, promisedDate: "2026-12-20" }
+        { invoiceId: invC1, amount: 2000, promisedDate: D(0) }
       ),
     mustChange
   );
@@ -290,7 +298,7 @@ test("promises GET/POST: 401 anon, 403 must-change, works with a staff session",
     promisesRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/promises",
     boss,
-    { invoiceId: invC1, amount: 2000, promisedDate: "2026-12-20" }
+    { invoiceId: invC1, amount: 2000, promisedDate: D(0) }
   );
   assert.equal(locked.res.status, 201);
   assert.equal(locked.body.allowed, true);
@@ -322,7 +330,7 @@ test("promises close/delay: 401 anon, 403 must-change, work with a staff session
   // the delivery for promiseP3 was agreed for 2026-12-20 and actually
   // arrived 2026-12-22 — 2 days late — so the promised date 2026-12-20
   // shifts by 2 days under the default rule (1 per late day, max 7).
-  const deliveryP3 = await db.recordDelivery(promiseP3, "2026-12-22", "20 cartons soap", 1000, "note", "2026-12-20");
+  const deliveryP3 = await db.recordDelivery(promiseP3, D(2), "20 cartons soap", 1000, "note", D(0));
   await assertGuarded(
     (c) =>
       postJsonRaw(
@@ -350,7 +358,7 @@ test("promises close/delay: 401 anon, 403 must-change, work with a staff session
   );
   assert.equal(delayed.res.status, 200);
   assert.equal(delayed.body.daysLate, 2);
-  assert.equal(delayed.body.effectiveDate, "2026-12-22");
+  assert.equal(delayed.body.effectiveDate, D(2));
 });
 
 // --- Fix 1: payments -------------------------------------------------------
@@ -486,7 +494,7 @@ test("import ocr/confirm: 401 anon, 403 must-change, work with a staff session",
         importConfirmRoute.POST as (req: Request) => Promise<Response>,
         "http://localhost/api/import/confirm",
         c,
-        { rows: [{ shopName: "Security Import Shop", number: "INV-S12", amount: 6000, dueDate: "2026-12-20" }] }
+        { rows: [{ shopName: "Security Import Shop", number: "INV-S12", amount: 6000, dueDate: D(0) }] }
       ),
     mustChange
   );
@@ -494,7 +502,7 @@ test("import ocr/confirm: 401 anon, 403 must-change, work with a staff session",
     importConfirmRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/import/confirm",
     boss,
-    { rows: [{ shopName: "Security Import Shop", number: "INV-S12", amount: 6000, dueDate: "2026-12-20" }] }
+    { rows: [{ shopName: "Security Import Shop", number: "INV-S12", amount: 6000, dueDate: D(0) }] }
   );
   assert.equal(confirmed.res.status, 200);
   assert.equal(confirmed.body.created, 1);

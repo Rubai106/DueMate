@@ -10,6 +10,13 @@ import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+// Fixture dates relative to Dhaka today + 7 days, not hardcoded:
+// promise fixtures written against 2026-12-20 expired the next day.
+import { addDaysISO } from "../lib/rules.ts";
+import { dhakaTodayISO } from "../lib/dates.ts";
+const BASE = addDaysISO(dhakaTodayISO(), 7);
+const D = (offset: number) => addDaysISO(BASE, offset);
+
 
 register("./auth-hooks.mjs", import.meta.url);
 const { schema, db } = await setupTestSchema("outstanding_balance_01116");
@@ -28,13 +35,13 @@ await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toIS
 
 // Invoice 20000 with 12000 already paid (matched): outstanding is 8000.
 const shop = await db.createShop("Outstanding Shop", "01710000061", 50000);
-const inv = await db.createInvoice(shop, "INV-O1", 20000, "2026-12-20");
+const inv = await db.createInvoice(shop, "INV-O1", 20000, D(0));
 await db.recordPayment(inv, 12000, "CASH", "INV-O1", true);
-const inv2 = await db.createInvoice(shop, "INV-O2", 20000, "2026-12-20");
+const inv2 = await db.createInvoice(shop, "INV-O2", 20000, D(0));
 await db.recordPayment(inv2, 12000, "CASH", "INV-O2", true);
-const inv3 = await db.createInvoice(shop, "INV-O3", 20000, "2026-12-20");
+const inv3 = await db.createInvoice(shop, "INV-O3", 20000, D(0));
 await db.recordPayment(inv3, 12000, "CASH", "INV-O3", true);
-const inv4 = await db.createInvoice(shop, "INV-O4", 20000, "2026-12-20");
+const inv4 = await db.createInvoice(shop, "INV-O4", 20000, D(0));
 await db.recordPayment(inv4, 12000, "CASH", "INV-O4", true);
 await db.setPermission(shop, true, { capturedBy: "retailer", channel: "retailer-phone" }); // callable, for the phone-lock tests (retailer channel: v0.19.0 strict consent)
 
@@ -63,12 +70,12 @@ test("validatePromiseAmount measures against the outstanding balance", () => {
 });
 
 test("lockPromiseAtomic refuses a promise above the outstanding balance, inside the transaction", async () => {
-  const over = await db.lockPromiseAtomic(inv, 9000, "2026-12-20");
+  const over = await db.lockPromiseAtomic(inv, 9000, D(0));
   assert.equal(over.ok, false);
   if (over.ok) return;
   assert.match(over.error, /exceeds the outstanding balance of ৳8,000/);
   assert.equal((await db.listPromises()).filter((p) => p.invoice_id === inv).length, 0, "the refused promise locked nothing");
-  const exact = await db.lockPromiseAtomic(inv, 8000, "2026-12-20");
+  const exact = await db.lockPromiseAtomic(inv, 8000, D(0));
   assert.equal(exact.ok, true, "exactly the outstanding balance locks");
 });
 
@@ -78,7 +85,7 @@ test("promises POST refuses above the outstanding balance; GET offers fit it", a
     new Request("http://localhost/api/promises", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json", cookie },
-      body: JSON.stringify({ invoiceId: inv2, amount: 15000, promisedDate: "2026-12-20" }),
+      body: JSON.stringify({ invoiceId: inv2, amount: 15000, promisedDate: D(0) }),
     }))
   );
   assert.equal(over.status, 400);
@@ -113,10 +120,10 @@ test("lockAgreedPromise never locks more than the outstanding balance", async ()
   // — an amount above the outstanding is now REJECTED, never silently
   // locked at a different figure. Nothing is locked, and the correct
   // amount still locks afterwards.
-  const locked = await call.lockAgreedPromise(inv4, "2026-12-20", 15000);
+  const locked = await call.lockAgreedPromise(inv4, D(0), 15000);
   assert.equal(locked.ok, false);
   if (locked.ok) return;
   assert.match(locked.error, /more than the outstanding balance/);
-  const ok = await call.lockAgreedPromise(inv4, "2026-12-20", 8000);
+  const ok = await call.lockAgreedPromise(inv4, D(0), 8000);
   assert.equal(ok.ok, true, "exactly the outstanding balance still locks after the rejected attempt");
 });
