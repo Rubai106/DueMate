@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.26.2 — Wording, grammar and version stamp (21 Dec)
+
+Part-dispute wording now says plainly, in retailer English and Bangla and on shop/admin screens, that the whole bill is paused until a person decides (behaviour unchanged — the whole bill was already frozen); the credit-note search no longer implies a disputed bill should appear there. Grammar: disputed amounts are labelled "disputed when opened" beside "still owed now", "1 retailers" and "retailer(s)/bill link(s)" plurals fixed, duplicate-invoice error capitalised with a full stop. Settings footer shows the running version, read from `package.json`.
+
 ## v0.26.1 — Live E2E fixes (21 Dec)
 
 Failed bKash re-checks stay failed instead of returning to "in progress" (stale pending expires after two hours, still re-checkable); shop visits recorded on a bill appear in Routes; Record cash from a shop preselects that shop's bill; disputed amounts stay frozen and credits cannot eat the disputed part before a decision; ageing labels, duplicate headings, contrast and wording lows fixed.

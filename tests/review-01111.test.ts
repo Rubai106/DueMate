@@ -84,7 +84,7 @@ test("v0.11.11-13: no faded-gold disabled buttons left; disabled buttons explain
   assert.match(app("PromisePanel.tsx"), /Enter the delivery date and the products first/, "Record delivery says what is missing");
   assert.match(app("SettlementBlocks.tsx"), /Enter the amount above first/, "Record cash collected says what is missing");
   assert.match(app("SettlementBlocks.tsx"), /Enter the bKash transaction number above first/, "Save transaction number says what is missing");
-  assert.match(app("CallPanel.tsx"), /Disabled — a dispute is open on this invoice/, "Play the call says why it is disabled");
+  assert.match(app("CallPanel.tsx"), /Disabled — a dispute is open and the whole bill is paused/, "Play the call says why it is disabled");
   assert.doesNotMatch(app("CallPanel.tsx"), /Raise dispute/, "practice panel has no live dispute controls");
   assert.match(app("PolicyPanel.tsx"), /Type one line for the human first/, "Escalate says what is missing");
   assert.match(app("admin/AdminPanel.tsx"), /Enter a username and a password of at least 8 characters/, "Create account says what is missing");

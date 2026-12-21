@@ -93,7 +93,7 @@ test("v0.11.16-3: disputes page resolves in place — card per open dispute, no 
   assert.match(c, /disputeWhatsAppText/, "the WhatsApp action reuses the shared dispute text");
   assert.match(c, /Reason — the retailer will see this/, "the card asks for the reason the retailer will see");
   assert.match(c, /Record decision/, "the card has the decision action");
-  assert.match(c, /Open — no payment requests on this bill/, "the card states the dispute gate");
+  assert.match(c, /Open — whole bill paused until decided; no payment requests on any part of it/, "the card states the dispute gate");
   assert.doesNotMatch(c, /from "@\/lib\/db"/, "the card holds no duplicated resolve logic — the API owns it");
 });
 
@@ -217,7 +217,7 @@ test("v0.11.16-6a: a failed toggle reverts to its previous state and says so", (
   // refresh the page out from under the reverted state.
   const toggle = p.slice(p.indexOf("async function toggle"), p.indexOf("async function attestConsent"));
   assert.match(toggle, /if \(!res\.ok\)/, "the toggle branches on failure");
-  assert.equal((toggle.match(/router\.refresh\(\)/g) ?? []).length, 1, "the toggle refreshes once, on success only");
+  assert.equal((toggle.match(/refresh\(\)/g) ?? []).length, 1, "the toggle refreshes once, on success only");
 });
 
 test("v0.11.16-6b: each shop shows its consent provenance — never a staff grant as retailer consent", () => {

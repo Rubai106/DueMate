@@ -104,7 +104,7 @@ test("D7: dispute amounts frozen, remaining shown separately", () => {
   const profile = read("lib/shop-profile.ts");
   assert.match(profile, /amount: r\.disputed_amount === null \? null : Number\(r\.disputed_amount\)/);
   assert.match(profile, /accounting_remainder - coalesce\(f\.written_off,0\)/);
-  assert.match(read("app/dashboard/shops/[id]/page.tsx"), /still outstanding/);
+  assert.match(read("app/dashboard/shops/[id]/page.tsx"), /disputed when opened.*still owed now/);
   assert.match(read("lib/disputes.ts"), /accounting_remainder - coalesce\(f\.written_off,0\)/);
   // Retailer dispute form validates against the remaining figure.
   assert.match(read("app/retailer/RetailerActions.tsx"), /partAmount > remaining/);

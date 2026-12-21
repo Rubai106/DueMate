@@ -75,9 +75,9 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
     <article className={`rounded-xl border px-4 py-3 text-sm ${open ? "border-red-400/50 bg-red-400/5" : "border-hairline"}`} aria-label={`Dispute ${d.reference}`}>
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="font-semibold">{d.reference} · <a className="text-vault-gold" href={`/dashboard/shops/${d.shopId}`}>{d.shopName}</a> · {d.number}</p>
-        <p className={open ? "font-semibold text-[#b3261e]" : "text-vault-muted"}>{open ? "Open — no payment requests on this bill" : `Decided ${d.decision ? when(d.decision.decided_at) : ""}`}</p>
+        <p className={open ? "font-semibold text-[#b3261e]" : "text-vault-muted"}>{open ? "Open — whole bill paused until decided; no payment requests on any part of it" : `Decided ${d.decision ? when(d.decision.decided_at) : ""}`}</p>
       </header>
-      <p className="mt-1">{d.categoryLabel} · {d.disputedAmount ? `${formatTaka(d.disputedAmount)} disputed of ${formatTaka(d.remaining)} remaining` : `whole remaining ${formatTaka(d.remaining)} disputed`}
+      <p className="mt-1">{d.categoryLabel} · {d.disputedAmount ? `${formatTaka(d.disputedAmount)} disputed when opened · ${formatTaka(d.remaining)} still owed now` : `whole bill disputed · ${formatTaka(d.remaining)} still owed now`}{open ? " · whole bill paused until decided" : ""}
         · opened by {who(d.openedBy)} {when(d.createdAt)}{d.reopensReference ? ` · reopens ${d.reopensReference}` : ""}</p>
       <p className="mt-1 break-words">“{d.reason}”</p>
 

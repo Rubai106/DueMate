@@ -128,7 +128,7 @@ test("UI guards: inline reject, ledger match, not-found, routes, register, nav, 
   const retailers = src("app/dashboard/retailers/page.tsx");
   assert.match(retailers, /number ILIKE '%' \|\| \$2 \|\| '%'/);
   assert.match(retailers, /hitShops\.has\(s\.id\)/);
-  assert.match(src("app/AdjustmentsPanel.tsx"), /No open or disputed invoice matches/);
+  assert.match(src("app/AdjustmentsPanel.tsx"), /No invoice that can take a credit note matches/);
   const routes = src("app/RoutesPanel.tsx");
   assert.match(routes, /Move \{sel\.size\} shop\{sel\.size === 1/);
   assert.doesNotMatch(routes, /replace\(\/\[\^0-9\]\/g, ""\)/);

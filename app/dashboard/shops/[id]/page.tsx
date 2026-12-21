@@ -279,8 +279,8 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
                   {rec.disputes.map((d) => (
                     <li key={d.id} className="py-2 first:pt-0 last:pb-0">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span><b>{d.reference}</b> · {d.invoice} · {d.amount ? <><span className="font-mono">{formatTaka(d.amount)}</span> disputed of {formatTaka(d.remaining)} still outstanding</> : <>whole remaining <span className="font-mono">{formatTaka(d.remaining)}</span> disputed</>}</span>
-                        <Chip tone={d.status === "OPEN" ? "stop" : "muted"}>{d.status === "OPEN" ? "Open" : d.outcome ? DISPUTE_OUTCOME[d.outcome] ?? "Decided" : "Closed"}</Chip>
+                        <span><b>{d.reference}</b> · {d.invoice} · {d.amount ? <><span className="font-mono">{formatTaka(d.amount)}</span> disputed when opened · {formatTaka(d.remaining)} still owed now</> : <>whole bill disputed · <span className="font-mono">{formatTaka(d.remaining)}</span> still owed now</>}{d.status === "OPEN" ? " · whole bill paused until decided" : ""}</span>
+                        <Chip tone={d.status === "OPEN" ? "stop" : "muted"}>{d.status === "OPEN" ? "Open — bill paused" : d.outcome ? DISPUTE_OUTCOME[d.outcome] ?? "Decided" : "Closed"}</Chip>
                       </div>
                       {d.reason && <p className="mt-0.5 text-vault-muted">Retailer said: “{d.reason}”</p>}
                       {d.decision && <p className="mt-0.5">Decision{d.decidedAt ? ` (${formatDateBD(d.decidedAt.slice(0, 10))})` : ""}: {decisionTextWithoutOutcome(d.decision)}</p>}

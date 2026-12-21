@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatDateBD } from "@/lib/dates";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms
@@ -58,6 +58,10 @@ export default function PolicyPanel({
  staffNames: string[];
 }) {
  const router = useRouter();
+ // SettlementBlocks pattern: refresh is async, so keep the consent
+ // controls disabled until the refreshed totals/provenance land.
+ const [refreshing, startRefresh] = useTransition();
+ const refresh = () => startRefresh(() => router.refresh());
  const [perms, setPerms] = useState(new Map(shops.map((s) => [s.shopId, s.permission])));
  const [caseId, setCaseId] = useState(openCases[0]?.invoiceId ?? 0);
  const selCaseId = openCases.some((c) => c.invoiceId === caseId) ? caseId : (openCases[0]?.invoiceId ?? 0);
@@ -98,7 +102,7 @@ export default function PolicyPanel({
  }
  return;
  }
- router.refresh();
+ refresh();
  }
 
  async function attestConsent(shopId: number) {
@@ -108,7 +112,7 @@ export default function PolicyPanel({
  const res = await fetch("/api/permissions", { method: "POST", headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ shopId, allowed: true, attestedChannel: inPerson ? "retailer-in-person" : "retailer-phone", evidence: evidence.trim() }) }).catch(() => null);
  if (!res?.ok) { const d = await res?.json().catch(() => null); setMsg(d?.error ?? "Could not record attested consent."); return; }
- setPerms(new Map(perms).set(shopId, true)); setMsg("Staff-attested consent recorded."); router.refresh();
+ setPerms(new Map(perms).set(shopId, true)); setMsg("Staff-attested consent recorded."); refresh();
  }
 
  async function escalate() {
@@ -124,7 +128,7 @@ export default function PolicyPanel({
  setSummary("");
  setAssignee("");
  }
- router.refresh();
+ refresh();
  }
 
  const [rules, setRules] = useState(
@@ -142,7 +146,7 @@ export default function PolicyPanel({
  });
  const data = await res.json();
  setRuleMsg(res.ok ? `✓ Rule saved.` : `✕ ${data.error ?? "Save failed"}`);
- router.refresh();
+ refresh();
  }
 
  const channelLabel = (channel: string) =>
@@ -199,10 +203,11 @@ export default function PolicyPanel({
  <span className="mt-0.5 block text-xs leading-relaxed text-vault-muted">No permission record — calls blocked by default.</span>
  )}
  <ConsentUnblockHint state={blockedState(s)} withdrawnAt={s.provenance?.withdrawnAt} className="mt-0.5" />
- {blockedState(s) && <button onClick={() => attestConsent(s.shopId)} className={`${ghostBtn} mt-1`}>Record retailer agreed (attested)</button>}
+ {blockedState(s) && <button onClick={() => attestConsent(s.shopId)} disabled={refreshing} className={`${ghostBtn} mt-1`}>Record retailer agreed (attested)</button>}
  </span>
  <button
  onClick={() => toggle(s.shopId)}
+ disabled={refreshing}
  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${
  on ? "bg-emerald-400/20 text-accent" : "bg-red-400/20 text-[#b3261e]"
  }`}

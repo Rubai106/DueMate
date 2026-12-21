@@ -106,7 +106,7 @@ export async function POST(req: Request) {
     // v0.21.1: numbers are unique per workspace (migration 0013), so this
     // only ever refers to the caller's own invoices.
     if (typeof e === "object" && e !== null && (e as { code?: unknown }).code === "23505") {
-      return NextResponse.json({ error: "you already have an invoice with this number" }, { status: 409 });
+      return NextResponse.json({ error: "You already have an invoice with this number." }, { status: 409 });
     }
     throw e;
   }
