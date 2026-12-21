@@ -123,7 +123,7 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
 
  {shop?.disputed && (
  <div className="mt-4 rounded-2xl border border-red-400/40 bg-red-400/10 p-4 text-left">
- <p className="text-sm font-bold text-[#b3261e]">Dispute open — no payment ask</p>
+ <p className="text-sm font-bold text-[#b3261e]">Dispute open — whole bill paused, no payment ask on any part of it until decided</p>
  <p className="mt-2 break-words text-sm leading-relaxed text-vault-ink/85">
  <b>{shop.shopName}</b> · {shop.number} · {formatTaka(shop.remaining)}
  </p>
@@ -146,7 +146,7 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  {blocked && (
  <p className="mt-2 text-xs leading-relaxed text-vault-muted">
  {shop?.disputed
- ? "Disabled — a dispute is open on this invoice. Pick another shop to hear the script."
+ ? "Disabled — a dispute is open and the whole bill is paused until decided. Pick another shop to hear the script."
  : !shop?.permission
  ? "Disabled — calls are paused for this shop. Pick another shop to hear the script."
  : "Pick a shop above to hear the script."}

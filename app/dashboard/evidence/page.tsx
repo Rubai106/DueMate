@@ -186,7 +186,7 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
                 {[
                   ["Issued → confirmed", "Invoice created, retailer opened the link and confirmed the balance."],
                   ["Promised vs received", "Promise Lock date beside every verified payment — a promise counts only once the money is verified."],
-                  ["Disputes stay visible", "A disputed amount is never asked for until it is resolved."],
+                  ["Disputes stay visible", "When any part of a bill is disputed, the whole bill is paused — no part of it is asked for until a person decides."],
                 ].map(([title, body], i) => (
                   <li key={title} className="flex gap-3">
                     <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent-soft text-sm font-bold text-accent" aria-hidden="true">{i + 1}</span>

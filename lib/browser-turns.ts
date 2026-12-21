@@ -65,6 +65,41 @@ export function interpretTurn(text:string,today:string) {
     return {intent:"proposal",amount,date} as const;
   return {intent:"clarify"} as const;
 }
+/** THE practice bill gate (v0.26.2) — one derivation for the Practice
+ *  picker (app/dashboard/practice/page.tsx, which excludes these bills
+ *  from the dropdown) and the server hard-block below. A held,
+ *  disputed or settled bill can never be practised on: DISPUTED (or an
+ *  open dispute row on a still-OPEN bill), SETTLED, any other paused
+ *  status (RETAILER_HOLD / *_REVIEW), an open human-help escalation,
+ *  or a historical-review hold. Consent gating is separate and
+ *  unchanged (lib/consent.ts practiceConsentGate via canPhoneCall). */
+export function practiceBillBlockReason(state:{status:string;openDispute?:boolean;humanHelp?:boolean;historicalHold?:boolean}):string|null {
+  if(state.status==="DISPUTED" || state.openDispute)
+    return "Dispute open — practice is blocked on this bill. Held and disputed bills are not listed for practice; work the real case from Follow-up.";
+  if(state.status==="SETTLED")
+    return "Practice is blocked on this bill — it is settled. Settled bills are not listed for practice.";
+  if(state.humanHelp)
+    return "Practice is blocked on this bill — it is held with a person and collection is paused. Held bills are not listed for practice.";
+  if(state.historicalHold)
+    return "Practice is blocked on this bill — it is held for historical review. Held bills are not listed for practice.";
+  if(state.status!=="OPEN")
+    return `Practice is blocked on this bill — it is held (${state.status.toLowerCase().replaceAll("_"," ")}). Held bills are not listed for practice.`;
+  return null;
+}
+/** Server-side practice hard-block: the bill's current state, read
+ *  fresh, so a direct API start (or a bill that became held/disputed
+ *  mid-conversation) is refused even though the picker hides it.
+ *  Returns the refusal reason, or null when practice may proceed
+ *  (consent is still checked separately by canPhoneCall). */
+export async function practiceBillBlock(invoiceId:number):Promise<string|null> {
+  const row=(await getPool().query(
+    `SELECT f.status, f.historical_hold,
+       EXISTS(SELECT 1 FROM disputes d WHERE d.invoice_id=f.id AND d.status='OPEN') AS open_dispute,
+       EXISTS(SELECT 1 FROM escalations e WHERE e.invoice_id=f.id AND e.status='OPEN') AS human_help
+     FROM invoice_financial_state f WHERE f.id=$1`,[invoiceId])).rows[0];
+  if(!row) return null; // missing/foreign invoice is the caller's 404
+  return practiceBillBlockReason({status:row.status,openDispute:row.open_dispute===true,humanHelp:row.human_help===true,historicalHold:row.historical_hold===true});
+}
 export async function browserTurn(staff:{id:number;distributorId:number},invoiceId:number,id:string,revision:number,text:string,commit:boolean,opts:{practice?:boolean}={}) {
   // Practice on real records (Follow-up · Practice, non-demo workspace):
   // the conversation may talk, but it mutates NOTHING real — no consent
@@ -74,6 +109,17 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
   const practice = opts.practice === true;
   const invoice=await tenantInvoice(invoiceId,staff.distributorId);
   if(!invoice) return {status:404,error:"invoice not found"};
+  // v0.26.2: practice hard-block — held/disputed/settled bills are
+  // refused server-side on every turn (start included), before the
+  // consent gate and before any policy/model work. canPhoneCall
+  // already refused non-OPEN statuses; this also catches an open
+  // dispute row / human-help escalation / historical hold on a
+  // still-OPEN bill, which the collection policy only blocked for
+  // non-protective first messages.
+  if(practice){
+    const block=await practiceBillBlock(invoiceId);
+    if(block) return {status:409,error:block};
+  }
   const gate=await canPhoneCall(invoiceId,true);
   if(!gate.ok) return {status:gate.status,error:gate.error};
   const pool=getPool();

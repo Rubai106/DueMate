@@ -115,7 +115,7 @@ export default async function Today() {
                         <span className="min-w-0">
                           <span className="font-semibold">{nameOf.get(id) ?? `Retailer ${id}`}</span>
                           {c?.phoneState === "invalid" && <span className="ml-2"><Chip tone="warn">Invalid phone</Chip></span>}
-                          {p.disputed > 0 && <span className="ml-2"><Chip tone="stop">Disputed part</Chip></span>}
+                          {p.disputed > 0 && <span className="ml-2"><Chip tone="stop">Dispute — bill paused</Chip></span>}
                         </span>
                         <span className="text-right font-mono tabular-nums">{formatTaka(p.overdue)}<span className="block text-[11px] font-sans text-vault-muted">overdue</span></span>
                       </a>

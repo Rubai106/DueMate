@@ -13,7 +13,8 @@ interface VisitV { id: number; shopName: string; invoiceNumber: string | null; r
 export const OUTCOME_LABEL: Record<string, string> = {
   proposed_date: "Retailer proposed a payment date", payment_reported: "Cash reported (waiting for owner check)", refused: "Refused to pay",
   disputed: "Disputed the bill", return_claimed: "Says goods were returned", not_available: "Shop closed / owner not there",
-  asked_for_owner: "Wants to talk to the owner", wrong_shop: "Says it is not their invoice", other: "Other",
+  asked_for_owner: "Wants to talk to the owner", wrong_shop: "Says it is not their invoice",
+  discussed: "Talked, no amount or date", other: "Other",
 };
 
 async function send(url: string, body: unknown, method = "POST") {

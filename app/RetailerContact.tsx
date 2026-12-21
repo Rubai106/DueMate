@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { inputCls, ghostBtn, goldBtn } from "@/lib/ui";
@@ -17,13 +17,16 @@ export default function RetailerContact({ shopId, name, phone, preferred, note, 
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const router = useRouter();
+  // SettlementBlocks pattern: refresh is async, so keep the form busy
+  // until the refreshed profile (totals, permission) lands.
+  const [refreshing, startRefresh] = useTransition();
   async function send(url: string, method: string, body: unknown, ok: string) {
     setBusy(true); setMsg("");
     try {
       const r = await fetch(url, { method, headers: { ...csrfHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const b = await r.json().catch(() => ({}));
       if (!r.ok) { setMsg(b.error || "Not saved."); return; }
-      setMsg(ok); setOpen(""); router.refresh();
+      setMsg(ok); setOpen(""); startRefresh(() => router.refresh());
     } catch { setMsg("Not saved — check the connection and try again."); } finally { setBusy(false); }
   }
   const btn = (k: typeof open, label: string) => (
@@ -43,14 +46,14 @@ export default function RetailerContact({ shopId, name, phone, preferred, note, 
           send(`/api/shops/${shopId}/details`, "POST", { preferredContact: f.get("pref"), contactNote: f.get("note") }, "Contact preference saved."); }}>
           <label className="text-sm">Prefers<select name="pref" defaultValue={preferred ?? ""} className={inputCls}>{PREF.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label className="text-sm">Note (e.g. best time to call)<input name="note" defaultValue={note ?? ""} maxLength={300} className={inputCls} /></label>
-          <div><button className={goldBtn} disabled={busy}>Save</button></div>
+          <div><button className={goldBtn} disabled={busy || refreshing}>Save</button></div>
         </form>
       )}
       {open === "name" && (
         <form className="mt-2 grid gap-2 rounded-md border border-hairline p-3 sm:max-w-md" onSubmit={(e) => { e.preventDefault();
           send(`/api/shops/${shopId}/details`, "POST", { name: new FormData(e.currentTarget).get("name") }, "Name changed. The old name is kept in the change history."); }}>
           <label className="text-sm">Retailer name<input name="name" defaultValue={name} minLength={2} maxLength={120} required className={inputCls} /></label>
-          <div><button className={goldBtn} disabled={busy}>Save</button></div>
+          <div><button className={goldBtn} disabled={busy || refreshing}>Save</button></div>
         </form>
       )}
       {open === "phone" && (
@@ -58,7 +61,7 @@ export default function RetailerContact({ shopId, name, phone, preferred, note, 
           send("/api/shops", "PATCH", { shopId, phone: f.get("phone"), previousPhone: phone, reason: f.get("reason") }, "Phone number saved. This does not give permission to call."); }}>
           <label className="text-sm">Mobile number<input name="phone" inputMode="tel" defaultValue={phone} placeholder="01XXXXXXXXX" required className={inputCls} /></label>
           <label className="text-sm">Why the change (kept on record)<input name="reason" minLength={4} maxLength={500} required className={inputCls} /></label>
-          <div><button className={goldBtn} disabled={busy}>Save number</button></div>
+          <div><button className={goldBtn} disabled={busy || refreshing}>Save number</button></div>
         </form>
       )}
       {open === "permission" && (
@@ -68,7 +71,7 @@ export default function RetailerContact({ shopId, name, phone, preferred, note, 
           <label className="text-sm">Where did they say it?<select name="channel" className={inputCls} required>
             <option value="retailer-in-person">In person</option><option value="retailer-phone">On a call they made to us</option></select></label>
           <label className="text-sm">What they said, and when (8–500 characters)<input name="evidence" minLength={8} maxLength={500} required className={inputCls} /></label>
-          <div><button className={goldBtn} disabled={busy}>Record permission</button> <button type="button" className={ghostBtn} onClick={() => setOpen("")}>Cancel</button></div>
+          <div><button className={goldBtn} disabled={busy || refreshing}>Record permission</button> <button type="button" className={ghostBtn} onClick={() => setOpen("")}>Cancel</button></div>
         </form>
       )}
     </div>

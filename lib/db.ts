@@ -5105,8 +5105,8 @@ export async function shopExposure(distributorId: number, shopId: number): Promi
   );
 }
 
-export type VisitOutcome = "proposed_date" | "payment_reported" | "refused" | "disputed" | "return_claimed" | "not_available" | "asked_for_owner" | "wrong_shop" | "other";
-export const VISIT_OUTCOMES: VisitOutcome[] = ["proposed_date", "payment_reported", "refused", "disputed", "return_claimed", "not_available", "asked_for_owner", "wrong_shop", "other"];
+export type VisitOutcome = "proposed_date" | "payment_reported" | "refused" | "disputed" | "return_claimed" | "not_available" | "asked_for_owner" | "wrong_shop" | "discussed" | "other";
+export const VISIT_OUTCOMES: VisitOutcome[] = ["proposed_date", "payment_reported", "refused", "disputed", "return_claimed", "not_available", "asked_for_owner", "wrong_shop", "discussed", "other"];
 
 export interface FieldVisitRow {
   id: number;

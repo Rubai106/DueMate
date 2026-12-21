@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { canPhoneCall } from "@/lib/call";
+import { practiceBillBlock } from "@/lib/browser-turns";
 import { groqTranscribeWithUsage , groqErrorKind, GROQ_AUTH_FIX } from "@/lib/groq";
 import { requireStaffUser } from "@/lib/auth";
 import { callingGate, callLimitGate, reserveAiUsage, finalizeAiUsage } from "@/lib/workspace";
@@ -66,6 +67,14 @@ export async function POST(req: Request) {
   }
   if (!(await listInvoices(session.distributorId)).some((i) => i.id === invoiceId)) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
+  }
+  // v0.26.2: same practice hard-block as /api/call/respond — a held,
+  // disputed or settled bill is refused before any audio reaches
+  // Groq (canPhoneCall alone missed open-dispute/human-help/
+  // historical holds on a still-OPEN bill).
+  const billBlock = await practiceBillBlock(invoiceId);
+  if (billBlock) {
+    return NextResponse.json({ error: billBlock }, { status: 409 });
   }
   const gate = await canPhoneCall(invoiceId,true);
   if (!gate.ok) {

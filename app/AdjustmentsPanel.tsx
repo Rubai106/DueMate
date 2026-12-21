@@ -98,7 +98,7 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
               {found.map((f) => (
                 <li key={f.id}>
                   <button type="button" className="flex w-full flex-wrap justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-accent-soft/60" onClick={() => setPicked(f)}>
-                    <span>{f.shop_name} · {f.number}{f.status === "DISPUTED" ? " · disputed" : ""}</span>
+                    <span>{f.shop_name} · {f.number}{f.status === "DISPUTED" ? " · disputed — whole bill paused until decided" : ""}</span>
                     <span className="font-mono">owes {formatTaka(remainingOf(f))}{Number(f.pending_adjustments) > 0 ? ` · ${formatTaka(Number(f.pending_adjustments))} already waiting` : ""}</span>
                   </button>
                 </li>
@@ -107,7 +107,7 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
           )}
           {searched !== null && found.length === 0 && !picked && (
             <p role="status" className="mt-3 rounded-lg border border-hairline px-3 py-2 text-sm text-vault-muted">
-              No open or disputed invoice matches &ldquo;{searched}&rdquo;. Check the invoice number or shop name and search again — a settled invoice cannot take a credit note.
+              No invoice that can take a credit note matches &ldquo;{searched}&rdquo;. Check the invoice number or shop name and search again. A disputed or held bill does not appear here — the whole bill is paused until a person decides — and a settled invoice cannot take a credit note.
             </p>
           )}
           {picked && (

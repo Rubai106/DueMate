@@ -22,11 +22,18 @@ export default async function PracticePage() {
     openDisputeReasons(distributorId), invoicePaidTotals(distributorId), isSampleScopeWorkspace(distributorId),
   ]);
   const shopById = new Map(shops.map((shop) => [shop.id, shop]));
-  // Every open invoice is practisable, not one per shop: a shop with
-  // four open bills contributes four entries. Most overdue first, so
-  // the picker opens on the bill that has waited longest.
+  // Every practisable invoice is listed, not one per shop: a shop with
+  // four open bills contributes four entries. Held, disputed and
+  // settled bills never appear in the picker (v0.26.2): only a plain
+  // OPEN bill with no open dispute, no human-help hold and no
+  // historical-review hold can be practised on — the server hard-blocks
+  // the same states (lib/browser-turns.ts practiceBillBlock), so the
+  // picker never offers a start the server then refuses. Consent
+  // gating is unchanged: a no-permission bill still lists, blocked,
+  // with its unblock guidance. Most overdue first, so the picker
+  // opens on the bill that has waited longest.
   const practiceShops = invoices
-    .filter((i) => i.status === "OPEN" || i.status === "DISPUTED")
+    .filter((i) => i.status === "OPEN" && i.human_help !== true && i.historical_hold !== true && !reasons.has(i.id))
     .map((inv) => {
       const shop = shopById.get(inv.shop_id);
       if (!shop) return null;
@@ -40,19 +47,22 @@ export default async function PracticePage() {
       return {
         shopId: shop.id, shopName: shop.name, invoiceId: inv.id, number: inv.number, amount: inv.amount,
         remaining, dueDate: String(inv.due_date).slice(0, 10),
-        disputed: inv.status === "DISPUTED", disputeReason: inv.status === "DISPUTED" ? reasons.get(inv.id) ?? null : null,
+        // Disputed bills are filtered out above; the fields stay so
+        // LiveCall/CallPanel keep their blocked-state defence.
+        disputed: false, disputeReason: null,
         permission: gate.allowed,
         consentLabel: gate.label, consentBlockedState: gate.blockedState, consentReason: gate.reason, consentWithdrawnAt: rec?.withdrawn_at ?? null,
         phone: rec?.withdrawn_at ? "" : shop.phone,
       };
     })
     .filter((x) => x !== null)
-    // Eligible first (not disputed, permission gate open), then most
-    // overdue: the pickers default to the first entry, so the
-    // default must be a conversation that can actually start — a
-    // disputed/no-permission bill that merely waited longest used
-    // to be the opening selection whenever the client-side
-    // eligible-find fell back to entries[0].
+    // Eligible first (permission gate open; disputed/held/settled
+    // bills are already excluded above, so `disputed` is always
+    // false here), then most overdue: the pickers default to the
+    // first entry, so the default must be a conversation that can
+    // actually start — a no-permission bill that merely waited
+    // longest used to be the opening selection whenever the
+    // client-side eligible-find fell back to entries[0].
     .sort((a, b) =>
       Number(b.permission && !b.disputed) - Number(a.permission && !a.disputed) ||
       a.dueDate.localeCompare(b.dueDate) || a.invoiceId - b.invoiceId);
@@ -84,6 +94,11 @@ export default async function PracticePage() {
             Type what a retailer might say, or speak if audio is switched on. Amounts, dates, refusals and disputes are decided by fixed rules, not by the AI.
             Speech and text go to the AI provider only when you press a button here.
           </p>
+          {practiceShops.length === 0 && (
+            <p className="mt-3 rounded-md border border-hairline bg-surface px-4 py-3 text-sm text-vault-muted">
+              No bill can be practised on right now. Held, disputed and settled bills are not listed for practice — pick this up again once a bill is open and clear, or work the held/disputed case from Follow-up.
+            </p>
+          )}
           <div className="mt-4"><LiveCall shops={practiceShops} practice={!demo} /></div>
         </section>
         <details className="mt-8 rounded-md border border-hairline bg-vault-panel p-4">

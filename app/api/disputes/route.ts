@@ -49,5 +49,5 @@ export async function POST(req: Request) {
   let id: number;
   try { id = await openDispute(invoiceId, reason, category as DisputeCategory, undefined, { openedBy: `staff:${session.id}`, disputedAmount }); }
   catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: /disputed amount/.test((e as Error).message) ? 400 : 409 }); }
-  return NextResponse.json({ id, invoiceId, category, message: "Dispute open. Payment asks are paused for this invoice." }, { status: 201 });
+  return NextResponse.json({ id, invoiceId, category, message: "Dispute open. The whole bill is paused — no payment will be asked for on any part of it until a person decides." }, { status: 201 });
 }

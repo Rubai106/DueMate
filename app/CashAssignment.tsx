@@ -81,11 +81,12 @@ export default function CashAssignment({paymentId,amount,receiptAmount,bills,own
       if (response.ok && Array.isArray(data.codes) && data.codes.length) {
         try { sessionStorage.removeItem(`cash-split-${paymentId}`); } catch { /* ignore */ }
         done({codes:data.codes, remainder:Math.max(0,remainder), bills:entered.map(l => `${l.number} (${formatTaka(l.entered)})`)});
-        // Refresh only when fully allocated: with a remainder the
-        // refresh re-renders this panel with the reduced amount and
-        // can erase the success confirmation before it is read
-        // (CI #143). The Refresh Settlement link remains available.
-        if (remainder <= 0) router.refresh();
+        // Always refresh (v0.26.2): skipping it when a remainder was
+        // left unallocated left the settlement/retailer totals stale
+        // until a manual reload. The success text above is captured
+        // in state at success time, so the refresh re-rendering this
+        // panel with the reduced amount cannot erase it (CI #143).
+        router.refresh();
       } else fail(data.error || "Refresh and check the payment before retrying.");
     } catch {
       fail("Result unknown. Check the payment history before retrying — the same request will not allocate twice.");

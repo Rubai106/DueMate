@@ -124,7 +124,7 @@ export default async function RetailersPage({ searchParams }: { searchParams?: P
         ) : (
           <div className="mt-3 overflow-x-auto rounded-xl border border-hairline bg-surface">
             <table className="w-full text-sm">
-              <caption className="sr-only">{rows.length} retailers, most overdue first</caption>
+              <caption className="sr-only">{rows.length} retailer{rows.length === 1 ? "" : "s"}, most overdue first</caption>
               <thead className="border-b border-hairline text-left text-xs text-vault-muted">
                 <tr>
                   <th scope="col" className="px-3 py-2 font-medium">Retailer</th>

@@ -10,6 +10,7 @@ import { workspaceContactWindow } from "@/lib/contact-status";
 import { insideWindow, windowLabel } from "@/lib/contact-window";
 import { Card, Chip, PageHeader, type Tone } from "../kit";
 import { dashboardSession } from "../tenant";
+import pkg from "../../../package.json";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -43,7 +44,8 @@ export default async function SettingsPage() {
   const system = items.filter((i) => !["ai", "bkash"].includes(i.key));
   const systemBad = system.filter((i) => i.required && i.state !== "ok").length;
   const inside = insideWindow(contactWin);
-  const statusText = status === "trial" ? `Trial · ${trialDaysLeft(ws)} day(s) left` : status === "suspended" ? "Suspended" : "Approved";
+  const trialDays = trialDaysLeft(ws);
+  const statusText = status === "trial" ? `Trial · ${trialDays} day${trialDays === 1 ? "" : "s"} left` : status === "suspended" ? "Suspended" : "Approved";
   const Row = ({ i }: { i: NonNullable<ReturnType<typeof by>> }) => (
     <li className="py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -104,6 +106,7 @@ export default async function SettingsPage() {
             <ul className="-my-1 divide-y divide-hairline">{system.map((i) => <Row key={i.key} i={i} />)}</ul>
           </Card>
         </div>
+        <footer className="mt-6 text-center text-xs text-vault-muted">DueMate v{pkg.version}</footer>
       </div>
     </>
   );

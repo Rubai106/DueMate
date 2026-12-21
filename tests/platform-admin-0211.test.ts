@@ -352,7 +352,7 @@ test("invoice numbers are unique per workspace: another tenant's number is neith
   assert.equal((await mkInv(d.cookie, shopD, "INV-001")).status, 201, "another workspace may use the same number");
   const dup = await mkInv(c.cookie, shopC, "INV-001");
   assert.equal(dup.status, 409);
-  assert.match((await dup.json()).error, /you already have an invoice/);
+  assert.match((await dup.json()).error, /^You already have an invoice with this number\.$/);
   // Khata import in D of a number only C uses is created, not skipped.
   const imp = await importRoute.POST(post("http://localhost/api/import/confirm", d.cookie, {
     rows: [{ shopName: "Delta Shop", number: "INV-777", amount: 500, dueDate: "2026-12-21" }],

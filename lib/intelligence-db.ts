@@ -712,6 +712,8 @@ export async function onboardingProgress(distributorId: number) {
   // seeded rows are not this workspace's progress.
   const real = (v: number) => (demoData ? 0 : v);
   const shops = real(n(r?.shops)), invoices = real(n(r?.invoices));
+  // v0.26.2 wording: real plurals in setup evidence and warnings.
+  const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
   // v0.25.0 — four steps, in the order a distributor actually works:
   // business details, retailers + invoices, team (optional), first contact.
   const steps: OnboardingStep[] = [
@@ -722,24 +724,24 @@ export async function onboardingProgress(distributorId: number) {
     { key: "records", label: "Add your retailers and their invoices", href: "/dashboard/add-records",
       hint: "Type them in, or import a CSV/Excel file or a khata photo. You review every row before it counts.",
       done: shops > 0 && invoices > 0,
-      evidence: shops || invoices ? `${shops} retailer(s), ${invoices} invoice(s), ${real(n(r?.imports))} import(s)` : "Nothing added yet" },
+      evidence: shops || invoices ? `${plural(shops, "retailer", "retailers")}, ${plural(invoices, "invoice", "invoices")}, ${plural(real(n(r?.imports)), "import", "imports")}` : "Nothing added yet" },
     { key: "team", label: "Add your team (optional)", href: "/dashboard/team",
       hint: "Accountant, staff and SR accounts, each with only the access their job needs. Skip it if you work alone.",
       done: real(n(r?.users)) > 1 || real(n(r?.routes)) > 0,
-      evidence: `${real(n(r?.users))} active user(s), ${real(n(r?.routes))} route(s)` },
+      evidence: `${plural(real(n(r?.users)), "active user", "active users")}, ${plural(real(n(r?.routes)), "route", "routes")}` },
     { key: "first-contact", label: "Contact your first retailer", href: "/dashboard/queue",
       hint: "Pick someone from Follow-up, call or visit them, and record what happened — or send them their bill link.",
       done: real(n(r?.follow_ups)) > 0 || real(n(r?.retailer_links)) > 0,
       evidence: real(n(r?.follow_ups)) || real(n(r?.retailer_links))
-        ? `${real(n(r?.follow_ups))} follow-up(s) recorded, ${real(n(r?.retailer_links))} bill link(s) sent` : "No contact recorded yet" },
+        ? `${plural(real(n(r?.follow_ups)), "follow-up", "follow-ups")} recorded, ${plural(real(n(r?.retailer_links)), "bill link", "bill links")} sent` : "No contact recorded yet" },
   ];
   const warnings: string[] = [];
   if (demoData) warnings.push("This is the disposable sample dataset. Seeded shops and invoices are sample data and do not count as onboarding progress.");
   if (r?.workspace_status === "trial") warnings.push("Workspace is on trial: bookkeeping is open, but AI-assisted browser negotiation and bKash payment links unlock after approval.");
   if (r?.workspace_status === "suspended") warnings.push("Workspace is suspended: AI-assisted negotiation is off. Contact DueMate support.");
   if (!process.env.RETAILER_LINK_SECRET?.trim()) warnings.push("RETAILER_LINK_SECRET is not set: retailer links use a per-process fallback secret and die on restart. Set it before sending real links.");
-  if (shops > 0 && n(r?.shops_no_phone) > 0) warnings.push(`${n(r.shops_no_phone)} shop(s) have no phone number — follow-up by phone is impossible until one is added.`);
-  if (shops > 0 && n(r?.shops_no_consent_record) > 0) warnings.push(`${n(r.shops_no_consent_record)} shop(s) have no call-permission record — calls stay blocked until the retailer grants permission.`);
-  if (invoices > 0 && n(r?.in_review) > 0) warnings.push(`${n(r.in_review)} invoice(s) are held for historical review — follow-up on them is blocked until the owner decides.`);
+  if (shops > 0 && n(r?.shops_no_phone) > 0) warnings.push(`${plural(n(r.shops_no_phone), "shop has", "shops have")} no phone number — follow-up by phone is impossible until one is added.`);
+  if (shops > 0 && n(r?.shops_no_consent_record) > 0) warnings.push(`${plural(n(r.shops_no_consent_record), "shop has", "shops have")} no call-permission record — calls stay blocked until the retailer grants permission.`);
+  if (invoices > 0 && n(r?.in_review) > 0) warnings.push(`${plural(n(r.in_review), "invoice is", "invoices are")} held for historical review — follow-up on them is blocked until the owner decides.`);
   return { steps, warnings, demoData, doneCount: steps.filter((s) => s.done).length };
 }

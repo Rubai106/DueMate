@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { formatTaka, parseTakaInput } from "@/lib/format";
@@ -53,6 +53,11 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
   const [saved, setSaved] = useState<{ text: string; proposal?: { id: number; amount: number; date: string } } | null>(null);
   const key = useRef("");
   const router = useRouter();
+  // router.refresh() is async (SettlementBlocks pattern): hold the
+  // busy state until the refreshed bill brief lands, so "Last
+  // follow-up" above never reads stale after a saved visit/call.
+  const [refreshing, startRefresh] = useTransition();
+  const refresh = () => startRefresh(() => router.refresh());
 
   const OUTCOMES: { k: Outcome; label: string; hint?: string }[] = [
     { k: "no_answer", label: mode === "visit" ? "Retailer was not at the shop" : "No answer" },
@@ -110,7 +115,7 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
       const amount = parseTakaInput(String(f.get("amount") || 0)) || 0, pd = String(f.get("proposedDate") || "");
       setSaved({
         text: result === "stop" ? "Recorded. This retailer will not be contacted again unless they grant permission themselves."
-          : result === "dispute" ? "Dispute opened. Collection on this bill is paused until a person decides."
+          : result === "dispute" ? "Dispute opened. The whole bill is paused — even if only part of it is disputed, nothing on it may be asked for until a person decides."
           : result === "help" ? "Help request recorded. Collection on this bill is paused and the case is on the Disputes page."
           : result === "proposed" || result === "accepted" ? "Proposal recorded. It is not a commitment yet — the retailer answers on their own link, or staff record their answer in person with the retailer present."
           : result === "payment_reported" ? "Recorded as a report. Nothing is counted until the cash is recorded and the owner verifies it (Money → Payments)."
@@ -118,7 +123,7 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
           : "Recorded. The balance is unchanged.",
         proposal: body.proposalId ? { id: Number(body.proposalId), amount, date: pd } : undefined,
       });
-      router.refresh();
+      refresh();
     } catch { setError("The result is unknown. Press save again — the same entry is never recorded twice."); }
     finally { setBusy(false); }
   }
@@ -228,7 +233,7 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
             <div className="grid gap-3">
               <label className="text-sm">What is the problem?<select className={inputCls} name="category" required><option value="">Choose</option>
                 {DISPUTE_TYPES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-              <label className="text-sm">Amount disputed (৳) — leave empty if the whole bill<input className={inputCls} name="amount" inputMode="numeric" pattern="[0-9,]*" /></label>
+              <label className="text-sm">Amount disputed (৳) — leave empty if the whole bill. Even a part dispute pauses the whole bill until a person decides.<input className={inputCls} name="amount" inputMode="numeric" pattern="[0-9,]*" /></label>
               <label className="text-sm">Describe it in their words (the retailer can see this)<textarea className={inputCls} name="detail" minLength={4} maxLength={300} required /></label>
             </div>
           )}
@@ -238,7 +243,7 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
           )}
           {outcome && outcome !== "dispute" && <label className="text-sm">Note (optional)<input className={inputCls} name="note" maxLength={300} /></label>}
           {error && <p role="alert" className="text-sm font-semibold text-[#a1261b]">{error}</p>}
-          <div><button className={goldBtn} disabled={busy || !outcome}>{busy ? "Saving…" : outcome === "stop" ? "Record: do not contact" : outcome === "dispute" ? "Open dispute" : "Save"}</button></div>
+          <div><button className={goldBtn} disabled={busy || refreshing || !outcome}>{busy ? "Saving…" : outcome === "stop" ? "Record: do not contact" : outcome === "dispute" ? "Open dispute" : "Save"}</button></div>
         </form>
       ) : null}
 
@@ -328,6 +333,7 @@ function Handover({ c, proposal, onClose }: { c: CaseProps; proposal: { id: numb
   const [msg, setMsg] = useState("");
   const [result, setResult] = useState("");
   const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
   const L = (b: string, e: string) => (bn ? b : e);
   async function answer(decision: "confirm" | "decline") {
     setBusy(true); setMsg("");
@@ -336,7 +342,7 @@ function Handover({ c, proposal, onClose }: { c: CaseProps; proposal: { id: numb
         body: JSON.stringify({ decision, typedAmount: typed }) });
       const b = await r.json().catch(() => ({}));
       if (!r.ok) { setMsg(b.error || L("সংরক্ষণ হয়নি।", "Not saved.")); return; }
-      setResult(decision); setStep("done"); router.refresh();
+      setResult(decision); setStep("done"); startRefresh(() => router.refresh());
     } finally { setBusy(false); }
   }
   return (
@@ -369,7 +375,7 @@ function Handover({ c, proposal, onClose }: { c: CaseProps; proposal: { id: numb
         {step === "done" && (<>
           <h2 lang={bn ? "bn" : "en"} className="text-xl font-semibold">{result === "confirm" ? L("ধন্যবাদ — নিশ্চিত হয়েছে", "Thank you — confirmed") : L("ধন্যবাদ — আপনি না বলেছেন", "Thank you — you said no")}</h2>
           <p lang={bn ? "bn" : "en"} className="mt-2">{L("এখন ডিভাইসটি কর্মীকে ফেরত দিন।", "Please hand the device back to the staff member.")}</p>
-          <button type="button" className={goldBtn + " mt-5"} onClick={onClose}>Back to DueMate (staff)</button>
+          <button type="button" className={goldBtn + " mt-5"} disabled={refreshing} onClick={onClose}>Back to DueMate (staff)</button>
         </>)}
       </div>
     </div>

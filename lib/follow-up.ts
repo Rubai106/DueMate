@@ -1,5 +1,5 @@
 import { isUsableBDPhone } from "./phones.ts";
-import { getPool, withTx, openDispute, setPermission, DISPUTE_CATEGORIES, type DisputeCategory } from "./db.ts";
+import { getPool, withTx, openDispute, setPermission, DISPUTE_CATEGORIES, type DisputeCategory, type VisitOutcome } from "./db.ts";
 import { validatePromiseDate } from "./rules.ts";
 import { recordContact, evaluateCollectionPolicy } from "./intelligence-db.ts";
 import { recordProposal } from "./commitments.ts";
@@ -38,6 +38,19 @@ export const NEEDS_IDENTITY: FollowUpOutcome[] = ["discussed", "proposed", "acce
 /** Labels for rows written before v0.24.0. */
 export const LEGACY_OUTCOME_LABEL: Record<string, string> = { proposal: "Terms discussed (entry before v0.24 — not a proposal)" };
 export const outcomeLabel = (r: string) => (FOLLOW_UP_OUTCOMES as Record<string, string>)[r] ?? LEGACY_OUTCOME_LABEL[r] ?? r;
+
+/** Follow-up result -> field-visit outcome (Routes read side:
+ * OUTCOME_LABEL in app/RoutesPanel.tsx). "discussed" (talked, no
+ * amount or date) is its own outcome — it used to fall through to
+ * "other", so Routes showed "Other" for a real conversation. */
+export function visitOutcomeForResult(result: string): VisitOutcome {
+  return result === "proposed" || result === "accepted" ? "proposed_date"
+    : result === "payment_reported" ? "payment_reported"
+    : result === "dispute" ? "disputed"
+    : result === "discussed" ? "discussed"
+    : result === "unavailable" || result === "missed" ? "not_available"
+    : result === "declined" || result === "stop" ? "refused" : "other";
+}
 
 // Legacy payloads (no channel) carry no identity record, so they may
 // only report outcomes that neither discuss the account nor open a
@@ -173,11 +186,7 @@ const who="staff:"+actor;
     // Same transaction, mapped outcome; Routes/visits-today/review
     // queue now agree with the bill's history.
     if (channel === "visit") {
-      const visitOutcome = result === "proposed" || result === "accepted" ? "proposed_date"
-        : result === "payment_reported" ? "payment_reported"
-        : result === "dispute" ? "disputed"
-        : result === "unavailable" || result === "missed" ? "not_available"
-        : result === "declined" || result === "stop" ? "refused" : "other";
+      const visitOutcome = visitOutcomeForResult(result);
       await c.query(`INSERT INTO field_visits (distributor_id, shop_id, invoice_id, recorded_by, outcome, proposed_amount, proposed_date, note)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
         [tenant, shop.id, invoiceId, actor, visitOutcome,

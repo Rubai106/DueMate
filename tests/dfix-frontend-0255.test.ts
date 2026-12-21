@@ -38,7 +38,8 @@ test("D3: sidebar badges say what they count", () => {
 test("D4: practice lists every open invoice, most overdue first, at outstanding", () => {
   const page = read("app/dashboard/practice/page.tsx");
   assert.doesNotMatch(page, /byShop|const primary/);
-  assert.match(page, /invoices\s*\n?\s*\.filter\(\(i\) => i\.status === "OPEN" \|\| i\.status === "DISPUTED"\)/);
+  // v0.26.2: held/disputed/settled bills are excluded from Practice.
+  assert.match(page, /invoices\s*\n?\s*\.filter\(\(i\) => i\.status === "OPEN" && i\.human_help !== true && i\.historical_hold !== true && !reasons\.has\(i\.id\)\)/);
   assert.match(page, /a\.dueDate\.localeCompare\(b\.dueDate\)/);
   for (const f of ["app/LiveCall.tsx", "app/CallPanel.tsx"]) {
     const src = read(f);
