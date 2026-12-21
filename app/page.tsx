@@ -395,6 +395,9 @@ export default async function LandingPage() {
             <a href="/terms" className="inline-flex min-h-[2.25rem] items-center py-2 text-[0.88rem] text-muted hover:text-ink">
               Terms
             </a>
+            <a href="/docs" className="inline-flex min-h-[2.25rem] items-center py-2 text-[0.88rem] text-muted hover:text-ink">
+              Docs
+            </a>
             <a href="/register" className="inline-flex min-h-[2.25rem] items-center py-2 text-[0.88rem] font-semibold text-accent hover:text-accent-panel">
               Create your workspace
             </a>
