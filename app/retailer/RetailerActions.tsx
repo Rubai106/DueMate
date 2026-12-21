@@ -50,7 +50,7 @@ export function ConfirmForm({ invoiceId, amount, balanceVersion, t }: { invoiceI
 
   return (
     <div className="mt-3">
-      <p className="text-xs uppercase tracking-wider text-vault-muted">{t.confirmHeading}</p>
+      <p className="text-xs text-vault-muted">{t.confirmHeading}</p>
       <div className="mt-2 grid grid-cols-2 gap-2">
         <input className={inputCls} type="number" min="1" max={amount} value={value} disabled={confirmed} onChange={(e) => setValue(e.target.value)} aria-label={t.amountLabel} />
         <input className={inputCls} placeholder={t.notePlaceholder} value={note} disabled={confirmed} onChange={(e) => setNote(e.target.value)} />
@@ -92,7 +92,7 @@ export function DeleteCallHistoryForm({ t }: { t: RetailerStrings }) {
 
   return (
     <div className="mt-3">
-      <p className="text-xs uppercase tracking-wider text-vault-muted">{t.deleteHeading}</p>
+      <p className="text-xs text-vault-muted">{t.deleteHeading}</p>
       <p className="mt-2 text-sm leading-relaxed text-vault-muted">
         {t.deleteBody}
       </p>
@@ -151,7 +151,7 @@ export function ConsentGrantForm({ t, alreadyGranted, source = null }: {
       : t.consentGranted;
   return (
     <div className="mt-3">
-      <p className="text-xs uppercase tracking-wider text-vault-muted">{t.consentHeading}</p>
+      <p className="text-xs text-vault-muted">{t.consentHeading}</p>
       <p className="mt-2 text-sm leading-relaxed text-vault-muted">
         {granted ? grantedText : t.consentBody}
       </p>
@@ -199,7 +199,7 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
 
   return (
     <div className="mt-3">
-      <p className="text-xs uppercase tracking-wider text-vault-muted">{t.payHeading}</p>
+      <p className="text-xs text-vault-muted">{t.payHeading}</p>
       {sandbox && (
         <p className="mt-2 rounded-xl border border-[#e2136e]/50 bg-[#fde7f1] px-4 py-3 text-sm font-semibold text-[#8a0f45]">
           {t.paySandbox}
@@ -320,7 +320,7 @@ export function DisputeForm({ invoiceId, invoiceNumber, remaining, t }: { invoic
 
   return (
     <div className="mt-3">
-      <p className="text-xs uppercase tracking-wider text-vault-muted">{t.disputeHeading}</p>
+      <p className="text-xs text-vault-muted">{t.disputeHeading}</p>
       {done ? <p role="status" className="mt-2 text-sm font-semibold text-accent">✓ {t.disputeSuccess}</p> : <>
       <select aria-label={t.disputeChooseType} className={inputCls + " mt-2"} value={category} onChange={(e) => setCategory(e.target.value)}>
         <option value="" className="text-black">{t.disputeChooseType}</option>
@@ -381,7 +381,7 @@ export function WeeklyCapForm({ currentCap, t }: { currentCap: number; t: Retail
 
   return (
     <div className="mt-3">
-      <p className="text-xs uppercase tracking-wider text-vault-muted">{t.capHeading}</p>
+      <p className="text-xs text-vault-muted">{t.capHeading}</p>
       <p className="mt-2 text-sm leading-relaxed text-vault-muted">
         {fill(t.capBody, { cap: formatTaka(currentCap) })}
       </p>

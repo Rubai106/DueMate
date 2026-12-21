@@ -45,7 +45,8 @@ export default function StaffBar({ initialMe }: { initialMe?: Me | null }) {
  {me.mustChangePassword ? (
  <span className="text-[#7a5500]">Change your password to unlock staff features</span>
  ) : null}
- <span className="min-w-0 truncate text-vault-muted">
+ <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent-soft text-xs font-bold uppercase text-accent">{displayUsername(me.username ?? "").slice(0, 1)}</span>
+ <span className="-ml-1.5 min-w-0 truncate text-vault-muted">
  <b className="font-semibold text-vault-ink">{displayUsername(me.username ?? "")}</b> · {ROLE[me.role ?? ""] ?? me.role}
  </span>
  {me.mustChangePassword ? (

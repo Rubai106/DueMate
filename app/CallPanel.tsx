@@ -94,10 +94,10 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  {/* TRAINING MATERIAL ONLY: fixed scripted preview. No live dispute
      controls here — practice must never mutate a real record; real
      disputes are worked from Agreements · Disputes. */}
- <p className="mb-4 inline-block rounded-full border border-amber-400/50 bg-amber-400/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#7a5500]">
+ <p className="mb-4 inline-block rounded-full border border-amber-400/50 bg-amber-400/10 px-3 py-1 text-[11px] font-bold text-[#7a5500]">
   Training material only — scripted sample, not a real call
  </p>
- <label className="block text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ <label className="block text-xs font-semibold text-vault-muted">
  Shop for this call script
  <select
  className={inputCls + " mt-2"}

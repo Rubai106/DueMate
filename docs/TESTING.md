@@ -1,5 +1,25 @@
 # Testing (v0.26.0)
 
+## v0.27.0 results (22 December 2026, UI/UX refresh — local build sandbox: PostgreSQL 16, production build, disposable `duemate_test`, `duemate_j_demo`, `duemate_demo`, `shota_demo`; never the live database)
+
+| Check | Result |
+|---|---|
+| `npm test` | 1,340 tests — 1,339 pass, 1 fail (the SheetJS 0.20.3 CDN pin, which this sandbox cannot fetch; identical on `main`) |
+| `npx tsc --noEmit` / `npm run lint` / `npm run build` | pass / 0 errors, 428 warnings (same as `main`) / pass |
+| `scripts/journeys-0260.mjs` | 109 checks, 0 failed (call-only checks skipped: run between 23:00 and 06:00 Dhaka, as on `main`) |
+| `scripts/cash-review.mjs` | pass |
+| `scripts/browser-check-interactions.mjs` | 20/20 |
+| `scripts/browser-check-hardening.mjs` | 40/40 (after the owner's first-run password change) |
+| `scripts/uiux-check-0270.mjs` (new: moved/restyled controls, tel: link, follow-up save, language toggle, overflow at 1280/390/360) | 26/26 |
+
+Run the new check against a production build with contact hours open:
+
+```
+BASE=http://127.0.0.1:3471 OWNER_PW=<owner password> CHROME=/usr/bin/google-chrome node scripts/uiux-check-0270.mjs
+```
+
+Details and the functionality-preservation method: [UIUX-REPORT-0270.md](UIUX-REPORT-0270.md).
+
 ## v0.26.0 results (20 December 2026, local build sandbox: PostgreSQL 16, production build, disposable `duemate_test`, `duemate_j_demo`, `duemate_demo`; never the live database)
 
 The table below is the local build-sandbox run. Since then the branch was **merged to `main` via PR #53 (`eb504b5`) and is live, with CI green** — CI installs the pinned SheetJS 0.20.3, so the one local failure below does not occur there. A post-merge blocker fix (a real retailer opt-out survives a phone correction, migration 0039 + regression test 8b) is live on top; it adds one regression test to the counts below.

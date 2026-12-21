@@ -1,3 +1,5 @@
+// SUPERSEDED by scripts/journeys-0260.mjs (v0.26.0) — kept for reference;
+// it fails on current UI (ambiguous Save button). Do not use for gating.
 // v0.25.0 — the brief's eight end-to-end journeys, against a production
 // build and a DISPOSABLE database whose name ends in _demo.
 //

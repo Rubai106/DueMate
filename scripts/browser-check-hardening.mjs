@@ -17,6 +17,9 @@
 //   CHROME         Chrome/Chromium executable (default /usr/bin/google-chrome)
 //   OUT            optional directory for a JSON report + screenshots
 //
+// First run against a fresh demo database: sign in once and change the
+// bootstrap owner first-run password first, or checks fail with must-change.
+//
 // Exit 0 = every check passed; 1 = at least one check failed;
 // 2 = could not run (missing password / browser launch failure).
 // Read-only: it signs in and renders pages; it writes nothing.

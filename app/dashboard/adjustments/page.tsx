@@ -40,10 +40,10 @@ export default async function AdjustmentsPage() {
             {policy.adjustment_approval === "owner_only" ? " Only the owner approves." : " The owner or an accountant approves."}
             {" "}Nobody approves their own note{policy.owner_self_approval ? ", except the owner when self-approval is switched on" : ""}.
           </p>
-          <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <div><dt className="text-xs text-vault-muted">Waiting for approval (shown first below)</dt><dd className="font-vault text-xl">{waiting.length} · {formatTaka(waiting.reduce((s, a) => s + a.amount, 0))}</dd></div>
-            <div><dt className="text-xs text-vault-muted">Approved — choose “Approved” in the list below to see them</dt><dd className="font-vault text-xl">{approved.length} · {formatTaka(approvedTotal)}</dd></div>
-            <div><dt className="text-xs text-vault-muted">Drafts · Rejected</dt><dd className="font-vault text-xl">{drafts} · {rejected}</dd></div>
+          <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 [&>div]:rounded-lg [&>div]:border [&>div]:border-hairline [&>div]:bg-[#f7f9f8] [&>div]:px-3 [&>div]:py-2.5">
+            <div><dt className="text-xs text-vault-muted">Waiting for approval (shown first below)</dt><dd className="mt-1 font-mono text-xl font-semibold tabular-nums">{waiting.length} · {formatTaka(waiting.reduce((s, a) => s + a.amount, 0))}</dd></div>
+            <div><dt className="text-xs text-vault-muted">Approved — choose “Approved” in the list below to see them</dt><dd className="mt-1 font-mono text-xl font-semibold tabular-nums">{approved.length} · {formatTaka(approvedTotal)}</dd></div>
+            <div><dt className="text-xs text-vault-muted">Drafts · Rejected</dt><dd className="mt-1 font-mono text-xl font-semibold tabular-nums">{drafts} · {rejected}</dd></div>
           </dl>
         </section>
         <AdjustmentsPanel

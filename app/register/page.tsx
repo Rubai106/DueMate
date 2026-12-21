@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { isUsableBDPhone } from "@/lib/phones";
 import { inputCls, goldBtn, cardCls } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
+import Wordmark from "@/app/Wordmark";
 
 // Self-serve registration (v0.21.0). Plain and honest copy: what the
 // trial includes, what the limits are, and what unlocks after
@@ -66,14 +67,17 @@ export default function RegisterPage() {
 
   return (
     <main className="relative z-10 mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 py-12 text-center">
-      <a href="/" className="text-[1.7rem] font-extrabold tracking-[-0.02em] text-ink">
-        Due<span className="text-accent">Mate</span>
-      </a>
+      <Wordmark />
       <h1 className="mt-6 font-display text-4xl font-black">
         Create your workspace
       </h1>
-      <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-vault-muted">
-        30-day free trial · up to 20 shops and 100 invoices.
+      {/* v0.27.0: the trial terms as chips; the two limits stay in words. */}
+      <ul className="mx-auto mt-4 flex max-w-md flex-wrap justify-center gap-2 text-xs font-semibold text-accent">
+        <li className="rounded-full bg-accent-soft px-3 py-1">30-day free trial</li>
+        <li className="rounded-full bg-accent-soft px-3 py-1">Up to 20 shops</li>
+        <li className="rounded-full bg-accent-soft px-3 py-1">Up to 100 invoices</li>
+      </ul>
+      <p className="mx-auto mt-3 max-w-sm text-[0.82rem] leading-relaxed text-vault-muted">
         bKash links unlock after approval. The Bangla AI conversation is practice-only training, not a live negotiator.
       </p>
 
@@ -125,7 +129,7 @@ export default function RegisterPage() {
         <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-sm leading-relaxed text-vault-muted">
           <input
             type="checkbox"
-            className="mt-1 h-4 w-4 flex-none accent-[#17603c]"
+            className="mt-1 h-4 w-4 flex-none accent-[#136a4f]"
             checked={consent}
             onChange={(e) => setConsent(e.target.checked)}
           />

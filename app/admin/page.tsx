@@ -31,7 +31,7 @@ export default async function AdminPage() {
 
   return (
     <main className="relative z-10 mx-auto max-w-2xl px-5 pb-24 pt-16 text-center">
-      <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-vault-gold">DueMate · Staff admin</p>
+      <p className="font-mono text-[11px] text-vault-gold">DueMate · Staff admin</p>
       <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">
         Staff{" "}accounts.
       </h1>

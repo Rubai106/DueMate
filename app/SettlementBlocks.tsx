@@ -47,10 +47,12 @@ export interface TrxNoteItem {
  createdAt: string;
 }
 
+// v0.27.0: the shared card surface and a real section title (sentence
+// case, ink) instead of a tiny grey mono label.
 const blockCls =
- "rounded-2xl border border-hairline bg-surface p-5 text-left sm:p-6";
+ "rounded-xl border border-hairline bg-surface p-5 text-left shadow-card sm:p-6";
 const blockTitle =
- "font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted";
+ "block text-base font-semibold text-vault-ink";
 
 export default function SettlementBlocks({
  openInvoices,
@@ -285,7 +287,7 @@ export default function SettlementBlocks({
  >
  {busy === `confirm-${p.id}` ? "Confirming…" : p.invoiceId === null ? "Confirm cash received" : p.invoiceRemaining != null && p.amount > p.invoiceRemaining ? "Cannot confirm — larger than the bill" : "Confirm — count it as paid"}
  </button>
- <label className="mt-3 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ <label className="mt-3 block text-xs font-semibold text-vault-muted">
  Why reject this pending cash? (recorded; it can never be confirmed afterwards)
  <input
  className={inputCls + " mt-1"}
@@ -315,11 +317,10 @@ export default function SettlementBlocks({
  {hasInvoices && (
  <div id="record" className={blockCls + " scroll-mt-4"}>
  <span className={blockTitle}>Record cash for a bill</span>
- <p className="mt-3 text-sm leading-relaxed text-vault-ink/70">
- Record the cash you collected. The owner must confirm it before
- the invoice counts it as paid — recording alone settles nothing.
+ <p className="mt-1 text-sm leading-relaxed text-vault-muted">
+ Recorded cash is <b className="text-vault-ink">reported</b>, not paid. The owner must confirm it before the invoice counts it.
  </p>
- <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ <label className="mt-4 block text-xs font-semibold text-vault-muted">
  Invoice — Cash
  <select
  className={inputCls + " mt-2"}
@@ -374,12 +375,10 @@ export default function SettlementBlocks({
      until then. */}
  <div className={blockCls}>
  <span className={blockTitle}>Cash with no bill yet</span>
- <p className="mt-3 text-sm leading-relaxed text-vault-ink/70">
- Someone handed over cash with no invoice to attach it to. Record
- the amount and shop. An owner must confirm the cash and assign
- it to an invoice before that balance changes.
+ <p className="mt-1 text-sm leading-relaxed text-vault-muted">
+ Cash with no invoice yet. An owner confirms it and assigns it to an invoice before any balance changes.
  </p>
- <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ <label className="mt-4 block text-xs font-semibold text-vault-muted">
  Shop — cash received offline
  <select
  className={inputCls + " mt-2"}
@@ -428,12 +427,9 @@ export default function SettlementBlocks({
  {hasInvoices && (
  <div className={blockCls}>
  <span className={blockTitle}>bKash transaction number</span>
- <p className="mt-3 text-sm leading-relaxed text-vault-ink/70">
- The retailer pays on their own phone — tap Pay with bKash on
- their bills link. After they pay, write down the bKash
- transaction number they show you. This is a note only: it
- never marks anything paid. The owner checks it against the
- bKash statement.
+ <p className="mt-1 text-sm leading-relaxed text-vault-muted">
+ Write down the transaction number the retailer shows you after paying on their bills link. This is a note only: it
+ never marks anything paid — the owner checks it against the bKash statement.
  </p>
  {/* bKash sandbox vs live, unmistakable (v0.11.16). */}
  <p className="mt-2 text-xs font-semibold leading-relaxed text-[#7a5500]">
@@ -441,7 +437,7 @@ export default function SettlementBlocks({
  ? "bKash: Sandbox — test payments only, no real money moves."
  : "bKash: Live — real payments."}
  </p>
- <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ <label className="mt-4 block text-xs font-semibold text-vault-muted">
  Invoice — bKash note
  <select
  className={inputCls + " mt-2"}
@@ -481,7 +477,7 @@ export default function SettlementBlocks({
  )}
  {trxNotes.length > 0 && (
  <div className="mt-4 space-y-2 border-t border-dashed border-hairline pt-3">
- <p className="text-xs uppercase tracking-wider text-vault-muted">Noted transaction numbers</p>
+ <p className="text-xs text-vault-muted">Noted transaction numbers</p>
  {trxNotes.map((n) => (
  <p key={n.id} className="text-sm text-vault-ink/75">
  <span className="font-mono text-xs text-vault-muted">{n.trxNumber}</span>

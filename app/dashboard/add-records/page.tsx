@@ -48,11 +48,11 @@ export default async function AddRecordsPage({ searchParams }: { searchParams?: 
           </div>
           <div className="mt-6 grid gap-8 lg:grid-cols-2 lg:gap-0">
             <div className="lg:pr-8">
-              <h3 className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-vault-gold">Add a shop</h3>
+              <h3 className="text-xs font-semibold text-vault-gold">Add a shop</h3>
               <div className="mt-3"><AddShopForm /></div>
             </div>
             <div className="border-t border-vault-gold/20 pt-8 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
-              <h3 className="font-mono text-[0.62rem] uppercase tracking-[0.18em] text-vault-gold">Add an invoice</h3>
+              <h3 className="text-xs font-semibold text-vault-gold">Add an invoice</h3>
               <div className="mt-3"><AddInvoiceForm shops={shops.map((s) => ({ id: s.id, name: s.name, phone: s.phone }))} initialShopId={initialShopId} /></div>
             </div>
           </div>

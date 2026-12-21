@@ -87,7 +87,7 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
   return (
     <div className="space-y-6">
       <div className={`${cardCls} text-left`}>
-        <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">Staff accounts</p>
+        <p className="font-mono text-[11px] text-vault-muted">Staff accounts</p>
         <div className="mt-3 space-y-2">
           {users.map((u) => {
             const soleAdmin =
@@ -135,7 +135,7 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
       </div>
 
       <div className={`${cardCls} text-left`}>
-        <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">Create an account</p>
+        <p className="font-mono text-[11px] text-vault-muted">Create an account</p>
         <p className="mt-2 text-xs leading-relaxed text-vault-muted">
           New accounts must change their password on first sign-in before any staff feature works.
         </p>

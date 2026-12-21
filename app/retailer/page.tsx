@@ -86,13 +86,13 @@ export default async function RetailerPage({
   if (!shop) {
     return (
       <main lang={lang === "bn" ? "bn" : "en"} className="relative z-10 mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-4 py-12 text-left">
-        <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-vault-gold">{t.eyebrow}</p>
-        <h1 className="mt-2 font-display text-2xl font-bold">
-          {t.hero}
-        </h1>
-        <div className="mt-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="inline-flex items-center gap-2 text-sm font-semibold text-vault-gold"><span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-lg bg-accent text-[0.85rem] font-extrabold text-white">D</span>{t.eyebrow}</p>
           <RetailerLanguageToggle lang={lang} label={t.toggleLabel} />
         </div>
+        <h1 className="mt-5 font-display text-2xl font-bold">
+          {t.hero}
+        </h1>
         <div className={`mt-8 w-full ${cardCls} text-left`}>
           <p className="text-sm leading-relaxed text-[#454b42]">
             {t.noShopIntro}
@@ -153,12 +153,12 @@ export default async function RetailerPage({
               <b className="block font-display text-2xl font-black">{formatTaka(remaining)}</b><small>{lang === "bn" ? "মূল চালান" : "Original invoice"} {formatTaka(inv.amount)}</small><small className="block">{lang==="bn"?"যাচাইকৃত পরিশোধ":"Verified payments"} {formatTaka(Number(inv.allocated_total ?? 0))}</small>
               {Number(inv.credited_total ?? 0) > 0 && <small className="block">{lang==="bn"?"অনুমোদিত ক্রেডিট নোট (ফেরত/ছাড়)":"Approved credit notes (returns/discounts)"} {formatTaka(Number(inv.credited_total))}</small>}
               <span
-                className={`text-[10px] font-semibold uppercase tracking-wider ${
+                className={`mt-1.5 inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${
                   inv.status === "SETTLED"
-                    ? "text-accent"
+                    ? "bg-[#e3f1e6] text-[#1d5b2c] ring-[#bcdcc4]"
                     : inv.status === "DISPUTED"
-                      ? "text-[#b3261e]"
-                      : "text-vault-goldsoft"
+                      ? "bg-[#fbe5e2] text-[#8e2318] ring-[#f0c1ba]"
+                      : "bg-[#fbf1d3] text-[#6b4a00] ring-[#ecd894]"
                 }`}
               >
                 {inv.status === "SETTLED" ? t.statusSettled : inv.status === "DISPUTED" ? t.statusDisputed : inv.status === "OPEN" ? t.statusOpen : lang==="bn"?"আদায় স্থগিত":"Collection paused"}
@@ -207,34 +207,39 @@ export default async function RetailerPage({
   );
 
   return (
-    <main lang={lang === "bn" ? "bn" : "en"} className="relative z-10 mx-auto max-w-2xl px-4 pb-20 pt-5 text-left">
-      <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-vault-gold">{t.eyebrow}</p>
-      <h1 className="mt-2 font-display text-2xl font-bold">
-        {t.hero}
-      </h1>
-      <div className="mt-6">
+    <main lang={lang === "bn" ? "bn" : "en"} className="relative z-10 mx-auto max-w-xl px-4 pb-20 pt-4 text-left">
+      {/* v0.27.0: one column, one width; identity + language first, then
+          the total, then each bill as a card. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="inline-flex items-center gap-2 text-sm font-semibold text-vault-gold"><span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-lg bg-accent text-[0.85rem] font-extrabold text-white">D</span>{t.eyebrow}</p>
         <RetailerLanguageToggle lang={lang} label={t.toggleLabel} />
       </div>
-      <p className="mt-2 text-sm leading-relaxed text-vault-muted">
+      <h1 className="mt-4 font-display text-2xl font-bold leading-snug">
+        {t.hero}
+      </h1>
+      <p className="mt-1.5 text-sm leading-relaxed text-vault-muted">
         {fill(t.shopIntro, { shop: shop.name })} · {distributor}
       </p>
       {!number && invoices.length > 0 && (
-        <section aria-label={lang==="bn" ? "মোট বাকি" : "Total owed"} className="mt-4 rounded-md border border-hairline bg-vault-panel px-4 py-3">
-          <p className="text-sm text-vault-muted">{lang==="bn" ? "মোট বাকি" : "Total still owed"}</p>
-          <p className="font-display text-3xl font-black">{formatTaka(owedTotal)}</p>
-          <p className="text-sm text-vault-muted">{lang==="bn" ? `${openCount}টি বিল · শুধু যাচাই করা পরিশোধ বাদ দেওয়া হয়েছে` : `${openCount} unpaid bill${openCount === 1 ? "" : "s"} · only verified payments are deducted`}</p>
+        <section aria-label={lang==="bn" ? "মোট বাকি" : "Total owed"} className="mt-4 flex items-center gap-4 rounded-xl border border-hairline bg-vault-panel px-4 py-4 shadow-card">
+          <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent"><svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7.5V18a2 2 0 0 0 2 2h14V9.5H6A2 2 0 0 1 4 7.5Zm0 0A2 2 0 0 1 6 5.5h11v4" /><circle cx="16.5" cy="14.8" r="1" /></svg></span>
+          <span className="min-w-0">
+            <span className="block text-sm text-vault-muted">{lang==="bn" ? "মোট বাকি" : "Total still owed"}</span>
+            <span className="block font-display text-3xl font-black tabular-nums">{formatTaka(owedTotal)}</span>
+            <span className="block text-sm text-vault-muted">{lang==="bn" ? `${openCount}টি বিল · শুধু যাচাই করা পরিশোধ বাদ দেওয়া হয়েছে` : `${openCount} unpaid bill${openCount === 1 ? "" : "s"} · only verified payments are deducted`}</span>
+          </span>
         </section>
       )}
       <RetailerAgreements bn={lang==="bn"} proposals={retailerProposals} commitments={retailerCommitments} disputes={retailerDisputes} />
       {invoices.length > 0 && (
-        <div className="mx-auto mt-4 max-w-md space-y-4 text-left">
+        <div className="mt-4 space-y-4 text-left">
           {invoiceCards}
         </div>
       )}
 
       <RetailerExplainer bn={lang==="bn"} distributor={distributor ?? ""} />
 
-      <details className={`mt-8 w-full ${cardCls} text-left`}>
+      <details className={`mt-4 w-full ${cardCls} text-left`}>
         <summary className="cursor-pointer font-semibold">{lang==="bn" ? "আমার সাপ্তাহিক সীমা" : "My weekly limit"}</summary>
         <p className="mb-2 mt-3 text-sm">{(scope?.members??1)>1 ? (lang==="bn"?"অনুমোদিত যৌথ সীমা":"Verified shared limit") : (lang==="bn"?"শুধু এই দোকানের সীমা। যৌথ সীমা যাচাই হয়নি।":"This shop only. Shared capacity unverified.")}</p>
         <WeeklyCapForm key={shop.weekly_cap} currentCap={shop.weekly_cap} t={t} />
@@ -245,7 +250,7 @@ export default async function RetailerPage({
           disclosure copy only): where the retailer's voice and words
           go when DueMate calls. Disclosure only — no retention or
           deletion behaviour changes here. */}
-      <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-vault-muted">
+      <p className="mt-3 text-xs leading-relaxed text-vault-muted">
         {t.disclosureShop}
       </p>
 
@@ -254,7 +259,7 @@ export default async function RetailerPage({
           bills. The grant (version + timestamp) is what the call
           gate requires; a staff toggle alone no longer authorises
           a call. */}
-      <div className={`mt-8 w-full ${cardCls} text-left`}>
+      <div className={`mt-6 w-full ${cardCls} text-left`}>
         {await (async () => {
           const rec = await permissionForShop(shop.id);
           const kind = consentKind(rec);
@@ -272,9 +277,9 @@ export default async function RetailerPage({
 
       <form
         method="get"
-        className={`mx-auto mt-8 max-w-md ${cardCls} text-left`}
+        className={`mt-6 ${cardCls} text-left`}
       >
-        <label className="block text-xs uppercase tracking-wider text-vault-muted">{t.invoiceLabel}</label>
+        <label className="block text-xs text-vault-muted">{t.invoiceLabel}</label>
         <input
           name="number"
           defaultValue={number}
@@ -287,7 +292,7 @@ export default async function RetailerPage({
       </form>
 
       {invoices.length === 0 && (
-        <p className="mx-auto mt-6 max-w-md rounded-2xl border border-hairline bg-vault-panel px-4 py-3 text-sm text-vault-muted">
+        <p className="mt-6 rounded-xl border border-hairline bg-vault-panel px-4 py-3 text-sm text-vault-muted">
           {number
             ? fill(t.noInvoiceNumber, { number, shop: shop.name })
             : fill(t.noInvoices, { shop: shop.name })}

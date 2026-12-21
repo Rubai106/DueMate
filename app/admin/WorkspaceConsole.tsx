@@ -206,7 +206,7 @@ export default function WorkspaceConsole({
 
   return (
     <div className={`${cardCls} text-left`}>
-      <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">
+      <p className="font-mono text-[11px] text-vault-muted">
         Workspaces · platform admin
       </p>
       <p className="mt-2 text-xs leading-relaxed text-vault-muted">
@@ -378,7 +378,7 @@ export default function WorkspaceConsole({
         {workspaces.length === 0 && <p className="text-sm text-vault-muted">No workspaces yet.</p>}
       </div>
       <div className="mt-5 border-t border-hairline pt-4">
-        <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">
+        <p className="font-mono text-[11px] text-vault-muted">
           Plans &amp; pricing · platform admin
         </p>
         <p className="mt-2 text-xs leading-relaxed text-vault-muted">
@@ -424,7 +424,7 @@ export default function WorkspaceConsole({
         </form>
       </div>
       <div className="mt-5 border-t border-hairline pt-4">
-        <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">
+        <p className="font-mono text-[11px] text-vault-muted">
           AI provider cost · platform admin
         </p>
         {aiCost ? (

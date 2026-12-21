@@ -15,7 +15,7 @@ import OurCommitments from "../../../OurCommitments";
 import RetailerContact from "../../../RetailerContact";
 import RetailerLinkPanel from "../../../RetailerLinkPanel";
 import { contactStatusForShops } from "@/lib/contact-status";
-import { ActionLink, Card, Chip, Empty, Facts, Notice, StatTile, secondaryBtn, type Tone } from "../../kit";
+import { ActionLink, Card, Chip, Empty, Facts, Icon, Notice, StatTile, secondaryBtn, type Tone } from "../../kit";
 import { windowLabel } from "@/lib/contact-window";
 
 export const dynamic = "force-dynamic";
@@ -108,7 +108,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
     pending: ["info", "Pending — not paid yet"], stale: ["muted", "Pending, but the bill is already settled — check"],
     abandoned: ["muted", "Started, not completed"], failed: ["stop", "Failed or cancelled"], confirmed: ["ok", "Confirmed by bKash"],
   };
-  const th = "px-3 py-2 font-medium";
+  const th = "px-2 py-2 font-medium sm:px-3";
   return (
     <>
       <TopBar section="retailers" hideTitle />
@@ -117,7 +117,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
 
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-[1.6rem] font-semibold leading-tight tracking-tight">{p.shop.name}</h1>
+            <h1 className="flex items-center gap-3 text-[1.5rem] font-semibold leading-tight tracking-tight sm:text-[1.6rem]"><span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent"><Icon name="shop" className="h-6 w-6" /></span><span className="min-w-0">{p.shop.name}</span></h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-vault-muted">
               {usable ? <span className="font-mono text-vault-ink">{p.shop.phone}</span> : p.shop.phone ? <span className="font-mono text-[#8e2318]">“{p.shop.phone}”</span> : <span>No phone</span>}
               <span aria-hidden>·</span><span>Calls: {callsLabel}</span>
@@ -153,14 +153,21 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile label="Owed" value={formatTaka(m.owed)} hint={`${m.open_invoices} unpaid bill${m.open_invoices === 1 ? "" : "s"}`} />
-          <StatTile label="Overdue" value={formatTaka(m.overdue)} tone={m.overdue > 0 ? "warn" : undefined} hint={m.disputed > 0 ? `${formatTaka(m.disputed)} disputed` : "Past due date"} />
+          <StatTile label="Owed" value={formatTaka(m.owed)} hint={`${m.open_invoices} unpaid bill${m.open_invoices === 1 ? "" : "s"}`} icon="wallet" />
+          <StatTile label="Overdue" value={formatTaka(m.overdue)} tone={m.overdue > 0 ? "warn" : undefined} hint={m.disputed > 0 ? `${formatTaka(m.disputed)} disputed` : "Past due date"} icon="clock" />
           <StatTile label="Pending — not counted" value={formatTaka(m.reported + pendingBkashTotal)} tone={m.reported + pendingBkashTotal > 0 ? "info" : undefined}
-            hint={[m.reported > 0 ? `${formatTaka(m.reported)} cash reported` : "", pendingBkashTotal > 0 ? `${formatTaka(pendingBkashTotal)} bKash in progress` : ""].filter(Boolean).join(" · ") || "Nothing waiting"} />
-          <StatTile label="Unallocated cash" value={formatTaka(unallocatedTotal)} hint={unallocatedTotal > 0 ? "Confirmed, not on a bill yet" : "None"} href={rec.unallocated[0] ? `/dashboard/settlement?cash=${rec.unallocated[0].id}` : undefined} tone={unallocatedTotal > 0 ? "warn" : undefined} />
+            hint={[m.reported > 0 ? `${formatTaka(m.reported)} cash reported` : "", pendingBkashTotal > 0 ? `${formatTaka(pendingBkashTotal)} bKash in progress` : ""].filter(Boolean).join(" · ") || "Nothing waiting"} icon="pause" />
+          <StatTile label="Unallocated cash" value={formatTaka(unallocatedTotal)} hint={unallocatedTotal > 0 ? "Confirmed, not on a bill yet" : "None"} href={rec.unallocated[0] ? `/dashboard/settlement?cash=${rec.unallocated[0].id}` : undefined} tone={unallocatedTotal > 0 ? "warn" : undefined} icon="receipt" />
         </div>
 
-        <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+        {/* v0.27.0: jump links to the sections below (same page, same order). */}
+        <nav aria-label="Sections" className="mt-5 flex gap-1.5 overflow-x-auto pb-1 text-sm">
+          {[["invoices", "Invoices"], ["payments", "Payments"], ["agreements", "Agreements"], ["disputes", "Disputes"], ["follow-ups", "Activity"], ["contact", "Contact"]].map(([id, label]) => (
+            <a key={id} href={`#${id}`} className="inline-flex min-h-9 shrink-0 items-center rounded-full border border-hairline bg-surface px-3 font-medium text-vault-muted hover:border-vault-gold hover:text-vault-ink">{label}</a>
+          ))}
+        </nav>
+
+        <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-5">
             {next.length > 0 && (
               <Card title="Next step">
@@ -178,13 +185,13 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
                       <th className={`${th} text-right`}>Remaining</th><th className={th}>Status</th></tr></thead>
                     <tbody>{p.invoices.map((i) => (
                       <tr key={i.id} className="border-b border-hairline last:border-b-0">
-                        <td className="whitespace-nowrap px-3 py-2 font-mono"><a className="hover:text-vault-goldsoft" href={`/dashboard/evidence?invoice=${encodeURIComponent(i.number)}`}>{i.number}</a></td>
-                        <td className="whitespace-nowrap px-3 py-2">{formatDateBD(i.due_date)}{i.days_overdue > 0 && i.status === "OPEN" ? <span className="block text-xs text-[#7a5500]">{i.days_overdue}d late</span> : ""}
+                        <td className="whitespace-nowrap px-2 py-2 sm:px-3 font-mono"><a className="hover:text-vault-goldsoft" href={`/dashboard/evidence?invoice=${encodeURIComponent(i.number)}`}>{i.number}</a></td>
+                        <td className="whitespace-nowrap px-2 py-2 sm:px-3">{formatDateBD(i.due_date)}{i.days_overdue > 0 && i.status === "OPEN" ? <span className="block text-xs text-[#7a5500]">{i.days_overdue}d late</span> : ""}
                           {origDue.get(i.id) && origDue.get(i.id) !== i.due_date.slice(0, 10) && <span className="block text-xs text-vault-muted">moved from {formatDateBD(origDue.get(i.id)!)} because the delivery was late</span>}</td>
-                        <td className="hidden whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums sm:table-cell">{formatTaka(i.amount)}</td>
-                        <td className="hidden whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums sm:table-cell">{formatTaka(i.allocated + i.credited)}</td>
-                        <td className="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums">{formatTaka(i.remaining)}</td>
-                        <td className="px-3 py-2">{i.status === "DISPUTED" ? <Chip tone="stop">Disputed{i.disputed_amount ? ` ${formatTaka(i.disputed_amount)}` : ""}</Chip>
+                        <td className="hidden whitespace-nowrap px-2 py-2 sm:px-3 text-right font-mono tabular-nums sm:table-cell">{formatTaka(i.amount)}</td>
+                        <td className="hidden whitespace-nowrap px-2 py-2 sm:px-3 text-right font-mono tabular-nums sm:table-cell">{formatTaka(i.allocated + i.credited)}</td>
+                        <td className="whitespace-nowrap px-2 py-2 sm:px-3 text-right font-mono font-semibold tabular-nums">{formatTaka(i.remaining)}</td>
+                        <td className="px-2 py-2 sm:px-3">{i.status === "DISPUTED" ? <Chip tone="stop">Disputed{i.disputed_amount ? ` ${formatTaka(i.disputed_amount)}` : ""}</Chip>
                           : i.status === "SETTLED" ? <Chip tone="ok">Paid</Chip> : i.status === "OPEN" ? (i.remaining > 0 ? <Chip tone={i.days_overdue > 0 ? "warn" : "info"}>Open</Chip> : <Chip>Open</Chip>)
                           : <Chip tone="warn">{statusLabel(i.status)}</Chip>}</td>
                       </tr>))}</tbody>
@@ -198,7 +205,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
                 <div className="grid gap-4">
                   {rec.bkashAttempts.length > 0 && (
                     <div>
-                      <h3 className="text-xs font-semibold uppercase tracking-wide text-vault-muted">bKash payments started by the retailer</h3>
+                      <h3 className="text-xs font-semibold text-vault-muted">bKash payments started by the retailer</h3>
                       <p className="mt-0.5 text-xs text-vault-muted">Started is not paid: only “Confirmed by bKash” changes the balance.</p>
                       <ul className="mt-2 divide-y divide-hairline rounded-lg border border-hairline text-sm">
                         {rec.bkashAttempts.slice(0, 10).map((a) => (
@@ -211,7 +218,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
                   )}
                   {rec.unallocated.length > 0 && (
                     <div>
-                      <h3 className="text-xs font-semibold uppercase tracking-wide text-vault-muted">Confirmed cash not yet on a bill</h3>
+                      <h3 className="text-xs font-semibold text-vault-muted">Confirmed cash not yet on a bill</h3>
                       <ul className="mt-2 divide-y divide-hairline rounded-lg border border-hairline text-sm">
                         {rec.unallocated.map((u) => (
                           <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
@@ -223,7 +230,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
                   )}
                   {rec.payments.length > 0 && (
                     <div>
-                      <h3 className="text-xs font-semibold uppercase tracking-wide text-vault-muted">Recorded payments</h3>
+                      <h3 className="text-xs font-semibold text-vault-muted">Recorded payments</h3>
                       <ul className="mt-2 divide-y divide-hairline rounded-lg border border-hairline text-sm">
                         {rec.payments.slice(0, 20).map((x) => (
                           <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
@@ -240,7 +247,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
             <Card id="agreements" title="Agreements">
               <div className="grid gap-4">
                 <div>
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-vault-muted">Proposals — the retailer answers</h3>
+                  <h3 className="text-xs font-semibold text-vault-muted">Proposals — the retailer answers</h3>
                   {rec.proposals.length === 0 ? <Empty>No proposals.</Empty> : (
                     <ul className="mt-2 divide-y divide-hairline rounded-lg border border-hairline text-sm">
                       {rec.proposals.slice(0, 10).map((x) => (
@@ -252,7 +259,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
                   )}
                 </div>
                 <div>
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-vault-muted">Confirmed commitments — original terms</h3>
+                  <h3 className="text-xs font-semibold text-vault-muted">Confirmed commitments — original terms</h3>
                   {rec.commitments.length === 0 ? <Empty>None yet.</Empty> : (
                     <ul className="mt-2 divide-y divide-hairline rounded-lg border border-hairline text-sm">
                       {rec.commitments.slice(0, 10).map((x) => (

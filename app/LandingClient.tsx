@@ -109,8 +109,8 @@ export default function LandingClient() {
         const x = c.getContext("2d")!;
         const g = x.createRadialGradient(190, 170, 40, 256, 256, 260);
         g.addColorStop(0, "#2e7d52");
-        g.addColorStop(0.55, "#17603c");
-        g.addColorStop(1, "#123524");
+        g.addColorStop(0.55, "#136a4f");
+        g.addColorStop(1, "#0d3b2d");
         x.fillStyle = g;
         x.beginPath();
         x.arc(256, 256, 256, 0, 7);
@@ -124,7 +124,7 @@ export default function LandingClient() {
         x.beginPath();
         x.arc(256, 256, 196, 0, 7);
         x.stroke();
-        x.fillStyle = "#f7f4ec";
+        x.fillStyle = "#f4f6f5";
         x.font = `700 250px ${hindFamily}`;
         x.textAlign = "center";
         x.textBaseline = "middle";

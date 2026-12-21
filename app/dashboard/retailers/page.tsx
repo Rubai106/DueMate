@@ -87,10 +87,10 @@ export default async function RetailersPage({ searchParams }: { searchParams?: P
 
         {shops.length > 0 && (
           <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatTile label="Owed by retailers" value={formatTaka(total("owed"))} hint={`${owingShops.length} retailer${owingShops.length === 1 ? "" : "s"}`} href="/dashboard/retailers?show=owing" />
-            <StatTile label="Overdue" value={formatTaka(total("overdue"))} tone={total("overdue") > 0 ? "warn" : undefined} hint={`${counts.overdue} retailer${counts.overdue === 1 ? "" : "s"}`} href="/dashboard/retailers?show=overdue" />
-            <StatTile label="Do not contact" value={optedOut} tone={optedOut ? "stop" : undefined} hint="Asked not to be contacted" href="/dashboard/retailers?show=nocontact" />
-            <StatTile label="Phone to fix" value={badPhone} tone={badPhone ? "warn" : undefined} hint="Invalid number on record" href="/dashboard/retailers?show=fixphone" />
+            <StatTile label="Owed by retailers" value={formatTaka(total("owed"))} hint={`${owingShops.length} retailer${owingShops.length === 1 ? "" : "s"}`} href="/dashboard/retailers?show=owing" icon="wallet" />
+            <StatTile label="Overdue" value={formatTaka(total("overdue"))} tone={total("overdue") > 0 ? "warn" : undefined} hint={`${counts.overdue} retailer${counts.overdue === 1 ? "" : "s"}`} href="/dashboard/retailers?show=overdue" icon="clock" />
+            <StatTile label="Do not contact" value={optedOut} tone={optedOut ? "stop" : undefined} hint="Asked not to be contacted" href="/dashboard/retailers?show=nocontact" icon="pause" />
+            <StatTile label="Phone to fix" value={badPhone} tone={badPhone ? "warn" : undefined} hint="Invalid number on record" href="/dashboard/retailers?show=fixphone" icon="phone" />
           </div>
         )}
 

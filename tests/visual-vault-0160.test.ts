@@ -59,10 +59,12 @@ test("J-P2-02: the shared atoms module carries the Vault values", () => {
   assert.match(goldBtn, /hover:bg-vault-goldsoft/, "gold button hover is Vault gold-soft");
   assert.match(goldBtn, /disabled:bg-black\/\[0\.06\] disabled:text-vault-muted\/60/, "disabled button is grey on paper");
   assert.match(ghostBtn, /hover:border-vault-gold/, "ghost button hover is Vault gold");
-  assert.match(cardCls, /rounded-2xl/, "the Vault card is 16px radius, not 24px");
+  // v0.27.0: one card shape everywhere — the kit's 12px radius and one soft
+  // elevation token (shadow-card); still no blur and no glow shadow.
+  assert.match(cardCls, /rounded-xl/, "the card is 12px radius, the same as the dashboard kit's Card");
   assert.match(cardCls, /bg-vault-panel/, "the Vault card is the panel colour");
   assert.doesNotMatch(cardCls, /backdrop-blur/, "the Vault card has no blur");
-  assert.doesNotMatch(cardCls, /shadow/, "the Vault card has no shadow");
+  assert.doesNotMatch(cardCls, /shadow-(?!card\b)/, "the card carries only the shared soft elevation, no other shadow");
 });
 
 test("J-P2-02: no old tokens survive on the unified pages", () => {
@@ -131,7 +133,8 @@ test("design apply: the landing is flat paper — no glow anywhere, coin recolou
   const css = app("globals.css");
   // The page-wide gold wash above the hero is gone.
   assert.doesNotMatch(css, /radial-gradient\(60% 50% at 50% 0%/, "the body gold wash is gone");
-  assert.match(css, /body \{\n {2}background: #f7f4ec;/, "the body background is warm paper");
+  // v0.27.0: the page background is the light neutral token (was warm paper).
+  assert.match(css, /body \{\n {2}background: #f4f6f5;/, "the body background is the light neutral page colour");
   // The gold hero glow is gone; the coin itself stays, recoloured.
   assert.doesNotMatch(css, /landing-hero-glow/, "the hero glow class is gone");
   assert.match(app("page.tsx"), /<LandingClient/, "the recoloured coin renders in the hero");

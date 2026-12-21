@@ -48,7 +48,7 @@ export default function PasteLinkForm({ t }: { t: RetailerStrings }) {
       onSubmit={open}
       className={`mt-4 w-full ${cardCls} text-left`}
     >
-      <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-muted">
+      <p className="font-mono text-[11px] text-vault-muted">
         {t.pasteHeading}
       </p>
       <label className="mt-3 block text-xs text-vault-muted">

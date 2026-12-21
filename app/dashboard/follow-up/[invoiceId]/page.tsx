@@ -55,19 +55,23 @@ export default async function FollowUpPage({ params, searchParams }: { params: P
       <TopBar section="follow-up" hideTitle />
       <div className="mx-auto max-w-[920px] px-5 pb-24 pt-5 min-[901px]:px-7">
         <p className="text-sm"><a href="/dashboard/queue" className="text-vault-gold hover:text-vault-goldsoft">← Who to contact</a></p>
-        <h1 className="mt-2 text-2xl font-semibold">
-          <a href={`/dashboard/shops/${c.shop.id}`} className="hover:text-vault-goldsoft">{c.shop.name}</a>
-        </h1>
-        <section aria-label="Before you contact them" className="mt-3 rounded-md border border-hairline bg-vault-panel p-4">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-vault-muted">For you — do not read this out before you know who you are speaking with</h2>
-          <dl className="mt-2 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[9rem_1fr]">
-            {brief.map(([k, v]) => <div key={k} className="contents"><dt className="text-vault-muted">{k}</dt><dd className="min-w-0 break-words">{v}</dd></div>)}
+        <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+          <h1 className="text-2xl font-semibold">
+            <a href={`/dashboard/shops/${c.shop.id}`} className="hover:text-vault-goldsoft">{c.shop.name}</a>
+          </h1>
+          <p className="text-right"><span className="block text-xs text-vault-muted">{c.invoice.number} open</span><span className="font-mono text-xl font-semibold tabular-nums">{formatTaka(c.invoice.remaining)}</span></p>
+        </div>
+        {/* v0.27.0: the brief as label/value tiles (same facts, same order). */}
+        <section aria-label="Before you contact them" className="mt-3 rounded-xl border border-hairline bg-vault-panel p-4 shadow-card">
+          <h2 className="text-xs font-semibold text-vault-muted">For you — do not read this out before you know who you are speaking with</h2>
+          <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+            {brief.map(([k, v]) => <div key={k} className="min-w-0 rounded-lg bg-[#f7f9f8] px-3 py-2"><dt className="text-xs text-vault-muted">{k}</dt><dd className="mt-0.5 min-w-0 break-words">{v}</dd></div>)}
           </dl>
         </section>
         {c.blocks.length > 0 && (
           <section aria-label="Before you contact them — check" className="mt-3 grid gap-2">
             {c.blocks.map((b) => (
-              <div key={b.key} role="note" className={`rounded-md border px-4 py-3 text-sm ${["withdrawn", "disputed"].includes(b.key) ? "border-[#f0c1ba] bg-[#fdf1ef] text-[#7c1f15]" : b.blocksCall || b.blocksCollection ? "border-[#e6c770] bg-[#fbf1d3] text-[#4a3500]" : "border-hairline bg-vault-panel"}`}>
+              <div key={b.key} role="note" className={`rounded-lg border px-4 py-3 text-sm ${["withdrawn", "disputed"].includes(b.key) ? "border-[#f0c1ba] bg-[#fdf1ef] text-[#7c1f15]" : b.blocksCall || b.blocksCollection ? "border-[#e6c770] bg-[#fbf1d3] text-[#4a3500]" : "border-hairline bg-vault-panel"}`}>
                 <p className="font-semibold">{b.title}</p>
                 <p>{b.detail}</p>
                 {b.action && <p className="mt-1">{b.action.href ? <a href={b.action.href} className="font-semibold ">{b.action.text}</a> : b.action.text}</p>}

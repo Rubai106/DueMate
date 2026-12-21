@@ -10,12 +10,13 @@
    Tailwind tokens read; Bangla glyphs (incl. the ৳ taka sign U+09F3)
    fall through to Hind Siliguri, since Manrope has none. */
 
-/* Green + warm paper palette (design apply, Dec 2026): paper page
+/* v0.27.0: light neutral page (#f4f6f5), white cards, teal-green accent.
+   Before: green + warm paper palette (design apply, Dec 2026): paper page
    background, ink text, one deep-green accent. The old gold hero
    glow is gone — no glow anywhere. */
 body {
-  background: #f7f4ec;
-  color: #1c1a15;
+  background: #f4f6f5;
+  color: #14201a;
 }
 
 /* Light form controls: pin native popups (select options, date
@@ -28,34 +29,34 @@ textarea {
 }
 
 select option {
-  background-color: #fffdf8;
-  color: #1c1a15;
+  background-color: #ffffff;
+  color: #14201a;
 }
 
 /* Focus + scrollbar in the accent, so keyboard focus is visible on
    the light surface everywhere (components with their own ring keep
    it; this is the floor, not a replacement). */
 :focus-visible {
-  outline: 2px solid #17603c;
+  outline: 2px solid #136a4f;
   outline-offset: 2px;
 }
 
 html {
-  scrollbar-color: #17603c #f7f4ec;
+  scrollbar-color: #b9c6bf #f4f6f5;
 }
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 ::-webkit-scrollbar-track {
-  background: #f7f4ec;
+  background: #f4f6f5;
 }
 ::-webkit-scrollbar-thumb {
-  background: #b9c4b4;
+  background: #b9c6bf;
   border-radius: 5px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #17603c;
+  background: #136a4f;
 }
 
 /* Landing page: the bits Tailwind cannot express — the CSS coin

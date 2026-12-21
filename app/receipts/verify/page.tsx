@@ -7,6 +7,7 @@ import { formatDateBD } from "@/lib/dates";
 // and input used to be the old navy/gold versions inline here.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { formatTaka } from "@/lib/format";
+import Wordmark from "@/app/Wordmark";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -41,10 +42,8 @@ export default async function VerifyReceiptPage({
 
   return (
     <main className="relative z-10 mx-auto flex min-h-screen w-full max-w-xl flex-col items-center justify-center px-5 py-12 text-center">
-      <a href="/" className="text-[1.7rem] font-extrabold tracking-[-0.02em] text-ink">
-        Due<span className="text-accent">Mate</span>
-      </a>
-      <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.3em] text-accent">PromiseProof</p>
+      <Wordmark />
+      <p className="mt-6 font-mono text-[11px] text-accent">PromiseProof</p>
       <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">Check a receipt <span className="block text-2xl">রসিদ যাচাই করুন</span></h1>
 
       {/* Programmatic label (v0.11.16, review item 10): the input used
@@ -108,7 +107,7 @@ export default async function VerifyReceiptPage({
             <p className="flex justify-between"><span className="text-muted">Receipt · রসিদ</span><b>#{result.code}</b></p>
             <p>Evidence: {result.kind} · {result.provenance} · {result.environment}</p>
             {result.kind !== "payment" && <p>Payment requires a separate verified allocation.</p>}
-            {result.kind === "commitment" && <p className="font-sans text-xs font-semibold uppercase tracking-wide text-muted">Original agreement · মূল চুক্তি (unchanged)</p>}
+            {result.kind === "commitment" && <p className="font-sans text-xs font-semibold text-muted">Original agreement · মূল চুক্তি (unchanged)</p>}
             {result.kind === "payment" && result.amended && <p>Payment allocation reversed. The original amount remains in history.</p>}
             <p className="flex justify-between"><span className="text-muted">Amount · টাকার পরিমাণ</span><b>{formatTaka(result.amount)}</b></p>
             <p className="flex justify-between"><span className="text-muted">Event date · তারিখ</span><b>{formatDateBD(result.promised_date)}</b></p>

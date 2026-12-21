@@ -252,8 +252,8 @@ type Action =
  return (
  <div className="rounded-2xl border border-vault-gold/40 bg-vault-panel p-5 text-left sm:p-6">
  <div className="flex items-center justify-between">
- <span className="font-mono text-[11px] uppercase tracking-[0.25em] text-vault-gold">{companion?"Review together":"Practice conversation"}</span>
- <span className="rounded-full bg-red-400/15 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#b3261e]">
+ <span className="font-mono text-[11px] text-vault-gold">{companion?"Review together":"Practice conversation"}</span>
+ <span className="rounded-full bg-red-400/15 px-2.5 py-1 text-[10px] font-semibold text-[#b3261e]">
  Bangla browser conversation
  </span>
  </div>
@@ -276,7 +276,7 @@ type Action =
    <input type="checkbox" className="accent-vault-gold" disabled={live || !!busy} checked={audioEnabled} onChange={e=>enableAudio(e.target.checked)}/>
    Enable microphone and spoken replies with permission
  </label>}
- <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-vault-muted">
+ <label className="mt-4 block text-xs font-semibold text-vault-muted">
  {companion?"Review this invoice":<>Shop for the practice conversation</>}
  <select disabled={live || !!busy || companion}
  className={inputCls + " mt-2"}
@@ -402,7 +402,7 @@ type Action =
  {!live && turns.length > 0 && (
  <div className="mt-4">
  {outcome && <p role="status" className="rounded-xl border border-vault-gold/40 bg-vault-gold/10 px-4 py-3 text-sm font-semibold leading-relaxed">{outcome}</p>}
- <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-vault-muted">Conversation transcript</p>
+ <p className="mt-3 text-xs font-semibold text-vault-muted">Conversation transcript</p>
  <div className="mt-2 max-h-80 space-y-3 overflow-y-auto pr-1" aria-label="Conversation transcript">
  {turns.map((t, i) => (
  <div key={i} className={t.role === "assistant" ? "pr-8" : "pl-8 text-right"}>

@@ -129,10 +129,10 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
       <div className="px-5 pb-24 pt-5 min-[901px]:px-7">
         <PageHeader title="Who to contact" sub={ORDER_RULE} />
         <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile label="Follow up now" value={n("now")} hint={formatTaka(sum(nowRows))} tone={n("now") ? "warn" : undefined} />
-          <StatTile label="Waiting" value={n("waiting")} hint="Nothing to ask yet" />
-          <StatTile label="Do not ask" value={n("blocked")} hint="Disputed, held or opted out" tone={n("blocked") ? "stop" : undefined} />
-          <StatTile label="Cash to verify first" value={checks.cashN} hint={checks.cashN ? formatTaka(checks.cashSum) : "None"} href={checks.cashN ? "/dashboard/settlement#verify" : undefined} tone={checks.cashN ? "warn" : undefined} />
+          <StatTile label="Follow up now" value={n("now")} hint={formatTaka(sum(nowRows))} tone={n("now") ? "warn" : undefined} icon="phone" />
+          <StatTile label="Waiting" value={n("waiting")} hint="Nothing to ask yet" icon="clock" />
+          <StatTile label="Do not ask" value={n("blocked")} hint="Disputed, held or opted out" tone={n("blocked") ? "stop" : undefined} icon="pause" />
+          <StatTile label="Cash to verify first" value={checks.cashN} hint={checks.cashN ? formatTaka(checks.cashSum) : "None"} href={checks.cashN ? "/dashboard/settlement#verify" : undefined} tone={checks.cashN ? "warn" : undefined} icon="wallet" />
         </div>
         <div className="mt-3 grid gap-2">
           {outsideHours && <Notice tone="info">{outsideHours} Calls, visits and bill links are paused; you can still record a conversation the retailer starts.</Notice>}
@@ -167,7 +167,11 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
                 <a href="/dashboard/add-records" className={`mt-3 ${primaryBtn}`}>Add retailers or invoices</a></>}
           </div>
         ) : (
-          <div className="mt-3 overflow-hidden rounded-xl border border-hairline bg-surface">
+          <div className="mt-3 overflow-hidden rounded-xl border border-hairline bg-surface shadow-card">
+            {/* v0.27.0: column headings for the rows below (wide screens only). */}
+            <div aria-hidden="true" className="hidden grid-cols-[2.25rem_minmax(0,1fr)_8rem_9.5rem] gap-x-4 border-b border-hairline px-3 py-2 text-xs font-semibold text-vault-muted sm:grid">
+              <span className="text-right">#</span><span>Retailer · bill · status · reason</span><span className="text-right">Amount</span><span className="text-right">Action</span>
+            </div>
             {windowRows.map((r, idx) => {
               const i = r.x.inv;
               const shop = shopById.get(i.shop_id);
@@ -178,7 +182,7 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
               return (
                 <div key={i.id}>
                   {header && (
-                    <h2 className="flex items-center justify-between border-b border-hairline bg-[#f3efe4] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-vault-muted">
+                    <h2 className="flex items-center justify-between border-b border-hairline bg-[#f7f9f8] px-4 py-2 text-xs font-semibold text-vault-ink">
                       <span>{GROUP_LABEL[r.group]}</span><span className="font-mono">{n(r.group)}</span>
                     </h2>
                   )}

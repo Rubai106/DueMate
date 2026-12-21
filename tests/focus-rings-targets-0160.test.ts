@@ -21,7 +21,8 @@ test("J-P2-03: the shared input shows a visible focus ring", () => {
   assert.match(inputCls, /focus-visible:ring-2/, "the ring is a real 2px ring");
   assert.match(inputCls, /focus-visible:ring-vault-gold/, "the ring is Vault gold");
   assert.match(inputCls, /focus-visible:ring-offset-2/, "the ring is offset so it reads on dark");
-  assert.match(inputCls, /focus-visible:ring-offset-\[#f7f4ec\]/, "the ring offset is paper");
+  // v0.27.0: the page colour is the light neutral #f4f6f5 (was warm paper #f7f4ec).
+  assert.match(inputCls, /focus-visible:ring-offset-\[#f4f6f5\]/, "the ring offset is the page colour");
 });
 
 test("J-P2-03: every text input/select uses the shared input (so every input rings)", () => {
@@ -102,13 +103,24 @@ test("J-P2-03: muted-text contrast is measured and passes AA", () => {
     const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
     return (hi + 0.05) / (lo + 0.05);
   };
-  const panel = "fffdf8"; // surface — the card background
-  const muted = ratio("5c665e", panel);
-  const muted2 = ratio("667065", panel);
-  assert.ok(muted >= 4.5, `muted #5c665e on #fffdf8 is ${muted.toFixed(2)}:1, below AA 4.5:1`);
-  assert.ok(muted2 >= 4.5, `muted2 #667065 on #fffdf8 is ${muted2.toFixed(2)}:1, below AA 4.5:1`);
+  // v0.27.0: measured from the token hexes in tailwind.config.ts itself, so
+  // a palette change is re-measured instead of passing on stale constants.
+  const cfg = readFileSync(new URL("../tailwind.config.ts", import.meta.url), "utf8");
+  const tok = (re: RegExp) => (cfg.match(re)?.[1] ?? "").toLowerCase();
+  const panel = tok(/\bsurface: "#([0-9a-fA-F]{6})"/); // the card background
+  const page = tok(/\bpaper: "#([0-9a-fA-F]{6})"/); // the page background
+  const mutedHex = tok(/\bmuted: "#([0-9a-fA-F]{6})"/);
+  const muted2Hex = tok(/\bmuted2: "#([0-9a-fA-F]{6})"/);
+  assert.equal([panel, page, mutedHex, muted2Hex].every((h) => h.length === 6), true, "the four tokens are read from the config");
+  const muted = ratio(mutedHex, panel);
+  const muted2 = ratio(muted2Hex, panel);
+  assert.ok(muted >= 4.5, `muted #${mutedHex} on #${panel} is ${muted.toFixed(2)}:1, below AA 4.5:1`);
+  assert.ok(muted2 >= 4.5, `muted2 #${muted2Hex} on #${panel} is ${muted2.toFixed(2)}:1, below AA 4.5:1`);
+  // On the page background too (muted text sits on the page in headers).
+  assert.ok(ratio(mutedHex, page) >= 4.5, `muted on the page is ${ratio(mutedHex, page).toFixed(2)}:1, below AA`);
+  assert.ok(ratio(muted2Hex, page) >= 4.5, `muted2 on the page is ${ratio(muted2Hex, page).toFixed(2)}:1, below AA`);
   // Record the measured figures so a later token change that breaks
-  // contrast fails loudly instead of silently.
-  assert.ok(muted >= 5.8, `muted contrast regressed: ${muted.toFixed(2)}:1 (was 5.87:1)`);
-  assert.ok(muted2 >= 5.0, `muted2 contrast regressed: ${muted2.toFixed(2)}:1 (was 5.07:1)`);
+  // contrast fails loudly instead of silently (v0.27.0: 6.38:1 and 5.65:1 on white).
+  assert.ok(muted >= 5.8, `muted contrast regressed: ${muted.toFixed(2)}:1`);
+  assert.ok(muted2 >= 5.0, `muted2 contrast regressed: ${muted2.toFixed(2)}:1`);
 });

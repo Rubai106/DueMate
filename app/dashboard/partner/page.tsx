@@ -68,7 +68,7 @@ export default async function PartnerPage() {
         <div className="mt-6 grid gap-4 lg:grid-cols-3 lg:items-start">
           {cards.map((c) => (
             <section key={c.label} className={cardCls} aria-label={c.label}>
-              <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.25em] text-vault-gold">{c.label}</h3>
+              <h3 className="font-mono text-[11px] font-semibold text-vault-gold">{c.label}</h3>
               <p className="mt-2 font-vault text-[1.15rem] font-semibold">{c.status}</p>
               {c.list ?? <p className="mt-1 text-sm text-vault-muted">{c.empty}</p>}
               <p className="mt-3 text-sm leading-relaxed text-vault-muted">{c.next}</p>
