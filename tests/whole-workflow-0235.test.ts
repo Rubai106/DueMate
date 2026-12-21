@@ -10,6 +10,14 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { readFileSync } from "node:fs";
+// Fixture dates relative to Dhaka today + 7 days, not hardcoded:
+// promise fixtures written against 2026-12-20 expired the next day
+// (past promised dates are refused). Offsets preserve relationships.
+import { addDaysISO } from "../lib/rules.ts";
+import { dhakaTodayISO } from "../lib/dates.ts";
+const BASE = addDaysISO(dhakaTodayISO(), 7);
+const D = (offset: number) => addDaysISO(BASE, offset);
+
 
 register("./auth-hooks.mjs", import.meta.url);
 process.env.DUEMATE_PARTNER_SECRET_KEY = "0123456789abcdef".repeat(4);
@@ -105,7 +113,7 @@ dbTest("1: credit note capped by reservation but settles only on accounting rema
 dbTest("11: credit approval moves oversized locked promise to REVIEW", async () => {
   const dist = await makeWorkspace(); const owner = await makeUser(dist);
   const shop = await makeShop(dist); const inv = await makeInvoice(shop, 10000);
-  const locked = await lib.lockPromiseAtomic(inv, 8000, "2026-12-20", { distributorId: dist });
+  const locked = await lib.lockPromiseAtomic(inv, 8000, D(0), { distributorId: dist });
   assert.equal(locked.ok, true, JSON.stringify(locked));
   const cn = await creditNote(dist, owner, inv, 5000);
   const decided = await lib.decideAdjustment({
@@ -249,15 +257,15 @@ dbTest("6: delivery shift moves due date from its own due date, promise separate
   const shop = await makeShop(dist);
   // Due 2026-12-16, promise 2026-12-25: shift by 3 must give due 12-19,
   // not overwrite due with the promised date (12-28).
-  const inv = await makeInvoice(shop, 10000, uniq("INV"), "2026-12-16");
-  const locked = await lib.lockPromiseAtomic(inv, 5000, "2026-12-25", { distributorId: dist });
+  const inv = await makeInvoice(shop, 10000, uniq("INV"), D(-4));
+  const locked = await lib.lockPromiseAtomic(inv, 5000, D(5), { distributorId: dist });
   assert.equal(locked.ok, true, JSON.stringify(locked));
   const delivery = (await pool().query(
-    `INSERT INTO deliveries(promise_id,delivery_date,expected_delivery_date) VALUES($1,'2026-12-28','2026-12-25') RETURNING id`,
-    [locked.promiseId])).rows[0].id;
+    `INSERT INTO deliveries(promise_id,delivery_date,expected_delivery_date) VALUES($1,$2,$3) RETURNING id`,
+    [locked.promiseId, D(8), D(5)])).rows[0].id;
   const result = await lib.applyDeliveryShift(locked.promiseId, delivery);
-  assert.equal(result.effectiveDueDate, "2026-12-19", JSON.stringify(result));
-  assert.equal(String((await invRow(inv)).due_date).slice(0, 10), "2026-12-19");
+  assert.equal(result.effectiveDueDate, D(-1), JSON.stringify(result));
+  assert.equal(String((await invRow(inv)).due_date).slice(0, 10), D(-1));
 });
 
 // --- 7: import ambiguity + number case --------------------------------
@@ -520,13 +528,13 @@ dbTest("R3: invalid agreement action does not expire a valid pending proposal", 
   const shop = await makeShop(dist); const inv = await makeInvoice(shop, 10000);
   const agreements = await import("../lib/retailer-agreements.ts");
   const version = Number((await invRow(inv)).balance_version);
-  const proposed = await agreements.retailerAgreement(shop, inv, "propose", 5000, "2026-12-20", version, "");
+  const proposed = await agreements.retailerAgreement(shop, inv, "propose", 5000, D(0), version, "");
   assert.ok(proposed.status === 200 || proposed.proposal || proposed.ok, JSON.stringify(proposed));
   const before = (await pool().query(
     `SELECT count(*)::int AS n FROM retailer_proposals WHERE shop_id=$1 AND consumed_by IS NULL AND expires_at>now()`,
     [shop])).rows[0].n;
   assert.equal(before, 1);
-  const bad = await agreements.retailerAgreement(shop, inv, "explode", 5000, "2026-12-20", version, "");
+  const bad = await agreements.retailerAgreement(shop, inv, "explode", 5000, D(0), version, "");
   assert.equal(bad.status, 400, JSON.stringify(bad));
   const afterN = (await pool().query(
     `SELECT count(*)::int AS n FROM retailer_proposals WHERE shop_id=$1 AND consumed_by IS NULL AND expires_at>now()`,

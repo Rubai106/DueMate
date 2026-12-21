@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getPool } from "@/lib/db";
 import { getDocsSettings, docsVisible } from "@/lib/docs-settings";
+import { aiAssistanceStatus } from "@/lib/integrations";
 import DocsClient from "./DocsClient";
 
 export const runtime = "nodejs";
@@ -18,9 +19,12 @@ const version = (() => {
 
 // Deliberately not an exact count: the suite grows with every fix
 // batch, and an exact figure here goes stale (it read 1,180, the
-// v0.24.0 total, after v0.25.0 shipped). "Over 1,100" is supported
-// by the test files in the repo; CI reports the exact total.
-const TEST_COUNT = "over 1,100";
+// v0.24.0 total, after v0.25.0 shipped). At v0.26.0 the suite is
+// 1,322 tests (1,321 pass in the local sandbox, where the SheetJS
+// pin cannot be fetched; CI, which installs the pin, is green) and
+// the nine browser journeys run 119 checks. "Over 1,300" is the
+// honest floor; CI reports the exact total.
+const TEST_COUNT = "over 1,300";
 
 export default async function DocsPage() {
   const settings = await getDocsSettings();
@@ -36,12 +40,27 @@ export default async function DocsPage() {
     );
   }
   let database = "unreachable";
-  try { await getPool().query("SELECT 1"); database = "ok"; } catch { /* reported honestly */ }
+  const pool = getPool();
+  try { await pool.query("SELECT 1"); database = "ok"; } catch { /* reported honestly */ }
+  // The same derived AI status Settings and Practice show (v0.26.0):
+  // "configured" alone would claim a rejected key works. Only the
+  // state label is shown publicly, never the key or the fix text.
+  const ai = await aiAssistanceStatus(
+    database === "ok" ? (sql, params) => pool.query(sql, params as never[]) : null
+  );
+  const groqStatus = {
+    active: "working",
+    configured_untested: "configured, untested",
+    auth_failed: "authentication failed — key needs replacing",
+    error: "needs attention — last request failed",
+    not_configured: "not configured",
+  }[ai.state as string] ?? ai.state;
   return (
     <DocsClient live={{
       version,
       database,
-      groqConfigured: Boolean(process.env.GROQ_API_KEY),
+      groqStatus,
+      groqUsable: ai.usable,
       testCount: TEST_COUNT,
     }} />
   );

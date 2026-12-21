@@ -1,4 +1,4 @@
-# Known limitations (v0.25.0)
+# Known limitations (v0.26.0)
 
 These are stated plainly so nobody has to discover them in production.
 
@@ -23,15 +23,14 @@ These are stated plainly so nobody has to discover them in production.
 - **The in-person answer is staff-attested and uses the staff member's device.** The amount must be typed to confirm or decline, but it is shown on the same screen and DueMate cannot verify who typed it — a dishonest staff member could fake it. It is recorded as "retailer, in person, on <staff>'s device" under that staff member's name. This is weaker evidence than the retailer's own link, and is meant only for when the retailer is present.
 - **A bill link cannot be sent while any of the retailer's bills is disputed.** The collection-policy engine blocks `retailer_link` for the whole shop during a dispute, including the link a retailer would use to see a dispute decision or confirm terms on another bill. This rule is deliberate and pinned by tests, so v0.25.0 left it unchanged. Staff can use the staff-attested in-person hand-over or wait for the decision. It should be revisited with the owner.
 - **Contact hours apply to every contact route (v0.26.0).** Calls, visits and bill links started by staff are refused outside the workspace window (default 09:00–20:00 Bangladesh time; Settings → Contact rules). Whole hours only: opens 06:00–12:00, closes 18:00–23:00. The frozen auto-call code keeps its own window. Recording a field visit on the SR app after the window closes is also refused, so record visits during the day.
-- **A corrected phone number needs the retailer's permission again (v0.26.0).** It is no longer read as an opt-out, but calls stay blocked until the retailer grants permission for the new number (their link, or recorded in person).
+- **A corrected phone number needs the retailer's permission again (v0.26.0).** It is no longer read as an opt-out, but calls stay blocked until the retailer grants permission for the new number (their link, or recorded in person). A retailer who really opted out stays opted out across the correction — the withdrawal is preserved, not relabelled.
 - **Legacy over-recorded cash is flagged, not fixed.** An old pending entry larger than its bill (e.g. ৳9,999 on ৳300) cannot be confirmed. The owner rejects it with a reason and records the right amount; nothing is rewritten automatically.
-- **Quiet hours and weekly attempt limits block calls.** By default this covers 21:00–09:00 Dhaka time. The follow-up page shows when to reconsider, and the owner can change the window in the collection policy. When run at night, the end-to-end journey script skips the call-only checks with an explicit SKIPPED record and exercises the "They contacted us" path instead.
+- **Weekly attempt limits still block repeat contact.** They sit on top of the one contact window above (default 09:00–20:00); there is no separate quiet-hours rule any more. The follow-up page shows when to reconsider.
 - **Call permission must be on record before staff start a call.** It can come from the retailer's link, or the owner can record permission given in person. Shops imported without either show "No call permission — visit".
 
 ## Engineering
 
-- **v0.26.0 was not pushed, merged or deployed.** GitHub was not linked in the build session and the live site refuses automated fetches. The branch `fix/audit-redesign-0260` is delivered as a git bundle and ZIP; all results are local.
-- **No GitHub CI run for this branch, and no push.** GitHub was not linked in the build session, so the branch `claude/duemate-second-overhaul` was delivered as a git bundle and ZIP. No pull request or Actions run exists for it yet. CI (`.github/workflows/ci.yml`) now runs on every push and on pull requests to `main`. All results in [TESTING.md](TESTING.md) are local runs.
+- **CI is green on `main` at v0.26.0** (merged via PR #53, `eb504b5`; CI runs on every push and on pull requests to `main`). The detailed results in [TESTING.md](TESTING.md) are the local build-sandbox runs behind that merge: 1,321 of 1,322 tests pass there, the one failure being the SheetJS pin the sandbox cannot fetch.
 - **SheetJS in the build sandbox.** The sandbox could not reach `cdn.sheetjs.com`, so local runs used registry `xlsx@0.18.5` as a stand-in. Committed manifests still pin 0.20.3, and the one test that checks that pin fails locally for that reason.
 - **ESLint reports 0 errors and about 420 warnings,** mostly `any` types and unused variables in older code. Warnings do not fail CI.
 - **Performance figures** come from one 2-core sandbox with local PostgreSQL. Network latency to a hosted database is not included.
@@ -43,6 +42,6 @@ These are stated plainly so nobody has to discover them in production.
 - **No legal review** under Bangladesh's Personal Data Protection Ordinance 2025 (amended 2026): lawful basis, retention periods, data-subject requests and cross-border hosting (the sample database is hosted outside Bangladesh). Get one before handling real retailer data.
 - **No external penetration test.**
 
-## Not deployed
+## Deployment status
 
-No production deployment, data migration or live integration was performed for v0.25.0. On 19 December 2026 the public deployment reported v0.24.0 at `/api/health/ready`. v0.24.0 was merged to `main` through PR #42 (`a9267c3`).
+v0.26.0 is merged to `main` (PR #53, `eb504b5`) and live at https://duemate-5gbr.onrender.com on free-tier hosting (sleeps after ~15 minutes idle; not a production SLA). All data there is synthetic; there is still no real-customer pilot.

@@ -33,9 +33,20 @@ DueMate's HTTP API is the Next.js route handlers under `app/api/`. It is the sam
 | `POST /api/workspace/details` | Owner only. Business name and owner's name (optional). Logged in append-only `workspace_changes`. |
 | `POST /api/call/respond` (changed) | `commit: true` returns **403** except on a disposable sample dataset. The practice conversation never creates a commitment on real data. |
 
+## Contracts added or changed in v0.26.0
+
+| Route | Contract |
+|---|---|
+| `POST /api/workspace/contact-rules` | Owner session + CSRF. `{openHour, closeHour}` whole hours (open 06:00–12:00, close 18:00–23:00; otherwise 400). Sets the workspace's one contact window (default 09:00–20:00 Asia/Dhaka when unset, else `CALL_HOURS_*`), stored on the collection-policy row and logged in `workspace_changes`. The window gates every staff-started call, visit and bill link — buttons and server checks read the same value. |
+| `POST /api/workspace/groq-test` | Owner session + CSRF + AI rate limit. Sends one fixed ping (no shop or retailer data), counts 1 against the monthly AI cap, and records the outcome. Success: 200 `{ok: true}`. No key: 409 `kind: "not_configured"`. Provider failure: 502 `{ok: false, kind, providerStatus}` where `kind` is `auth` / `rate_limit` / `server` / `timeout` / `network` / `bad_response` — never 401, and the key is never returned. Settings, Practice and `/docs` derive the same AI status from these recorded outcomes. |
+| `POST /api/retailer/dispute` (changed) | Review-and-confirm: the body must carry a chosen `category`, whole-or-part (`disputedAmount` for part, ≤ remaining), an `explanation`, and `confirmed: true`. Anything missing is refused and nothing opens; ownership is checked first, so another shop's invoice is 404. A repeat does not open a second dispute. |
+| `POST /api/follow-up`, `POST /api/retailer/links`, `POST /api/sr/visits`, `POST /api/sr/links` (changed) | Opt-out and the contact window are enforced server-side on every staff-started contact route: an opted-out retailer is refused (403, or 409 for bill links under the collection policy), and contact outside the window is refused with the window named. A conversation the retailer started (`initiatedBy: "retailer"`) can still be recorded. Recorded calls against an invalid phone number are refused (409) until the number is corrected. |
+| `POST /api/escalations/resolve` | Staff session + CSRF. `{escalationId}` closes a human-review case so the bill is no longer paused for human review. Tenant-scoped (another workspace's case is 404); idempotent on an already-closed case. |
+| `GET /api/close-out` (changed) | Reversed, same-day, future or malformed periods are refused (400) with no summary and no download. |
+
 ## Route inventory
 
-Generated from `app/api/**/route.ts` (v0.25.0).
+Generated from `app/api/**/route.ts` (v0.26.0).
 
 | Route | Methods | Who may call |
 |---|---|---|
@@ -74,6 +85,7 @@ Generated from `app/api/**/route.ts` (v0.25.0).
 | `/api/disputes/resolve` | POST | Staff session (owner, accountant, staff; SR refused) |
 | `/api/disputes` | POST | Staff session (owner, accountant, staff; SR refused) |
 | `/api/escalations/assign` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/escalations/resolve` | POST | Staff session (owner, accountant, staff; SR refused) |
 | `/api/escalations` | POST | Staff session (owner, accountant, staff; SR refused) |
 | `/api/export/ledger` | GET | Staff session (owner, accountant, staff; SR refused) |
 | `/api/export/workspace` | GET | Staff session (owner, accountant, staff; SR refused) |
@@ -147,6 +159,8 @@ Generated from `app/api/**/route.ts` (v0.25.0).
 | `/api/visits/[id]/review` | POST | Staff session (owner, accountant, staff; SR refused) |
 | `/api/visits` | GET | Staff session (owner, accountant, staff; SR refused) |
 | `/api/workspace/adjustment-policy` | GET,POST | Owner (admin) session, Staff session (owner, accountant, staff; SR refused) |
+| `/api/workspace/contact-rules` | POST | Owner (admin) session |
+| `/api/workspace/groq-test` | POST | Owner (admin) session |
 | `/api/workspace/onboarding-dismiss` | POST | Owner (admin) session |
 
 ## Partner API

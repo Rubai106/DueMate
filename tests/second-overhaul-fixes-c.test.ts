@@ -44,7 +44,9 @@ test("amount inputs route through parseTakaInput", () => {
 test("stale copy stays gone", () => {
   const docs = read("app/docs/DocsClient.tsx");
   assert.doesNotMatch(docs, /migrations through 0031/);
-  assert.match(docs, /migrations through 0037/);
+  // v0.26.0: migrations run through 0039 (0038 contact window/AI
+  // errors, 0039 phone change is not an opt-out).
+  assert.match(docs, /migrations through 0039/);
   assert.doesNotMatch(docs, /queue, ledger, settlement/);
   assert.doesNotMatch(read("app/docs/page.tsx"), /TEST_COUNT = "1,180"/);
   assert.doesNotMatch(read("app/dashboard/add-records/page.tsx"), /Queue fills/);

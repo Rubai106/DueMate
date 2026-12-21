@@ -2,7 +2,9 @@
 
 ## v0.26.0 — Full audit, 13 defect fixes and redesign (20 Dec)
 
-Branch `fix/audit-redesign-0260`, based on `main` at `d7fb7ae` (v0.25.8). Migrations `0038_contact_window_and_ai_errors` and `0039_phone_change_is_not_opt_out` are additive. Every defect below has a regression test (`tests/regressions-0260.test.ts`) and a browser check (`scripts/journeys-0260.mjs`, journey 9). QA report: [docs/QA-REPORT-0260.md](QA-REPORT-0260.md).
+Branch `fix/audit-redesign-0260`, based on `main` at `d7fb7ae` (v0.25.8). **Merged to `main` via PR #53 (`eb504b5`) and live; CI green** (suite 1,322 tests — 1,321 pass in the local sandbox, where the SheetJS 0.20.3 pin cannot be fetched; nine browser journeys, 119 checks). Migrations `0038_contact_window_and_ai_errors` and `0039_phone_change_is_not_opt_out` are additive. Every defect below has a regression test (`tests/regressions-0260.test.ts`) and a browser check (`scripts/journeys-0260.mjs`, journey 9). QA report: [docs/QA-REPORT-0260.md](QA-REPORT-0260.md).
+
+- **Post-merge blocker fix (live).** Migration 0039 as first merged could relabel a shop that had *really* opted out before a phone correction, turning the withdrawal into "no permission for the new number". The trigger and the relabel backfill now preserve a real retailer withdrawal: an opted-out retailer stays opted out when staff correct the number, and only a grant (or a non-retailer off state) becomes `contact-change`. Pinned by regression test 8b, "a real retailer opt-out survives a later phone correction".
 
 - **1 · Groq 401.** Groq failures are now classified as authentication (401/403), rate limit, provider error, timeout, network or bad response (`lib/groq.ts`). An invalid key shows the exact fix: add a fresh `GROQ_API_KEY` in Render → your service → Environment, then redeploy or restart. The key is never shown or logged, and a failure is never reported as success. Retry works once the key is fixed.
 - **2 · Opt-out enforced.** A retailer who asked not to be contacted is flagged on Retailers, the retailer page and Who to contact. Follow up, Record a visit and the bill link are disabled with the reason. The server refuses bill links (409), SR visits (403) and staff-started calls, visits and in-person contact (403). A conversation the retailer starts can still be recorded.
@@ -36,6 +38,34 @@ Branch `fix/audit-redesign-0260`, based on `main` at `d7fb7ae` (v0.25.8). Migrat
   - Pins updated where wording or layout changed; each update is commented with its intent.
   - Time-dependent route tests now open the server window explicitly.
   - CI gains a `journeys` job.
+
+## v0.25.8 — major/minor live-E2E fixes (20 Dec)
+
+bKash trxID never overwritten (mismatch refused), dispute amount frozen at opening, complete shop record (migration 0037), Groq status finalized-only, Practice eligible-first, UI minors. Full detail in [../CHANGELOG.md](../CHANGELOG.md).
+
+## v0.25.7 — seven medium live-E2E fixes (20 Dec)
+
+Retailer English errors, dispute credit auto-pending, human-review resolve, Practice consent, Groq retry test, bKash recheck.
+
+## v0.25.6 — third live E2E defect fixes (20 Dec)
+
+Practice stop/thamun, retailer error wording, stale-UI refresh, bKash reconciliation counts, most-overdue queue, dispute remaining, invalid-link 404.
+
+## v0.25.5 — second live E2E defect fixes (20 Dec)
+
+bKash failure clears the retry lock, collectible excludes human review, honest badges, Practice transcript, dispute/ROI/credit-note fixes.
+
+## v0.25.4 — live E2E defect fixes (20 Dec)
+
+Money UI refresh after confirm/re-check, held bills rank last, add-shop phone validation, longer bKash auto-settle retry, consent source labels, UI minors.
+
+## v0.25.3 — bKash settlement race/recovery, sample wording (20 Dec)
+
+A completed bKash payment is never failed on a not-yet-visible answer; unknown answers retry, then park in `pending_verification` for the owner re-check, which settles exactly once. Visible "demo" wording became "sample" (migration 0036 renames only the exact seeded sample workspaces).
+
+## v0.25.2 — bKash Pay retry returns the open checkout (20 Dec)
+
+An identical Pay retry returns the same hosted checkout (migration 0035 stores its URL) instead of refusing on its own reservation; balance refusals translate as balance refusals.
 
 ## v0.25.1 — bKash sandbox checkout in the demo workspace (20 Dec)
 

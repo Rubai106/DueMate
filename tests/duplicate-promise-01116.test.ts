@@ -11,6 +11,14 @@ import { removeTestDir, withCsrf } from "./test-helpers.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupTestSchema, teardownTestSchema } from "./pg-test-setup.mjs";
+// Fixture dates relative to Dhaka today + 7 days, not hardcoded:
+// promise fixtures written against 2026-12-20 expired the next day
+// (past promised dates are refused). Offsets preserve relationships.
+import { addDaysISO } from "../lib/rules.ts";
+import { dhakaTodayISO } from "../lib/dates.ts";
+const BASE = addDaysISO(dhakaTodayISO(), 7);
+const D = (offset: number) => addDaysISO(BASE, offset);
+
 
 register("./auth-hooks.mjs", import.meta.url);
 const { schema, db } = await setupTestSchema("duplicate_promise_01116");
@@ -26,8 +34,8 @@ const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admi
 await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 
 const shop = await db.createShop("Dup Shop", "01710000051", 50000);
-const inv = await db.createInvoice(shop, "INV-D1", 20000, "2026-12-20");
-const inv2 = await db.createInvoice(shop, "INV-D2", 20000, "2026-12-20");
+const inv = await db.createInvoice(shop, "INV-D1", 20000, D(0));
+const inv2 = await db.createInvoice(shop, "INV-D2", 20000, D(0));
 
 function cookieOf(res: Response): string | null {
   const getSetCookie = (res.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -48,9 +56,9 @@ async function bossSession(): Promise<string> {
 }
 
 test("lockPromiseAtomic: a second lock on the same invoice is a duplicate conflict", async () => {
-  const first = await db.lockPromiseAtomic(inv, 10000, "2026-12-20");
+  const first = await db.lockPromiseAtomic(inv, 10000, D(0));
   assert.equal(first.ok, true);
-  const second = await db.lockPromiseAtomic(inv, 5000, "2026-12-20");
+  const second = await db.lockPromiseAtomic(inv, 5000, D(0));
   assert.equal(second.ok, false);
   if (second.ok) return;
   assert.equal(second.duplicate, true);
@@ -65,7 +73,7 @@ test("lockPromiseAtomic: a second lock on the same invoice is a duplicate confli
 test("lockPromiseAtomic: closing the promise frees the invoice for a new lock", async () => {
   const promise = (await db.listPromises()).find((p) => p.invoice_id === inv && p.status === "LOCKED")!;
   assert.equal((await db.closePromise(promise.id, "KEPT")).ok, true);
-  const again = await db.lockPromiseAtomic(inv, 8000, "2026-12-20");
+  const again = await db.lockPromiseAtomic(inv, 8000, D(0));
   assert.equal(again.ok, true, "a KEPT promise does not block a new lock");
 });
 
@@ -77,7 +85,7 @@ test("promises POST: staff record a proposal; once the retailer confirms, a seco
     new Request("http://localhost/api/promises", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json", cookie },
-      body: JSON.stringify({ invoiceId: inv2, amount: 10000, promisedDate: "2026-12-20" }),
+      body: JSON.stringify({ invoiceId: inv2, amount: 10000, promisedDate: D(0) }),
     }))
   );
   assert.equal(first.status, 201);
@@ -91,7 +99,7 @@ test("promises POST: staff record a proposal; once the retailer confirms, a seco
     new Request("http://localhost/api/promises", withCsrf( {
       method: "POST",
       headers: { "Content-Type": "application/json", cookie },
-      body: JSON.stringify({ invoiceId: inv2, amount: 5000, promisedDate: "2026-12-20" }),
+      body: JSON.stringify({ invoiceId: inv2, amount: 5000, promisedDate: D(0) }),
     }))
   );
   assert.equal(second.status, 409);

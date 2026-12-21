@@ -2,7 +2,7 @@
 
 **Trade-credit follow-up for FMCG distributors in Bangladesh, with Bangla-enabled retailer negotiation.** A distributor records retailers and unpaid invoices, sees who needs attention, phones or visits them, and records what happened. The retailer confirms any agreed terms on a private Bangla/English link — or, on a visit, staff record the retailer's answer in person with the retailer present (staff-attested), and every payment is verified before it counts. The retailer journey is Bangla with an English toggle. The staff dashboard is primarily English, and its Bangla copy is a draft that has not been independently reviewed.
 
-**Release v0.26.0, 20 December 2026.** Migrations 0001–0039. Full audit and redesign: the 13 reported defects are fixed and pinned by regression tests (honest Groq errors, opt-out enforced everywhere, review-and-confirm disputes, agreement receipts kept apart from dispute decisions, visible pending bKash, one contact window enforced on every contact route, reconciled allocations, invalid phones, copy-link confirmation, close-out periods, bKash wording, the queue order, one AI status), plus bugs found on the way (a corrected phone number no longer reads as an opt-out). Pages now lead with figures, status chips and cards instead of paragraphs. Not deployed: the build sandbox could not reach GitHub or the live site. History: [CHANGELOG.md](CHANGELOG.md).
+**Release v0.26.0, 20 December 2026.** Migrations 0001–0039. Full audit and redesign: the 13 reported defects are fixed and pinned by regression tests (honest Groq errors, opt-out enforced everywhere, review-and-confirm disputes, agreement receipts kept apart from dispute decisions, visible pending bKash, one contact window enforced on every contact route, reconciled allocations, invalid phones, copy-link confirmation, close-out periods, bKash wording, the queue order, one AI status), plus bugs found on the way (a corrected phone number no longer reads as an opt-out). Pages now lead with figures, status chips and cards instead of paragraphs. Merged to `main` via PR #53 (`eb504b5`) and live at the address below; CI is green. A post-merge blocker fix keeps a real retailer opt-out intact when staff correct the phone number (migration 0039 preserves the withdrawal instead of relabelling it). History: [CHANGELOG.md](CHANGELOG.md).
 
 [![CI](https://github.com/Rubai106/DueMate/actions/workflows/ci.yml/badge.svg)](https://github.com/Rubai106/DueMate/actions/workflows/ci.yml)
 
@@ -77,10 +77,10 @@ npm run build && npm start   # http://localhost:3000, sign in as "admin"
 ```bash
 DATABASE_URL=postgres://…/duemate_test npm test   # unit and database-backed suite; the database must be named duemate_test
 npm run lint && npx tsc --noEmit && npm run build
-node scripts/journeys-0250.mjs                    # 8 end-to-end browser journeys against a running disposable sample instance
+node scripts/journeys-0260.mjs                    # 9 end-to-end browser journeys (119 checks) against a running disposable sample instance
 ```
 
-CI (`.github/workflows/ci.yml`) runs lint and typecheck; migrations twice on a fresh PostgreSQL 16, checking that they are idempotent; the full suite and the build; and the browser journeys, cash-review and interaction checks.
+CI (`.github/workflows/ci.yml`) runs lint and typecheck; migrations twice on a fresh PostgreSQL 16, checking that they are idempotent; the full suite (1,322 tests at v0.26.0) and the build; and the nine browser journeys (119 checks), cash-review and interaction checks. CI is green on `main`; in the local build sandbox 1,321 of 1,322 pass — the one failure is the SheetJS 0.20.3 pin, which that sandbox cannot fetch (see [docs/TESTING.md](docs/TESTING.md)).
 
 Results and their honest scope: [docs/TESTING.md](docs/TESTING.md).
 

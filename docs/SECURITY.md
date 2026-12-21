@@ -15,7 +15,8 @@ Policy and reporting: [../SECURITY.md](../SECURITY.md). Earlier audit detail: [S
 | Headers | Per-request CSP nonce, `frame-ancestors 'none'`, no-referrer on retailer and invite pages, HSTS behind TLS. |
 | Secrets | Validated at boot, never logged; retailer links and receipts HMAC-signed; one-time links expire in 24 h; synthesised audio ids HMAC-keyed (v0.24.0). |
 | Webhooks | bKash callbacks verified by querying bKash; Twilio (off) by signature; partner webhooks signed, SSRF-guarded with DNS pinning. |
-| Privacy | Account details disclosed on the follow-up page only after the staff member records a verified identity (UI gate + server rule + DB constraint). Retailer pages receive only the fields the retailer may see (no staff names, assignment or internal events). AI requests exclude shop name, invoice number and phone. |
+| Privacy | Account details disclosed on the follow-up page only after the staff member records a verified identity (UI gate + server rule + DB constraint). Retailer pages receive only the fields the retailer may see (no staff names, assignment or internal events). AI requests exclude shop name, invoice number and phone. Partner API/webhook payloads carry ids and money identity only — no shop name or phone. |
+| Contact rules | Opt-out and the one contact window (default 09:00–20:00 Asia/Dhaka, owner-set) are enforced server-side on every staff-started call, visit and bill link; buttons merely mirror the server. A phone correction preserves a real retailer withdrawal (migration 0039) — staff cannot clear an opt-out by editing the number. |
 
 ## Fixed in v0.24.0
 
@@ -39,4 +40,12 @@ No external penetration test. Field-visit and dispute notes are free text and ma
 - **Change logs.** Retailer renames, contact-preference changes and workspace-detail changes are append-only (`shop_changes`, `workspace_changes`, refused by trigger on UPDATE/DELETE).
 - **Retailer page wording.** The retailer page no longer claims an "automated assistant" calls them. It states that DueMate never calls.
 - **Diagnostics.** `npm run doctor` and the Settings integration table report states and variable names only, never values.
+
+## v0.26.0 changes
+
+- **Opt-out enforced everywhere.** Retailers who asked not to be contacted are flagged on every list; follow-up, visit recording and bill links are disabled with the reason and refused server-side (403; 409 for bill links). Only a retailer-started conversation can still be recorded.
+- **One contact window.** Calls, visits and bill links share the workspace window (default 09:00–20:00); the owner sets it in Settings → Contact rules and every change is logged. Bill links are no longer exempt.
+- **Phone correction cannot erase an opt-out.** Migration 0039 ends permission for a corrected number as `contact-change`, but a real retailer withdrawal survives the correction in both the trigger and the relabel backfill.
+- **Dispute opening needs explicit confirmation.** Category, whole/part, explanation and `confirmed: true` are required server-side, with ownership checked before validation (another shop's invoice is 404, not 400).
+- **Groq failures are classified, never masked.** Auth/rate-limit/server/timeout/network kinds are recorded and shown with the fix; the key is never echoed or logged, and a provider 401 is never returned to the browser as a session 401.
 
