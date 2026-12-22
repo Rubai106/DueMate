@@ -1,0 +1,17 @@
+// Words for AI calls, shared by the server and the screens (no database here).
+export type CallOutcome = "proposal" | "payment_reported" | "dispute" | "callback_requested" | "human_requested"
+  | "contact_declined" | "wrong_person" | "unclear" | "no_response" | "hung_up";
+/** The retailer's own protections: they take effect at once. */
+export const PROTECTIVE = ["contact_declined", "dispute", "human_requested"] as const;
+export interface Line { who: "ai" | "retailer"; text: string; silent?: boolean; alternatives?: string[] }
+export interface AiCallView {
+  id: number; invoiceId: number; shopId: number; shop: string; number: string; scheduledFor: string; status: string; note: string | null;
+  events: { at: string; status: string }[]; lines: Line[]; outcome: CallOutcome | null; amount: number | null; date: string | null; words: string | null;
+  applied: boolean; review: "open" | "applied" | "dismissed" | null; answered: boolean; cancelling: boolean; changed: boolean; seconds: number | null;
+}
+export const STATUS_LABEL: Record<string, string> = { scheduled: "Scheduled", calling: "Calling", ringing: "Ringing", connected: "Connected", completed: "Completed",
+  no_answer: "No answer", busy: "Busy", declined: "Call rejected", unreachable: "Not reachable", failed: "Failed", cancelled: "Cancelled" };
+export const isLive = (status: string) => ["scheduled", "calling", "ringing", "connected"].includes(status);
+export const OUTCOME_LABEL: Record<CallOutcome, string> = { proposal: "New proposal awaiting review", payment_reported: "Payment reported, not verified", dispute: "Dispute raised",
+  callback_requested: "Callback requested", human_requested: "Asked for a person", contact_declined: "Contact declined", wrong_person: "Wrong person answered",
+  unclear: "No clear answer", no_response: "Nobody spoke", hung_up: "Hung up before the end" };

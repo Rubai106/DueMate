@@ -11,7 +11,7 @@ Four different actions. DueMate never merges them:
 
 ## What DueMate does not do
 
-It places no calls. It cannot know whether a call connected, was answered, how long it lasted or what was said. **Call retailer** is a `tel:` link that opens the phone's own dialler. Nothing is recorded until staff come back and choose what happened. Automated telephony (the old Twilio code) is frozen and off; it is not part of the product.
+It calls no retailer (an AI test call for sample workspaces is described [below](#ai-call-sample-workspaces-only)). It cannot know whether a call connected, was answered, how long it lasted or what was said. **Call retailer** is a `tel:` link that opens the phone's own dialler. Nothing is recorded until staff come back and choose what happened. Automated telephony (the old Twilio code) is frozen and off; it is not part of the product.
 
 ## Before the call — the brief
 
@@ -72,3 +72,37 @@ Staff can withdraw a proposal. There is no staff confirm button (`POST /api/prop
 ## AI
 
 AI assistance is optional and off unless `GROQ_API_KEY` is set. It is used only on Follow-up · Practice: a browser practice conversation and optional speech-to-text. Text and audio go to Groq only when staff press a button there. AI never confirms agreements, verifies payments, decides disputes or changes balances.
+
+## AI call (sample workspaces only)
+
+Not in a release; not on the live site. The card **AI call** appears on the follow-up page only when `AI_CALL_STATION_SECRET` is set **and** the workspace is sample data. It rings a registered **test phone**, never the retailer's number, so its results may not enter a real business's records. The calling computer is described in [labs/ai-call](../labs/ai-call/README.md).
+
+**The steps**
+
+1. Staff press **Schedule AI call**, choose now or a time up to 7 days ahead, and check how both names are said in Bangla.
+2. Just before dialling, the server checks everything again. If anything changed, no call is made and the card says why.
+3. The AI says it is an AI and who it calls for. It does not mention the bill until the person says they are the owner or handle the accounts.
+4. The card shows Scheduled, Calling, Ringing, Connected and the words as they are heard. Staff can hang up.
+5. The result appears on **Today** and on the follow-up page with one next step.
+
+**What stops a call:** no permission, an opt-out, no usable number, contact hours, the weekly limit, a planned follow-up date, a dispute or hold, unverified cash or credit notes, nothing owed, a proposal or commitment already on the bill, an AI result nobody has reviewed, or two AI calls to the retailer that day.
+
+| Result | Takes effect | Next step |
+|---|---|---|
+| New proposal | When staff approve | Send the bill link. The retailer confirms there, or in person with staff present |
+| Payment reported | When staff record it; no money moves | Verify payment |
+| Dispute raised | **At once**: the bill is paused | Review the dispute |
+| Asked for a person | **At once**: the bill is paused | See the case |
+| Contact declined | **At once**: no more contact | Acknowledge |
+| Callback requested, no answer, busy, hung up, unclear | When staff choose a day | Try again on that day |
+| Wrong person | When staff record it | Check the number |
+
+Three take effect at once because the AI has just told the retailer so. Everything is saved through the same rules as a follow-up typed by staff (`lib/follow-up.ts`).
+
+**Permission:** the check uses the existing call permission, whose text on the retailer page promises a human caller. That is acceptable only because a test phone rings. Before any real retailer is called by AI, they must be asked for that separately.
+
+**Who decides:** the calling computer reports only what it heard. DueMate replays that through fixed rules (`lib/ai-call/dialogue.mjs`) and works out the result. No AI model decides anything. Staff cannot edit the amount or date; if it is wrong they dismiss it.
+
+**When something breaks:** a call that may have been dialled is never dialled again. If the calling computer stops responding, the call becomes Failed with "the result is unknown". If it is off at the planned time, the call is cancelled after 15 minutes. An unanswered call does not use up the weekly limit.
+
+**Privacy:** no sound is kept. The text is erased after 90 days, which happens when someone next opens an AI call screen or the calling computer checks in. Google Chrome turns speech into text, so **the call audio goes to Google**.

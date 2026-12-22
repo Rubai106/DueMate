@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { readAmount, readDate, amountWords, dateWords, amountFrom } from "../src/bangla.mjs";
-import { Dialogue, readIntentFrom, readStop, readYesNo } from "../src/dialogue.mjs";
+import { readAmount, readDate, amountWords, dateWords, amountFrom } from "../../../lib/ai-call/bangla.mjs";
+import { Dialogue, readIntentFrom, readStop, readYesNo } from "../../../lib/ai-call/dialogue.mjs";
 const TODAY = "2026-12-22"; // a Tuesday
 const bill = { distributor: "করিম ট্রেডার্স", shop: "রহিম স্টোর", number: "১০৪২", balance: 15000, today: TODAY, latestDate: "2027-01-10" };
 const at = (step) => { const d = new Dialogue(bill); d.start(); if (step !== "identity") d.hear(["হ্যাঁ"]); return d; };
@@ -20,7 +20,7 @@ test("local number and date phrases", () => {
     assert.deepEqual([readAmount(s), readDate(s, TODAY)], [a, d], s);
 });
 test("unclear values are never guessed", () => {
-  for (const s of ["শাড়ি 7000 টাকা", "আড়ি হাজার টাকা", "দেরি হাজার", "পাঁচ সাত হাজার", "পাঁচ হাজার বা ছয় হাজার", "কিছু টাকা দেব", "এক লাখ টাকা", "১৫০০০৯৫০০০ টাকা", ""]) assert.equal(readAmount(s), null, s);
+  for (const s of ["শাড়ি 7000 টাকা", "আড়ি হাজার টাকা", "দেরি হাজার", "পাঁচ সাত হাজার", "পাঁচ হাজার বা ছয় হাজার", "কিছু টাকা দেব", "দেড় লাখ টাকা", "১৫০০০৯৫০০০ টাকা", ""]) assert.equal(readAmount(s), null, s);
   for (const s of ["সামনের সপ্তাহে", "কাল দিয়েছি", "শুক্রবার বা শনিবার", "তারিখ জানি না", "৩২ তারিখে"]) assert.equal(readDate(s, TODAY), null, s);
 });
 test("what Chrome really heard: no wrong amount, date or missed opt-out", () => {
@@ -86,3 +86,37 @@ test("vague answers, silence and hang-up never make a proposal", () => {
   d = at("collect"); d.hear(["শুক্রবার পাঁচ হাজার"]); d.hangup(); assert.equal(d.done.outcome, "hung_up"); assert.equal(d.done.amount, null);
 });
 test("conversations always end", () => { const d = at("collect"); let n = 0; while (!d.done && n < 30) { d.hear([n++ % 2 ? "না" : "শুক্রবার পাঁচ হাজার"]); } assert.ok(d.done, "never ended"); });
+
+// --- The station: a fake DueMate and a fake calling engine -------------------
+const { startStation, turnsOf, checkSettings } = await import("../src/station.mjs");
+const http = await import("node:http");
+test("station: settings are checked before anything is called", () => {
+  const secret = "s".repeat(32);
+  for (const o of [{ url: "http://example.com", secret, target: "phone" }, { url: "x", secret, target: "phone" }, { url: "https://a.example", secret: "short", target: "phone" }, { url: "https://a.example", secret, target: "01711000000" }]) assert.throws(() => checkSettings(o));
+  assert.equal(checkSettings({ url: "https://a.example/x", secret, target: "sim" }), "https://a.example/api/ai-calls/station");
+});
+test("station: sends every guess and silence, and nothing the AI said", () => {
+  assert.deepEqual(turnsOf([{ who: "ai", text: "a" }, { who: "retailer", text: "b", alternatives: ["c", "d"] }, { who: "retailer", text: "", silent: true }]), [{ heard: ["b", "c", "d"] }, { silent: true }]);
+});
+test("station: one claim, one call, honest report, hang-up on request, retried final report", async () => {
+  const seen = []; let jobs = [{ id: 7, lease: "L", brief: {} }], failOnce = true;
+  const srv = http.createServer(async (q, r) => {
+    let b = ""; for await (const d of q) b += d; const m = JSON.parse(b); seen.push(m); assert.equal(q.headers["x-ai-call-secret"], "s".repeat(32));
+    if (m.end && failOnce) { failOnce = false; r.writeHead(502); return r.end(); }
+    r.writeHead(200, { "content-type": "application/json" }); r.end(JSON.stringify(m.action === "claim" ? { call: jobs.shift() ?? null } : { cancel: m.status === "connected" }));
+  });
+  await new Promise((k) => srv.listen(0, "127.0.0.1", k));
+  const c = { id: "x", status: "Ringing", transcript: [], outcome: null }; let made = 0, done; const ended = new Promise((k) => { done = k; });
+  const engine = { schedule: () => { made++; setTimeout(() => { c.status = "Connected"; c.transcript = [{ who: "retailer", text: "জি", alternatives: [] }]; }, 300); return c; }, until: () => ended, cancel: () => { c.status = "Completed"; c.outcome = { outcome: "hung_up" }; done(c); } };
+  const s = startStation({ url: `http://127.0.0.1:${srv.address().port}`, secret: "s".repeat(32), engine, pollMs: 50 });
+  while (!seen.some((m) => m.end && !failOnce) || seen.filter((m) => m.end).length < 2) await new Promise((k) => setTimeout(k, 50));
+  await s.stop(); srv.close();
+  assert.equal(made, 1); assert.equal(seen.filter((m) => m.end).at(-1).end, "Cancelled"); assert.deepEqual(seen.filter((m) => m.end).at(-1).turns, [{ heard: ["জি"] }]);
+  assert.ok(!seen.some((m) => "outcome" in m), "it never claims a result");
+});
+test("tens and lakhs: read whole or asked again, never shortened", () => {
+  for (const [t, v] of [["একশো পঞ্চাশ টাকা", 150], ["পাঁচ হাজার নয়শো নিরানব্বই টাকা", 5999], ["পাঁচ হাজার পঞ্চাশ টাকা", 5050], ["এক লাখ বিশ হাজার টাকা", 120000], ["1,20,000 টাকা", 120000], ["1 লাখ 20000 টাকা", 120000], ["দুই লাখ পাঁচশো টাকা", 200500], ["5 হাজার 500 টাকা", 5500], ["25 তারিখে পাঁচ হাজার টাকা", 5000],
+    ["পাঁচ হাজার টাকা 25 তারিখে", 5000], ["পাঁচ হাজার পঁচিশ তারিখে", 5000], ["সাত হাজার পাঁচশো 28 ডিসেম্বর", 7500], ["পাঁচ হাজার দুই দিন পরে", 5000],
+    ["একশো পঞ্চাশ", null], ["পাঁচ হাজার পঁচিশ", null], ["পাঁচ সাত লাখ টাকা", null], ["দেড় লাখ টাকা", null], ["এক লাখ সাড়ে সাত হাজার টাকা", null], ["পাঁচ হাজার সাত হাজার টাকা", null], ["লাখ টাকা", null]]) assert.equal(readAmount(t), v, t);
+  for (let v = 100; v < 10_000_000; v += v < 20000 ? 1 : v < 200000 ? 37 : 7919) assert.equal(readAmount(`${amountWords(v)} টাকা`), v, amountWords(v));
+});

@@ -1,6 +1,6 @@
 # Automated Bangla call: proof
 
-A separate test. It does not touch the DueMate product or its database, and it uses invented data only.
+The calling computer. It can run on its own with an invented bill, or as the **calling station** for a DueMate sample workspace.
 
 At the chosen time this PC rings a phone, an AI voice speaks Bangla, listens, reads the amount and date back, and records what happened. Nobody has to be at the screen, but **the PC must stay on**.
 
@@ -13,7 +13,7 @@ At the chosen time this PC rings a phone, an AI voice speaks Bangla, listens, re
 | Joins the AI to the call | JsSIP | MIT |
 | Bangla voice | Piper, `bn_BD-google-medium` | Engine GPL-3.0; voice CC BY-SA 4.0 and CMU licence, credit required |
 | Hears Bangla | Chrome's built-in speech recognition | Free, no key, not open source, no guarantee. **Chrome sends the call audio to Google.** |
-| Conversation and reading amounts | `src/dialogue.mjs`, `src/bangla.mjs` | Ours; plain rules, no AI model decides anything |
+| Conversation and reading amounts | `lib/ai-call/dialogue.mjs`, `bangla.mjs` (shared with DueMate) | Ours; plain rules, no AI model decides anything |
 
 No account, card or paid service is used.
 
@@ -37,6 +37,23 @@ In Linphone choose **Use a SIP account / third-party SIP account** and enter:
 
 The phone must be on the same Wi-Fi as the PC, with Linphone open.
 
+## Connect it to DueMate
+
+Use a sample database, never real books. Set the same secret on both sides.
+
+1. In DueMate: `DUEMATE_DEMO_DATASET=true` and `AI_CALL_STATION_SECRET=<32+ characters>`, then run `npm run migrate` and start it.
+2. Here, in PowerShell:
+
+```
+$env:DUEMATE_URL = "http://127.0.0.1:3000"
+$env:AI_CALL_STATION_SECRET = "<the same secret>"
+npm run station
+```
+
+3. In DueMate open a bill in Follow-up and press **Schedule AI call**.
+
+The station only sends requests out, so it needs no open port. It gets the two spoken names, the bill's digits, the balance and today's date, and never a phone number. What each result does: [Calling](../../docs/CALLING-AND-CONFIRMATION.md#ai-call-sample-workspaces-only).
+
 ## Safety rules in the code
 
 - The first sentence says it is an automated AI assistant and names the distributor.
@@ -47,7 +64,7 @@ The phone must be on the same Wi-Fi as the PC, with Linphone open.
 - If speech recognition fails, the call is marked Failed. Nothing is invented.
 - No call audio is saved. The text of each call is in `.runtime/calls/`; delete it when finished.
 - The calling server has no route to any phone network, so it cannot cost money or reach a real retailer.
-- DueMate's consent, contact-hour and weekly-limit rules are **not connected yet**. Do not use this with real retailers.
+- As a station, every call passes DueMate's permission, contact-hour and weekly-limit checks just before dialling. On its own (`npm start`) there are no such checks. Do not use either with real retailers.
 
 ## Tests
 
@@ -55,6 +72,7 @@ The phone must be on the same Wi-Fi as the PC, with Linphone open.
 npm test               # reader and conversation rules, no network
 npm run test:page      # the control page in a real browser
 npm run test:call      # real calls through Asterisk to a simulated phone
+npm run test:duemate   # the whole loop through DueMate; settings at the top of the file
 ```
 
 `npm run test:call` needs the calling server running and `npm start` stopped.

@@ -5,7 +5,10 @@ import { contactStatusForShops } from "@/lib/contact-status";
 import { outcomeLabel } from "@/lib/follow-up";
 import { dhakaTodayISO, formatDateBD } from "@/lib/dates";
 import { formatTaka } from "@/lib/format";
+import { isLive } from "@/lib/ai-call/labels";
 import FollowUpWorkflow from "../../../FollowUpWorkflow";
+import { AiCallPanel } from "../../../AiCalls";
+import { aiCallBlock, aiCallsForInvoice, aiCallsOn, spokenNames, stationConnected } from "@/lib/ai-call/calls";
 import { Page, PageHeader } from "../../kit";
 import { TopBar } from "../../ui";
 import { dashboardSession } from "../../tenant";
@@ -41,6 +44,11 @@ export default async function FollowUpPage({ params, searchParams }: { params: P
     getWorkspace(session.distributorId),
   ]);
   if (!c) notFound();
+  // An AI call may be impossible now but fine tomorrow at 11:00 (contact hours).
+  const ai = await aiCallsOn(session.distributorId) ? await Promise.all([
+    aiCallsForInvoice(session.distributorId, invoiceId), spokenNames(session.distributorId, c.shop.id, c.shop.name),
+    aiCallBlock(session.distributorId, c, new Date()), aiCallBlock(session.distributorId, c, new Date(Date.parse(`${todayISO}T11:00:00+06:00`) + 864e5)),
+  ]) : null;
   const contact = (await contactStatusForShops(session.distributorId, [c.shop.id])).get(c.shop.id);
   const outsideHours = contact && !contact.insideHours ? contact.blocks.find((b) => b.key === "outside_hours")?.detail ?? null : null;
   const permissionMissing = c.blocks.some((b) => b.key === "no_permission");
@@ -91,7 +99,9 @@ export default async function FollowUpPage({ params, searchParams }: { params: P
             </section>
           </aside>
           <div className="min-w-0 xl:col-start-1 xl:row-start-1">
-            <FollowUpWorkflow
+            {ai && <AiCallPanel invoiceId={invoiceId} first={ai[0]} names={ai[1]} notNow={ai[2]} blocked={ai[2] && ai[3]} station={stationConnected()} today={todayISO} />}
+            {/* While the AI is calling, nobody should ring the same person by hand. */}
+            {!(ai?.[0][0] && isLive(ai[0][0].status)) && <FollowUpWorkflow
               mode={mode === "visit" ? "visit" : mode === "inbound" ? "inbound" : "call"}
               c={{
                 shopId: c.shop.id, shopName: c.shop.name, phone: c.shop.usablePhone, invoiceId: c.invoice.id, number: c.invoice.number,
@@ -99,7 +109,7 @@ export default async function FollowUpPage({ params, searchParams }: { params: P
                 permissionMissing, withdrawn: c.consent === "withdrawn", outsideHours, distributorName: workspace?.name ?? "your distributor",
                 staffName: session.username, today: todayISO, openProposal: c.openProposal ? { id: c.openProposal.id, amount: c.openProposal.amount, date: c.openProposal.date } : null,
               }}
-            />
+            />}
           </div>
         </div>
       </Page>

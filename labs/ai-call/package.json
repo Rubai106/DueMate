@@ -6,9 +6,11 @@
   "scripts": {
     "setup": "node src/setup.mjs",
     "start": "node src/server.mjs",
+    "station": "node src/station.mjs",
     "test": "node --test test/unit.test.mjs",
     "test:page": "node test/control-page.mjs",
-    "test:call": "node test/simulated-call.mjs"
+    "test:call": "node test/simulated-call.mjs",
+    "test:duemate": "node test/duemate-call.mjs"
   },
   "dependencies": {
     "esbuild": "0.28.2",

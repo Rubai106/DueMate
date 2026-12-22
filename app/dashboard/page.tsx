@@ -1,6 +1,8 @@
 import { getWorkspace, getPool } from "@/lib/db";
 import { trialDaysLeft, workspaceStatus } from "@/lib/workspace";
 import OnboardingChecklist from "./OnboardingChecklist";
+import { AiCallsToday } from "../AiCalls";
+import { aiCallsForToday, aiCallsOn, stationConnected } from "@/lib/ai-call/calls";
 import { dhakaTodayISO, formatDateBD } from "@/lib/dates";
 import { dashboardSession } from "./tenant";
 import { onboardingProgress } from "@/lib/intelligence-db";
@@ -56,6 +58,7 @@ export default async function Today() {
     distributorId > 0 ? getWorkspace(distributorId) : null,
     distributorId > 0 ? onboardingProgress(distributorId) : null,
   ]);
+  const aiCalls = await aiCallsOn(distributorId) ? await aiCallsForToday(distributorId) : [];
   const m = totalPosition(byShop.values());
   // One filled button on the page: setup until there is money to follow up.
   const owing = m.owed > 0;
@@ -109,8 +112,10 @@ export default async function Today() {
           <StatTile label="Commitments due" value={fig(dueToday.length)} hint={dueToday.length ? `${formatTaka(dueToday.reduce((t, r) => t + Number(r.amount), 0))} due today or earlier` : "None due today"} href="/dashboard/promises#confirmed" />
         </div>
 
-        <Card id="needs-action" className="mt-5 overflow-hidden" title="Needs action" chip={mine.length ? undefined : <Chip tone="ok">All clear</Chip>}>
-          {mine.length === 0 ? <Empty>Nothing is waiting for you.</Empty> : (
+        {aiCalls.length > 0 && <AiCallsToday first={aiCalls} station={stationConnected()} today={todayISO} />}
+
+        <Card id="needs-action" className="mt-5 overflow-hidden" title="Needs action" chip={mine.length ? undefined : aiCalls.length ? undefined : <Chip tone="ok">All clear</Chip>}>
+          {mine.length === 0 ? <Empty>{aiCalls.length ? "Nothing else is waiting for you." : "Nothing is waiting for you."}</Empty> : (
             <ul className={`-mx-4 -my-3 grid grid-cols-1 gap-px bg-hairline ${mine.length > 1 ? "lg:grid-cols-2" : ""}`}>
               {mine.map((a, k) => (
                 <li key={a.key} className={`bg-surface ${mine.length > 1 && mine.length % 2 === 1 && k === mine.length - 1 ? "lg:col-span-2" : ""}`}>

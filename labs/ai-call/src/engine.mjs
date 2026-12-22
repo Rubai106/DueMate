@@ -1,7 +1,7 @@
 // Places the call, runs the conversation and keeps an honest record of what
 // the calling server actually reported.
 import fs from "node:fs"; import path from "node:path"; import { randomUUID } from "node:crypto"; import { chromium } from "playwright-core";
-import { RUN } from "./paths.mjs"; import { Voice } from "./voice.mjs"; import { Dialogue } from "./dialogue.mjs";
+import { RUN } from "./paths.mjs"; import { Voice } from "./voice.mjs"; import { Dialogue } from "../../../lib/ai-call/dialogue.mjs";
 export const FINAL = ["Completed", "No answer", "Busy", "Declined", "Not reachable", "Failed", "Cancelled"];
 
 /** What the phone side really answered, as a status. */
