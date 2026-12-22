@@ -4,7 +4,7 @@
 
 | Check | Result |
 |---|---|
-| `npm test` | 1,456 tests: 1,454 pass, 0 fail, 2 skipped (ffmpeg and Tesseract are not installed on this machine) |
+| `npm test` | 1,473 tests: 1,471 pass, 0 fail, 2 skipped (ffmpeg and Tesseract are not installed on this machine) |
 | `npx tsc --noEmit`, `npm run lint`, `npm run build` | clean; 0 lint errors, 446 warnings; build passes |
 | Migrations | 42 on an empty database, 0 on the second run, upgrade from v0.27.2 gives the same schema |
 | `npm run doctor`, `npm run audit:ledger`, `npm run drill:backup` | ready; clean; drill passed |

@@ -1,11 +1,11 @@
 {
-  "ranAt": "2026-12-22T15:01:46.586Z",
+  "ranAt": "2026-12-22T15:43:39.937Z",
   "postgres": "pg_dump (PostgreSQL) 18.2",
   "upgrade": {
     "invoices": 100,
     "balancesUnchanged": true
   },
-  "dumpBytes": 305289,
+  "dumpBytes": 305303,
   "source": {
     "balances": [
       {
@@ -237,7 +237,7 @@
   "log": [
     "UPGRADE 0014→latest (0018): 100 invoices, balances unchanged: true",
     "SOURCE: 2 workspaces, 32 payments, 18 credit notes, 37 triggers",
-    "BACKUP: pg_dump custom format, 305289 bytes",
+    "BACKUP: pg_dump custom format, 305303 bytes",
     "RESTORE: pg_restore into a fresh database completed",
     "VERIFY balancesMatch: true",
     "VERIFY invoiceRowsMatch: true",
