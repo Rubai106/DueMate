@@ -50,13 +50,19 @@ import { dhakaDateOf } from "./dates.ts";
  *  Refusals the phone-change trigger wrote on a retailer channel before
  *  migration 0039 are not the retailer's word; they share their timestamp
  *  with the contact assignment that trigger closed. */
-export const NO_CONTACT_SQL = `(CASE WHEN p.channel IN ('staff-toggle', 'contact-change')
-    THEN (SELECT NOT ce.allowed FROM consent_events ce
+const LAST_RETAILER_WORD = `FROM consent_events ce
          WHERE ce.shop_id = p.shop_id AND ce.channel LIKE 'retailer%'
            AND (ce.allowed OR NOT EXISTS (SELECT 1 FROM contact_assignments ca
                  WHERE ca.shop_id = ce.shop_id AND ca.valid_until = ce.recorded_at))
-         ORDER BY ce.id DESC LIMIT 1) IS TRUE
+         ORDER BY ce.id DESC LIMIT 1)`;
+export const NO_CONTACT_SQL = `(CASE WHEN p.channel IN ('staff-toggle', 'contact-change')
+    THEN (SELECT NOT ce.allowed ${LAST_RETAILER_WORD} IS TRUE
     ELSE (p.withdrawn_at IS NOT NULL OR p.calls_allowed = false) END)`;
+/** When the "no" that NO_CONTACT_SQL reads was said. Meaningful only for a
+ *  retailer it calls opted out: the staff write's own time is not it. */
+export const NO_CONTACT_AT_SQL = `(CASE WHEN p.channel IN ('staff-toggle', 'contact-change')
+    THEN (SELECT ce.recorded_at ${LAST_RETAILER_WORD}
+    ELSE coalesce(p.withdrawn_at, p.captured_at) END)`;
 
 /** The permission record fields this verdict reads. Structural, not
  *  the full PermissionRow from lib/db.ts — this module stays free of

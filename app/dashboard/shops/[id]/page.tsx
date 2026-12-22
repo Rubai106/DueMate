@@ -80,7 +80,9 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
   const c = p.shop.contact;
   const kind = consentKind(c.channel ? { calls_allowed: c.allowed ? 1 : 0, channel: c.channel, scope: c.scope ?? undefined,
     consent_version: c.consent_version, consent_granted_at: c.consent_granted_at, withdrawn_at: c.withdrawn_at } : null);
-  const retailerWithdrew = c.withdrawn && (c.channel ?? "").startsWith("retailer");
+  // An opt-out a staff switch overwrote before v0.28.0 is still the
+  // retailer's own; the contact status decides, not the last row's channel.
+  const retailerWithdrew = contact.optedOut && /^(retailer|staff-toggle|contact-change)/.test(c.channel ?? "");
   const permission = retailerWithdrew ? "withdrawn" : ["retailer", "attested", "demo"].includes(kind) ? "allowed" : "none";
   const callsLabel = kind === "retailer" ? "Allowed by the retailer"
     : kind === "attested" ? "Allowed — recorded by staff"

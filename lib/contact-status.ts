@@ -19,7 +19,7 @@
 //   outside_hours  outside the workspace contact window — nothing that
 //                  reaches the retailer may start until it opens.
 import { getPool } from "./db.ts";
-import { NO_CONTACT_SQL } from "./consent.ts";
+import { NO_CONTACT_SQL, NO_CONTACT_AT_SQL } from "./consent.ts";
 import { dhakaDateOf } from "./dates.ts";
 import { isUsableBDPhone } from "./phones.ts";
 import { resolveContactWindow, insideWindow, windowLabel, fmtMin, type ContactWindow } from "./contact-window.ts";
@@ -96,14 +96,14 @@ export async function contactStatusForShops(tenant: number, shopIds: number[], n
   if (!ids.length) return out;
   const [window, rows] = await Promise.all([
     workspaceContactWindow(tenant),
-    getPool().query(`SELECT s.id, s.phone, p.withdrawn_at, p.captured_at, p.channel, ${NO_CONTACT_SQL} AS no_contact
+    getPool().query(`SELECT s.id, s.phone, p.channel, ${NO_CONTACT_SQL} AS no_contact, ${NO_CONTACT_AT_SQL} AS no_contact_at
                        FROM shops s LEFT JOIN shop_permissions p ON p.shop_id = s.id
                       WHERE s.distributor_id = $1 AND s.id = ANY($2::int[])`, [tenant, ids]),
   ]);
   for (const r of rows.rows) {
     // v0.28.0 (F13): the same rule the policy uses, not a second copy of it.
     const optedOut = r.no_contact === true;
-    const when = optedOut ? (r.withdrawn_at ?? r.captured_at) : null;
+    const when = optedOut ? r.no_contact_at : null;
     const optedOutAt = when ? (when instanceof Date ? when.toISOString() : String(when)) : null;
     const unknownOrigin = optedOut && !/^(retailer|staff-toggle|contact-change)/.test(String(r.channel));
     out.set(Number(r.id), buildContactStatus({ shopId: Number(r.id), phone: r.phone, optedOutAt, optedOut, unknownOrigin, window, now }));

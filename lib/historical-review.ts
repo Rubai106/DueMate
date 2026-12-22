@@ -44,7 +44,7 @@ export async function decideHistory(tenant:number, owner:number,id:number,decisi
         [item.invoice_id,item.snapshot.amount,trx,paid?.day??dhakaTodayISO()])).rows[0].id;
     } else if(decision==="reverse" && posting){
       await c.query("UPDATE payments SET matched=false WHERE id=$1",[posting]);
-      await c.query("INSERT INTO allocation_reversals(payment_id,actor,reason,original_amount) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",[posting,owner,support,item.snapshot.amount]);
+      await c.query("INSERT INTO allocation_reversals(payment_id,actor,reason,original_amount,created_at) VALUES($1,$2,$3,$4,clock_timestamp()) ON CONFLICT DO NOTHING",[posting,owner,support,item.snapshot.amount]);
     }
     const next=decision==="reverse"?"pending":decision;
     await c.query("INSERT INTO historical_decisions(case_id,owner_id,before_state,after_state,support,posting_id) VALUES($1,$2,$3,$4,$5,$6)",[id,owner,item.decision,next,support,posting]);

@@ -104,6 +104,17 @@ A second, independent pass over the finished change tried to break it, and then 
 | CI-1 | low | The ledger check in CI could not fail | `--strict` fails on a finding |
 | SCREENS-1 | medium | After a lost reply, an SR's second real collection of the same amount could be dropped with a success message | The app says it was already recorded and to enter a second collection again |
 
+A second, narrower review of those ten corrections found six more problems, all corrected with automated tests.
+
+| ID | Severity | What was wrong | What changed |
+|---|---|---|---|
+| RV2-1 | medium | A wrong entry reversed earlier could make a kept promise read as "marked by staff" and stay kept after its real money was reversed | The check looks at the money on the bill when the promise was kept |
+| RV2-2 | medium | A credit note could cost an on-time retailer the kept promise, though a late one got it | What is paid counts, and paying the bill in full still keeps the promise |
+| RV2-3 | low | Closing a human-help case could do the same when earlier cash was on the bill | Same rule |
+| RV2-4 | low | A promise kept again after a reversal showed the date of the reversed payment | The receipt shows the later date and says the first payment was reversed |
+| OPS-A | low | The ledger listing flagged a correct kept promise on a credited bill | It uses the app's own rule |
+| OPS-B | low | A restored opt-out showed the day staff switched calls on | It shows the day the retailer refused |
+
 Fixes do not rewrite old records. `node scripts/ledger-review.mjs` lists, read-only, any existing rows an older version may have affected, for the owner to decide.
 
 ## Page by page

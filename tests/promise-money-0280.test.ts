@@ -496,7 +496,8 @@ test("MP-4: a promise that lost its money is kept again when real money comes, o
     await pay(inv, 999); assert.equal((await ps(p)).status, "REVIEW");
     await pay(inv, 1);
     const row = await ps(p); assert.deepEqual([row.status, row.receipts, row.code, Boolean(row.expired_at)], ["KEPT", 1, first, late]);
-    assert.equal((await db.verifyReceipt(first))!.amended, false);
+    const v = (await db.verifyReceipt(first))!;
+    assert.deepEqual([v.amended, v.eventDate], [true, day(0)]); assert.match(v.provenance, /kept by a later payment/);
   }
 });
 test("MP-4: a promise in review for a delivery is not kept by money alone", async () => {
@@ -520,4 +521,54 @@ test("CI-1: ledger-review --strict fails on a finding; without it the listing al
   const held = await newInv(await newShop(), 100); await pool.query("UPDATE invoices SET status='RETAILER_HOLD' WHERE id=$1", [held]);
   const run = (...a: string[]) => spawnSync(process.execPath, ["scripts/ledger-review.mjs", ...a], { env: { ...process.env, DATABASE_URL: url.href }, encoding: "utf8" });
   assert.equal(run().status, 0); const strict = run("--strict"); assert.equal(strict.status, 1); assert.match(strict.stderr, /strandedHolds/);
+});
+
+// --- second review of the pre-merge fixes ----------------------------------
+test("RV2-1: an entry reversed before the promise was kept does not hide the money behind it", async () => {
+  for (const wrong of [0, 600]) {
+    const inv = await newInv(await newShop(), 1000); if (wrong) ok(await undo(await pay(inv, wrong), 0));
+    const early = await declare(inv, 400), p = await promise(inv, 1000); ok(await call(confirm, { paymentId: early }));
+    const rest = await pay(inv, 600), { code } = await ps(p);
+    assert.equal((await db.verifyReceipt(code))!.provenance, "commitment kept — bill settled by verified payment");
+    ok(await undo(rest, 0));
+    assert.equal((await ps(p)).status, "REVIEW"); assert.equal((await db.verifyReceipt(code))!.amended, true);
+  }
+});
+test("RV2-1: money restated by the owner before the promise was kept is behind it; reversing that un-keeps it", async () => {
+  const inv = await newInv(await newShop(), 3000), p = await promise(inv, 1000);
+  ok(await undo(await pay(inv, 900), 500)); await pay(inv, 500);
+  assert.equal((await ps(p)).status, "KEPT"); assert.equal((await db.verifyReceipt((await ps(p)).code))!.amended, false);
+  const restated = (await one("SELECT new_payment AS id FROM allocation_reviews v JOIN payments m ON m.id=v.new_payment WHERE m.invoice_id=$1", [inv])).id;
+  ok(await undo(restated, 0)); assert.equal((await ps(p)).status, "REVIEW");
+});
+test("RV2-2: a credit note does not cost an on-time retailer the kept promise", async () => {
+  for (const [promised, first, note, after] of [[1000, 0, 200, "REVIEW"], [800, 400, 10, "LOCKED"], [1000, 800, 200, "KEPT"]] as const) {
+    const inv = await newInv(await newShop(), 1000), p = await promise(inv, promised);
+    if (first) await pay(inv, first); await credit(inv, note);
+    assert.equal((await ps(p)).status, after);
+    if (after !== "KEPT") { await pay(inv, 999 - first - note); await pay(inv, 1); }
+    const row = await ps(p); assert.deepEqual([(await st(inv)).status, row.status, row.receipts, row.expired_at], ["SETTLED", "KEPT", 1, null]);
+  }
+});
+test("RV2-2: credits alone keep nothing, and a set-aside promise never takes a newer promise's money", async () => {
+  const a = await newInv(await newShop(), 1000), p = await promise(a, 1000); await credit(a, 1000);
+  assert.deepEqual([(await st(a)).status, (await ps(p)).status, (await ps(p)).receipts], ["SETTLED", "REVIEW", 0]);
+  const b = await newInv(await newShop(), 1000), old = await promise(b, 1000); await credit(b, 200);
+  const newer = await promise(b, 800); await pay(b, 800);
+  assert.deepEqual([(await ps(old)).status, (await ps(old)).receipts, (await ps(newer)).status], ["REVIEW", 0, "KEPT"]);
+});
+test("RV2-3: closing a human-help case with earlier cash on the bill does not cost the kept promise", async () => {
+  const shop = await newShop(), inv = await newInv(shop, 1000), early = await declare(inv, 400), p = await promise(inv, 1000);
+  ok(await call(confirm, { paymentId: early })); ok(await call(escResolve, { escalationId: await hold(inv, shop) }));
+  await pay(inv, 600);
+  assert.deepEqual([(await st(inv)).status, (await ps(p)).status, (await ps(p)).receipts], ["SETTLED", "KEPT", 1]);
+});
+test("OPS-A: the ledger listing uses the app's rule: a credited bill paid in full is not 'kept without money'", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const url = new URL(process.env.DATABASE_URL!); url.search = "options=" + encodeURIComponent(`-c search_path=${schema}`);
+  const good = await newInv(await newShop(), 1000); await promise(good, 1000, day(-2)); await credit(good, 200); await pay(good, 800);
+  const bad = await newInv(await newShop(), 1000), p = await promise(bad, 500); await pool.query("UPDATE promises SET status='KEPT',kept_at=now() WHERE id=$1", [p]);
+  const run = spawnSync(process.execPath, ["scripts/ledger-review.mjs"], { env: { ...process.env, DATABASE_URL: url.href }, encoding: "utf8" });
+  const ids = JSON.parse(run.stdout).keptPromisesWithoutMoney.items.map((i: { invoice_id: number }) => i.invoice_id);
+  assert.deepEqual([ids.includes(good), ids.includes(bad)], [false, true]);
 });

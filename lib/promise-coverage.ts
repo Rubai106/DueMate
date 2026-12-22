@@ -37,8 +37,8 @@ export interface CoveragePromise {
   keptAt: number | null;
   /** Closed by the older rule, which compared the verification time. */
   legacyKept?: boolean;
-  /** Was kept, lost its money to a reversal, and waits in REVIEW: real
-   *  money that covers it later keeps it again. */
+  /** In REVIEW because it lost its money to a reversal or was set aside
+   *  (REKEEPABLE_SQL): real money that covers it later keeps it. */
   unkept?: boolean;
   /** Taka that keeps it, when less than the amount (see promiseNeeds). */
   need?: number;

@@ -66,15 +66,28 @@ try {
         WHERE p.invoice_id=i.id AND p.status='REVIEW' AND (d.decision->>'collectionHold')::boolean))
     ORDER BY 1,2`);
   // v0.28.0 (FIN-4/9/12/13, F8): kept promises the bill's verified money
-  // cannot cover, and broken ones that hold a kept receipt.
-  const {rows:keptWithoutMoney}=await client.query(`
+  // cannot cover, and broken ones that hold a kept receipt (unless a
+  // recorded reversal explains it). The sum is only a first filter: on a
+  // fully paid bill a promise needs less than its amount when part was a
+  // credit note or earlier cash, so the app's own calculation decides.
+  const {rows:maybeWithoutMoney}=await client.query(`
     SELECT i.distributor_id AS tenant,i.id AS invoice_id,k.promised_kept,k.broken_with_receipt,
       (SELECT coalesce(sum(a.amount),0)::int FROM allocated_payments a WHERE a.invoice_id=i.id) AS verified
     FROM invoices i JOIN LATERAL (SELECT coalesce(sum(p.amount) FILTER (WHERE p.status='KEPT'),0)::int AS promised_kept,
-        count(*) FILTER (WHERE p.status='BROKEN' AND EXISTS(SELECT FROM receipts r WHERE r.promise_id=p.id))::int AS broken_with_receipt
+        count(*) FILTER (WHERE p.status='BROKEN' AND EXISTS(SELECT FROM receipts r WHERE r.promise_id=p.id)
+          AND NOT EXISTS(SELECT FROM invoice_events e WHERE e.invoice_id=i.id AND e.kind='promise no longer covered' AND e.details->>'promiseId'=p.id::text))::int AS broken_with_receipt
       FROM promises p WHERE p.invoice_id=i.id) k ON true
     WHERE k.broken_with_receipt>0 OR k.promised_kept>(SELECT coalesce(sum(a.amount),0) FROM allocated_payments a WHERE a.invoice_id=i.id)
     ORDER BY 1,2`);
+  const coverage=maybeWithoutMoney.length?await import("../lib/bill-coverage.ts").catch(()=>null):null; // needs a Node that strips types; without it every candidate is listed
+  const keptWithoutMoney=[];
+  for(const row of maybeWithoutMoney){
+    if(coverage && !row.broken_with_receipt){
+      const bill=await coverage.billCoverageTx(client,row.invoice_id),{whole}=coverage.coverageOf(bill);
+      if(bill.promises.every((p)=>p.status!=="KEPT"||whole.has(p.id)))continue;
+    }
+    keptWithoutMoney.push(row);
+  }
   const listing=(items)=>({count:items.length,items});
   const report={readOnly:true,cashReceiptsOverAllocated:listing(overAllocated),strandedHolds:listing(strandedHolds),keptPromisesWithoutMoney:listing(keptWithoutMoney),bkashNotedAndApplied:{count:notedAndApplied.length,items:notedAndApplied},optOutsOverwrittenByStaff:{count:overwritten.length,shops:overwritten},groups:[...groups.values()],invoices:[...invoices.values()],payments};
   console.log(JSON.stringify(report,null,2));

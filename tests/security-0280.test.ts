@@ -458,6 +458,16 @@ test("CONSENT-1: an opt-out that a staff switch overwrote before v0.28.0 is resp
   await db.setPermission(never.shop, true, { capturedBy: "sec-staff", channel: "staff-toggle" });
   assert.equal(await optedOut(never.shop), false, "a plain staff switch on a shop that never refused is not an opt-out");
 });
+test("OPS-B: a restored opt-out shows the day the retailer refused, not the day staff switched calls on", async () => {
+  const { contactStatusForShops } = await import("../lib/contact-status.ts"), { shop } = await shopWithBill();
+  await db.setPermission(shop, false, { capturedBy: "retailer", channel: "retailer-link" });
+  const said = (await pool.query("SELECT recorded_at FROM consent_events WHERE shop_id=$1 AND NOT allowed ORDER BY id DESC LIMIT 1", [shop])).rows[0].recorded_at;
+  await db.setPermission(shop, true, { capturedBy: "sec-staff", channel: "staff-toggle" });
+  await pool.query("UPDATE shop_permissions SET captured_at=now()+interval '30 days' WHERE shop_id=$1", [shop]);
+  const tenant = (await pool.query("SELECT distributor_id AS d FROM shops WHERE id=$1", [shop])).rows[0].d;
+  const s = (await contactStatusForShops(tenant, [shop])).get(shop)!;
+  assert.deepEqual([s.optedOut, s.optedOutAt], [true, new Date(said).toISOString()]);
+});
 test("CONSENT-2: an in-person answer is refused for every opted-out retailer, relabelled ones included", async () => {
   const { shop, invoice } = await shopWithBill();
   const id = (await pool.query("INSERT INTO commitment_proposals(distributor_id,shop_id,invoice_id,amount,promised_date,proposed_by,request_key,channel,recorded_by,balance_version) VALUES(1,$1,$2,1000,$3,'distributor',$5,'visit',$4,1) RETURNING id",

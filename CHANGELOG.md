@@ -6,7 +6,7 @@ Audit report, before/after pictures and the full list of findings: [evidence/fin
 
 - **Every page redesigned** on one page frame: light navigation, shorter text, tables on desktop and cards on phones. On a phone all six menu items are visible. Settings, Payments, Disputes, Practice and the SR app changed most. Sign-in opens the dashboard directly.
 - **Dates:** one accessible date field with a calendar, in Bangla on the retailer page. Typing still works. Close-out has quick ranges.
-- **Promises and money:** each verified taka backs one promise; "kept" needs verified money; a credit note keeps no promise; reversing the money re-checks the promise and its receipt. A cash receipt cannot be allocated twice. Cash taken off a wrong bill can go back to unallocated cash.
+- **Promises and money:** each verified taka backs one promise; "kept" needs verified money; a credit note alone keeps no promise, but does not cost a retailer who pays the rest the kept promise; reversing the money re-checks the promise and its receipt. A cash receipt cannot be allocated twice. Cash taken off a wrong bill can go back to unallocated cash.
 - **Bills no longer get stuck** after a human-review case or a dispute is closed. Bills stuck by an older version are listed on Disputes with **Release hold**.
 - **Late deliveries** can be recorded after the promised date has passed.
 - **Consent:** staff cannot cancel a retailer's own opt-out. What a retailer said when agreeing in person is stored. Opt-outs that a staff switch overwrote in an earlier version are respected again.
