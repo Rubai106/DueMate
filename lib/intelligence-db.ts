@@ -1,3 +1,4 @@
+import { NO_CONTACT_SQL } from "./consent.ts";
 import { resolveContactWindow, asQuiet, contactMinutes } from "./contact-window.ts";
 import { ageingReport, getPool, isDemoSeedData, isDisposableDemo, isSampleWorkspace, withTx } from "./db.ts";
 import { POLICY_GATED_EVENT_TYPES } from "./impact.ts";
@@ -104,13 +105,25 @@ export async function disputeAgeing(d: number) {
 // Dhaka business date at insert (recordPaymentTx defaults it to
 // dhakaTodayISO()) — compared explicitly as ::date so no session
 // timezone can shift a midnight-boundary payment between periods.
+// v0.28.0 (FIN-7): the same rules as periodSourcesBetween. Verified counts
+// every allocation made in the period, including later-reversed ones (the
+// reversal is its own line), and rejected cash that was never matched is
+// not a reversal. An owner re-application (REVIEW_ALLOCATION) or a
+// substantiated old payment (HISTORICAL_ALLOCATION) keeps the
+// original money date in paid_at, so it is bucketed by when it was
+// re-applied; otherwise its money would count twice in the first period.
 export async function periodSources(d: number, from: string, to: string) {
   const r = await one<any>(`SELECT
    (SELECT coalesce(sum(amount),0)::bigint FROM invoices WHERE distributor_id=$1 AND (created_at AT TIME ZONE 'Asia/Dhaka')::date>$2 AND (created_at AT TIME ZONE 'Asia/Dhaka')::date<=$3) new_invoices,
-   (SELECT coalesce(sum(a.amount),0)::bigint FROM allocated_payments a JOIN invoices i ON i.id=a.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1 AND a.paid_at>$2::date AND a.paid_at<=$3::date) verified,
+   (SELECT coalesce(sum(p.amount),0)::bigint FROM payments p JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=i.shop_id
+      CROSS JOIN dataset_settings ds
+      CROSS JOIN LATERAL (SELECT CASE WHEN p.source IN ('REVIEW_ALLOCATION','HISTORICAL_ALLOCATION') THEN (p.matched_at AT TIME ZONE 'Asia/Dhaka')::date ELSE p.paid_at END AS day) b
+      WHERE s.distributor_id=$1 AND p.matched_at IS NOT NULL
+        AND (p.environment='operational' OR ((ds.disposable OR EXISTS (SELECT FROM distributors dist WHERE dist.id=s.distributor_id AND dist.is_demo)) AND p.environment IN ('demo','sandbox')))
+        AND b.day>$2::date AND b.day<=$3::date) verified,
    (SELECT coalesce(sum(amount),0)::bigint FROM invoice_adjustments WHERE distributor_id=$1 AND status='approved' AND (decided_at AT TIME ZONE 'Asia/Dhaka')::date>$2 AND (decided_at AT TIME ZONE 'Asia/Dhaka')::date<=$3) credits`, [d, from, to]);
   const extra = await one<any>(`SELECT
-   (SELECT coalesce(sum(ar.original_amount),0)::bigint FROM allocation_reversals ar JOIN payments p ON p.id=ar.payment_id LEFT JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=COALESCE(i.shop_id,p.shop_id) WHERE s.distributor_id=$1 AND (ar.created_at AT TIME ZONE 'Asia/Dhaka')::date>$2 AND (ar.created_at AT TIME ZONE 'Asia/Dhaka')::date<=$3) reversals,
+   (SELECT coalesce(sum(ar.original_amount),0)::bigint FROM allocation_reversals ar JOIN payments p ON p.id=ar.payment_id LEFT JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=COALESCE(i.shop_id,p.shop_id) WHERE s.distributor_id=$1 AND p.matched_at IS NOT NULL AND (ar.created_at AT TIME ZONE 'Asia/Dhaka')::date>$2 AND (ar.created_at AT TIME ZONE 'Asia/Dhaka')::date<=$3) reversals,
    (SELECT coalesce(sum(hr.remainder),0)::bigint FROM historical_reconciliations hr JOIN invoices i ON i.id=hr.invoice_id JOIN shops s ON s.id=i.shop_id WHERE s.distributor_id=$1 AND hr.decision='write_off' AND (hr.created_at AT TIME ZONE 'Asia/Dhaka')::date>$2 AND (hr.created_at AT TIME ZONE 'Asia/Dhaka')::date<=$3) write_offs`, [d, from, to]);
   return { newInvoices: n(r?.new_invoices), verifiedAllocations: n(r?.verified), approvedCredits: n(r?.credits), reversals: n(extra?.reversals), writeOffs: n(extra?.write_offs) };
 }
@@ -432,7 +445,7 @@ async function evaluateCollectionPolicyInner(input: {
     EXISTS(SELECT 1 FROM follow_up_reviews f WHERE f.distributor_id=$1 AND f.invoice_id=$3
       AND f.review_on > ($5::timestamptz AT TIME ZONE 'Asia/Dhaka')::date
       AND f.id=(SELECT max(id) FROM follow_up_reviews WHERE distributor_id=$1 AND invoice_id=$3)) awaiting_review,
-    (SELECT (withdrawn_at IS NOT NULL OR calls_allowed=false) AND channel <> 'contact-change' FROM shop_permissions WHERE shop_id=$2) withdrawn,
+    (SELECT ${NO_CONTACT_SQL} FROM shop_permissions p WHERE p.shop_id=$2) withdrawn,
     EXISTS(SELECT 1 FROM disputes ds JOIN invoices i ON i.id=ds.invoice_id
       WHERE i.shop_id=$2 AND ds.status='OPEN' AND ($3::int IS NULL OR ds.invoice_id=$3)) open_dispute,
     EXISTS(SELECT 1 FROM invoices i WHERE i.shop_id=$2 AND i.status='DISPUTED'
@@ -454,7 +467,7 @@ async function evaluateCollectionPolicyInner(input: {
     EXISTS(SELECT 1 FROM follow_up_reviews f WHERE f.distributor_id=$1 AND f.invoice_id=$3
       AND f.review_on > ($5::timestamptz AT TIME ZONE 'Asia/Dhaka')::date
       AND f.id=(SELECT max(id) FROM follow_up_reviews WHERE distributor_id=$1 AND invoice_id=$3)) awaiting_review,
-    (SELECT (withdrawn_at IS NOT NULL OR calls_allowed=false) AND channel <> 'contact-change' FROM shop_permissions WHERE shop_id=$2) withdrawn,
+    (SELECT ${NO_CONTACT_SQL} FROM shop_permissions p WHERE p.shop_id=$2) withdrawn,
     EXISTS(SELECT 1 FROM disputes ds JOIN invoices i ON i.id=ds.invoice_id
       WHERE i.shop_id=$2 AND ds.status='OPEN' AND ($3::int IS NULL OR ds.invoice_id=$3)) open_dispute,
     EXISTS(SELECT 1 FROM invoices i WHERE i.shop_id=$2 AND i.status='DISPUTED'
@@ -524,8 +537,8 @@ export async function policyStatesForInvoices(
   const invoiceIds = items.map((i) => i.invoiceId);
   const [settings, perms, holds, attempts] = await Promise.all([
     one<any>(`SELECT * FROM collection_policy_settings WHERE distributor_id=$1`, [distributorId]),
-    q<any>(`SELECT shop_id, ((withdrawn_at IS NOT NULL OR calls_allowed=false) AND channel <> 'contact-change') withdrawn
-      FROM shop_permissions WHERE shop_id = ANY($1::int[])`, [shopIds]),
+    q<any>(`SELECT p.shop_id, ${NO_CONTACT_SQL} withdrawn
+      FROM shop_permissions p WHERE p.shop_id = ANY($1::int[])`, [shopIds]),
     q<any>(`SELECT i.id,
         (i.status='DISPUTED' OR EXISTS(SELECT 1 FROM disputes ds WHERE ds.invoice_id=i.id AND ds.status='OPEN')) disputed,
         (i.status='HISTORICAL_REVIEW') historical,

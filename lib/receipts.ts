@@ -1,3 +1,4 @@
+import { clientIpFromHeaders } from "./client-ip.ts";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 // PromiseProof receipt hashing — server-only (node:crypto). This module
@@ -149,8 +150,8 @@ export function generateReceiptCode(): string {
 // The AI-endpoint limiter (lib/ai-rate-limit.ts) does NOT fit: it keys
 // on a staff session, and the verifier has no session — an
 // unauthenticated caller never reaches its counter. So this keeps its
-// own small in-memory limiter, keyed on the client IP from
-// x-forwarded-for (first hop) with "unknown" as the fallback. It is
+// own small in-memory limiter, keyed on the client IP our own proxy saw
+// (lib/client-ip.ts) with "unknown" as the fallback. It is
 // per-process and resets on restart — enough to stop casual guessing
 // against a public demo verifier, not a defence against a distributed
 // flood (that needs an edge rate limit, out of scope here).
@@ -160,6 +161,9 @@ export const RECEIPT_VERIFY_RATE_LIMIT_MAX = 30;
 /** Window length in milliseconds (10 minutes). */
 export const RECEIPT_VERIFY_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 
+/** Most clients tracked at once; the oldest is dropped past this. */
+export const RECEIPT_VERIFY_MAX_CLIENTS = 5000;
+
 const verifyAttempts = new Map<string, { windowStart: number; count: number }>();
 
 /** Test-only reset: clears all counters so tests can hammer the limit
@@ -168,12 +172,17 @@ export function resetReceiptVerifyRateLimiter(): void {
   verifyAttempts.clear();
 }
 
-/** The client a verify attempt is counted against: the first hop of
- *  x-forwarded-for, or "unknown" when the request carries none. */
+/** Clients currently tracked (tests). */
+export function receiptVerifyClientCount(): number {
+  return verifyAttempts.size;
+}
+
+/** The client a verify attempt is counted against. v0.28.0 (AUTH-10): the
+ *  address our trusted proxy saw, not the first x-forwarded-for entry,
+ *  which the caller types. With DUEMATE_TRUSTED_PROXY_HOPS=0 or a wrong
+ *  hop count every caller can share one bucket of 30 checks per window. */
 export function receiptVerifyClientKey(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  const first = forwarded?.split(",")[0]?.trim();
-  return first || "unknown";
+  return clientIpFromHeaders(req.headers) || "unknown";
 }
 
 export function checkReceiptVerifyRateLimit(
@@ -182,6 +191,13 @@ export function checkReceiptVerifyRateLimit(
 ): { allowed: boolean; resetAt: number } {
   const row = verifyAttempts.get(key);
   if (!row || now - row.windowStart >= RECEIPT_VERIFY_RATE_LIMIT_WINDOW_MS) {
+    // v0.28.0 (AUTH-10): Map order is window-start order (re-inserted
+    // below), so expired entries are always at the front.
+    verifyAttempts.delete(key);
+    for (const [k, r] of verifyAttempts) {
+      if (now - r.windowStart < RECEIPT_VERIFY_RATE_LIMIT_WINDOW_MS && verifyAttempts.size < RECEIPT_VERIFY_MAX_CLIENTS) break;
+      verifyAttempts.delete(k);
+    }
     verifyAttempts.set(key, { windowStart: now, count: 1 });
     return { allowed: true, resetAt: now + RECEIPT_VERIFY_RATE_LIMIT_WINDOW_MS };
   }

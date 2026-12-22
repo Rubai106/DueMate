@@ -27,8 +27,17 @@ export async function todayActions(tenant: number, todayISO: string, userId = 0)
          WHERE i.distributor_id=$1 AND p.status='LOCKED' AND p.promised_date = $2::date) AS commitments_today,
        (SELECT coalesce(sum(p.amount),0)::bigint FROM promises p JOIN invoices i ON i.id=p.invoice_id
          WHERE i.distributor_id=$1 AND p.status='LOCKED' AND p.promised_date = $2::date) AS commitments_today_sum,
+       -- v0.28.0 (F10): missed until someone acts, whether or not the
+       -- expiry sweep has already turned LOCKED into BROKEN + expired_at.
+       -- One per bill (its newest promise), only while the bill is open
+       -- with money owed; any follow-up after the promised day clears it.
        (SELECT count(*)::int FROM promises p JOIN invoices i ON i.id=p.invoice_id
-         WHERE i.distributor_id=$1 AND p.status='LOCKED' AND p.promised_date < $2::date) AS commitments_missed,
+         WHERE i.distributor_id=$1 AND i.status='OPEN' AND p.promised_date < $2::date
+           AND (p.status='LOCKED' OR (p.status='BROKEN' AND p.expired_at IS NOT NULL))
+           AND NOT EXISTS (SELECT 1 FROM promises p2 WHERE p2.invoice_id=p.invoice_id AND p2.id > p.id)
+           AND NOT EXISTS (SELECT 1 FROM follow_up_reviews fr WHERE fr.distributor_id=$1 AND fr.invoice_id=p.invoice_id
+                             AND (fr.created_at AT TIME ZONE 'Asia/Dhaka')::date > p.promised_date)
+           AND (SELECT f.collectible FROM invoice_financial_state f WHERE f.id=p.invoice_id) > 0) AS commitments_missed,
        (SELECT count(*)::int FROM commitment_proposals
          WHERE distributor_id=$1 AND status='awaiting_retailer' AND promised_date >= $2::date AND created_at >= now() - interval '14 days') AS proposals,
        (SELECT count(*)::int FROM disputes d JOIN invoices i ON i.id=d.invoice_id
@@ -39,10 +48,14 @@ export async function todayActions(tenant: number, todayISO: string, userId = 0)
          WHERE i.distributor_id=$1 AND d.status='OPEN' AND d.assigned_to=$3 AND $3 > 0) AS disputes_mine,
        (SELECT count(*)::int FROM distributor_commitments
          WHERE distributor_id=$1 AND status='open' AND due_date <= $2::date) AS ours_due,
-       (SELECT count(*)::int FROM invoice_financial_state f JOIN shops s ON s.id=f.shop_id
-         WHERE s.distributor_id=$1 AND f.pending_declarations > 0) AS cash_n,
-       (SELECT coalesce(sum(f.pending_declarations),0)::bigint FROM invoice_financial_state f JOIN shops s ON s.id=f.shop_id
-         WHERE s.distributor_id=$1) AS cash_sum,
+       -- v0.28.0 (FIN-10): the rows Settlement lists under "Cash to
+       -- verify", including cash reported without naming a bill.
+       (SELECT count(*)::int FROM payments p LEFT JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=coalesce(i.shop_id,p.shop_id)
+         WHERE s.distributor_id=$1 AND p.source='CASH' AND NOT p.matched
+           AND NOT EXISTS (SELECT 1 FROM allocation_reversals r WHERE r.payment_id=p.id)) AS cash_n,
+       (SELECT coalesce(sum(p.amount),0)::bigint FROM payments p LEFT JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=coalesce(i.shop_id,p.shop_id)
+         WHERE s.distributor_id=$1 AND p.source='CASH' AND NOT p.matched
+           AND NOT EXISTS (SELECT 1 FROM allocation_reversals r WHERE r.payment_id=p.id)) AS cash_sum,
        (SELECT count(*)::int FROM invoice_adjustments WHERE distributor_id=$1 AND status='submitted') AS notes_n,
        (SELECT count(*)::int FROM field_visits WHERE distributor_id=$1 AND reviewed_at IS NULL) AS visits_n,
        (SELECT count(*)::int FROM escalations e JOIN invoices i ON i.id=e.invoice_id
@@ -72,7 +85,7 @@ export async function todayActions(tenant: number, todayISO: string, userId = 0)
     { key: "bkash-pending", count: n("bkash_n"), amount: n("bkash_sum"), roles: ["admin"],
       text: `${s(n("bkash_n"), "bKash payment is", "bKash payments are")} waiting for bKash to confirm — auto-rechecking, nothing recorded yet`, href: "/dashboard/settlement#bkash" },
     { key: "cash", count: n("cash_n"), amount: n("cash_sum"), roles: ["admin"],
-      text: `${s(n("cash_n"), "invoice has", "invoices have")} cash reported but not verified`, href: "/dashboard/settlement#verify" },
+      text: `${s(n("cash_n"), "cash entry is", "cash entries are")} reported but not verified`, href: "/dashboard/settlement#verify" },
     { key: "disputes-mine", count: n("disputes_mine"),
       text: `${s(n("disputes_mine"), "dispute is", "disputes are")} assigned to you`, href: "/dashboard/disputes" },
     { key: "disputes-unassigned", count: n("disputes_unassigned"), roles: ["admin", "accountant"],
@@ -84,7 +97,7 @@ export async function todayActions(tenant: number, todayISO: string, userId = 0)
     { key: "commitments-today", count: n("commitments_today"), amount: n("commitments_today_sum"),
       text: `${s(n("commitments_today"), "confirmed commitment is", "confirmed commitments are")} due today`, href: "/dashboard/promises#confirmed" },
     { key: "commitments-missed", count: n("commitments_missed"),
-      text: `${s(n("commitments_missed"), "confirmed commitment passed", "confirmed commitments passed")} its date without a verified payment`, href: "/dashboard/promises#confirmed" },
+      text: `${s(n("commitments_missed"), "confirmed commitment passed", "confirmed commitments passed")} its date without a verified payment`, href: "/dashboard/promises#missed" },
     { key: "ours", count: n("ours_due"),
       text: `${s(n("ours_due"), "thing we promised a retailer is", "things we promised retailers are")} due or late`, href: "/dashboard/promises#ours" },
     { key: "notes", count: n("notes_n"), roles: ["admin", "accountant"],

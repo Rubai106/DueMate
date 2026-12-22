@@ -22,7 +22,11 @@ if (!process.env.DATABASE_URL) {
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 1, options: "-c jit=off -c default_transaction_read_only=on" });
 const one = async (sql, params) => (await pool.query(sql, params)).rows[0];
 const P = [Number(distributorId), from, to];
-const W = (alias) => `${alias}.created_at >= $2::date AND ${alias}.created_at < ($3::date + 1)`;
+// v0.28.0 (OPS-7): report days are Dhaka business days, like paid_at. The
+// conversion is in the SQL because options in DATABASE_URL replace the
+// pool's, so a session timezone set here could be lost.
+const dhakaDay = (column) => `(${column} AT TIME ZONE 'Asia/Dhaka')::date BETWEEN $2::date AND $3::date`;
+const W = (alias) => dhakaDay(`${alias}.created_at`);
 
 try {
   const disposable = (await one("SELECT disposable FROM dataset_settings LIMIT 1")).disposable;
@@ -58,7 +62,7 @@ try {
     `SELECT COUNT(*)::int AS n FROM escalations e JOIN invoices i ON i.id=e.invoice_id WHERE i.distributor_id=$1 AND ${W("e")}`, P);
   const refusals = await one(
     `SELECT COUNT(*)::int AS n FROM shop_permissions sp JOIN shops s ON s.id=sp.shop_id
-     WHERE s.distributor_id=$1 AND sp.withdrawn_at >= $2::date AND sp.withdrawn_at < ($3::date + 1)`, P);
+     WHERE s.distributor_id=$1 AND ${dhakaDay("sp.withdrawn_at")}`, P);
 
   const rate = (a, b) => (b >= 30 ? `${((100 * a) / b).toFixed(1)}%` : `n<30 — report counts only`);
   const report = {

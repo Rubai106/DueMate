@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requirePlatformAdmin } from "@/lib/auth";
 import { runRetentionCleanup, CALL_RETENTION_DAYS } from "@/lib/retention";
 import { requireCsrf } from "@/lib/csrf";
 
@@ -10,8 +10,9 @@ export const runtime = "nodejs";
 // transcripts older than CALL_RETENTION_DAYS are scrubbed (the call
 // rows stay as the audit log) and TTS audio older than the period is
 // deleted. Returns the counts so the admin can see what happened.
+// v0.28.0 (AUTH-4): platform admin only — the job runs for every workspace.
 export async function POST(req: Request) {
-  const admin = await requireAdmin(req);
+  const admin = await requirePlatformAdmin(req);
   if (admin) return admin;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;

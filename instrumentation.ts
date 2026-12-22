@@ -50,6 +50,19 @@ export async function register() {
           e instanceof Error ? e.message : e
         );
       }
+      // v0.28.0 (OPS-4): a database seeded with sample logins and later
+      // run without DUEMATE_SEED_DEMO_STAFF=true kept those accounts, whose
+      // passwords are published, active. Only this step runs at boot, never
+      // runStartupMaintenance: its phone rewrite would revoke real consents.
+      try {
+        const { disableStaleDemoAccounts } = await import("./lib/db.ts");
+        await disableStaleDemoAccounts();
+      } catch (e) {
+        console.error(
+          "[DueMate] Could not check for published sample accounts at startup:",
+          e instanceof Error ? e.message : e
+        );
+      }
       const { runRetentionCleanup } = await import("./lib/retention.ts");
       await runRetentionCleanup().then(
         (r) => {

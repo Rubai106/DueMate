@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { listShops, setPermission } from "@/lib/db";
+import { listShops, setPermissionByStaff } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
 import { bookkeepingGate } from "@/lib/workspace";
@@ -20,6 +20,9 @@ export const runtime = "nodejs";
 // history says when consent was withdrawn too. DEFAULT-DENY: a shop
 // with no permission record is NOT callable; staff must grant it
 // explicitly here.
+// v0.28.0 (AUTH-1): a retailer's own opt-out outranks this switch — see
+// setPermissionByStaff. ON answers 409, OFF changes nothing; only the owner
+// may record a re-consent, and its evidence is kept (AUTH-5).
 export async function POST(req: Request) {
   const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
@@ -52,9 +55,11 @@ export async function POST(req: Request) {
     }
     const gate = await bookkeepingGate(session.distributorId);
     if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
-    await setPermission(shopId, true, { capturedBy: session.username, channel: attested });
+    const r = await setPermissionByStaff({ shopId, allowed: true, capturedBy: session.username, isOwner: session.role === "admin", attested: { channel: attested, evidence } });
+    if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
     return NextResponse.json({ shopId, allowed: true, capturedBy: session.username, channel: attested, scope: "ai-calls", attested: true });
   }
-  await setPermission(shopId, allowed, { capturedBy: session.username, channel: "staff-toggle" });
-  return NextResponse.json({ shopId, allowed, capturedBy: session.username, channel: "staff-toggle", scope: "ai-calls" });
+  const r = await setPermissionByStaff({ shopId, allowed, capturedBy: session.username, isOwner: session.role === "admin" });
+  if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
+  return NextResponse.json({ shopId, allowed, capturedBy: session.username, channel: r.channel, scope: "ai-calls", ...(r.unchanged ? { unchanged: true } : {}) });
 }

@@ -10,6 +10,6 @@ export async function POST(req:Request){
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body=await req.json().catch(()=>null),reason=String(body?.reason??"").trim();
   if(!Number.isSafeInteger(body?.paymentId)||!reason||reason.length>500)return NextResponse.json({error:"Allocation and reason are required"},{status:400});
-  const result=body.action==="review"?await reviewReversal(owner.distributorId,owner.id,body.paymentId,body.amount,reason):await reverseAllocation(owner.distributorId,owner.id,body.paymentId,reason);
+  const result=body.action==="review"?await reviewReversal(owner.distributorId,owner.id,body.paymentId,body.amount,reason,body.remainder??undefined):await reverseAllocation(owner.distributorId,owner.id,body.paymentId,reason);
   return NextResponse.json(result,{status:result.status});
 }

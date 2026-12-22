@@ -5,9 +5,9 @@ import { validatePromiseDate } from "./rules.ts";
 export async function retailerAgreement(shopId:number,id:number,action:string,amount:number,date:string,version:number,ref:string) {
   return withTx(async c=>{
     // All commands touching policy and debt acquire these locks in the same order.
-    const shop=(await c.query("SELECT business_id FROM shops WHERE id=$1 FOR UPDATE",[shopId])).rows[0];
+    const shop=(await c.query("SELECT business_id FROM shops WHERE id=$1 FOR NO KEY UPDATE",[shopId])).rows[0];
     if(!shop) return {status:404,error:"Invoice not found"};
-    await c.query("SELECT id FROM businesses WHERE id=$1 FOR UPDATE",[shop.business_id]);
+    await c.query("SELECT id FROM businesses WHERE id=$1 FOR NO KEY UPDATE",[shop.business_id]);
     const inv=(await c.query("SELECT * FROM invoices WHERE id=$1 AND shop_id=$2 FOR UPDATE",[id,shopId])).rows[0];
     if(!inv) return {status:404,error:"Invoice not found"};
     await c.query("SELECT set_config('duemate.actor',$1,true)",["retailer:"+shopId]);

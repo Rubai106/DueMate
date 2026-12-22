@@ -31,6 +31,29 @@
 // both files carry the same verdicts. If the wording changes, change
 // both files and both tests.
 
+import { dhakaDateOf } from "./dates.ts";
+
+/** v0.28.0 (AUTH-1, F13): THE no-contact rule, as SQL over a
+ *  shop_permissions row aliased p. Used by the contact policy, the contact
+ *  status and the permissions route, so a screen can never offer a visit or
+ *  link the server refuses.
+ *
+ *  Calls are off AND either the row is on any channel other than a plain
+ *  staff switch or phone correction (those two stop calls only; an OFF row
+ *  of unknown origin may be a real opt-out, so it stays blocked), or the
+ *  last thing the retailer themself said was no. The second part keeps
+ *  opt-outs that a staff OFF switch relabelled before v0.28.0. Refusals the
+ *  phone-change trigger wrote on a retailer channel before migration 0039
+ *  are not the retailer's word; they share their timestamp with the
+ *  contact assignment that trigger closed. */
+export const NO_CONTACT_SQL = `((p.withdrawn_at IS NOT NULL OR p.calls_allowed = false) AND (
+    p.channel NOT IN ('staff-toggle', 'contact-change')
+    OR (SELECT NOT ce.allowed FROM consent_events ce
+         WHERE ce.shop_id = p.shop_id AND ce.channel LIKE 'retailer%'
+           AND (ce.allowed OR NOT EXISTS (SELECT 1 FROM contact_assignments ca
+                 WHERE ca.shop_id = ce.shop_id AND ca.valid_until = ce.recorded_at))
+         ORDER BY ce.id DESC LIMIT 1) IS TRUE))`;
+
 /** The permission record fields this verdict reads. Structural, not
  *  the full PermissionRow from lib/db.ts — this module stays free of
  *  the database so the queue page, the call panels, and the tests can
@@ -143,7 +166,7 @@ export function practiceConsentGate(
   const kind = consentKind(record);
   const blockedState = consentBlockedState(record, opts);
   const label = consentVerdict(record);
-  const withdrawnDay = record?.withdrawn_at ? String(record.withdrawn_at).slice(0, 10) : null;
+  const withdrawnDay = record?.withdrawn_at ? dhakaDateOf(record.withdrawn_at) : null;
   const reason =
     kind === "retailer"
       ? "Verified retailer consent is on record — practice may start."

@@ -168,7 +168,7 @@ export async function runPreflight(opts: PreflightOptions = {}): Promise<Preflig
       id: "demo-accounts",
       label: "Sample accounts present and active",
       status: "fail",
-      detail: "DUEMATE_SEED_DEMO_STAFF is not true — the startup migration disables the sample logins.",
+      detail: "DUEMATE_SEED_DEMO_STAFF is not true — server start disables the sample logins.",
       fix: "Set DUEMATE_SEED_DEMO_STAFF=true in the environment before the next deploy/restart, then re-seed with scripts/reset-demo.mjs.",
     });
   } else if (!d1 || d1.active !== 1) {

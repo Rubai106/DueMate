@@ -102,7 +102,7 @@ export async function saveReview(tenant:number, actor:number, raw:unknown) {
       prior.category===category && prior.detail===detail && prior.date===date
       ? {status:200,duplicate:true} : bad("This submission already has a different result. Refresh.",409);
     const shop=(await c.query(`SELECT s.id, s.phone FROM shops s JOIN invoices i ON i.shop_id=s.id
-      WHERE i.id=$1 AND s.distributor_id=$2 AND i.distributor_id=$2 FOR UPDATE OF s`,[invoiceId,tenant])).rows[0];
+      WHERE i.id=$1 AND s.distributor_id=$2 AND i.distributor_id=$2 FOR NO KEY UPDATE OF s`,[invoiceId,tenant])).rows[0];
     if(!shop) return bad("Invoice unavailable.",404);
     await c.query("SELECT id FROM invoices WHERE id=$1 FOR UPDATE",[invoiceId]);
     // Contact rules + collection policy, enforced here and not only in

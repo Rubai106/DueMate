@@ -27,6 +27,15 @@ export async function POST(req: Request) {
   if (!invoiceId) return NextResponse.json({ error: "Choose the invoice first." }, { status: 400 });
   const invoice = await tenantInvoice(invoiceId,session.distributorId);
   if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
+  // v0.28.0 (FIN-3): a bill an earlier decision left in delivery review,
+  // with no delivery in question, is released here. The dispute is already
+  // decided, so this decides nothing and any staff member may do it.
+  if (invoice.status === "DELIVERY_REVIEW") {
+    const released = await resolveDispute(invoiceId, undefined, undefined, { actor: session.id, tenant: session.distributorId });
+    return released
+      ? NextResponse.json({ invoiceId, status: released, message: "Hold released for invoice " + invoice.number + ". The dispute was already decided and no delivery is under review. No payment recorded." })
+      : NextResponse.json({ error: "A delivery on this bill is under review. Record the corrected delivery to release it." }, { status: 409 });
+  }
   if (invoice.status !== "DISPUTED") {
     return NextResponse.json({ error: "invoice has no open dispute" }, { status: 409 });
   }

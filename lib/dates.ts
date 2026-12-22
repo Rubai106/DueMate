@@ -42,6 +42,22 @@ export function dhakaTodayISO(now: Date = new Date()): string {
   }).format(now);
 }
 
+/** v0.28.0 (F16): the Asia/Dhaka calendar date of a timestamp. Cutting the
+ *  first ten characters of a UTC timestamp shows the previous day for
+ *  anything between midnight and 06:00 Dhaka. A date-only string (a DATE
+ *  column) is already a calendar date and comes back unchanged; null gives
+ *  "" and unreadable text comes back as it was. */
+export function dhakaDateOf(timestamp: string | Date | null | undefined): string {
+  if (!timestamp) return "";
+  if (typeof timestamp === "string" && /^\d{4}-\d{2}-\d{2}$/.test(timestamp.trim())) return timestamp.trim();
+  // Postgres text output ("2026-12-21 20:30:00+00") is not ISO until its
+  // separator and short offset are filled in.
+  const d = typeof timestamp === "string"
+    ? new Date(timestamp.trim().replace(" ", "T").replace(/([+-]\d{2})$/, "$1:00"))
+    : timestamp;
+  return Number.isNaN(d.getTime()) ? String(timestamp) : dhakaTodayISO(d);
+}
+
 /** Promise expiry (v0.17.0, final transformation, audit F-01): a LOCKED
  *  promise whose promised date has passed unpaid is expired — it counts
  *  as BROKEN for queue trust (owner decision 2026-12-08, "whatever is

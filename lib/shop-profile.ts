@@ -48,7 +48,7 @@ export async function shopProfile(tenant: number, shopId: number, role = ""): Pr
   const paymentEnv = `(p.environment='operational' OR p.environment IS NULL
     OR (p.environment IN ('demo','sandbox') AND ((SELECT disposable FROM dataset_settings)
         OR EXISTS (SELECT 1 FROM distributors WHERE id=$2 AND is_demo))))`;
-  const [inv, timeline, proposals, ours, decisions, promises] = await Promise.all([
+  const [inv, timeline, proposals, ours, decisions, promises, unbilled] = await Promise.all([
     pool.query(
       `SELECT f.id, f.number, f.amount, f.due_date::text AS due_date, f.status, f.allocated_total AS allocated, f.credited_total AS credited,
               greatest(f.amount-f.allocated_total-f.credited_total,0) AS remaining,
@@ -154,6 +154,10 @@ export async function shopProfile(tenant: number, shopId: number, role = ""): Pr
     pool.query(`SELECT count(*)::int AS n FROM disputes d JOIN invoices i ON i.id=d.invoice_id WHERE i.shop_id=$1 AND i.distributor_id=$2 AND d.status='OPEN'`, [shopId, tenant]),
     pool.query(`SELECT coalesce(sum(p.amount),0)::int AS committed, count(*) FILTER (WHERE p.promised_date < $3::date)::int AS past_due
                 FROM promises p JOIN invoices i ON i.id=p.invoice_id WHERE i.shop_id=$1 AND i.distributor_id=$2 AND p.status='LOCKED'`, [shopId, tenant, today]),
+    // v0.28.0 (FIN-10): cash reported for this shop without naming a bill.
+    pool.query(`SELECT coalesce(sum(p.amount),0)::bigint AS amount FROM payments p JOIN shops s ON s.id=p.shop_id
+                WHERE p.shop_id=$1 AND s.distributor_id=$2 AND p.invoice_id IS NULL AND p.source='CASH' AND NOT p.matched
+                  AND NOT EXISTS (SELECT 1 FROM allocation_reversals r WHERE r.payment_id=p.id)`, [shopId, tenant]),
   ]);
   const rows = inv.rows;
   const n = (v: unknown) => Number(v ?? 0);
@@ -164,7 +168,7 @@ export async function shopProfile(tenant: number, shopId: number, role = ""): Pr
     credited: rows.reduce((a, r) => a + n(r.credited), 0),
     outstanding: rows.filter((r) => r.status === "OPEN").reduce((a, r) => a + n(r.collectible), 0),
     disputed: rows.filter((r) => r.status === "DISPUTED").reduce((a, r) => a + (r.disputed_amount ? Math.min(n(r.disputed_amount), n(r.remaining)) : n(r.remaining)), 0),
-    pending_cash: rows.reduce((a, r) => a + n(r.pending_declarations), 0),
+    pending_cash: rows.reduce((a, r) => a + n(r.pending_declarations), 0) + n(unbilled.rows[0]?.amount),
     pending_credits: rows.reduce((a, r) => a + n(r.pending_adjustments), 0),
     overdue: rows.filter((r) => r.status === "OPEN" && n(r.days_overdue) > 0).reduce((a, r) => a + n(r.collectible), 0),
     open_invoices: openish.length,

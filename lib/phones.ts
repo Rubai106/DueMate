@@ -64,13 +64,12 @@ export const PHONE_FORMAT_ERROR =
 export const PHONE_WARNING = "No usable phone — calls + WhatsApp off";
 
 /** v0.17.0, F-08: the flag shown when a shop is created with a phone
- *  another shop already uses. Retailer identity IS the canonical
- *  phone (see lib/db.ts lockedTotalForShop): two shops sharing one
- *  number share one weekly promise cap, across distributors. The
- *  warning says so at creation — a shared family phone or a
- *  reassigned number is a real merge, not a typo to ignore. */
+ *  another shop of the SAME workspace already uses. v0.28.0 (AUTH-3): it
+ *  never speaks about another distributor's customers, and it no longer
+ *  claims a shared weekly limit — each shop has had its own business
+ *  since migration 0004. */
 export const DUPLICATE_PHONE_WARNING =
-  "Another shop already uses this phone number. This shop was added, but both shops count as the same retailer and share one weekly limit — if this is a different retailer, correct the number on the shop profile.";
+  "Another of your shops already uses this phone number. This shop was added. If it is a different retailer, correct the number on the shop profile.";
 
 /** Full wa.me send link for a message, or null when the shop has no
  *  usable phone. The message goes through encodeURIComponent verbatim

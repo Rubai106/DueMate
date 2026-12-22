@@ -151,7 +151,7 @@ export async function browserTurn(staff:{id:number;distributorId:number},invoice
   const check=`id=$1 AND staff_id=$2 AND invoice_id=$3 AND revision=$4 AND balance_version=$5 AND expires_at>now() AND NOT stopped`;
   if(commit && practice) return {status:403,error:"Practice conversations never create commitments. Record a proposal from Follow-up — the retailer confirms it themselves."};
   if(commit) return withTx(async c=>{
-    await c.query("SELECT id FROM shops WHERE id=$1 FOR UPDATE",[invoice.shop_id]);
+    await c.query("SELECT id FROM shops WHERE id=$1 FOR NO KEY UPDATE",[invoice.shop_id]);
     const current=(await c.query("SELECT * FROM browser_negotiations WHERE "+check+" FOR UPDATE",args)).rows[0];
     if(!current?.confirmed || !current.proposal) return {status:409,error:"Confirm the latest exact terms first"};
     const prop=current.proposal as Proposal;

@@ -19,6 +19,8 @@
 //   outside_hours  outside the workspace contact window — nothing that
 //                  reaches the retailer may start until it opens.
 import { getPool } from "./db.ts";
+import { NO_CONTACT_SQL } from "./consent.ts";
+import { dhakaDateOf } from "./dates.ts";
 import { isUsableBDPhone } from "./phones.ts";
 import { resolveContactWindow, insideWindow, windowLabel, fmtMin, type ContactWindow } from "./contact-window.ts";
 
@@ -56,20 +58,24 @@ export function phoneState(phone: string | null | undefined): "ok" | "invalid" |
 /** Pure: build the status from already-read facts (tests use this). */
 export function buildContactStatus(input: {
   shopId: number; phone: string | null; optedOutAt: string | null;
+  /** v0.28.0: opted out with no date on record. Defaults to optedOutAt. */
+  optedOut?: boolean;
+  /** v0.28.0: the record does not say who asked (an old or imported row). */
+  unknownOrigin?: boolean;
   window: ContactWindow; now: Date;
 }): ShopContactStatus {
   const ps = phoneState(input.phone);
   const inside = insideWindow(input.window, input.now);
+  const opted = input.optedOut ?? !!input.optedOutAt;
   const blocks: ContactBlock[] = [];
-  if (input.optedOutAt) blocks.push({ key: "opted_out", label: "Asked not to be contacted",
-    detail: `The retailer withdrew permission on ${input.optedOutAt.slice(0, 10)}. Do not call, visit or send links to ask about money. You can still record a conversation they start.` });
+  if (opted) blocks.push({ key: "opted_out", label: "Asked not to be contacted",
+    detail: `${input.unknownOrigin ? "Contact is switched off by a record that does not say who asked, so it is treated as the retailer’s own request." : `The retailer withdrew permission${input.optedOutAt ? ` on ${dhakaDateOf(input.optedOutAt)}` : ""}.`} Do not call, visit or send links to ask about money. You can still record a conversation they start.` });
   if (ps === "invalid") blocks.push({ key: "invalid_phone", label: "Invalid phone number",
     detail: `The stored number “${String(input.phone).slice(0, 24)}” is not a Bangladeshi mobile number. Correct it before calling or sending on WhatsApp.` });
   if (ps === "missing") blocks.push({ key: "no_phone", label: "No phone number",
     detail: "No number on record. Visit the shop, or add a number when you have it." });
   if (!inside) blocks.push({ key: "outside_hours", label: `Outside contact hours`,
     detail: `Contact hours are ${windowLabel(input.window)} Bangladesh time. Try again at ${fmtMin(input.window.openMin)}.` });
-  const opted = !!input.optedOutAt;
   return {
     shopId: input.shopId, phone: String(input.phone ?? ""), phoneState: ps, optedOut: opted, optedOutAt: input.optedOutAt,
     window: input.window, insideHours: inside, blocks,
@@ -90,14 +96,17 @@ export async function contactStatusForShops(tenant: number, shopIds: number[], n
   if (!ids.length) return out;
   const [window, rows] = await Promise.all([
     workspaceContactWindow(tenant),
-    getPool().query(`SELECT s.id, s.phone, p.withdrawn_at, p.channel
+    getPool().query(`SELECT s.id, s.phone, p.withdrawn_at, p.captured_at, p.channel, ${NO_CONTACT_SQL} AS no_contact
                        FROM shops s LEFT JOIN shop_permissions p ON p.shop_id = s.id
                       WHERE s.distributor_id = $1 AND s.id = ANY($2::int[])`, [tenant, ids]),
   ]);
   for (const r of rows.rows) {
-    const optedOutAt = r.withdrawn_at && String(r.channel ?? "").startsWith("retailer")
-      ? (r.withdrawn_at instanceof Date ? r.withdrawn_at.toISOString() : String(r.withdrawn_at)) : null;
-    out.set(Number(r.id), buildContactStatus({ shopId: Number(r.id), phone: r.phone, optedOutAt, window, now }));
+    // v0.28.0 (F13): the same rule the policy uses, not a second copy of it.
+    const optedOut = r.no_contact === true;
+    const when = optedOut ? (r.withdrawn_at ?? r.captured_at) : null;
+    const optedOutAt = when ? (when instanceof Date ? when.toISOString() : String(when)) : null;
+    const unknownOrigin = optedOut && !/^(retailer|staff-toggle|contact-change)/.test(String(r.channel));
+    out.set(Number(r.id), buildContactStatus({ shopId: Number(r.id), phone: r.phone, optedOutAt, optedOut, unknownOrigin, window, now }));
   }
   return out;
 }

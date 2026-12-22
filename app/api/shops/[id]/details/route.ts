@@ -42,7 +42,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const gate = await bookkeepingGate(user.distributorId);
   if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
   const result = await withTx(async (c) => {
-    const shop = (await c.query("SELECT id, name, preferred_contact, contact_note FROM shops WHERE id=$1 AND distributor_id=$2 FOR UPDATE",
+    const shop = (await c.query("SELECT id, name, preferred_contact, contact_note FROM shops WHERE id=$1 AND distributor_id=$2 FOR NO KEY UPDATE",
       [shopId, user.distributorId])).rows[0];
     if (!shop) return { status: 404, error: "Retailer not found" };
     let changed = 0;
