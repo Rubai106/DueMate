@@ -1,4 +1,4 @@
-import { resolveContactWindow, asQuiet } from "./contact-window.ts";
+import { resolveContactWindow, asQuiet, contactMinutes } from "./contact-window.ts";
 import { ageingReport, getPool, isDemoSeedData, isDisposableDemo, isSampleWorkspace, withTx } from "./db.ts";
 import { POLICY_GATED_EVENT_TYPES } from "./impact.ts";
 import { collectionPolicy, closeOut, type Intent } from "./intelligence.ts";
@@ -380,14 +380,6 @@ export interface PolicyDecision {
   contactEventId?: number;
 }
 
-function dhakaMinutes(now: Date): number {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit", hour12: false,
-  }).formatToParts(now);
-  const h = Number(parts.find((p) => p.type === "hour")?.value ?? 0) % 24;
-  const m = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
-  return h * 60 + m;
-}
 /** Quiet window: an explicit per-workspace policy row wins; otherwise
  *  the operator's CALL_HOURS window (the same window manual calls
  *  already obey, so the two gates can never disagree); otherwise the
@@ -488,8 +480,8 @@ async function evaluateCollectionPolicyInner(input: {
     historicalReview: !!row?.historical_review,
     withdrawn: !!row?.withdrawn,
     humanHelp: !!row?.human_help,
-    dhakaHour: Math.floor(dhakaMinutes(now) / 60),
-    dhakaMinutes: dhakaMinutes(now),
+    dhakaHour: Math.floor(contactMinutes(now) / 60),
+    dhakaMinutes: contactMinutes(now),
     quietStartMinutes: quiet.start, quietEndMinutes: quiet.end,
     attempts7d: n(row?.attempts_7d),
     // Cooldown governs generic follow-up / field-visit cadence.
@@ -557,7 +549,7 @@ export async function policyStatesForInvoices(
         intent: "normal",
         openDispute: !!hold?.disputed, historicalReview: !!hold?.historical,
         withdrawn: !!permBy.get(item.shopId), humanHelp: !!hold?.human,
-        dhakaHour: Math.floor(dhakaMinutes(now) / 60), dhakaMinutes: dhakaMinutes(now),
+        dhakaHour: Math.floor(contactMinutes(now) / 60), dhakaMinutes: contactMinutes(now),
         quietStartMinutes: quiet.start, quietEndMinutes: quiet.end,
         attempts7d: n(att?.attempts_7d),
         // Queue rows are call follow-ups: daily caps + frequency

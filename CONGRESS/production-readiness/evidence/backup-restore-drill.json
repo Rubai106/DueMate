@@ -1,11 +1,11 @@
 {
-  "ranAt": "2026-12-12T19:13:33.471Z",
-  "postgres": "pg_dump (PostgreSQL) 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)",
+  "ranAt": "2026-12-22T09:02:36.935Z",
+  "postgres": "pg_dump (PostgreSQL) 18.2",
   "upgrade": {
     "invoices": 100,
     "balancesUnchanged": true
   },
-  "dumpBytes": 195671,
+  "dumpBytes": 302523,
   "source": {
     "balances": [
       {
@@ -108,9 +108,9 @@
       "adjustment_events": 44,
       "visits": 2,
       "batches": 2,
-      "migrations": 18
+      "migrations": 40
     },
-    "triggers": 24,
+    "triggers": 37,
     "crossTenantRows": 0
   },
   "restored": {
@@ -215,9 +215,9 @@
       "adjustment_events": 44,
       "visits": 2,
       "batches": 2,
-      "migrations": 18
+      "migrations": 40
     },
-    "triggers": 24,
+    "triggers": 37,
     "crossTenantRows": 0
   },
   "checks": {
@@ -236,8 +236,8 @@
   "ok": true,
   "log": [
     "UPGRADE 0014→latest (0018): 100 invoices, balances unchanged: true",
-    "SOURCE: 2 workspaces, 32 payments, 18 credit notes, 24 triggers",
-    "BACKUP: pg_dump custom format, 195671 bytes",
+    "SOURCE: 2 workspaces, 32 payments, 18 credit notes, 37 triggers",
+    "BACKUP: pg_dump custom format, 302523 bytes",
     "RESTORE: pg_restore into a fresh database completed",
     "VERIFY balancesMatch: true",
     "VERIFY invoiceRowsMatch: true",

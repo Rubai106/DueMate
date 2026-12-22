@@ -5,7 +5,7 @@ name: CI
 
 on:
   push:
-    branches: [main, 'release/**']
+    branches: [main, 'release/**', 'final/**']
   pull_request:
     branches: [main]
 
@@ -36,8 +36,20 @@ jobs:
           cache: npm
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr-ben tesseract-ocr-eng ffmpeg
       - run: npm ci
-      - run: npm test
+      - run: npm run lint
       - run: npx tsc --noEmit
+      # v0.28.0: a fresh database takes every migration once, a second run
+      # applies none, and the recorded count matches the files.
+      - name: Migrations — fresh, then idempotent
+        env:
+          FRESH: postgres://duemate:duemate@localhost:5432/migrate_check
+        run: |
+          psql "$DATABASE_URL" -c "CREATE DATABASE migrate_check"
+          DATABASE_URL="$FRESH" npm run migrate
+          DATABASE_URL="$FRESH" npm run migrate | tee second.log
+          grep -q "done — 0 migration(s) applied" second.log
+          test "$(psql "$FRESH" -Atc 'SELECT count(*) FROM pgmigrations')" = "$(ls migrations | wc -l)"
+      - run: npm test
       - run: npm run build
 
   # Cash-allocation browser check (v0.22.3): scripts/cash-review.mjs
@@ -151,3 +163,151 @@ jobs:
       - name: Server log on failure
         if: failure()
         run: cat browser-interactions-server.log || true
+
+  # Full application journeys (v0.28.0 — they had been missing from CI):
+  # setup, phone follow-up, agreement, dispute, payment, two-way commitment,
+  # permissions, mobile and the 13 fixed defects, each checked in the
+  # database. DUEMATE_TEST_CONTACT_TIME fixes the hour the contact rule
+  # sees, so a night run skips nothing; it is refused at boot on anything
+  # but a local *_demo database (lib/contact-window.ts).
+  journeys:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: duemate
+          POSTGRES_PASSWORD: duemate
+          POSTGRES_DB: duemate_j_demo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://duemate:duemate@127.0.0.1:5432/duemate_j_demo
+      DUEMATE_DEMO_DATASET: "true"
+      DUEMATE_TEST_CONTACT_TIME: "12:00"
+      BASE: http://127.0.0.1:3450
+      RETAILER_LINK_SECRET: ci-journeys-link-secret-0123456789abcdef
+      RECEIPT_HMAC_SECRET: ci-journeys-receipt-secret-0123456789abcdef
+      CHROME: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run migrate
+      - run: npm run doctor
+      - name: Start the production build
+        run: |
+          PORT=3450 nohup node server/start.mjs > server.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf $BASE/api/health/ready; then exit 0; fi
+            sleep 2
+          done
+          cat server.log
+          exit 1
+      - name: Journeys — every check runs, none skipped
+        run: |
+          node scripts/journeys-0260.mjs | tee journeys.log
+          ! grep -q SKIPPED journeys.log
+      - name: Ledger audit over everything the journeys wrote
+        run: npm run audit:ledger
+      - name: Server log on failure
+        if: failure()
+        run: cat server.log || true
+
+  # UI/UX interactions, role pages and account security on seeded sample
+  # data: forced first-run password change, calendar date entry, moved
+  # controls, overflow at every width, role-restricted pages.
+  uiux:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: duemate
+          POSTGRES_PASSWORD: duemate
+          POSTGRES_DB: duemate_ui_demo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://duemate:duemate@127.0.0.1:5432/duemate_ui_demo
+      DUEMATE_DEMO_DATASET: "true"
+      DUEMATE_ADMIN_PASSWORD: ci-first-run-password
+      FIRST_PW: ci-first-run-password
+      OWNER_PW: ci-owner-password-1
+      LOGIN_PASSWORD: ci-owner-password-1
+      CALL_HOURS_START: "00:00"
+      CALL_HOURS_END: "00:00"
+      BASE: http://127.0.0.1:3471
+      BASE_URL: http://127.0.0.1:3471
+      RETAILER_LINK_SECRET: ci-uiux-link-secret-0123456789abcdef
+      RECEIPT_HMAC_SECRET: ci-uiux-receipt-secret-0123456789abcdef
+      CHROME: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run seed
+      - run: node --experimental-strip-types scripts/seed-personas.ts
+      - name: Start the production build
+        run: |
+          PORT=3471 nohup node server/start.mjs > server.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf $BASE/api/health/ready; then exit 0; fi
+            sleep 2
+          done
+          cat server.log
+          exit 1
+      - run: node scripts/first-run-password.mjs
+      - run: node scripts/uiux-check-0270.mjs
+      - run: node scripts/uiux-check-0280.mjs
+      - run: node scripts/browser-check-hardening.mjs
+      - name: Server log on failure
+        if: failure()
+        run: cat server.log || true
+
+  # Backup and restore drill on a disposable database: what is restored must
+  # match what was backed up, row for row.
+  backup-drill:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: duemate
+          POSTGRES_PASSWORD: duemate
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DRILL_ADMIN_URL: postgres://duemate:duemate@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run drill:backup

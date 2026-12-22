@@ -32,6 +32,12 @@ const record = (journey, check, ok, detail = {}) => {
 const today = (await q1("SELECT (now() AT TIME ZONE 'Asia/Dhaka')::date::text AS d")).d;
 const plus = (n) => { const d = new Date(today + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
+// v0.28.0: the hour the server's contact rule sees. Start the server and this
+// script with the same DUEMATE_TEST_CONTACT_TIME=HH:MM (honoured only on a
+// local *_demo database) and nothing is skipped at night.
+const contactHour = async () => process.env.DUEMATE_TEST_CONTACT_TIME ? Number(process.env.DUEMATE_TEST_CONTACT_TIME.slice(0, 2))
+  : Number((await q1("SELECT extract(hour FROM now() AT TIME ZONE 'Asia/Dhaka')::int AS h")).h);
+
 // ---- synthetic fixtures ------------------------------------------------------
 const hash = (p) => { const s = randomBytes(16); return s.toString("hex") + ":" + scryptSync(p, s, 64).toString("hex"); };
 const tag = randomUUID().slice(0, 6);
@@ -150,7 +156,7 @@ try {
     await signIn(p, staff);
     // The default quiet hours (evening and night, Dhaka time) block calls;
     // when this runs inside them, the row must say so, with when to retry.
-    const hour = Number((await q1("SELECT extract(hour FROM now() AT TIME ZONE 'Asia/Dhaka')::int AS h")).h);
+    const hour = await contactHour();
     if (hour >= 20 || hour < 9) {
       await p.goto(base + `/dashboard/queue?find=J-${TAG}-1`, { waitUntil: "networkidle" });
       const qText = await p.locator("main").innerText();
@@ -622,7 +628,7 @@ try {
     record("9 defects", "13: Settings and Practice show the same AI state", !!aiSettings && aiSettings === aiPractice, { aiSettings, aiPractice });
     // 6 — the owner's window governs links: set 09:00–19:00 and check the server agrees with the clock.
     const set = await api(ow.p, "/api/workspace/contact-rules", "POST", { openHour: 9, closeHour: 19 });
-    const h = Number((await q1("SELECT extract(hour FROM now() AT TIME ZONE 'Asia/Dhaka')::int AS h")).h);
+    const h = await contactHour();
     const shouldBeOpen = h >= 9 && h < 19;
     const lk = await api(ow.p, "/api/retailer/links", "POST", { shopId: bk });
     record("9 defects", `6: with 09:00–19:00 set, a bill link at ${h}:xx Dhaka is ${shouldBeOpen ? "allowed" : "refused"}`, set.status === 200 && (shouldBeOpen ? lk.status === 200 : lk.status === 409 && /contact hours/.test(JSON.stringify(lk.body))), { link: lk.status });
