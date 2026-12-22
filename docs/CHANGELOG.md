@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.27.2 — Remaining live-E2E fixes (22 Dec)
+
+Late-delivery panels update immediately from the delivery answer (confirmed list, two-way record and close-out show the shifted date and late days without a manual refresh). Dispute decisions and reviewer assignment save visibly: the reviewer sticks at once, a failed save shows the real reason instead of a bare "Not saved.", and a slow save times out with plain guidance instead of hanging on "Saving…". A kept-commitment receipt shows the kept/verified-payment date and wording that matches a verified payment, with the promised date beside it. Retailer success banners clear themselves (and can be dismissed) instead of lingering over the next action, and the amount confirmation still shows as confirmed after a refresh. After confirming terms the retailer form closes instead of offering "Confirm these terms" again; the receipt-code link no longer touches the Review button; Bangla dates use Bangla month names; Balance explanation lists recent invoices newest first. No money-logic change; the whole-bill dispute freeze stays.
+
 ## v0.27.1 — Live E2E fixes (22 Dec)
 
 Late-delivery panel refreshes in place (no stale on-time/shift), "late by 1 day" without a dash that read as a minus, partial-delivery checkbox below the agreed-date input, and the invoice due-date move is stated in the success message and the evidence timeline (new delivery entry). Retailer proof shows the current commitment date with the moved-from date. A promise covered by verified payments is kept even when the invoice still has a balance. Retailer amount confirmation stays visible as an earlier confirmation after the balance changes. Bangla success banners re-render in the chosen language. Cold-start delay is free-tier hosting, unchanged.

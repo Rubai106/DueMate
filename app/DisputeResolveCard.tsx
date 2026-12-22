@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { whatsappUrl } from "../lib/phones.ts";
 import { disputeWhatsAppText } from "./CallPanel";
@@ -42,19 +42,48 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
   const [reason, setReason] = useState("");
   const [adj, setAdj] = useState("");
   const [correction, setCorrection] = useState("");
-  const open = d.status === "OPEN";
-  const mayDecide = canDecide && open && (!d.assignedTo || d.assignedTo === meId || isOwner);
+  const [decidedLocally, setDecidedLocally] = useState(false);
+  const open = d.status === "OPEN" && !decidedLocally;
+  // v0.27.2 (P1): the reviewer select is local state, applied the
+  // moment the server accepts (and reverted with the real reason if
+  // it refuses). It used to be controlled straight from server
+  // props, so it snapped back to "Unassigned" until a refresh
+  // landed — in the live E2E it never appeared to stick at all.
+  const [assignedTo, setAssignedTo] = useState<number | null>(d.assignedTo);
+  useEffect(() => { setAssignedTo(d.assignedTo); }, [d.assignedTo]);
+  const mayDecide = canDecide && open && (!assignedTo || assignedTo === meId || isOwner);
   const waHref = whatsappUrl(d.phone, disputeWhatsAppText(d.shopName, d.number));
 
-  async function act(body: Record<string, unknown>, ok: string) {
+  async function act(body: Record<string, unknown>, ok: string): Promise<boolean> {
     setBusy(true); setMsg(null);
+    // v0.27.2 (P1): a save must never hang on "Saving…" or fail as a
+    // bare "Not saved." — time out at 20s and always show the real
+    // reason (the server's error, or the HTTP status when the answer
+    // was not JSON at all, e.g. a platform 502 page).
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
     try {
-      const r = await fetch(`/api/disputes/${d.id}`, { method: "POST", headers: { ...csrfHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const b = await r.json().catch(() => ({}));
-      if (!r.ok) { setMsg({ ok: false, text: b.error ?? "Not saved." }); return; }
+      const r = await fetch(`/api/disputes/${d.id}`, { method: "POST", headers: { ...csrfHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body), signal: controller.signal });
+      const text = await r.text().catch(() => "");
+      let b: Record<string, unknown> = {};
+      try { b = JSON.parse(text) as Record<string, unknown>; } catch { /* non-JSON answer: status below is the reason */ }
+      if (!r.ok) {
+        const reason = typeof b.error === "string" && b.error ? b.error
+          : `the server answered ${r.status}${text.trim() ? ` (${text.trim().slice(0, 120)})` : ""} — nothing was saved, try again`;
+        setMsg({ ok: false, text: `Not saved: ${reason}` });
+        return false;
+      }
+      if (body.action === "decide") setDecidedLocally(true);
       setMsg({ ok: true, text: `${d.shopName} · ${d.number} — ${typeof b.message === "string" && b.message ? b.message : ok}` }); router.refresh();
-    } catch { setMsg({ ok: false, text: "No answer from the server. Refresh to check before trying again." }); }
-    finally { setBusy(false); }
+      return true;
+    } catch (e) {
+      const timedOut = e instanceof Error && e.name === "AbortError";
+      setMsg({ ok: false, text: timedOut
+        ? "Not saved yet: the server took too long to answer (20 seconds). Refresh to check whether it recorded before trying again — a decision is never recorded twice."
+        : "No answer from the server. Refresh to check before trying again." });
+      return false;
+    }
+    finally { clearTimeout(timer); setBusy(false); }
   }
   async function upload(form: HTMLFormElement) {
     setBusy(true); setMsg(null);
@@ -75,7 +104,7 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
     <article className={`rounded-xl border px-4 py-3 text-sm ${open ? "border-red-400/50 bg-red-400/5" : "border-hairline"}`} aria-label={`Dispute ${d.reference}`}>
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="font-semibold">{d.reference} · <a className="text-vault-gold" href={`/dashboard/shops/${d.shopId}`}>{d.shopName}</a> · {d.number}</p>
-        <p className={open ? "font-semibold text-[#b3261e]" : "text-vault-muted"}>{open ? "Open — whole bill paused until decided; no payment requests on any part of it" : `Decided ${d.decision ? when(d.decision.decided_at) : ""}`}</p>
+        <p className={open ? "font-semibold text-[#b3261e]" : "text-vault-muted"}>{open ? "Open — whole bill paused until decided; no payment requests on any part of it" : decidedLocally && !d.decision ? "Decided just now" : `Decided ${d.decision ? when(d.decision.decided_at) : ""}`}</p>
       </header>
       <p className="mt-1">{d.categoryLabel} · {d.disputedAmount ? `${formatTaka(d.disputedAmount)} disputed when opened · ${formatTaka(d.remaining)} still owed now` : `whole bill disputed · ${formatTaka(d.remaining)} still owed now`}{open ? " · whole bill paused until decided" : ""}
         · opened by {who(d.openedBy)} {when(d.createdAt)}{d.reopensReference ? ` · reopens ${d.reopensReference}` : ""}</p>
@@ -92,8 +121,13 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
 
       {open && <div className="mt-2 flex flex-wrap items-center gap-2">
         <span className="text-vault-muted">Reviewer:</span>
-        {canDecide ? <select aria-label="Assign reviewer" className={inputCls + " w-auto"} disabled={busy} value={d.assignedTo ?? ""}
-          onChange={(e) => act({ action: "assign", userId: e.target.value ? Number(e.target.value) : null }, "Reviewer updated.")}>
+        {canDecide ? <select aria-label="Assign reviewer" className={inputCls + " w-auto"} disabled={busy} value={assignedTo ?? ""}
+          onChange={(e) => {
+            const next = e.target.value ? Number(e.target.value) : null;
+            const before = assignedTo;
+            setAssignedTo(next);
+            void act({ action: "assign", userId: next }, "Reviewer updated.").then((saved) => { if (!saved) setAssignedTo(before); });
+          }}>
           <option value="">Unassigned</option>{reviewers.map((u) => <option key={u.id} value={u.id}>{displayUsername(u.username)}</option>)}
         </select> : <span>{d.assignedName ? displayUsername(d.assignedName) : "unassigned"}</span>}
         {waHref && <a href={waHref} target="_blank" rel="noreferrer" className={ghostBtn}>Talk to them on WhatsApp</a>}

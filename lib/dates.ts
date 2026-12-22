@@ -2,10 +2,12 @@
 // Pure functions only (no node:* imports): safe to import from client
 // components. Dates in the UI were mostly ISO (2026-12-19); the review
 // asked for consistent Bangladeshi display instead.
-export function formatDateBD(iso: string): string {
+export function formatDateBD(iso: string, lang: "en" | "bn" = "en"): string {
   const d = new Date(`${iso}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString("en-GB", {
+  // v0.27.2: the Bangla retailer view gets Bangla month names too —
+  // it used to keep English months inside Bangla sentences.
+  return d.toLocaleDateString(lang === "bn" ? "bn-BD" : "en-GB", {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -14,10 +16,10 @@ export function formatDateBD(iso: string): string {
 }
 
 /** "Saturday, 12 December 2026" — for headings and confirmations. */
-export function formatDateLongBD(iso: string): string {
+export function formatDateLongBD(iso: string, lang: "en" | "bn" = "en"): string {
   const d = new Date(`${iso}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString("en-GB", {
+  return d.toLocaleDateString(lang === "bn" ? "bn-BD" : "en-GB", {
     weekday: "long",
     day: "numeric",
     month: "long",

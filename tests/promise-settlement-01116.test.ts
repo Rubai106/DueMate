@@ -154,9 +154,12 @@ test("item 2: each locked promise shows the exact promise amount, the outstandin
   assert.match(page, /outstanding = invoice \? Math\.max\(0, netFace\(invoice\) - await paidTotalForInvoice\(invoice\.id\)\)/, "outstanding is invoice amount minus matched payments");
   // (v0.16.0, P2 batch, audit J-P2-07: the local fmt() is now the shared
   // formatTaka() from lib/format.ts — same rendering, one formatter.)
-  assert.match(page, /Promised <b>\{formatTaka\(p\.amount\)\}<\/b>/, "the exact promise amount is shown");
-  assert.match(page, /Still owed on the invoice <b>\{formatTaka\(p\.outstanding\)\}<\/b>/, "the actual remaining balance is shown");
-  assert.match(page, /Promised for <b>\{formatDateBD\(p\.promisedDate\)\}<\/b>/, "the promised date is shown, formatted");
+  // v0.27.2: the confirmed list markup lives in ConfirmedCommitments
+  // (client component, so a late-delivery shift shows immediately).
+  const list = src("app/ConfirmedCommitments.tsx");
+  assert.match(list, /Promised <b>\{formatTaka\(p\.amount\)\}<\/b>/, "the exact promise amount is shown");
+  assert.match(list, /Still owed on the invoice <b>\{formatTaka\(p\.outstanding\)\}<\/b>/, "the actual remaining balance is shown");
+  assert.match(list, /Promised for <b>\{formatDateBD\(p\.promisedDate\)\}<\/b>/, "the promised date is shown, formatted");
 });
 
 test("item 2: outstanding balance is the invoice amount minus matched payments (behaviour)", async () => {
@@ -366,7 +369,7 @@ test("item 5: every rendered date on the promises, settlement and verifier pages
   // Promises page: receipt date and the per-promise date.
   const promises = src("app/dashboard/promises/page.tsx");
   assert.match(promises, /\{formatDateBD\(r\.promised_date\)\}/, "the receipt date is formatted");
-  assert.match(promises, /\{formatDateBD\(p\.promisedDate\)\}/, "each locked promise's date is formatted");
+  assert.match(src("app/ConfirmedCommitments.tsx"), /\{formatDateBD\(p\.promisedDate\)\}/, "each locked promise's date is formatted (v0.27.2: in ConfirmedCommitments)");
   // Settlement: payment dates, pending-cash dates, trx-note dates.
   const settlement = src("app/dashboard/settlement/page.tsx");
   assert.match(settlement, /\{formatDateBD\(p\.paid_at\.slice\(0, 10\)\)\}/, "each payment's date is formatted");

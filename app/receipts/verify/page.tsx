@@ -105,12 +105,18 @@ export default async function VerifyReceiptPage({
           </p>
           <div className="mt-4 space-y-1.5 border-t border-dashed border-hairline pt-4 font-mono text-[13px]">
             <p className="flex justify-between"><span className="text-muted">Receipt · রসিদ</span><b>#{result.code}</b></p>
-            <p>Evidence: {result.kind} · {result.provenance} · {result.environment}</p>
-            {result.kind !== "payment" && <p>Payment requires a separate verified allocation.</p>}
+            <p>Evidence: {result.kind === "payment" ? "verified payment" : result.kind === "commitment" ? "confirmed commitment" : result.kind} · {result.provenance}{result.environment === "demo" ? " · sample workspace" : ""}</p>
+            {result.kind === "commitment" && <p>A commitment is not a payment — payment requires a separate verified allocation.</p>}
+            {result.kind === "kept commitment" && <p>This commitment was kept. The date below is the day it was kept (for a cash payment, the day the payment was verified) — not the future date that was promised.</p>}
             {result.kind === "commitment" && <p className="font-sans text-xs font-semibold text-muted">Original agreement · মূল চুক্তি (unchanged)</p>}
             {result.kind === "payment" && result.amended && <p>Payment allocation reversed. The original amount remains in history.</p>}
             <p className="flex justify-between"><span className="text-muted">Amount · টাকার পরিমাণ</span><b>{formatTaka(result.amount)}</b></p>
-            <p className="flex justify-between"><span className="text-muted">Event date · তারিখ</span><b>{formatDateBD(result.promised_date)}</b></p>
+            {result.kind === "kept commitment" && "eventDate" in result && result.eventDate
+              ? <p className="flex justify-between"><span className="text-muted">Kept / verified date · যাচাইয়ের তারিখ</span><b>{formatDateBD(String(result.eventDate))}</b></p>
+              : result.kind === "payment"
+                ? <p className="flex justify-between"><span className="text-muted">Verified payment date · যাচাইয়ের তারিখ</span><b>{formatDateBD(result.promised_date)}</b></p>
+                : null}
+            {result.kind !== "payment" && <p className="flex justify-between"><span className="text-muted">Promised for · প্রতিশ্রুত তারিখ</span><b>{formatDateBD(result.promised_date)}</b></p>}
             {"issuedAt" in result && result.issuedAt && <p className="flex justify-between"><span className="text-muted">Recorded · লেখা হয়েছে</span><b>{formatDateBD(String(result.issuedAt).slice(0, 10))}</b></p>}
             {"currentStatus" in result && result.kind === "commitment" && result.amended && (
               <p className="mt-2 border-t border-dashed border-hairline pt-2 font-sans text-xs leading-relaxed">

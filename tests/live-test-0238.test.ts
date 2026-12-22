@@ -140,5 +140,5 @@ test("UI guards: inline reject, ledger match, not-found, routes, register, nav, 
   assert.match(nav, /\/dashboard\/partner/);
   assert.match(src("app/RetailerLinkPanel.tsx"), /Link made for/);
   assert.match(src("app/dashboard/ageing/page.tsx"), /swap the dates/);
-  assert.match(src("app/dashboard/promises/page.tsx"), /moved from/);
+  assert.match(src("app/ConfirmedCommitments.tsx"), /moved from/); // v0.27.2: confirmed list component
 });

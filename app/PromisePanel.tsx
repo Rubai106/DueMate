@@ -10,6 +10,7 @@ import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { formatTaka, parseTakaInput } from "@/lib/format";
 import DateInput from "./DateInput";
 import { csrfHeaders } from "@/lib/csrf-client";
+import { applyDeliveryShift, type DeliveryShiftDetail } from "@/lib/delivery-shift";
 
 
 export interface LockOption {
@@ -93,7 +94,15 @@ export default function PromisePanel({
 
  const [promiseId, setPromiseId] = useState(lockedPromises[0]?.id ?? 0);
  const selPromiseId = lockedPromises.some((p) => p.id === promiseId) ? promiseId : (lockedPromises[0]?.id ?? 0);
- const prom = lockedPromises.find((p) => p.id === selPromiseId);
+ // v0.27.2 (P1): a recorded late delivery updates these panels from
+ // the confirm answer itself, immediately — the live E2E showed the
+ // server refresh landing late (or not at all), leaving "on time /
+ // shift 0" and the old close-out date on screen until a manual
+ // refresh. The override holds until the refreshed props catch up
+ // (same promised date + late days), then the props win again.
+ const [shiftOverrides, setShiftOverrides] = useState<Record<number, DeliveryShiftDetail>>({});
+ const rawProm = lockedPromises.find((p) => p.id === selPromiseId);
+ const prom = rawProm ? applyDeliveryShift(rawProm, shiftOverrides[rawProm.id]) : rawProm;
  // The delay is DERIVED from a confirmed delivery record (v0.11.0,
  // Phase 2 item 2e): late days = actual delivery date minus the agreed
  // date, floored at 0. There is no days slider any more — nobody types
@@ -268,7 +277,12 @@ export default function PromisePanel({
  if (data.collectionHold || data.shift?.collectionHold) {
  setDeliveryMsg("Collection paused. The retailer can choose a new date after delivery review.");
  } else if (data.shift) {
- const s = data.shift as { daysLate: number; shiftDays: number; effectiveDate: string; originalDueDate?: string; effectiveDueDate?: string };
+ const s = data.shift as { daysLate: number; shiftDays: number; effectiveDate: string; originalDate?: string; originalDueDate?: string; effectiveDueDate?: string };
+ // Immediate state (v0.27.2): two-way record + close-out read the
+ // override; the confirmed list (a sibling) hears the same event.
+ const applied: DeliveryShiftDetail = { promiseId: prom.id, promisedDate: s.effectiveDate, originalPromisedDate: s.originalDate ?? prom.originalPromisedDate ?? prom.promisedDate, deliveryLateDays: s.daysLate };
+ setShiftOverrides((prev) => ({ ...prev, [prom.id]: applied }));
+ window.dispatchEvent(new CustomEvent("duemate:delivery-shift", { detail: applied }));
  setDelayMsg((
  s.shiftDays > 0
  ? `✓ Delivery was ${s.daysLate} ${s.daysLate === 1 ? "day" : "days"} late — payment date moved to ${formatDateLongBD(s.effectiveDate)}.`

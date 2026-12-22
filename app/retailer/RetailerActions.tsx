@@ -10,14 +10,17 @@ import { formatTaka, parseTakaInput } from "@/lib/format";
 import { csrfHeaders } from "@/lib/csrf-client";
 
 
-export function ConfirmForm({ invoiceId, amount, balanceVersion, t }: { invoiceId: number; amount: number; balanceVersion:number; t: RetailerStrings }) {
+export function ConfirmForm({ invoiceId, amount, balanceVersion, t, alreadyConfirmed = false }: { invoiceId: number; amount: number; balanceVersion:number; t: RetailerStrings; alreadyConfirmed?: boolean }) {
   const router = useRouter();
   const [value, setValue] = useState(String(amount));
   const [note, setNote] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [msgKind, setMsgKind] = useState<"success"|"error"|"connection"|null>(null);
   const [busy, setBusy] = useState(false);
-  const [confirmed, setConfirmed] = useState(false);
+  // v0.27.2 (P2): seeded from the server record, so after a refresh
+  // the confirmation still shows as confirmed (the inline line
+  // already persisted; the button used to offer confirming again).
+  const [confirmed, setConfirmed] = useState(alreadyConfirmed);
 
   async function confirm() {
     if (confirmed) return;

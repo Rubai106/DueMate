@@ -526,6 +526,19 @@ export async function listInvoicesPage(
   return { rows, total: count?.total ?? 0 };
 }
 
+/** The most recently created invoices, newest first (v0.27.2, P3).
+ *  The Balance-explanation landing list used to take the last page
+ *  of the due-date ordering and reverse it, which is neither
+ *  creation order nor chronological — the newest bill could sit
+ *  last or be missing. Creation order is id order. */
+export async function listRecentInvoices(distributorId: number, limit: number): Promise<InvoiceRow[]> {
+  return q<InvoiceRow>(
+    `SELECT i.* FROM invoice_financial_state i JOIN shops s ON s.id = i.shop_id
+     WHERE s.distributor_id = $1 ORDER BY i.id DESC LIMIT $2`,
+    [distributorId, Math.max(1, Math.min(50, limit))]
+  );
+}
+
 async function createShopTx(client: Queryable, name: string, phone: string, weeklyCap: number, distributorId = 1): Promise<number> {
   if (!Number.isInteger(weeklyCap) || weeklyCap <= 0 || weeklyCap > 2147483647)
     throw Error("The weekly limit must be more than ৳0 — use whole taka within the supported range");
@@ -2709,8 +2722,9 @@ export async function verifyReceipt(code: string) {
       currentStatus:event.kind==="commitment"?event.current_status:null,
       currentDate:event.kind==="commitment"&&event.current_date&&String(event.current_date).slice(0,10)!==String(event.effective_date).slice(0,10)?String(event.current_date).slice(0,10):null};
   }
-  const row = await qOne<ReceiptRow>(
-    `SELECT r.code, r.hash, r.promise_id, s.name AS shop_name, p.amount, p.promised_date, i.number AS invoice_number
+  const row = await qOne<ReceiptRow & { issued_at: string; promise_status: string; invoice_status: string }>(
+    `SELECT r.code, r.hash, r.promise_id, r.issued_at, s.name AS shop_name, p.amount, p.promised_date,
+            p.status AS promise_status, i.number AS invoice_number, i.status AS invoice_status
      FROM receipts r
      JOIN promises p ON p.id = r.promise_id
      JOIN invoices i ON i.id = p.invoice_id
@@ -2720,13 +2734,31 @@ export async function verifyReceipt(code: string) {
   );
   if (!row) return null;
   const hashKind = verifyReceiptHashKind(row.code, row.promise_id, row.amount, row.promised_date, row.hash);
+  // v0.27.2 (P2): a kept-commitment receipt is minted when the
+  // promise is kept — for a verified payment that is the day the
+  // cash was verified, which can be BEFORE the promised date. The
+  // old answer showed the (future) promised date as the "event
+  // date" and called it "fulfillment reported — historical
+  // evidence only". Show the kept/verified date (issued_at, Dhaka
+  // calendar) as the event date, keep the promised date beside it,
+  // and word the evidence for what it is. The fingerprint still
+  // covers the original promised-date facts — unchanged.
+  const issuedAt = row.issued_at ? new Date(row.issued_at).toISOString() : null;
+  const keptDate = issuedAt ? dhakaTodayISO(new Date(issuedAt)) : row.promised_date;
+  const settled = row.invoice_status === "SETTLED";
+  const dataset = await qOne<{ disposable: boolean }>("SELECT disposable FROM dataset_settings");
   return {
     valid: hashKind !== null,
     hashKind,
     code: row.code,
-    kind:"fulfillment reported", provenance:"historical record",environment:"historical",amended:false,
+    kind: "kept commitment",
+    provenance: settled ? "commitment kept — bill settled by verified payment" : "commitment kept",
+    environment: dataset?.disposable ? "demo" : "operational",
+    amended: false,
     amount: row.amount,
     promised_date: row.promised_date,
+    eventDate: keptDate,
+    issuedAt,
     hashPrefix: row.hash.slice(0, 12),
   };
 }
