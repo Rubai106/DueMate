@@ -42,5 +42,7 @@ export async function POST(req: Request) {
     } catch { /* audit best-effort; the cash report is saved */ }
   }
   return NextResponse.json({ ok: true, duplicate: Boolean(result.duplicate), status: "pending_owner_check",
-    message: "Recorded as cash waiting for the owner's check. The balance changes only after the owner confirms it." }, { status: result.duplicate ? 200 : 201 });
+    message: result.duplicate
+      ? "This cash was already recorded by your earlier try, so it was not added again. If you collected the same amount a second time, enter it again now."
+      : "Recorded as cash waiting for the owner's check. The balance changes only after the owner confirms it." }, { status: result.duplicate ? 200 : 201 });
 }

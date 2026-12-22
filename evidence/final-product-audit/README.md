@@ -87,6 +87,23 @@ Each one was reproduced before it was fixed, and has a regression test in `tests
 | F18 | low | Double-tapping can create duplicate SR visits and use up two of the retailer's weekly bill links | Visits carry a request key; repeats return the first record. |
 | T1 | low | text-fallback-0130 fails here because of the test environment, not the product | Tests no longer read provider keys from the machine. |
 
+### Found by the review before the merge
+
+A second, independent pass over the finished change tried to break it, and then tried to disprove its own findings. Ten were confirmed and corrected; each fix except UPG-1 and the SR screen has an automated test.
+
+| ID | Severity | What was wrong | What changed |
+|---|---|---|---|
+| MP-1 | medium | Closing a human-help case dropped a promise that was already part-paid | What is paid counts, so the promise stands |
+| MP-2 | medium | A bill paid in full could leave its promise missed when part was a credit note or earlier cash | Once a bill is fully paid, a promise needs only what was still payable |
+| MP-3 | medium | Two confirmations at the same moment could give a promise a kept time before its money | The time is taken after the wait |
+| MP-4 | low | A promise that lost its money to a reversal could not be kept again on time | Real money keeps it again |
+| MP-5 | low | Cash moved to another bill after a reversal could count twice in a past close-out without snapshots | It counts when it was put on the bill |
+| CONSENT-1 | medium | An opt-out that staff had switched on before v0.28.0 stayed ignored after the upgrade | The retailer's own last word decides |
+| CONSENT-2 | low | The in-person answer used an older opt-out check | The same rule as everywhere else |
+| UPG-1 | low | The upgrade could collide with a request on the old version and stop the start | Short waits and automatic retry; checked by hand against four traffic patterns |
+| CI-1 | low | The ledger check in CI could not fail | `--strict` fails on a finding |
+| SCREENS-1 | medium | After a lost reply, an SR's second real collection of the same amount could be dropped with a success message | The app says it was already recorded and to enter a second collection again |
+
 Fixes do not rewrite old records. `node scripts/ledger-review.mjs` lists, read-only, any existing rows an older version may have affected, for the owner to decide.
 
 ## Page by page

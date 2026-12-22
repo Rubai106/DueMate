@@ -31,7 +31,8 @@ npm run build && npm start              # http://localhost:3000
 1. Take a backup first (`npm run drill:backup` shows the restore works).
 2. Deploy v0.28.0. Migrations `0041_promise_money_links` and `0042_consent_evidence_and_visit_keys` run on boot. Both only add columns and widen limits. No environment change is needed.
 3. Check `/api/health/ready`: version 0.28.0, `pendingMigrations: 0`.
-4. Optional: `npm run audit:ledger` lists old records worth a look. It changes nothing.
+4. Retailers who opted out and were later switched on by staff become "do not contact" again. If such a retailer did agree since, the owner records it on the retailer page with what they said.
+5. Optional: `npm run audit:ledger` lists old records worth a look. It changes nothing.
 
 Unless `DUEMATE_SEED_DEMO_STAFF=true`, startup switches off the old sample logins `demo-staff-d1` and `demo-staff-d2`, whose passwords were published.
 

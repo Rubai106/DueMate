@@ -11,6 +11,7 @@
 //    in the UTC session is yesterday between 00:00 and 06:00 Dhaka.
 // down() refuses: owner decisions and evidence links are history.
 exports.up = pgm => pgm.sql(`
+SET LOCAL lock_timeout = '5s';
 ALTER TABLE promises ADD COLUMN IF NOT EXISTS kept_at timestamptz;
 ALTER TABLE allocation_reviews ADD COLUMN IF NOT EXISTS remainder_choice text;
 ALTER TABLE allocation_reviews ADD COLUMN IF NOT EXISTS remainder_payment integer REFERENCES payments(id);

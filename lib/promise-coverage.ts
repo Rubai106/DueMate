@@ -11,6 +11,9 @@
 // - then the current LOCKED promise, then expired ones. A part-paid locked
 //   promise reserves its part; an expired one takes money only when it is
 //   covered in full, so an old uncovered promise never blocks a newer one.
+// - once a bill is fully paid, a promise needs only what was still payable
+//   after it was made (promiseNeeds): a credit note, or money already on its
+//   way, must not leave a retailer who paid everything as "missed".
 
 export interface CoveragePayment {
   id: number;
@@ -34,9 +37,28 @@ export interface CoveragePromise {
   keptAt: number | null;
   /** Closed by the older rule, which compared the verification time. */
   legacyKept?: boolean;
+  /** Was kept, lost its money to a reversal, and waits in REVIEW: real
+   *  money that covers it later keeps it again. */
+  unkept?: boolean;
+  /** Taka that keeps it, when less than the amount (see promiseNeeds). */
+  need?: number;
 }
 
-/** Taka of verified money covering each promise, 0..amount. */
+export const needOf = (p: CoveragePromise) => p.need ?? p.amount;
+
+/** The promises with `need` set for a bill of `payable` taka (face less
+ *  approved credits) and this money on it. Only a bill the money pays in
+ *  full lowers a need, and never to nothing: a bill closed by credits alone
+ *  keeps no promise. */
+export function promiseNeeds<T extends CoveragePromise>(promises: T[], payments: CoveragePayment[], payable: number): T[] {
+  if (payments.reduce((sum, m) => sum + m.amount, 0) < payable) return promises;
+  return promises.map((p) => {
+    const left = payable - payments.filter((m) => m.receivedAt < p.createdAt).reduce((sum, m) => sum + m.amount, 0);
+    return left > 0 && left < p.amount ? { ...p, need: left } : p;
+  });
+}
+
+/** Taka of verified money covering each promise, 0..needOf. */
 export function promiseCoverage(promises: CoveragePromise[], payments: CoveragePayment[]): Map<number, number> {
   const covered = new Map<number, number>(promises.map((p) => [p.id, 0]));
   const pool = [...payments]
@@ -44,7 +66,7 @@ export function promiseCoverage(promises: CoveragePromise[], payments: CoverageP
     .map((p) => ({ ...p, left: p.amount }));
   const eligible = (p: CoveragePromise) => pool.filter((m) => m.left > 0 && m.receivedAt >= p.createdAt);
   const take = (p: CoveragePromise, from: typeof pool) => {
-    let need = p.amount - covered.get(p.id)!;
+    let need = needOf(p) - covered.get(p.id)!;
     for (const m of from) {
       if (need <= 0) break;
       const used = Math.min(need, m.left);
@@ -55,7 +77,7 @@ export function promiseCoverage(promises: CoveragePromise[], payments: CoverageP
   };
   const takeIfWhole = (p: CoveragePromise) => {
     const from = eligible(p);
-    if (from.reduce((sum, m) => sum + m.left, 0) >= p.amount) take(p, from);
+    if (from.reduce((sum, m) => sum + m.left, 0) >= needOf(p)) take(p, from);
   };
 
   const keptAt = (p: CoveragePromise) => p.keptAt ?? Infinity;
@@ -71,6 +93,6 @@ export function promiseCoverage(promises: CoveragePromise[], payments: CoverageP
   const locked = promises.filter((p) => p.status === "LOCKED").sort(byDate);
   for (const p of locked) takeIfWhole(p);
   for (const p of locked) take(p, eligible(p));
-  for (const p of promises.filter((x) => x.status === "BROKEN" && x.expired).sort(byDate)) takeIfWhole(p);
+  for (const p of promises.filter((x) => (x.status === "BROKEN" && x.expired) || (x.status === "REVIEW" && x.unkept)).sort(byDate)) takeIfWhole(p);
   return covered;
 }

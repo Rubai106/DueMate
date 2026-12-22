@@ -444,3 +444,80 @@ test("FIN-13: marked broken while the cash is being confirmed — no kept receip
   ok(await confirming);
   assert.deepEqual([(await ps(p)).status, (await ps(p)).receipts], ["BROKEN", 0]);
 });
+
+// --- pre-merge review of v0.28.0 -------------------------------------------
+test("MP-1: closing a human-help case leaves a part-paid promise standing, and it is kept when the rest is paid", async () => {
+  const shop = await newShop(), inv = await newInv(shop, 1000), p = await promise(inv, 1000);
+  await pay(inv, 400);
+  ok(await call(escResolve, { escalationId: await hold(inv, shop) }));
+  assert.deepEqual([(await st(inv)).status, (await ps(p)).status], ["OPEN", "LOCKED"]);
+  await pay(inv, 600);
+  assert.deepEqual([(await st(inv)).status, (await ps(p)).status, (await ps(p)).receipts], ["SETTLED", "KEPT", 1]);
+});
+const credit = async (inv: number, amount: number) => {
+  const note = ok(await call(adj, { invoiceId: inv, category: "return", description: "damaged goods", reason: "damaged goods", amount, submit: true }), 201);
+  ok(await call(adjId, { action: "approve", note: "ok" }, { id: String(note.adjustment.id) }));
+};
+test("MP-2: a bill paid in full keeps its promise although part was a credit note or cash already on its way", async () => {
+  const a = await newInv(await newShop(), 1000), late = await promise(a, 1000, day(-2));
+  await credit(a, 200); assert.equal((await ps(late)).status, "BROKEN", "a credit note alone keeps nothing");
+  await pay(a, 799); assert.equal((await ps(late)).status, "BROKEN");
+  await pay(a, 1); assert.deepEqual([(await st(a)).status, (await ps(late)).status, (await ps(late)).receipts], ["SETTLED", "KEPT", 1]);
+  assert.ok((await ps(late)).expired_at, "still on record as late");
+  assert.equal((await db.verifyReceipt((await ps(late)).code))!.provenance, "commitment kept", "part was credit, so not 'settled by verified payment'");
+  const b = await newInv(await newShop(), 1000), early = await declare(b, 400), p = await promise(b, 1000);
+  ok(await call(confirm, { paymentId: early })); assert.equal((await ps(p)).status, "LOCKED");
+  const rest = await pay(b, 600); assert.deepEqual([(await st(b)).status, (await ps(p)).status], ["SETTLED", "KEPT"]);
+  ok(await undo(rest, 0));
+  assert.equal((await ps(p)).status, "REVIEW", "the lower need ends with the money that paid the bill");
+});
+test("MP-2: one taka still keeps one promise on a fully paid bill", async () => {
+  const inv = await newInv(await newShop(), 1000), p1 = await promise(inv, 1000, day(-3));
+  await pay(inv, 600); const p2 = await promise(inv, 400); await pay(inv, 400);
+  assert.deepEqual([(await st(inv)).status, (await ps(p1)).status, (await ps(p2)).status], ["SETTLED", "BROKEN", "KEPT"]);
+});
+test("MP-3: when two confirmations overlap, kept_at is never before the money, and a reversal still counts", async () => {
+  for (let i = 0; i < 12; i++) {
+    const inv = await newInv(await newShop(), 2000), p = await promise(inv, 1000), a = await declare(inv, 500), b = await declare(inv, 500);
+    const both = await Promise.all([call(confirm, { paymentId: a }), call(confirm, { paymentId: b })]);
+    both.forEach((r) => ok(r));
+    const t = await one("SELECT p.status, p.kept_at >= (SELECT max(matched_at) FROM payments WHERE invoice_id=$2) AS after FROM promises p WHERE p.id=$1", [p, inv]);
+    assert.deepEqual([t.status, t.after], ["KEPT", true]);
+    assert.equal((await db.coveredByPromise(inv)).get(p), 1000);
+    if (i < 2) { ok(await undo(i ? a : b, 0)); assert.equal((await ps(p)).status, "REVIEW"); }
+  }
+});
+test("MP-4: a promise that lost its money is kept again when real money comes, on time or late", async () => {
+  for (const late of [false, true]) {
+    const inv = await newInv(await newShop(), 3000), p = await promise(inv, 1000), code = async () => (await ps(p)).code;
+    ok(await undo(await pay(inv, 1000), 0));
+    assert.equal((await ps(p)).status, "REVIEW"); const first = await code();
+    if (late) await pool.query("UPDATE promises SET promised_date=$2 WHERE id=$1", [p, day(-1)]);
+    await pay(inv, 999); assert.equal((await ps(p)).status, "REVIEW");
+    await pay(inv, 1);
+    const row = await ps(p); assert.deepEqual([row.status, row.receipts, row.code, Boolean(row.expired_at)], ["KEPT", 1, first, late]);
+    assert.equal((await db.verifyReceipt(first))!.amended, false);
+  }
+});
+test("MP-4: a promise in review for a delivery is not kept by money alone", async () => {
+  const inv = await newInv(await newShop(), 1000), p = await promise(inv, 500);
+  await pool.query("UPDATE promises SET status='REVIEW' WHERE id=$1", [p]); await pay(inv, 500);
+  assert.deepEqual([(await ps(p)).status, (await ps(p)).receipts], ["REVIEW", 0]);
+});
+test("MP-5: cash put on another bill after a reversal is not counted twice in the first period", async () => {
+  const shop = await newShop(), a = await newInv(shop, 1000), b = await newInv(shop, 1000), tenant = (await one("SELECT distributor_id AS d FROM shops WHERE id=$1", [shop])).d;
+  const first = () => periodSources(tenant, day(-31), day(-29)), before = (await first()).verifiedAllocations, now0 = (await periodSources(tenant, day(-1), day(0))).verifiedAllocations;
+  const id = await pay(a, 500); await pool.query("UPDATE payments SET paid_at=$2 WHERE id=$1", [id, day(-30)]);
+  const kept = ok(await undo(id, 0, { remainder: "received" })).unallocatedPaymentId;
+  ok(await call(allocate, { paymentId: kept, amount: 500, reason: "right bill", requestKey: "pm-req-" + ++k, lines: [{ invoiceId: b, version: (await st(b)).balance_version, amount: 500 }] }));
+  assert.equal((await st(b)).accounting_remainder == 500, true);
+  assert.equal((await first()).verifiedAllocations - before, 500);
+  assert.equal((await periodSources(tenant, day(-1), day(0))).verifiedAllocations - now0, 500);
+});
+test("CI-1: ledger-review --strict fails on a finding; without it the listing always exits 0", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const url = new URL(process.env.DATABASE_URL!); url.search = "options=" + encodeURIComponent(`-c search_path=${schema}`);
+  const held = await newInv(await newShop(), 100); await pool.query("UPDATE invoices SET status='RETAILER_HOLD' WHERE id=$1", [held]);
+  const run = (...a: string[]) => spawnSync(process.execPath, ["scripts/ledger-review.mjs", ...a], { env: { ...process.env, DATABASE_URL: url.href }, encoding: "utf8" });
+  assert.equal(run().status, 0); const strict = run("--strict"); assert.equal(strict.status, 1); assert.match(strict.stderr, /strandedHolds/);
+});

@@ -11,7 +11,14 @@
 // 4. field_visits.request_key: a retried SR visit returns the first one
 //    instead of a second visit and a second counted contact (F18).
 // down() refuses: consent evidence is audit history.
+// The previous version may still be serving while this runs. Tables are
+// locked in the order it uses them (visit, shop, consent), waits are short,
+// and scripts/migrate.mjs tries again if a request got in the way.
 exports.up = pgm => pgm.sql(`
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE field_visits IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE shops IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE consent_events IN ACCESS EXCLUSIVE MODE;
 ALTER TABLE consent_events ADD COLUMN IF NOT EXISTS evidence text;
 CREATE INDEX IF NOT EXISTS consent_events_shop ON consent_events(shop_id, id);
 CREATE OR REPLACE FUNCTION record_consent_event() RETURNS trigger LANGUAGE plpgsql AS $$

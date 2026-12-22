@@ -1,3 +1,4 @@
+import { NO_CONTACT_SQL } from "@/lib/consent";
 import { NextResponse } from "next/server";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
@@ -39,8 +40,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   // retailer withdrew permission, a staff-initiated in-person answer is
   // refused. They may re-grant permission themselves first.
   const perm = (await getPool().query(
-    "SELECT channel, withdrawn_at FROM shop_permissions WHERE shop_id=$1", [p.shop_id])).rows[0];
-  if (perm?.withdrawn_at && String(perm.channel).startsWith("retailer"))
+    `SELECT ${NO_CONTACT_SQL} AS no_contact FROM shop_permissions p WHERE p.shop_id=$1`, [p.shop_id])).rows[0];
+  if (perm?.no_contact)
     return NextResponse.json({ error: "This retailer asked not to be contacted. They must grant permission again themselves before answering a proposal." }, { status: 403 });
   // Both answers need the typed amount (confirm AND decline), so neither
   // can be recorded by a stray tap. It does not prove who typed it.

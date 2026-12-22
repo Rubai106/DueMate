@@ -440,3 +440,32 @@ test("T1: provider keys of the machine never reach a test", () => {
   assert.match(src("tests/pg-test-setup.mjs"), /import "\.\/no-provider-env\.mjs"/);
   assert.match(JSON.parse(src("package.json")).scripts.test, /--import \.\/tests\/no-provider-env\.mjs/);
 });
+
+// --- pre-merge review of v0.28.0 -------------------------------------------------
+test("CONSENT-1: an opt-out that a staff switch overwrote before v0.28.0 is respected again, until the retailer says yes", async () => {
+  for (const on of [true, false]) {
+    const { shop } = await shopWithBill();
+    await db.setPermission(shop, false, { capturedBy: "retailer", channel: "retailer-link" });
+    await db.setPermission(shop, on, { capturedBy: "sec-staff", channel: "staff-toggle" }); // what the old route wrote
+    assert.equal(await optedOut(shop), true);
+    assert.equal((await call("retailer/links", "POST", staff.cookie, { shopId: shop })).s, 409);
+    const attested = { shopId: shop, allowed: true, attestedChannel: "retailer-in-person", evidence: "Said yes at the counter, 22 Dec" };
+    assert.equal((await call("permissions", "POST", staff.cookie, attested)).s, 403);
+    assert.equal((await call("permissions", "POST", owner.cookie, attested)).s, 200);
+    assert.equal(await optedOut(shop), false);
+  }
+  const never = await shopWithBill();
+  await db.setPermission(never.shop, true, { capturedBy: "sec-staff", channel: "staff-toggle" });
+  assert.equal(await optedOut(never.shop), false, "a plain staff switch on a shop that never refused is not an opt-out");
+});
+test("CONSENT-2: an in-person answer is refused for every opted-out retailer, relabelled ones included", async () => {
+  const { shop, invoice } = await shopWithBill();
+  const id = (await pool.query("INSERT INTO commitment_proposals(distributor_id,shop_id,invoice_id,amount,promised_date,proposed_by,request_key,channel,recorded_by,balance_version) VALUES(1,$1,$2,1000,$3,'distributor',$5,'visit',$4,1) RETURNING id",
+    [shop, invoice, D(3), staff.id, (await import("node:crypto")).randomUUID()])).rows[0].id;
+  await db.setPermission(shop, false, { capturedBy: "retailer", channel: "retailer-link" });
+  await db.setPermission(shop, false, { capturedBy: "sec-staff", channel: "staff-toggle" });
+  const mod = await import("../app/api/proposals/[id]/in-person/route.ts");
+  const res = await mod.POST(new Request("http://localhost/x", withCsrf({ method: "POST", headers: { "Content-Type": "application/json", cookie: staff.cookie }, body: JSON.stringify({ decision: "confirm", typedAmount: "1000" }) })), { params: Promise.resolve({ id: String(id) }) });
+  assert.equal(res.status, 403);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM promises WHERE invoice_id=$1", [invoice])).rows[0].n, 0);
+});

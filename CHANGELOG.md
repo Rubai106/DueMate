@@ -9,7 +9,7 @@ Audit report, before/after pictures and the full list of findings: [evidence/fin
 - **Promises and money:** each verified taka backs one promise; "kept" needs verified money; a credit note keeps no promise; reversing the money re-checks the promise and its receipt. A cash receipt cannot be allocated twice. Cash taken off a wrong bill can go back to unallocated cash.
 - **Bills no longer get stuck** after a human-review case or a dispute is closed. Bills stuck by an older version are listed on Disputes with **Release hold**.
 - **Late deliveries** can be recorded after the promised date has passed.
-- **Consent:** staff cannot cancel a retailer's own opt-out. What a retailer said when agreeing in person is stored.
+- **Consent:** staff cannot cancel a retailer's own opt-out. What a retailer said when agreeing in person is stored. Opt-outs that a staff switch overwrote in an earlier version are respected again.
 - **Security:** parallel password guesses count towards the lockout; preflight and retention are for the platform admin; delivery photos cannot be replaced; suspension ends retailer links; adding a shop no longer reveals another distributor's retailers.
 - **Operations:** sample accounts with published passwords are switched off at startup on a real deployment; doctor reports an unmigrated database; `scripts/ledger-review.mjs` lists old records worth a look and changes nothing.
 - **CI** now also runs the nine journeys, both interface checks, the hardening check, a migrate-twice check and the backup drill. The journeys use a fixed contact hour that is accepted only on a local demo database, so nothing is skipped at night.

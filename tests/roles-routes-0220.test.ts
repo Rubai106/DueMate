@@ -161,6 +161,7 @@ test("SR cash is pending until the owner confirms; retries do not double; wrong 
   assert.equal(r.status, 201);
   assert.equal((await r.json()).status, "pending_owner_check");
   r = await srCash.POST(req("http://localhost/api/sr/cash", srA.cookie, body));
+  assert.match((await r.clone().json()).message, /already recorded .* not added again/, "v0.28.0: a repeat never reads like a new record");
   assert.equal(r.status, 200);
   assert.equal((await r.json()).duplicate, true);
   const s = (await pool.query("SELECT * FROM invoice_financial_state WHERE id=$1", [i10])).rows[0];

@@ -45,6 +45,7 @@ DueMate's HTTP API is the Next.js route handlers under `app/api/`. It is the sam
 | `POST /api/payments/reverse` (changed v0.28.0) | With `action: "review"`, optional `remainder`: `"received"` returns the unused amount to unallocated cash, `"not_received"` records that it never arrived. Left out, it stays as history only. |
 | `POST /api/permissions` (changed v0.28.0) | Staff cannot grant contact to a retailer who opted out (409, or 403 by role). The owner can record the retailer's agreement with what they said. |
 | `POST /api/sr/visits` (changed v0.28.0) | Optional `idempotencyKey`; a repeat returns the first visit. Past dates and amounts above the bill are refused. |
+| `POST /api/sr/cash` (changed v0.28.0) | A repeated key answers 200 with `duplicate: true` and a message that says nothing was added. |
 | `POST /api/disputes/resolve` (changed v0.28.0) | On a bill left in delivery review with no delivery case and no open dispute, releases the hold. |
 | `POST /api/escalations/resolve` | Staff session + CSRF. `{escalationId}` closes a human-review case so the bill is no longer paused for human review. Tenant-scoped (another workspace's case is 404); idempotent on an already-closed case. |
 | `GET /api/close-out` (changed) | Reversed, same-day, future or malformed periods are refused (400) with no summary and no download. |

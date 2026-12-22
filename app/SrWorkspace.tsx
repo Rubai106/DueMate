@@ -33,7 +33,7 @@ const PAGE = 15;
 
 async function post(url: string, body: unknown) {
   const r = await fetch(url, { method: "POST", headers: { ...csrfHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  return { ok: r.ok, body: (await r.json().catch(() => ({}))) as Record<string, string> };
+  return { ok: r.ok, status: r.status, body: (await r.json().catch(() => ({}))) as Record<string, string> };
 }
 
 export default function SrWorkspace() {
@@ -89,13 +89,16 @@ export default function SrWorkspace() {
   }
   async function saveCash() {
     // v0.28.0 (F14): the key outlives a reload until the server answers, so
-    // entering the same unanswered cash again cannot count it twice.
+    // entering the same unanswered cash again cannot count it twice. A second
+    // real collection never vanishes behind it: the server then answers
+    // "already recorded, enter it again", and that entry gets a new key.
     const slot = `dm-sr-cash:${f.invoiceId}:${parseTakaInput(f.amount)}`;
     let sent = key;
     try { sent = sessionStorage.getItem(slot) ?? key; sessionStorage.setItem(slot, sent); } catch { /* storage off: the key still covers this page */ }
     const r = await attempt("/api/sr/cash", { invoiceId: Number(f.invoiceId), amount: parseTakaInput(f.amount), receipt: f.receipt, idempotencyKey: sent });
     if (!r) return;
-    try { sessionStorage.removeItem(slot); } catch { /* storage off */ }
+    // A 5xx may come after the cash was saved, so it is not an answer yet.
+    if (r.status < 500) try { sessionStorage.removeItem(slot); } catch { /* storage off */ }
     if (!r.ok) return setMsg({ kind: "err", text: r.body.error ?? "Not saved" });
     setMsg({ kind: "ok", text: r.body.message ?? "Recorded — waiting for the owner's check." }); reset(); void load();
   }

@@ -40,7 +40,7 @@ import {
 } from "./importConfirmValidation.ts";
 import { evidenceFingerprint, evidenceMatches, receiptHash, verifyReceiptHashKind, generateReceiptCode, type ReceiptHashKind } from "./receipts.ts";
 import { formatTaka } from "./format.ts";
-import { promiseCoverage, type CoveragePromise, type CoveragePayment } from "./promise-coverage.ts";
+import { needOf, promiseCoverage, promiseNeeds, type CoveragePromise, type CoveragePayment } from "./promise-coverage.ts";
 
 // `pg` parses BIGINT (COUNT, SUM, window_start) as a string to avoid
 // precision loss; every BIGINT in this schema is a small integer
@@ -1512,13 +1512,17 @@ type BillPromise = CoveragePromise & { expired_at: string | null };
 /** Promises and money of one bill, in the shape lib/promise-coverage.ts
  *  reads. A derived row (split line, reviewed re-allocation, cash kept from
  *  a review, substantiated old payment) is dated by the ORIGINAL payment:
- *  re-booking money does not make it new money. */
-async function billCoverageTx(client: DbClient, invoiceId: number, lock = false): Promise<{ promises: BillPromise[]; payments: BillPayment[] }> {
+ *  re-booking money does not make it new money. A promise kept before
+ *  v0.28.0 has only its receipt's time, which is when that transaction
+ *  STARTED; a minute is allowed for the wait on the bill's lock. */
+type BillCoverage = { promises: BillPromise[]; payments: BillPayment[]; payable: number };
+async function billCoverageTx(client: DbClient, invoiceId: number, lock = false): Promise<BillCoverage> {
   if (lock) await client.query("SELECT id FROM promises WHERE invoice_id=$1 ORDER BY id FOR UPDATE", [invoiceId]);
   const us = (column: string) => `(extract(epoch FROM ${column})*1000000)::bigint`;
   const promises = (await client.query(`SELECT p.id,p.amount,p.status,p.promised_date::text AS "promisedDate",p.expired_at,
       p.expired_at IS NOT NULL AS expired,${us("p.created_at")} AS "createdAt",p.kept_at IS NULL AS "legacyKept",
-      ${us("coalesce(p.kept_at,(SELECT max(r.issued_at) FROM receipts r WHERE r.promise_id=p.id))")} AS "keptAt"
+      ${us("coalesce(p.kept_at,(SELECT max(r.issued_at)+interval '1 minute' FROM receipts r WHERE r.promise_id=p.id))")} AS "keptAt",
+      p.status='REVIEW' AND EXISTS(SELECT FROM receipts r WHERE r.promise_id=p.id) AS unkept
     FROM promises p WHERE p.invoice_id=$1 ORDER BY p.id`, [invoiceId])).rows as BillPromise[];
   const payments = (await client.query(`WITH RECURSIVE origins(child,parent,restates) AS (
       SELECT allocation_payment_id,payment_id,false FROM cash_assignments WHERE allocation_payment_id IS NOT NULL
@@ -1540,31 +1544,45 @@ async function billCoverageTx(client: DbClient, invoiceId: number, lock = false)
     FROM back b JOIN payments m ON m.id=b.leaf JOIN payments p ON p.id=b.id GROUP BY m.id`, [invoiceId])).rows
     // Matched rows that never count here (simulated, sandbox) are not money.
     .filter((p) => p.live || p.reversed) as BillPayment[];
-  return { promises, payments };
+  const bill = (await client.query("SELECT amount,credited_total FROM invoices WHERE id=$1", [invoiceId])).rows[0];
+  return { promises, payments, payable: bill ? netFace(bill) : 0 };
+}
+
+/** Coverage of a bill by the payments `use` accepts, with each promise's
+ *  need under exactly that money. */
+function coverageOf(bill: BillCoverage, use: (p: BillPayment) => boolean = (p) => p.live) {
+  const money = bill.payments.filter(use);
+  const promises = promiseNeeds(bill.promises, money, bill.payable);
+  const covered = promiseCoverage(promises, money);
+  return { covered, whole: new Set(promises.filter((p) => covered.get(p.id)! >= needOf(p)).map((p) => p.id)) };
 }
 
 /** v0.28.0 (F8): taka of verified money behind each promise of a bill, for
  *  screens, so a button is never offered that the server will refuse. */
 export async function coveredByPromise(invoiceId: number): Promise<Map<number, number>> {
   return withTx(async (c) => {
-    const { promises, payments } = await billCoverageTx(c, invoiceId);
-    return promiseCoverage(promises, payments.filter((p) => p.live));
+    return coverageOf(await billCoverageTx(c, invoiceId)).covered;
   });
 }
 
 /** How a KEPT promise stands: was verified money ever behind it, is it
  *  still, and is some of that money waiting for the owner's review? */
-function keptStanding(bill: { promises: BillPromise[]; payments: BillPayment[] }, promise: BillPromise) {
-  const covers = (use: (p: BillPayment) => boolean) =>
-    promiseCoverage(bill.promises, bill.payments.filter(use)).get(promise.id)! >= promise.amount;
+function keptStanding(bill: BillCoverage, promise: BillPromise) {
+  const covers = (use: (p: BillPayment) => boolean) => coverageOf(bill, use).whole.has(promise.id);
   return { backed: covers((p) => !p.restated), covered: covers((p) => p.live), coveredIfRestored: covers((p) => p.live || p.underReview) };
 }
 
 /** v0.28.0 (FIN-13): the receipt, the plan row and the status move
- *  together, and only when this call is the one that closed the promise. */
+ *  together, and only when this call is the one that closed the promise.
+ *  kept_at is the clock, not now(): now() is when the transaction started,
+ *  which can be before the money of another confirmation this one waited
+ *  for. A promise un-kept by a reversal (REVIEW with a receipt) may be kept
+ *  again; past its date it is recorded as paid late. */
 async function markPromiseKeptTx(client: pg.PoolClient, promiseId: number): Promise<boolean> {
-  const changed = await client.query(`UPDATE promises SET status='KEPT',kept_at=now() WHERE id=$1
-    AND (status='LOCKED' OR (status='BROKEN' AND expired_at IS NOT NULL))`, [promiseId]);
+  const changed = await client.query(`UPDATE promises SET status='KEPT',kept_at=clock_timestamp(),
+      expired_at=CASE WHEN status='REVIEW' AND promised_date<$2::date THEN coalesce(expired_at,clock_timestamp()) ELSE expired_at END
+    WHERE id=$1 AND (status='LOCKED' OR (status='BROKEN' AND expired_at IS NOT NULL)
+      OR (status='REVIEW' AND EXISTS(SELECT FROM receipts r WHERE r.promise_id=promises.id)))`, [promiseId, dhakaTodayISO()]);
   if (changed.rowCount !== 1) return false;
   await client.query("UPDATE instalment_plans SET status='KEPT' WHERE promise_id=$1", [promiseId]);
   await mintReceiptForPromiseTx(client, promiseId);
@@ -1577,10 +1595,10 @@ async function markPromiseKeptTx(client: pg.PoolClient, promiseId: number): Prom
  * marked BROKEN (no expired_at) never becomes KEPT here. */
 async function closeFulfilledPromisesTx(client: pg.PoolClient, invoiceId: number): Promise<void> {
   await expireOverduePromisesTx(client, dhakaTodayISO(), invoiceId);
-  const { promises, payments } = await billCoverageTx(client, invoiceId, true);
-  const covered = promiseCoverage(promises, payments.filter((p) => p.live));
-  for (const p of promises)
-    if ((p.status === "LOCKED" || (p.status === "BROKEN" && p.expired)) && covered.get(p.id)! >= p.amount)
+  const bill = await billCoverageTx(client, invoiceId, true);
+  const { whole } = coverageOf(bill);
+  for (const p of bill.promises)
+    if ((p.status === "LOCKED" || (p.status === "BROKEN" && p.expired) || p.unkept) && whole.has(p.id))
       await markPromiseKeptTx(client, p.id);
 }
 
@@ -3182,8 +3200,10 @@ export async function lockBillTx(c: DbClient, invoiceId: number): Promise<{ invo
  *    instead of reopening it at ৳0. */
 export async function releaseHoldTx(c: DbClient, invoice: InvoiceRow, weeklyCap: number): Promise<{ status: string; remainder: number }> {
   const promises=await q<PromiseRow>("SELECT * FROM promises WHERE invoice_id=$1 AND status='LOCKED' FOR UPDATE",[invoice.id],c);
+  const {covered}=coverageOf(await billCoverageTx(c,invoice.id));
   for(const p of promises) {
-    if (p.amount>netFace(invoice)-await paidTotalForInvoiceTx(c,invoice.id) || p.promised_date<dhakaTodayISO() ||
+    // What is already paid towards the promise is not asked for again.
+    if (p.amount-(covered.get(p.id)??0)>netFace(invoice)-await paidTotalForInvoiceTx(c,invoice.id) || p.promised_date<dhakaTodayISO() ||
       p.amount+await lockedTotalForShopTx(c,invoice.shop_id,p.promised_date,undefined,p.id)>weeklyCap) {
       await c.query("UPDATE promises SET status='REVIEW' WHERE id=$1",[p.id]);
       await c.query("UPDATE instalment_plans SET status='REVIEW' WHERE promise_id=$1",[p.id]);
@@ -3347,9 +3367,9 @@ export async function closePromise(promiseId: number, outcome: "KEPT" | "BROKEN"
     // v0.28.0 (F8): a promise is not a payment. KEPT needs verified money
     // behind it, whoever asks — the same calculation that closes promises.
     if (bill && outcome === "KEPT") {
-      const { promises, payments } = await billCoverageTx(client, bill.id, true);
-      const promise = promises.find((p) => p.id === promiseId)!;
-      const covered = promiseCoverage(promises, payments.filter((p) => p.live)).get(promiseId)!;
+      const state = await billCoverageTx(client, bill.id, true);
+      const promise = state.promises.find((p) => p.id === promiseId)!;
+      const covered = coverageOf(state).covered.get(promiseId)!;
       if (promise.status === "LOCKED" && covered < promise.amount) {
         const reported = Number((await client.query("SELECT pending_declarations FROM invoice_financial_state WHERE id=$1", [bill.id])).rows[0].pending_declarations);
         const missing = promise.amount - covered;
@@ -3362,7 +3382,7 @@ export async function closePromise(promiseId: number, outcome: "KEPT" | "BROKEN"
     // changed means a concurrent close already took it (or it was
     // never LOCKED) — report that instead of overwriting.
     const changed = await client.query(
-      "UPDATE promises SET status = $1, kept_at = CASE WHEN $1 = 'KEPT' THEN now() END WHERE id = $2 AND status = 'LOCKED'",
+      "UPDATE promises SET status = $1, kept_at = CASE WHEN $1 = 'KEPT' THEN clock_timestamp() END WHERE id = $2 AND status = 'LOCKED'",
       [outcome, promiseId]
     );
     if ((changed.rowCount ?? 0) !== 1) {

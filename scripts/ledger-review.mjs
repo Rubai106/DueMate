@@ -1,3 +1,5 @@
+// Lists old records worth a look. Read-only. Exit 0 whatever it lists, so an
+// operator can run it freely; with --strict (CI) a finding exits 1.
 import pg from "pg";
 
 const client = new pg.Client({connectionString:process.env.DATABASE_URL});
@@ -74,6 +76,11 @@ try {
     WHERE k.broken_with_receipt>0 OR k.promised_kept>(SELECT coalesce(sum(a.amount),0) FROM allocated_payments a WHERE a.invoice_id=i.id)
     ORDER BY 1,2`);
   const listing=(items)=>({count:items.length,items});
-  console.log(JSON.stringify({readOnly:true,cashReceiptsOverAllocated:listing(overAllocated),strandedHolds:listing(strandedHolds),keptPromisesWithoutMoney:listing(keptWithoutMoney),bkashNotedAndApplied:{count:notedAndApplied.length,items:notedAndApplied},optOutsOverwrittenByStaff:{count:overwritten.length,shops:overwritten},groups:[...groups.values()],invoices:[...invoices.values()],payments},null,2));
+  const report={readOnly:true,cashReceiptsOverAllocated:listing(overAllocated),strandedHolds:listing(strandedHolds),keptPromisesWithoutMoney:listing(keptWithoutMoney),bkashNotedAndApplied:{count:notedAndApplied.length,items:notedAndApplied},optOutsOverwrittenByStaff:{count:overwritten.length,shops:overwritten},groups:[...groups.values()],invoices:[...invoices.values()],payments};
+  console.log(JSON.stringify(report,null,2));
+  if(process.argv.includes("--strict")){
+    const found=["cashReceiptsOverAllocated","strandedHolds","keptPromisesWithoutMoney","bkashNotedAndApplied","optOutsOverwrittenByStaff"].filter((k)=>report[k].count>0);
+    if(found.length){console.error("ledger-review --strict: "+found.join(", "));process.exitCode=1;}
+  }
   await client.query("COMMIT");
 }finally{await client.end();}

@@ -49,6 +49,11 @@ export async function runMigrations(opts = {}) {
   // still fails loudly instead of hanging the suite forever.
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let lastLockError;
+  // v0.28.0: on a rolling deploy the old version is still serving. A request
+  // can deadlock with a migration (40P01) or outlast its lock_timeout
+  // (55P03). Each migration is one transaction and has rolled back, so
+  // running again is safe; a failed boot would be worse.
+  let busy = 0;
   for (let attempt = 0; attempt < 40; attempt++) {
     try {
       const result = await runner({
@@ -66,6 +71,13 @@ export async function runMigrations(opts = {}) {
       });
       return result;
     } catch (e) {
+      const traffic = e?.code === "40P01" || e?.code === "55P03" || /deadlock detected|lock timeout/i.test(String(e?.message ?? ""));
+      if (traffic && ++busy <= 10) {
+        const wait = 500 * busy + Math.floor(Math.random() * 500);
+        console.log(`[migrate] a table was in use, retrying in ${wait} ms (attempt ${busy}/10)`);
+        await sleep(wait);
+        continue;
+      }
       if (!String(e?.message ?? "").includes("Another migration is already running")) throw e;
       lastLockError = e;
       const delay = Math.min(8000, 400 * 2 ** attempt) + Math.floor(Math.random() * 300);

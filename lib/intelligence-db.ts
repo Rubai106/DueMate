@@ -111,13 +111,21 @@ export async function disputeAgeing(d: number) {
 // not a reversal. An owner re-application (REVIEW_ALLOCATION) or a
 // substantiated old payment (HISTORICAL_ALLOCATION) keeps the
 // original money date in paid_at, so it is bucketed by when it was
-// re-applied; otherwise its money would count twice in the first period.
+// re-applied; otherwise its money would count twice in the first period. The
+// same holds for cash put on a bill again after a reversal: a receipt kept
+// from an owner review, or another line of a receipt that had one reversed.
 export async function periodSources(d: number, from: string, to: string) {
   const r = await one<any>(`SELECT
    (SELECT coalesce(sum(amount),0)::bigint FROM invoices WHERE distributor_id=$1 AND (created_at AT TIME ZONE 'Asia/Dhaka')::date>$2 AND (created_at AT TIME ZONE 'Asia/Dhaka')::date<=$3) new_invoices,
    (SELECT coalesce(sum(p.amount),0)::bigint FROM payments p JOIN invoices i ON i.id=p.invoice_id JOIN shops s ON s.id=i.shop_id
       CROSS JOIN dataset_settings ds
-      CROSS JOIN LATERAL (SELECT CASE WHEN p.source IN ('REVIEW_ALLOCATION','HISTORICAL_ALLOCATION') THEN (p.matched_at AT TIME ZONE 'Asia/Dhaka')::date ELSE p.paid_at END AS day) b
+      CROSS JOIN LATERAL (SELECT coalesce(
+        (SELECT max(ca.created_at AT TIME ZONE 'Asia/Dhaka')::date FROM cash_assignments ca
+          WHERE (ca.allocation_payment_id=p.id OR (ca.payment_id=p.id AND ca.allocation_payment_id IS NULL))
+            AND (EXISTS (SELECT FROM allocation_reviews v WHERE v.remainder_payment=ca.payment_id)
+              OR EXISTS (SELECT FROM cash_assignments o JOIN allocation_reversals r ON r.payment_id=o.allocation_payment_id
+                          WHERE o.payment_id=ca.payment_id AND r.created_at<=ca.created_at))),
+        CASE WHEN p.source IN ('REVIEW_ALLOCATION','HISTORICAL_ALLOCATION') THEN (p.matched_at AT TIME ZONE 'Asia/Dhaka')::date ELSE p.paid_at END) AS day) b
       WHERE s.distributor_id=$1 AND p.matched_at IS NOT NULL
         AND (p.environment='operational' OR ((ds.disposable OR EXISTS (SELECT FROM distributors dist WHERE dist.id=s.distributor_id AND dist.is_demo)) AND p.environment IN ('demo','sandbox')))
         AND b.day>$2::date AND b.day<=$3::date) verified,
