@@ -1,13 +1,14 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { formatDateBD } from "@/lib/dates";
+import { formatDateBD, dhakaDateOf } from "@/lib/dates";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms
 // live in the shared module now — this file used to carry its
 // own copies.
-import { inputCls, goldBtn } from "@/lib/ui";
+import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { formatTaka, parseTakaInput } from "@/lib/format";
 import { csrfHeaders } from "@/lib/csrf-client";
+import { Chip } from "./dashboard/kit";
 
 
 export interface OpenInvoice {
@@ -50,9 +51,14 @@ export interface TrxNoteItem {
 // v0.27.0: the shared card surface and a real section title (sentence
 // case, ink) instead of a tiny grey mono label.
 const blockCls =
- "rounded-xl border border-hairline bg-surface p-5 text-left shadow-card sm:p-6";
+ "min-w-0 rounded-xl border border-hairline bg-surface text-left shadow-card";
 const blockTitle =
- "block text-base font-semibold text-vault-ink";
+ "text-[0.95rem] font-semibold text-vault-ink";
+
+const PENDING_FIRST = 8;
+const PICK_LIMIT = 50;
+type Task = "bill" | "nobill" | "bkash";
+const TASKS: [Task, string][] = [["bill", "Cash for a bill"], ["nobill", "Cash, no bill"], ["bkash", "bKash number"]];
 
 export default function SettlementBlocks({
  openInvoices,
@@ -64,6 +70,9 @@ export default function SettlementBlocks({
  bkashSandbox = true,
  initialInvoiceId = 0,
  initialShopId = 0,
+ before,
+ after,
+ finder,
 }: {
  openInvoices: OpenInvoice[];
  isAdmin?: boolean;
@@ -76,6 +85,11 @@ export default function SettlementBlocks({
  bkashSandbox?: boolean;
  initialInvoiceId?: number;
  initialShopId?: number;
+ /** Server-rendered cards placed above / below the cash list, and the bill
+  *  search for workspaces with more open bills than the list holds. */
+ before?: ReactNode;
+ after?: ReactNode;
+ finder?: ReactNode;
 }) {
  const router = useRouter();
  // router.refresh() is async: without a transition the busy flag
@@ -92,23 +106,29 @@ export default function SettlementBlocks({
  // message is cleared, and recording new cash clears the old confirm
  // message — the page never says "waiting" about money already decided.
  const [busy, setBusy] = useState("");
- const [offlineShopId, setOfflineShopId] = useState(shops.some((s) => s.id === initialShopId) ? initialShopId : (shops[0]?.id ?? 0));
+ const [offlineShopId, setOfflineShopId] = useState(shops.some((s) => s.id === initialShopId) ? initialShopId : (shops.length === 1 ? shops[0].id : 0));
  const [offlineAmount, setOfflineAmount] = useState("");
  const [offlineMsg, setOfflineMsg] = useState<{ ok: boolean; text: string } | null>(null);
- const [cashInvId, setCashInvId] = useState(openInvoices.some((i) => i.id === initialInvoiceId) ? initialInvoiceId : (openInvoices[0]?.id ?? 0));
+ const [cashInvId, setCashInvId] = useState(openInvoices.some((i) => i.id === initialInvoiceId) ? initialInvoiceId : (openInvoices.length === 1 ? openInvoices[0].id : 0));
  const [cashAmount, setCashAmount] = useState("");
  const [cashMsg, setCashMsg] = useState<{ ok: boolean; text: string } | null>(null);
  const [confirmMsg, setConfirmMsg] = useState<string | null>(null);
  const [rejectReasons, setRejectReasons] = useState<Record<number, string>>({});
- const [trxInvId, setTrxInvId] = useState(openInvoices.some((i) => i.id === initialInvoiceId) ? initialInvoiceId : (openInvoices[0]?.id ?? 0));
+ const [trxInvId, setTrxInvId] = useState(openInvoices.some((i) => i.id === initialInvoiceId) ? initialInvoiceId : (openInvoices.length === 1 ? openInvoices[0].id : 0));
  const [trxNumber, setTrxNumber] = useState("");
+ // A shop link without a bill means that shop has no open bill to pick.
+ const [task, setTask] = useState<Task>(openInvoices.length === 0 || (initialShopId && !initialInvoiceId) ? "nobill" : "bill");
+ const [showAll, setShowAll] = useState(false);
+ const [rejectId, setRejectId] = useState<number | null>(null);
+ const [rowError, setRowError] = useState<{ id: number; text: string } | null>(null);
  const [trxMsg, setTrxMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
  // Selections must survive router.refresh(): if the chosen invoice was just
- // settled, fall back to the first open one instead of pointing at nothing.
- const cashSelId = openInvoices.some((i) => i.id === cashInvId) ? cashInvId : (openInvoices[0]?.id ?? 0);
- const trxSelId = openInvoices.some((i) => i.id === trxInvId) ? trxInvId : (openInvoices[0]?.id ?? 0);
- const offlineSelId = shops.some((s) => s.id === offlineShopId) ? offlineShopId : (shops[0]?.id ?? 0);
+ // settled, go back to "choose a bill" (v0.28.0) — never silently to another
+ // retailer's bill.
+ const cashSelId = openInvoices.some((i) => i.id === cashInvId) ? cashInvId : 0;
+ const trxSelId = openInvoices.some((i) => i.id === trxInvId) ? trxInvId : 0;
+ const offlineSelId = shops.some((s) => s.id === offlineShopId) ? offlineShopId : 0;
  const hasInvoices = openInvoices.length > 0;
  // Cash for a bill can never exceed what it still owes — disable the
  // record button (figure named below) instead of bouncing off submit.
@@ -137,7 +157,7 @@ export default function SettlementBlocks({
  const sel = openInvoices.find((i) => i.id === cashSelId);
  const amt = parseTakaInput(cashAmount);
  if (!Number.isInteger(amt) || amt <= 0) { setCashMsg({ ok: false, text: "Enter the cash amount in whole taka." }); return; }
- if (sel && amt > sel.remaining) { setCashMsg({ ok: false, text: `That is more than the ${formatTaka(sel.remaining)} still owed on ${sel.number}. Record only what is owed here, or record the extra as cash received offline.` }); return; }
+ if (sel && amt > sel.remaining) { setCashMsg({ ok: false, text: `That is more than the ${formatTaka(sel.remaining)} still owed on ${sel.number}. Record only what is owed here, and the extra under “Cash, no bill”.` }); return; }
  setBusy("cash");
  setCashMsg(null);
  try {
@@ -161,6 +181,7 @@ export default function SettlementBlocks({
  const paymentId = item.id;
  setBusy(`confirm-${paymentId}`);
  setConfirmMsg(null);
+ setRowError(null);
  try {
  const res = await fetch("/api/payments/cash/confirm", {
  method: "POST",
@@ -169,10 +190,11 @@ export default function SettlementBlocks({
  });
  const data = await res.json();
  if (res.ok) { setResolvedCash((prev) => new Set(prev).add(paymentId)); setCashMsg(null); setOfflineMsg(null); }
- setConfirmMsg(res.ok ? `✓ ${item.shopName} · ${item.invoiceNumber ?? "Unreferenced cash"} — ${data.message}` : `✕ ${data.error ?? "Failed"}`);
+ if (res.ok) setConfirmMsg(`✓ ${item.shopName} · ${item.invoiceNumber ?? "Unreferenced cash"} — ${data.message}`);
+ else setRowError({ id: paymentId, text: data.error ?? "Failed" });
  refresh();
  } catch {
- setConfirmMsg("✕ Couldn't reach the server — check the connection and try again");
+ setRowError({ id: paymentId, text: "Couldn't reach the server — check the connection and try again" });
  } finally {
  setBusy("");
  }
@@ -181,9 +203,10 @@ export default function SettlementBlocks({
  async function cashReject(item: PendingCashItem) {
  const paymentId = item.id;
  const reason = (rejectReasons[paymentId] ?? "").trim();
- if (reason.length < 4) { setConfirmMsg("✕ Write why this pending cash is being rejected (at least 4 characters) in the box above the Reject button."); return; }
+ if (reason.length < 4) { setRowError({ id: paymentId, text: "Write why this cash is being rejected (at least 4 characters)." }); return; }
  setBusy(`reject-${paymentId}`);
  setConfirmMsg(null);
+ setRowError(null);
  try {
  const res = await fetch("/api/payments/cash/reject", {
  method: "POST",
@@ -192,10 +215,11 @@ export default function SettlementBlocks({
  });
  const data = await res.json();
  if (res.ok) { setResolvedCash((prev) => new Set(prev).add(paymentId)); setCashMsg(null); setOfflineMsg(null); }
- setConfirmMsg(res.ok ? `✓ ${item.shopName} · ${item.invoiceNumber ?? "Unreferenced cash"} — ${data.message}` : `✕ ${data.error ?? "Failed"}`);
+ if (res.ok) setConfirmMsg(`✓ ${item.shopName} · ${item.invoiceNumber ?? "Unreferenced cash"} — ${data.message}`);
+ else setRowError({ id: paymentId, text: data.error ?? "Failed" });
  refresh();
  } catch {
- setConfirmMsg("✕ Couldn't reach the server — check the connection and try again");
+ setRowError({ id: paymentId, text: "Couldn't reach the server — check the connection and try again" });
  } finally {
  setBusy("");
  }
@@ -247,247 +271,303 @@ export default function SettlementBlocks({
  }
  }
 
- // Offline cash needs no open invoice — a prepayment, or money for
- // work not yet invoiced — so the panel stays up as long as there is
- // a shop to record it against or cash waiting for confirmation.
- if (!hasInvoices && visiblePending.length === 0 && shops.length === 0) {
- return <p className="text-sm text-vault-muted">No open invoices right now.</p>;
- }
+ const canRecordFor = hasInvoices || shops.length > 0;
+ const more = visiblePending.length > PENDING_FIRST;
+ const pendingShown = showAll ? visiblePending : visiblePending.slice(0, PENDING_FIRST);
+ const fieldLabel = "block text-sm font-medium text-vault-ink";
+ const hint = "text-xs leading-relaxed text-vault-muted";
 
+ // v0.28.0: two columns — checking cash (the owner's first job) and whatever
+ // the page passes next to it on the left, one tabbed "record" card on the
+ // right. Before, all four panels were open at once with a reject form per row.
  return (
- <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-2">
- <div id="verify" className={blockCls + " scroll-mt-4"}>
- <span className={blockTitle}>Cash waiting for owner confirmation ({visiblePending.length})</span>
+ <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+ <div className="grid min-w-0 gap-5">
+ {before}
+ <section id="verify" aria-labelledby="verify-h" className={`${blockCls} scroll-mt-4`}>
+ <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3">
+ <h2 id="verify-h" className={blockTitle}>Cash waiting for owner confirmation ({visiblePending.length})</h2>
+ {visiblePending.length > 0 && <Chip tone="warn">Not counted yet</Chip>}
+ </header>
+ <div aria-live="polite">
+ {confirmMsg && <p className="border-b border-hairline bg-[#eef7f0] px-4 py-2.5 text-sm text-[#1d5b2c]">{confirmMsg}</p>}
+ </div>
  {visiblePending.length === 0 ? (
- <p className="mt-4 text-sm text-vault-muted">No cash waiting for confirmation.</p>
+ <p className="px-4 py-4 text-sm text-vault-muted">No cash waiting for confirmation.</p>
  ) : (
- <div className="mt-4 space-y-3">
- {visiblePending.map((p) => (
- <div key={p.id} className="rounded-xl border border-hairline bg-paper px-4 py-3">
- <div className="flex items-start justify-between gap-3">
- <div>
- <b className="text-sm">{p.shopName} · {p.invoiceNumber ?? "Unreferenced cash"}</b>
- <p className="mt-0.5 text-xs text-vault-muted">
- Recorded — waiting for owner confirmation · Recorded by {p.recordedBy || "staff"} · {formatDateBD(p.createdAt.slice(0, 10))}
- </p>
- {p.invoiceId !== null && p.invoiceRemaining != null && p.amount > p.invoiceRemaining && (
- <p className="mt-1 rounded-md bg-[#fdf1ef] px-2 py-1 text-xs font-semibold text-[#8e2318]">
- Larger than what the bill still owes ({formatTaka(p.invoiceRemaining)}) — it cannot be confirmed as recorded. Reject it with a reason, then record the right amount (and any extra as cash with no bill).
+ <ul className="divide-y divide-hairline">
+ {pendingShown.map((p) => {
+ const tooBig = p.invoiceId !== null && p.invoiceRemaining != null && p.amount > p.invoiceRemaining;
+ const open = rejectId === p.id;
+ return (
+ <li key={p.id} className="px-4 py-2.5">
+ <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+ <div className="min-w-0 flex-1 basis-48">
+ <b id={`cash-${p.id}`} className="block text-sm font-semibold [overflow-wrap:anywhere]">{p.shopName} · {p.invoiceNumber ?? "Unreferenced cash"}</b>
+ <span className="block text-xs text-vault-muted [overflow-wrap:anywhere]">Recorded by {p.recordedBy || "staff"} · {formatDateBD(dhakaDateOf(p.createdAt))}</span>
+ </div>
+ <b className="shrink-0 text-right text-base font-semibold tabular-nums">{formatTaka(p.amount)}</b>
+ {isAdmin ? (
+ <div className="flex w-full items-center gap-1 sm:w-auto">
+ {tooBig ? <Chip tone="stop">Cannot confirm — larger than the bill</Chip> : (
+ <button type="button" aria-describedby={`cash-${p.id}`} onClick={() => cashConfirm(p)} disabled={busy !== "" || refreshing}
+ className={`${ghostBtn} min-h-11 flex-1 border-vault-gold/50 text-vault-gold sm:flex-none`}>
+ {busy === `confirm-${p.id}` ? "Confirming…" : p.invoiceId === null ? "Confirm cash received" : "Confirm — count it as paid"}
+ </button>
+ )}
+ <button type="button" aria-expanded={open} aria-controls={`reject-${p.id}`} aria-describedby={`cash-${p.id}`}
+ onClick={() => { setRejectId(open ? null : p.id); setRowError(null); }}
+ className="min-h-11 rounded-lg px-3 text-sm font-semibold text-[#8e2318] hover:bg-[#fdf1ef] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold">
+ {open ? "Cancel" : "Reject…"}
+ </button>
+ </div>
+ ) : <span className="w-full sm:w-auto"><Chip tone="warn">Recorded — waiting for owner confirmation</Chip></span>}
+ </div>
+ {tooBig && p.invoiceRemaining != null && (
+ <p className="mt-1 text-xs text-[#8e2318]">
+ Larger than what the bill still owes ({formatTaka(p.invoiceRemaining)}). Reject it with a reason, then record the right amount, and any extra as cash with no bill.
  </p>
  )}
- </div>
- <b className="font-vault text-lg font-black">{formatTaka(p.amount)}</b>
- </div>
- {isAdmin ? (
- <>
- <button
- onClick={() => cashConfirm(p)}
- disabled={busy !== "" || refreshing || (p.invoiceId !== null && p.invoiceRemaining != null && p.amount > p.invoiceRemaining)}
- className={`${goldBtn} mt-3 w-full`}
- >
- {busy === `confirm-${p.id}` ? "Confirming…" : p.invoiceId === null ? "Confirm cash received" : p.invoiceRemaining != null && p.amount > p.invoiceRemaining ? "Cannot confirm — larger than the bill" : "Confirm — count it as paid"}
- </button>
- <label className="mt-3 block text-xs font-semibold text-vault-muted">
- Why reject this pending cash? (recorded; it can never be confirmed afterwards)
+ {open && (
+ <form id={`reject-${p.id}`} className="mt-2 flex flex-wrap items-end gap-2 rounded-lg bg-[#f7f9f8] p-3" onSubmit={(e) => { e.preventDefault(); void cashReject(p); }}>
+ <label className={`${fieldLabel} min-w-0 flex-1 basis-60`}>
+ Why reject this pending cash?
+ <span className="block text-xs font-normal text-vault-muted">Kept on record; it can never be confirmed afterwards.</span>
  <input
+ autoFocus
  className={inputCls + " mt-1"}
  placeholder="e.g. wrong amount recorded"
  value={rejectReasons[p.id] ?? ""}
  onChange={(e) => setRejectReasons({ ...rejectReasons, [p.id]: e.target.value })}
  />
  </label>
- <button
- onClick={() => cashReject(p)}
- disabled={busy !== "" || refreshing}
- className="mt-2 w-full rounded-lg border border-[#b3261e]/40 px-4 py-2 text-sm font-semibold text-[#b3261e]"
- >
+ <button type="submit" disabled={busy !== "" || refreshing}
+ className="min-h-11 w-full rounded-lg border border-[#b3261e]/50 bg-surface px-4 text-sm font-semibold text-[#8e2318] hover:bg-[#fdf1ef] disabled:cursor-not-allowed disabled:border-hairline disabled:text-vault-muted/60 sm:w-auto">
  {busy === `reject-${p.id}` ? "Rejecting…" : "Reject this pending cash"}
  </button>
- </>
- ) : (
- <p className="mt-2 text-xs text-vault-goldsoft">Recorded — waiting for owner confirmation.</p>
+ </form>
  )}
- </div>
- ))}
+ {rowError?.id === p.id && <p role="alert" className="mt-2 text-sm text-[#b3261e]">{rowError.text}</p>}
+ </li>
+ );
+ })}
+ </ul>
+ )}
+ {more && (
+ <div className="border-t border-hairline px-4 py-1.5">
+ <button type="button" aria-expanded={showAll} onClick={() => setShowAll(!showAll)} className="min-h-11 text-sm font-semibold text-vault-gold hover:text-vault-goldsoft">
+ {showAll ? "Show fewer" : `Show all ${visiblePending.length}`}
+ </button>
  </div>
  )}
- {confirmMsg && <p className="mt-3 text-sm leading-relaxed text-vault-ink/75">{confirmMsg}</p>}
+ </section>
+ {after}
  </div>
 
- {hasInvoices && (
- <div id="record" className={blockCls + " scroll-mt-4"}>
- <span className={blockTitle}>Record cash for a bill</span>
- <p className="mt-1 text-sm leading-relaxed text-vault-muted">
- Recorded cash is <b className="text-vault-ink">reported</b>, not paid. The owner must confirm it before the invoice counts it.
- </p>
- <label className="mt-4 block text-xs font-semibold text-vault-muted">
- Invoice — Cash
- <select
- className={inputCls + " mt-2"}
- value={cashSelId}
- onChange={(e) => { sessionStorage.removeItem(commandSlot("invoice"));setCashInvId(Number(e.target.value)); setCashMsg(null); }}
- >
- {openInvoices.map((i) => (
- <option key={i.id} value={i.id} className="text-black">
- {i.number} — {i.shopName} — {formatTaka(i.remaining)} still owed
- </option>
+ <section id="record" aria-labelledby="record-h" className={`${blockCls} scroll-mt-4`}>
+ <header className="border-b border-hairline px-4 py-3"><h2 id="record-h" className={blockTitle}>Record cash or a bKash number</h2></header>
+ <div className="px-4 py-4">
+ <div role="group" aria-label="What to record" className="grid grid-cols-3 gap-1 rounded-lg bg-[#eef1ef] p-1">
+ {TASKS.map(([k, name]) => (
+ <button key={k} type="button" aria-pressed={task === k} onClick={() => setTask(k)}
+ className={`min-h-11 rounded-md px-1.5 text-[0.8rem] font-semibold leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold ${task === k ? "bg-surface text-vault-gold shadow-card" : "text-vault-muted hover:text-vault-ink"}`}>
+ {name}
+ </button>
  ))}
- </select>
- </label>
- <div className="mt-4">
+ </div>
+ {finder && task !== "nobill" && <div className="mt-4">{finder}</div>}
+
+ {task !== "nobill" && !hasInvoices && <p className="mt-4 text-sm text-vault-muted">No open invoices right now.{canRecordFor ? " Cash can still be recorded with no bill." : ""}</p>}
+
+ {task === "bill" && hasInvoices && (
+ <form className="mt-4 grid gap-4" onSubmit={(e) => { e.preventDefault(); void cashRecord(); }}>
+ <p className="text-sm leading-relaxed text-vault-muted">
+ Recorded cash is <b className="font-semibold text-vault-ink">reported</b>, not paid. The owner must confirm it before the bill counts it.
+ </p>
+ <BillPicker label="Invoice — Cash" bills={openInvoices} value={cashSelId}
+ onPick={(id) => { sessionStorage.removeItem(commandSlot("invoice")); setCashInvId(id); setCashMsg(null); }} />
+ <label className={fieldLabel}>
+ Cash amount in taka
  <input
- className={inputCls}
+ className={inputCls + " mt-1"}
  type="number"
  min="1"
- placeholder="Amount ৳"
- aria-label="Cash amount in taka"
+ inputMode="numeric"
+ placeholder="0"
  value={cashAmount}
  onChange={(e) => {if(cashAmount!=="")sessionStorage.removeItem(commandSlot("invoice"));setCashAmount(e.target.value)}}
  />
- </div>
+ </label>
+ {cashOverBalance && cashSel && (
+ <p role="alert" className="text-sm text-[#b3261e]">
+ That is more than the {formatTaka(cashSel.remaining)} still owed on {cashSel.number}. Record {formatTaka(cashSel.remaining)} or less here, and the extra under “Cash, no bill”.
+ </p>
+ )}
+ <div>
  <button
- onClick={cashRecord}
- disabled={busy !== "" || refreshing || !cashAmount || cashOverBalance}
- className={`${goldBtn} mt-3 w-full`}
+ type="submit"
+ disabled={busy !== "" || refreshing || !cashSelId || !cashAmount || cashOverBalance}
+ className={`${goldBtn} min-h-11 w-full`}
  >
  {busy === "cash" ? "Recording…" : "Record cash collected"}
  </button>
- {!cashAmount && busy === "" && (
- <p className="mt-2 text-xs leading-relaxed text-vault-muted">
- Enter the amount above first — the button stays grey until there is one.
- </p>
- )}
- {cashOverBalance && cashSel && (
- <p role="alert" className="mt-2 text-xs font-semibold leading-relaxed text-[#b3261e]">
- That is more than the {formatTaka(cashSel.remaining)} still owed on {cashSel.number}. Record {formatTaka(cashSel.remaining)} or less here, or record the extra as cash received offline below.
- </p>
- )}
- <p className="mt-3 text-xs text-vault-muted">Recorded under your signed-in staff account — no name to type.</p>
- {cashMsg && (
- <p role="status" className={`mt-3 text-sm leading-relaxed ${cashMsg.ok ? "text-accent" : "text-[#b3261e]"}`}>{cashMsg.text}</p>
- )}
+ <p className={`${hint} mt-2`}>{!cashSelId ? "Choose the bill first." : !cashAmount ? "Enter the amount above first." : "Recorded under your own sign-in."}</p>
  </div>
+ <Result msg={cashMsg} />
+ </form>
  )}
 
- {/* v0.11.13: cash received offline with no invoice to attach it
+ {/* v0.11.13: Cash received offline with no invoice to attach it
      to. Same rule as the invoice Cash block — the owner must confirm
      it before it counts, and it stays listed as unreferenced cash
      until then. */}
- <div className={blockCls}>
- <span className={blockTitle}>Cash with no bill yet</span>
- <p className="mt-1 text-sm leading-relaxed text-vault-muted">
- Cash with no invoice yet. An owner confirms it and assigns it to an invoice before any balance changes.
- </p>
- <label className="mt-4 block text-xs font-semibold text-vault-muted">
+ {task === "nobill" && (
+ <form className="mt-4 grid gap-4" onSubmit={(e) => { e.preventDefault(); void offlineRecord(); }}>
+ <p className="text-sm leading-relaxed text-vault-muted">The owner confirms it, then assigns it to a bill. No balance changes before that.</p>
+ <label className={fieldLabel}>
  Shop — cash received offline
  <select
- className={inputCls + " mt-2"}
+ className={inputCls + " mt-1"}
  value={offlineSelId}
  onChange={(e) => { sessionStorage.removeItem(commandSlot("offline"));setOfflineShopId(Number(e.target.value)); setOfflineMsg(null); }}
  >
+ <option value={0}>Choose a shop</option>
  {shops.map((s) => (
- <option key={s.id} value={s.id} className="text-black">
+ <option key={s.id} value={s.id}>
  {s.name}
  </option>
  ))}
  </select>
  </label>
- <div className="mt-4">
+ <label className={fieldLabel}>
+ Amount in taka
  <input
- className={inputCls}
+ className={inputCls + " mt-1"}
  type="number"
  min="1"
- placeholder="Amount ৳"
+ inputMode="numeric"
+ placeholder="0"
  value={offlineAmount}
  onChange={(e) => {if(offlineAmount!=="")sessionStorage.removeItem(commandSlot("offline"));setOfflineAmount(e.target.value)}}
  />
- </div>
+ </label>
+ <div>
  <button
- onClick={offlineRecord}
+ type="submit"
  disabled={busy !== "" || refreshing || !offlineAmount || !offlineSelId}
- className={`${goldBtn} mt-3 w-full`}
+ className={`${goldBtn} min-h-11 w-full`}
  >
  {busy === "offline" ? "Recording…" : "Record cash received offline"}
  </button>
- {!offlineAmount && busy === "" && offlineSelId !== 0 && (
- <p className="mt-2 text-xs leading-relaxed text-vault-muted">
- Enter the amount above first — the button stays grey until there is one.
- </p>
- )}
- {offlineSelId === 0 && (
- <p className="mt-2 text-xs leading-relaxed text-vault-muted">
- No shops yet — add a shop first.
- </p>
- )}
- {offlineMsg && (
- <p className={`mt-3 text-sm leading-relaxed ${offlineMsg.ok ? "text-accent" : "text-[#b3261e]"}`}>{offlineMsg.text}</p>
- )}
+ <p className={`${hint} mt-2`}>{shops.length === 0 ? "No shops yet — add a shop first." : !offlineSelId ? "Choose the shop first." : !offlineAmount ? "Enter the amount above first." : "Recorded under your own sign-in."}</p>
  </div>
+ <Result msg={offlineMsg} />
+ </form>
+ )}
 
- {hasInvoices && (
- <div className={blockCls}>
- <span className={blockTitle}>bKash transaction number</span>
- <p className="mt-1 text-sm leading-relaxed text-vault-muted">
- Write down the transaction number the retailer shows you after paying on their bills link. This is a note only: it
+ {task === "bkash" && hasInvoices && (
+ <form className="mt-4 grid gap-4" onSubmit={(e) => { e.preventDefault(); void trxNoteSave(); }}>
+ <p className="text-sm leading-relaxed text-vault-muted">
+ The number the retailer shows you after paying on their bills link. This is a note only: it
  never marks anything paid — the owner checks it against the bKash statement.
  </p>
  {/* bKash sandbox vs live, unmistakable (v0.11.16). */}
- <p className="mt-2 text-xs font-semibold leading-relaxed text-[#7a5500]">
+ <p className="text-xs font-semibold text-[#6b4a00]">
  {bkashSandbox
  ? "bKash: Sandbox — test payments only, no real money moves."
  : "bKash: Live — real payments."}
  </p>
- <label className="mt-4 block text-xs font-semibold text-vault-muted">
- Invoice — bKash note
- <select
- className={inputCls + " mt-2"}
- value={trxSelId}
- onChange={(e) => { setTrxInvId(Number(e.target.value)); setTrxMsg(null); }}
+ <BillPicker label="Invoice — bKash note" bills={openInvoices} value={trxSelId} onPick={(id) => { setTrxInvId(id); setTrxMsg(null); }} />
+ <label className={fieldLabel}>
+ bKash transaction number
+ <input
+ className={inputCls + " mt-1"}
+ placeholder="e.g. TRX9…"
+ value={trxNumber}
+ onChange={(e) => setTrxNumber(e.target.value)}
+ />
+ </label>
+ <div>
+ <button
+ type="submit"
+ disabled={busy !== "" || refreshing || !trxSelId || !trxNumber.trim()}
+ className={`${goldBtn} min-h-11 w-full`}
  >
- {openInvoices.map((i) => (
- <option key={i.id} value={i.id} className="text-black">
+ {busy === "trx" ? "Saving…" : "Save transaction number"}
+ </button>
+ {(!trxSelId || !trxNumber.trim()) && <p className={`${hint} mt-2`}>{!trxSelId ? "Choose the bill first." : "Enter the bKash transaction number above first."}</p>}
+ </div>
+ <Result msg={trxMsg} />
+ </form>
+ )}
+ {task === "bkash" && trxNotes.length > 0 && (
+ <div className="mt-4 border-t border-hairline pt-3">
+ <h3 className="text-[0.8rem] font-semibold">Noted transaction numbers</h3>
+ <ul className="mt-1 max-h-72 divide-y divide-hairline overflow-y-auto" tabIndex={0} aria-label="Noted transaction numbers">
+ {trxNotes.map((n) => (
+ <li key={n.id} className="py-2 text-sm">
+ <b className="font-semibold [overflow-wrap:anywhere]">{n.trxNumber}</b> <span className="[overflow-wrap:anywhere]">{n.shopName} · {n.invoiceNumber}</span>
+ <span className="block text-xs text-vault-muted">Noted by {n.recordedBy || "staff"} · {formatDateBD(dhakaDateOf(n.createdAt))}</span>
+ </li>
+ ))}
+ </ul>
+ </div>
+ )}
+ </div>
+ </section>
+ </div>
+ );
+}
+
+function Result({ msg }: { msg: { ok: boolean; text: string } | null }) {
+ return (
+ <div aria-live="polite">
+ {msg && <p className={`rounded-lg border px-3 py-2 text-sm leading-relaxed ${msg.ok ? "border-[#bcdcc4] bg-[#eef7f0] text-[#1d5b2c]" : "border-[#f0c1ba] bg-[#fdf1ef] text-[#8e2318]"}`}>{msg.text}</p>}
+ </div>
+ );
+}
+
+/** v0.28.0: hundreds of bills in one native list are unusable, so a filter
+ *  narrows it by number or shop. Nothing is chosen until the person picks a
+ *  bill (or types enough to leave exactly one) — it used to start on the first. */
+function BillPicker({ label, bills, value, onPick }: { label: string; bills: OpenInvoice[]; value: number; onPick: (id: number) => void }) {
+ const [find, setFind] = useState("");
+ const match = (text: string) => {
+ const q = text.trim().toLowerCase();
+ return q ? bills.filter((i) => i.number.toLowerCase().includes(q) || i.shopName.toLowerCase().includes(q)) : bills;
+ };
+ const matches = match(find);
+ // The list stays short: the most overdue first, the filter reaches the rest.
+ const shown = matches.slice(0, PICK_LIMIT);
+ const chosen = value ? bills.find((i) => i.id === value) : undefined;
+ if (chosen && !shown.includes(chosen)) shown.unshift(chosen);
+ return (
+ <div className="grid gap-3">
+ {bills.length > 8 && (
+ <label className="block text-sm font-medium text-vault-ink">
+ Find a bill
+ <input className={inputCls + " mt-1"} type="search" placeholder="Number or shop name" value={find}
+ onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
+ onChange={(e) => {
+ const next = match(e.target.value);
+ setFind(e.target.value);
+ if (e.target.value.trim() && next.length === 1) onPick(next[0].id);
+ else if (value && !next.some((i) => i.id === value)) onPick(0);
+ }} />
+ </label>
+ )}
+ <label className="block text-sm font-medium text-vault-ink">
+ {label}
+ <select className={inputCls + " mt-1"} value={value} onChange={(e) => onPick(Number(e.target.value))}>
+ <option value={0}>{matches.length === 0 ? "No bill matches" : `Choose from ${matches.length} open bill${matches.length === 1 ? "" : "s"}`}</option>
+ {shown.map((i) => (
+ <option key={i.id} value={i.id}>
  {i.number} — {i.shopName} — {formatTaka(i.remaining)} still owed
  </option>
  ))}
  </select>
+ {matches.length > PICK_LIMIT && <span className="mt-1 block text-xs font-normal text-vault-muted">The {PICK_LIMIT} most overdue are listed. Type above to find another.</span>}
  </label>
- <div className="mt-4">
- <input
- className={inputCls}
- placeholder="bKash transaction number (e.g. TRX9…)"
- value={trxNumber}
- onChange={(e) => setTrxNumber(e.target.value)}
- aria-label="bKash transaction number"
- />
- </div>
- <button
- onClick={trxNoteSave}
- disabled={busy !== "" || refreshing || !trxNumber.trim()}
- className={`${goldBtn} mt-3 w-full`}
- >
- {busy === "trx" ? "Saving…" : "Save transaction number"}
- </button>
- {!trxNumber.trim() && busy === "" && (
- <p className="mt-2 text-xs leading-relaxed text-vault-muted">
- Enter the bKash transaction number above first — the button stays grey until there is one.
- </p>
- )}
- {trxMsg && (
- <p className={`mt-3 text-sm leading-relaxed ${trxMsg.ok ? "text-accent" : "text-[#b3261e]"}`}>{trxMsg.text}</p>
- )}
- {trxNotes.length > 0 && (
- <div className="mt-4 space-y-2 border-t border-dashed border-hairline pt-3">
- <p className="text-xs text-vault-muted">Noted transaction numbers</p>
- {trxNotes.map((n) => (
- <p key={n.id} className="text-sm text-vault-ink/75">
- <span className="font-mono text-xs text-vault-muted">{n.trxNumber}</span>
- {" — "}{n.shopName} · {n.invoiceNumber} · noted by {n.recordedBy || "staff"} · {formatDateBD(n.createdAt.slice(0, 10))}
- </p>
- ))}
- </div>
- )}
- </div>
- )}
  </div>
  );
 }

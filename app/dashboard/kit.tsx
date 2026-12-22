@@ -108,7 +108,7 @@ export function StatTile({ label, value, hint, href, tone, icon }: { label: stri
         <span className="block text-xs font-medium text-vault-muted">{label}</span>
         {icon && <span className={`-mr-1 -mt-0.5 grid h-8 w-8 place-items-center rounded-lg ${TILE_ICON[tone ?? "none"]}`}><Icon name={icon} className="h-[18px] w-[18px]" /></span>}
       </span>
-      <span className="mt-1 block font-mono text-[1.45rem] font-semibold leading-tight tabular-nums text-vault-ink">{value}</span>
+      <span className="mt-1 block font-mono text-[clamp(1.1rem,5.2vw,1.45rem)] font-semibold leading-tight tabular-nums text-vault-ink">{value}</span>
       {hint && <span className="mt-auto block pt-1 text-xs text-vault-muted">{hint}</span>}
     </>
   );

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { fairnessDates, type PromiseOption } from "@/lib/rules";
+import { fairnessDates, addDaysISO, MAX_PROMISE_DAYS_AHEAD, type PromiseOption } from "@/lib/rules";
 import { formatDateBD, formatDateLongBD, defaultPromiseDateISO } from "@/lib/dates";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms
 // live in the shared module now — this file used to carry its
@@ -26,14 +26,20 @@ export interface LockedPromise {
  outstanding?: number;
  originalPromisedDate?: string | null;
  deliveryLateDays: number;
+ /** v0.28.0 (F8): verified money behind this promise, and its amount. */
+ covered?: number;
+ amount?: number;
+ /** v0.28.0 (F9): the date passed unpaid; only a delivery can be recorded. */
+ expired?: boolean;
  // The shop's delivery rule (days shifted per late day, max shift).
  ruleShiftPerLateDay: number;
  ruleMaxShiftDays: number;
 }
 
-const blockCls =
- "rounded-2xl border border-hairline bg-vault-panel p-5 text-left sm:p-6";
-const blockTitle = "font-mono text-[11px] uppercase text-vault-muted";
+// v0.28.0: flat groups separated by a line — this panel already sits in a card.
+const blockCls = "text-left";
+const blockTitle = "block text-sm font-semibold text-vault-ink";
+const fieldCls = "block text-sm font-medium";
 
 
 /** Instalment display (v0.11.16, review P1 item 4 decision — label
@@ -130,6 +136,9 @@ export default function PromisePanel({
  const closeDueDate = shifted || prom?.promisedDate || "";
  const closeTooEarly = !!prom && closeDueDate > todayDhaka && (prom.outstanding ?? 1) > 0;
 
+ // v0.28.0 (F8): the server refuses "kept" without verified money behind it.
+ const missing = prom ? Math.max(0, (prom.amount ?? 0) - (prom.covered ?? 0)) : 0;
+
  // v0.24.0: one request key per (invoice, amount, date) in this session,
  // so a double-click or retry records the proposal once.
  const [requestKeys]=useState(()=>new Map<string,string>());
@@ -190,9 +199,24 @@ export default function PromisePanel({
  };
  }, [selInvId]);
 
- const [closeMsg, setCloseMsg] = useState<string | null>(null);
+ const [closeMsg, setCloseMsg] = useState<{ ok: boolean; text: string } | null>(null);
+ // v0.28.0: closing and recording wait for the server, so a double tap
+ // cannot send twice.
+ const [closing, setClosing] = useState<"KEPT" | "BROKEN" | null>(null);
+ const [recording, setRecording] = useState(false);
+
+ // The table beside this panel picks a commitment (ConfirmedCommitments);
+ // choosing one here marks its row there.
+ useEffect(() => {
+ const onPick = (e: Event) => { setPromiseId((e as CustomEvent<number>).detail); setCloseMsg(null); setDeliveryMsg(null); setDelayMsg(null); };
+ window.addEventListener("duemate:pick-commitment", onPick);
+ return () => window.removeEventListener("duemate:pick-commitment", onPick);
+ }, []);
 
  async function closeOut(outcome: "KEPT" | "BROKEN") {
+ if (closing) return;
+ setClosing(outcome);
+ setCloseMsg(null);
  try {
  const res = await fetch("/api/promises/close", {
  method: "POST",
@@ -200,9 +224,11 @@ export default function PromisePanel({
  body: JSON.stringify({ promiseId: selPromiseId, outcome }),
  });
  const data = await res.json().catch(() => ({}));
- setCloseMsg(res.ok ? data.message : (data.error ?? "Couldn't close this promise."));
+ setCloseMsg({ ok: res.ok, text: res.ok ? data.message : (data.error ?? "Couldn't close this promise.") });
  } catch {
- setCloseMsg("Couldn't reach the server — check the connection and try again.");
+ setCloseMsg({ ok: false, text: "Couldn't reach the server — check the connection and try again." });
+ } finally {
+ setClosing(null);
  }
  refresh();
  }
@@ -241,6 +267,9 @@ export default function PromisePanel({
  setDeliveryMsg("✕ Attach the PNG photo for this delivery.");
  return;
  }
+ if (recording) return;
+ setRecording(true);
+ setDeliveryMsg(null);
  try {
  const res = await fetch("/api/deliveries/confirm", {
  method: "POST",
@@ -302,23 +331,28 @@ export default function PromisePanel({
  }
  } catch {
  setDeliveryMsg("✕ Couldn't reach the server — check the connection and try again.");
+ } finally {
+ setRecording(false);
  }
  refresh();
  }
 
+ const deliveryIncomplete = !deliveryDate || !products || !evidenceWhat.trim() || !evidenceQty.trim() || !evidenceCondition.trim() || (evidenceType === "photo" && !evidencePhoto);
+
  return (
  <div className="grid gap-4">
  {lockedPromises.length > 0 && (
- <label className="block max-w-xl text-xs font-semibold text-vault-muted">
- Commitment — delivery and closing below act on this one
- <select className={inputCls + " mt-2"} value={selPromiseId} onChange={(e) => { setPromiseId(Number(e.target.value)); setCloseMsg(null); setDeliveryMsg(null); }}>
+ <label className={fieldCls + " max-w-xl"}>
+ Commitment
+ <span className="sr-only"> — delivery and closing below act on this one</span>
+ <select id="commitment-pick" className={inputCls + " mt-1"} value={selPromiseId} onChange={(e) => window.dispatchEvent(new CustomEvent("duemate:pick-commitment", { detail: Number(e.target.value) }))}>
  {lockedPromises.map((p) => (
- <option key={p.id} value={p.id} className="text-black">{p.label}</option>
+ <option key={p.id} value={p.id} className="text-black">{p.label}{p.expired ? " · date passed" : ""}</option>
  ))}
  </select>
  </label>
  )}
- <div className={"grid items-start gap-4 sm:gap-5 " + (showPropose ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
+ <div className={"grid items-start gap-4 " + (showPropose ? "lg:grid-cols-3" : "")}>
  {showPropose && (<div className={blockCls}>
  <span className={blockTitle}>Propose terms (Promise Lock)</span>
  {lockOptions.length === 0 ? (
@@ -340,7 +374,7 @@ export default function PromisePanel({
  </label>
  <div className="mt-3 grid grid-cols-2 gap-2">
  <input className={inputCls} type="number" min="1" placeholder="Promise ৳" value={amount} onChange={(e) => setAmount(e.target.value)} />
- <DateInput className={inputCls} value={date} onChange={setDate} ariaLabel="Promise date" />
+ <DateInput className={inputCls} value={date} onChange={setDate} ariaLabel="Promise date" min={todayDhaka} max={addDaysISO(todayDhaka, MAX_PROMISE_DAYS_AHEAD)} />
  </div>
  <button onClick={lock} disabled={busy || !amount} className={`${goldBtn} mt-3 w-full`}>
  {busy ? "Checking the Lock…" : "Record proposal for the retailer to confirm"}
@@ -410,104 +444,106 @@ export default function PromisePanel({
  )}
  </div>)}
 
- <div className={blockCls}>
- <span className={blockTitle}>Two-way promise</span>
  {lockedPromises.length === 0 ? (
- <p className="mt-3 text-sm text-vault-muted">No locked promises yet.</p>
- ) : (
- <>
+ <p className="text-sm text-vault-muted">No confirmed commitments to update.</p>
+ ) : (<>
+ {/* v0.28.0: the dates, then closing (the common action), then the
+     delivery form behind one tap — it used to be 700px always open. */}
+ <div className={blockCls}>
  {/* Lateness is never negative (v0.11.11, review item 15): with no
      recorded delay the line used to read "DELIVERY LATE BY —0DAYS".
      Zero days late is on time, and the line says so. */}
- <p className="mt-4 text-xs text-vault-muted">
- {days === 0 ? (
- <>Delivery <b className="text-vault-ink">on time</b> (from the confirmed delivery record, never typed in)</>
- ) : (
- <>Delivery late by <b className="text-vault-ink">{days} {days === 1 ? "day" : "days"}</b> (from the confirmed delivery record, never typed in)</>
- )}
- </p>
- <div className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
- <div><b className="block font-vault text-xl font-black">{fairness ? formatDateBD(fairness.promised) : ""}</b><span className="text-[10px] text-vault-muted">Promised</span></div>
- <div><b className="block font-vault text-xl font-black text-vault-gold">{shifted ? formatDateBD(shifted) : ""}</b><span className="text-[10px] text-vault-muted">Adjusted</span></div>
- <div><b className="block font-vault text-xl font-black">{shiftDays}d</b><span className="text-[10px] text-vault-muted">Shift ({prom?.ruleShiftPerLateDay}d per late day, max {prom?.ruleMaxShiftDays}d)</span></div>
+ <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
+ <dt className="text-vault-muted">Promised</dt><dd className="text-right font-semibold">{fairness ? formatDateBD(fairness.promised) : ""}</dd>
+ {shiftDays > 0 && (<><dt className="text-vault-muted">Adjusted</dt><dd className="text-right font-semibold text-vault-gold">{shifted ? formatDateBD(shifted) : ""}</dd></>)}
+ <dt className="text-vault-muted">Delivery</dt><dd className="text-right">{days === 0 ? <>on time</> : <>late by <b>{days} {days === 1 ? "day" : "days"}</b></>}</dd>
+ </dl>
+ <p className="mt-1.5 text-xs text-vault-muted">From the delivery record, never typed in. A late delivery moves the date {prom?.ruleShiftPerLateDay} day{prom?.ruleShiftPerLateDay === 1 ? "" : "s"} per late day, at most {prom?.ruleMaxShiftDays}.</p>
+ {delayMsg && <p role="status" className="mt-2 text-sm font-medium leading-relaxed text-accent">{delayMsg}</p>}
  </div>
- {delayMsg && <p className="mt-3 text-sm leading-relaxed text-vault-ink/75">{delayMsg}</p>}
 
- <p className="mt-4 text-xs text-vault-muted">Record the delivery</p>
- <p className="mt-1 text-xs leading-relaxed text-vault-muted">
- The agreed delivery date is what lateness is measured against — actual date minus agreed date, early is never negative.
+ {prom?.expired ? (
+ <p className="border-t border-hairline pt-4 text-sm">The date passed unpaid. If our delivery was late, record it here: the date moves, and the commitment comes back when its new date is still ahead.</p>
+ ) : (
+ <div className={blockCls + " border-t border-hairline pt-4"}>
+ <h3 className={blockTitle}>Close this commitment</h3>
+ <div className="mt-2 flex gap-2">
+ <button type="button" onClick={() => closeOut("KEPT")} disabled={closeTooEarly || missing > 0 || closing !== null} className={`${goldBtn} min-h-11 flex-1 whitespace-nowrap !px-3`}>
+ {closing === "KEPT" ? "Saving…" : "Kept — issue receipt"}
+ </button>
+ <button type="button" onClick={() => closeOut("BROKEN")} disabled={closeTooEarly || closing !== null} className={`${ghostBtn} min-h-11`}>
+ {closing === "BROKEN" ? "Saving…" : "Missed"}
+ </button>
+ </div>
+ {!closeTooEarly && missing > 0 && (
+ <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+ {formatTaka(missing)} of this promise has no verified payment behind it. Once the owner verifies the money, it is marked kept and the receipt is issued by itself.
  </p>
- <div className="mt-3 grid grid-cols-2 gap-2">
- <DateInput className={inputCls} value={deliveryDate} onChange={setDeliveryDate} ariaLabel="Delivery date" />
- <input className={inputCls} type="number" min="0" placeholder="Price ৳" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Delivery price" />
+ )}
+ {closeTooEarly && (
+ <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+ Not due yet — this commitment is for {formatDateBD(closeDueDate)} and money is still owed. These buttons open on that date, or sooner if the bill is paid in full.
+ </p>
+ )}
+ {closeMsg && <p role={closeMsg.ok ? "status" : "alert"} className={`mt-2 text-sm font-medium leading-relaxed ${closeMsg.ok ? "text-accent" : "text-[#b3261e]"}`}>{closeMsg.text}</p>}
  </div>
- <div className="mt-3">
- <label className="block text-xs text-vault-muted">
- Agreed delivery date
- <DateInput className={inputCls + " mt-1"} value={expectedDeliveryDate} onChange={setExpectedDeliveryDate} ariaLabel="Agreed delivery date" />
+ )}
+
+ <details className={blockCls + " group border-t border-hairline pt-2"}>
+ <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-semibold text-vault-gold hover:text-vault-goldsoft [&::-webkit-details-marker]:hidden">Record a delivery<span aria-hidden="true" className="transition-transform group-open:rotate-90">›</span></summary>
+ <div className="grid gap-3 pt-1">
+ <label className={fieldCls}>Delivery date
+ <DateInput className={inputCls + " mt-1"} value={deliveryDate} onChange={setDeliveryDate} ariaLabel="Delivery date" max={todayDhaka} quiet />
  </label>
- <label className="mt-3 block text-xs text-vault-muted"><input type="checkbox" checked={partial} onChange={e=>setPartial(e.target.checked)}/> Partial delivery · pause collection for review</label>
- </div>
- <input className={inputCls + " mt-3"} placeholder="Products delivered (e.g. 20 cartons soap)" value={products} onChange={(e) => setProducts(e.target.value)} />
+ <label className={fieldCls}>Agreed delivery date <span className="font-normal text-vault-muted">(optional)</span>
+ <DateInput className={inputCls + " mt-1"} value={expectedDeliveryDate} onChange={setExpectedDeliveryDate} ariaLabel="Agreed delivery date" quiet />
+ <span className="mt-1 block text-xs font-normal text-vault-muted">Lateness is counted from this date.</span>
+ </label>
+ <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-vault-gold" checked={partial} onChange={e=>setPartial(e.target.checked)}/> Partial delivery · pause collection for review</label>
+ <label className={fieldCls}>Products delivered
+ <input className={inputCls + " mt-1"} placeholder="e.g. 20 cartons soap" value={products} onChange={(e) => setProducts(e.target.value)} />
+ </label>
+ <label className={fieldCls}>Price (৳) <span className="font-normal text-vault-muted">(optional)</span>
+ <input className={inputCls + " mt-1"} type="number" min="0" value={price} onChange={(e) => setPrice(e.target.value)} />
+ </label>
  {/* Delivery evidence (v0.15.0, Batch 4, audit J-P1-11): a REQUIRED
      structured note — what, how many, in what condition — plus a
      type. A photo delivery additionally carries a PNG photo. */}
- <p className="mt-3 text-xs font-semibold text-vault-muted">Delivery evidence — required</p>
- <div className="mt-2 flex gap-2" role="group" aria-label="Evidence type">
- <button type="button" onClick={() => setEvidenceType("note")} aria-pressed={evidenceType === "note"} className={`${ghostBtn} flex-1 ${evidenceType === "note" ? "border-vault-gold text-vault-ink" : ""}`}>Note</button>
- <button type="button" onClick={() => setEvidenceType("photo")} aria-pressed={evidenceType === "photo"} className={`${ghostBtn} flex-1 ${evidenceType === "photo" ? "border-vault-gold text-vault-ink" : ""}`}>Photo</button>
+ <fieldset className="grid gap-3 border-t border-hairline pt-3">
+ <legend className="float-left mb-1 w-full text-sm font-semibold">Evidence — required</legend>
+ <div className="flex gap-2" role="group" aria-label="Evidence type">
+ <button type="button" onClick={() => setEvidenceType("note")} aria-pressed={evidenceType === "note"} className={`${ghostBtn} flex-1 ${evidenceType === "note" ? "border-vault-gold bg-accent-soft text-vault-ink" : ""}`}>Note</button>
+ <button type="button" onClick={() => setEvidenceType("photo")} aria-pressed={evidenceType === "photo"} className={`${ghostBtn} flex-1 ${evidenceType === "photo" ? "border-vault-gold bg-accent-soft text-vault-ink" : ""}`}>Note + photo</button>
  </div>
- <input className={inputCls + " mt-2"} placeholder="What was delivered (e.g. 20 cartons soap)" value={evidenceWhat} onChange={(e) => setEvidenceWhat(e.target.value)} aria-label="What was delivered" />
- <div className="mt-2 grid grid-cols-2 gap-2">
- <input className={inputCls} placeholder="How many (e.g. 20 cartons)" value={evidenceQty} onChange={(e) => setEvidenceQty(e.target.value)} aria-label="How many delivered" />
- <input className={inputCls} placeholder="Condition (e.g. Good, 2 damaged)" value={evidenceCondition} onChange={(e) => setEvidenceCondition(e.target.value)} aria-label="Condition of the goods" />
+ <label className={fieldCls}>What was delivered
+ <input className={inputCls + " mt-1"} value={evidenceWhat} onChange={(e) => setEvidenceWhat(e.target.value)} />
+ </label>
+ <div className="grid grid-cols-2 gap-2">
+ <label className={fieldCls}>How many
+ <input className={inputCls + " mt-1"} placeholder="20 cartons" value={evidenceQty} onChange={(e) => setEvidenceQty(e.target.value)} />
+ </label>
+ <label className={fieldCls}>Condition
+ <input className={inputCls + " mt-1"} placeholder="Good" value={evidenceCondition} onChange={(e) => setEvidenceCondition(e.target.value)} />
+ </label>
  </div>
  {evidenceType === "photo" && (
- <label className="mt-2 block text-xs text-vault-muted">
- PNG photo of the delivery (up to 5 MB)
- <input className={inputCls + " mt-1"} type="file" accept="image/png" onChange={(e) => setEvidencePhoto(e.target.files?.[0] ?? null)} aria-label="Photo of the delivery" />
+ <label className={fieldCls}>Photo of the delivery (PNG, up to 5 MB)
+ <input className={inputCls + " mt-1"} type="file" accept="image/png" onChange={(e) => setEvidencePhoto(e.target.files?.[0] ?? null)} />
  </label>
  )}
- <button onClick={recordDelivery} disabled={!deliveryDate || !products || !evidenceWhat.trim() || !evidenceQty.trim() || !evidenceCondition.trim() || (evidenceType === "photo" && !evidencePhoto)} className={`${ghostBtn} mt-3 w-full`}>
- Record delivery
+ </fieldset>
+ <button type="button" onClick={recordDelivery} disabled={recording || deliveryIncomplete} className={`${ghostBtn} w-full`}>
+ {recording ? "Saving…" : "Record delivery"}
  </button>
- {(!deliveryDate || !products || !evidenceWhat.trim() || !evidenceQty.trim() || !evidenceCondition.trim() || (evidenceType === "photo" && !evidencePhoto)) && (
- <p className="mt-2 text-xs leading-relaxed text-vault-muted">
- Enter the delivery date and the products first — plus the evidence: what was delivered, how many, and in what condition{evidenceType === "photo" ? ", and the PNG photo" : ""}. The button stays grey until all of them are there.
+ {deliveryIncomplete && (
+ <p className="text-xs leading-relaxed text-vault-muted">
+ Enter the delivery date and the products first, then what was delivered, how many and its condition{evidenceType === "photo" ? ", and the photo" : ""}.
  </p>
  )}
- {deliveryMsg && <p className="mt-3 text-sm leading-relaxed text-vault-ink/75">{deliveryMsg}</p>}
- </>
- )}
+ {deliveryMsg && <p role={deliveryMsg.startsWith("✕") ? "alert" : "status"} className={`text-sm font-medium leading-relaxed ${deliveryMsg.startsWith("✕") ? "text-[#b3261e]" : "text-accent"}`}>{deliveryMsg}</p>}
  </div>
-
- <div className={blockCls}>
- <span className={blockTitle}>Close out</span>
- {lockedPromises.length === 0 ? (
- <p className="mt-3 text-sm text-vault-muted">No locked promises to close.</p>
- ) : (
- <>
- <div className="mt-3 grid grid-cols-2 gap-2">
- <button onClick={() => closeOut("KEPT")} disabled={closeTooEarly} className={goldBtn}>
- Kept — issue receipt
- </button>
- <button
- onClick={() => closeOut("BROKEN")}
- disabled={closeTooEarly}
- className="rounded-lg border border-hairline px-5 py-2.5 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-red-300 hover:text-[#b3261e] disabled:cursor-not-allowed disabled:bg-black/[0.06] disabled:text-vault-muted/60 disabled:hover:border-hairline disabled:hover:text-vault-muted/60"
- >
- Broken
- </button>
- </div>
- {closeTooEarly && (
- <p className="mt-2 text-xs leading-relaxed text-vault-muted">
- Not due yet — this commitment is for {formatDateBD(closeDueDate)} and money is still owed, so it cannot be marked kept or broken today. These buttons open on the promised date, or sooner if the bill is paid in full.
- </p>
- )}
- {closeMsg && <p className="mt-3 text-sm leading-relaxed text-vault-ink/75">{closeMsg}</p>}
- </>
- )}
- </div>
+ </details>
+ </>)}
  </div>
  </div>
  );

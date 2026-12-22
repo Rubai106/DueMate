@@ -21,7 +21,7 @@ const T = {
   bn: { open: "ক্যালেন্ডার খুলুন", dialog: "তারিখ বাছুন", prev: "আগের মাস", next: "পরের মাস", today: "আজ", close: "বন্ধ করুন", hint: "দিন/মাস/বছর" },
 };
 const locale = (lang: DateLang) => (lang === "bn" ? "bn-BD" : "en-GB");
-const fmt = (iso: string, lang: DateLang, o: Intl.DateTimeFormatOptions) => new Date(iso + "T00:00:00Z").toLocaleDateString(locale(lang), { ...o, timeZone: "UTC" });
+const spoken = (iso: string, lang: DateLang, o: Intl.DateTimeFormatOptions) => new Date(iso + "T00:00:00Z").toLocaleDateString(locale(lang), { ...o, timeZone: "UTC" });
 
 export default function DateInput({
   value, onChange, name, id, ariaLabel, className, required, min, max, lang = "en", quiet = false, describedBy,
@@ -173,11 +173,11 @@ function Calendar({ anchor, trigger, value, min, max, lang, label, onPick, onClo
       className="fixed z-50 w-[19.5rem] max-w-[calc(100vw-16px)] rounded-xl border border-hairline bg-surface p-3 font-vaultbody text-vault-ink shadow-pop">
       <div className="flex items-center justify-between">
         <button type="button" className={nav} aria-label={t.prev} disabled={Boolean(min && prevEnd < min)} onClick={() => go(addMonthsISO(cursor, -1), false)}><span aria-hidden="true">‹</span></button>
-        <p aria-live="polite" className="text-sm font-semibold">{fmt(cursor, lang, { month: "long", year: "numeric" })}</p>
+        <p aria-live="polite" className="text-sm font-semibold">{spoken(cursor, lang, { month: "long", year: "numeric" })}</p>
         <button type="button" className={nav} aria-label={t.next} disabled={Boolean(max && nextStart > max)} onClick={() => go(addMonthsISO(cursor, 1), false)}><span aria-hidden="true">›</span></button>
       </div>
-      <table role="grid" aria-label={fmt(cursor, lang, { month: "long", year: "numeric" })} className="mt-1 w-full table-fixed" onKeyDown={gridKey}>
-        <thead><tr>{weeks[0].map((d) => <th key={d} scope="col" abbr={fmt(d, lang, { weekday: "long" })} className="h-8 text-center align-middle text-xs font-medium text-vault-muted">{fmt(d, lang, { weekday: lang === "bn" ? "narrow" : "short" }).slice(0, lang === "bn" ? undefined : 2)}</th>)}</tr></thead>
+      <table role="grid" aria-label={spoken(cursor, lang, { month: "long", year: "numeric" })} className="mt-1 w-full table-fixed" onKeyDown={gridKey}>
+        <thead><tr>{weeks[0].map((d) => <th key={d} scope="col" abbr={spoken(d, lang, { weekday: "long" })} className="h-8 text-center align-middle text-xs font-medium text-vault-muted">{spoken(d, lang, { weekday: lang === "bn" ? "narrow" : "short" }).slice(0, lang === "bn" ? undefined : 2)}</th>)}</tr></thead>
         <tbody>
           {weeks.map((w) => (
             <tr key={w[0]}>

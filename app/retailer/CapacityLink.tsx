@@ -21,11 +21,11 @@ export default function CapacityLink({bn,members}:{bn:boolean;members:number}){
       else{setIssued("");setToken("");setCap(null);setMsg(bn?"সীমার পরিধি সংশোধিত হয়েছে।":"Capacity scope updated.");router.refresh();}
     }catch{setMsg(bn?"সংযোগ বিচ্ছিন্ন। আবার চেষ্টা করুন।":"Connection interrupted. Try again.");}finally{setBusy(false);}
   }
-  return <details className="mt-4"><summary>{bn?"কার সঙ্গে সীমা ভাগ করবেন":"Manage capacity sharing"} ({members})</summary>
-    <p className="my-2">{bn?"শুধু আপনার একই ব্যবসার অন্য পরিবেশকের লিংকে এই কোড দিন। এটি কলের অনুমতি দেয় না।":"Use this code only in your own business’s other distributor link. Call permission is separate."}</p>
-    <fieldset disabled={busy} className="space-y-2"><button className={ghostBtn} onClick={()=>act("invite")}>{bn?"১৫ মিনিটের কোড তৈরি":"Create 15-minute invitation"}</button>
-    {issued && <output className="block break-all select-all">{issued}</output>}
-    <label className="block">{bn?"আমন্ত্রণ কোড":"Invitation code"}<input className={inputCls} value={token} onChange={e=>{setToken(e.target.value);setCap(null);}}/></label>
-    <button className={ghostBtn} onClick={()=>act(cap===null?"inspect":"accept")}>{cap===null?(bn?"সীমা দেখুন":"Review limit"):(bn?"এই যৌথ সীমা গ্রহণ করুন ":"Accept shared limit ")+formatTaka(cap)}</button>
-    {members>1 && <button className={ghostBtn} onClick={()=>act("unlink")}>{bn?"ভুল সংযোগ সরান":"Remove this relationship from shared capacity"}</button>}</fieldset><p role="status">{msg}</p></details>;
+  return <details className="mt-4 border-t border-hairline text-sm"><summary className="flex min-h-12 cursor-pointer items-center font-semibold text-vault-gold">{bn?"কার সঙ্গে সীমা ভাগ করবেন":"Manage capacity sharing"} ({members})</summary>
+    <p className="mb-3 leading-relaxed text-vault-muted">{bn?"শুধু আপনার একই ব্যবসার অন্য পরিবেশকের লিংকে এই কোড দিন। এটি কলের অনুমতি দেয় না।":"Use this code only in your own business’s other distributor link. Call permission is separate."}</p>
+    <fieldset disabled={busy} className="space-y-3"><button type="button" className={ghostBtn+" min-h-12 w-full"} onClick={()=>act("invite")}>{bn?"১৫ মিনিটের কোড তৈরি":"Create 15-minute invitation"}</button>
+    {issued && <output className="block select-all break-all rounded-lg bg-[#f7f9f8] p-3 font-mono">{issued}</output>}
+    <label className="block font-medium">{bn?"আমন্ত্রণ কোড":"Invitation code"}<input className={inputCls+" mt-1 min-h-12"} value={token} onChange={e=>{setToken(e.target.value);setCap(null);}}/></label>
+    <button type="button" className={ghostBtn+" min-h-12 w-full"} onClick={()=>act(cap===null?"inspect":"accept")}>{cap===null?(bn?"সীমা দেখুন":"Review limit"):(bn?"এই যৌথ সীমা গ্রহণ করুন ":"Accept shared limit ")+formatTaka(cap)}</button>
+    {members>1 && <button type="button" className={ghostBtn+" min-h-12 w-full"} onClick={()=>act("unlink")}>{bn?"ভুল সংযোগ সরান":"Remove this relationship from shared capacity"}</button>}</fieldset><p role="status" className={msg?"mt-2 font-medium":""}>{msg}</p></details>;
 }

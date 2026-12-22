@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { formatTaka } from "@/lib/format";
 import { formatDateBD } from "@/lib/dates";
-import { inputCls } from "@/lib/ui";
+import { goldBtn, ghostBtn, inputCls } from "@/lib/ui";
 import { retailerError, retailerStrings } from "@/lib/retailer-i18n";
 import { decisionTextWithoutOutcome } from "@/lib/dispute-labels";
 
@@ -86,51 +86,54 @@ export default function RetailerAgreements({ bn, proposals, commitments, dispute
   }
   if (visibleProposals.length === 0 && commitments.length === 0 && disputes.length === 0 && !msg) return null;
   return (
-    <div className="mx-auto mt-6 max-w-md space-y-4 text-left">
-      {msg && <p role={msg.ok ? "status" : "alert"} className={`flex items-start justify-between gap-3 rounded-xl border px-3 py-2 text-sm ${msg.ok ? "border-emerald-400/40" : "border-red-400/50"}`}>
+    <div className="space-y-4">
+      {msg && <p role={msg.ok ? "status" : "alert"} className={`flex items-center justify-between gap-3 rounded-xl border py-1 pl-4 pr-1 text-sm font-medium ${msg.ok ? "border-[#bcdcc4] bg-[#eef7f0] text-[#1d5b2c]" : "border-[#f0c1ba] bg-[#fdf1ef] text-[#7c1f15]"}`}>
         <span>{msg.text}</span>
         <button type="button" onClick={() => setMsg(null)} aria-label={L("বন্ধ করুন", "Dismiss")} className="min-h-11 min-w-11 shrink-0 rounded-lg font-semibold">✕</button>
       </p>}
 
-      {visibleProposals.length > 0 && <section aria-labelledby="ret-proposals" className="rounded-2xl border border-vault-gold/60 bg-vault-panel p-4">
-        <h2 id="ret-proposals" className="font-display text-lg font-bold">{L("আপনার উত্তরের অপেক্ষায়", "Waiting for your answer")}</h2>
+      {visibleProposals.length > 0 && <section aria-labelledby="ret-proposals" className="rounded-xl border-2 border-vault-gold bg-vault-panel p-4 shadow-card">
+        <h2 id="ret-proposals" className="text-lg font-bold">{L("আপনার উত্তরের অপেক্ষায়", "Waiting for your answer")}</h2>
         <p className="mt-1 text-sm text-vault-muted">{L("পরিবেশকের লোক আপনার সঙ্গে কথা বলে এটি লিখেছেন। আপনি নিশ্চিত না করা পর্যন্ত এটি কোনো প্রতিশ্রুতি নয়। না বললে কোনো সমস্যা নেই।",
           "Your distributor's staff wrote this down after talking with you. It is not a commitment until you confirm it. Saying no is fine.")}</p>
-        <ul className="mt-3 space-y-3">{visibleProposals.map((p) => (
-          <li key={p.id} className="rounded-xl border border-hairline p-3">
-            <p className="font-semibold">{L(`চালান ${p.invoice_number}: ${formatDateBD(p.promised_date, "bn")} তারিখের মধ্যে ${formatTaka(p.amount)}`, `Invoice ${p.invoice_number}: ${formatTaka(p.amount)} by ${formatDateBD(p.promised_date)}`)}</p>
-            <p className="text-xs text-vault-muted">{p.retailer_said_yes ? L("আপনি কথায় রাজি হয়েছিলেন বলে লেখা হয়েছে — এখানে নিশ্চিত করুন।", "Recorded as agreed in conversation — confirm it here.")
+        <ul className="mt-3 divide-y divide-hairline border-t border-hairline">{visibleProposals.map((p) => (
+          <li key={p.id} className="pt-3 [&:not(:last-child)]:pb-4">
+            <p className="text-base font-semibold">{L(`চালান ${p.invoice_number}: ${formatDateBD(p.promised_date, "bn")} তারিখের মধ্যে ${formatTaka(p.amount)}`, `Invoice ${p.invoice_number}: ${formatTaka(p.amount)} by ${formatDateBD(p.promised_date)}`)}</p>
+            <p className="mt-0.5 text-sm text-vault-muted">{p.retailer_said_yes ? L("আপনি কথায় রাজি হয়েছিলেন বলে লেখা হয়েছে — এখানে নিশ্চিত করুন।", "Recorded as agreed in conversation — confirm it here.")
               : p.proposed_by === "retailer" ? L("আপনার প্রস্তাব হিসেবে লেখা হয়েছে।", "Recorded as your proposal.") : L("পরিবেশকের প্রস্তাব।", "Your distributor's proposal.")}</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button disabled={busy} onClick={() => decide(p.id, "confirm")} className="min-h-11 flex-1 basis-40 rounded-lg border-2 border-vault-gold bg-vault-gold px-4 font-semibold text-white disabled:bg-hairline disabled:text-vault-muted">{L("হ্যাঁ, নিশ্চিত করছি", "Yes, I confirm")}</button>
-              <button disabled={busy} onClick={() => decide(p.id, "decline")} className="min-h-11 flex-1 basis-40 rounded-lg border-2 border-vault-ink bg-surface px-4 font-semibold text-vault-ink disabled:bg-hairline disabled:text-vault-muted">{L("না, এটা ঠিক না", "No, this is not right")}</button>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button disabled={busy} onClick={() => decide(p.id, "confirm")} type="button" className={goldBtn + " min-h-12 px-3"}>{L("হ্যাঁ, নিশ্চিত করছি", "Yes, I confirm")}</button>
+              <button disabled={busy} onClick={() => decide(p.id, "decline")} type="button" className={ghostBtn + " min-h-12 px-3"}>{L("না, এটা ঠিক না", "No, this is not right")}</button>
             </div>
           </li>))}</ul>
       </section>}
 
-      {commitments.length > 0 && <section aria-labelledby="ret-ours" className="rounded-2xl border border-hairline bg-vault-panel p-4">
-        <h2 id="ret-ours" className="font-display text-lg font-bold">{L("পরিবেশক আপনাকে যা করবেন বলেছেন", "What your distributor will do")}</h2>
-        <ul className="mt-2 space-y-2 text-sm">{commitments.map((c) => (
-          <li key={c.id} className="border-t border-hairline pt-2">
+      {commitments.length > 0 && <section aria-labelledby="ret-ours" className="rounded-xl border border-hairline bg-vault-panel p-4 shadow-card">
+        <h2 id="ret-ours" className="text-lg font-bold">{L("পরিবেশক আপনাকে যা করবেন বলেছেন", "What your distributor will do")}</h2>
+        <ul className="mt-2 divide-y divide-hairline text-sm">{commitments.map((c) => (
+          <li key={c.id} className="py-2.5 last:pb-0">
             <span className="font-semibold">{bn ? KIND_BN[c.kind] ?? c.kind : KIND_EN[c.kind] ?? c.kind}</span>{c.invoice_number ? ` · ${c.invoice_number}` : ""} — {c.description}
-            <span className="block text-xs text-vault-muted">{c.status === "open" ? L(`${formatDateBD(c.due_date, "bn")} তারিখের মধ্যে`, `by ${formatDateBD(c.due_date)}`) : c.status === "done" ? L("সম্পন্ন", "Done") : L("বাতিল", "Cancelled")}</span>
+            <span className="block text-vault-muted">{c.status === "open" ? L(`${formatDateBD(c.due_date, "bn")} তারিখের মধ্যে`, `by ${formatDateBD(c.due_date)}`) : c.status === "done" ? L("সম্পন্ন", "Done") : L("বাতিল", "Cancelled")}</span>
           </li>))}</ul>
       </section>}
 
-      {disputes.length > 0 && <section aria-labelledby="ret-disputes" className="rounded-2xl border border-hairline bg-vault-panel p-4">
-        <h2 id="ret-disputes" className="font-display text-lg font-bold">{L("আপনার আপত্তি", "Your disputes")}</h2>
-        <ul className="mt-2 space-y-3 text-sm">{disputes.map((d) => (
-          <li key={d.id} className="border-t border-hairline pt-2">
-            <p className="font-semibold">{d.reference} · {d.invoice_number} · {d.status === "OPEN" ? L("যাচাই চলছে — এই চালানের টাকা চাওয়া বন্ধ", "Under review — no payment requests on this bill") : L("সিদ্ধান্ত হয়েছে", "Decided")}</p>
+      {disputes.length > 0 && <section aria-labelledby="ret-disputes" className="rounded-xl border border-hairline bg-vault-panel p-4 shadow-card">
+        <h2 id="ret-disputes" className="text-lg font-bold">{L("আপনার আপত্তি", "Your disputes")}</h2>
+        <ul className="mt-2 divide-y divide-hairline text-sm">{disputes.map((d) => (
+          <li key={d.id} className="py-3 last:pb-0">
+            <p className="font-semibold">{d.invoice_number} <span className="font-normal text-vault-muted">· {d.reference}</span></p>
+            <p className={d.status === "OPEN" ? "font-medium text-[#8e2318]" : "font-medium text-accent"}>{d.status === "OPEN" ? L("যাচাই চলছে — এই চালানের টাকা চাওয়া বন্ধ", "Under review — no payment requests on this bill") : L("সিদ্ধান্ত হয়েছে", "Decided")}</p>
             <p className="text-vault-muted">{d.category_label}{d.disputed_amount ? ` · ${formatTaka(d.disputed_amount)}` : ""}{d.reopens_reference ? L(` · ${d.reopens_reference} আবার খোলা`, ` · reopens ${d.reopens_reference}`) : ""}</p>
             {d.decision && <p className="mt-1">{OUTCOME[d.decision.outcome ?? ""]?.[bn ? 0 : 1] ?? L("সিদ্ধান্ত", "Decision")}: {decisionTextWithoutOutcome(d.decision.decision)}</p>}
-            {d.status === "OPEN" && <form className="mt-2 grid gap-2" onSubmit={(e) => { e.preventDefault(); void addNote(d.id, e.currentTarget); }}>
-              <label className="text-xs">{L("আরও কিছু বলার বা ছবি দেওয়ার থাকলে", "Add an explanation or a photo")}
-                <textarea name="note" maxLength={500} value={notes[d.id] ?? ""} onChange={(e) => setNotes({ ...notes, [d.id]: e.target.value })}
+            {d.status === "OPEN" && <details className="group mt-1">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 font-semibold text-vault-gold [&::-webkit-details-marker]:hidden">{L("আরও কিছু বলার বা ছবি দেওয়ার থাকলে", "Add an explanation or a photo")}<span aria-hidden="true" className="transition-transform group-open:rotate-90">›</span></summary>
+              <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); void addNote(d.id, e.currentTarget); }}>
+              <label className="font-medium">{L("আপনার কথা", "Your words")}
+                <textarea name="note" rows={3} maxLength={500} value={notes[d.id] ?? ""} onChange={(e) => setNotes({ ...notes, [d.id]: e.target.value })}
                   className={inputCls + " mt-1"} /></label>
-              <input type="file" name="photo" accept="image/png,image/jpeg" aria-label={L("ছবি (২ MB পর্যন্ত)", "Photo (up to 2 MB)")} className={inputCls} />
-              <button disabled={busy} className="min-h-11 rounded-lg border-2 border-vault-ink bg-surface px-4 font-semibold text-vault-ink disabled:bg-hairline disabled:text-vault-muted">{L("যোগ করুন", "Add")}</button>
-            </form>}
+              <label className="font-medium">{L("ছবি (২ MB পর্যন্ত)", "Photo (up to 2 MB)")}<input type="file" name="photo" accept="image/png,image/jpeg" className={inputCls + " mt-1"} /></label>
+              <button disabled={busy} className={ghostBtn + " min-h-12"}>{L("যোগ করুন", "Add")}</button>
+            </form></details>}
           </li>))}</ul>
       </section>}
     </div>

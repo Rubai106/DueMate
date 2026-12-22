@@ -9,11 +9,14 @@ import { todayActions } from "@/lib/today";
 import { TopBar } from "./ui";
 import { formatTaka } from "@/lib/format";
 import { contactStatusForShops } from "@/lib/contact-status";
-import { Card, Chip, Empty, Facts, PageHeader, StatTile, primaryBtn, secondaryBtn } from "./kit";
+import { Card, Chip, Empty, Page, PageHeader, StatTile, moneyCls, primaryBtn, secondaryBtn, tableCls, thCls } from "./kit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+// v0.28.0 — reads top to bottom: how much, what needs a person, who to
+// contact next to what is promised, then the breakdown in one strip. The two
+// lists are tables with one line per row (the column says "Overdue" once).
 // v0.26.0 — redesigned as tiles + cards: four figures (outstanding,
 // overdue, collected this month, commitments due), then what needs the
 // user, which retailers to contact (opted-out retailers excluded and
@@ -24,6 +27,23 @@ export const runtime = "nodejs";
 //      links to the rows behind it (definitions: lib/money.ts).
 //   2. What needs a person today? Counts of real rows (lib/today.ts).
 // No chart, no repeated statistic, no invented activity.
+// Eleven-character amounts (৳1,17,52,450) must fit half a 360px screen.
+const fig = (v: string | number) => <span className="text-[1.1rem] sm:text-[1.45rem]">{v}</span>;
+const cardLink = "text-sm font-semibold text-vault-gold hover:text-vault-goldsoft";
+const rowLink = "hover:bg-[#f7f9f8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vault-gold";
+const row = "border-b border-hairline last:border-b-0 hover:bg-[#f7f9f8] [&>td]:align-middle";
+const nameLink = "flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded font-semibold hover:text-vault-goldsoft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold";
+
+/** One figure of the money strip: label left / amount right on phones, stacked from md. */
+function figure(href: string | null, label: string, amount: number, op?: string) {
+  return (
+    <div className="flex items-center justify-between gap-3 md:block">
+      <dt className="text-sm md:text-xs">{href ? <a href={href} className="inline-flex min-h-11 items-center text-vault-muted hover:text-vault-gold md:min-h-0">{label}</a> : <b className="inline-flex min-h-11 items-center font-semibold md:min-h-0">{label}</b>}</dt>
+      <dd className={`whitespace-nowrap font-mono tabular-nums md:mt-1 md:text-[1.05rem] ${href ? "" : "font-semibold"}`}>{op && <span aria-hidden="true" className="mr-1.5 text-vault-muted">{op}</span>}{formatTaka(amount)}</dd>
+    </div>
+  );
+}
+
 export default async function Today() {
   const session = await dashboardSession({ userId: true });
   const { distributorId, role } = session;
@@ -37,6 +57,8 @@ export default async function Today() {
     distributorId > 0 ? onboardingProgress(distributorId) : null,
   ]);
   const m = totalPosition(byShop.values());
+  // One filled button on the page: setup until there is money to follow up.
+  const owing = m.owed > 0;
   const shopsOwing = [...byShop.values()].filter((p) => p.owed > 0).length;
   const mine = actions.filter((a) => !a.roles || a.roles.includes(role));
   const dayLabel = new Date(`${todayISO}T12:00:00+06:00`).toLocaleDateString("en-GB", {
@@ -69,91 +91,105 @@ export default async function Today() {
 
   return (
     <>
-      <TopBar section="overview" />
-      <div className="mx-auto max-w-[1200px] px-5 pb-24 pt-5 min-[901px]:px-7">
+      <TopBar section="overview" hideTitle />
+      <Page>
         <PageHeader title="Today" sub={<>{dayLabel}{statusLine && ` · ${statusLine}`}</>}
-          actions={<><a href="/dashboard/queue" className={primaryBtn}>Start follow-up</a><a href="/dashboard/add-records" className={secondaryBtn}>Add retailers or invoices</a></>} />
+          actions={<><a href="/dashboard/queue" className={owing || !showChecklist ? primaryBtn : secondaryBtn}>Start follow-up</a><a href="/dashboard/add-records" className={secondaryBtn}>Add retailers or invoices</a></>} />
 
         {showChecklist && workspace && (
           <div className="mt-4">
-            <OnboardingChecklist businessName={workspace.name} statusLine="Set up DueMate in four steps." items={checklist} canDismiss />
+            <OnboardingChecklist businessName={workspace.name} statusLine="Set up DueMate in four steps." items={checklist} canDismiss primary={!owing} />
           </div>
         )}
 
-        <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile label="Outstanding" value={formatTaka(m.owed)} hint={`${shopsOwing} retailer${shopsOwing === 1 ? "" : "s"} owe money`} href="/dashboard/retailers" icon="wallet" />
-          <StatTile label="Overdue" value={formatTaka(m.overdue)} tone={m.overdue > 0 ? "warn" : undefined} hint={`${m.overdue_invoices} invoice${m.overdue_invoices === 1 ? "" : "s"} past due`} href="/dashboard/queue" icon="clock" />
-          <StatTile label={`Verified in ${monthLabel}`} value={formatTaka(received.amount)} tone={received.amount > 0 ? "ok" : undefined} hint={`${received.count} verified payment${received.count === 1 ? "" : "s"}`} href="/dashboard/settlement" icon="check" />
-          <StatTile label="Commitments due" value={dueToday.length} tone={dueToday.length ? "info" : undefined} hint={dueToday.length ? `${formatTaka(dueToday.reduce((t, r) => t + Number(r.amount), 0))} due today or earlier` : "None due today"} href="/dashboard/promises#confirmed" icon="calendar" />
+        <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <StatTile label="Outstanding" value={fig(formatTaka(m.owed))} hint={`${shopsOwing} retailer${shopsOwing === 1 ? " owes" : "s owe"} money`} href="/dashboard/retailers" />
+          <StatTile label="Overdue" value={fig(formatTaka(m.overdue))} tone={m.overdue > 0 ? "warn" : undefined} hint={`${m.overdue_invoices} invoice${m.overdue_invoices === 1 ? "" : "s"} past due`} href="/dashboard/queue" />
+          <StatTile label={`Verified in ${monthLabel}`} value={fig(formatTaka(received.amount))} tone={received.amount > 0 ? "ok" : undefined} hint={`${received.count} payment${received.count === 1 ? "" : "s"}`} href="/dashboard/settlement" />
+          <StatTile label="Commitments due" value={fig(dueToday.length)} hint={dueToday.length ? `${formatTaka(dueToday.reduce((t, r) => t + Number(r.amount), 0))} due today or earlier` : "None due today"} href="/dashboard/promises#confirmed" />
         </div>
+
+        <Card id="needs-action" className="mt-5 overflow-hidden" title="Needs action" chip={mine.length ? undefined : <Chip tone="ok">All clear</Chip>}>
+          {mine.length === 0 ? <Empty>Nothing is waiting for you.</Empty> : (
+            <ul className={`-mx-4 -my-3 grid grid-cols-1 gap-px bg-hairline ${mine.length > 1 ? "lg:grid-cols-2" : ""}`}>
+              {mine.map((a, k) => (
+                <li key={a.key} className={`bg-surface ${mine.length > 1 && mine.length % 2 === 1 && k === mine.length - 1 ? "lg:col-span-2" : ""}`}>
+                  <a href={a.href} className={`flex min-h-12 items-center justify-between gap-3 px-4 py-2 text-sm ${rowLink}`}>
+                    <span className="min-w-0">{a.text}</span>
+                    <span className="flex shrink-0 items-center gap-3">{a.amount ? <span className="font-mono tabular-nums">{formatTaka(a.amount)}</span> : null}<span aria-hidden className="text-vault-gold">→</span></span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
 
         <div className="mt-5 grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-2">
-          <Card id="needs-action" title="Needs action" chip={mine.length ? <Chip tone="warn">{mine.reduce((t, a) => t + a.count, 0)}</Chip> : <Chip tone="ok">All clear</Chip>}>
-            {mine.length === 0 ? <Empty>Nothing is waiting for you.</Empty> : (
-              <ul className="-mx-4 -my-3 divide-y divide-hairline">
-                {mine.map((a) => (
-                  <li key={a.key}>
-                    <a href={a.href} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-[#f7f9f8]">
-                      <span aria-hidden="true" className="h-2 w-2 shrink-0 rotate-45 bg-[#d4a017]" />
-                      <span className="min-w-0 flex-1">{a.text}{a.amount ? <span className="text-vault-muted"> · {formatTaka(a.amount)}</span> : null}</span>
-                      <span aria-hidden className="text-vault-gold">→</span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-
-          <Card id="to-contact" title="Retailers to contact" actions={<a href="/dashboard/queue" className="text-sm font-semibold text-vault-gold hover:text-vault-goldsoft">Full list →</a>}
+          <Card id="to-contact" className="overflow-hidden" title="Retailers to contact" actions={<a href="/dashboard/queue" className={cardLink}>Full list →</a>}
             footer={optedOutOverdue > 0 ? <>{optedOutOverdue} overdue retailer{optedOutOverdue === 1 ? " has" : "s have"} asked not to be contacted — <a className="font-semibold text-vault-gold" href="/dashboard/retailers?show=nocontact">see them</a></> : undefined}>
             {attention.length === 0 ? <Empty>No overdue retailers to contact.</Empty> : (
-              <ul className="-mx-4 -my-3 divide-y divide-hairline">
-                {attention.map(([id, p]) => {
-                  const c = contact.get(id);
-                  return (
-                    <li key={id}>
-                      <a href={`/dashboard/shops/${id}`} className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2 text-sm hover:bg-[#f7f9f8]">
-                        <span className="min-w-0">
-                          <span className="font-semibold">{nameOf.get(id) ?? `Retailer ${id}`}</span>
-                          {c?.phoneState === "invalid" && <span className="ml-2"><Chip tone="warn">Invalid phone</Chip></span>}
-                          {p.disputed > 0 && <span className="ml-2"><Chip tone="stop">Dispute — bill paused</Chip></span>}
-                        </span>
-                        <span className="text-right font-mono tabular-nums">{formatTaka(p.overdue)}<span className="block text-[11px] font-sans text-vault-muted">overdue</span></span>
-                      </a>
-                    </li>
-                  );
-                })}
-              </ul>
+              <div className="-mx-4 -my-3">
+                <table className={tableCls}>
+                  <thead><tr><th scope="col" className={thCls + " pl-4"}>Retailer</th><th scope="col" className={thCls + " hidden text-right sm:table-cell"}>Late bills</th><th scope="col" className={thCls + " pr-4 text-right"}>Overdue</th></tr></thead>
+                  <tbody>
+                    {attention.map(([id, p]) => {
+                      const c = contact.get(id);
+                      return (
+                        <tr key={id} className={row}>
+                          <td className="px-3 py-1 pl-4">
+                            <a href={`/dashboard/shops/${id}`} className={nameLink}>{nameOf.get(id) ?? `Retailer ${id}`}
+                              {c?.phoneState === "invalid" && <Chip tone="warn">Invalid phone</Chip>}
+                              {p.disputed > 0 && <Chip tone="stop">Dispute — bill paused</Chip>}
+                            </a>
+                          </td>
+                          <td className={`hidden px-3 sm:table-cell ${moneyCls} text-vault-muted`}>{p.overdue_invoices}</td>
+                          <td className={`whitespace-nowrap px-3 pr-4 ${moneyCls}`}>{formatTaka(p.overdue)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
           </Card>
 
-          <Card id="due" title="Commitments due this week" actions={<a href="/dashboard/promises#confirmed" className="text-sm font-semibold text-vault-gold hover:text-vault-goldsoft">All commitments →</a>}>
+          <Card id="due" className="overflow-hidden" title="Commitments this week" actions={<a href="/dashboard/promises#confirmed" className={cardLink}>All commitments →</a>}>
             {dueCommitments.rows.length === 0 ? <Empty>No confirmed commitment is due in the next 7 days.</Empty> : (
-              <ul className="-mx-4 -my-3 divide-y divide-hairline">
-                {dueCommitments.rows.map((r) => (
-                  <li key={r.id} className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2 text-sm">
-                    <span className="min-w-0"><a className="font-semibold hover:text-vault-goldsoft" href={`/dashboard/shops/${r.shop_id}`}>{r.name}</a> <span className="font-mono text-xs text-vault-muted">{r.number}</span></span>
-                    <span className="text-right"><span className="font-mono tabular-nums">{formatTaka(Number(r.amount))}</span>
-                      <span className="block"><Chip tone={String(r.d) < todayISO ? "stop" : String(r.d) === todayISO ? "warn" : "info"}>{String(r.d) < todayISO ? `Missed ${formatDateBD(String(r.d))}` : String(r.d) === todayISO ? "Due today" : formatDateBD(String(r.d))}</Chip></span></span>
-                  </li>
-                ))}
-              </ul>
+              <div className="-mx-4 -my-3">
+                <table className={tableCls}>
+                  <thead><tr><th scope="col" className={thCls + " pl-4"}>Retailer</th><th scope="col" className={thCls + " hidden sm:table-cell"}>Invoice</th><th scope="col" className={thCls}>Date</th><th scope="col" className={thCls + " pr-4 text-right"}>Amount</th></tr></thead>
+                  <tbody>
+                    {dueCommitments.rows.map((r) => (
+                      <tr key={r.id} className={row}>
+                        <td className="px-3 py-1 pl-4"><a className={nameLink} href={`/dashboard/shops/${r.shop_id}`}>{r.name}</a></td>
+                        <td className="hidden whitespace-nowrap px-3 text-vault-muted sm:table-cell">{r.number}</td>
+                        <td className="whitespace-nowrap px-3">{String(r.d) < todayISO ? <Chip tone="stop">Missed {formatDateBD(String(r.d))}</Chip> : String(r.d) === todayISO ? <Chip tone="warn">Due today</Chip> : formatDateBD(String(r.d))}</td>
+                        <td className={`whitespace-nowrap px-3 pr-4 ${moneyCls}`}>{formatTaka(Number(r.amount))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
-          </Card>
-
-          <Card id="money-position" title="Money position" footer="Owed = can be collected + disputed + on hold. Reported cash, commitments and proposals are not money and are never added.">
-            <Facts rows={[
-              [<a key="c" href="/dashboard/retailers" className="hover:text-vault-gold">Can be collected</a>, <span className="font-mono">{formatTaka(m.collectible)}</span>],
-              [<a key="d" href="/dashboard/disputes" className="hover:text-vault-gold">Disputed</a>, <span className="font-mono">{formatTaka(m.disputed)}</span>],
-              [<a key="h" href="/dashboard/retailers?show=hold" className="hover:text-vault-gold">On hold for review</a>, <span className="font-mono">{formatTaka(m.on_hold)}</span>],
-              [<b key="o">Owed by retailers</b>, <b className="font-mono">{formatTaka(m.owed)}</b>],
-              [<a key="r" href="/dashboard/settlement#verify" className="hover:text-vault-gold">Reported, not verified</a>, <span className="font-mono text-vault-muted">{formatTaka(m.reported)}</span>],
-              [<a key="k" href="/dashboard/promises#confirmed" className="hover:text-vault-gold">Confirmed commitments</a>, <span className="font-mono text-vault-muted">{formatTaka(m.committed)}</span>],
-              [<a key="p" href="/dashboard/promises#proposals" className="hover:text-vault-gold">Proposals awaiting retailers</a>, <span className="font-mono text-vault-muted">{formatTaka(m.proposed)}</span>],
-            ]} />
           </Card>
         </div>
-      </div>
+
+        <Card id="money-position" className="mt-5 overflow-hidden" title="Money position" footer="Owed = can be collected + disputed + on hold. Reported cash, commitments and proposals are not money and are never added.">
+          <div className="-mx-4 -my-3 grid divide-y divide-hairline xl:grid-cols-[4fr_3fr] xl:divide-x xl:divide-y-0">
+            <dl className="grid px-4 py-3 md:grid-cols-4 md:gap-4">
+              {figure("/dashboard/retailers", "Can be collected", m.collectible)}
+              {figure("/dashboard/disputes", "Disputed", m.disputed, "+")}
+              {figure("/dashboard/retailers?show=hold", "On hold for review", m.on_hold, "+")}
+              {figure(null, "Owed by retailers", m.owed, "=")}
+            </dl>
+            <dl className="grid px-4 py-3 md:grid-cols-4 md:gap-4 xl:flex xl:justify-between">
+              {figure("/dashboard/settlement#verify", "Reported, not verified", m.reported)}
+              {figure("/dashboard/promises#confirmed", "Confirmed commitments", m.committed)}
+              {figure("/dashboard/promises#proposals", "Proposals awaiting retailers", m.proposed)}
+            </dl>
+          </div>
+        </Card>
+      </Page>
     </>
   );
 }

@@ -11,7 +11,8 @@ const GROUP_ICON: Record<string, IconName> = {
 // v0.25.0 — six destinations (lib/nav.ts), filtered by role. Related pages
 // live as tabs inside their destination (SectionTabs), so the sidebar stays
 // short enough to read at a glance. On narrow screens the same six links
-// become one scrollable row, not a select menu.
+// become one row of six, all visible (v0.28.0: Money and Settings used
+// to be off the edge of a phone).
 export interface SidebarCounts {
   shops: number;
   due: number;
@@ -61,25 +62,25 @@ export default function DashboardSidebar({
         </a>
         {foot && <span className="truncate pl-3 text-xs text-vault-muted min-[901px]:hidden">{foot.workspaceName}</span>}
       </div>
-      <nav aria-label="Main" className="mt-2 overflow-x-auto px-2 pb-2 min-[901px]:mt-6 min-[901px]:overflow-visible min-[901px]:px-3">
-        <ul className="flex gap-1 min-[901px]:flex-col">
+      <nav aria-label="Main" className="mt-2 px-1 pb-1.5 min-[901px]:mt-6 min-[901px]:px-3">
+        <ul className="grid auto-cols-auto grid-flow-col min-[901px]:flex min-[901px]:flex-col min-[901px]:gap-1">
           {groups.map((g) => {
             const isActive = active === g.key;
             const count = g.countKey ? counts[g.countKey] : null;
             return (
-              <li key={g.key} className="shrink-0">
+              <li key={g.key} className="min-w-0">
                 <a
                   href={g.href}
                   aria-current={isActive ? "page" : undefined}
-                  className={`flex min-h-11 items-center gap-2.5 whitespace-nowrap rounded-lg px-3 text-[0.92rem] font-medium transition-colors ${
+                  className={`flex min-h-12 flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-lg text-[0.68rem] font-medium tracking-tight transition-colors sm:text-xs min-[901px]:min-h-11 min-[901px]:flex-row min-[901px]:justify-start min-[901px]:gap-2.5 min-[901px]:px-3 min-[901px]:text-[0.92rem] min-[901px]:tracking-normal ${
                     isActive ? "bg-accent-soft font-semibold text-accent-deep" : "text-vault-ink/80 hover:bg-[#eef3f0] hover:text-vault-ink"
                   }`}
                 >
                   <Icon name={GROUP_ICON[g.key] ?? "file"} className={`h-[18px] w-[18px] ${isActive ? "text-vault-gold" : "text-vault-muted"}`} />
-                  <span className="flex min-w-0 flex-1 flex-col py-1.5 leading-tight">
+                  <span className="flex min-w-0 flex-col leading-tight min-[901px]:flex-1 min-[901px]:py-1.5">
                     <span>{g.label}</span>
                     {count !== null && count > 0 && (
-                      <span title={countTitle(g.countKey!)} className="mt-0.5 text-[0.7rem] font-medium tabular-nums text-vault-muted">
+                      <span title={countTitle(g.countKey!)} className="mt-0.5 hidden text-[0.7rem] font-medium tabular-nums text-vault-muted min-[901px]:block">
                         {countText(g.countKey!, count)}
                       </span>
                     )}

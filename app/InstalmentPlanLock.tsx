@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { csrfHeaders } from "@/lib/csrf-client";
+import { ghostBtn } from "@/lib/ui";
 
 // Lock the next instalment of a saved plan (v0.14.0, Batch 3, audit
 // J-P1-02): posts the plan row's own amount + date to /api/promises,
@@ -46,13 +47,14 @@ export default function InstalmentPlanLock({
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <button
+        type="button"
         onClick={lock}
         disabled={busy}
-        className="rounded-lg bg-vault-gold px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-vault-goldsoft disabled:cursor-not-allowed disabled:bg-black/[0.06] disabled:text-vault-muted/60"
+        className={`${ghostBtn} min-h-11`}
       >
         {busy ? "Checking the Lock…" : "Propose this instalment"}
       </button>
-      {msg && <span className="text-xs leading-relaxed text-vault-ink/75">{msg}</span>}
+      {msg && <span role="status" className="text-xs leading-relaxed text-vault-ink/75">{msg}</span>}
     </span>
   );
 }

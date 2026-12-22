@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { sheetRowsToDraftRows, parseCsvText, rowProblems, detectColumnMap, columnLabels, type DraftRow, type ColumnMap, type ImportColumn } from "@/lib/importRows";
@@ -9,6 +9,9 @@ import { workbookToAoa, assertImportFileSize, assertAoaWithinLimits, ImportGuard
 // live in the shared module now — this file used to carry its
 // own copies.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
+import { formatDateBD } from "@/lib/dates";
+import { isISODate } from "@/lib/date-input";
+import { moneyCls, tableCls, tdCls, thCls } from "./dashboard/kit";
 import DateInput from "./DateInput";
 import { csrfHeaders } from "@/lib/csrf-client";
 
@@ -18,8 +21,11 @@ import { csrfHeaders } from "@/lib/csrf-client";
 type Row = DraftRow & { flagged?: boolean };
 const tag = (rs: DraftRow[]): Row[] => rs.map((r) => ({ ...r, flagged: r.uncertain }));
 
+const cell = "block min-w-0 text-xs font-medium text-vault-muted", control = " mt-1 min-h-11 font-normal";
+
 export default function ImportPanel() {
  const router = useRouter();
+ const file = useRef<HTMLInputElement>(null);
  const [rows, setRows] = useState<Row[] | null>(null);
  const [busy, setBusy] = useState("");
  const [msg, setMsg] = useState<string | null>(null);
@@ -63,10 +69,10 @@ export default function ImportPanel() {
  setMsg("Could not reach the server — check the connection and try again. Nothing was saved.");
  return;
  }
- const data = await res.json();
+ const data = await res.json().catch(() => ({}));
  setBusy("");
  if (!res.ok) {
- setMsg(data.error ?? "OCR failed");
+ setMsg(data.error ?? "Could not read that photo. Nothing was saved.");
  return;
  }
  setRows(tag(data.rows));
@@ -178,7 +184,7 @@ export default function ImportPanel() {
  setMsg("Could not reach the server — check the connection and try again. Nothing was saved.");
  return;
  }
- const data = await res.json();
+ const data = await res.json().catch(() => ({}));
  setBusy("");
  if (res.ok) {
  const warnings = (data.warnings ?? []) as string[];
@@ -197,142 +203,163 @@ export default function ImportPanel() {
  }
  }
 
+ const reviewing = Boolean(rows && rows.length > 0);
+ const notImported = result?.outcomes.filter((o) => o.outcome !== "created") ?? [];
+ function discard() { setRows(null); setRaw(null); setMap(null); setResult(null); setMsg(null); }
+
+ // v0.28.0: one of three equal task cards until a file is read; then it takes
+ // the full width, because checking rows needs a table. `peer` lets the two
+ // form cards beside it reflow (app/dashboard/add-records/page.tsx).
  return (
- <div className="rounded-2xl border border-hairline bg-vault-panel p-5 text-left sm:p-6">
- <div className="flex flex-wrap items-center gap-3">
- <label className={`${goldBtn} cursor-pointer`}>
- {busy === "ocr" ? "Reading…" : busy === "csv" ? "Reading CSV…" : busy === "xlsx" ? "Reading spreadsheet…" : "Photograph the khata or upload a CSV / spreadsheet"}
+ <section aria-labelledby="import-h" data-wide={reviewing || notImported.length > 0} className="peer min-w-0 scroll-mt-4 rounded-xl border border-hairline bg-surface shadow-card md:col-span-6 xl:col-span-2 data-[wide=true]:xl:col-span-6">
+ <h2 id="import-h" className="border-b border-hairline px-4 py-3 text-[0.95rem] font-semibold">Import a list or khata photo</h2>
+ <div className="p-4">
+ <p className="text-sm">Photograph the khata or upload a CSV / spreadsheet. Nothing is saved until you confirm.</p>
+ <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+ {/* A real button: the old label could not be reached with a keyboard. */}
+ <button type="button" onClick={() => file.current?.click()} disabled={busy !== ""} className={(reviewing ? ghostBtn : goldBtn) + " min-h-11"}>
+ {busy === "ocr" ? "Reading the photo…" : busy === "csv" ? "Reading CSV…" : busy === "xlsx" ? "Reading spreadsheet…" : reviewing ? "Choose another file" : "Choose a file or photo"}
+ </button>
  <input
+ ref={file}
  type="file"
  accept="image/*,.csv,.xlsx,.xls"
  className="hidden"
- onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
+ aria-label="File or photo to import"
+ onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = ""; }}
  />
- </label>
+ <a href="/api/import/template" className="inline-flex min-h-11 items-center text-sm font-semibold text-vault-gold hover:text-vault-goldsoft" download>Download the template</a>
+ {reviewing && <button type="button" onClick={discard} disabled={busy !== ""} className="min-h-11 text-sm font-semibold text-vault-muted hover:text-vault-ink">Discard</button>}
  </div>
- <p className="mt-3 text-xs leading-relaxed text-vault-muted">
- CSV or the first sheet of a .xlsx/.xls export from your accounting software (up to {Math.round(IMPORT_LIMITS.maxFileBytes / (1024 * 1024))} MB, 10,000 rows). Columns are matched by their
- headings (shop / customer, invoice / bill / memo no, amount / total, due date) — change the match below if
- needed. Write the due date (yyyy-mm-dd); dd/mm/yyyy is also read. Nothing is saved until you confirm.{" "}
- <a href="/api/import/template" className="font-semibold text-vault-gold hover:text-vault-goldsoft" download>
- Download the template
- </a>
- </p>
+ {!reviewing && !result && (
+ <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-t border-hairline pt-4 text-xs text-vault-muted">
+ <dt className="font-semibold text-vault-ink">Files</dt><dd>Photo, CSV, or the first sheet of .xlsx/.xls. Up to {Math.round(IMPORT_LIMITS.maxFileBytes / (1024 * 1024))} MB, 10,000 rows.</dd>
+ <dt className="font-semibold text-vault-ink">Columns</dt><dd>Shop / customer, invoice / bill / memo no, amount / total, due date. Matched by heading; you can change the match.</dd>
+ <dt className="font-semibold text-vault-ink">Dates</dt><dd>Write the due date (yyyy-mm-dd); dd/mm/yyyy is also read.</dd>
+ </dl>
+ )}
 
  {rows && rows.length > 0 && (
  <>
- <div className="mt-5 grid grid-cols-2 gap-2 text-sm min-[700px]:grid-cols-4" role="status" aria-live="polite">
- <div className="rounded-lg border border-hairline px-3 py-2"><span className="block text-xs text-vault-muted">Rows read</span><b>{rows.length}</b></div>
- <div className="rounded-lg border border-hairline px-3 py-2"><span className="block text-xs text-vault-muted">Need checking</span><b className={uncertainCount ? "text-[#7a5500]" : ""}>{uncertainCount}</b></div>
- <div className="rounded-lg border border-hairline px-3 py-2"><span className="block text-xs text-vault-muted">Total in file</span><b>{formatTaka(rows.reduce((a, r) => a + (Number(r.amount) || 0), 0))}</b></div>
- <div className="rounded-lg border border-hairline px-3 py-2"><span className="block text-xs text-vault-muted">Source</span><b className="block truncate">{source.name || source.kind}</b></div>
- </div>
+ <p className="mt-4 text-sm" role="status" aria-live="polite">
+ <b className="font-semibold">{rows.length} row{rows.length === 1 ? "" : "s"}</b> · <b className="font-semibold tabular-nums">{formatTaka(rows.reduce((a, r) => a + (Number(r.amount) || 0), 0))}</b> in total ·{" "}
+ <span className={uncertainCount ? "font-semibold text-[#6b4a00]" : ""}>{uncertainCount ? `${uncertainCount} need${uncertainCount === 1 ? "s" : ""} checking` : "none need checking"}</span>
+ <span className="text-vault-muted [overflow-wrap:anywhere]"> · {source.name || source.kind}</span>
+ </p>
  {map && raw && (
- <fieldset className="mt-4 grid grid-cols-2 gap-2 min-[700px]:grid-cols-4">
+ <fieldset className="mt-4 grid max-w-4xl grid-cols-2 gap-3 min-[700px]:grid-cols-4">
  <legend className="mb-1 text-xs text-vault-muted">Which column is which{map.headerRow >= 0 ? " (matched from the heading row)" : " (no heading row found — classic order assumed)"}</legend>
  {(["shopName", "number", "amount", "dueDate"] as ImportColumn[]).map((key) => (
- <label key={key} className="grid gap-1 text-xs text-vault-muted">
+ <label key={key} className="grid gap-1 text-sm font-medium">
  {{ shopName: "Shop name", number: "Invoice number", amount: "Amount (৳)", dueDate: "Due date" }[key]}
- <select value={map[key]} onChange={(e) => remap(key, Number(e.target.value))} className={inputCls}>
+ <select value={map[key]} onChange={(e) => remap(key, Number(e.target.value))} className={inputCls + " font-normal"}>
  {columnLabels(raw, map).map((label, i) => <option key={i} value={i}>{label}</option>)}
  </select>
  </label>
  ))}
  </fieldset>
  )}
- {rows.some((r) => r.flagged) && <h3 className="mt-5 text-sm font-semibold">Rows to check</h3>}
- <div className="mt-2 space-y-2">
+ {rows.some((r) => r.flagged) && (
+ <div className="mt-5">
+ <h3 className="text-sm font-semibold">Rows to check</h3>
+ <ul className="mt-2 divide-y divide-hairline rounded-lg border border-hairline">
  {rows.map((r, i) => !r.flagged ? null : (
- <div
- key={i}
- className={`grid grid-cols-2 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_92px_96px_128px] rounded-xl border p-2 ${
- r.uncertain ? "border-amber-400/60 bg-amber-400/5" : "border-hairline"
- }`}
- >
- <input className={inputCls} value={r.shopName} onChange={(e) => edit(i, "shopName", e.target.value)} aria-label="Shop" />
- <input className={inputCls} value={r.number} onChange={(e) => edit(i, "number", e.target.value)} aria-label="Invoice number" />
- <input className={inputCls} type="number" value={r.amount || ""} onChange={(e) => edit(i, "amount", e.target.value)} aria-label="Amount" />
- <DateInput className={inputCls} value={r.dueDate} onChange={(v) => edit(i, "dueDate", v)} ariaLabel="Due date" />
- <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-4">
+ <li key={i} className={`p-3 ${r.uncertain ? "bg-[#fdf9ec]" : ""}`}>
+ <div className="grid grid-cols-2 gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_9rem_12rem]">
+ <label className={cell + " col-span-2 md:col-span-1"}>Shop<input className={inputCls + control} value={r.shopName} onChange={(e) => edit(i, "shopName", e.target.value)} aria-label="Shop" /></label>
+ <label className={cell}>Invoice number<input className={inputCls + control} value={r.number} onChange={(e) => edit(i, "number", e.target.value)} aria-label="Invoice number" /></label>
+ <label className={cell}>Amount ৳<input className={inputCls + control} type="number" value={r.amount || ""} onChange={(e) => edit(i, "amount", e.target.value)} aria-label="Amount" /></label>
+ <label className={cell + " col-span-2 md:col-span-1"}>Due date<DateInput className={inputCls + control} value={r.dueDate} onChange={(v) => edit(i, "dueDate", v)} ariaLabel="Due date" quiet /></label>
+ </div>
+ <div className="mt-2 flex flex-wrap items-center gap-2">
  {r.uncertain && (
  <>
- <p className="text-xs text-[#7a5500]">
+ <p className="mr-auto text-sm text-[#6b4a00]">
  Check this row against the khata
  {rowProblems(r).length ? `: ${rowProblems(r).join(", ")}.` : " — the reading may be wrong."}
  </p>
- <button type="button" onClick={() => markChecked(i)} className={`${ghostBtn} !min-h-[2.25rem] !py-1 text-xs`}>
+ <button type="button" onClick={() => markChecked(i)} className={ghostBtn + " min-h-11 !px-3"}>
  I checked it — looks right
  </button>
  </>
  )}
- <button type="button" onClick={() => removeRow(i)} className={`${ghostBtn} !min-h-[2.25rem] !py-1 text-xs`} aria-label={`Remove row ${i + 1}`}>
+ <button type="button" onClick={() => removeRow(i)} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-vault-muted hover:text-vault-ink" aria-label={`Remove row ${i + 1}`}>
  Remove row
  </button>
  </div>
- </div>
- ))}
- </div>
- {rows.some((r) => !r.flagged) && (
- <>
- <h3 className="mt-5 text-sm font-semibold">Rows read cleanly ({rows.filter((r) => !r.flagged).length})</h3>
- <div className="mt-2 max-h-[22rem] overflow-auto rounded-lg border border-hairline">
- <table className="w-full min-w-[520px] text-left text-sm">
- <thead className="sticky top-0 bg-vault-panel text-xs text-vault-muted">
- <tr><th scope="col" className="px-3 py-2">Shop</th><th scope="col" className="px-3 py-2">Invoice</th><th scope="col" className="px-3 py-2 text-right">Amount</th><th scope="col" className="px-3 py-2">Due</th><th scope="col" className="px-3 py-2"><span className="sr-only">Remove</span></th></tr>
- </thead>
- <tbody>
- {rows.map((r, i) => r.flagged ? null : (
- <tr key={i} className="border-t border-[rgba(169,178,204,0.1)]">
- <td className="px-3 py-1.5">{r.shopName}</td>
- <td className="px-3 py-1.5 font-mono text-xs">{r.number}</td>
- <td className="px-3 py-1.5 text-right tabular-nums">{formatTaka(Number(r.amount) || 0)}</td>
- <td className="px-3 py-1.5 tabular-nums">{r.dueDate}</td>
- <td className="px-3 py-1.5 text-right"><button type="button" onClick={() => removeRow(i)} className="min-h-[2rem] px-2 text-xs text-vault-muted hover:text-vault-ink" aria-label={`Remove row ${r.number}`}>Remove</button></td>
- </tr>
- ))}
- </tbody>
- </table>
- </div>
- </>
- )}
- <p className="mt-3 text-xs text-vault-muted">Only confirmed rows count. Nothing above is in the ledger yet. Invoice numbers already in your ledger are reported and never overwritten.</p>
- {uncertainCount > 0 && (
- <p className="mt-2 text-sm text-[#7a5500]" role="status">
- {uncertainCount} row{uncertainCount === 1 ? " needs" : "s need"} checking before you can save. Edit the row, tap &ldquo;I checked it&rdquo;, or remove it.
- </p>
- )}
- <button onClick={confirm} disabled={busy !== "" || uncertainCount > 0} className={`${goldBtn} mt-4 w-full`}>
- {busy === "save" ? "Saving…" : "Confirm — save to the ledger"}
- </button>
- </>
- )}
- {msg && <p className="mt-3 text-sm leading-relaxed text-vault-ink/70" role="status">{msg}</p>}
- {result && result.outcomes.some((o) => o.outcome !== "created") && (
- <div className="mt-4">
- <div className="flex flex-wrap items-center justify-between gap-2">
- <h3 className="text-sm font-semibold">Not imported ({result.outcomes.filter((o) => o.outcome !== "created").length})</h3>
- {result.batchId && (
- <a className={`${ghostBtn} !min-h-[2.25rem] !py-1 text-xs`} href={`/api/import/batches/${result.batchId}?format=csv`} download>
- Download the row report (CSV)
- </a>
- )}
- </div>
- <ul className="mt-2 max-h-[16rem] space-y-1 overflow-auto text-sm">
- {result.outcomes.filter((o) => o.outcome !== "created").map((o) => (
- <li key={o.row} className="rounded border border-[rgba(169,178,204,0.12)] px-3 py-1.5">
- <b>Row {o.row}</b>{o.number ? ` · ${o.number}` : ""}{o.shopName ? ` · ${o.shopName}` : ""} — <span className={o.outcome === "invalid" ? "text-[#7a5500]" : "text-vault-muted"}>{o.reason}</span>
  </li>
  ))}
  </ul>
  </div>
  )}
+ {rows.some((r) => !r.flagged) && (
+ <>
+ <h3 className="mt-5 text-sm font-semibold">Rows read cleanly ({rows.filter((r) => !r.flagged).length})</h3>
+ <div className="mt-2 max-h-[22rem] overflow-auto rounded-lg border border-hairline" tabIndex={0} role="region" aria-label="Rows read cleanly">
+ <table className={tableCls}>
+ <thead className="sticky top-0">
+ <tr><th scope="col" className={thCls}>Shop</th><th scope="col" className={thCls + " hidden sm:table-cell"}>Invoice</th><th scope="col" className={thCls + " hidden sm:table-cell"}>Due</th><th scope="col" className={thCls + " text-right"}>Amount</th><th scope="col" className={thCls}><span className="sr-only">Remove</span></th></tr>
+ </thead>
+ <tbody>
+ {rows.map((r, i) => {
+ if (r.flagged) return null;
+ const due = isISODate(r.dueDate) ? formatDateBD(r.dueDate) : r.dueDate;
+ return (
+ <tr key={i} className="[&>td]:py-1 [&>td]:align-middle">
+ <td className={tdCls}>{r.shopName}<span className="block text-xs text-vault-muted sm:hidden">{r.number} · {due}</span></td>
+ <td className={tdCls + " hidden sm:table-cell"}>{r.number}</td>
+ <td className={tdCls + " hidden whitespace-nowrap sm:table-cell"}>{due}</td>
+ <td className={`${tdCls} whitespace-nowrap ${moneyCls}`}>{formatTaka(Number(r.amount) || 0)}</td>
+ <td className={tdCls + " text-right"}><button type="button" onClick={() => removeRow(i)} className="min-h-10 px-2 text-sm font-semibold text-vault-muted hover:text-vault-ink" aria-label={`Remove row ${r.number}`}>Remove</button></td>
+ </tr>
+ );
+ })}
+ </tbody>
+ </table>
+ </div>
+ </>
+ )}
+ {uncertainCount > 0 && (
+ <p className="mt-4 text-sm text-[#6b4a00]" role="status">
+ {uncertainCount} row{uncertainCount === 1 ? " needs" : "s need"} checking before you can save. Edit the row, tap &ldquo;I checked it&rdquo;, or remove it.
+ </p>
+ )}
+ <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+ <button type="button" onClick={confirm} disabled={busy !== "" || uncertainCount > 0} className={goldBtn + " min-h-11 w-full sm:w-auto"}>
+ {busy === "save" ? "Saving…" : "Confirm — save to the ledger"}
+ </button>
+ <p className="max-w-xl text-xs text-vault-muted">Not in the ledger yet. Invoice numbers already in your ledger are reported and never overwritten.</p>
+ </div>
+ </>
+ )}
+ {msg && <p className={`mt-4 rounded-lg border px-3 py-2 text-sm ${result ? "border-[#bcdcc4] bg-[#eef7f0] text-[#1d5b2c]" : "border-[#ecd894] bg-[#fdf6e2] text-[#5c4200]"}`} role={result ? "status" : "alert"}>{msg}</p>}
  {result && (
- <p className="mt-3 text-xs text-vault-muted">
- Reconcile with your source: {result.outcomes.length} row(s) sent, {result.created} imported
+ <p className="mt-2 text-xs text-vault-muted">
+ Check against your source: {result.outcomes.length} row{result.outcomes.length === 1 ? "" : "s"} sent, {result.created} imported
  ({formatTaka(result.outcomes.filter((o) => o.outcome === "created").reduce((a, o) => a + (o.amount ?? 0), 0))}).
  {result.batchId ? ` Recorded as import batch #${result.batchId}.` : ""}
  </p>
  )}
+ {result && notImported.length > 0 && (
+ <div className="mt-4">
+ <div className="flex flex-wrap items-center justify-between gap-2">
+ <h3 className="text-sm font-semibold">Not imported ({notImported.length})</h3>
+ {result.batchId && (
+ <a className={ghostBtn + " inline-flex min-h-11 items-center"} href={`/api/import/batches/${result.batchId}?format=csv`} download>
+ Download the row report (CSV)
+ </a>
+ )}
  </div>
+ <ul className="mt-2 max-h-[16rem] divide-y divide-hairline overflow-auto rounded-lg border border-hairline text-sm">
+ {notImported.map((o) => (
+ <li key={o.row} className="px-3 py-2">
+ <b className="font-semibold">Row {o.row}</b>{o.number ? ` · ${o.number}` : ""}{o.shopName ? ` · ${o.shopName}` : ""} — <span className={o.outcome === "invalid" ? "text-[#6b4a00]" : "text-vault-muted"}>{o.reason}</span>
+ </li>
+ ))}
+ </ul>
+ </div>
+ )}
+ </div>
+ </section>
  );
 }

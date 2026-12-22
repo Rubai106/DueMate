@@ -3,9 +3,12 @@ import { commitmentReadBack, commitmentRecorded } from "@/lib/readback";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { csrfHeaders } from "@/lib/csrf-client";
-import { inputCls, goldBtn } from "@/lib/ui";
+import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { formatTaka, parseTakaInput } from "@/lib/format";
 import DateInput from "../DateInput";
+import { addDaysISO, isISODate } from "@/lib/date-input";
+import { dhakaTodayISO, formatDateBD } from "@/lib/dates";
+import { MAX_PROMISE_DAYS_AHEAD } from "@/lib/rules";
 import { retailerError, retailerStrings } from "@/lib/retailer-i18n";
 
 export function AgreementActions({invoiceId,version,bn,held,bill,remaining}:{bill:string;remaining:number;invoiceId:number;version:number;bn:boolean;held:boolean}) {
@@ -17,6 +20,9 @@ export function AgreementActions({invoiceId,version,bn,held,bill,remaining}:{bil
   // the just-confirmed terms still in reach. Changing terms is an
   // explicit tap, never the leftover state.
   const [done,setDone]=useState(false);
+  // v0.28.0: the calendar offers only what the server accepts (today to 90
+  // days ahead, lib/rules.ts validatePromiseDate).
+  const today=dhakaTodayISO(),latest=addDaysISO(today,MAX_PROMISE_DAYS_AHEAD);
   async function submit(action:string) {
     if(action==="propose" && !/^[0-9০-৯]+$/.test(amount.trim())){
       setMessage(bn?"শুধু পূর্ণ সংখ্যায় টাকা লিখুন।":"Use whole taka in digits only.");
@@ -29,13 +35,13 @@ export function AgreementActions({invoiceId,version,bn,held,bill,remaining}:{bil
           :`This bill still owes ${formatTaka(remaining)} — a proposal cannot be more than that. Enter ${formatTaka(remaining)} or less.`);
         return;
       }
-      const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Dhaka",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
-      const get=(t:string)=>parts.find(x=>x.type===t)?.value??"";
-      const today=`${get("year")}-${get("month")}-${get("day")}`;
       if(!date){setMessage(bn?"পরিশোধের তারিখ বেছে নিন।":"Choose the payment date.");return;}
+      // The field itself says what is wrong with text that is not a date, or
+      // one beyond the server's 90 days; nothing is sent until it is fixed.
+      if(!isISODate(date)||date>latest) return;
       if(date<today){
-        setMessage(bn?`এই তারিখ (${date}) পেরিয়ে গেছে। আজ (${today}) বা পরের কোনো তারিখ বেছে নিন।`
-          :`That date (${date}) is in the past. Choose today (${today}) or a later date.`);
+        setMessage(bn?`এই তারিখ (${formatDateBD(date,"bn")}) পেরিয়ে গেছে। আজ (${formatDateBD(today,"bn")}) বা পরের কোনো তারিখ বেছে নিন।`
+          :`That date (${formatDateBD(date)}) is in the past. Choose today (${formatDateBD(today)}) or a later date.`);
         return;
       }
     }
@@ -52,25 +58,28 @@ export function AgreementActions({invoiceId,version,bn,held,bill,remaining}:{bil
     }catch{setMessage(bn?"সংযোগ বিচ্ছিন্ন। আবার চেষ্টা করুন।":"Connection interrupted. Please retry.");}
     finally{setBusy(false);}
   }
-  if(done) return <div className="mt-4 space-y-3">
+  const big=" min-h-12 w-full";
+  if(done) return <div className="space-y-3">
     <p role="status" className="font-semibold text-accent">✓ {message}</p>
     {receipt&&<p><a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-white" href={`/receipts/verify?code=${encodeURIComponent(receipt)}`}>{receipt}</a></p>}
-    <button type="button" className={goldBtn} onClick={()=>{setDone(false);setReceipt("");setMessage("");}}>{bn?"শর্ত বদলাতে চাই":"I want to change the terms"}</button>
+    <button type="button" className={ghostBtn+big} onClick={()=>{setDone(false);setReceipt("");setMessage("");}}>{bn?"শর্ত বদলাতে চাই":"I want to change the terms"}</button>
   </div>;
-  return <fieldset className="mt-4 space-y-3" disabled={busy}><legend>{bn?"আমি কীভাবে পরিশোধ করতে পারি":"My repayment proposal"}</legend>
-    <label className="block">{bn?"টাকার পরিমাণ":"Whole taka"}<input className={inputCls} inputMode="numeric" value={amount} onChange={e=>{setAmount(e.target.value);setReference("");setMessage("");}}/></label>
-    <label className="block">{bn?"পরিশোধের তারিখ":"Payment date"}<DateInput className={inputCls} ariaLabel={bn?"পরিশোধের তারিখ":"Payment date"} value={date} onChange={v=>{setDate(v);setReference("");setMessage("");}}/></label>
-    {reference && <div className="rounded-lg border border-hairline p-3">
+  return <fieldset className="space-y-3" disabled={busy} aria-busy={busy}><legend className="font-semibold">{bn?"আমি কীভাবে পরিশোধ করতে পারি":"My repayment proposal"}</legend>
+    <div className="grid gap-3 sm:grid-cols-2">
+    <label className="block text-sm font-medium">{bn?"টাকার পরিমাণ":"Whole taka"}<input className={inputCls+" mt-1 min-h-12"} inputMode="numeric" value={amount} onChange={e=>{setAmount(e.target.value);setReference("");setMessage("");}}/></label>
+    <label className="block text-sm font-medium">{bn?"পরিশোধের তারিখ":"Payment date"}<DateInput className={inputCls+" mt-1 min-h-12"} ariaLabel={bn?"পরিশোধের তারিখ":"Payment date"} lang={bn?"bn":"en"} min={today} max={latest} value={date} onChange={v=>{setDate(v);setReference("");setMessage("");}}/></label>
+    </div>
+    {reference && <div className="rounded-lg border border-[#c9d6e6] bg-[#f1f5fa] p-3 text-sm">
       <b>{bn?"নিশ্চিত করার আগে মিলিয়ে নিন":"Check before confirming"}</b>
       <p>{bill} · {bn?"এখন বাকি":"Still owed"} {formatTaka(remaining)}</p>
       <p>{bn?"পরিমাণ বা তারিখ বদলাতে উপরে লিখুন। এতে টাকা কাটা হবে না।":"Edit above to change the terms. No money will move."}</p>
       {held && <p>{bn?"নিশ্চিত করলে এই বিলের বিরতি শেষ হবে।":"Confirming will reopen this paused bill."}</p>}
     </div>}
-    <p role="status">{message}</p>
+    <p role="status" className={message?"text-sm font-medium leading-relaxed":""}>{message}</p>
     <div className="flex flex-wrap items-center gap-3">
     {receipt&&<a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-white" href={`/receipts/verify?code=${encodeURIComponent(receipt)}`}>{receipt}</a>}
-    <button className={goldBtn} onClick={()=>submit(reference?"confirm":"propose")}>{reference?(bn?"হ্যাঁ, নিশ্চিত করছি":"Confirm these terms"):(bn?"প্রস্তাবটি দেখুন":"Review my proposal")}</button>
+    <button type="button" className={goldBtn+big} onClick={()=>submit(reference?"confirm":"propose")}>{reference?(bn?"হ্যাঁ, নিশ্চিত করছি":"Confirm these terms"):(bn?"প্রস্তাবটি দেখুন":"Review my proposal")}</button>
     </div>
-    {!held&&<div className="flex flex-wrap gap-2"><button className={inputCls} onClick={()=>submit("decline")}>{bn?"এখন দিতে পারব না":"I cannot pay now"}</button>
-    <button className={inputCls} onClick={()=>submit("human")}>{bn?"একজনের সাহায্য চাই":"Request human help"}</button></div>}</fieldset>;
+    {!held&&<div className="grid grid-cols-2 gap-2 border-t border-hairline pt-3"><button type="button" className={ghostBtn+big} onClick={()=>submit("decline")}>{bn?"এখন দিতে পারব না":"I cannot pay now"}</button>
+    <button type="button" className={ghostBtn+big} onClick={()=>submit("human")}>{bn?"একজনের সাহায্য চাই":"Request human help"}</button></div>}</fieldset>;
 }

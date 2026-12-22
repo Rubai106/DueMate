@@ -5,6 +5,9 @@ import { csrfHeaders } from "@/lib/csrf-client";
 import { formatTaka, parseTakaInput } from "@/lib/format";
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import DateInput from "./DateInput";
+import { formatDateBD } from "@/lib/dates";
+import { addDaysISO } from "@/lib/date-input";
+import { MAX_PROMISE_DAYS_AHEAD } from "@/lib/rules";
 import { copyText } from "../lib/clipboard.ts";
 
 // v0.25.0 — the one retailer follow-up workflow.
@@ -36,7 +39,10 @@ const DISPUTE_TYPES: [string, string][] = [
   ["RETURN", "Return or adjustment not applied"], ["OTHER", "Something else"],
 ];
 const telHref = (p: string) => "tel:" + (/^01\d{9}$/.test(p) ? "+880" + p.slice(1) : p);
-const addDays = (iso: string, d: number) => { const t = new Date(iso + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); };
+const STEPS = ["Contact", "Record", "Proposal", "Retailer answers"];
+const panel = "rounded-xl border border-hairline bg-surface shadow-card";
+const field = "block text-sm font-medium";
+const hintCls = "mt-1 block text-xs font-normal text-vault-muted";
 
 type Outcome = "no_answer" | "callback" | "wrong_person" | "spoke" | "dispute" | "payment" | "help" | "stop";
 
@@ -74,7 +80,7 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
   const needsIdentity = outcome === "spoke" || outcome === "dispute" || outcome === "payment";
   const choose = (o: Outcome) => {
     setOutcome(o); setSub(""); setError(""); key.current = "";
-    setDate(o === "no_answer" && mode !== "visit" ? addDays(c.today, 1) : "");
+    setDate(o === "no_answer" && mode !== "visit" ? addDaysISO(c.today, 1) : "");
   };
 
   async function save(e: React.FormEvent<HTMLFormElement>) {
@@ -98,7 +104,7 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
       if (!proposalAmount || proposalAmount <= 0) { setError("Enter the amount the retailer suggested — it must be more than ৳0."); return; }
       if (proposalAmount > c.remaining) { setError(`That amount is more than this bill still owes (${formatTaka(c.remaining)}). Enter ${formatTaka(c.remaining)} or less — a proposal cannot promise more than the balance.`); return; }
       if (!proposalDate) { setError("Choose the pay-by date the retailer suggested."); return; }
-      if (proposalDate < c.today) { setError(`That pay-by date (${proposalDate}) is in the past. Choose today (${c.today}) or a later date.`); return; }
+      if (proposalDate < c.today) { setError(`That pay-by date (${formatDateBD(proposalDate)}) is in the past. Choose today (${formatDateBD(c.today)}) or a later date.`); return; }
     }
     key.current ||= crypto.randomUUID();
     setBusy(true); setError("");
@@ -119,7 +125,7 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
           : result === "help" ? "Help request recorded. Collection on this bill is paused and the case is on the Disputes page."
           : result === "proposed" || result === "accepted" ? "Proposal recorded. It is not a commitment yet — the retailer answers on their own link, or staff record their answer in person with the retailer present."
           : result === "payment_reported" ? "Recorded as a report. Nothing is counted until the cash is recorded and the owner verifies it (Money → Payments)."
-          : result === "missed" || result === "callback" ? `Recorded. Follow up again on ${date}.`
+          : result === "missed" || result === "callback" ? `Recorded. Follow up again on ${formatDateBD(date)}.`
           : "Recorded. The balance is unchanged.",
         proposal: body.proposalId ? { id: Number(body.proposalId), amount, date: pd } : undefined,
       });
@@ -129,131 +135,143 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
   }
 
   const proposal = saved?.proposal ?? c.openProposal;
+  // The server refuses a date before today or too far ahead (lib/rules.ts
+  // validatePromiseDate) for both the callback and the proposal date.
+  const lastDay = addDaysISO(c.today, MAX_PROMISE_DAYS_AHEAD);
+  const canVisit = !c.withdrawn && !c.outsideHours;
+  const switchTo = (m: Mode) => { setMode(m); setOutcome(""); setSaved(null); setDialled(false); };
+  const step = proposal && !outcome ? 4 : outcome === "spoke" && (sub === "proposed" || sub === "agreed") ? 3 : outcome || saved || dialled ? 2 : 1;
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-      {/* v0.27.0: the four separate actions as a step strip (same words). */}
-      <ol className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4" aria-label="Four separate actions">
-        {["Contact the retailer", "Record what happened", "Proposal, if terms were discussed", "The retailer answers — on their link, or in person with staff recording it"].map((t, i) => (
-          <li key={t} className="flex items-start gap-2 rounded-lg border border-hairline bg-surface px-2.5 py-2 text-vault-muted">
-            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accent-soft text-[11px] font-bold text-accent">{i + 1}</span>
-            <span className="min-w-0 leading-snug">{t}</span>
-          </li>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      {/* v0.28.0: the four separate actions in one line; the current one is marked. */}
+      <ol className="grid grid-cols-4 gap-2 text-xs" aria-label="Four separate actions">
+        {STEPS.map((t, i) => (
+          <li key={t} aria-current={step === i + 1 ? "step" : undefined}
+            className={`border-t-2 pt-2 leading-snug ${step === i + 1 ? "border-vault-gold font-semibold text-vault-ink" : "border-hairline text-vault-muted"}`}>{i + 1}. {t}</li>
         ))}
       </ol>
 
-      <div role="tablist" aria-label="How you are contacting the retailer" className="flex flex-wrap gap-1 rounded-xl border border-hairline bg-[#eef1ef] p-1">
+      <div role="tablist" aria-label="How you are contacting the retailer" className="flex gap-1 rounded-xl border border-hairline bg-[#eef1ef] p-1">
         {([["call", "Phone call"], ["visit", "Shop visit"], ["inbound", "They contacted us"]] as [Mode, string][]).map(([m, label]) =>
-          <button key={m} role="tab" type="button" aria-selected={mode === m} onClick={() => { setMode(m); setOutcome(""); setSaved(null); setDialled(false); }}
-            className={`min-h-10 flex-1 rounded-lg px-3 text-sm ${mode === m ? "bg-surface font-semibold text-vault-ink shadow-card" : "text-vault-muted hover:text-vault-ink"}`}>{label}</button>)}
+          <button key={m} role="tab" type="button" aria-selected={mode === m} onClick={() => switchTo(m)}
+            className={`min-h-11 min-w-0 flex-1 rounded-lg px-2 text-sm leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold ${mode === m ? "bg-surface font-semibold text-vault-ink shadow-card" : "text-vault-muted hover:text-vault-ink"}`}>{label}</button>)}
       </div>
 
-      {mode === "call" && (
-        <section aria-label="Call" className="grid gap-3">
-          {c.canCall && c.phone ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <a href={telHref(c.phone)} onClick={() => setDialled(true)}
-                className="inline-flex min-h-12 items-center rounded-md bg-vault-gold px-5 text-base font-semibold text-white hover:bg-vault-goldsoft">Call retailer · {c.phone}</a>
-              <p className="max-w-md text-xs text-vault-muted">Opens your phone&apos;s dialler. DueMate cannot see whether the call connects or how it went — come back here and record it.</p>
-            </div>
-          ) : (
-            <div className="rounded-md border border-[#e6c770] bg-[#fbf1d3] px-3 py-3 text-sm text-[#5c4200]">
-              <p>Calling is not available for this bill — the reasons are listed above. You can still record what happened:</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button type="button" className="inline-flex min-h-11 items-center rounded-md bg-vault-gold px-4 font-semibold text-white hover:bg-vault-goldsoft"
-                  onClick={() => { setMode("inbound"); setOutcome(""); setSaved(null); }}>They contacted us — record it</button>
-                {!c.withdrawn && !c.outsideHours && <button type="button" className="inline-flex min-h-11 items-center rounded-md border border-[#c9a227] bg-white/60 px-4 font-semibold hover:bg-white"
-                  onClick={() => { setMode("visit"); setOutcome(""); setSaved(null); }}>Shop visit — record it</button>}
-              </div>
-              <p className="mt-2 text-xs">Use “They contacted us” if the retailer phoned you or came to the office (no call permission needed for a conversation they started).{!c.withdrawn && !c.outsideHours ? " Use “Shop visit” after going to the shop." : ""}</p>
-            </div>
-          )}
-          {(c.canCall || dialled) && <Guide c={c} />}
+      {mode === "call" && (c.canCall && c.phone ? (
+        <section aria-label="Call" className={`${panel} p-4`}>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <a href={telHref(c.phone)} onClick={() => setDialled(true)}
+              className="inline-flex min-h-12 items-center rounded-md bg-vault-gold px-5 text-base font-semibold text-white hover:bg-vault-goldsoft">Call retailer · {c.phone}</a>
+            <a href="#record" className="inline-flex min-h-11 items-center text-sm font-semibold text-vault-gold md:hidden">Record the call ↓</a>
+            <p className="max-w-md text-xs text-vault-muted">Opens your phone&apos;s dialler. DueMate cannot see whether the call connects or how it went.</p>
+          </div>
+          <Guide c={c} />
         </section>
-      )}
+      ) : (
+        // v0.28.0: why calling is off is said once, in the restriction box;
+        // this only offers what can still be recorded.
+        <section aria-label="Call" className={`${panel} p-4 text-sm`}>
+          <h2 className="text-[0.95rem] font-semibold">Calling is not available for this bill</h2>
+          <p className="mt-1 text-vault-muted">You can still record what happened.</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {canVisit && <div>
+              <button type="button" className={goldBtn + " min-h-11 w-full"} onClick={() => { setMode("visit"); setOutcome(""); setSaved(null); }}>Shop visit — record it</button>
+              <p className={hintCls}>After you have been to the shop.</p>
+            </div>}
+            <div>
+              <button type="button" className={(canVisit ? ghostBtn : goldBtn) + " min-h-11 w-full"} onClick={() => { setMode("inbound"); setOutcome(""); setSaved(null); }}>They contacted us — record it</button>
+              <p className={hintCls}>They phoned or came to the office. No call permission is needed for a conversation they started.</p>
+            </div>
+          </div>
+        </section>
+      ))}
+      {mode === "call" && !c.canCall && dialled && <div className={`${panel} px-4 pb-4`}><Guide c={c} /></div>}
       {mode === "visit" && (
-        <p className="text-sm text-vault-muted">{c.withdrawn
+        <p className="max-w-3xl text-sm text-vault-muted">{c.withdrawn
           ? "This retailer asked not to be contacted. Do not visit to ask about money. If they come to you, use “They contacted us”."
           : c.outsideHours ? `${c.outsideHours} If the retailer comes to you, use “They contacted us”.`
-          : "Record a visit after you have been to the shop. No phone number is needed. If the retailer agrees to terms, they can confirm on this device or on their own phone."}</p>
+          : "Record the visit after you have been to the shop. If the retailer agrees to terms, they can confirm on this device or on their own phone."}</p>
       )}
       {mode === "inbound" && (
-        <p className="text-sm text-vault-muted">The retailer phoned you or came to the office. Call permission is not needed for a conversation they started. This is recorded on your word as staff — it is labelled that way in the audit record, not independently verified. Check who you are speaking with before discussing the bill.</p>
+        <p className="max-w-3xl text-sm text-vault-muted">Check who you are speaking with before discussing the bill. This is recorded on your word as staff, not independently verified, and the audit record says so.</p>
       )}
 
       {saved ? (
-        <section aria-live="polite" className="rounded-md border border-accent/40 bg-accent-soft/40 p-4">
+        <section aria-live="polite" className="rounded-xl border border-[#bcdcc4] bg-[#eef7f0] p-4 text-sm text-[#1d5b2c]">
           <p className="font-semibold">{saved.text}</p>
-          <button type="button" className="mt-2 min-h-11 text-sm font-semibold text-vault-gold" onClick={() => { setSaved(null); setOutcome(""); }}>Record something else</button>
+          <button type="button" className={ghostBtn + " mt-3 min-h-11"} onClick={() => { setSaved(null); setOutcome(""); }}>Record something else</button>
         </section>
-      ) : !(mode === "call" && !c.canCall) && !(mode === "visit" && (c.withdrawn || c.outsideHours)) ? (
-        <form onSubmit={save} className="grid gap-3 rounded-md border border-hairline bg-vault-panel p-4">
+      ) : null}
+      {/* v0.28.0: an open proposal is the next step, so it comes before a new entry. */}
+      {proposal && c.canCollect && <ProposalNext c={c} proposal={proposal} inPerson={mode === "visit" || mode === "inbound"} />}
+      {!saved && !(mode === "call" && !c.canCall) && !(mode === "visit" && (c.withdrawn || c.outsideHours)) ? (
+        <form id="record" onSubmit={save} className={`grid scroll-mt-4 gap-4 p-4 ${panel}`}>
           <fieldset>
-            <legend className="font-semibold">{mode === "call" ? "After the call: what happened?" : mode === "visit" ? "What happened on the visit?" : "What happened?"}</legend>
+            <legend className="text-[0.95rem] font-semibold">{mode === "call" ? "After the call: what happened?" : mode === "visit" ? "What happened on the visit?" : "What happened?"}</legend>
             {!c.canCollect && <p className="mt-1 text-xs text-vault-muted">Only outcomes that ask for nothing are available while this bill is disputed, on hold or waiting for verification.</p>}
-            <div className="mt-2 grid gap-1.5">
+            <div className="mt-3 grid gap-2 md:grid-cols-2">
               {allowed.map((o) => (
-                <label key={o.k} className={`flex min-h-11 cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm ${outcome === o.k ? "border-vault-gold bg-vault-navy3" : "border-hairline"}`}>
+                <label key={o.k} className={`flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm focus-within:ring-2 focus-within:ring-vault-gold ${outcome === o.k ? "border-vault-gold bg-accent-soft/50 font-medium" : "border-hairline hover:border-vault-gold"}`}>
                   <input type="radio" name="outcome" className="mt-1 accent-vault-gold" checked={outcome === o.k} onChange={() => choose(o.k)} />
-                  <span>{o.label}{o.hint && <span className="block text-xs text-vault-muted">{o.hint}</span>}</span>
+                  <span>{o.label}{o.hint && outcome === o.k && <span className="mt-0.5 block text-xs font-normal text-vault-muted">{o.hint}</span>}</span>
                 </label>
               ))}
             </div>
           </fieldset>
 
           {mode === "inbound" && outcome && (
-            <label className="text-sm">Where?<select name="where" className={inputCls}><option value="phone">They phoned us</option><option value="office">They came to the office</option></select></label>
+            <label className={field + " max-w-xs"}>Where?<select name="where" className={inputCls + " mt-1"}><option value="phone">They phoned us</option><option value="office">They came to the office</option></select></label>
           )}
           {needsIdentity && (
-            <label className="flex items-start gap-2 rounded-md border border-hairline p-3 text-sm">
+            <label className="flex items-start gap-2.5 text-sm">
               <input type="checkbox" className="mt-1 accent-vault-gold" checked={identity} onChange={(e) => setIdentity(e.target.checked)} />
               <span>I confirmed I was speaking with the <b>owner or the person who handles their accounts</b> before mentioning the bill.</span>
             </label>
           )}
           {outcome === "wrong_person" && (
-            <label className="text-sm">What happened?<select required className={inputCls} value={sub} onChange={(e) => setSub(e.target.value)}>
+            <label className={field + " max-w-md"}>What happened?<select required className={inputCls + " mt-1"} value={sub} onChange={(e) => setSub(e.target.value)}>
               <option value="">Choose</option><option value="someone_else">Someone else answered</option><option value="wrong_number">Wrong number</option>
               <option value="not_sure">Could not confirm who it was</option></select>
-              <span className="mt-1 block text-xs text-vault-muted">Nothing about the bill should have been mentioned.</span></label>
+              <span className={hintCls}>Nothing about the bill should have been mentioned.</span></label>
           )}
           {outcome === "spoke" && (
-            <label className="text-sm">What came of it?<select required className={inputCls} value={sub} onChange={(e) => setSub(e.target.value)}>
+            <label className={field + " max-w-md"}>What came of it?<select required className={inputCls + " mt-1"} value={sub} onChange={(e) => setSub(e.target.value)}>
               <option value="">Choose</option><option value="nothing">We talked — no amount or date was suggested</option>
               <option value="proposed">The retailer suggested an amount and a date</option>
               <option value="agreed">The retailer agreed to an amount and date we suggested</option>
               <option value="not_now">They did not want to discuss it now</option></select></label>
           )}
           {(outcome === "no_answer" && mode !== "visit") || outcome === "callback" || (outcome === "spoke" && sub === "not_now") ? (
-            <label className="text-sm">{outcome === "callback" ? "When should we follow up?" : outcome === "no_answer" ? "Try again on" : "Follow up on (optional)"}
-              <DateInput value={date} onChange={setDate} ariaLabel="Follow-up date" className={inputCls} required={outcome !== "spoke"} /></label>
+            <label className={field + " max-w-[15rem]"}>{outcome === "callback" ? "When should we follow up?" : outcome === "no_answer" ? "Try again on" : "Follow up on (optional)"}
+              <DateInput value={date} onChange={setDate} ariaLabel="Follow-up date" className={inputCls + " mt-1"} required={outcome !== "spoke"} min={c.today} max={lastDay} /></label>
           ) : null}
           {outcome === "spoke" && (sub === "proposed" || sub === "agreed") && (
-            <div className="grid gap-3 rounded-md border border-hairline p-3">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="text-sm">Amount (৳)<input className={inputCls} name="amount" inputMode="numeric" pattern="[0-9,]+" required /></label>
-                <label className="text-sm">Pay by<DateInput value={payBy} onChange={setPayBy} ariaLabel="Pay by" className={inputCls} required /><input type="hidden" className="hidden" name="proposedDate" value={payBy} /></label>
+            <div>
+              <div className="flex flex-wrap items-start gap-4">
+                <label className={field + " w-full sm:w-44"}>Amount (৳)<input className={inputCls + " mt-1"} name="amount" inputMode="numeric" pattern="[0-9,]+" required /></label>
+                <label className={field + " w-full sm:w-60"}>Pay by<DateInput value={payBy} onChange={setPayBy} ariaLabel="Pay by" className={inputCls + " mt-1"} required min={c.today} max={lastDay} /><input type="hidden" className="hidden" name="proposedDate" value={payBy} /></label>
               </div>
-              <p className="text-xs text-vault-muted">This becomes a <b>proposal</b>, not a commitment. DueMate checks the balance and the retailer&apos;s weekly limit now. The retailer answers on their own bill link{mode === "visit" ? ", or staff record their answer on this device with the retailer present" : ""}.</p>
+              <p className="mt-2 max-w-2xl text-xs text-vault-muted">This becomes a <b>proposal</b>, not a commitment. DueMate checks the balance and the retailer&apos;s weekly limit now. The retailer answers on their own bill link{mode === "visit" ? ", or staff record their answer on this device with the retailer present" : ""}.</p>
             </div>
           )}
           {outcome === "dispute" && (
             <div className="grid gap-3">
-              <label className="text-sm">What is the problem?<select className={inputCls} name="category" required><option value="">Choose</option>
+              <label className={field + " max-w-md"}>What is the problem?<select className={inputCls + " mt-1"} name="category" required><option value="">Choose</option>
                 {DISPUTE_TYPES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-              <label className="text-sm">Amount disputed (৳) — leave empty if the whole bill. Even a part dispute pauses the whole bill until a person decides.<input className={inputCls} name="amount" inputMode="numeric" pattern="[0-9,]*" /></label>
-              <label className="text-sm">Describe it in their words (the retailer can see this)<textarea className={inputCls} name="detail" minLength={4} maxLength={300} required /></label>
+              <label className={field}>Amount disputed (৳)<input className={inputCls + " mt-1 max-w-[11rem]"} name="amount" inputMode="numeric" pattern="[0-9,]*" />
+                <span className={hintCls}>Leave empty for the whole bill. Even a part dispute pauses the whole bill until a person decides.</span></label>
+              <label className={field + " max-w-xl"}>Describe it in their words (the retailer can see this)<textarea className={inputCls + " mt-1"} rows={3} name="detail" minLength={4} maxLength={300} required /></label>
             </div>
           )}
           {outcome === "payment" && (
-            <label className="text-sm">Amount they say they paid (৳)<input className={inputCls} name="amount" inputMode="numeric" pattern="[0-9,]+" required />
-              <span className="mt-1 block text-xs text-vault-muted">This is only a report. If cash was handed over, record it in Money → Payments; it counts once the owner verifies it.</span></label>
+            <label className={field}>Amount they say they paid (৳)<input className={inputCls + " mt-1 max-w-[11rem]"} name="amount" inputMode="numeric" pattern="[0-9,]+" required />
+              <span className={hintCls}>This is only a report. If cash was handed over, record it in Money → Payments; it counts once the owner verifies it.</span></label>
           )}
-          {outcome && outcome !== "dispute" && <label className="text-sm">Note (optional)<input className={inputCls} name="note" maxLength={300} /></label>}
+          {outcome && outcome !== "dispute" && <label className={field + " max-w-xl"}>Note (optional)<input className={inputCls + " mt-1"} name="note" maxLength={300} /></label>}
           {error && <p role="alert" className="text-sm font-semibold text-[#a1261b]">{error}</p>}
-          <div><button className={goldBtn} disabled={busy || refreshing || !outcome}>{busy ? "Saving…" : outcome === "stop" ? "Record: do not contact" : outcome === "dispute" ? "Open dispute" : "Save"}</button></div>
+          <div className="flex flex-wrap items-center gap-3"><button className={goldBtn + " min-h-11"} disabled={busy || refreshing || !outcome}>{busy ? "Saving…" : outcome === "stop" ? "Record: do not contact" : outcome === "dispute" ? "Open dispute" : "Save"}</button>{!outcome && <span className="text-xs text-vault-muted">Choose an outcome first.</span>}</div>
         </form>
       ) : null}
-
-      {proposal && c.canCollect && <ProposalNext c={c} proposal={proposal} inPerson={mode === "visit" || mode === "inbound"} />}
     </div>
   );
 }
@@ -264,7 +282,7 @@ function Guide({ c }: { c: CaseProps }) {
       `Hello, this is ${c.staffName} from ${c.distributorName}. Am I speaking with the owner, or the person who looks after the accounts?`],
     ["If it is someone else", "ঠিক আছে, ধন্যবাদ। উনাকে কখন পাওয়া যাবে? আমি তখন আবার ফোন করব।", "No problem, thank you. When is a good time to reach them? I'll call back then."],
     ["Once you know it is them", "এখন কি দুই মিনিট কথা বলা যাবে? আপনার হিসাবটা একটু মিলিয়ে নিতে চাই।", "Do you have two minutes? I'd like to check your account with you."],
-    ["The bill", `আমাদের খাতায় ${c.number} মেমোতে ${formatTaka(c.remaining)} বাকি দেখাচ্ছে, তারিখ ছিল ${c.dueLabel}। আপনার হিসাবের সঙ্গে কি মিলছে?`,
+    ["The bill", `আমাদের খাতায় ${c.number} মেমোতে ${formatTaka(c.remaining)} বাকি দেখাচ্ছে, তারিখ ছিল ${formatDateBD(c.dueDate, "bn")}। আপনার হিসাবের সঙ্গে কি মিলছে?`,
       `Our records show ${formatTaka(c.remaining)} open on bill ${c.number}, due ${c.dueLabel}. Does that match yours?`],
     ["If something is wrong", "বুঝতে পারছি। কী সমস্যা হয়েছে বলবেন? আমরা আগে বিষয়টা দেখব — এর মধ্যে এই টাকার কথা বলব না।", "I understand. What went wrong? We'll look into it first, and won't ask for this money meanwhile."],
     ["Agreeing a date", "কবে নাগাদ কত টাকা দিতে পারবেন বলে মনে হয়? আপনার সুবিধামতো বলুন।", "When do you think you could pay, and how much? Whatever works for you."],
@@ -272,15 +290,15 @@ function Guide({ c }: { c: CaseProps }) {
       "I'll write this down and send you a link — you confirm or decline it yourself. Confirming is not paying."],
   ];
   return (
-    <details className="rounded-xl border border-hairline bg-vault-panel p-4 text-sm shadow-card" open>
-      <summary className="cursor-pointer font-semibold">Conversation guide (বাংলা / English)</summary>
-      <p className="mt-1 text-xs text-vault-muted">Speak naturally — these are suggestions, not a script. Never pressure, and never mention the bill before you know who you are speaking with.</p>
-      <dl className="mt-2 grid gap-2">
+    <details className="mt-4 border-t border-hairline pt-3 text-sm" open>
+      <summary className="min-h-9 cursor-pointer font-semibold">Conversation guide (বাংলা / English)</summary>
+      <p className="text-xs text-vault-muted">Suggestions, not a script. Never pressure, and never mention the bill before you know who you are speaking with.</p>
+      <dl className="mt-3 grid gap-x-8 gap-y-3 md:grid-cols-2">
         {lines.map(([h, bn, en]) => (
-          <div key={h} className="border-t border-hairline pt-2">
+          <div key={h}>
             <dt className="text-xs font-semibold text-vault-muted">{h}</dt>
             <dd lang="bn" className="mt-0.5 font-medium leading-relaxed">{bn}</dd>
-            <dd className="text-vault-muted">{en}</dd>
+            <dd className="text-xs text-vault-muted">{en}</dd>
           </div>
         ))}
       </dl>
@@ -293,26 +311,31 @@ function ProposalNext({ c, proposal, inPerson }: { c: CaseProps; proposal: { id:
   const [err, setErr] = useState("");
   const [copied, setCopied] = useState(false);
   const [handover, setHandover] = useState(false);
+  const [making, setMaking] = useState(false);
   async function makeLink() {
-    setErr("");
-    const r = await fetch("/api/retailer/links", { method: "POST", headers: { ...csrfHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ shopId: c.shopId }) });
-    const b = await r.json().catch(() => ({}));
-    if (!r.ok) { setErr(b.error || "The link could not be made."); return; }
-    setLink(String(b.link));
+    if (making) return;
+    setErr(""); setMaking(true);
+    try {
+      const r = await fetch("/api/retailer/links", { method: "POST", headers: { ...csrfHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ shopId: c.shopId }) });
+      const b = await r.json().catch(() => ({}));
+      if (!r.ok) { setErr(b.error || "The link could not be made."); return; }
+      setLink(String(b.link));
+    } catch { setErr("Could not reach DueMate. Check the connection and try again."); }
+    finally { setMaking(false); }
   }
-  const waText = `আসসালামু আলাইকুম। ${c.distributorName} থেকে আপনার বিল ও প্রস্তাবিত পরিশোধের তারিখ (${formatTaka(proposal.amount)}, ${proposal.date}) দেখুন। আপনি নিজে নিশ্চিত বা বাতিল করতে পারবেন — নিশ্চিত করা মানে টাকা দেওয়া নয়। লিংকটি ২৪ ঘণ্টা কাজ করবে: ${link}`;
+  const waText = `আসসালামু আলাইকুম। ${c.distributorName} থেকে আপনার বিল ও প্রস্তাবিত পরিশোধের তারিখ (${formatTaka(proposal.amount)}, ${formatDateBD(proposal.date, "bn")}) দেখুন। আপনি নিজে নিশ্চিত বা বাতিল করতে পারবেন — নিশ্চিত করা মানে টাকা দেওয়া নয়। লিংকটি ২৪ ঘণ্টা কাজ করবে: ${link}`;
   return (
-    <section aria-label="Proposal waiting for the retailer" className="rounded-md border border-hairline bg-vault-panel p-4 text-sm">
-      <h2 className="font-semibold">Proposal waiting for the retailer · {formatTaka(proposal.amount)} by {proposal.date}</h2>
-      <p className="mt-1 text-vault-muted">Nothing is committed until the retailer answers — on their own link, or in person with staff recording the answer while the retailer is present. They can also decline — that changes nothing else.</p>
+    <section aria-label="Proposal waiting for the retailer" className={`${panel} p-4 text-sm`}>
+      <h2 className="text-[0.95rem] font-semibold">Proposal waiting for the retailer · {formatTaka(proposal.amount)} by {formatDateBD(proposal.date)}</h2>
+      <p className="mt-1 max-w-2xl text-vault-muted">Not a commitment until the retailer answers: on their own link, or in person with staff recording it while they are present. They can decline; that changes nothing else.</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        {!link && <button type="button" className={ghostBtn + " min-h-11"} onClick={makeLink}>Make the retailer&apos;s review link</button>}
+        {!link && <button type="button" className={ghostBtn + " min-h-11"} disabled={making} onClick={makeLink}>{making ? "Making the link…" : <>Make the retailer&apos;s review link</>}</button>}
         {inPerson && <button type="button" className={ghostBtn + " min-h-11"} onClick={() => setHandover(true)}>Let the retailer answer on this device</button>}
       </div>
       {err && <p role="alert" className="mt-2 text-[#a1261b]">{err}</p>}
       {link && (
         <div className="mt-3 grid gap-2">
-          <input readOnly value={link} className={inputCls} aria-label="Retailer review link" onFocus={(e) => e.currentTarget.select()} />
+          <input readOnly value={link} className={inputCls + " max-w-xl"} aria-label="Retailer review link" onFocus={(e) => e.currentTarget.select()} />
           <div className="flex flex-wrap gap-2">
             <button type="button" className={ghostBtn + " min-h-11"} onClick={async () => {
               try { await copyText(link); setCopied(true); setErr(""); } catch (e) { setErr(e instanceof Error ? e.message : "Copy failed — select the link and copy it."); }
@@ -349,7 +372,8 @@ function Handover({ c, proposal, onClose }: { c: CaseProps; proposal: { id: numb
       const b = await r.json().catch(() => ({}));
       if (!r.ok) { setMsg(b.error || L("সংরক্ষণ হয়নি।", "Not saved.")); return; }
       setResult(decision); setStep("done"); startRefresh(() => router.refresh());
-    } finally { setBusy(false); }
+    } catch { setMsg(L("সংরক্ষণ হয়েছে কি না জানা যায়নি। কর্মীকে দেখতে বলুন।", "It is not known whether this was saved. Ask the staff member to check.")); }
+    finally { setBusy(false); }
   }
   return (
     <div role="dialog" aria-modal="true" aria-label="Retailer confirmation" className="fixed inset-0 z-50 overflow-y-auto bg-[#f4f6f5] p-5">
@@ -366,7 +390,7 @@ function Handover({ c, proposal, onClose }: { c: CaseProps; proposal: { id: numb
           <div className="flex justify-end"><button type="button" className="min-h-11 text-sm text-vault-gold" onClick={() => setBn(!bn)}>{bn ? "English" : "বাংলা"}</button></div>
           <h2 lang={bn ? "bn" : "en"} className="text-xl font-semibold">{L("আপনার জন্য একটি প্রস্তাব", "A proposal for you")}</h2>
           <p lang={bn ? "bn" : "en"} className="mt-2">{L(`${c.distributorName} এর কর্মী লিখেছেন যে আপনি ${c.shopName} এর পক্ষ থেকে এই টাকা এই তারিখে দিতে পারবেন:`, `Staff from ${c.distributorName} wrote down that ${c.shopName} can pay:`)}</p>
-          <p className="mt-3 rounded-md border border-hairline bg-white p-4 text-lg"><b>{formatTaka(proposal.amount)}</b> {L("তারিখ", "by")} <b>{proposal.date}</b><span className="block text-sm text-vault-muted">{L("বিল", "Bill")} {c.number}</span></p>
+          <p lang={bn ? "bn" : "en"} className="mt-3 rounded-md border border-hairline bg-white p-4 text-lg"><b>{formatTaka(proposal.amount)}</b> {L("তারিখ", "by")} <b>{formatDateBD(proposal.date, bn ? "bn" : "en")}</b><span className="block text-sm text-vault-muted">{L("বিল", "Bill")} {c.number}</span></p>
           <p lang={bn ? "bn" : "en"} className="mt-3 text-sm">{L("নিশ্চিত করলে এটি আপনার প্রতিশ্রুতি হবে। এটি টাকা পরিশোধ নয় — টাকা দেওয়ার পরেই বকেয়া কমবে। না বললে অন্য কিছু বদলাবে না।",
             "Confirming makes this your commitment. It is not a payment — your balance goes down only when you pay. Saying no changes nothing else.")}</p>
           <label lang={bn ? "bn" : "en"} className="mt-4 block text-sm font-semibold">{L("উত্তর দিতে টাকার অঙ্কটি লিখুন — নিশ্চিত বা না, দুটোর জন্যই", "Type the amount to answer — needed to confirm and to decline")}

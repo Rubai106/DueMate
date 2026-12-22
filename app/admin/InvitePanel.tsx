@@ -1,7 +1,12 @@
 "use client";
 import { useState } from "react";
-import { inputCls, goldBtn, ghostBtn, cardCls } from "@/lib/ui";
+import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
+import { dhakaTodayISO, formatDateBD } from "@/lib/dates";
+import { ROLE_LABEL, isRole } from "@/lib/roles";
+import { Card, SectionLabel } from "../dashboard/kit";
+import { FormMessage } from "../login/AuthShell";
+import { RoleOptions } from "./AdminPanel";
 
 export interface AdminInvite {
   id: number;
@@ -23,6 +28,8 @@ export default function InvitePanel({ initialInvites }: { initialInvites: AdminI
   const [link, setLink] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [revoking, setRevoking] = useState<number | null>(null);
 
   async function refresh() {
     const res = await fetch("/api/invites").catch(() => null);
@@ -35,6 +42,7 @@ export default function InvitePanel({ initialInvites }: { initialInvites: AdminI
   async function createInvite() {
     setMsg(null);
     setLink(null);
+    setCopied(false);
     setBusy(true);
     const res = await fetch("/api/invites", {
       method: "POST",
@@ -49,17 +57,19 @@ export default function InvitePanel({ initialInvites }: { initialInvites: AdminI
     }
     setMobile("");
     setLink(`${window.location.origin}${data.invitePath}`);
-    setMsg(`✓ Invite created for ${data.mobile}. Share this link — it works once and expires in 7 days.`);
+    setMsg(`✓ Invite created for ${data.mobile}. Copy the link now — it is shown only once.`);
     await refresh();
   }
 
   async function revoke(invite: AdminInvite) {
     setMsg(null);
+    setRevoking(invite.id);
     const res = await fetch(`/api/invites?id=${invite.id}`, {
       method: "DELETE",
       headers: csrfHeaders(),
     }).catch(() => null);
     const data = res ? await res.json().catch(() => ({})) : {};
+    setRevoking(null);
     if (!res?.ok) {
       setMsg(`✕ ${data.error ?? "Could not revoke the invite"}`);
       return;
@@ -77,77 +87,61 @@ export default function InvitePanel({ initialInvites }: { initialInvites: AdminI
   // never show as live invites.
   const pending = invites.filter((i) => i.status === "pending");
 
+  const short = mobile.trim().length < 11;
+
+  async function copy() {
+    if (!link) return;
+    try { await navigator.clipboard.writeText(link); setCopied(true); }
+    // No clipboard access (http, or refused): select the text to copy by hand.
+    catch { (document.getElementById("invite-link") as HTMLInputElement | null)?.select(); }
+  }
+
   return (
-    <div className={`${cardCls} text-left`}>
-      <p className="font-mono text-[11px] text-vault-muted">Invite staff</p>
-      <p className="mt-2 text-xs leading-relaxed text-vault-muted">
-        Invite by mobile number and share the link. They set their own name and
-        password — their username is their mobile number.
-      </p>
-      <label className="mt-4 block text-xs text-vault-muted">
-        Mobile number
-        <input
-          className={inputCls + " mt-1"}
-          type="tel"
-          autoComplete="off"
-          inputMode="tel"
-          placeholder="01712345678"
-          value={mobile}
-          onChange={(e) => setMobile(e.target.value)}
-        />
-      </label>
-      <label className="mt-3 block text-xs text-vault-muted">
-        Role
-        <select
-          className={inputCls + " mt-1"}
-          value={role}
-          onChange={(e) => setRole(e.target.value)}
-        >
-          <option value="staff" className="text-black">Staff — disputes, calls, deliveries, bKash</option>
-            <option value="accountant" className="text-black">Accountant — imports, payments, credit notes, exports</option>
-            <option value="sr" className="text-black">SR (field) — only the shops on their routes</option>
-          <option value="admin" className="text-black">Admin — staff plus manage accounts</option>
-        </select>
-      </label>
-      <button
-        onClick={createInvite}
-        disabled={busy || mobile.trim().length < 11}
-        className={`${goldBtn} mt-4 w-full`}
-      >
-        Create invite link
-      </button>
-      {!busy && mobile.trim().length < 11 && (
-        <p className="mt-2 text-xs text-vault-muted">
-          Enter the full 11-digit mobile number first — the button opens once the number is complete. The invite is tied to that number.
-        </p>
-      )}
+    <Card id="invitations" title="Invite someone">
+      <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); if (!busy && !short) void createInvite(); }}>
+        <label className="block text-sm font-medium">
+          Mobile number
+          <input className={inputCls + " mt-1.5 font-normal"} type="tel" autoComplete="off" inputMode="tel" placeholder="01712345678" value={mobile} onChange={(e) => setMobile(e.target.value)} />
+        </label>
+        <label className="block text-sm font-medium">
+          Role
+          <select className={inputCls + " mt-1.5 font-normal"} value={role} onChange={(e) => setRole(e.target.value)}>
+            <RoleOptions />
+          </select>
+        </label>
+        <button type="submit" disabled={busy || short} className={`${goldBtn} min-h-11 w-full`}>{busy ? "Creating…" : "Create invite link"}</button>
+        {!busy && short && mobile.trim() !== "" && (
+          <p className="-mt-2 text-xs text-vault-muted">Enter the full 11-digit mobile number first. The invite is tied to that number.</p>
+        )}
+      </form>
+      <div className={msg ? "mt-3" : ""}><FormMessage msg={msg} /></div>
       {link && (
-        <p className="mt-3 break-all rounded-xl border border-accent/40 bg-accent-soft/60 px-4 py-3 text-sm text-vault-muted">
-          {link}
-        </p>
-      )}
-      {pending.length > 0 && (
-        <div className="mt-4 space-y-2">
-          {pending.map((invite) => (
-            <div
-              key={invite.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline px-4 py-3"
-            >
-              <div className="text-sm">
-                <b>{invite.mobile}</b>{" "}
-                <span className="text-vault-muted">· {invite.role} · pending</span>{" "}
-                <span className="text-vault-muted">
-                  · expires {new Date(invite.expiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
-                </span>
-              </div>
-              <button onClick={() => revoke(invite)} className={ghostBtn}>
-                Revoke
-              </button>
-            </div>
-          ))}
+        <div className="mt-3">
+          <label className="block text-sm font-medium" htmlFor="invite-link">Invite link</label>
+          <div className="mt-1.5 flex gap-2">
+            <input id="invite-link" readOnly className={inputCls + " text-vault-muted"} value={link} onFocus={(e) => e.target.select()} />
+            <button type="button" onClick={copy} className={`${ghostBtn} min-h-11 shrink-0`}>{copied ? "Copied" : "Copy link"}</button>
+          </div>
+          <span role="status" className="sr-only">{copied ? "Invite link copied" : ""}</span>
         </div>
       )}
-      {msg && <p className="mt-3 text-sm text-vault-muted">{msg}</p>}
-    </div>
+      {pending.length > 0 && (
+        <div className="mt-5 border-t border-hairline pt-4">
+          <SectionLabel count={pending.length}>Pending invitations</SectionLabel>
+          <ul className="divide-y divide-hairline">
+            {pending.map((invite) => (
+              <li key={invite.id} className="flex items-center justify-between gap-3 py-3">
+                <div className="min-w-0 text-sm">
+                  <p className="font-semibold tabular-nums">{invite.mobile}</p>
+                  <p className="mt-0.5 text-[0.8rem] text-vault-muted">{isRole(invite.role) ? ROLE_LABEL[invite.role] : invite.role} · until {formatDateBD(dhakaTodayISO(new Date(invite.expiresAt)))}</p>
+                </div>
+                <button type="button" onClick={() => revoke(invite)} disabled={revoking === invite.id} aria-label={`Revoke the invite for ${invite.mobile}`} className={`${ghostBtn} min-h-11 shrink-0`}>{revoking === invite.id ? "Revoking…" : "Revoke"}</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p className="mt-4 border-t border-hairline pt-3 text-xs leading-relaxed text-vault-muted">Send the link yourself. It works once, for 7 days. They choose their own name and password.</p>
+    </Card>
   );
 }

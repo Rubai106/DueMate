@@ -34,12 +34,28 @@ export const runtime = "nodejs";
 // else for the token to leak to.
 const REFERRER_POLICY = { "Referrer-Policy": "no-referrer" };
 
+// v0.28.0: one shell for both pages — the same mark, card and left-aligned
+// text as /retailer, Bangla first with the English under it, and the button
+// above the small print so it is on the first screen of any phone. Styles stay
+// inline for the reason above. The Bangla lines are the ones already used in
+// lib/retailer-i18n.ts.
+const H1 = "margin:0;font-size:1.6rem;line-height:1.35;font-weight:800";
+const SUB = "margin:.15rem 0 0;font-size:1rem;font-weight:600;color:#56625b";
+const P = "margin:1rem 0 0;font-size:1rem;line-height:1.6";
+const SMALL = "margin:.35rem 0 0;font-size:.875rem;line-height:1.6;color:#56625b";
+const PHONE_NOTE = `<div style="margin-top:1.25rem;border-top:1px solid #e1e7e3;padding-top:.75rem"><p style="${SMALL}">শুধু আপনার ফোন নম্বর দিয়ে আপনার বিল খোলে না।</p><p lang="en" style="${SMALL}">Your phone number alone never opens your bills: only the secure link your distributor sends you does.</p></div>`;
+const shell = (title: string, mainAttrs: string, body: string) =>
+  `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DueMate · ${title}</title></head><body style="margin:0;background:#f4f6f5;color:#14201a;font-family:system-ui,'Hind Siliguri','Noto Sans Bengali',sans-serif"><main${mainAttrs} style="box-sizing:border-box;max-width:30rem;margin:0 auto;padding:clamp(1rem,9vh,6rem) 1rem 2rem"><p style="display:flex;align-items:center;gap:.5rem;margin:0 0 1rem;font-size:.95rem;font-weight:600;color:#136a4f"><span aria-hidden="true" style="display:grid;place-items:center;width:1.75rem;height:1.75rem;border-radius:.5rem;background:#136a4f;color:#fff;font-weight:800">D</span>DueMate · খুচরা বিক্রেতা</p><div style="border:1px solid #e1e7e3;border-radius:.75rem;background:#fff;box-shadow:0 1px 2px rgba(16,32,26,.04),0 1px 3px rgba(16,32,26,.04);padding:1.25rem">${body}</div></main></body></html>`;
+
 function invalidLinkPage(): Response {
   // 404 with an accessible label, and NO "Retailer view" link
   // (v0.25.6, D10): that link opened /retailer on whatever retailer
   // session this browser already held — an invalid link must never
   // become a way into a shop's bills.
-  const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DueMate · Retailer link not found</title></head><body style="background:#f4f6f5;color:#14201a;font-family:system-ui,sans-serif;text-align:center;padding:4rem 1.25rem"><main aria-label="Retailer link not found"><p style="font-size:13px;font-weight:600;color:#136a4f">DueMate · Retailer</p><h1 style="font-size:2rem;font-weight:900">লিংকটি আর ব্যবহার করা যাবে না। <small lang="en">That link doesn&apos;t work.</small></h1><div style="max-width:28rem;margin:2rem auto 0;text-align:left;border:1px solid #e1e7e3;border-radius:.75rem;background:#ffffff;box-shadow:0 1px 2px rgba(16,32,26,.04),0 1px 3px rgba(16,32,26,.04);padding:1.5rem"><p style="font-size:.9rem;line-height:1.6;color:#56625b">পরিবেশকের কাছ থেকে নতুন লিংক নিন। <br>This retailer link is invalid, has expired, or has already been used — each link works exactly once and lasts 24 hours. Ask your distributor for a new link and open it again.</p><p style="font-size:.9rem;line-height:1.6;color:#56625b">Your phone number alone never opens your bills: only the secure link your distributor sends you does.</p></div></main></body></html>`;
+  const html = shell("Retailer link not found", ` aria-label="Retailer link not found"`,
+    `<h1 style="${H1}">লিংকটি আর ব্যবহার করা যাবে না।</h1><p lang="en" style="${SUB}">That link doesn&apos;t work.</p>` +
+    `<p style="${P}"><b>পরিবেশকের কাছ থেকে নতুন লিংক নিন।</b> প্রতিটি লিংক একবারই কাজ করে এবং ২৪ ঘণ্টা থাকে।</p>` +
+    `<p lang="en" style="${SMALL}">This retailer link is invalid, has expired, or has already been used — each link works exactly once and lasts 24 hours. Ask your distributor for a new link and open it again.</p>` + PHONE_NOTE);
   return new Response(html, { status: 404, headers: { "Content-Type": "text/html; charset=utf-8", ...REFERRER_POLICY } });
 }
 
@@ -55,7 +71,12 @@ export async function GET(req: Request) {
   const shopRow = await retailerShop(shopId).catch(() => undefined);
   const shopName = shopRow ? shopRow.name.replace(/[<>&"]/g, "") : "";
   const action = `/retailer/link?token=${encodeURIComponent(token)}`;
-  const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DueMate · Retailer link</title></head><body style="background:#f4f6f5;color:#14201a;font-family:system-ui,sans-serif;text-align:center;padding:4rem 1.25rem"><p style="font-size:13px;font-weight:600;color:#136a4f">DueMate · Retailer</p><h1 style="font-size:2rem;font-weight:900">আপনার বিল খুলুন। <small lang="en">Open your bills — this link works once.</small></h1><div style="max-width:28rem;margin:2rem auto 0;text-align:left;border:1px solid #e1e7e3;border-radius:.75rem;background:#ffffff;box-shadow:0 1px 2px rgba(16,32,26,.04),0 1px 3px rgba(16,32,26,.04);padding:1.5rem"><p style="font-size:.9rem;line-height:1.6;color:#56625b">${shopName ? `Bills for <b>${shopName}</b>. ` : ""}Tap below to open your bills. The link works once and lasts 24 hours — after you open it, ask your distributor for a new link if you need one again.</p><p style="font-size:.9rem;line-height:1.6;color:#56625b">Your phone number alone never opens your bills: only the secure link your distributor sends you does.</p></div><form method="post" action="${action}" style="margin-top:2.5rem"><button type="submit" style="background:#136a4f;color:#fff;border:0;border-radius:.75rem;padding:.9rem 2rem;font-size:1rem;font-weight:700;cursor:pointer">বিল খুলুন · Open your bills</button></form></body></html>`;
+  const html = shell("Retailer link", "",
+    `<h1 style="${H1}">আপনার বিল খুলুন।</h1><p lang="en" style="${SUB}">Open your bills — this link works once.</p>` +
+    (shopName ? `<p style="${P}"><span lang="en">Bills for</span> <b>${shopName}</b></p>` : "") +
+    `<form method="post" action="${action}" style="margin:1.25rem 0 1.5rem"><button type="submit" style="width:100%;min-height:3.5rem;background:#136a4f;color:#fff;border:0;border-radius:.6rem;padding:.75rem 1rem;font:700 1.05rem system-ui,sans-serif;cursor:pointer">বিল খুলুন · Open your bills</button></form>` +
+    `<p style="${P}">প্রতিটি লিংক একবারই কাজ করে এবং ২৪ ঘণ্টা থাকে।</p>` +
+    `<p lang="en" style="${SMALL}">The link works once and lasts 24 hours — after you open it, ask your distributor for a new link if you need one again.</p>` + PHONE_NOTE);
   return new Response(html, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", ...REFERRER_POLICY } });
 }
 

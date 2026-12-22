@@ -10,7 +10,7 @@ const THREE_LOCAL = "/three.min.js";
 
 // Landing-page behaviour: scroll reveals, the hero card's pointer
 // tilt, and the 3D taka coin — deep green with a paper taka sign,
-// sitting in the hero flow between the intro and the buttons
+// beside the "A promise is not a payment" workflow (v0.28.0)
 // (Three.js, with a static fallback coin when WebGL is unavailable).
 // The coin cannot be verified spinning in the sandbox — WebGL is only
 // exercised in a real browser.
@@ -132,6 +132,10 @@ export default function LandingClient() {
       };
       drawFace();
       const face = new THREE.CanvasTexture(faceCanvas);
+      // v0.28.0: a cylinder's cap maps the picture a quarter turn round, so the
+      // taka sign lay on its side. Turn it back upright (both faces).
+      face.center.set(0.5, 0.5);
+      face.rotation = Math.PI / 2;
       // The ৳ on the coin face uses Hind Siliguri (v0.11.15) — load
       // that face explicitly and redraw once it is ready, so the coin
       // does not keep a system-font fallback glyph if init ran before
@@ -144,6 +148,7 @@ export default function LandingClient() {
           .then(() => {
             drawFace();
             face.needsUpdate = true;
+            if (reduced && !disposed) renderer.render(scene, camera);
           })
           .catch(() => {
             /* keep the first draw */
@@ -174,6 +179,10 @@ export default function LandingClient() {
       // z 4.9 with a 42° FOV frames the tilted coin inside the
       // square canvas at every spin angle.
       const COIN_Y = 0;
+      // v0.28.0: with reduced motion there is no frame loop, so the one still
+      // picture is redrawn after a resize, a late webfont, or coming into view
+      // (setSize clears the canvas and the coin used to vanish).
+      const still = () => { if (!disposed) renderer.render(scene, camera); };
 
       const layout = () => {
         const w = canvas.clientWidth || 140;
@@ -184,6 +193,7 @@ export default function LandingClient() {
         group.position.y = COIN_Y;
         group.position.x = 0;
         group.scale.set(1, 1, 1);
+        if (reduced) still();
       };
       layout();
       window.addEventListener("resize", layout);
@@ -200,6 +210,7 @@ export default function LandingClient() {
         io = new IntersectionObserver(
           (entries) => {
             inView = entries[0]?.isIntersecting ?? true;
+            if (reduced && inView) still();
           },
           { threshold: 0 }
         );

@@ -6,6 +6,7 @@ import { outcomeLabel } from "@/lib/follow-up";
 import { dhakaTodayISO, formatDateBD } from "@/lib/dates";
 import { formatTaka } from "@/lib/format";
 import FollowUpWorkflow from "../../../FollowUpWorkflow";
+import { Page, PageHeader } from "../../kit";
 import { TopBar } from "../../ui";
 import { dashboardSession } from "../../tenant";
 
@@ -24,6 +25,8 @@ const CONSENT_TEXT: Record<string, string> = {
   never: "Not given yet",
   incomplete: "Not given by the retailer (staff-only record)",
 };
+/** Dates inside a reason (lib/follow-up-case.ts) are stored ISO; staff read 22 Dec 2026. */
+const readable = (t: string) => t.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (d) => formatDateBD(d));
 const PREF: Record<string, string> = { phone: "Phone call", in_person: "In person / SR visit", retailer_link: "Bill link", whatsapp: "WhatsApp message" };
 
 export default async function FollowUpPage({ params, searchParams }: { params: Promise<{ invoiceId: string }>; searchParams?: Promise<{ mode?: string }> }) {
@@ -42,55 +45,64 @@ export default async function FollowUpPage({ params, searchParams }: { params: P
   const outsideHours = contact && !contact.insideHours ? contact.blocks.find((b) => b.key === "outside_hours")?.detail ?? null : null;
   const permissionMissing = c.blocks.some((b) => b.key === "no_permission");
   const brief: [string, React.ReactNode][] = [
+    ["This bill", <><b className="font-mono text-lg font-semibold tabular-nums">{formatTaka(c.invoice.remaining)}</b> open<span className="block text-xs text-vault-muted">Due {formatDateBD(c.invoice.dueDate)}</span></>],
     ["Phone", c.shop.usablePhone ?? <span className="text-[#7a5500]">No usable number</span>],
     ["Call permission", CONSENT_TEXT[c.consent]],
     ...(c.shop.preferredContact ? [["Prefers", PREF[c.shop.preferredContact] ?? c.shop.preferredContact] as [string, React.ReactNode]] : []),
-    ["This bill", <>{c.invoice.number} · <b>{formatTaka(c.invoice.remaining)}</b> open · due {formatDateBD(c.invoice.dueDate)}{c.invoice.daysOverdue > 0 ? ` · ${c.invoice.daysOverdue} day${c.invoice.daysOverdue === 1 ? "" : "s"} overdue` : ""}</>],
     ["All bills", <>{formatTaka(c.shopOwed)} owed in total</>],
     ["Last commitment", c.lastCommitment ? `${formatTaka(c.lastCommitment.amount)} by ${formatDateBD(c.lastCommitment.date)} · ${c.lastCommitment.status === "LOCKED" ? "confirmed by the retailer" : c.lastCommitment.status.toLowerCase()}` : "None"],
     ["Last follow-up", c.lastFollowUp ? `${outcomeLabel(c.lastFollowUp.result)} · ${formatDateBD(c.lastFollowUp.day)}${c.lastFollowUp.reviewOn ? ` · next on ${formatDateBD(c.lastFollowUp.reviewOn)}` : ""}` : "None recorded"],
   ];
+  // v0.28.0: one restriction message. Every reason is a line in it; the
+  // workflow beside it only says what can still be recorded.
+  const hard = c.blocks.some((b) => ["withdrawn", "disputed"].includes(b.key));
+  const stops = c.blocks.some((b) => b.blocksCall || b.blocksCollection);
+  const tone = hard ? "border-[#f0c1ba] bg-[#fdf1ef] text-[#7c1f15]" : stops ? "border-[#ecd894] bg-[#fdf6e2] text-[#5c4200]" : "border-[#c9d6e6] bg-[#f1f5fa] text-[#24466b]";
   return (
     <>
       <TopBar section="follow-up" hideTitle />
-      <div className="mx-auto max-w-[920px] px-5 pb-24 pt-5 min-[901px]:px-7">
-        <p className="text-sm"><a href="/dashboard/queue" className="text-vault-gold hover:text-vault-goldsoft">← Who to contact</a></p>
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
-          <h1 className="text-2xl font-semibold">
-            <a href={`/dashboard/shops/${c.shop.id}`} className="hover:text-vault-goldsoft">{c.shop.name}</a>
-          </h1>
-          <p className="text-right"><span className="block text-xs text-vault-muted">{c.invoice.number} open</span><span className="font-mono text-xl font-semibold tabular-nums">{formatTaka(c.invoice.remaining)}</span></p>
+      <Page>
+        <p className="text-sm"><a href="/dashboard/queue" className="inline-flex min-h-9 items-center text-vault-gold hover:text-vault-goldsoft">← Who to contact</a></p>
+        <PageHeader title={<a href={`/dashboard/shops/${c.shop.id}`} className="hover:text-vault-goldsoft">{c.shop.name}</a>}
+          sub={`Bill ${c.invoice.number}${c.invoice.daysOverdue > 0 ? ` · ${c.invoice.daysOverdue} day${c.invoice.daysOverdue === 1 ? "" : "s"} overdue` : ""}`} />
+        {/* v0.28.0: the brief and the restrictions come first on a phone and
+            stay in view beside the steps on a wide screen. */}
+        <div className="mt-4 grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+          <aside className="grid min-w-0 items-start gap-4 md:grid-cols-2 xl:sticky xl:top-4 xl:col-start-2 xl:row-start-1 xl:grid-cols-1">
+            {c.blocks.length > 0 && (
+              <section role="note" aria-label="Before you contact them — check" className={`rounded-xl border px-4 py-3 text-sm ${tone}`}>
+                <ul className="grid gap-3">
+                  {c.blocks.map((b) => (
+                    <li key={b.key}>
+                      <p className="font-semibold">{readable(b.title)}</p>
+                      <p>{readable(b.detail)}</p>
+                      {b.action && <p className="mt-1">{b.action.href ? <a href={b.action.href} className="font-semibold">{readable(b.action.text)} →</a> : readable(b.action.text)}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <section aria-label="Before you contact them" className="rounded-xl border border-hairline bg-surface shadow-card">
+              <h2 className="border-b border-hairline px-4 py-3 text-[0.95rem] font-semibold">Before you contact them</h2>
+              <dl className="grid grid-cols-[8.25rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 px-4 py-3 text-sm">
+                {brief.map(([k, v]) => <div key={k} className="contents"><dt className="text-vault-muted">{k}</dt><dd className="min-w-0 break-words">{v}</dd></div>)}
+              </dl>
+              <p className="border-t border-hairline px-4 py-2.5 text-xs text-vault-muted">For you — do not read this out before you know who you are speaking with.</p>
+            </section>
+          </aside>
+          <div className="min-w-0 xl:col-start-1 xl:row-start-1">
+            <FollowUpWorkflow
+              mode={mode === "visit" ? "visit" : mode === "inbound" ? "inbound" : "call"}
+              c={{
+                shopId: c.shop.id, shopName: c.shop.name, phone: c.shop.usablePhone, invoiceId: c.invoice.id, number: c.invoice.number,
+                remaining: c.invoice.remaining, dueDate: c.invoice.dueDate, dueLabel: formatDateBD(c.invoice.dueDate), version: c.invoice.version, canCall: c.canCall, canCollect: c.canCollect,
+                permissionMissing, withdrawn: c.consent === "withdrawn", outsideHours, distributorName: workspace?.name ?? "your distributor",
+                staffName: session.username, today: todayISO, openProposal: c.openProposal ? { id: c.openProposal.id, amount: c.openProposal.amount, date: c.openProposal.date } : null,
+              }}
+            />
+          </div>
         </div>
-        {/* v0.27.0: the brief as label/value tiles (same facts, same order). */}
-        <section aria-label="Before you contact them" className="mt-3 rounded-xl border border-hairline bg-vault-panel p-4 shadow-card">
-          <h2 className="text-xs font-semibold text-vault-muted">For you — do not read this out before you know who you are speaking with</h2>
-          <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-            {brief.map(([k, v]) => <div key={k} className="min-w-0 rounded-lg bg-[#f7f9f8] px-3 py-2"><dt className="text-xs text-vault-muted">{k}</dt><dd className="mt-0.5 min-w-0 break-words">{v}</dd></div>)}
-          </dl>
-        </section>
-        {c.blocks.length > 0 && (
-          <section aria-label="Before you contact them — check" className="mt-3 grid gap-2">
-            {c.blocks.map((b) => (
-              <div key={b.key} role="note" className={`rounded-lg border px-4 py-3 text-sm ${["withdrawn", "disputed"].includes(b.key) ? "border-[#f0c1ba] bg-[#fdf1ef] text-[#7c1f15]" : b.blocksCall || b.blocksCollection ? "border-[#e6c770] bg-[#fbf1d3] text-[#4a3500]" : "border-hairline bg-vault-panel"}`}>
-                <p className="font-semibold">{b.title}</p>
-                <p>{b.detail}</p>
-                {b.action && <p className="mt-1">{b.action.href ? <a href={b.action.href} className="font-semibold ">{b.action.text}</a> : b.action.text}</p>}
-              </div>
-            ))}
-          </section>
-        )}
-        <div className="mt-5">
-          <FollowUpWorkflow
-            mode={mode === "visit" ? "visit" : mode === "inbound" ? "inbound" : "call"}
-            c={{
-              shopId: c.shop.id, shopName: c.shop.name, phone: c.shop.usablePhone, invoiceId: c.invoice.id, number: c.invoice.number,
-              remaining: c.invoice.remaining, dueDate: c.invoice.dueDate, dueLabel: formatDateBD(c.invoice.dueDate), version: c.invoice.version, canCall: c.canCall, canCollect: c.canCollect,
-              permissionMissing, withdrawn: c.consent === "withdrawn", outsideHours, distributorName: workspace?.name ?? "your distributor",
-              staffName: session.username, today: todayISO, openProposal: c.openProposal ? { id: c.openProposal.id, amount: c.openProposal.amount, date: c.openProposal.date } : null,
-            }}
-          />
-        </div>
-      </div>
+      </Page>
     </>
   );
 }

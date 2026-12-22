@@ -1,6 +1,6 @@
 import { recentEvidence } from "@/lib/db";
 import { netFace } from "@/lib/db";
-import { listInvoices, listPromises, getShopRule, listReceipts, paidTotalForInvoice, listInstalmentPlans, getDeliveryForPromise } from "@/lib/db";
+import { listInvoices, coveredByPromise, listPromises, getShopRule, listReceipts, paidTotalForInvoice, listInstalmentPlans, getDeliveryForPromise } from "@/lib/db";
 import { evidenceSummary } from "@/lib/delivery-evidence";
 import PromisePanel from "../../PromisePanel";
 import ConfirmedCommitments from "../../ConfirmedCommitments";
@@ -12,7 +12,7 @@ import { dashboardDistributorId } from "../tenant";
 import { formatDateBD, dhakaTodayISO, isPromiseExpired } from "@/lib/dates";
 import { formatTaka } from "@/lib/format";
 import { displayUsername } from "@/lib/ui";
-import { Disclosure, PageHeader, StatTile } from "../kit";
+import { Card, Chip, Disclosure, Page, PageHeader, StatTile, WithRail, moneyCls, tableCls, tdCls, thCls } from "../kit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -33,43 +33,52 @@ export default async function PromisesPage() {
   // expired on this page even before the startup job persists it.
   const todayISO = dhakaTodayISO();
 
+  const toRow = async (p: (typeof promises)[number], expired = false) => {
+    const rule = p.shop_id ? await getShopRule(p.shop_id) : { shiftPerLateDay: 1, maxShiftDays: 7 };
+    // Outstanding balance (v0.11.16): what is still owed on this
+    // invoice — the invoice amount minus matched payments — so the
+    // page can show the exact promise against what is actually left.
+    const invoice = invoices.find((i) => i.id === p.invoice_id);
+    const outstanding = invoice ? Math.max(0, netFace(invoice) - await paidTotalForInvoice(invoice.id)) : p.amount;
+    // Delivery evidence (v0.15.0, Batch 4, audit J-P1-11): the
+    // latest delivery for this promise, so the Two-Way Promise's
+    // fairness claim can be shown on the promise itself — its
+    // structured note, its photo reference, or the honest flag that
+    // nothing was recorded. No delivery yet means no evidence line.
+    const delivery = await getDeliveryForPromise(p.id);
+    const summary = delivery ? evidenceSummary(delivery) : null;
+    return {
+      id: p.id,
+      label: `${p.shop_name} · ${p.invoice_number} · ${formatTaka(p.amount)}`,
+      promisedDate: p.promised_date,
+      originalPromisedDate: p.original_promised_date ?? null,
+      deliveryLateDays: p.delivery_late_days,
+      ruleShiftPerLateDay: rule.shiftPerLateDay,
+      ruleMaxShiftDays: rule.maxShiftDays,
+      amount: p.amount,
+      covered: (await coveredByPromise(p.invoice_id)).get(p.id) ?? 0,
+      expired,
+      outstanding,
+      invoiceNumber: p.invoice_number ?? invoice?.number ?? "",
+      shopName: p.shop_name ?? "",
+      deliveryId: delivery?.id ?? null,
+      deliveryEvidenceText: summary?.text ?? "",
+      deliveryHasPhoto: summary?.hasPhoto ?? false,
+      deliveryHasEvidence: summary !== null && summary.kind !== "none",
+    };
+  };
+  // v0.17.0, F-01: an expired promise is not locked — it reads in
+  // the broken history below, not here, and the panel cannot close
+  // it (a paid-late promise closes through settlement, as KEPT).
   const lockedPromises = await Promise.all(promises
-    // v0.17.0, F-01: an expired promise is not locked — it reads in
-    // the broken history below, not here, and the panel cannot close
-    // it (a paid-late promise closes through settlement, as KEPT).
-    .filter((p) => p.status === "LOCKED" && !isPromiseExpired(p.status, p.promised_date, todayISO))
-    .map(async (p) => {
-      const rule = p.shop_id ? await getShopRule(p.shop_id) : { shiftPerLateDay: 1, maxShiftDays: 7 };
-      // Outstanding balance (v0.11.16): what is still owed on this
-      // invoice — the invoice amount minus matched payments — so the
-      // page can show the exact promise against what is actually left.
-      const invoice = invoices.find((i) => i.id === p.invoice_id);
-      const outstanding = invoice ? Math.max(0, netFace(invoice) - await paidTotalForInvoice(invoice.id)) : p.amount;
-      // Delivery evidence (v0.15.0, Batch 4, audit J-P1-11): the
-      // latest delivery for this promise, so the Two-Way Promise's
-      // fairness claim can be shown on the promise itself — its
-      // structured note, its photo reference, or the honest flag that
-      // nothing was recorded. No delivery yet means no evidence line.
-      const delivery = await getDeliveryForPromise(p.id);
-      const summary = delivery ? evidenceSummary(delivery) : null;
-      return {
-        id: p.id,
-        label: `${p.shop_name} · ${p.invoice_number} · ${formatTaka(p.amount)}`,
-        promisedDate: p.promised_date,
-        originalPromisedDate: p.original_promised_date ?? null,
-        deliveryLateDays: p.delivery_late_days,
-        ruleShiftPerLateDay: rule.shiftPerLateDay,
-        ruleMaxShiftDays: rule.maxShiftDays,
-        amount: p.amount,
-        outstanding,
-        invoiceNumber: p.invoice_number ?? invoice?.number ?? "",
-        shopName: p.shop_name ?? "",
-        deliveryId: delivery?.id ?? null,
-        deliveryEvidenceText: summary?.text ?? "",
-        deliveryHasPhoto: summary?.hasPhoto ?? false,
-        deliveryHasEvidence: summary !== null && summary.kind !== "none",
-      };
-    }));
+    .filter((p) => p.status === "LOCKED" && !isPromiseExpired(p.status, p.promised_date, todayISO)).map((p) => toRow(p)));
+  // v0.28.0 (F9): our own late delivery can still be recorded after the
+  // date passed. Only the bill's newest promise, and only on an open bill.
+  const latePromises = await Promise.all(promises
+    .filter((p) => ((p.status === "BROKEN" && !!p.expired_at) || isPromiseExpired(p.status, p.promised_date, todayISO))
+      && !promises.some((x) => x.invoice_id === p.invoice_id && x.id > p.id)
+      && ["OPEN", "DELIVERY_REVIEW"].includes(invoices.find((i) => i.id === p.invoice_id)?.status ?? ""))
+    .slice(0, 50).map((p) => toRow(p, true)));
 
   const receipts = await listReceipts(distributorId);
   // Broken promises — the history (v0.17.0, F-01): promises that did
@@ -105,113 +114,133 @@ export default async function PromisesPage() {
     listProposals(distributorId, { open: true, limit: 100 }),
     listDistributorCommitments(distributorId, { open: true, limit: 100 }),
   ]);
-  // v0.27.0: each part of the page is a card; the four counts lead as tiles.
-  const sec = "scroll-mt-4 rounded-xl border border-hairline bg-surface p-4 shadow-card sm:p-5";
+  // v0.28.0: each state is its own card with one status in the header
+  // (waiting / agreed / missed / our side), so rows carry only facts. The
+  // side rail holds the one form that acts on a confirmed commitment, then
+  // our own promises and the receipts.
+  const missed = brokenPromises.slice(0, 50);
   return (
     <>
       <TopBar section="commitments" hideTitle />
-      <div className="mx-auto grid max-w-[1100px] grid-cols-[minmax(0,1fr)] gap-5 px-5 pb-24 pt-5 min-[901px]:px-7">
-        <div>
-          <PageHeader title="Commitments" sub="Proposal → the retailer answers → confirmed commitment → kept or missed. A commitment is never a payment." />
-          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatTile label="Waiting for the retailer" value={awaiting.length} hint="Proposals sent" href="#proposals" icon="clock" tone={awaiting.length ? "info" : undefined} />
-            <StatTile label="Confirmed commitments" value={lockedPromises.length} hint="Agreed — not money yet" href="#confirmed" icon="calendar" />
-            <StatTile label="Missed" value={brokenPromises.length} hint="Back in Follow-up" href="#confirmed" icon="alert" tone={brokenPromises.length ? "stop" : undefined} />
-            <StatTile label="What we promised" value={ourOpen.length} hint="Open distributor commitments" href="#ours" icon="agreements" tone={ourOpen.some((c) => c.overdue) ? "warn" : undefined} />
-          </div>
+      <Page>
+        <PageHeader title="Commitments" sub="What retailers agreed to pay, and what we agreed to do. A commitment is never a payment." />
+        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatTile label="Waiting for the retailer" value={awaiting.length} hint="Proposals, not agreed yet" href="#proposals" tone={awaiting.length ? "info" : undefined} />
+          <StatTile label="Confirmed commitments" value={lockedPromises.length} hint="Agreed — not money yet" href="#confirmed" />
+          <StatTile label="Missed" value={brokenPromises.length} hint="Back in Follow-up" href="#missed" tone={brokenPromises.length ? "stop" : undefined} />
+          <StatTile label="What we promised" value={ourOpen.length} hint="Our open tasks" href="#ours" tone={ourOpen.some((c) => c.overdue) ? "warn" : undefined} />
         </div>
-        <Disclosure summary="How commitments and the weekly limit work">
-        <p className="max-w-3xl">
-          Discussion → <b>proposal</b> (staff record it after talking with the retailer, in Follow-up) → <b>the retailer answers</b> on their own link, or staff record the answer in person with the retailer present (staff-attested) → <b>confirmed commitment</b> → kept or missed.
-          A commitment is never a payment: a bill goes down only when money is verified.
-          The retailer sets one weekly limit shared across every distributor they deal with; you see only your own commitments — never another distributor&apos;s promises, and never how much room is left. The limit figure itself is owner-only: the workspace owner can see it on the shop profile, other staff see only whether a proposal fits.
-        </p>
+        <Disclosure className="my-3" summary="How commitments and the weekly limit work">
+          <p className="max-w-3xl">
+            Discussion → <b>proposal</b> (staff record it after talking with the retailer, in Follow-up) → <b>the retailer answers</b> on their own link, or staff record the answer in person with the retailer present (staff-attested) → <b>confirmed commitment</b> → kept or missed.
+            A commitment is never a payment: a bill goes down only when money is verified.
+          </p>
+          <p className="max-w-3xl">
+            The retailer sets one weekly limit shared across every distributor they deal with; you see only your own commitments — never another distributor&apos;s promises, and never how much room is left. The limit figure itself is owner-only: the workspace owner can see it on the shop profile, other staff see only whether a proposal fits.
+          </p>
         </Disclosure>
 
-        <section id="proposals" aria-labelledby="proposals-h" className={sec}>
-          <h2 id="proposals-h" className="text-base font-semibold">Waiting for the retailer&apos;s answer · {awaiting.length}</h2>
-          <p className="mt-0.5 text-sm text-vault-muted">Nothing to do unless the retailer has not seen the terms — send their review link from the follow-up page. There is no confirm button here: the retailer answers on their link, or staff record their answer in person with the retailer present.</p>
-          <div className="mt-2"><ProposalList rows={awaiting.map((p) => ({ id: p.id, shopId: p.shop_id, shopName: p.shop_name, invoiceNumber: p.invoice_number, amount: Number(p.amount),
-            date: p.promised_date, proposedBy: p.proposed_by, retailerSaidYes: p.retailer_said_yes, channel: p.channel, recordedBy: p.recorded_by_name, createdAt: new Date(p.created_at).toISOString() }))} /></div>
-        </section>
+        <WithRail rail={<>
+          <Card id="deliveries" title="Update a commitment">
+            <PromisePanel lockOptions={[]} lockedPromises={[...lockedPromises, ...latePromises]} showPropose={false} />
+          </Card>
 
-        <section id="confirmed" aria-labelledby="confirmed-h" className={sec}>
-          <h2 id="confirmed-h" className="text-base font-semibold">Confirmed commitments · {lockedPromises.length}</h2>
-          <ConfirmedCommitments rows={lockedPromises} />
-          {brokenPromises.length > 0 && (<>
-            <h3 className="mt-4 text-sm font-semibold">Missed · {brokenPromises.length}</h3>
-            <ul className="mt-1 divide-y divide-hairline rounded-lg border border-hairline bg-vault-panel text-sm">
-              {brokenPromises.slice(0, 50).map((p) => (
-                <li key={p.id} className="flex flex-wrap justify-between gap-2 px-3 py-2">
-                  <span><b>{p.shop_name}</b> · {p.invoice_number} · {formatTaka(p.amount)} by {formatDateBD(p.promised_date)}</span>
-                  <span className="text-[#7a5500]">{(p.expired_at && p.expired_at !== "") || isPromiseExpired(p.status, p.promised_date, todayISO) ? "Date passed — not paid" : "Marked missed"}</span>
-                </li>))}
-            </ul>
-            <p className="mt-1 text-xs text-vault-muted">A missed commitment returns to Follow-up, where new terms can be proposed and answered.</p>
-          </>)}
-        </section>
+          <Card id="ours" title={`What we promised retailers · ${ourOpen.length} open`} chip={ourOpen.some((c) => c.overdue) ? <Chip tone="warn">Some are late</Chip> : undefined}>
+            {ourOpen.length === 0 ? <p className="text-sm text-vault-muted">None open. Record one on a retailer&apos;s profile (for example: send a corrected bill, collect returns).</p> : (
+              <ul className="-my-1 divide-y divide-hairline text-sm">{ourOpen.map((c) => (
+                <li key={c.id} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2.5">
+                  <span className="min-w-0 flex-1 basis-64"><a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href={`/dashboard/shops/${c.shop_id}#agreements`}>{c.shop_name}</a>
+                    <span className="block">{DISTRIBUTOR_COMMITMENT_KINDS[c.kind as keyof typeof DISTRIBUTOR_COMMITMENT_KINDS] ?? c.kind} — {c.description}</span></span>
+                  <span className="text-xs text-vault-muted">{c.assigned_name ? displayUsername(c.assigned_name) : "Nobody assigned"} · <span className={c.overdue ? "font-semibold text-[#a1261b]" : ""}>{c.overdue ? `Late — was due ${formatDateBD(c.due_date)}` : `Due ${formatDateBD(c.due_date)}`}</span></span></li>))}</ul>
+            )}
+          </Card>
 
-        <section id="ours" aria-labelledby="ours-h" className={sec}>
-          <h2 id="ours-h" className="text-base font-semibold">What we promised retailers · {ourOpen.length} open</h2>
-          {ourOpen.length === 0 ? <p className="text-sm text-vault-muted">None open. Record one on a retailer&apos;s profile (for example: send a corrected bill, collect returns).</p> : (
-            <ul className="mt-2 divide-y divide-hairline rounded-lg border border-hairline bg-vault-panel text-sm">{ourOpen.map((c) => (
-              <li key={c.id} className="px-3 py-2"><a className="font-semibold text-vault-ink hover:text-vault-goldsoft" href={`/dashboard/shops/${c.shop_id}#agreements`}>{c.shop_name}</a> · {DISTRIBUTOR_COMMITMENT_KINDS[c.kind as keyof typeof DISTRIBUTOR_COMMITMENT_KINDS] ?? c.kind} — {c.description}
-                <span className={`block text-xs ${c.overdue ? "font-semibold text-[#a1261b]" : "text-vault-muted"}`}>{c.overdue ? `Late — was due ${formatDateBD(c.due_date)}` : `Due ${formatDateBD(c.due_date)}`}{c.assigned_name ? ` · ${displayUsername(c.assigned_name)}` : " · nobody assigned"}</span></li>))}</ul>
+          <Card id="receipts" title={<>Receipt history · {receipts.length} kept commitment{receipts.length === 1 ? "" : "s"}</>}
+            footer={<>Voluntary · positive only · no score. Anyone with the code can check a receipt, without signing in.</>}>
+            {receipts.length === 0 ? <p className="text-sm text-vault-muted">No kept commitments yet.</p> : (
+              <ul className="-my-1 divide-y divide-hairline text-sm">
+                {receipts.map((r) => (
+                  <li key={r.code} className="flex flex-wrap items-center justify-between gap-x-4 py-1.5">
+                    <span className="min-w-0 flex-1 basis-56"><b className="font-semibold">{r.shop_name}</b> · {r.invoice_number}<span className="block font-mono text-xs text-vault-muted">#{r.code}</span></span>
+                    <span className="tabular-nums"><b className="font-semibold">{formatTaka(r.amount)}</b> · {formatDateBD(r.promised_date)}</span>
+                    <a href={`/receipts/verify?code=${r.code}`} className="inline-flex min-h-11 items-center font-semibold text-vault-gold hover:text-vault-goldsoft">Check →</a>
+                  </li>))}
+              </ul>
+            )}
+            {evidence.length > 0 && (
+              <Disclosure className="mt-3" summary={`Agreement and payment evidence codes (${evidence.length})`}>
+                <ul className="divide-y divide-hairline">{evidence.map((e) => <li key={e.code} className="flex flex-wrap items-center gap-x-2 py-1">{e.invoice_number} · {e.kind} · {formatTaka(e.amount)} · {e.provenance} · {e.environment} <a className="inline-flex min-h-9 items-center font-mono font-semibold text-vault-gold hover:text-vault-goldsoft" href={`/receipts/verify?code=${e.code}`}>{e.code}</a></li>)}</ul>
+              </Disclosure>
+            )}
+          </Card>
+        </>}>
+          <Card id="proposals" title={`Waiting for the retailer’s answer · ${awaiting.length}`} chip={awaiting.length ? <Chip tone="info">Not agreed yet</Chip> : undefined}
+            footer={awaiting.length ? <>The retailer answers on their link (send it from Follow-up), or in person with staff recording it.</> : undefined}>
+            <ProposalList rows={awaiting.map((p) => ({ id: p.id, shopId: p.shop_id, shopName: p.shop_name, invoiceNumber: p.invoice_number, amount: Number(p.amount),
+              date: p.promised_date, proposedBy: p.proposed_by, retailerSaidYes: p.retailer_said_yes, channel: p.channel, recordedBy: p.recorded_by_name, createdAt: new Date(p.created_at).toISOString() }))} />
+          </Card>
+
+          <Card id="confirmed" title={`Confirmed commitments · ${lockedPromises.length}`} chip={lockedPromises.length ? <Chip tone="ok">Agreed</Chip> : undefined}>
+            <ConfirmedCommitments rows={lockedPromises} />
+          </Card>
+
+          {brokenPromises.length > 0 && (
+            <Card id="missed" title={`Missed · ${brokenPromises.length}`} chip={<Chip tone="stop">Not paid as agreed</Chip>}
+              footer={<>New terms can be proposed in Follow-up. If our delivery was late, record it under Update a commitment.{brokenPromises.length > missed.length ? ` First ${missed.length} shown.` : ""}</>}>
+              <div className="-mx-4 -my-3">
+                <table className={tableCls}>
+                  <caption className="sr-only">Missed commitments</caption>
+                  <thead><tr>
+                    <th scope="col" className={thCls + " pl-4"}>Retailer</th>
+                    <th scope="col" className={thCls + " hidden sm:table-cell"}>Bill</th>
+                    <th scope="col" className={thCls + " pr-4 text-right sm:pr-3"}>Promised</th>
+                    <th scope="col" className={thCls + " hidden sm:table-cell"}>Promised for</th>
+                    <th scope="col" className={thCls + " hidden pr-4 sm:table-cell"}>Why it is here</th>
+                  </tr></thead>
+                  <tbody>{missed.map((p) => {
+                    const why = (p.expired_at && p.expired_at !== "") || isPromiseExpired(p.status, p.promised_date, todayISO) ? "Date passed — not paid" : "Marked missed";
+                    return (
+                      <tr key={p.id} className="[&:last-child>td]:border-b-0">
+                        <td className={tdCls + " pl-4"}><span className="font-semibold">{p.shop_name}</span><span className="block text-xs text-vault-muted sm:hidden">{p.invoice_number} · {why}</span></td>
+                        <td className={tdCls + " hidden whitespace-nowrap text-vault-muted sm:table-cell"}>{p.invoice_number}</td>
+                        <td className={`${tdCls} ${moneyCls} pr-4 font-semibold sm:pr-3`}>{formatTaka(p.amount)}<span className="block font-vaultbody text-xs font-normal text-vault-muted sm:hidden">by {formatDateBD(p.promised_date)}</span></td>
+                        <td className={tdCls + " hidden whitespace-nowrap sm:table-cell"}>{formatDateBD(p.promised_date)}</td>
+                        <td className={tdCls + " hidden pr-4 text-vault-muted sm:table-cell"}>{why}</td>
+                      </tr>);
+                  })}</tbody>
+                </table>
+              </div>
+            </Card>
           )}
-        </section>
 
-        <section id="deliveries" aria-labelledby="deliveries-h" className={sec}>
-          <h2 id="deliveries-h" className="text-base font-semibold">Deliveries and closing a commitment</h2>
-          <p className="text-sm text-vault-muted">Record a delivery with evidence (a late delivery moves the commitment date by the shop&apos;s rule), or close a commitment as kept or missed.</p>
-          <div className="mt-3"><PromisePanel lockOptions={[]} lockedPromises={lockedPromises} showPropose={false} /></div>
-        </section>
-
-        {planGroups.size > 0 && (
-          <section aria-labelledby="plans-h" className={sec}>
-            <h2 id="plans-h" className="text-base font-semibold">Instalment plans</h2>
-            <div className="mt-2 grid gap-4">
-              {[...planGroups.entries()].map(([invoiceId, rows]) => {
-                const first = rows[0];
-                const total = rows.length;
-                const invoice = invoices.find((i) => i.id === invoiceId);
-                const hasLocked = promises.some((p) => p.invoice_id === invoiceId && p.status === "LOCKED" && !isPromiseExpired(p.status, p.promised_date, todayISO));
-                const next = rows.find((r) => r.status === "TO_ARRANGE");
-                return (
-                  <div key={invoiceId} className="rounded-lg border border-hairline bg-vault-panel px-3 py-2">
-                    <b className="text-sm">{first.shop_name} · {first.invoice_number} — plan of {total}</b>
-                    <div className="mt-1 space-y-1">
-                      {rows.map((r) => (
-                        <div key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                          <span>{r.plan_index} of {total}</span><span><b>{formatTaka(r.amount)}</b></span><span>Due <b>{formatDateBD(r.due_date)}</b></span>
-                          <span className="text-vault-muted">{planStatusLabel[r.status] ?? r.status}</span>
-                          {next && r.id === next.id && invoice?.status === "OPEN" && !hasLocked && <InstalmentPlanLock invoiceId={invoiceId} amount={r.amount} dueDate={r.due_date} />}
-                        </div>))}
-                    </div>
-                  </div>);
-              })}
-            </div>
-          </section>
-        )}
-
-        <section aria-labelledby="receipts-h" className={sec}>
-          <h2 id="receipts-h" className="text-base font-semibold">Receipt history · {receipts.length} kept commitment{receipts.length === 1 ? "" : "s"}</h2>
-          <p className="text-sm text-vault-muted">Voluntary · positive only · no score. Each kept commitment gets a receipt anyone can check, without signing in.</p>
-          {receipts.length > 0 && (
-            <ul className="mt-2 divide-y divide-hairline rounded-lg border border-hairline bg-vault-panel text-sm">
-              {receipts.map((r) => (
-                <li key={r.code} className="flex flex-wrap justify-between gap-2 px-3 py-2">
-                  <span><b className="font-mono">#{r.code}</b> · {r.shop_name} · {r.invoice_number} · {formatTaka(r.amount)} · {formatDateBD(r.promised_date)}</span>
-                  <a href={`/receipts/verify?code=${r.code}`} className="font-semibold text-vault-gold hover:text-vault-goldsoft">Check →</a>
-                </li>))}
-            </ul>
+          {planGroups.size > 0 && (
+            <Card id="plans" title={`Instalment plans · ${planGroups.size}`}>
+              <div className="-my-3 divide-y divide-hairline">
+                {[...planGroups.entries()].map(([invoiceId, rows]) => {
+                  const first = rows[0];
+                  const total = rows.length;
+                  const invoice = invoices.find((i) => i.id === invoiceId);
+                  const hasLocked = promises.some((p) => p.invoice_id === invoiceId && p.status === "LOCKED" && !isPromiseExpired(p.status, p.promised_date, todayISO));
+                  const next = rows.find((r) => r.status === "TO_ARRANGE");
+                  return (
+                    <div key={invoiceId} className="py-3">
+                      <h3 className="text-sm font-semibold">{first.shop_name} · {first.invoice_number} — plan of {total}</h3>
+                      <ul className="mt-1 text-sm">
+                        {rows.map((r) => (
+                          <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-1">
+                            <span className="text-vault-muted">{r.plan_index} of {total}</span><b className="font-semibold tabular-nums">{formatTaka(r.amount)}</b><span>Due {formatDateBD(r.due_date)}</span>
+                            <span className="text-vault-muted">{planStatusLabel[r.status] ?? r.status}</span>
+                            {next && r.id === next.id && invoice?.status === "OPEN" && !hasLocked && <InstalmentPlanLock invoiceId={invoiceId} amount={r.amount} dueDate={r.due_date} />}
+                          </li>))}
+                      </ul>
+                    </div>);
+                })}
+              </div>
+            </Card>
           )}
-          {evidence.length > 0 && (
-            <details className="mt-3 text-sm"><summary className="cursor-pointer text-vault-gold">Agreement and payment evidence codes ({evidence.length})</summary>
-              <ul className="mt-2 space-y-1">{evidence.map((e) => <li key={e.code}>{e.invoice_number} · {e.kind} · {formatTaka(e.amount)} · {e.provenance} · {e.environment} · <a className="font-mono text-vault-gold hover:text-vault-goldsoft" href={`/receipts/verify?code=${e.code}`}>{e.code}</a></li>)}</ul>
-            </details>
-          )}
-        </section>
-      </div>
+
+        </WithRail>
+      </Page>
     </>
   );
 }

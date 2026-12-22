@@ -5,7 +5,7 @@ import { toWaMeNumber, whatsappUrl } from "../lib/phones.ts";
 import { copyText } from "../lib/clipboard.ts";
 // v0.16.0, P2 batch, audit J-P2-03: the shop picker uses the
 // shared atoms now (focus ring included).
-import { inputCls } from "@/lib/ui";
+import { inputCls, ghostBtn, goldBtn } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
 
 // Staff-only panel (v0.11.0, Phase 1 item 1b): generate a signed
@@ -39,6 +39,9 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  const [copyFailed, setCopyFailed] = useState(false);
  const [qr, setQr] = useState<string | null>(null);
  const [mintedFor, setMintedFor] = useState<string | null>(null);
+
+ // v0.28.0: one readable expiry, used wherever the link is shown.
+ const until = expiresAt ? new Date(expiresAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "24 hours from now";
 
  // Dropdown refresh: after a router.refresh() the shops prop can
  // change under the panel — never point at a shop no longer listed.
@@ -182,46 +185,39 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
 
  return (
  <div>
- {shops.length > 1 && <p className="mt-3 text-sm text-vault-muted">One private link per shop. Lasts 24 hours.</p>}
- {shops.length > 1 && <select
- className={inputCls + " mt-4"}
+ {shops.length > 1 && <label className="mt-3 block text-sm font-medium">Shop<select
+ className={inputCls + " mt-1"}
  value={selShopId}
  onChange={(e) => { setShopId(Number(e.target.value)); setLink(null); setMintedFor(null); setMsg(null); setCopied(false); setCopyFailed(false); }}
  >
  {shops.map((s) => (
  <option key={s.id} value={s.id} className="text-black">{s.name}{s.phone ? ` (${s.phone})` : ""}</option>
  ))}
- </select>}
- <button
- onClick={makeAndSend}
- disabled={busy || !selShopId || !waUsable}
- className="mt-3 w-full rounded-lg bg-[#25D366] px-5 py-2.5 text-sm font-bold text-[#062b16] transition-colors hover:bg-[#1eb856] disabled:cursor-not-allowed disabled:bg-black/[0.06] disabled:text-vault-muted/60"
- >
+ </select></label>}
+ <button type="button" onClick={makeAndSend} disabled={busy || !selShopId || !waUsable} className={goldBtn + " mt-3 min-h-11 w-full !px-3"}>
  {busy ? "Making link…" : "Make a one-time link and send on WhatsApp"}
  </button>
  {!waUsable && (
  <p className="mt-1 text-xs text-vault-muted">Add the shop&apos;s phone number to send on WhatsApp.</p>
  )}
- <button
- onClick={copy}
- disabled={busy || !selShopId}
- className="mt-2 w-full rounded-lg border border-hairline px-4 py-2 text-sm font-semibold text-vault-ink/80 transition-colors hover:border-vault-gold hover:text-vault-ink disabled:cursor-not-allowed disabled:border-hairline disabled:text-vault-muted/60"
- >
+ <button type="button" onClick={copy} disabled={busy || !selShopId} className={ghostBtn + " mt-2 min-h-11 w-full"}>
  {copied && link ? "✓ Copied" : "Copy link"}
  </button>
  {link && (copied || copyFailed) && (
- <div role="status" className={`mt-2 rounded-lg border px-3 py-2 text-sm ${copied ? "border-[#bcdcc4] bg-[#eef7f0] text-[#1d5b2c]" : "border-[#ecd894] bg-[#fdf6e2] text-[#5c4200]"}`}>
+ <div role="status" className={`mt-3 rounded-lg border px-3 py-2 text-sm ${copied ? "border-[#bcdcc4] bg-[#eef7f0] text-[#1d5b2c]" : "border-[#ecd894] bg-[#fdf6e2] text-[#5c4200]"}`}>
  <p className="font-semibold">{copied ? `Copied the bill link for ${mintedFor ?? shop?.name}.` : "Not copied — copy it by hand:"}</p>
  <input readOnly aria-label="Bill link" value={link} onFocus={(e) => e.currentTarget.select()} className={inputCls + " mt-1 font-mono text-xs"} />
- <p className="mt-1 text-xs">One use · valid until {expiresAt ? new Date(expiresAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "24 hours from now"}.</p>
  </div>
  )}
+ {msg && <p role={msg.startsWith("Link made — WhatsApp") ? "status" : "alert"} className={`mt-3 text-sm leading-relaxed ${msg.startsWith("✕") ? "text-[#b3261e]" : ""}`}>{msg}</p>}
  {link && (
- <div className="mt-4">
- <p role="status" className="text-sm font-semibold text-accent">Link made for {mintedFor ?? shop?.name} — send it to that shop only. Opening it in this browser replaces any retailer view already open here.</p>
+ <div className="mt-3 border-t border-hairline pt-3">
+ <p role="status" className="text-sm font-semibold text-accent">Link made for {mintedFor ?? shop?.name} — send it to that shop only.</p>
+ <p className="mt-1 text-xs text-vault-muted">One use · valid until {until}. Opening it in this browser replaces any retailer view already open here.</p>
+ {!secretConfigured && <p className="mt-1 text-xs text-[#6b4a00]">Warning: RETAILER_LINK_SECRET is not set — this link dies when the server restarts.</p>}
  <a href={link} target="_blank" rel="noreferrer" className="mt-2 block break-all rounded-lg border border-hairline bg-paper px-3 py-2 font-mono text-xs font-semibold text-accent">{link}</a>
  {qr && (
- <div className="mt-4 text-center">
+ <div className="mt-3 text-center">
  <a href={link} target="_blank" rel="noreferrer" aria-label="Open the retailer link (same as scanning the QR code)" className="inline-block rounded-lg focus:outline-none focus:ring-2 focus:ring-vault-gold">
  <img
  src={qr}
@@ -231,18 +227,11 @@ export default function RetailerLinkPanel({ shops }: { shops: { id: number; name
  className="mx-auto rounded-lg border border-hairline bg-white p-2"
  />
  </a>
- <p className="mt-2 text-xs text-vault-muted">
- Or scan this QR at the shop — it opens the same one-time link. Tapping the QR opens it here.
- </p>
+ <p className="mt-1 text-xs text-vault-muted">Or scan this QR at the shop — it opens the same one-time link.</p>
  </div>
  )}
- <p className="mt-2 text-xs text-vault-muted">
- Single-use, expires {expiresAt ? new Date(expiresAt).toLocaleString() : "in 24 hours"}.
- {!secretConfigured && " Warning: RETAILER_LINK_SECRET is not set — this link dies when the server restarts."}
- </p>
  </div>
  )}
- {msg && <p className="mt-3 text-sm leading-relaxed text-vault-ink/75">{msg}</p>}
  </div>
  );
 }

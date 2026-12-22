@@ -7,7 +7,7 @@ import { inputCls, ghostBtn } from "@/lib/ui";
 import { TopBar } from "../ui";
 import { dashboardDistributorId } from "../tenant";
 import { contactStatusForShops } from "@/lib/contact-status";
-import { Chip, PageHeader, StatTile, primaryBtn, type Tone } from "../kit";
+import { Chip, Page, PageHeader, moneyCls, primaryBtn, tableCls, tdCls, thCls, type Tone } from "../kit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -16,6 +16,9 @@ export const runtime = "nodejs";
 // row each, using the same money definitions as Today and the profile
 // (lib/money.ts). Replaces the Ledger (/dashboard/ledger redirects here).
 // The row opens the retailer profile, where everything else lives.
+// v0.28.0 — the list is the page: totals in the heading, search and filters in
+// one bar with the result count, one line per retailer. The four tiles went
+// because they repeated the filters. Phones get stacked rows, not a table.
 const PAGE_SIZE = 50;
 type Show = "owing" | "overdue" | "hold" | "nocontact" | "fixphone" | "all";
 const SHOW: [Show, string][] = [["owing", "Owing"], ["overdue", "Overdue"], ["hold", "Disputed / on hold"], ["nocontact", "Do not contact"], ["fixphone", "Fix phone"], ["all", "All"]];
@@ -78,101 +81,120 @@ export default async function RetailersPage({ searchParams }: { searchParams?: P
     hold: shops.filter((s) => pos(s.id).disputed > 0 || pos(s.id).on_hold > 0).length, nocontact: optedOut, fixphone: badPhone, all: shops.length,
   };
 
+  const resultLine = <>{rows.length} retailer{rows.length === 1 ? "" : "s"}, most overdue first</>;
+  // One view model per row, shared by the table and the phone list.
+  const items = pageRows.map((s) => {
+    const p = pos(s.id), st = statusOf(p), c = cs(s.id), nd = nextBy.get(s.id), last = contact.get(s.id);
+    // Plain "Overdue" is the normal case here: words, not fifty identical chips.
+    const status = st.text === "Overdue" ? <span className="font-medium text-[#6b4a00]">{st.text}</span>
+      : st.tone === "grey" ? <span className="text-vault-muted">{st.text}</span> : <Chip tone={STATUS_TONE[st.tone]}>{st.text}</Chip>;
+    return {
+      s, id: s.id, name: `${s.name}${(sameName.get(s.name) ?? 0) > 1 && s.phone ? ` (${s.phone})` : ""}`, p, status,
+      optedOut: c?.optedOut ? <Chip tone="stop">Do not contact</Chip> : null,
+      phone: c?.phoneState === "invalid" ? <Chip tone="warn" title={`Stored as “${s.phone}”`}>Invalid phone</Chip>
+        : c?.phoneState === "missing" ? <span className="text-vault-muted">No phone</span> : <span className="font-mono tabular-nums">{s.phone}</span>,
+      next: nd?.promise ? `Commitment ${formatDateBD(nd.promise)}` : nd?.due && p.owed > 0 ? `${nd.due.slice(0, 10) < todayISO ? "Was due" : "Due"} ${formatDateBD(nd.due)}` : null,
+      last: last ? `${outcomeLabel(last.result)} · ${formatDateBD(last.day)}` : null,
+    };
+  });
+  const dash = <span className="text-vault-muted"><span aria-hidden="true">—</span><span className="sr-only">None</span></span>;
+
   return (
     <>
       <TopBar section="retailers" hideTitle />
-      <div className="px-5 pb-24 pt-5 min-[901px]:px-7">
-        <PageHeader title="Retailers" sub={`${shops.length} retailer${shops.length === 1 ? "" : "s"} · ${owingShops.length} owing money`}
+      <Page>
+        <PageHeader title="Retailers" sub={shops.length === 0 ? undefined : <>{owingShops.length} of {shops.length} owe <b className="font-semibold tabular-nums text-vault-ink">{formatTaka(total("owed"))}</b> · <b className="font-semibold tabular-nums text-vault-ink">{formatTaka(total("overdue"))}</b> overdue</>}
           actions={<a href="/dashboard/add-records" className={primaryBtn}>Add retailer</a>} />
 
-        {shops.length > 0 && (
-          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatTile label="Owed by retailers" value={formatTaka(total("owed"))} hint={`${owingShops.length} retailer${owingShops.length === 1 ? "" : "s"}`} href="/dashboard/retailers?show=owing" icon="wallet" />
-            <StatTile label="Overdue" value={formatTaka(total("overdue"))} tone={total("overdue") > 0 ? "warn" : undefined} hint={`${counts.overdue} retailer${counts.overdue === 1 ? "" : "s"}`} href="/dashboard/retailers?show=overdue" icon="clock" />
-            <StatTile label="Do not contact" value={optedOut} tone={optedOut ? "stop" : undefined} hint="Asked not to be contacted" href="/dashboard/retailers?show=nocontact" icon="pause" />
-            <StatTile label="Phone to fix" value={badPhone} tone={badPhone ? "warn" : undefined} hint="Invalid number on record" href="/dashboard/retailers?show=fixphone" icon="phone" />
-          </div>
-        )}
-
-        <div className="mt-5 flex flex-wrap items-end justify-between gap-3">
-          <form method="get" action="/dashboard/retailers" role="search" className="flex min-w-0 flex-1 flex-wrap items-end gap-2">
-            <label className="grid min-w-[14rem] flex-1 gap-1 text-sm">
-              <span className="sr-only">Find a retailer</span>
-              <input name="q" defaultValue={query} className={inputCls} placeholder="Name, phone or invoice number" aria-label="Find a retailer" />
-            </label>
-            <input type="hidden" className="hidden" name="show" value={show} />
-            <button type="submit" className={ghostBtn + " min-h-11"}>Search</button>
-            {query && <a href={"/dashboard/retailers?show=" + show} className={ghostBtn + " inline-flex min-h-11 items-center"}>Clear</a>}
-          </form>
-        </div>
-        <nav aria-label="Show" className="mt-3 flex flex-wrap items-center gap-1.5 text-sm">
-          {SHOW.map(([k, label]) => (
-            <a key={k} href={"/dashboard/retailers?" + new URLSearchParams({ show: k, page: "1" })} aria-current={!query && show === k ? "true" : undefined}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 ${!query && show === k ? "border-vault-ink bg-vault-ink text-white" : "border-hairline bg-surface text-vault-ink hover:border-vault-gold"}`}>
-              {label}<span className={`font-mono text-xs ${!query && show === k ? "text-white/80" : "text-vault-muted"}`}>{counts[k]}</span></a>
-          ))}
-        </nav>
-        {query && <p className="mt-2 text-xs text-vault-muted">Searching all retailers — filters are paused. <a className="font-semibold text-vault-gold" href={"/dashboard/retailers?show=" + show}>Clear search</a></p>}
         {shops.length === 0 ? (
-          <div className="mt-4 rounded-xl border border-hairline bg-surface px-5 py-8 text-center">
-            <p className="font-semibold">Add your first retailer</p>
-            <p className="mx-auto mt-1 max-w-md text-sm text-vault-muted">Type them in, or import a CSV/Excel file or khata photo. You check every row before it counts.</p>
+          <div className="mt-5 rounded-xl border border-hairline bg-surface px-5 py-8 shadow-card">
+            <h2 className="font-semibold">Add your first retailer</h2>
+            <p className="mt-1 max-w-md text-sm text-vault-muted">Type them in, or import a CSV/Excel file or khata photo. You check every row before it counts.</p>
             <a href="/dashboard/add-records" className={`mt-4 ${primaryBtn}`}>Add or import</a>
           </div>
-        ) : rows.length === 0 ? (
-          <p className="mt-4 rounded-xl border border-hairline bg-surface px-4 py-6 text-center text-sm text-vault-muted" aria-live="polite">{query ? `No retailer matches “${query}”.` : "No retailer in this view."}</p>
         ) : (
-          <div className="mt-3 overflow-x-auto rounded-xl border border-hairline bg-surface">
-            <table className="w-full text-sm">
-              <caption className="sr-only">{rows.length} retailer{rows.length === 1 ? "" : "s"}, most overdue first</caption>
-              <thead className="border-b border-hairline text-left text-xs text-vault-muted">
-                <tr>
-                  <th scope="col" className="px-3 py-2 font-medium">Retailer</th>
-                  <th scope="col" className="px-2 py-2 text-right font-medium sm:px-3">Owed</th>
-                  <th scope="col" className="hidden px-3 py-2 text-right font-medium sm:table-cell">Overdue</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Status</th>
-                  <th scope="col" className="hidden px-3 py-2 font-medium md:table-cell">Next date</th>
-                  <th scope="col" className="hidden px-3 py-2 font-medium lg:table-cell">Last contact</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pageRows.map((s) => {
-                  const p = pos(s.id);
-                  const st = statusOf(p);
-                  const last = contact.get(s.id);
-                  const c = cs(s.id);
-                  const nd = nextBy.get(s.id);
+          <div className="mt-5 overflow-hidden rounded-xl border border-hairline bg-surface shadow-card">
+            <div className="grid gap-3 border-b border-hairline p-4 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] xl:items-center">
+              <form method="get" action="/dashboard/retailers" role="search" className="flex min-w-0 max-w-xl items-end gap-2">
+                <label className="min-w-0 flex-1 text-sm">
+                  <span className="sr-only">Find a retailer</span>
+                  <input name="q" defaultValue={query} className={inputCls + " min-h-11"} placeholder="Name, phone or invoice number" aria-label="Find a retailer" />
+                </label>
+                <input type="hidden" className="hidden" name="show" value={show} />
+                <button type="submit" className={ghostBtn + " min-h-11"}>Search</button>
+              </form>
+              <nav aria-label="Show" className="-mx-1 flex min-w-0 flex-wrap items-center gap-1.5 text-sm xl:justify-end">
+                {SHOW.map(([k, label]) => {
+                  const on = !query && show === k;
                   return (
-                    <tr key={s.id} className="border-b border-hairline last:border-b-0 hover:bg-vault-navy3/60 [&>td]:align-middle">
-                      <td className="px-3 py-2.5">
-                        <a href={`/dashboard/shops/${s.id}`} className="font-semibold text-vault-ink hover:text-vault-goldsoft">
-                          {s.name}{(sameName.get(s.name) ?? 0) > 1 && s.phone ? ` (${s.phone})` : ""}
-                        </a>
-                        <span className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-vault-muted">
-                          {c?.optedOut ? <Chip tone="stop">Do not contact</Chip> : null}
-                          {c?.phoneState === "invalid" ? <Chip tone="warn">Invalid phone</Chip> : c?.phoneState === "missing" ? <Chip>No phone</Chip> : !c?.optedOut ? <span className="font-mono">{s.phone}</span> : null}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap px-2 py-2.5 text-right font-mono tabular-nums sm:px-3">{formatTaka(p.owed)}</td>
-                      <td className="hidden whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums sm:table-cell">{p.overdue ? formatTaka(p.overdue) : <span className="text-vault-muted">—</span>}</td>
-                      <td className="px-3 py-2.5"><Chip tone={STATUS_TONE[st.tone]}>{st.text}</Chip></td>
-                      <td className="hidden whitespace-nowrap px-3 py-2.5 text-xs md:table-cell">{nd?.promise ? <>Commitment {formatDateBD(nd.promise)}</> : nd?.due && p.owed > 0 ? <>Due {formatDateBD(nd.due)}</> : <span className="text-vault-muted">—</span>}</td>
-                      <td className="hidden px-3 py-2.5 text-xs text-vault-muted lg:table-cell">{last ? <>{outcomeLabel(last.result)} · {formatDateBD(last.day)}</> : "None"}</td>
-                    </tr>
+                    <a key={k} href={"/dashboard/retailers?" + new URLSearchParams({ show: k, page: "1" })} aria-current={on ? "true" : undefined}
+                      className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold ${on ? "bg-accent-soft font-semibold text-vault-gold" : "text-vault-muted hover:bg-paper hover:text-vault-ink"}`}>
+                      {label}<span className="text-xs tabular-nums">{counts[k]}</span></a>
                   );
                 })}
-              </tbody>
-            </table>
+              </nav>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 px-4 py-2 text-xs text-vault-muted">
+              <p role="status">{rows.length === 0 ? (query ? `No retailer matches “${query}”.` : "No retailer in this view.") : resultLine}{pageCount > 1 && ` · page ${page} of ${pageCount}`}</p>
+              {query && <p>Searching all retailers — filters are paused. <a className="inline-flex min-h-8 items-center font-semibold text-vault-gold hover:text-vault-goldsoft" href={"/dashboard/retailers?show=" + show}>Clear search</a></p>}
+              {!query && show !== "owing" && <a className="inline-flex min-h-8 items-center font-semibold text-vault-gold hover:text-vault-goldsoft" href="/dashboard/retailers">Clear filter</a>}
+            </div>
+            {rows.length > 0 && (
+              <>
+                <ul className="divide-y divide-hairline border-t border-hairline sm:hidden">
+                  {items.map(({ s, ...r }) => (
+                    <li key={r.id}>
+                      <a href={`/dashboard/shops/${s.id}`} className="grid gap-1 px-4 py-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vault-gold">
+                        <span className="flex items-start justify-between gap-3"><span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{r.name}</span><span className={`shrink-0 font-semibold ${moneyCls}`}>{formatTaka(r.p.owed)}</span></span>
+                        <span className="flex items-start justify-between gap-3 text-xs text-vault-muted"><span>{r.next ?? "No date"}</span><span className="shrink-0 text-right">{r.p.overdue > 0 && r.p.overdue !== r.p.owed ? `${formatTaka(r.p.overdue)} overdue` : r.status}</span></span>
+                        {(r.optedOut || cs(r.id)?.phoneState === "invalid") && <span className="flex flex-wrap gap-1.5">{r.optedOut}{cs(r.id)?.phoneState === "invalid" && r.phone}</span>}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                <table className={`${tableCls} hidden border-t border-hairline sm:table`}>
+                  <caption className="sr-only">{resultLine}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" className={`${thCls} pl-4`}>Retailer</th>
+                      <th scope="col" className={thCls}>Phone</th>
+                      <th scope="col" className={`${thCls} text-right`}>Owed</th>
+                      <th scope="col" className={`${thCls} text-right`}>Overdue</th>
+                      <th scope="col" className={`${thCls} pl-6`}>Status</th>
+                      <th scope="col" className={`${thCls} hidden min-[1180px]:table-cell`}>Next date</th>
+                      <th scope="col" className={`${thCls} hidden whitespace-nowrap pr-4 min-[1400px]:table-cell`}>Last contact</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map(({ s, ...r }) => (
+                      <tr key={r.id} className="[&:last-child>td]:border-b-0 hover:bg-[#f7f9f8] [&>td]:py-0.5 [&>td]:align-middle">
+                        <td className={`${tdCls} pl-4`}>
+                          <span className="flex flex-wrap items-center gap-x-2">
+                            <a href={`/dashboard/shops/${s.id}`} className="inline-flex min-h-10 items-center rounded font-semibold hover:text-vault-goldsoft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold">{r.name}</a>{r.optedOut}
+                          </span>
+                        </td>
+                        <td className={`${tdCls} whitespace-nowrap`}>{r.phone}</td>
+                        <td className={`${tdCls} whitespace-nowrap ${moneyCls}`}>{formatTaka(r.p.owed)}</td>
+                        <td className={`${tdCls} whitespace-nowrap ${moneyCls}`}>{r.p.overdue ? formatTaka(r.p.overdue) : dash}</td>
+                        <td className={`${tdCls} whitespace-nowrap pl-6`}>{r.status}</td>
+                        <td className={`${tdCls} hidden whitespace-nowrap min-[1180px]:table-cell`}>{r.next ?? dash}</td>
+                        <td className={`${tdCls} hidden pr-4 min-[1400px]:table-cell`}>{r.last ?? dash}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
           </div>
         )}
         {pageCount > 1 && (
           <nav aria-label="Pages" className="mt-4 flex items-center justify-between gap-2 text-sm">
-            {page > 1 ? <a className={ghostBtn} href={href({ page: String(page - 1) })}>← Previous</a> : <span />}
+            {page > 1 ? <a className={ghostBtn + " inline-flex min-h-11 items-center"} href={href({ page: String(page - 1) })}>← Previous</a> : <span />}
             <span className="text-vault-muted">Page {page} of {pageCount}</span>
-            {page < pageCount ? <a className={ghostBtn} href={href({ page: String(page + 1) })}>Next →</a> : <span />}
+            {page < pageCount ? <a className={ghostBtn + " inline-flex min-h-11 items-center"} href={href({ page: String(page + 1) })}>Next →</a> : <span />}
           </nav>
         )}
-      </div>
+      </Page>
     </>
   );
 }

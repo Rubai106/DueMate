@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { getPool } from "@/lib/db";
 import { getDocsSettings, docsVisible } from "@/lib/docs-settings";
 import { aiAssistanceStatus } from "@/lib/integrations";
+import Wordmark from "../Wordmark";
 import DocsClient from "./DocsClient";
 
 export const runtime = "nodejs";
@@ -30,13 +31,16 @@ export default async function DocsPage() {
   const settings = await getDocsSettings();
   if (!docsVisible(settings)) {
     return (
-      <main className="mx-auto max-w-xl px-5 pb-24 pt-24 text-center">
-        <h1 className="text-3xl font-black text-[#0d3b2d]">Not available</h1>
-        <p className="mt-3 text-[15px] text-[#5c5546]">
-          The DueMate documentation page is currently switched off or outside its
-          scheduled window. The product itself is at <a className="font-semibold text-[#136a4f]" href="/">the homepage</a>.
-        </p>
-      </main>
+      <div className="flex min-h-screen flex-col bg-surface font-body text-ink">
+        <header className="px-5 py-6 sm:px-10"><Wordmark size="md" /></header>
+        <main className="mx-auto flex w-full max-w-[34rem] flex-1 flex-col justify-center px-5 pb-28">
+          <h1 className="text-[2rem] font-extrabold tracking-[-0.02em]">Not available</h1>
+          <p className="mt-3 leading-relaxed text-muted">
+            The DueMate documentation page is currently switched off or outside its scheduled window.
+          </p>
+          <a className="mt-6 inline-flex min-h-11 items-center self-start rounded-lg bg-accent px-5 text-sm font-semibold text-white hover:bg-accent-panel" href="/">Go to DueMate home</a>
+        </main>
+      </div>
     );
   }
   let database = "unreachable";
