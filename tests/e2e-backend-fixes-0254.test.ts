@@ -217,8 +217,9 @@ test("3: duplicate-phone warning is clear about what sharing means", async () =>
     { name: "Same Number Other Shop", phone: "+8801710000401" }));
   assert.equal(res.status, 201, "same phone, different name still creates with a warning");
   const data = await res.json();
-  assert.match(data.warning, /Another shop already uses this phone number/);
-  assert.match(data.warning, /share one weekly limit/);
+  // v0.28.0 (AUTH-3): own workspace only, and no claim of a shared limit.
+  assert.match(data.warning, /Another of your shops already uses this phone number/);
+  assert.doesNotMatch(data.warning, /share one weekly limit/);
   assert.deepEqual(data.warnings, [phones.DUPLICATE_PHONE_WARNING]);
 });
 

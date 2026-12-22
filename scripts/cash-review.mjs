@@ -53,6 +53,7 @@ try {
     const [res]=await Promise.all([page.waitForResponse(r=>r.url().endsWith("/api/auth/login")),
       page.getByRole("button",{name:/sign in/i}).first().click()]);
     assert.equal(res.status(),200);
+    await page.waitForURL(u=>!u.pathname.startsWith("/login"));
     await page.goto("/dashboard/settlement");
     const panel=page.getByRole("region",{name:"Cash allocation"});
     await panel.getByRole("link",{name:/Review/}).first().click();

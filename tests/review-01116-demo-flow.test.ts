@@ -228,7 +228,7 @@ test("v0.11.16-6b: each shop shows its consent provenance — never a staff gran
   assert.match(p, /Withdrawn /, "a withdrawn grant shows when it was withdrawn");
   assert.doesNotMatch(p, /scope \$\{p\.scope\}/, "internal scope wording is not shown to staff");
   assert.match(p, /channelLabel\(p\.channel\)/, "the grant channel is shown in plain words");
-  assert.match(p, /formatDateBD\(p\.grantedAt\.slice\(0, 10\)\)/, "when it was granted is shown, formatted");
+  assert.match(p, /formatDateBD\(dhakaDateOf\(p\.grantedAt\)\)/, "when it was granted is shown, formatted");
   assert.match(p, /No permission record — calls blocked by default/, "a shop with no record says so");
   assert.match(p, /from "@\/lib\/dates"/, "dates come from the shared formatter");
   const d = dash("disputes/page.tsx");

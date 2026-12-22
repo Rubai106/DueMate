@@ -29,8 +29,9 @@ const one = async (sql, a = []) => (await db.query(sql, a)).rows[0] ?? {};
 const D = (await one("SELECT distributor_id AS d FROM users WHERE username='persona-a-owner'")).d;
 const inv = await one("SELECT i.id, i.shop_id FROM invoices i JOIN shops s ON s.id=i.shop_id WHERE i.distributor_id=$1 AND i.status='OPEN' AND i.due_date<current_date AND s.phone<>'' ORDER BY i.amount DESC LIMIT 1", [D]);
 const sample = await one("SELECT i.id, i.shop_id FROM invoices i WHERE i.number='SAMPLE-INV-001'");
-const invite = await one("SELECT 1 AS x");
-void invite;
+// A shop per link state that still has contact attempts left this week.
+const linkShops = (await db.query(`SELECT s.id FROM shops s JOIN invoices i ON i.shop_id=s.id AND i.status IN ('OPEN','DISPUTED') WHERE s.distributor_id=$1 AND s.phone<>'' AND s.id<>$2
+  AND NOT EXISTS (SELECT FROM contact_events c WHERE c.shop_id=s.id AND c.created_at>now()-interval '8 days') GROUP BY s.id ORDER BY count(*) DESC, s.id LIMIT 40`, [D, inv.shop_id])).rows.map((x) => x.id);
 const dash = (name, p) => ({ name, role: "owner", path: p });
 const STATES = [
   { name: "landing", path: "/" }, { name: "login", path: "/login" }, { name: "register", path: "/register" },
@@ -50,6 +51,7 @@ const STATES = [
   { name: "sample-shop", role: "sample", path: `/dashboard/shops/${sample.shop_id}` },
   { name: "sample-evidence", role: "sample", path: "/dashboard/evidence?invoice=SAMPLE-INV-001" },
   { name: "sample-payments", role: "sample", path: "/dashboard/settlement" },
+  { name: "invite-open", make: "invite" }, { name: "password-change", make: "password" },
   { name: "retailer-link-landing", link: "landing" }, { name: "retailer-link-bad", path: "/retailer/link?t=bad" },
   { name: "retailer-bn", link: "bn" }, { name: "retailer-en", link: "en" },
 ].filter((s) => !only || only.includes(s.name));
@@ -61,7 +63,7 @@ const LOGIN = {
 const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, headless: true });
 const guard = (ctx) => ctx.route("**/*", (r) => (new URL(r.request().url()).origin === base ? r.continue() : r.abort()));
 const sessions = {};
-await Promise.all([...new Set(STATES.map((s) => (s.link ? "owner" : s.role)).filter(Boolean))].map(async (role) => {
+await Promise.all([...new Set(STATES.map((s) => (s.link || s.make ? "owner" : s.role)).filter(Boolean))].map(async (role) => {
   const ctx = await browser.newContext({ reducedMotion: "reduce" });
   await guard(ctx);
   const p = await ctx.newPage();
@@ -69,14 +71,23 @@ await Promise.all([...new Set(STATES.map((s) => (s.link ? "owner" : s.role)).fil
   await p.fill("input[autocomplete=username]", LOGIN[role][0]);
   await p.fill("input[autocomplete=current-password]", LOGIN[role][1]);
   const [r] = await Promise.all([p.waitForResponse((x) => x.url().includes("/api/auth/login")), p.locator("input[autocomplete=current-password]").press("Enter")]);
+  if (r.ok()) await p.waitForURL((u) => !u.pathname.startsWith("/login")); // v0.28.0: sign-in opens the dashboard by itself
   if (r.status() !== 200) throw new Error(`sign-in failed for ${role}: ${r.status()}`);
   await p.waitForLoadState("networkidle");
+  const post = (url, body) => p.evaluate(async ([url, body]) => {
+    const t = document.cookie.split("; ").find((v) => v.startsWith("duemate_csrf="))?.split("=")[1] ?? "";
+    const q = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "x-csrf-token": decodeURIComponent(t) }, body: JSON.stringify(body) });
+    return { status: q.status, body: await q.json().catch(() => null) };
+  }, [url, body]);
+  const stamp = String(Date.now()).slice(-8);
+  if (role === "owner") for (const s of STATES.filter((x) => x.make)) {
+    if (s.make === "invite") s.path = (await post("/api/invites", { mobile: "019" + stamp, role: "staff" })).body?.invitePath;
+    else { s.user = "capture." + stamp; if ((await post("/api/users", { username: s.user, password: "temp-pass-123", role: "staff" })).status >= 300) s.skip = true; s.path = "/login"; }
+    if (!s.path) s.skip = true;
+  }
   if (role === "owner") for (const s of STATES.filter((x) => x.link)) {
-    const res = await p.evaluate(async (shopId) => {
-      const t = document.cookie.split("; ").find((v) => v.startsWith("duemate_csrf="))?.split("=")[1] ?? "";
-      const q = await fetch("/api/retailer/links", { method: "POST", headers: { "Content-Type": "application/json", "x-csrf-token": decodeURIComponent(t) }, body: JSON.stringify({ shopId }) });
-      return { status: q.status, body: await q.json().catch(() => null) };
-    }, inv.shop_id);
+    let res = {};
+    for (let n = 0; n < 6 && !res.body?.link && linkShops.length; n++) res = await post("/api/retailer/links", { shopId: linkShops.shift() });
     if (!res.body?.link && !res.body?.url) { console.log("retailer link refused:", JSON.stringify(res).slice(0, 200)); s.skip = true; continue; }
     const u = new URL(res.body.link ?? res.body.url); s.path = u.pathname + u.search;
   }
@@ -113,6 +124,10 @@ await Promise.all(Array.from({ length: 4 }, async () => {
         await p.getByRole("button", { name: /Open your bills/ }).click();
         await p.waitForURL(/\/retailer$/); await p.waitForLoadState("networkidle");
         if (s.link === "en") { await p.getByRole("button", { name: /English/ }).first().click(); await p.waitForTimeout(700); }
+      }
+      if (s.user) {
+        await p.fill("input[autocomplete=username]", s.user); await p.fill("input[autocomplete=current-password]", "temp-pass-123");
+        await p.getByRole("button", { name: "Sign in", exact: true }).click(); await p.getByLabel("New password").waitFor();
       }
       for (const w of widths) {
         await p.setViewportSize({ width: w, height: w < 600 ? 800 : 900 });

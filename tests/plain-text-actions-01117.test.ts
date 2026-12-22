@@ -46,7 +46,8 @@ test("v0.11.17: retailer back link is a ghost button in both states", () => {
   // v0.16.0, P2 batch, audit J-P2-02: the ghost-button hover border
   // is the Vault gold token now (hover:border-vault-gold) — same
   // ghost button, same strength; only the token name changed.
-  const ghost = 'inline-block rounded-lg border border-hairline px-5 py-2.5 text-sm font-semibold text-vault-muted transition-colors hover:border-vault-gold hover:text-vault-ink';
+  // v0.28.0: the shared ghostBtn atom, at the 44px touch height.
+  const ghost = 'className={`${ghostBtn} inline-flex min-h-11 items-center';
   const count = src.split(ghost).length - 1;
   assert(count === 2, `expected the back link as a ghost button in both page states, found ${count}`);
 });

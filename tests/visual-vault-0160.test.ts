@@ -80,12 +80,15 @@ test("J-P2-02: the unified pages import the shared atoms", () => {
   // Every page that used to define its own atoms now imports them.
   // (dashboard/ui.tsx re-exports cardCls from the same module.)
   const importers: Record<string, string[]> = {
-    "login/page.tsx": ["inputCls", "goldBtn", "ghostBtn", "cardCls"],
-    "retailer/page.tsx": ["inputCls", "goldBtn", "cardCls"],
+    // v0.28.0: sign-in and the admin panels no longer draw their own card —
+    // AuthShell and the kit's Card do — so they have no cardCls to import.
+    "login/page.tsx": ["inputCls", "goldBtn", "ghostBtn"],
+    "login/PasswordInput.tsx": ["inputCls"],
+    "retailer/page.tsx": ["inputCls", "ghostBtn", "cardCls"],
     "retailer/RetailerActions.tsx": ["inputCls", "goldBtn", "ghostBtn"],
     "retailer/PasteLinkForm.tsx": ["inputCls", "goldBtn", "cardCls"],
-    "admin/page.tsx": ["goldBtn", "cardCls"],
-    "admin/AdminPanel.tsx": ["inputCls", "goldBtn", "ghostBtn", "cardCls"],
+    "admin/page.tsx": ["goldBtn"],
+    "admin/AdminPanel.tsx": ["inputCls", "goldBtn", "ghostBtn"],
     "receipts/verify/page.tsx": ["inputCls", "goldBtn", "ghostBtn"],
     "AddForms.tsx": ["inputCls"],
     "FollowUpWorkflow.tsx": ["inputCls", "goldBtn", "ghostBtn"],

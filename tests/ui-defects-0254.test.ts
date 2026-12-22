@@ -6,6 +6,7 @@
 // history decision, partly-right amount, status wording, close-out
 // reversed dates, "(or null)" jargon, ROI clamp note, duplicated
 // partly-right text).
+import { periodProblem } from "../lib/date-input.ts";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -147,8 +148,10 @@ test("10: status wording, close-out reversed dates, no '(or null)', ROI clamp no
   assert.equal(statusLabel("submitted"), "Waiting for approval");
   assert.doesNotMatch(read("app/dashboard/evidence/page.tsx"), /<td>\{[mr]\.status\}<\/td>/);
   const closeOut = read("app/dashboard/close-out/page.tsx");
-  assert.match(closeOut, /The start date .* is after the end date/);
-  assert.match(closeOut, /Swap them — the start must come first/); // v0.26.0: refused, not replaced
+  // v0.28.0: the refusal's words live in the shared rule (lib/date-input.ts).
+  assert.match(closeOut, /const dateError = periodProblem\(from, to, today\)/);
+  assert.match(String(periodProblem("2026-12-10", "2026-12-01", "2026-12-22")), /The start date .* is after the end date/);
+  assert.match(String(periodProblem("2026-12-10", "2026-12-01", "2026-12-22")), /Swap them — the start must come first/); // v0.26.0: refused, not replaced
   assert.match(closeOut, /No summary or export was produced/);
   for (const f of ["app/api/routes/assign/route.ts", "app/api/shops/[id]/credit-limit/route.ts"]) {
     assert.doesNotMatch(read(f), /\(or null\)/, f);

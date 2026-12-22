@@ -317,6 +317,7 @@ test("promises close/delay: 401 anon, 403 must-change, work with a staff session
       ),
     mustChange
   );
+  await db.recordPayment(invP1, 4000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   const closed = await postJson(
     closeRoute.POST as (req: Request) => Promise<Response>,
     "http://localhost/api/promises/close",

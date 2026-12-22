@@ -65,6 +65,7 @@ test("item 1: confirming full cash payment settles the invoice AND closes its pr
 
 test("item 1: direct settleInvoice (no outer transaction) also releases the promise", async () => {
   const { shopId, invoiceId, promiseId } = await fixture(5000);
+  await db.recordPayment(invoiceId, 5000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   await db.settleInvoice(invoiceId);
   assert.equal((await db.listInvoices()).find((i) => i.id === invoiceId)!.status, "SETTLED");
   assert.equal((await db.listPromises()).find((p) => p.id === promiseId)!.status, "KEPT");

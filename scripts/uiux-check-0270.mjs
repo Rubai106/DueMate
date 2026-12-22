@@ -26,7 +26,7 @@ const ctxFor = async (w, h = 900) => {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, reducedMotion: "reduce" });
   await ctx.route("**/*", (r) => (new URL(r.request().url()).origin === base ? r.continue() : r.abort()));
   const p = await ctx.newPage();
-  p.on("pageerror", (e) => errors.push(e.message));
+  p.on("pageerror", (e) => errors.push(new URL(p.url()).pathname + ": " + e.message));
   return { ctx, p };
 };
 const api = (p, u, method = "GET", body) => p.evaluate(async ([u, method, body]) => {
@@ -39,6 +39,7 @@ const signIn = async (p) => {
   await p.fill("input[autocomplete=username]", "admin");
   await p.fill("input[autocomplete=current-password]", pw);
   await Promise.all([p.waitForResponse((x) => x.url().includes("/api/auth/login")), p.locator("input[autocomplete=current-password]").press("Enter")]);
+  await p.waitForURL((u) => !u.pathname.startsWith("/login")); // v0.28.0: sign-in opens the dashboard by itself
 };
 const noOverflow = (p) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
 

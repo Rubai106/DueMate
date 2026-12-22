@@ -71,6 +71,7 @@ async function signIn(p, u) {
   await p.fill("input[autocomplete=username]", u.name);
   await p.fill("input[autocomplete=current-password]", u.pass);
   const [r] = await Promise.all([p.waitForResponse((x) => x.url().includes("/api/auth/login")), p.locator("input[autocomplete=current-password]").press("Enter")]);
+  if (r.ok()) await p.waitForURL((u) => !u.pathname.startsWith("/login")); // v0.28.0: sign-in opens the dashboard by itself
   await p.waitForLoadState("networkidle");
   return r.status();
 }
@@ -184,7 +185,7 @@ try {
     const opening = guide.split(/if it is someone else/i)[0];
     record("2 phone", "the guide opens without disclosing the bill (Bangla + English)", /আসসালামু আলাইকুম/.test(opening) && /Am I speaking with the owner/.test(opening) && !/৳/.test(opening));
     await p.getByRole("radio", { name: /^No answer/ }).check();
-    record("2 phone", "'No answer' asks for no identity and suggests trying tomorrow", (await p.getByRole("checkbox").count()) === 0 && (await p.getByLabel("Follow-up date").inputValue()) === plus(1));
+    record("2 phone", "'No answer' asks for no identity and suggests trying tomorrow", (await p.getByRole("checkbox").count()) === 0 && Date.parse((await p.getByLabel("Follow-up date").inputValue()) + " UTC") === Date.parse(plus(1)), { boxes: await p.getByRole("checkbox").count(), date: await p.getByLabel("Follow-up date").inputValue() });
     const s1 = await save(p);
     const r1 = await q1("SELECT result, identity, review_on::text AS review_on FROM follow_up_reviews WHERE invoice_id=$1 ORDER BY id DESC LIMIT 1", [I(1)]);
     record("2 phone", "no answer is recorded with the next date, identity not claimed", s1 === 201 && r1?.result === "missed" && r1.identity === "not_verified" && r1.review_on === plus(1));
@@ -427,7 +428,7 @@ try {
     await ow.p.goto(base + `/dashboard/shops/${shopA}`, { waitUntil: "networkidle" });
     await ow.p.getByRole("button", { name: "Record a commitment" }).click();
     await ow.p.locator("select[name=kind]").selectOption("corrected_invoice");
-    await ow.p.locator("input[name=dueDate]").fill(plus(2));
+    await ow.p.getByLabel("Do it by").fill(plus(2).split("-").reverse().join("/")); // typed as people type it: day/month/year
     await ow.p.locator("input[name=description]").fill("Send the corrected bill for J-1");
     await ow.p.locator("select[name=assignedTo]").selectOption(String(acct.id));
     await ow.p.getByRole("button", { name: "Save commitment" }).click();

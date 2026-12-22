@@ -207,7 +207,7 @@ async function signIn(page, { username, password }) {
     button.click(),
   ]);
   assert(resp.status() === 200, `login answered HTTP ${resp.status()}`);
-  await page.getByText(new RegExp(`Signed in as\\s+${username}`)).waitFor();
+  await page.waitForURL((u) => !u.pathname.startsWith("/login")); // v0.28.0: sign-in opens the dashboard by itself
   return { status: resp.status() };
 }
 

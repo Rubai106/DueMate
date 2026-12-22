@@ -153,6 +153,7 @@ test("F-01: settlement after expiry closes KEPT (paid, even if late) and keeps t
   const pid = await insertPromise(inv, 10000, PAST);
   await db.expireOverduePromises(TODAY);
   assert.equal((await promiseRow(pid)).status, "BROKEN");
+  await db.recordPayment(inv, 10000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   await db.settleInvoice(inv);
   const after = await promiseRow(pid);
   assert.equal(after.status, "KEPT", "paid after the date is kept, even if late");
@@ -165,6 +166,7 @@ test("F-01: settlement does NOT resurrect a manually BROKEN promise", async () =
   const shop = await mkShop("01710000094");
   const inv = await mkInvoice(shop, "INV-EXP6", 10000, PAST);
   const pid = await insertPromise(inv, 10000, PAST, "BROKEN");
+  await db.recordPayment(inv, 10000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   await db.settleInvoice(inv);
   assert.equal((await promiseRow(pid)).status, "BROKEN", "a manually broken promise (no expiry marker) stays BROKEN on settle");
   const receipt = (await db.getPool().query("SELECT code FROM receipts WHERE promise_id = $1", [pid])).rows[0] as unknown as { code: string } | undefined;

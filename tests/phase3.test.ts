@@ -106,6 +106,7 @@ test("3a: generated receipt codes are random DM- + 16 alphanumerics", () => {
 
 test("3a: closePromise mints a random HMAC receipt, verifies as hmac, and is idempotent", async () => {
   const promiseId = await db.createPromise(invKept, 15000, "2026-11-25");
+  await db.recordPayment(invKept, 15000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   const first = await db.closePromise(promiseId, "KEPT");
   assert.ok(first.receiptCode);
   assert.match(first.receiptCode, /^DM-[A-Z2-9]{16}$/);

@@ -81,7 +81,8 @@ test("D5: weekly cap below this week's committed promises is rejected", () => {
 test("D6: dispute amounts frozen; decision clears human flag + records history", () => {
   const disputes = read("lib/disputes.ts");
   assert.match(disputes, /disputed_amount: r\.disputed_amount === null \? null : Number\(r\.disputed_amount\)/);
-  const resolve = db.slice(db.indexOf("export async function resolveDispute"), db.indexOf("export async function resolutionNotesForDistributor"));
+  // v0.28.0: the release rules moved to releaseHoldTx, shared with human-help cases.
+  const resolve = db.slice(db.indexOf("export async function releaseHoldTx"), db.indexOf("export async function resolutionNotesForDistributor"));
   assert.match(resolve, /accounting_remainder FROM invoice_financial_state/);
   assert.match(resolve, /UPDATE escalations SET status='DONE' WHERE invoice_id=\$1 AND status='OPEN'/);
   assert.match(resolve, /decidedRows/);
