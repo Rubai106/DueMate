@@ -7,15 +7,14 @@ import { activeFor, pagesFor } from "@/lib/nav";
 export default function SectionTabs({ role }: { role: string }) {
   const pathname = usePathname() ?? "";
   const active = activeFor(pathname);
-  if (!active) return null;
+  if (!active) return <div className="border-b border-hairline" />;
   const pages = pagesFor(active.group, role);
   // One page in this destination: the page's own heading says where you are.
-  if (pages.length < 2) return null;
+  if (pages.length < 2) return <div className="border-b border-hairline" />;
   return (
-    <div className="border-b border-hairline bg-surface px-5 min-[901px]:px-7">
-      <p className="pt-3 text-xs font-semibold text-vault-muted">{active.group.label}</p>
+    <div className="border-b border-hairline bg-surface px-4 sm:px-5 min-[901px]:px-7">
       {(
-        <nav aria-label={`${active.group.label} pages`} className="-mb-px mt-1 flex gap-1 overflow-x-auto">
+        <nav aria-label={`${active.group.label} pages`} className="-mb-px flex gap-1 overflow-x-auto min-[901px]:-ml-3">
           {pages.map((p) => {
             const on = p.href === active.page.href;
             return (
@@ -35,4 +34,10 @@ export default function SectionTabs({ role }: { role: string }) {
       )}
     </div>
   );
+}
+
+/** The current destination's name, for the header bar. */
+export function SectionName() {
+  const active = activeFor(usePathname() ?? "");
+  return <span className="hidden min-w-0 flex-1 truncate text-sm font-semibold text-vault-ink sm:block">{active?.group.label ?? ""}</span>;
 }

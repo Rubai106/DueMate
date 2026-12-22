@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { previewDate } from "../lib/dates.ts";
+import { dateProblem } from "../lib/date-input.ts";
 
 const readSrc = (p: string) => readFileSync(path.join(process.cwd(), p), "utf8").replace(/\r\n/g, "\n");
 
@@ -45,7 +46,9 @@ test("the three date fields use the shared DateInput, not bare text inputs", () 
 test("DateInput previews through previewDate and flags a bad date", () => {
   const src = readSrc("app/DateInput.tsx");
   assert.match(src, /previewDate\(value\)/, "the preview comes from the shared helper");
-  assert.match(src, /Not a real date — use yyyy-mm-dd\./, "a bad date shows a message");
-  assert.match(src, /value\.trim\(\) !== ""/, "an empty field shows no line");
-  assert.match(src, /pattern="\\d\{4\}-\\d\{2\}-\\d\{2\}"/, "the pattern lives in DateInput");
+  // v0.28.0: the rules moved to lib/date-input.ts (tested by behaviour in
+  // date-input-0280); the field shows whatever problem they report.
+  assert.match(src, /dateProblem\(value, \{ min, max, lang \}\)/, "a bad date shows a message");
+  assert.equal(dateProblem(""), null, "an empty field shows no line");
+  assert.match(src, /setCustomValidity\(problem \?\? ""\)/, "a bad date still blocks native form submission");
 });

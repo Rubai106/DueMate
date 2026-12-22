@@ -51,6 +51,8 @@ export default {
         // One soft elevation for cards and tiles (v0.27.0): borders still
         // separate surfaces; the shadow only lifts them off the page.
         card: "0 1px 2px rgba(16, 32, 26, 0.04), 0 1px 3px rgba(16, 32, 26, 0.04)",
+        // Floating layers only (the date picker): lifted clear of the page.
+        pop: "0 12px 32px rgba(16, 32, 26, 0.16), 0 2px 6px rgba(16, 32, 26, 0.08)",
       },
       fontFamily: {
         // v0.11.15: ONE sans throughout — Manrope (English) + Hind

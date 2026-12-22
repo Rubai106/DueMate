@@ -11,13 +11,17 @@ const OPEN = [6, 7, 8, 9, 10, 11, 12];
 const CLOSE = [18, 19, 20, 21, 22, 23];
 const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
 
-export default function ContactRulesForm({ openHour, closeHour }: { openHour: number; closeHour: number }) {
-  const [open, setOpen] = useState(String(openHour));
-  const [close, setClose] = useState(String(closeHour));
+export default function ContactRulesForm({ openHour, closeHour }: { openHour: number | null; closeHour: number | null }) {
+  // v0.28.0: hours this list does not offer (no restriction, or a server
+  // default such as 05:00) start as "Choose". The select used to show 06:00
+  // and 18:00 as if they were saved, with Save disabled for good.
+  const start = (h: number | null, list: number[]) => (h !== null && list.includes(h) ? String(h) : "");
+  const [open, setOpen] = useState(start(openHour, OPEN));
+  const [close, setClose] = useState(start(closeHour, CLOSE));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const router = useRouter();
-  const changed = Number(open) !== openHour || Number(close) !== closeHour;
+  const changed = open !== "" && close !== "" && (Number(open) !== openHour || Number(close) !== closeHour);
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
@@ -36,12 +40,12 @@ export default function ContactRulesForm({ openHour, closeHour }: { openHour: nu
   }
   return (
     <form onSubmit={save} className="grid gap-3">
-      <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
-        <label className="grid gap-1 text-sm">From
-          <select className={inputCls} value={open} onChange={(e) => setOpen(e.target.value)}>{OPEN.map((h) => <option key={h} value={h}>{hh(h)}</option>)}</select>
+      <div className="grid grid-cols-2 gap-3 sm:max-w-md">
+        <label className="grid gap-1 text-sm font-medium">From
+          <select className={inputCls} value={open} onChange={(e) => setOpen(e.target.value)}>{open === "" && <option value="">Choose</option>}{OPEN.map((h) => <option key={h} value={h}>{hh(h)}</option>)}</select>
         </label>
-        <label className="grid gap-1 text-sm">Until
-          <select className={inputCls} value={close} onChange={(e) => setClose(e.target.value)}>{CLOSE.map((h) => <option key={h} value={h}>{hh(h)}</option>)}</select>
+        <label className="grid gap-1 text-sm font-medium">Until
+          <select className={inputCls} value={close} onChange={(e) => setClose(e.target.value)}>{close === "" && <option value="">Choose</option>}{CLOSE.map((h) => <option key={h} value={h}>{hh(h)}</option>)}</select>
         </label>
       </div>
       <div className="flex flex-wrap items-center gap-3">

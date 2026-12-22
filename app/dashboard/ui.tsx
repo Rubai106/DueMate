@@ -1,7 +1,7 @@
 // Shared dashboard atoms (v0.11.11): the Vault Sidebar design tokens and
 // the top bar, used by /dashboard and every /dashboard/* route page so
 // each page renders the same frame without duplicating markup.
-import SectionTabs from "./SectionTabs";
+import SectionTabs, { SectionName } from "./SectionTabs";
 import { cookies } from "next/headers";
 import { getMePayload } from "@/lib/auth";
 import { countAssignedToYou, isSampleScopeWorkspace, sidebarCounts } from "@/lib/db";
@@ -88,11 +88,13 @@ export async function TopBar({ section, hideTitle = false }: { section: string; 
           <b className="font-semibold">Sample data — seeded shops · Sandbox payments.</b> These retailers, invoices and payments are invented for practice — none of it is real money.
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline bg-surface px-5 py-2 min-[901px]:px-7">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-surface px-4 py-1.5 sm:px-5 min-[901px]:px-7">
         {/* Every dashboard page exposes one h1; the overview renders its own. */}
         {section !== "overview" && !hideTitle && <h1 className="sr-only">{section.charAt(0).toUpperCase() + section.slice(1)}</h1>}
-        <span className="min-w-0 flex-1" />
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
+        {/* v0.28.0: where you are, in the bar's own empty space — it used to
+            take a third header row above the tabs. */}
+        <SectionName />
+        <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1 sm:w-auto">
           {/* "Assigned to you (N)" (audit J-P1-12): always shown — zero is an
               answer, and a staff member otherwise never learns they own a case. */}
           {me.loggedIn && (
@@ -105,10 +107,11 @@ export async function TopBar({ section, hideTitle = false }: { section: string; 
               Human review ({humanReview})
             </a>
           )}
-          <StaffBar initialMe={me} />
+          {/* Phones: identity and Sign out share the first row, the two counters the second. */}
+          <div className="order-first w-full sm:order-none sm:w-auto"><StaffBar initialMe={me} /></div>
         </div>
       </div>
-      {served && <SectionTabs role={String(me.role ?? "")} />}
+      {served ? <SectionTabs role={String(me.role ?? "")} /> : null}
     </>
   );
 }

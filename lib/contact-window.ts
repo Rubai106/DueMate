@@ -52,7 +52,13 @@ export function resolveContactWindow(
   return DEFAULT_WINDOW;
 }
 
+/** True when there is no daily restriction (equal start and end). */
+export const isAllDay = (w: ContactWindow): boolean => w.openMin === w.closeMin;
+
+/** v0.28.0: an unrestricted window reads "Any time" — it used to print
+ *  "00:00–00:00", which looks like contact is never allowed. */
 export function windowLabel(w: ContactWindow): string {
+  if (isAllDay(w)) return "Any time";
   return `${fmtMin(w.openMin)}–${fmtMin(w.closeMin)}`;
 }
 

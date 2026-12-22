@@ -13,6 +13,8 @@
 //   Facts       label → value pairs (compact definition list)
 //   Disclosure  secondary explanation, collapsed (v0.27.0)
 //   SectionLabel a small heading inside a card (v0.27.0)
+//   Page / WithRail  the page frame and its optional side rail (v0.28.0)
+//   SettingRow   one settings group: explanation left, controls right (v0.28.0)
 // Server-safe: no hooks, no client state.
 //
 // v0.27.0 — UI/UX refresh: white cards with one soft shadow, tiles with an
@@ -46,6 +48,38 @@ export function Chip({ tone = "muted", children, title }: { tone?: Tone; childre
       <span aria-hidden="true" className={`shrink-0 ${MARK[tone]}`} />
       <span className="truncate">{children}</span>
     </span>
+  );
+}
+
+/** The page frame: one width rule for the whole dashboard (v0.28.0). Pages
+ *  used to pick 760, 920, 1000, 1100 or 1200px and float in the middle of a
+ *  wide screen. Now the frame starts on the header's left edge and fills the working area up to 1720px, and each
+ *  page limits its own forms and paragraphs instead of the whole page. */
+export function Page({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <div className={`w-full max-w-[1720px] px-4 pb-16 pt-5 sm:px-5 min-[901px]:px-7 ${className}`}>{children}</div>;
+}
+
+/** Main column plus a side rail that drops below it on narrower screens. */
+export function WithRail({ children, rail, className = "" }: { children: ReactNode; rail: ReactNode; className?: string }) {
+  return (
+    <div className={`grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px] ${className}`}>
+      <div className="grid min-w-0 gap-5">{children}</div>
+      <aside className="grid min-w-0 gap-5 md:grid-cols-2 xl:grid-cols-1">{rail}</aside>
+    </div>
+  );
+}
+
+/** One settings group: what it is on the left, its controls on the right. */
+export function SettingRow({ id, title, chip, about, children }: { id: string; title: ReactNode; chip?: ReactNode; about?: ReactNode; children: ReactNode }) {
+  return (
+    <section id={id} aria-labelledby={`${id}-h`} className="grid scroll-mt-4 gap-x-8 gap-y-3 px-5 py-5 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+      <div className="min-w-0">
+        <h2 id={`${id}-h`} className="text-[0.95rem] font-semibold text-vault-ink">{title}</h2>
+        {chip && <div className="mt-1.5">{chip}</div>}
+        {about && <p className="mt-2 text-[0.8rem] leading-relaxed text-vault-muted">{about}</p>}
+      </div>
+      <div className="min-w-0 max-w-2xl">{children}</div>
+    </section>
   );
 }
 

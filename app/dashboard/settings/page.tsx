@@ -7,8 +7,8 @@ import GroqTestButton from "./GroqTestButton";
 import { TopBar } from "../ui";
 import ContactRulesForm from "./ContactRulesForm";
 import { workspaceContactWindow } from "@/lib/contact-status";
-import { insideWindow, windowLabel } from "@/lib/contact-window";
-import { Card, Chip, PageHeader, type Tone } from "../kit";
+import { insideWindow, isAllDay, windowLabel } from "@/lib/contact-window";
+import { Card, Chip, Page, PageHeader, SettingRow, WithRail, type Tone } from "../kit";
 import { dashboardSession } from "../tenant";
 import pkg from "../../../package.json";
 
@@ -55,59 +55,66 @@ export default async function SettingsPage() {
       <p className="mt-0.5 min-w-0 text-xs text-vault-muted [overflow-wrap:anywhere]">{i.detail}{i.fix && <> {i.fix}</>}</p>
     </li>
   );
+  // v0.28.0: the choices the owner makes are one panel of labelled rows; what
+  // the system reports about itself sits in the side rail.
   return (
     <>
       <TopBar section="settings" hideTitle />
-      <div className="mx-auto max-w-5xl px-5 pb-24 pt-5 min-[901px]:px-7">
+      <Page>
         <PageHeader title="Settings" sub={`${ws?.name ?? "Your business"} · ${statusText}`} />
-        <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2">
-          <Card id="business" title="Business details" chip={<Chip tone={status === "suspended" ? "stop" : status === "trial" ? "warn" : "ok"}>{statusText}</Chip>}
-            footer={status === "trial" ? "Records are open during the trial; online payments and AI unlock after approval." : ws?.owner_mobile ? `Owner mobile ${ws.owner_mobile}${ws.owner_mobile_verified_at ? " (verified)" : ""}` : undefined}>
-            <BusinessDetails name={ws?.name ?? ""} ownerName={ws?.owner_name ?? ""} />
-          </Card>
-
-          <Card id="contact-rules" title="Contact rules" chip={<Chip tone={inside ? "ok" : "info"}>{inside ? "Open now" : "Closed now"}</Chip>}
-            footer="Applies to calls, visits and bill links started by staff. A conversation the retailer starts can always be recorded.">
-            <p className="mb-3 text-sm">Contact hours: <b className="font-mono">{windowLabel(contactWin)}</b> Bangladesh time{contactWin.source === "server" ? " (server default)" : contactWin.source === "default" ? " (default)" : ""}.</p>
-            <ContactRulesForm openHour={Math.floor(contactWin.openMin / 60)} closeHour={Math.ceil(contactWin.closeMin / 60)} />
-          </Card>
-
-          {ai && (
-            <Card id="ai" title="AI assistance (Groq)" chip={<Chip tone={CHIP_TONE[ai.state]}>{STATE_LABEL[ai.state]}</Chip>}
-              footer="Optional. Used only by Practice and speech input. AI never confirms agreements, verifies payments or changes balances.">
-              <p className="text-sm [overflow-wrap:anywhere]">{ai.detail}</p>
-              {ai.fix && <p className={`mt-1 text-sm ${ai.state === "auth_failed" ? "font-semibold text-[#8e2318]" : "text-vault-muted"}`}>{ai.fix}</p>}
-              {ai.state !== "not_configured" && <GroqTestButton failed={ai.state === "error" || ai.state === "auth_failed"} />}
-            </Card>
-          )}
-
-          {bkash && (
-            <Card id="payments" title="Payments (bKash)" chip={<Chip tone={CHIP_TONE[bkash.state]}>{STATE_LABEL[bkash.state]}</Chip>}
-              footer="A bKash payment counts only after bKash confirms it. Cash counts only after the owner verifies it.">
-              <p className="text-sm [overflow-wrap:anywhere]">{bkash.detail}</p>
-              {bkash.fix && <p className="mt-1 text-xs text-vault-muted">{bkash.fix}</p>}
-            </Card>
-          )}
-
+        <WithRail className="mt-5" rail={<>
           <Card id="setup" title={`Setup · ${onboarding.doneCount} of ${onboarding.steps.length}`} chip={<Chip tone={onboarding.doneCount === onboarding.steps.length ? "ok" : "warn"}>{onboarding.doneCount === onboarding.steps.length ? "Done" : "In progress"}</Chip>}>
             <ol className="-my-1 divide-y divide-hairline text-sm">
               {onboarding.steps.map((s, i) => (
-                <li key={s.key} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span className="min-w-0"><b className={s.done ? "text-accent" : ""}>{s.done ? "✓" : i + 1}</b> {s.label}<span className="block text-xs text-vault-muted">{s.done ? s.evidence : s.hint}</span></span>
-                  {!s.done && <a className="inline-flex min-h-11 items-center text-sm font-semibold text-vault-gold hover:text-vault-goldsoft" href={s.href}>Do it →</a>}
+                <li key={s.key} className="flex items-center justify-between gap-3 py-2">
+                  <span className="flex min-w-0 gap-2.5">
+                    <span aria-hidden="true" className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold ${s.done ? "bg-accent-soft text-accent" : "bg-paper text-vault-muted ring-1 ring-inset ring-hairline"}`}>{s.done ? "✓" : i + 1}</span>
+                    <span className="min-w-0">{s.label}<span className="sr-only">{s.done ? " — done" : " — not done"}</span><span className="block text-xs text-vault-muted">{s.done ? s.evidence : s.hint}</span></span>
+                  </span>
+                  {!s.done && <a className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-vault-gold hover:text-vault-goldsoft" href={s.href}>Do it →</a>}
                 </li>
               ))}
             </ol>
-            {onboarding.warnings.length > 0 && <ul className="mt-2 list-disc pl-5 text-sm text-[#7a5500]">{onboarding.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
+            {onboarding.warnings.length > 0 && <ul className="mt-2 space-y-1 border-t border-hairline pt-2 text-xs text-[#6b4a00]">{onboarding.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
           </Card>
 
           <Card id="integrations" title="System" chip={<Chip tone={systemBad ? "stop" : "ok"}>{systemBad ? `${systemBad} need attention` : "Ready"}</Chip>}
-            footer={<>The server administrator can run <code className="font-mono">npm run doctor</code> for the same check. Values are never shown.</>}>
+            footer={<>Same check as <code className="font-mono">npm run doctor</code>. Values are never shown.</>}>
             <ul className="-my-1 divide-y divide-hairline">{system.map((i) => <Row key={i.key} i={i} />)}</ul>
           </Card>
-        </div>
-        <footer className="mt-6 text-center text-xs text-vault-muted">DueMate v{pkg.version}</footer>
-      </div>
+        </>}>
+          <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface shadow-card">
+            <SettingRow id="business" title="Business details" chip={<Chip tone={status === "suspended" ? "stop" : status === "trial" ? "warn" : "ok"}>{statusText}</Chip>}
+              about={status === "trial" ? "Records are open during the trial; online payments and AI unlock after approval." : ws?.owner_mobile ? `Owner mobile ${ws.owner_mobile}${ws.owner_mobile_verified_at ? " (verified)" : ""}` : "Retailers see this name on their bills."}>
+              <BusinessDetails name={ws?.name ?? ""} ownerName={ws?.owner_name ?? ""} />
+            </SettingRow>
+
+            <SettingRow id="contact-rules" title="Contact rules" chip={<Chip tone={inside ? "ok" : "info"}>{inside ? "Open now" : "Closed now"}</Chip>}
+              about="When staff may call, visit or send bill links. A retailer can contact you at any time.">
+              <p className="mb-3 text-sm">Contact hours: <b className="font-semibold tabular-nums">{windowLabel(contactWin)}</b>{isAllDay(contactWin) ? "" : " Bangladesh time"}{contactWin.source === "server" ? " (server default)" : contactWin.source === "default" ? " (default)" : ""}</p>
+              <ContactRulesForm openHour={isAllDay(contactWin) ? null : Math.floor(contactWin.openMin / 60)} closeHour={isAllDay(contactWin) ? null : Math.ceil(contactWin.closeMin / 60)} />
+            </SettingRow>
+
+            {ai && (
+              <SettingRow id="ai" title="AI assistance (Groq)" chip={<Chip tone={CHIP_TONE[ai.state]}>{STATE_LABEL[ai.state]}</Chip>}
+                about="Optional. Used only by Practice and speech input. AI never confirms agreements, verifies payments or changes balances.">
+                <p className="text-sm [overflow-wrap:anywhere]">{ai.detail}</p>
+                {ai.fix && <p className={`mt-1 text-sm ${ai.state === "auth_failed" ? "font-semibold text-[#8e2318]" : "text-vault-muted"}`}>{ai.fix}</p>}
+                {ai.state !== "not_configured" && <GroqTestButton failed={ai.state === "error" || ai.state === "auth_failed"} />}
+              </SettingRow>
+            )}
+
+            {bkash && (
+              <SettingRow id="payments" title="Payments (bKash)" chip={<Chip tone={CHIP_TONE[bkash.state]}>{STATE_LABEL[bkash.state]}</Chip>}
+                about="A bKash payment counts only after bKash confirms it. Cash counts only after the owner verifies it.">
+                <p className="text-sm [overflow-wrap:anywhere]">{bkash.detail}</p>
+                {bkash.fix && <p className="mt-1 text-sm text-vault-muted">{bkash.fix}</p>}
+              </SettingRow>
+            )}
+          </div>
+        </WithRail>
+        <footer className="mt-6 text-xs text-vault-muted">DueMate v{pkg.version}</footer>
+      </Page>
     </>
   );
 }
