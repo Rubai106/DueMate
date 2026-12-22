@@ -1,8 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { formatTaka } from "@/lib/format";
+import { formatDateBD } from "@/lib/dates";
 import { inputCls } from "@/lib/ui";
 import { retailerError, retailerStrings } from "@/lib/retailer-i18n";
 import { decisionTextWithoutOutcome } from "@/lib/dispute-labels";
@@ -44,6 +45,16 @@ export default function RetailerAgreements({ bn, proposals, commitments, dispute
 }) {
   const router = useRouter();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // v0.27.2 (P2): a success banner must not linger over the next
+  // action elsewhere on the page ("Added to your dispute…" was
+  // still up after the weekly-limit save). Success clears itself
+  // after 10 seconds and either kind can be dismissed; errors stay
+  // until dismissed or replaced, so they are not missed.
+  useEffect(() => {
+    if (!msg?.ok) return;
+    const t = setTimeout(() => setMsg(null), 10000);
+    return () => clearTimeout(t);
+  }, [msg]);
   const [busy, setBusy] = useState(false);
   // Decided proposals leave the list the moment the server answers —
   // the stale card must not stay clickable while a refresh lands.
@@ -76,7 +87,10 @@ export default function RetailerAgreements({ bn, proposals, commitments, dispute
   if (visibleProposals.length === 0 && commitments.length === 0 && disputes.length === 0 && !msg) return null;
   return (
     <div className="mx-auto mt-6 max-w-md space-y-4 text-left">
-      {msg && <p role={msg.ok ? "status" : "alert"} className={`rounded-xl border px-3 py-2 text-sm ${msg.ok ? "border-emerald-400/40" : "border-red-400/50"}`}>{msg.text}</p>}
+      {msg && <p role={msg.ok ? "status" : "alert"} className={`flex items-start justify-between gap-3 rounded-xl border px-3 py-2 text-sm ${msg.ok ? "border-emerald-400/40" : "border-red-400/50"}`}>
+        <span>{msg.text}</span>
+        <button type="button" onClick={() => setMsg(null)} aria-label={L("বন্ধ করুন", "Dismiss")} className="min-h-11 min-w-11 shrink-0 rounded-lg font-semibold">✕</button>
+      </p>}
 
       {visibleProposals.length > 0 && <section aria-labelledby="ret-proposals" className="rounded-2xl border border-vault-gold/60 bg-vault-panel p-4">
         <h2 id="ret-proposals" className="font-display text-lg font-bold">{L("আপনার উত্তরের অপেক্ষায়", "Waiting for your answer")}</h2>
@@ -84,7 +98,7 @@ export default function RetailerAgreements({ bn, proposals, commitments, dispute
           "Your distributor's staff wrote this down after talking with you. It is not a commitment until you confirm it. Saying no is fine.")}</p>
         <ul className="mt-3 space-y-3">{visibleProposals.map((p) => (
           <li key={p.id} className="rounded-xl border border-hairline p-3">
-            <p className="font-semibold">{L(`চালান ${p.invoice_number}: ${p.promised_date} তারিখের মধ্যে ${formatTaka(p.amount)}`, `Invoice ${p.invoice_number}: ${formatTaka(p.amount)} by ${p.promised_date}`)}</p>
+            <p className="font-semibold">{L(`চালান ${p.invoice_number}: ${formatDateBD(p.promised_date, "bn")} তারিখের মধ্যে ${formatTaka(p.amount)}`, `Invoice ${p.invoice_number}: ${formatTaka(p.amount)} by ${formatDateBD(p.promised_date)}`)}</p>
             <p className="text-xs text-vault-muted">{p.retailer_said_yes ? L("আপনি কথায় রাজি হয়েছিলেন বলে লেখা হয়েছে — এখানে নিশ্চিত করুন।", "Recorded as agreed in conversation — confirm it here.")
               : p.proposed_by === "retailer" ? L("আপনার প্রস্তাব হিসেবে লেখা হয়েছে।", "Recorded as your proposal.") : L("পরিবেশকের প্রস্তাব।", "Your distributor's proposal.")}</p>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -99,7 +113,7 @@ export default function RetailerAgreements({ bn, proposals, commitments, dispute
         <ul className="mt-2 space-y-2 text-sm">{commitments.map((c) => (
           <li key={c.id} className="border-t border-hairline pt-2">
             <span className="font-semibold">{bn ? KIND_BN[c.kind] ?? c.kind : KIND_EN[c.kind] ?? c.kind}</span>{c.invoice_number ? ` · ${c.invoice_number}` : ""} — {c.description}
-            <span className="block text-xs text-vault-muted">{c.status === "open" ? L(`${c.due_date} তারিখের মধ্যে`, `by ${c.due_date}`) : c.status === "done" ? L("সম্পন্ন", "Done") : L("বাতিল", "Cancelled")}</span>
+            <span className="block text-xs text-vault-muted">{c.status === "open" ? L(`${formatDateBD(c.due_date, "bn")} তারিখের মধ্যে`, `by ${formatDateBD(c.due_date)}`) : c.status === "done" ? L("সম্পন্ন", "Done") : L("বাতিল", "Cancelled")}</span>
           </li>))}</ul>
       </section>}
 

@@ -147,7 +147,7 @@ export default async function RetailerPage({
           <div className="flex items-start justify-between gap-3">
             <div>
               <b className="font-display text-xl font-black">{inv.number}</b>
-              <p className="mt-0.5 text-sm text-vault-muted">{fill(t.due, { date: formatDateBD(inv.due_date) })}</p>
+              <p className="mt-0.5 text-sm text-vault-muted">{fill(t.due, { date: formatDateBD(inv.due_date, lang) })}</p>
             </div>
             <div className="text-right">
               <b className="block font-display text-2xl font-black">{formatTaka(remaining)}</b><small>{lang === "bn" ? "মূল চালান" : "Original invoice"} {formatTaka(inv.amount)}</small><small className="block">{lang==="bn"?"যাচাইকৃত পরিশোধ":"Verified payments"} {formatTaka(Number(inv.allocated_total ?? 0))}</small>
@@ -166,11 +166,11 @@ export default async function RetailerPage({
             </div>
           </div>
 
-          {proofs.filter(p=>p.invoice_number===inv.number).map(p=><p className="mt-2 text-sm" key={p.code}>{p.reversed?(lang==="bn"?"পরিশোধের বরাদ্দ প্রত্যাহার করা হয়েছে":"Payment allocation reversed"):p.kind==="payment"?(lang==="bn"?"বরাদ্দকৃত পরিশোধ":"Payment allocation"):(lang==="bn"?"প্রতিশ্রুতির প্রমাণ":"Agreement")} · {formatTaka(p.amount)}{p.kind==="commitment"&&(p.current_date||p.effective_date)?(lang==="bn"?` · ${formatDateBD(p.current_date||p.effective_date)} তারিখের মধ্যে${p.current_date&&p.effective_date&&p.current_date!==p.effective_date?` (আগে ${formatDateBD(p.effective_date)} ছিল, দেরি ডেলিভারির কারণে বদলেছে)`:""}`:` by ${formatDateBD(p.current_date||p.effective_date)}${p.current_date&&p.effective_date&&p.current_date!==p.effective_date?` (moved from ${formatDateBD(p.effective_date)} because delivery was late)`:""}`):""} <a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-white" href={`/receipts/verify?code=${encodeURIComponent(p.code)}`}>{p.code}</a></p>)}
+          {proofs.filter(p=>p.invoice_number===inv.number).map(p=><p className="mt-2 flex flex-wrap items-center gap-2 text-sm" key={p.code}>{p.reversed?(lang==="bn"?"পরিশোধের বরাদ্দ প্রত্যাহার করা হয়েছে":"Payment allocation reversed"):p.kind==="payment"?(lang==="bn"?"বরাদ্দকৃত পরিশোধ":"Payment allocation"):(lang==="bn"?"প্রতিশ্রুতির প্রমাণ":"Agreement")} · {formatTaka(p.amount)}{p.kind==="commitment"&&(p.current_date||p.effective_date)?(lang==="bn"?` · ${formatDateBD(p.current_date||p.effective_date, lang)} তারিখের মধ্যে${p.current_date&&p.effective_date&&p.current_date!==p.effective_date?` (আগে ${formatDateBD(p.effective_date, lang)} ছিল, দেরি ডেলিভারির কারণে বদলেছে)`:""}`:` by ${formatDateBD(p.current_date||p.effective_date, lang)}${p.current_date&&p.effective_date&&p.current_date!==p.effective_date?` (moved from ${formatDateBD(p.effective_date, lang)} because delivery was late)`:""}`):""} <a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-white" href={`/receipts/verify?code=${encodeURIComponent(p.code)}`}>{p.code}</a></p>)}
           {confirmations.length > 0 && (
             <p className="mt-3 text-sm text-accent">
               ✓ {confirmations[0].balance_version!==null && inv.balance_version!==undefined && confirmations[0].balance_version!==inv.balance_version ? (lang==="bn"?"আগে নিশ্চিত করেছিলেন (হিসাব পরে বদলেছে)":"Earlier confirmation (balance has since changed)") : t.confirmed} {formatTaka(confirmations[0].amount)}
-              {confirmations[0].note ? ` — “${confirmations[0].note}”` : ""} ({formatDateBD(confirmations[0].created_at.slice(0, 10))})
+              {confirmations[0].note ? ` — “${confirmations[0].note}”` : ""} ({formatDateBD(confirmations[0].created_at.slice(0, 10), lang)})
             </p>
           )}
           {dispute && (
@@ -193,7 +193,7 @@ export default async function RetailerPage({
           )}
           <BillChoices key={`${inv.id}-${inv.status}-${inv.balance_version}`} bn={lang==="bn"} options={[
             ...(inv.status === "OPEN" ? [{ key: "confirm", label: lang==="bn" ? "হিসাব ঠিক আছে — নিশ্চিত করি" : "The amount is right — confirm it",
-              node: <ConfirmForm key={inv.balance_version} balanceVersion={inv.balance_version!} invoiceId={inv.id} amount={remaining} t={t} /> }] : []),
+              node: <ConfirmForm key={inv.balance_version} balanceVersion={inv.balance_version!} invoiceId={inv.id} amount={remaining} t={t} alreadyConfirmed={Boolean(inv.confirmation && inv.confirmation.balance_version !== null && inv.confirmation.balance_version === inv.balance_version)} /> }] : []),
             ...(inv.status === "OPEN" ? [{ key: "problem", label: lang==="bn" ? "বিলে সমস্যা আছে — জানাই" : "Something is wrong — report it",
               node: <DisputeForm invoiceId={inv.id} invoiceNumber={inv.number} remaining={remaining} t={t} /> }] : []),
             ...(["OPEN","RETAILER_HOLD","DELIVERY_REVIEW"].includes(inv.status) ? [{ key: "plan", label: lang==="bn" ? "কবে দিতে পারব জানাই / সাহায্য চাই" : "Say when I can pay, or ask for help",

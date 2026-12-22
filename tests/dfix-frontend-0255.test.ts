@@ -99,7 +99,7 @@ test("D10: Kept/Broken disabled before the promised date while money is owed", (
 
 test("D10: retailer confirm disables after confirmation", () => {
   const actions = read("app/retailer/RetailerActions.tsx");
-  assert.match(actions, /const \[confirmed, setConfirmed\] = useState\(false\)/);
+  assert.match(actions, /const \[confirmed, setConfirmed\] = useState\(alreadyConfirmed\)/); // v0.27.2: seeded from the server record so it survives refresh
   assert.match(actions, /disabled=\{busy \|\| confirmed \|\| !parseTakaInput\(value\)\}/);
   assert.match(actions, /confirmed \? `✓ \$\{t\.confirmSuccess\}`/);
 });

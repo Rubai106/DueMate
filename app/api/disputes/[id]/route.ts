@@ -28,6 +28,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const gate = await bookkeepingGate(staff.distributorId);
   if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
   const b = await req.json().catch(() => null);
+  // v0.27.2 (P1): a thrown error used to surface as a non-JSON 500,
+  // which the card could only report as "Not saved." with no reason.
+  // Answer in JSON with the real message (staff-only endpoint, same
+  // pattern as POST /api/disputes) so the card can show why.
+  try {
   let r;
   if (b?.action === "assign") r = await assignDispute(staff.distributorId, staff, id, b.userId ? Number(b.userId) : null);
   else if (b?.action === "evidence") r = await addDisputeEvidence({ tenant: staff.distributorId, actor: `staff:${staff.id}` }, id, String(b.note ?? ""));
@@ -37,4 +42,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       correctionAmount: b.correctionAmount === undefined || b.correctionAmount === null || b.correctionAmount === "" ? null : Number(b.correctionAmount) });
   } else return NextResponse.json({ error: "Choose an action." }, { status: 400 });
   return NextResponse.json(r, { status: r.status });
+  } catch (e) {
+    console.error("[DueMate] dispute action failed:", e instanceof Error ? e.message : e);
+    return NextResponse.json(
+      { error: e instanceof Error && e.message ? e.message : "the dispute could not be saved — try again" },
+      { status: 500 });
+  }
 }

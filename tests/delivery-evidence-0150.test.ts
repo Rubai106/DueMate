@@ -272,9 +272,12 @@ test("photo: no photo attached serves 404", async () => {
 // ── Display: the promise shows the evidence, or flags its absence ──
 test("promises page: shows the structured note, the photo link, and the no-evidence flag", () => {
   const page = readSrc("app/dashboard/promises/page.tsx");
-  assert.match(page, /Delivery evidence:/);
-  assert.match(page, /View photo →/);
-  assert.match(page, /No evidence recorded for this delivery/);
+  // v0.27.2: list markup moved to ConfirmedCommitments (immediate
+  // late-delivery shift); the page still loads the delivery.
+  const list = readSrc("app/ConfirmedCommitments.tsx");
+  assert.match(list, /Delivery evidence:/);
+  assert.match(list, /View photo →/);
+  assert.match(list, /No evidence recorded for this delivery/);
   assert.match(page, /getDeliveryForPromise/);
 });
 

@@ -3,6 +3,7 @@ import { netFace } from "@/lib/db";
 import { listInvoices, listPromises, getShopRule, listReceipts, paidTotalForInvoice, listInstalmentPlans, getDeliveryForPromise } from "@/lib/db";
 import { evidenceSummary } from "@/lib/delivery-evidence";
 import PromisePanel from "../../PromisePanel";
+import ConfirmedCommitments from "../../ConfirmedCommitments";
 import ProposalList from "../../ProposalList";
 import { listProposals, listDistributorCommitments, DISTRIBUTOR_COMMITMENT_KINDS } from "@/lib/commitments";
 import InstalmentPlanLock from "../../InstalmentPlanLock";
@@ -136,19 +137,7 @@ export default async function PromisesPage() {
 
         <section id="confirmed" aria-labelledby="confirmed-h" className={sec}>
           <h2 id="confirmed-h" className="text-base font-semibold">Confirmed commitments · {lockedPromises.length}</h2>
-          {lockedPromises.length === 0 ? <p className="text-sm text-vault-muted">None open. A commitment appears here after the retailer answers a proposal (their link, or staff-attested in person).</p> : (
-            <ul className="mt-2 divide-y divide-hairline rounded-lg border border-hairline bg-vault-panel text-sm">
-              {lockedPromises.map((p) => (
-                <li key={p.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-3 py-2">
-                  <span><b>{p.shopName}</b> · {p.invoiceNumber} · Promised <b>{formatTaka(p.amount)}</b> · Promised for <b>{formatDateBD(p.promisedDate)}</b>
-                    {p.originalPromisedDate && p.originalPromisedDate !== p.promisedDate ? <span className="text-vault-muted"> (moved from {formatDateBD(p.originalPromisedDate)} because the delivery was late)</span> : null}</span>
-                  <span className="text-vault-muted">Still owed on the invoice <b>{formatTaka(p.outstanding)}</b></span>
-                  {p.deliveryId !== null && (p.deliveryHasEvidence
-                    ? <span className="w-full text-xs text-vault-muted">Delivery evidence: <b className="text-vault-ink">{p.deliveryEvidenceText || "Photo evidence"}</b>{p.deliveryHasPhoto && <a href={`/api/deliveries/${p.deliveryId}/photo`} className="ml-2 font-semibold text-vault-gold hover:text-vault-goldsoft">View photo →</a>}</span>
-                    : <span className="w-full text-xs font-semibold text-[#7a5500]">No evidence recorded for this delivery</span>)}
-                </li>))}
-            </ul>
-          )}
+          <ConfirmedCommitments rows={lockedPromises} />
           {brokenPromises.length > 0 && (<>
             <h3 className="mt-4 text-sm font-semibold">Missed · {brokenPromises.length}</h3>
             <ul className="mt-1 divide-y divide-hairline rounded-lg border border-hairline bg-vault-panel text-sm">

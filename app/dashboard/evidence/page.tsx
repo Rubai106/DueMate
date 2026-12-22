@@ -5,7 +5,7 @@ import { getInvoiceEvidence, searchInvoicesForEvidence } from "@/lib/evidence-db
 import type { BalanceEffect } from "@/lib/evidence";
 import { formatTaka } from "@/lib/format";
 import { inputCls, ghostBtn } from "@/lib/ui";
-import { listInvoicesPage, listShops } from "@/lib/db";
+import { listRecentInvoices, listShops } from "@/lib/db";
 import { canViewOfficeReports } from "@/lib/roles";
 import { shopRecords } from "@/lib/shop-profile";
 
@@ -43,20 +43,17 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
   const unallocated = result?.evidence.invoice.shopId ? (await shopRecords(distributorId, result.evidence.invoice.shopId)).unallocated : [];
   const inv = result?.evidence.invoice;
   // Landing state (no search yet): the most recent invoices in this
-  // workspace, so the page is useful before anyone types — the same
-  // existing rows the search reads, bounded to one small page. The
-  // page query orders by due date, so the last page is the most
-  // recent; an empty workspace gets the guided state below instead.
+  // workspace, so the page is useful before anyone types — newest
+  // first by creation (v0.27.2: this used to reverse the last
+  // due-date page, which put the newest bill last or off the list);
+  // an empty workspace gets the guided state below instead.
   const recent = !q && !invoiceNumber
     ? await (async () => {
-        const first = await listInvoicesPage(distributorId, 6, 0);
-        const page = first.total > 6
-          ? await listInvoicesPage(distributorId, 6, first.total - 6)
-          : first;
+        const rows = await listRecentInvoices(distributorId, 6);
         const shopName = new Map((await listShops(distributorId)).map((sh) => [sh.id, sh.name]));
         return {
-          total: first.total,
-          rows: [...page.rows].reverse().map((i) => ({
+          total: rows.length,
+          rows: rows.map((i) => ({
             id: i.id,
             number: i.number,
             shopName: shopName.get(i.shop_id) ?? "",
