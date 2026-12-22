@@ -117,7 +117,7 @@ export async function getInvoiceEvidence(
 
   const [
     invoiceEvents, confirmations, disputes, promises, payments,
-    cashAssignments, reversals, adjustments, fieldVisits, contactEvents,
+    cashAssignments, reversals, adjustments, fieldVisits, deliveries, contactEvents,
   ] = await Promise.all([
     q<any>(
       `SELECT e.id, e.actor, e.kind, e.details, e.effective_at
@@ -198,6 +198,12 @@ export async function getInvoiceEvidence(
       [invoiceId, distributorId, lim]
     ),
     q<any>(
+      `SELECT d.id, d.delivery_date, d.expected_delivery_date, d.products, d.decision, d.created_at
+         FROM deliveries d JOIN promises p ON p.id=d.promise_id JOIN invoices i ON i.id=p.invoice_id
+        WHERE p.invoice_id=$1 AND i.distributor_id=$2 ORDER BY d.created_at,d.id LIMIT $3`,
+      [invoiceId, distributorId, lim]
+    ),
+    q<any>(
       `SELECT c.id, c.event_type, c.actor, c.outcome, c.policy_result, c.created_at
          FROM contact_events c
         WHERE c.invoice_id = $1 AND c.distributor_id = $2
@@ -208,7 +214,7 @@ export async function getInvoiceEvidence(
 
   const lists = [
     invoiceEvents, confirmations, disputes, promises, payments,
-    cashAssignments, reversals, adjustments, fieldVisits, contactEvents,
+    cashAssignments, reversals, adjustments, fieldVisits, contactEvents, deliveries,
   ];
   const truncated = lists.some((l) => l.length >= lim);
 
@@ -272,6 +278,12 @@ export async function getInvoiceEvidence(
       recordedByName: r.recorded_by_name ? String(r.recorded_by_name) : null,
       createdAt: iso(r.created_at), reviewedAt: isoOrNull(r.reviewed_at),
       reviewNote: String(r.review_note ?? ""),
+    })),
+    deliveries: deliveries.map((r) => ({
+      id: n(r.id), deliveryDate: iso(r.delivery_date).slice(0,10),
+      expectedDate: r.expected_delivery_date ? iso(r.expected_delivery_date).slice(0,10) : null,
+      products: String(r.products ?? ""), decision: (r.decision ?? null) as Record<string, unknown> | null,
+      createdAt: iso(r.created_at),
     })),
     contactEvents: contactEvents.map((r) => ({
       id: n(r.id), eventType: String(r.event_type), actor: String(r.actor),

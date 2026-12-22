@@ -87,7 +87,7 @@ test("1: serialised English dictionary yields field-specific English, Bangla pre
   // Client pre-checks exist and route through the localised mapper.
   const actions = read("app/retailer/RetailerActions.tsx");
   assert.match(actions, /parseTakaInput\(value\) !== amount/);
-  assert.match(actions, /retailerError\(t, "confirm amount must match/);
+  assert.match(actions, /setMsg\("confirm amount must match the remaining balance"\)/); assert.match(actions, /retailerError\(t, msg\)/);
   assert.match(actions, /retailerError\(t, "disputed amount exceeds/);
 });
 
