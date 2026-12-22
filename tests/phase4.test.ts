@@ -586,7 +586,7 @@ test("4-15: dashboard gate — no session and must-change sessions both redirect
   // entry buttons go to /login. The hero button says "Sign in" (there
   // is no signup flow — staff accounts are created by the
   // distributor's admin, and the page says so next to the buttons).
-  const landing = readFileSync(path.join(process.cwd(), "app", "page.tsx"), "utf8");
+  const landing = ["page.tsx", "Landing.tsx"].map((f) => readFileSync(path.join(process.cwd(), "app", f), "utf8")).join("");
   assert.doesNotMatch(landing, /redirect\("\/login"\)/, "the landing page never bounces to /login");
   assert.doesNotMatch(
     landing,

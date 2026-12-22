@@ -140,9 +140,9 @@ test("design apply: the landing is flat paper — no glow anywhere, coin recolou
   assert.match(css, /body \{\n {2}background: #f4f6f5;/, "the body background is the light neutral page colour");
   // The gold hero glow is gone; the coin itself stays, recoloured.
   assert.doesNotMatch(css, /landing-hero-glow/, "the hero glow class is gone");
-  assert.match(app("page.tsx"), /<LandingClient/, "the recoloured coin renders in the hero");
+  assert.match(app("Landing.tsx"), /<LandingClient/, "the recoloured coin renders in the hero");
   // No blur, no old gold, no glow-shadow on the landing itself.
-  const landing = app("page.tsx");
+  const landing = app("page.tsx") + app("Landing.tsx");
   assert.doesNotMatch(landing, /backdrop-blur/, "the landing header is not blurred");
   assert.doesNotMatch(landing, /#d9a441/, "the landing carries no old-gold hex");
   assert.doesNotMatch(landing, /217,164,65/, "the landing carries no old-gold rgba");

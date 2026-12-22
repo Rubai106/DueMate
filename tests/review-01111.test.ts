@@ -150,7 +150,7 @@ test("design apply: hero coin sits in flow, pauses offscreen; smooth anchor jump
 // (2)/(3)/(4) Landing: no Pricing destination, honest sign-in CTAs,
 // a footer with a Sign in link and a copyright line.
 test("v0.11.11-234: landing has no Pricing link, honest sign-in, real footer", () => {
-  const landing = app("page.tsx");
+  const landing = app("page.tsx") + app("Landing.tsx");
   assert.doesNotMatch(landing, /href="#pricing"/, "no Pricing nav link");
   assert.doesNotMatch(landing, />\s*Get started</, "no 'Get started' — there is no signup to start");
   assert.match(landing, /Retailers use their controls free/, "the page says retailers use a private link");

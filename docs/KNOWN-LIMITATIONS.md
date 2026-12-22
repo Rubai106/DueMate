@@ -31,7 +31,6 @@ These are stated plainly so nobody has to discover them in production.
 ## Engineering
 
 - **Old records are not rewritten.** v0.28.0 corrected rules for promises, receipts and cash allocation. Records made under the old rules stay as they are; `node scripts/ledger-review.mjs` lists the ones worth a look, and the owner decides.
-- **A hydration error was seen once** in local browser testing and could not be reproduced ([TESTING.md](TESTING.md)).
 - **CI** runs on every push and on pull requests to `main`; see the badge in the README. Dated local results are in [TESTING.md](TESTING.md).
 - **SheetJS in the build sandbox.** The sandbox could not reach `cdn.sheetjs.com`, so local runs used registry `xlsx@0.18.5` as a stand-in. Committed manifests still pin 0.20.3, and the one test that checks that pin fails locally for that reason.
 - **ESLint reports 0 errors and about 450 warnings,** mostly `any` types and unused variables in older code. Warnings do not fail CI.
