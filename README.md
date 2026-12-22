@@ -2,7 +2,9 @@
 
 **Trade-credit follow-up for FMCG distributors in Bangladesh, with Bangla-enabled retailer negotiation.** A distributor records retailers and unpaid invoices, sees who needs attention, phones or visits them, and records what happened. The retailer confirms any agreed terms on a private Bangla/English link — or, on a visit, staff record the retailer's answer in person with the retailer present (staff-attested), and every payment is verified before it counts. The retailer journey is Bangla with an English toggle. The staff dashboard is primarily English, and its Bangla copy is a draft that has not been independently reviewed.
 
-**Release v0.27.0, 22 December 2026 — UI/UX refresh (branch `design/uiux-refresh-0270`, not yet merged).** Presentation only: a light, consistent design system (tiles, cards, chips, icons, sentence-case labels that keep Bangla shaping intact) across the landing page, dashboard, retailer page and SR app, with no change to APIs, data, rules or permissions. Report: [docs/UIUX-REPORT-0270.md](docs/UIUX-REPORT-0270.md).
+**Release v0.28.0, 22 December 2026 — product readiness.** Migrations 0001–0042. Every page redesigned on one frame, calendar date fields everywhere, and corrections to promises, cash allocation, consent and sign-in found in a full audit. Report with before/after pictures: [evidence/final-product-audit](evidence/final-product-audit/README.md). Changes: [CHANGELOG.md](CHANGELOG.md).
+
+**Release v0.27.0, 22 December 2026 — UI/UX refresh.** Presentation only: a light, consistent design system (tiles, cards, chips, icons, sentence-case labels that keep Bangla shaping intact) across the landing page, dashboard, retailer page and SR app, with no change to APIs, data, rules or permissions. Report: [docs/UIUX-REPORT-0270.md](docs/UIUX-REPORT-0270.md).
 
 **Release v0.26.0, 20 December 2026.** Migrations 0001–0040. Full audit and redesign: the 13 reported defects are fixed and pinned by regression tests (honest Groq errors, opt-out enforced everywhere, review-and-confirm disputes, agreement receipts kept apart from dispute decisions, visible pending bKash, one contact window enforced on every contact route, reconciled allocations, invalid phones, copy-link confirmation, close-out periods, bKash wording, the queue order, one AI status), plus bugs found on the way (a corrected phone number no longer reads as an opt-out). Pages now lead with figures, status chips and cards instead of paragraphs. Merged to `main` via PR #53 (`eb504b5`) and live at the address below; CI is green. A post-merge blocker fix keeps a real retailer opt-out intact when staff correct the phone number (migration 0039 preserves the withdrawal instead of relabelling it). History: [CHANGELOG.md](CHANGELOG.md).
 
@@ -69,7 +71,7 @@ npm run build && npm start   # http://localhost:3000, sign in as "admin"
 ## Tech stack
 
 - Next.js 15 (App Router), React 19, TypeScript and Tailwind CSS, as a modular monolith. Financial rules live in `lib/`, routes in `app/`.
-- PostgreSQL 16 via `pg`, with versioned additive migrations in `migrations/` (0001–0040).
+- PostgreSQL 16 via `pg`, with versioned additive migrations in `migrations/` (0001–0042).
 - Optional Groq for speech-to-text and the practice conversation; Tesseract for khata photo OCR.
 - The landing coin uses vendored three.js r149 (`public/three.min.js`), served locally, never a CDN.
 - Docker; a Render Blueprint (`render.yaml`); health at `/api/health/ready`.

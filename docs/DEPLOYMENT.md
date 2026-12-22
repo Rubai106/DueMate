@@ -8,7 +8,7 @@ One Node 22 process and one PostgreSQL 16 database. Sessions live in the databas
 npm ci                                  # needs access to cdn.sheetjs.com (see below)
 cp .env.example .env                    # fill in DATABASE_URL and the two secrets
 docker compose up -d                    # optional: a local PostgreSQL 16
-npm run migrate                         # applies migrations 0001–0040
+npm run migrate                         # applies migrations 0001–0042
 DUEMATE_ADMIN_PASSWORD=… npm run seed   # first owner: user "admin", must change the password
 npm run doctor                          # checks the setup; fix anything it marks
 npm run build && npm start              # http://localhost:3000
@@ -25,6 +25,15 @@ npm run build && npm start              # http://localhost:3000
 5. Sign in as `admin`, change the password, and follow the four setup steps on Today.
 
 **SheetJS.** `package.json` pins the spreadsheet parser to the official SheetJS CDN tarball (0.20.3, integrity-pinned) because the npm-registry `xlsx` is frozen at a vulnerable version. The install host must reach `cdn.sheetjs.com`. (The sandbox used to build v0.24.0 and v0.25.0 could not reach it. Its local runs used registry `xlsx@0.18.5` as a stand-in without changing the committed manifests, so the one test that pins 0.20.3 fails there. CI installs 0.20.3.)
+
+## Upgrading to v0.28.0
+
+1. Take a backup first (`npm run drill:backup` shows the restore works).
+2. Deploy v0.28.0. Migrations `0041_promise_money_links` and `0042_consent_evidence_and_visit_keys` run on boot. Both only add columns and widen limits. No environment change is needed.
+3. Check `/api/health/ready`: version 0.28.0, `pendingMigrations: 0`.
+4. Optional: `npm run audit:ledger` lists old records worth a look. It changes nothing.
+
+On a real deployment (`DUEMATE_DEMO_DATASET` unset) startup switches off the seeded sample accounts, whose passwords are published.
 
 ## Upgrading to v0.26.0
 
@@ -67,4 +76,4 @@ Take a daily `pg_dump --format=custom`. Test a restore every month with `npm run
 
 ## Deployment status
 
-v0.26.0 is merged to `main` via PR #53 (`eb504b5`), CI is green, and it is live at `https://duemate-5gbr.onrender.com` (free-tier hosting; all data synthetic). Check `/api/health/ready` for the running version and `pendingMigrations: 0` after any deploy.
+The app is live at `https://duemate-5gbr.onrender.com` (free-tier hosting; all data synthetic). `/api/health/ready` gives the running version.

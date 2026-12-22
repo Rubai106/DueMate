@@ -1,4 +1,4 @@
-# Known limitations (v0.26.0)
+# Known limitations (v0.28.0)
 
 These are stated plainly so nobody has to discover them in production.
 
@@ -30,9 +30,11 @@ These are stated plainly so nobody has to discover them in production.
 
 ## Engineering
 
-- **CI is green on `main` at v0.26.0** (merged via PR #53, `eb504b5`; CI runs on every push and on pull requests to `main`). The detailed results in [TESTING.md](TESTING.md) are the local build-sandbox runs behind that merge: 1,321 of 1,322 tests pass there, the one failure being the SheetJS pin the sandbox cannot fetch.
+- **Old records are not rewritten.** v0.28.0 corrected rules for promises, receipts and cash allocation. Records made under the old rules stay as they are; `node scripts/ledger-review.mjs` lists the ones worth a look, and the owner decides.
+- **A hydration error was seen once** in local browser testing and could not be reproduced ([TESTING.md](TESTING.md)).
+- **CI** runs on every push and on pull requests to `main`; see the badge in the README. Dated local results are in [TESTING.md](TESTING.md).
 - **SheetJS in the build sandbox.** The sandbox could not reach `cdn.sheetjs.com`, so local runs used registry `xlsx@0.18.5` as a stand-in. Committed manifests still pin 0.20.3, and the one test that checks that pin fails locally for that reason.
-- **ESLint reports 0 errors and about 420 warnings,** mostly `any` types and unused variables in older code. Warnings do not fail CI.
+- **ESLint reports 0 errors and about 450 warnings,** mostly `any` types and unused variables in older code. Warnings do not fail CI.
 - **Performance figures** come from one 2-core sandbox with local PostgreSQL. Network latency to a hosted database is not included.
 - **Older migrations** 0001–0003, 0024, 0025 and 0027–0029 have `down()` functions that drop data. Never run them against real data ([DATABASE.md](DATABASE.md)).
 - **Pre-v0.24 follow-up entries** labelled "proposal" were only notes. They are now shown as "Terms discussed (entry before v0.24 — not a proposal)", not converted.
@@ -44,4 +46,4 @@ These are stated plainly so nobody has to discover them in production.
 
 ## Deployment status
 
-v0.26.0 is merged to `main` (PR #53, `eb504b5`) and live at https://duemate-5gbr.onrender.com on free-tier hosting (sleeps after ~15 minutes idle; not a production SLA). All data there is synthetic; there is still no real-customer pilot.
+The app is live at https://duemate-5gbr.onrender.com on free-tier hosting. It sleeps after about 15 minutes idle, and the first visit then shows the host's waiting page for about a minute. There is no production SLA. All data there is synthetic, and there is no real-customer pilot. The running version is shown in Settings and at `/api/health/ready`.

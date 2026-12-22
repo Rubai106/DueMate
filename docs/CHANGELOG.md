@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.28.0 — Product readiness: one design, real calendars, and money rules that hold (22 Dec)
+
+Audit report, before/after pictures and the full list of findings: [evidence/final-product-audit](../evidence/final-product-audit/README.md). Migrations `0041_promise_money_links` and `0042_consent_evidence_and_visit_keys` are additive.
+
+- **Every page redesigned** on one page frame: light navigation, shorter text, tables on desktop and cards on phones. On a phone all six menu items are visible. Settings, Payments, Disputes, Practice and the SR app changed most. Sign-in opens the dashboard directly.
+- **Dates:** one accessible date field with a calendar, in Bangla on the retailer page. Typing still works. Close-out has quick ranges.
+- **Promises and money:** each verified taka backs one promise; "kept" needs verified money; a credit note keeps no promise; reversing the money re-checks the promise and its receipt. A cash receipt cannot be allocated twice. Cash taken off a wrong bill can go back to unallocated cash.
+- **Bills no longer get stuck** after a human-review case or a dispute is closed. Bills stuck by an older version are listed on Disputes with **Release hold**.
+- **Late deliveries** can be recorded after the promised date has passed.
+- **Consent:** staff cannot cancel a retailer's own opt-out. What a retailer said when agreeing in person is stored.
+- **Security:** parallel password guesses count towards the lockout; preflight and retention are for the platform admin; delivery photos cannot be replaced; suspension ends retailer links; adding a shop no longer reveals another distributor's retailers.
+- **Operations:** sample accounts with published passwords are switched off at startup on a real deployment; doctor reports an unmigrated database; `scripts/ledger-review.mjs` lists old records worth a look and changes nothing.
+- **CI** now also runs the nine journeys, both interface checks, the hardening check, a migrate-twice check and the backup drill. The journeys use a fixed contact hour that is accepted only on a local demo database, so nothing is skipped at night.
+
 ## v0.27.2 — Remaining live-E2E fixes (22 Dec)
 
 Late-delivery panels update immediately from the delivery answer (confirmed list, two-way record and close-out show the shifted date and late days without a manual refresh). Dispute decisions and reviewer assignment save visibly: the reviewer sticks at once, a failed save shows the real reason instead of a bare "Not saved.", and a slow save times out with plain guidance instead of hanging on "Saving…". A kept-commitment receipt shows the kept/verified-payment date and wording that matches a verified payment, with the promised date beside it. Retailer success banners clear themselves (and can be dismissed) instead of lingering over the next action, and the amount confirmation still shows as confirmed after a refresh. After confirming terms the retailer form closes instead of offering "Confirm these terms" again; the receipt-code link no longer touches the Review button; Bangla dates use Bangla month names; Balance explanation lists recent invoices newest first. No money-logic change; the whole-bill dispute freeze stays.

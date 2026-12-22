@@ -41,6 +41,11 @@ DueMate's HTTP API is the Next.js route handlers under `app/api/`. It is the sam
 | `POST /api/workspace/groq-test` | Owner session + CSRF + AI rate limit. Sends one fixed ping (no shop or retailer data), counts 1 against the monthly AI cap, and records the outcome. Success: 200 `{ok: true}`. No key: 409 `kind: "not_configured"`. Provider failure: 502 `{ok: false, kind, providerStatus}` where `kind` is `auth` / `rate_limit` / `server` / `timeout` / `network` / `bad_response` — never 401, and the key is never returned. Settings, Practice and `/docs` derive the same AI status from these recorded outcomes. |
 | `POST /api/retailer/dispute` (changed) | Review-and-confirm: the body must carry a chosen `category`, whole-or-part (`disputedAmount` for part, ≤ remaining), an `explanation`, and `confirmed: true`. Anything missing is refused and nothing opens; ownership is checked first, so another shop's invoice is 404. A repeat does not open a second dispute. |
 | `POST /api/follow-up`, `POST /api/retailer/links`, `POST /api/sr/visits`, `POST /api/sr/links` (changed) | Opt-out and the contact window are enforced server-side on every staff-started contact route: an opted-out retailer is refused (403, or 409 for bill links under the collection policy), and contact outside the window is refused with the window named. A conversation the retailer started (`initiatedBy: "retailer"`) can still be recorded. Recorded calls against an invalid phone number are refused (409) until the number is corrected. |
+| `POST /api/promises/close` (changed v0.28.0) | `KEPT` needs verified money behind the promise; otherwise 409 with `{error, promised, covered, missing, reported}`. |
+| `POST /api/payments/reverse` (changed v0.28.0) | With `action: "review"`, optional `remainder`: `"received"` returns the unused amount to unallocated cash, `"not_received"` records that it never arrived. Left out, it stays as history only. |
+| `POST /api/permissions` (changed v0.28.0) | Staff cannot grant contact to a retailer who opted out (409, or 403 by role). The owner can record the retailer's agreement with what they said. |
+| `POST /api/sr/visits` (changed v0.28.0) | Optional `idempotencyKey`; a repeat returns the first visit. Past dates and amounts above the bill are refused. |
+| `POST /api/disputes/resolve` (changed v0.28.0) | On a bill left in delivery review with no delivery case and no open dispute, releases the hold. |
 | `POST /api/escalations/resolve` | Staff session + CSRF. `{escalationId}` closes a human-review case so the bill is no longer paused for human review. Tenant-scoped (another workspace's case is 404); idempotent on an already-closed case. |
 | `GET /api/close-out` (changed) | Reversed, same-day, future or malformed periods are refused (400) with no summary and no download. |
 
@@ -149,7 +154,7 @@ Generated from `app/api/**/route.ts` (v0.26.0).
 | `/api/shops/[id]/credit-limit` | POST | Owner (admin) session |
 | `/api/shops` | GET,POST,PATCH | Owner (admin) session, Staff session (owner, accountant, staff; SR refused) |
 | `/api/shops/rule` | GET,POST | Staff session (owner, accountant, staff; SR refused) |
-| `/api/snapshots` | POST,GET | Staff session (owner, accountant, staff; SR refused) |
+| `/api/snapshots` | POST,GET | POST: staff session. GET: owner or accountant (v0.28.0) |
 | `/api/sr/cash` | POST | SR session (own routes only) |
 | `/api/sr/links` | POST | SR session (own routes only) |
 | `/api/sr/tasks` | GET | SR session (own routes only) |

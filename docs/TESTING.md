@@ -1,4 +1,23 @@
-# Testing (v0.26.0)
+# Testing (v0.28.0)
+
+## v0.28.0 results (22 December 2026, local: PostgreSQL 18, production build, disposable databases; never the live database)
+
+| Check | Result |
+|---|---|
+| `npm test` | 1,456 tests: 1,454 pass, 0 fail, 2 skipped (ffmpeg and Tesseract are not installed on this machine) |
+| `npx tsc --noEmit`, `npm run lint`, `npm run build` | clean; 0 lint errors, 446 warnings; build passes |
+| Migrations | 42 on an empty database, 0 on the second run, upgrade from v0.27.2 gives the same schema |
+| `npm run doctor`, `npm run audit:ledger`, `npm run drill:backup` | ready; clean; drill passed |
+| `scripts/journeys-0260.mjs` | 118 of 118, with the fixed contact hour |
+| `scripts/uiux-check-0270.mjs` / `scripts/uiux-check-0280.mjs` | 26 of 26 / 31 of 31 |
+| `scripts/cash-review.mjs` / `scripts/browser-check-interactions.mjs` / `scripts/browser-check-hardening.mjs` | passed / 20 of 20 / 40 of 40 |
+| `scripts/capture-audit-0280.mjs` | 270 captures, 0 problems |
+
+Seen once, not reproduced: a React hydration error (#418) during the first browser run on a cold server. It did not return in later runs or in 66 repeated page loads with a slowed browser. `uiux-check-0270.mjs` now names the page if it does.
+
+Not run: load tests for this release, any real payment, call or message.
+
+**Fixed contact hour.** `DUEMATE_TEST_CONTACT_TIME=12:00`, set for both the server and `journeys-0260.mjs`, fixes the hour the contact rule sees. It is ignored unless the database is local and its name ends in `_demo`.
 
 ## v0.27.0 results (22 December 2026, UI/UX refresh — local build sandbox: PostgreSQL 16, production build, disposable `duemate_test`, `duemate_j_demo`, `duemate_demo`, `shota_demo`; never the live database)
 

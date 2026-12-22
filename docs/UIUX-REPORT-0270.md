@@ -1,5 +1,7 @@
 # DueMate v0.27.0 — UI/UX refresh: design, functionality-preservation and test report
 
+> Superseded by v0.28.0: [final product audit](../evidence/final-product-audit/README.md). Kept as the record of v0.27.0.
+
 Branch `design/uiux-refresh-0270`, based on `main` at `35fb607` (v0.26.2 + "Docs footer link", PR #57) — the latest `main` when this work started (22 December 2026, read-only clone). Open pull requests could **not** be listed: the GitHub API refused this session (see "GitHub and deployment" below).
 
 **Scope kept:** presentation only. No API route, server action, migration, schema, permission, contact rule, consent rule, payment/allocation rule, calculation, integration, environment setting or route path changed. No dependency was added. The only file outside `app/`, `tailwind.config.ts` and docs/tests/scripts that changed is `lib/ui.ts`, and only its class strings (see §4).
