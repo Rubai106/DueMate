@@ -78,10 +78,11 @@ export function coverageOf(bill: BillCoverage, use: (p: BillPayment) => boolean 
 /** How a KEPT promise stands: was verified money behind it when it was kept,
  *  is it still, and is some of that money waiting for the owner's review?
  *  "When it was kept" is the money on the bill at that moment: an entry
- *  already reversed by then says nothing about the promise. */
+ *  already reversed by then says nothing about the promise. With no kept
+ *  time on record at all, every payment is taken as having been there. */
 export function keptStanding(bill: BillCoverage, promise: BillPromise) {
   const covers = (use: (p: BillPayment) => boolean) => coverageOf(bill, use).whole.has(promise.id);
-  const at = promise.keptAt === null ? Infinity : Number(promise.keptAt), reversedAfter = promise.legacyKept ? at - LEGACY_WAIT : at;
+  const at = promise.keptAt === null ? Infinity : Number(promise.keptAt), reversedAfter = promise.keptAt === null ? -Infinity : promise.legacyKept ? at - LEGACY_WAIT : at;
   return {
     backed: covers((p) => p.bookedAt <= at && (p.reversedAt === null || p.reversedAt > reversedAfter)),
     covered: covers((p) => p.live), coveredIfRestored: covers((p) => p.live || p.underReview),

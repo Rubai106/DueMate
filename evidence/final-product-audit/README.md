@@ -115,6 +115,14 @@ A second, narrower review of those ten corrections found six more problems, all 
 | OPS-A | low | The ledger listing flagged a correct kept promise on a credited bill | It uses the app's own rule |
 | OPS-B | low | A restored opt-out showed the day staff switched calls on | It shows the day the retailer refused |
 
+A last check of those six found three more, all corrected with automated tests.
+
+| ID | Severity | What was wrong | What changed |
+|---|---|---|---|
+| RV3-1 | medium | An older set-aside or expired promise could take the money of the promise that replaced it | The newest agreement comes first |
+| RV3-2 | low | A kept promise with no kept time on record (sample data only) stayed kept after its money was reversed | Its money is checked like any other |
+| RV3-3 | low | The ledger listing stopped on a database not yet upgraded | It lists every candidate there |
+
 Fixes do not rewrite old records. `node scripts/ledger-review.mjs` lists, read-only, any existing rows an older version may have affected, for the owner to decide.
 
 ## Page by page

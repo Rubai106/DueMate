@@ -8,9 +8,10 @@
 //   over (a promise is about money still to come);
 // - a KEPT promise uses up the money that kept it, and nothing that was
 //   verified after it was closed;
-// - then the current LOCKED promise, then expired ones. A part-paid locked
-//   promise reserves its part; an expired one takes money only when it is
-//   covered in full, so an old uncovered promise never blocks a newer one.
+// - then the current LOCKED promise, then the expired and set-aside ones,
+//   newest first: the latest agreement replaced the ones before it. A
+//   part-paid locked promise reserves its part; the others take money only
+//   when covered in full, so an uncovered promise never blocks another.
 // - once a bill is fully paid, a promise needs only what was still payable
 //   after it was made (promiseNeeds): a credit note, or money already on its
 //   way, must not leave a retailer who paid everything as "missed".
@@ -93,6 +94,6 @@ export function promiseCoverage(promises: CoveragePromise[], payments: CoverageP
   const locked = promises.filter((p) => p.status === "LOCKED").sort(byDate);
   for (const p of locked) takeIfWhole(p);
   for (const p of locked) take(p, eligible(p));
-  for (const p of promises.filter((x) => (x.status === "BROKEN" && x.expired) || (x.status === "REVIEW" && x.unkept)).sort(byDate)) takeIfWhole(p);
+  for (const p of promises.filter((x) => (x.status === "BROKEN" && x.expired) || (x.status === "REVIEW" && x.unkept)).sort((a, b) => b.id - a.id)) takeIfWhole(p);
   return covered;
 }

@@ -572,3 +572,30 @@ test("OPS-A: the ledger listing uses the app's rule: a credited bill paid in ful
   const ids = JSON.parse(run.stdout).keptPromisesWithoutMoney.items.map((i: { invoice_id: number }) => i.invoice_id);
   assert.deepEqual([ids.includes(good), ids.includes(bad)], [false, true]);
 });
+
+// --- last check ------------------------------------------------------------
+test("RV3-1: an older set-aside or expired promise never takes the money of the one that replaced it", async () => {
+  const late = async (id: number) => { await pool.query("UPDATE promises SET promised_date=$2 WHERE id=$1", [id, day(-1)]); await db.expireOverduePromises(); };
+  const set = async () => { const inv = await newInv(await newShop(), 1000), old = await promise(inv, 1000); await credit(inv, 200); return { inv, old, newer: await promise(inv, 800) }; };
+  const a = await set(); await late(a.newer); await pay(a.inv, 800);
+  assert.deepEqual([(await ps(a.old)).status, (await ps(a.old)).receipts, (await ps(a.newer)).status], ["REVIEW", 0, "KEPT"]);
+  const b = await set(); ok(await undo(await pay(b.inv, 800), 0)); await pay(b.inv, 800);
+  assert.deepEqual([(await ps(b.old)).status, (await ps(b.newer)).status], ["REVIEW", "KEPT"]);
+  const c = await newInv(await newShop(), 1000), expired = await promise(c, 300, day(-2)), active = await promise(c, 900);
+  await credit(c, 400); await pay(c, 600);
+  assert.deepEqual([(await ps(expired)).status, (await ps(active)).status, (await ps(active)).receipts], ["BROKEN", "KEPT", 1]);
+});
+test("RV3-2: a kept promise with no kept time on record still loses its status with its money", async () => {
+  const inv = await newInv(await newShop(), 3000), id = await pay(inv, 1000), p = await promise(inv, 1000);
+  await pool.query("UPDATE promises SET status='KEPT',created_at=created_at-interval '1 day' WHERE id=$1", [p]);
+  ok(await undo(id, 0)); assert.equal((await ps(p)).status, "REVIEW");
+});
+test("RV3-3: the ledger listing works on a database from before migration 0041", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const url = new URL(process.env.DATABASE_URL!); url.search = "options=" + encodeURIComponent(`-c search_path=${schema}`);
+  await pool.query("ALTER TABLE promises RENAME COLUMN kept_at TO kept_at_hidden");
+  try {
+    const run = spawnSync(process.execPath, ["scripts/ledger-review.mjs"], { env: { ...process.env, DATABASE_URL: url.href }, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr); assert.ok(JSON.parse(run.stdout).keptPromisesWithoutMoney.count > 0);
+  } finally { await pool.query("ALTER TABLE promises RENAME COLUMN kept_at_hidden TO kept_at"); }
+});

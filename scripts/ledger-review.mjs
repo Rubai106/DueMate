@@ -79,7 +79,10 @@ try {
       FROM promises p WHERE p.invoice_id=i.id) k ON true
     WHERE k.broken_with_receipt>0 OR k.promised_kept>(SELECT coalesce(sum(a.amount),0) FROM allocated_payments a WHERE a.invoice_id=i.id)
     ORDER BY 1,2`);
-  const coverage=maybeWithoutMoney.length?await import("../lib/bill-coverage.ts").catch(()=>null):null; // needs a Node that strips types; without it every candidate is listed
+  // Needs migration 0041 and a Node that strips types; without either, every
+  // candidate is listed (this is also run before an upgrade).
+  const {rows:[ready]}=await client.query("SELECT 1 FROM information_schema.columns WHERE table_schema=ANY(current_schemas(false)) AND table_name='promises' AND column_name='kept_at'");
+  const coverage=ready&&maybeWithoutMoney.length?await import("../lib/bill-coverage.ts").catch(()=>null):null;
   const keptWithoutMoney=[];
   for(const row of maybeWithoutMoney){
     if(coverage && !row.broken_with_receipt){
