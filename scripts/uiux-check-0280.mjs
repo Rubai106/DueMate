@@ -218,6 +218,15 @@ await step("phones", async () => {
     rec(`phone ${w}: all six menu items are on screen`, hidden.length === 0, hidden);
   }
 });
+// The home page must reach React in one piece: a section sent separately can
+// arrive while React attaches, which rebuilds the page (error #418).
+{
+  const html = await (await fetch(base + "/")).text();
+  const data = [...html.matchAll(/self\.__next_f\.push\((\[1,.*?\])\)<\/script>/gs)].map((m) => JSON.parse(m[1])[1]).join("");
+  const late = data.match(/(?<!"\$",)"\$L[0-9a-f]+"/g) ?? [];
+  const body = data.split("\n").find((r) => /^\w+:\["\$","\$L\w+",null,\{"heroReceipt"/.test(r));
+  rec("home page: sent to React as one component", Boolean(body) && !data.includes('id":"how"'), { pieces: late.length });
+}
 rec("no page errors", errors.length === 0, errors.slice(0, 5));
 await browser.close();
 console.log(`uiux-check-0280: ${ran - failed}/${ran} passed`);

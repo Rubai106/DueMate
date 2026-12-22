@@ -123,6 +123,8 @@ A last check of those six found three more, all corrected with automated tests.
 | RV3-2 | low | A kept promise with no kept time on record (sample data only) stayed kept after its money was reversed | Its money is checked like any other |
 | RV3-3 | low | The ledger listing stopped on a database not yet upgraded | It lists every candidate there |
 
+The final browser run also traced a React error (#418) to the home page: on an uneven connection it could be rebuilt while loading. It is now sent as one component, and `uiux-check-0280.mjs` checks that.
+
 Fixes do not rewrite old records. `node scripts/ledger-review.mjs` lists, read-only, any existing rows an older version may have affected, for the owner to decide.
 
 ## Page by page

@@ -78,7 +78,7 @@ test("8: named money tables have no mobile min-width clipping", () => {
     "app/dashboard/shops/[id]/page.tsx",
     "app/dashboard/close-out/page.tsx",
     "app/dashboard/settings/page.tsx",
-    "app/page.tsx",
+    "app/Landing.tsx",
   ]) {
     assert.doesNotMatch(src(file), /<table[^>]*min-w-\[/, `${file} table must fit 390px`);
   }

@@ -51,7 +51,7 @@ test("stale copy stays gone", () => {
   assert.doesNotMatch(read("app/docs/page.tsx"), /TEST_COUNT = "1,180"/);
   assert.doesNotMatch(read("app/dashboard/add-records/page.tsx"), /Queue fills/);
   assert.doesNotMatch(read("app/RoutesPanel.tsx"), /confirm it in Settlement/);
-  for (const f of ["app/page.tsx", "app/register/page.tsx"]) {
+  for (const f of ["app/Landing.tsx", "app/register/page.tsx"]) {
     assert.doesNotMatch(read(f), /Bangla AI negotiation|AI negotiation and bKash|Unlocks after workspace approval/, f);
     assert.match(read(f), /practice-only/, f);
   }

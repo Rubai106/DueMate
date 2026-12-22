@@ -4,16 +4,16 @@
 
 | Check | Result |
 |---|---|
-| `npm test` | 1,473 tests: 1,471 pass, 0 fail, 2 skipped (ffmpeg and Tesseract are not installed on this machine) |
+| `npm test` | 1,476 tests: 1,474 pass, 0 fail, 2 skipped (ffmpeg and Tesseract are not installed on this machine) |
 | `npx tsc --noEmit`, `npm run lint`, `npm run build` | clean; 0 lint errors, 446 warnings; build passes |
 | Migrations | 42 on an empty database, 0 on the second run, upgrade from v0.27.2 gives the same schema |
 | `npm run doctor`, `npm run audit:ledger`, `npm run drill:backup` | ready; clean; drill passed |
 | `scripts/journeys-0260.mjs` | 118 of 118, with the fixed contact hour |
-| `scripts/uiux-check-0270.mjs` / `scripts/uiux-check-0280.mjs` | 26 of 26 / 31 of 31 |
+| `scripts/uiux-check-0270.mjs` / `scripts/uiux-check-0280.mjs` | 26 of 26 / 32 of 32 |
 | `scripts/cash-review.mjs` / `scripts/browser-check-interactions.mjs` / `scripts/browser-check-hardening.mjs` | passed / 20 of 20 / 40 of 40 |
 | `scripts/capture-audit-0280.mjs` | 270 captures, 0 problems |
 
-Seen once, not reproduced: a React hydration error (#418) during the first browser run on a cold server. It did not return in later runs or in 66 repeated page loads with a slowed browser. `uiux-check-0270.mjs` now names the page if it does.
+Found and fixed: a React hydration error (#418) seen on some cold starts came from the home page. Its sections reached the browser in separate pieces, and one arriving late made React rebuild the page. With pieces delayed at random it failed in 7 of 50 loads; sent as one component it failed in 0 of 240. The other 15 pages tested the same way had none in 360 loads.
 
 Not run: load tests for this release, any real payment, call or message.
 

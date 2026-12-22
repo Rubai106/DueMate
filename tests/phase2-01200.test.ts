@@ -252,7 +252,7 @@ test("item 13: the canned CallPanel script is labelled training material only an
 // --- Item 10: fake payout card is gone --------------------------------
 
 test("item 10: the fake 'Next payout: Scheduled' card is deleted from the landing page (source pin)", () => {
-  const landing = src("app/page.tsx");
+  const landing = src("app/Landing.tsx");
   assert.doesNotMatch(landing, /Next payout/, "no payout card anywhere on the landing page");
   assert.doesNotMatch(landing, /figCard/, "the deleted card's element id must be gone too");
 });
@@ -339,7 +339,7 @@ test("item 15: dead tower deleted, live coin loads vendored three.js once, pause
   assert.match(landing, /setTimeout\(\(\) => \{\s*script\.remove\(\);\s*fail\(\);/, "the script load has a timeout that shows the fallback");
   assert.match(landing, /document\.hidden/, "rendering pauses when the tab is hidden");
   assert.match(landing, /IntersectionObserver/, "rendering pauses when the coin is offscreen");
-  const page = src("app/page.tsx");
+  const page = src("app/Landing.tsx");
   assert.match(page, /<LandingClient/, "the recoloured coin renders in the hero (design apply)");
   assert.match(page, /Synthetic sample · commitment receipt/);
 });
