@@ -44,6 +44,7 @@ jobs:
         env:
           FRESH: postgres://duemate:duemate@localhost:5432/migrate_check
         run: |
+          set -o pipefail
           psql "$DATABASE_URL" -c "CREATE DATABASE migrate_check"
           DATABASE_URL="$FRESH" npm run migrate
           DATABASE_URL="$FRESH" npm run migrate | tee second.log
@@ -215,6 +216,7 @@ jobs:
           exit 1
       - name: Journeys — every check runs, none skipped
         run: |
+          set -o pipefail
           node scripts/journeys-0260.mjs | tee journeys.log
           ! grep -q SKIPPED journeys.log
       - name: Ledger audit over everything the journeys wrote
@@ -285,8 +287,10 @@ jobs:
 
   # Backup and restore drill on a disposable database: what is restored must
   # match what was backed up, row for row.
+  # Pinned: pg_dump must be the server's major version (16). A newer client
+  # writes settings that a PostgreSQL 16 server refuses on restore.
   backup-drill:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16

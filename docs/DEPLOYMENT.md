@@ -33,7 +33,7 @@ npm run build && npm start              # http://localhost:3000
 3. Check `/api/health/ready`: version 0.28.0, `pendingMigrations: 0`.
 4. Optional: `npm run audit:ledger` lists old records worth a look. It changes nothing.
 
-On a real deployment (`DUEMATE_DEMO_DATASET` unset) startup switches off the seeded sample accounts, whose passwords are published.
+Unless `DUEMATE_SEED_DEMO_STAFF=true`, startup switches off the old sample logins `demo-staff-d1` and `demo-staff-d2`, whose passwords were published.
 
 ## Upgrading to v0.26.0
 
