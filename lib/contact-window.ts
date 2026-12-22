@@ -52,7 +52,13 @@ export function resolveContactWindow(
   return DEFAULT_WINDOW;
 }
 
+/** True when there is no daily restriction (equal start and end). */
+export const isAllDay = (w: ContactWindow): boolean => w.openMin === w.closeMin;
+
+/** v0.28.0: an unrestricted window reads "Any time" — it used to print
+ *  "00:00–00:00", which looks like contact is never allowed. */
 export function windowLabel(w: ContactWindow): string {
+  if (isAllDay(w)) return "Any time";
   return `${fmtMin(w.openMin)}–${fmtMin(w.closeMin)}`;
 }
 
@@ -66,10 +72,28 @@ export function dhakaMinutesOf(now: Date): number {
   return h * 60 + m;
 }
 
+/** v0.28.0 — TEST ONLY. DUEMATE_TEST_CONTACT_TIME=HH:MM fixes the time of day
+ *  the contact-window rule sees, so browser journeys run the same checks at
+ *  3 am as at noon. It is honoured only on a disposable sample deployment:
+ *  DUEMATE_DEMO_DATASET=true AND a database on this machine whose name ends
+ *  in _demo. Anywhere else it is ignored here and refused at boot
+ *  (lib/env-check.ts), so it can never open contact with real retailers. */
+export function testContactMinutes(env: Record<string, string | undefined> = process.env): number | null {
+  if (!env.DUEMATE_TEST_CONTACT_TIME || env.DUEMATE_DEMO_DATASET !== "true") return null;
+  try {
+    const u = new URL(env.DATABASE_URL ?? "");
+    if (!/_demo$/.test(u.pathname) || !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) return null;
+  } catch { return null; }
+  return parseHHMM(env.DUEMATE_TEST_CONTACT_TIME);
+}
+
+/** The minute of the day every contact-window decision uses. */
+export const contactMinutes = (now: Date): number => testContactMinutes() ?? dhakaMinutesOf(now);
+
 /** Inside the window: open <= now < close (an overnight window, open
  *  after close, wraps midnight). */
 export function insideWindow(w: ContactWindow, now: Date = new Date()): boolean {
-  const t = dhakaMinutesOf(now);
+  const t = contactMinutes(now);
   if (w.openMin === w.closeMin) return true;
   return w.openMin < w.closeMin ? t >= w.openMin && t < w.closeMin : t >= w.openMin || t < w.closeMin;
 }

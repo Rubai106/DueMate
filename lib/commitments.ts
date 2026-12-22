@@ -14,6 +14,7 @@
 // retailer's own link session, or from the staff session recording an
 // in-person answer with the retailer present (staff-attested).
 import { getPool, withTx, lockPromiseAtomic } from "./db.ts";
+import { isRealCalendarDate } from "./importRows.ts";
 import type { PoolClient } from "pg";
 
 export type ProposalChannel = "phone" | "in_person" | "visit" | "dashboard";
@@ -113,7 +114,7 @@ export async function withdrawProposal(tenant: number, actor: number, id: number
 export async function decideProposalAsRetailer(shopId: number, id: number, decision: "confirm" | "decline",
   via: "retailer-link" | "retailer-in-person"): Promise<Result> {
   return withTx(async (c) => {
-    await c.query("SELECT id FROM shops WHERE id=$1 FOR UPDATE", [shopId]);
+    await c.query("SELECT id FROM shops WHERE id=$1 FOR NO KEY UPDATE", [shopId]);
     await expireStale(c, "shop_id=$1", [shopId]);
     const p = (await c.query(
       "SELECT * FROM commitment_proposals WHERE id=$1 AND shop_id=$2 FOR UPDATE", [id, shopId])).rows[0];
@@ -245,7 +246,8 @@ export async function updateDistributorCommitment(tenant: number, actor: number,
       return { status: 200 };
     }
     if (b.action === "reschedule") {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(b.dueDate ?? "")) return { status: 400, error: "Enter the new date as yyyy-mm-dd." };
+      // v0.28.0 (F12): a real date, as on create — 2026-02-31 reached Postgres and became a 500.
+      if (!isRealCalendarDate(b.dueDate ?? "")) return { status: 400, error: "Enter a real new date (yyyy-mm-dd)." };
       if (note.length < 4) return { status: 400, error: "Say why the date moved." };
       await c.query("UPDATE distributor_commitments SET due_date=$2 WHERE id=$1", [id, b.dueDate]);
       await c.query("INSERT INTO distributor_commitment_events(commitment_id, actor_id, event, detail) VALUES ($1,$2,'rescheduled',$3)",

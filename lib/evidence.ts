@@ -32,6 +32,7 @@
 // the tenant-scoped query layer that feeds this builder.
 
 import { formatTaka } from "./format.ts";
+import { dhakaDateOf } from "./dates.ts";
 
 export interface EvidenceInvoice {
   id: number;
@@ -315,7 +316,7 @@ export function buildInvoiceEvidence(
         `Staff-entered${v.recordedByName ? ` by ${v.recordedByName}` : ""}, not a retailer confirmation and not money.${proposed}` +
         (v.note ? ` Note: ${v.note}` : " No note was recorded.") +
         (v.reviewedAt
-          ? ` Reviewed ${when(v.reviewedAt).slice(0, 10)}${v.reviewNote ? `: ${v.reviewNote}` : ""}.`
+          ? ` Reviewed ${dhakaDateOf(v.reviewedAt)}${v.reviewNote ? `: ${v.reviewNote}` : ""}.`
           : " Not yet reviewed."),
       amount: v.proposedAmount,
       effect: "none",
@@ -344,7 +345,7 @@ export function buildInvoiceEvidence(
         ? ` Originally promised for ${String(p.originalPromisedDate).slice(0, 10)}; the date moved under the delivery rule.`
         : "";
     const expired = p.expiredAt
-      ? ` Expired unpaid on ${when(p.expiredAt).slice(0, 10)} and counts as broken.`
+      ? ` Expired unpaid on ${dhakaDateOf(p.expiredAt)} and counts as broken.`
       : "";
     push({
       key: `promise-${p.id}`,

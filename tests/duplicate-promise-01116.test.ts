@@ -72,6 +72,7 @@ test("lockPromiseAtomic: a second lock on the same invoice is a duplicate confli
 
 test("lockPromiseAtomic: closing the promise frees the invoice for a new lock", async () => {
   const promise = (await db.listPromises()).find((p) => p.invoice_id === inv && p.status === "LOCKED")!;
+  await db.recordPayment(inv, 10000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   assert.equal((await db.closePromise(promise.id, "KEPT")).ok, true);
   const again = await db.lockPromiseAtomic(inv, 8000, D(0));
   assert.equal(again.ok, true, "a KEPT promise does not block a new lock");

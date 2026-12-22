@@ -1,3 +1,5 @@
+// v0.28.0 (T1): first, so no provider key of this machine is ever visible.
+import "./no-provider-env.mjs";
 import { createTestSchema, dropTestSchema } from "./pg-isolated-schema.mjs";
 
 export async function setupTestSchema(slug, { disposable = false } = {}) {

@@ -1,14 +1,15 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { CallShop } from "./CallPanel";
+import { NoPermission, pickBills, pickNote, type CallShop } from "./CallPanel";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms
 // live in the shared module now — this file used to carry its
 // own copies.
-import { inputCls, goldBtn } from "@/lib/ui";
+import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { formatTaka } from "@/lib/format";
 import { csrfHeaders } from "@/lib/csrf-client";
-import ConsentUnblockHint from "./ConsentUnblock";
+import { formatDateBD } from "@/lib/dates";
+import { Chip, Disclosure } from "./dashboard/kit";
 
 
 interface Turn { role: "assistant" | "user"; content: string }
@@ -33,6 +34,8 @@ type Action =
  const [invoiceId, setInvoiceId] = useState(
  () => shops.find((s) => !s.disputed && s.permission)?.invoiceId ?? shops[0]?.invoiceId ?? 0
  );
+ const [find, setFind] = useState("");
+ const { list, found } = pickBills(shops, find, invoiceId);
  const [turns, setTurns] = useState<Turn[]>([]);
  const conversation=useRef({conversation:"",revision:0});
  const [live, setLive] = useState(false);
@@ -249,101 +252,93 @@ type Action =
  }
 
 
- return (
- <div className="rounded-2xl border border-vault-gold/40 bg-vault-panel p-5 text-left sm:p-6">
- <div className="flex items-center justify-between">
- <span className="font-mono text-[11px] text-vault-gold">{companion?"Review together":"Practice conversation"}</span>
- <span className="rounded-full bg-red-400/15 px-2.5 py-1 text-[10px] font-semibold text-[#b3261e]">
- Bangla browser conversation
- </span>
+ const bubbles = turns.map((t, i) => (
+ <div key={i} className={t.role === "assistant" ? "pr-8" : "pl-8 text-right"}>
+ <p className={`inline-block max-w-2xl rounded-xl px-4 py-2.5 text-left text-[15px] leading-relaxed ${t.role === "assistant" ? "bg-accent-soft" : "bg-[#eef1ef]"}`}><span className="sr-only">{t.role === "assistant" ? "AI: " : "Retailer: "}</span>{t.content}</p>
  </div>
- {/* v0.16.0, P2 batch, audit J-P2-04: the demo disclaimer lives
-     once, in the queue page's AI-demo section note above this panel
-     — this amber box repeated it. The privacy disclosure below
-     (where the voice goes) is a different explanation and stays. */}
- {/* v0.12.1, post-§16 owner-approved batch (audit J-P1-06, disclosure
-     copy only): where the retailer's voice and words go. No
-     retention/deletion job is built here — disclosure only. */}
- <p className="mt-2 text-xs leading-relaxed text-vault-muted">
- Text may go to Groq (US) for clarification. With audio enabled, Groq transcribes your voice and Google can receive replies to generate speech.
- Ask the workspace owner about retention or deletion before sharing sensitive information. This screen cannot erase provider logs. Only use audio with permission.
- </p>
+ ));
 
+ return (
+ <section aria-label="Practice conversation" className="rounded-xl border border-hairline bg-surface text-left shadow-card">
+ <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3">
+ <h2 className="text-[0.95rem] font-semibold">{companion?"Review together":"Practice conversation"}</h2>
+ <Chip>Bangla browser conversation</Chip>
+ </header>
+ <div className="p-4">
  {practice
- ? <p className="mt-2 font-semibold">Practice only — this changes nothing on the real record. A stop, dispute or agreement here is role-play; record real outcomes from Who to contact.</p>
- : <p className="mt-2 font-semibold">Sample workspace — a stop or dispute acts on the sample records immediately. A promise needs a separate save.</p>}
- {!companion && <label className="my-2 flex min-h-11 items-center gap-2 text-sm">
-   <input type="checkbox" className="accent-vault-gold" disabled={live || !!busy} checked={audioEnabled} onChange={e=>enableAudio(e.target.checked)}/>
-   Enable microphone and spoken replies with permission
+ ? <p className="text-sm font-medium">This changes nothing on the real record. Record real outcomes from Who to contact.</p>
+ : <p className="text-sm font-medium">Sample workspace — a stop or dispute acts on the sample records immediately. A promise needs a separate save.</p>}
+ {/* v0.12.1, post-§16 owner-approved batch (audit J-P1-06, disclosure
+     copy only): where the retailer's voice and words go. v0.28.0: the
+     fact stays in view, the detail is one tap away. */}
+ <p className="mt-1 text-xs text-vault-muted">Text may go to Groq (US). With audio on, Groq transcribes your voice and Google can receive replies to make speech.</p>
+ <Disclosure summary="Privacy" className="text-xs"><p>Ask the workspace owner about retention or deletion before sharing sensitive information. This screen cannot erase provider logs. Only use audio with permission.</p></Disclosure>
+
+ <div className="mt-3 grid gap-3 sm:grid-cols-[14rem_minmax(0,1fr)]">
+ {!companion && <label className="block text-sm font-medium">Find a shop or bill
+ <input type="search" className={inputCls + " mt-1"} value={find} disabled={live || !!busy} onChange={(e) => setFind(e.target.value)} />
  </label>}
- <label className="mt-4 block text-xs font-semibold text-vault-muted">
+ <label className="block min-w-0 text-sm font-medium">
  {companion?"Review this invoice":<>Shop for the practice conversation</>}
  <select disabled={live || !!busy || companion}
- className={inputCls + " mt-2"}
+ className={inputCls + " mt-1"}
  value={invoiceId}
  onChange={(e) => { setInvoiceId(Number(e.target.value)); setTurns([]); setLive(false); setNote(null); setOutcome(null); }}
  >
- {shops.map((s) => (
- <option key={s.invoiceId} value={s.invoiceId} className="text-black">
- {s.shopName} — {s.number} — {formatTaka(s.remaining ?? s.amount)} still owed{(s.remaining ?? s.amount) < s.amount ? ` (of ${formatTaka(s.amount)})` : ""}{s.dueDate ? ` · due ${s.dueDate}` : ""}{s.disputed ? " · disputed" : ""}
+ {list.map((s) => (
+ <option key={s.invoiceId} value={s.invoiceId}>
+ {s.shopName} — {s.number} — {formatTaka(s.remaining ?? s.amount)} still owed{s.dueDate ? ` · due ${formatDateBD(s.dueDate)}` : ""}{s.disputed ? " · disputed" : ""}
  </option>
  ))}
  </select>
  </label>
+ </div>
+ <p aria-live="polite" className="mt-1 text-xs text-vault-muted">{pickNote(list.length, found, find)}</p>
 
  {/* v0.15.1, Batch 4, audit J-P1-07: the consent line sits under the
      shop picker and above the start button — staff read how the
      permission was granted before placing the call, not after. */}
- {shop && (
+ {shop && (shop.permission || shop.disputed) && (
  <p className="mt-2 text-xs leading-relaxed text-vault-muted">
  Consent — {shop.consentLabel}
  </p>
  )}
 
  {shop?.disputed && (
- <p className="mt-4 rounded-xl border border-red-400/40 bg-red-400/10 px-4 py-3 text-sm text-[#b3261e]">
+ <p className="mt-4 rounded-lg border border-[#f0c1ba] bg-[#fdf1ef] px-4 py-3 text-sm text-[#7c1f15]">
  Dispute open — the Gate blocks this call.
  </p>
  )}
  {shop && !shop.permission && !shop.disputed && (
- <div className="mt-4 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-[#7a5500]">
- <p>No permission — calls blocked for this shop.</p>
- {/* The gate reason in full for a sample grant outside its scope
-     (the hint below would mislabel it staff-only); other states
-     are already explained by the hint. */}
- {shop.consentReason && shop.consentLabel.startsWith("Sample") && <p className="mt-1">{shop.consentReason}</p>}
- <ConsentUnblockHint state={shop.consentBlockedState} withdrawnAt={shop.consentWithdrawnAt} className="mt-1" />
- </div>
+ // A sample grant outside its scope needs the gate's own reason: the
+ // hint would mislabel it staff-only.
+ <div className="mt-3"><NoPermission shop={shop} reason={shop.consentReason && shop.consentLabel.startsWith("Sample") ? shop.consentReason : undefined} /></div>
  )}
 
  {!live ? (
  <>
- <button onClick={start} disabled={blocked || busy !== ""} className={`${goldBtn} mt-4 w-full`}>
+ {!companion && <label className="mt-3 flex min-h-11 w-fit items-center gap-2 text-sm">
+   <input type="checkbox" className="h-4 w-4 accent-vault-gold" disabled={live || !!busy} checked={audioEnabled} onChange={e=>enableAudio(e.target.checked)}/>
+   Enable microphone and spoken replies with permission
+ </label>}
+ <button onClick={start} disabled={blocked || busy !== ""} className={`${goldBtn} mt-2 min-h-11`}>
  {busy ? "Connecting…" : companion ? "Start typed review together" : turns.length ? "Start again — talk to the AI" : "Start the practice conversation — talk to the AI"}
  </button>
  {blocked && (
  <p className="mt-2 text-xs leading-relaxed text-vault-muted">
  {shop?.disputed
- ? "Disabled — a dispute is open on this invoice. Pick another shop to practise with."
+ ? "Pick another shop to practise with."
  : !shop?.permission
- ? "Disabled — calls are paused for this shop. Pick another shop to practise with."
+ ? shops.some((s) => s.permission && !s.disputed) ? "Pick another shop to practise with." : "No shop here has given call permission yet, so practice cannot start."
  : "Pick a shop above to practise with."}
  </p>
  )}
  </>
  ) : (
  <>
- <div className="mt-4 max-h-80 space-y-3 overflow-y-auto pr-1">
- {turns.map((t, i) => (
- <div key={i} className={t.role === "assistant" ? "pr-8" : "pl-8 text-right"}>
- <p className={`inline-block rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed ${
- t.role === "assistant" ? "bg-vault-gold/15 text-left" : "bg-black/[0.03] text-left"
- }`}>
- {t.content}
- </p>
- </div>
- ))}
- {busy && <p className="text-sm text-vault-muted">{busy === "hearing" ? "Listening…" : "Thinking…"}</p>}
+ <div aria-live="polite" className="mt-4 max-h-96 space-y-3 overflow-y-auto border-t border-hairline pr-1 pt-4">
+ {bubbles}
+ {busy && <p className="text-sm text-vault-muted">{busy === "hearing" ? "Listening…" : busy === "saving" ? "Saving…" : "Thinking…"}</p>}
  </div>
 
  {voiceUnavailable && (
@@ -355,11 +350,9 @@ type Action =
  {audioEnabled && <button
  onClick={toggleMic}
  disabled={busy !== "" || (!recording && !!typed.trim())}
- className={`mt-4 w-full rounded-lg px-5 py-3 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:bg-black/[0.06] disabled:text-vault-muted/60 ${
- recording ? "bg-red-400 text-[#2b0603]" : "bg-vault-gold text-white hover:bg-vault-goldsoft"
- }`}
+ className={`${ghostBtn} mt-4 min-h-11 ${recording ? "border-[#8e2318] text-[#8e2318]" : ""}`}
  >
- {recording ? "● Recording — stop and transcribe" : "🎤 Tap and speak (Bangla or English)"}
+ {recording ? "● Recording — stop and transcribe" : "Tap and speak (Bangla or English)"}
  </button>}
 
  {/* Typed fallback (v0.12.0, §16 item 17): no mic? Type as the
@@ -377,23 +370,23 @@ type Action =
  aria-label="Type your reply as the retailer"
  disabled={busy !== "" || recording}
  />
- <button type="submit" disabled={busy !== "" || recording || !typed.trim()} className={`${goldBtn} shrink-0 whitespace-nowrap`}>
+ <button type="submit" disabled={busy !== "" || recording || !typed.trim()} className={`${goldBtn} min-h-11 shrink-0 whitespace-nowrap`}>
  Send
  </button>
  </form>
 
  {action.type === "PROMISE" && practice && (<p className="mt-3 text-sm font-semibold">Practice agreement — not saved. On a real follow-up this becomes a proposal the retailer confirms themselves.</p>)}
  {action.type === "PROMISE" && !practice && (
- <button disabled={!!busy || recording || !!typed.trim()} onClick={lockPromise} className="mt-3 w-full rounded-lg bg-emerald-400 px-5 py-2.5 text-sm font-bold text-[#062b16]">
+ <button disabled={!!busy || recording || !!typed.trim()} onClick={lockPromise} className={`${goldBtn} mt-3 min-h-11`}>
  {action.amount && action.amount > 0 && action.amount < (shop?.remaining ?? shop?.amount ?? 0)
- ? `Lock a partial promise — ${formatTaka(action.amount)} on ${action.date} (${formatTaka((shop?.remaining ?? shop?.amount ?? 0) - action.amount)} outside this promise. Balance unchanged)`
- : `Lock the promise — ${formatTaka(action.amount && action.amount > 0 ? action.amount : (shop?.remaining ?? shop?.amount ?? 0))} on ${action.date}`}
+ ? `Lock a partial promise — ${formatTaka(action.amount)} on ${formatDateBD(action.date)} (${formatTaka((shop?.remaining ?? shop?.amount ?? 0) - action.amount)} outside this promise. Balance unchanged)`
+ : `Lock the promise — ${formatTaka(action.amount && action.amount > 0 ? action.amount : (shop?.remaining ?? shop?.amount ?? 0))} on ${formatDateBD(action.date)}`}
  </button>
  )}
  <button
  disabled={!!busy || recording}
  onClick={() => { setTyped(""); setLive(false); setAction({ type: "NONE" }); setOutcome("Conversation ended. The transcript stays below — start again whenever you are ready."); }}
- className="mt-3 w-full rounded-lg border border-hairline px-5 py-2 text-sm font-semibold text-vault-ink/70"
+ className={`${ghostBtn} mt-3 min-h-11`}
  >
  End call
  </button>
@@ -401,22 +394,17 @@ type Action =
  )}
  {!live && turns.length > 0 && (
  <div className="mt-4">
- {outcome && <p role="status" className="rounded-xl border border-vault-gold/40 bg-vault-gold/10 px-4 py-3 text-sm font-semibold leading-relaxed">{outcome}</p>}
+ {outcome && <p role="status" className="rounded-lg border border-[#bcdcc4] bg-[#eef7f0] px-4 py-3 text-sm font-medium text-[#1d5b2c] leading-relaxed">{outcome}</p>}
  <p className="mt-3 text-xs font-semibold text-vault-muted">Conversation transcript</p>
  <div className="mt-2 max-h-80 space-y-3 overflow-y-auto pr-1" aria-label="Conversation transcript">
- {turns.map((t, i) => (
- <div key={i} className={t.role === "assistant" ? "pr-8" : "pl-8 text-right"}>
- <p className={`inline-block rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed ${t.role === "assistant" ? "bg-vault-gold/15 text-left" : "bg-black/[0.03] text-left"}`}>{t.content}</p>
- </div>
- ))}
+ {bubbles}
  </div>
  <button type="button" onClick={() => { setTurns([]); setOutcome(null); setNote(null); }} className="mt-2 min-h-11 text-sm font-semibold text-vault-gold">Clear transcript</button>
  </div>
  )}
- {note && <p className="mt-3 text-sm leading-relaxed text-vault-ink/75">{note}</p>}
- <p className="mt-3 text-xs text-vault-muted">
- {companion?"Only enter the retailer’s own words while they are present. Review amount and date together.":"You are the retailer here — answer the AI, agree a day, watch it offer to lock the promise."}
- </p>
+ {note && <p role="status" className="mt-3 text-sm leading-relaxed text-vault-ink/75">{note}</p>}
+ {companion && <p className="mt-3 text-xs text-vault-muted">Only enter the retailer’s own words while they are present. Review amount and date together.</p>}
  </div>
+ </section>
  );
 }

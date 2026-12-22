@@ -18,10 +18,10 @@ export async function capacityMembership(shopId:number,action:string,token:strin
     const invitation=(action==="accept"||action==="inspect")?(await c.query(`SELECT * FROM capacity_invitations WHERE token_hash=$1
       AND expires_at>now() AND consumed_at IS NULL`,[digest(token)])).rows[0]:null;
     if ((action==="accept"||action==="inspect") && (!invitation || invitation.shop_id===shopId)) return {status:404,error:"Invitation unavailable"};
-    const relationships=(await c.query("SELECT id,business_id FROM shops WHERE id=ANY($1::int[]) ORDER BY id FOR UPDATE",[[shopId,...(invitation?[invitation.shop_id]:[])]] )).rows;
+    const relationships=(await c.query("SELECT id,business_id FROM shops WHERE id=ANY($1::int[]) ORDER BY id FOR NO KEY UPDATE",[[shopId,...(invitation?[invitation.shop_id]:[])]] )).rows;
     const own=relationships.find(row=>row.id===shopId);
     if(!own) return {status:404,error:"Relationship unavailable"};
-    const policies=(await c.query("SELECT * FROM businesses WHERE id=ANY($1::int[]) ORDER BY id FOR UPDATE",[relationships.map(r=>r.business_id)])).rows;
+    const policies=(await c.query("SELECT * FROM businesses WHERE id=ANY($1::int[]) ORDER BY id FOR NO KEY UPDATE",[relationships.map(r=>r.business_id)])).rows;
     const policy=policies.find(p=>p.id===own.business_id);
     const log=async(id:number,kind:string,details:object)=>c.query(`INSERT INTO capacity_events(shop_id,business_id,kind,actor,reason,details)
       VALUES($1,$2,$3,'retailer-link',$4,$5)`,[shopId,id,kind,reason,JSON.stringify(details)]);

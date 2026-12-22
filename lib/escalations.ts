@@ -1,4 +1,4 @@
-import { getPool, getUserByUsername } from "./db.ts";
+import { getPool, withTx, getUserByUsername, lockBillTx, releaseHoldTx } from "./db.ts";
 
 // Escalation assignment helpers (v0.11.8, gap 3). These live here —
 // not in app/api/escalations/route.ts — because Next.js route files
@@ -59,26 +59,62 @@ export function escalationNotify(assignee: string): {
  *  another distributor's case answers null, like a missing one.
  *  Idempotent: closing an already-closed case reports
  *  alreadyResolved instead of erroring, so a double tap or a retry
- *  after a lost response is safe. */
+ *  after a lost response is safe.
+ *
+ *  v0.28.0 (FIN-2): closing the case also releases the bill. It used to
+ *  close only this row and leave the bill in RETAILER_HOLD, where cash is
+ *  refused and nothing on the staff side could reopen it. Shop, bill,
+ *  case — one transaction, resolveDispute's lock order and release rules.
+ *  Only RETAILER_HOLD is released, and only when no other case is open:
+ *  a dispute, a delivery or an allocation review keeps its own hold.
+ *  Closing an already DONE case again releases a bill stranded that way
+ *  before this release. */
 export async function resolveEscalation(
   distributorId: number,
-  escalationId: number
-): Promise<{ id: number; status: "DONE"; alreadyResolved: boolean } | null> {
-  const pool = getPool();
-  const closed = await pool.query(
-    `UPDATE escalations e SET status = 'DONE'
-       FROM invoices i JOIN shops s ON s.id = i.shop_id
-      WHERE e.id = $1 AND e.invoice_id = i.id AND s.distributor_id = $2 AND e.status = 'OPEN'
-      RETURNING e.id`,
-    [escalationId, distributorId]
-  );
-  if (closed.rowCount) return { id: escalationId, status: "DONE", alreadyResolved: false };
-  const existing = await pool.query(
-    `SELECT e.status FROM escalations e
-       JOIN invoices i ON i.id = e.invoice_id JOIN shops s ON s.id = i.shop_id
-      WHERE e.id = $1 AND s.distributor_id = $2`,
-    [escalationId, distributorId]
-  );
-  if (!existing.rowCount) return null;
-  return { id: escalationId, status: "DONE", alreadyResolved: true };
+  escalationId: number,
+  actor = "system"
+): Promise<{ id: number; status: "DONE"; alreadyResolved: boolean; released: boolean; invoiceStatus: string; otherOpenCases: number } | null> {
+  return withTx(async (c) => {
+    const found = (await c.query(
+      `SELECT e.invoice_id FROM escalations e
+         JOIN invoices i ON i.id = e.invoice_id JOIN shops s ON s.id = i.shop_id
+        WHERE e.id = $1 AND s.distributor_id = $2`,
+      [escalationId, distributorId]
+    )).rows[0];
+    const bill = found && await lockBillTx(c, Number(found.invoice_id));
+    if (!bill) return null;
+    const closed = await c.query("UPDATE escalations SET status = 'DONE' WHERE id = $1 AND status = 'OPEN'", [escalationId]);
+    const otherOpenCases = Number((await c.query(
+      "SELECT count(*)::int AS n FROM escalations WHERE invoice_id = $1 AND status = 'OPEN'", [bill.invoice.id])).rows[0].n);
+    const released = bill.invoice.status === "RETAILER_HOLD" && otherOpenCases === 0;
+    if (released) {
+      const { status } = await releaseHoldTx(c, bill.invoice, bill.weeklyCap);
+      await c.query("INSERT INTO invoice_events(invoice_id,actor,kind,details) VALUES($1,$2,'human help closed',$3)",
+        [bill.invoice.id, actor, JSON.stringify({ escalationId, from: "RETAILER_HOLD", status })]);
+    }
+    const invoiceStatus = String((await c.query("SELECT status FROM invoice_financial_state WHERE id = $1", [bill.invoice.id])).rows[0].status);
+    return { id: escalationId, status: "DONE" as const, alreadyResolved: closed.rowCount !== 1, released, invoiceStatus, otherOpenCases };
+  });
+}
+
+export interface StrandedHold { invoiceId: number; shopName: string; number: string; owed: number; escalationId: number | null }
+
+/** v0.28.0 (FIN-2/FIN-3): bills an earlier version left on hold although
+ *  their case is closed. Staff release them on the Disputes page:
+ *  resolveEscalation and resolveDispute each release their own kind and
+ *  refuse a bill that something still holds. */
+export async function strandedHolds(distributorId: number): Promise<StrandedHold[]> {
+  const { rows } = await getPool().query(
+    `SELECT i.id, i.number, s.name, f.accounting_remainder AS owed,
+        CASE WHEN i.status = 'RETAILER_HOLD' THEN (SELECT max(e.id) FROM escalations e WHERE e.invoice_id = i.id) END AS escalation
+       FROM invoices i JOIN shops s ON s.id = i.shop_id JOIN invoice_financial_state f ON f.id = i.id
+      WHERE s.distributor_id = $1 AND (
+        (i.status = 'RETAILER_HOLD' AND EXISTS (SELECT FROM escalations e WHERE e.invoice_id = i.id)
+          AND NOT EXISTS (SELECT FROM escalations e WHERE e.invoice_id = i.id AND e.status = 'OPEN'))
+        OR (i.status = 'DELIVERY_REVIEW' AND EXISTS (SELECT FROM disputes d WHERE d.invoice_id = i.id)
+          AND NOT EXISTS (SELECT FROM disputes d WHERE d.invoice_id = i.id AND d.status = 'OPEN')
+          AND NOT EXISTS (SELECT FROM promises p JOIN LATERAL (SELECT decision FROM deliveries d WHERE d.promise_id = p.id ORDER BY d.id DESC LIMIT 1) d ON true
+                WHERE p.invoice_id = i.id AND p.status = 'REVIEW' AND (d.decision->>'collectionHold')::boolean)))
+      ORDER BY i.id`, [distributorId]);
+  return rows.map((r) => ({ invoiceId: Number(r.id), shopName: String(r.name), number: String(r.number), owed: Math.max(0, Number(r.owed)), escalationId: r.escalation === null ? null : Number(r.escalation) }));
 }

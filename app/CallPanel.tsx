@@ -5,6 +5,9 @@ import { useEffect, useRef, useState } from "react";
 // own copies.
 import { inputCls, goldBtn } from "@/lib/ui";
 import { formatTaka } from "@/lib/format";
+import { formatDateBD } from "@/lib/dates";
+import { matchesQuery } from "@/lib/search-filter";
+import { Chip, Disclosure, Notice } from "./dashboard/kit";
 import ConsentUnblockHint, { type ConsentBlockedState } from "./ConsentUnblock";
 
 
@@ -44,6 +47,31 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
 }
 
 
+/** v0.28.0: the bill choice stays short. Every bill can still be found by
+ *  typing a shop or bill number; without a search the list shows the first
+ *  ones (those that can be practised come first — see the practice page). */
+const PICK = 20;
+export function pickBills<T extends CallShop>(shops: T[], find: string, selected: number): { list: T[]; found: number } {
+ const hits = shops.filter((s) => matchesQuery(`${s.shopName} ${s.number}`, find));
+ const list = hits.slice(0, PICK), chosen = shops.find((s) => s.invoiceId === selected);
+ return { list: chosen && !list.includes(chosen) ? [chosen, ...list] : list, found: hits.length };
+}
+export const pickNote = (shown: number, found: number, find: string) =>
+ find.trim() ? (found === 0 ? "No bill matches. Try part of the shop name or bill number." : `${found} match${found === 1 ? "" : "es"}${found > PICK ? `, first ${PICK} listed` : ""}.`)
+ : found > shown ? `First ${PICK} of ${found} bills listed. Search to find another.` : "";
+
+/** Why a shop cannot be practised on, once; how to unblock is one tap away. */
+export function NoPermission({ shop, reason }: { shop: CallShop; reason?: string }) {
+ return (
+ <Notice tone="warn">
+ <span className="block font-semibold">No permission — calls blocked for this shop.</span>
+ {reason && <span className="block">{reason}</span>}
+ <Disclosure summary="Why, and how to unblock"><ConsentUnblockHint state={shop.consentBlockedState} withdrawnAt={shop.consentWithdrawnAt} /></Disclosure>
+ </Notice>
+ );
+}
+
+
  export default function CallPanel({ shops }: { shops: CallShop[] }) {
  // Default to the first shop that can actually be called (v0.11.11,
  // review item 12) — same as LiveCall: the disputed invoice used to
@@ -54,6 +82,8 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  const [invoiceId, setInvoiceId] = useState(
  () => shops.find((s) => !s.disputed && s.permission)?.invoiceId ?? shops[0]?.invoiceId ?? 0
  );
+ const [find, setFind] = useState("");
+ const { list, found } = pickBills(shops, find, invoiceId);
  const [step, setStep] = useState(-1);
  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -90,39 +120,43 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
 
 
  return (
- <div className="rounded-2xl border border-hairline bg-vault-panel p-5 text-left sm:p-6">
+ <div className="text-left">
  {/* TRAINING MATERIAL ONLY: fixed scripted preview. No live dispute
      controls here — practice must never mutate a real record; real
      disputes are worked from Agreements · Disputes. */}
- <p className="mb-4 inline-block rounded-full border border-amber-400/50 bg-amber-400/10 px-3 py-1 text-[11px] font-bold text-[#7a5500]">
-  Training material only — scripted sample, not a real call
- </p>
- <label className="block text-xs font-semibold text-vault-muted">
+ <Chip tone="warn">Training material only — scripted sample, not a real call</Chip>
+ <div className="mt-4 grid gap-3 sm:grid-cols-[14rem_minmax(0,1fr)]">
+ <label className="block text-sm font-medium">Find a shop or bill
+ <input type="search" className={inputCls + " mt-1"} value={find} onChange={(e) => setFind(e.target.value)} />
+ </label>
+ <label className="block min-w-0 text-sm font-medium">
  Shop for this call script
  <select
- className={inputCls + " mt-2"}
+ className={inputCls + " mt-1"}
  value={invoiceId}
  onChange={(e) => { setInvoiceId(Number(e.target.value)); setStep(-1); }}
  >
- {shops.map((s) => (
- <option key={s.invoiceId} value={s.invoiceId} className="text-black">
- {s.shopName} — {s.number} — {formatTaka(s.remaining)} still owed{s.remaining < s.amount ? ` (of ${formatTaka(s.amount)})` : ""}{s.dueDate ? ` · due ${s.dueDate}` : ""}{s.disputed ? " · disputed" : ""}
+ {list.map((s) => (
+ <option key={s.invoiceId} value={s.invoiceId}>
+ {s.shopName} — {s.number} — {formatTaka(s.remaining)} still owed{s.dueDate ? ` · due ${formatDateBD(s.dueDate)}` : ""}{s.disputed ? " · disputed" : ""}
  </option>
  ))}
  </select>
  </label>
+ </div>
+ <p aria-live="polite" className="mt-1 text-xs text-vault-muted">{pickNote(list.length, found, find)}</p>
 
  {/* v0.15.1, Batch 4, audit J-P1-07: the consent line sits under the
      shop picker and above the play button — staff read how the
      permission was granted before placing the call, not after. */}
- {shop && (
+ {shop && (shop.permission || shop.disputed) && (
  <p className="mt-2 text-xs leading-relaxed text-vault-muted">
  Consent — {shop.consentLabel}
  </p>
  )}
 
  {shop?.disputed && (
- <div className="mt-4 rounded-2xl border border-red-400/40 bg-red-400/10 p-4 text-left">
+ <div className="mt-4 rounded-lg border border-[#f0c1ba] bg-[#fdf1ef] p-4 text-left">
  <p className="text-sm font-bold text-[#b3261e]">Dispute open — whole bill paused, no payment ask on any part of it until decided</p>
  <p className="mt-2 break-words text-sm leading-relaxed text-vault-ink/85">
  <b>{shop.shopName}</b> · {shop.number} · {formatTaka(shop.remaining)}
@@ -134,21 +168,18 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  </div>
  )}
  {shop && !shop.permission && !shop.disputed && (
- <div className="mt-4 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm leading-relaxed text-[#7a5500]">
- <p>No permission — calls blocked for this shop.</p>
- <ConsentUnblockHint state={shop.consentBlockedState} withdrawnAt={shop.consentWithdrawnAt} className="mt-1" />
- </div>
+ <div className="mt-3"><NoPermission shop={shop} /></div>
  )}
 
- <button onClick={play} disabled={blocked || (step >= 0 && step < script.length - 1)} className={`${goldBtn} mt-4 w-full`}>
- {step >= 0 && step < script.length - 1 ? "Calling…" : step >= script.length - 1 ? "Call again" : "▶ Play the call"}
+ <button onClick={play} disabled={blocked || (step >= 0 && step < script.length - 1)} className={`${goldBtn} mt-4 min-h-11`}>
+ {step >= 0 && step < script.length - 1 ? "Calling…" : step >= script.length - 1 ? "Call again" : "Play the call"}
  </button>
  {blocked && (
  <p className="mt-2 text-xs leading-relaxed text-vault-muted">
  {shop?.disputed
  ? "Disabled — a dispute is open and the whole bill is paused until decided. Pick another shop to hear the script."
  : !shop?.permission
- ? "Disabled — calls are paused for this shop. Pick another shop to hear the script."
+ ? "Pick another shop to hear the script."
  : "Pick a shop above to hear the script."}
  </p>
  )}
@@ -158,8 +189,8 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  {script.slice(0, step + 1).map((l, i) => (
  <div key={i} className={l.who === "ai" ? "pr-8" : "pl-8 text-right"}>
  <p
- className={`inline-block rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed ${
- l.who === "ai" ? "bg-vault-gold/15 text-left" : "bg-black/[0.03] text-left"
+ className={`inline-block rounded-xl px-4 py-2.5 text-[15px] leading-relaxed ${
+ l.who === "ai" ? "bg-accent-soft text-left" : "bg-[#eef1ef] text-left"
  }`}
  >
  {l.bn}
@@ -173,7 +204,7 @@ export function disputeWhatsAppText(shopName: string, invoiceNumber: string): st
  </div>
  )}
 
- <p className="mt-4 border-t border-dashed border-hairline pt-4 text-sm text-vault-muted">Practice only — nothing here opens or resolves a real dispute. Record a real dispute from the bill's follow-up page.</p>
+ <p className="mt-4 text-xs text-vault-muted">Practice only — nothing here opens or resolves a real dispute. Record a real dispute from the bill's follow-up page.</p>
  </div>
  );
 }

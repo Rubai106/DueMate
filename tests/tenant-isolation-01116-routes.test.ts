@@ -312,8 +312,12 @@ test("promises close + delay + deliveries confirm: cross-tenant promise is 404",
   });
   assert.equal(delayOwn.res.status, 200);
 
+  // v0.28.0: kept needs verified money, so the fixture has it (own bill:
+  // later tests still collect on invA).
+  const invPaid = await db.createInvoice(shopA, "INV-TA-PAID", 5000, D(0)), promisePaid = await db.createPromise(invPaid, 5000, D(0));
+  await db.recordPayment(invPaid, 5000, "CASH", "verified fixture cash", true);
   const closeOwn = await postJson(promisesCloseRoute.POST, "http://localhost/api/promises/close", d1, {
-    promiseId: promiseA, outcome: "KEPT",
+    promiseId: promisePaid, outcome: "KEPT",
   });
   assert.equal(closeOwn.res.status, 200);
   assert.ok(typeof closeOwn.body.receiptCode === "string");

@@ -13,6 +13,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const staff = await requireStaffUser(req);
   if (staff instanceof Response) return staff;
   const id = Number((await params).id);
+  // v0.28.0 (AUTH-11): "abc" used to read as "no filter" and return some other dispute.
+  if (!Number.isInteger(id) || id <= 0 || id > 2147483647) return NextResponse.json({ error: "dispute not found" }, { status: 404 });
   const [d] = await disputeDetails(staff.distributorId, { disputeId: id });
   if (!d) return NextResponse.json({ error: "dispute not found" }, { status: 404 });
   return NextResponse.json(d);

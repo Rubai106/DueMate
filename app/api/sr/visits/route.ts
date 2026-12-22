@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { recordFieldVisit, VISIT_OUTCOMES, type VisitOutcome } from "@/lib/db";
+import { fieldVisitForKey, getPool, recordFieldVisitOnce, VISIT_OUTCOMES, type VisitOutcome } from "@/lib/db";
 import { notYourShop, requireSr } from "@/lib/sr";
 import { requireCsrf } from "@/lib/csrf";
 import { bookkeepingGate } from "@/lib/workspace";
-import { positiveInt, routeErrorResponse } from "@/lib/api-helpers";
+import { dhakaToday, positiveInt, routeErrorResponse } from "@/lib/api-helpers";
 import { isRealCalendarDate } from "@/lib/importRows";
+import { formatTaka } from "@/lib/format";
 import { recordContactEvent } from "@/lib/intelligence-db";
 import { contactStatusForShops } from "@/lib/contact-status";
 
@@ -33,6 +34,28 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "a proposed date needs both the amount and the date the retailer said" }, { status: 400 });
   }
   const note = String(body?.note ?? "").trim().slice(0, 500);
+  // v0.28.0 (F18): optional idempotencyKey, as /api/sr/cash. A retry after a
+  // lost answer gets the first visit back, before any rule that may have
+  // changed since (hours, today's date), and counts no second contact.
+  const requestKey = String(body?.idempotencyKey ?? "").trim().slice(0, 200) || null;
+  const visit = { distributorId: g.session.distributorId, userId: g.session.id, shopId, invoiceId, outcome, proposedAmount, proposedDate, note };
+  const repeated = (id: number) => NextResponse.json({ id, recorded: true, reviewNeeded: true, duplicate: true });
+  try {
+    const prior = requestKey ? await fieldVisitForKey(visit, requestKey) : null;
+    if (prior) return repeated(prior);
+  } catch (e) {
+    return routeErrorResponse(e);
+  }
+  // v0.28.0 (F17): what the retailer is said to have offered must be
+  // possible, as on their own form: not in the past, not above what is owed.
+  if (outcome === "proposed_date") {
+    if (proposedDate! < dhakaToday()) return NextResponse.json({ error: "the proposed date is in the past — enter today or a later date" }, { status: 400 });
+    const owed = (await getPool().query(
+      "SELECT sum(collectible) AS n FROM invoice_financial_state WHERE shop_id=$1 AND ($2::int IS NULL OR id=$2)", [shopId, invoiceId])).rows[0].n;
+    // No row at all = not this shop's bill: recordFieldVisitOnce answers 404.
+    if (owed !== null && proposedAmount! > Number(owed))
+      return NextResponse.json({ error: `the amount is more than ${invoiceId ? "this bill's" : "this shop's"} remaining ${formatTaka(Number(owed))}` }, { status: 400 });
+  }
   // v0.26.0: opt-out and the contact window apply to field visits too —
   // a retailer who asked not to be contacted is not visited to ask about
   // money, and nothing is started outside contact hours. Same central
@@ -44,7 +67,8 @@ export async function POST(req: Request) {
   if (status && !status.insideHours)
     return NextResponse.json({ error: status.blocks.find((x) => x.key === "outside_hours")?.detail }, { status: 403 });
   try {
-    const id = await recordFieldVisit({ distributorId: g.session.distributorId, userId: g.session.id, shopId, invoiceId, outcome, proposedAmount, proposedDate, note });
+    const { id, duplicate } = await recordFieldVisitOnce(visit, requestKey);
+    if (duplicate) return repeated(id);
     // A visit that already happened is recorded as a counted contact
     // attempt (it feeds frequency/cooldown for later initiations);
     // recording it is evidence and is never policy-blocked.

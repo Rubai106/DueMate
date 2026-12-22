@@ -78,13 +78,15 @@ test("8: named money tables have no mobile min-width clipping", () => {
     "app/dashboard/shops/[id]/page.tsx",
     "app/dashboard/close-out/page.tsx",
     "app/dashboard/settings/page.tsx",
-    "app/page.tsx",
+    "app/Landing.tsx",
   ]) {
     assert.doesNotMatch(src(file), /<table[^>]*min-w-\[/, `${file} table must fit 390px`);
   }
   // amounts stay whole, secondary columns yield instead
-  assert.match(src("app/dashboard/retailers/page.tsx"), /hidden px-3 py-2 font-medium lg:table-cell">Last contact/); // v0.26.0: shown from lg
-  assert.match(src("app/dashboard/shops/[id]/page.tsx"), /\$\{th\} hidden text-right sm:table-cell`\}>Paid \+ credited/); // v0.26.0 shared th class
+  assert.match(src("app/dashboard/retailers/page.tsx"), /hidden whitespace-nowrap pr-4 min-\[1400px\]:table-cell`\}>Last contact/); // v0.28.0: shown when there is room
+  // v0.28.0: phones get stacked rows with the whole amount, not a table.
+  assert.match(src("app/dashboard/retailers/page.tsx"), /<ul className="[^"]*sm:hidden">[\s\S]*formatTaka\(r\.p\.owed\)[\s\S]*hidden border-t border-hairline sm:table/);
+  assert.match(src("app/dashboard/shops/[id]/page.tsx"), /<ul className="[^"]*sm:hidden">[\s\S]*formatTaka\(i\.remaining\)[\s\S]*hidden sm:table`[\s\S]*Paid \+ credited/); // v0.28.0: stacked on phones, every column from sm
   assert.match(src("app/dashboard/close-out/page.tsx"), /\[overflow-wrap:anywhere\]/);
 });
 
@@ -108,7 +110,7 @@ test("10: disputes legacy panel collapsed unless human review waits, duplicate s
   const page = src("app/dashboard/disputes/page.tsx");
   assert.doesNotMatch(page, /Responsible AI/);
   assert.match(page, /Contact permission, delivery rules and human review/);
-  assert.match(page, /<details open=\{humanReviewCount > 0\} className="mt-10/);
+  assert.match(page, /<details open=\{humanReviewCount > 0\} className=/);
   const panel = src("app/PolicyPanel.tsx");
   assert.doesNotMatch(panel, /Sign out/);
   assert.doesNotMatch(panel, /Staff access/);
@@ -126,14 +128,15 @@ test("10: profile money rail drops zero rows and repeated definitions", () => {
   assert.match(profile, /<StatTile label="Pending — not counted"/);
   assert.doesNotMatch(profile, /<dt title=\{help\}>\{label\}<span/);
   // invoices before the rail on mobile
-  assert.match(profile, /grid min-w-0 grid-cols-\[minmax\(0,1fr\)\] content-start/); // v0.26.0 layout
-  assert.match(profile, /<aside className="grid min-w-0/);
+  // v0.28.0: the shared WithRail frame renders the rail after the main column.
+  assert.match(profile, /<WithRail className="mt-5" rail=/);
+  assert.match(src("app/dashboard/kit.tsx"), /<div className="grid min-w-0 gap-5">\{children\}<\/div>\s*<aside className="grid min-w-0/);
 });
 
 test("10: agreements has one shared commitment selector", () => {
   const panel = src("app/PromisePanel.tsx");
   assert.equal((panel.match(/lockedPromises\.map/g) ?? []).length, 1);
-  assert.match(panel, /Commitment — delivery and closing below act on this one/);
+  assert.match(panel, /delivery and closing below act on this one/);
   assert.doesNotMatch(panel, /Promise to close out/);
   assert.doesNotMatch(panel, /selCloseId/);
 });

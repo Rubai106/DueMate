@@ -472,6 +472,7 @@ test("4-10: closing several promises concurrently through the route mints distin
     Array.from({ length: 6 }, () => db.createPromise(invClose, 10000, "2026-12-20"))
   );
   assert.equal(new Set(promiseIds).size, 6, "fixture: six distinct promises");
+  await db.recordPayment(invClose, 60000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   const results = await Promise.all(
     promiseIds.map((promiseId) =>
       postJson(
@@ -585,7 +586,7 @@ test("4-15: dashboard gate — no session and must-change sessions both redirect
   // entry buttons go to /login. The hero button says "Sign in" (there
   // is no signup flow — staff accounts are created by the
   // distributor's admin, and the page says so next to the buttons).
-  const landing = readFileSync(path.join(process.cwd(), "app", "page.tsx"), "utf8");
+  const landing = ["page.tsx", "Landing.tsx"].map((f) => readFileSync(path.join(process.cwd(), "app", f), "utf8")).join("");
   assert.doesNotMatch(landing, /redirect\("\/login"\)/, "the landing page never bounces to /login");
   assert.doesNotMatch(
     landing,
@@ -645,7 +646,7 @@ test("4-15b: routing split — each dashboard route exists, gates once in the la
   const queue = readFileSync(path.join(process.cwd(), "app", "dashboard", "queue", "page.tsx"), "utf8");
   assert.match(queue, />Follow up</, "the queue route shows who to contact"); // v0.26.0 button label
   const settlement = readFileSync(path.join(process.cwd(), "app", "dashboard", "settlement", "page.tsx"), "utf8");
-  assert.match(settlement, /Only verified money reduces a bill/, "the settlement route shows payments");
+  assert.match(settlement, /Payments on record/, "the settlement route shows payments");
   const promises = readFileSync(path.join(process.cwd(), "app", "dashboard", "promises", "page.tsx"), "utf8");
   assert.match(promises, /Confirmed commitments/, "the promises route shows commitments");
   const disputes = readFileSync(path.join(process.cwd(), "app", "dashboard", "disputes", "page.tsx"), "utf8");

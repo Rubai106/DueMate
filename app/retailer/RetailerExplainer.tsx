@@ -22,14 +22,17 @@ const EN: [string, string][] = [
   ["I want to talk to a person", "Contact your SR or the distributor's office directly. You can keep dealing with them as before without using this page."],
 ];
 
-export default function RetailerExplainer({ bn, distributor }: { bn: boolean; distributor: string }) {
+// v0.28.0: `intro` is the page's own opening text (what you can do here, and
+// that nothing is shared with other shops), moved here from above the total.
+export default function RetailerExplainer({ bn, intro }: { bn: boolean; intro: string }) {
   const items = bn ? BN : EN;
   return (
-    <details className="mt-4 rounded-2xl border border-hairline bg-vault-panel px-4 py-3 text-sm">
-      <summary className="min-h-11 cursor-pointer py-2 font-semibold">{bn ? "এই পাতা কীভাবে পড়বেন" : "How to read this page"}{distributor ? ` · ${distributor}` : ""}</summary>
-      <dl className="mt-2 space-y-3">
+    <details className="group rounded-xl border border-hairline bg-vault-panel px-4 text-sm shadow-card">
+      <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 text-base font-semibold [&::-webkit-details-marker]:hidden">{bn ? "এই পাতা কীভাবে পড়বেন" : "How to read this page"}<span aria-hidden="true" className="text-vault-gold transition-transform group-open:rotate-90">›</span></summary>
+      <p className="border-t border-hairline pt-3 leading-relaxed text-vault-muted">{intro}</p>
+      <dl className="space-y-3 py-3">
         {items.map(([q, a]) => (
-          <div key={q}><dt className="font-semibold">{q}</dt><dd className="mt-0.5 text-vault-muted">{a}</dd></div>
+          <div key={q}><dt className="font-semibold">{q}</dt><dd className="mt-0.5 leading-relaxed text-vault-muted">{a}</dd></div>
         ))}
       </dl>
     </details>

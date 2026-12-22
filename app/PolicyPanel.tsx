@@ -1,11 +1,12 @@
 "use client";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { formatDateBD } from "@/lib/dates";
+import { formatDateBD, dhakaDateOf } from "@/lib/dates";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms
 // live in the shared module now — this file used to carry its
 // own copies.
 import { inputCls, ghostBtn, displayUsername } from "@/lib/ui";
+import { SectionLabel } from "./dashboard/kit";
 import { csrfHeaders } from "@/lib/csrf-client";
 import ConsentUnblockHint, { type ConsentBlockedState } from "./ConsentUnblock";
 import HumanReviewCases from "./HumanReviewCases";
@@ -68,6 +69,7 @@ export default function PolicyPanel({
  const [summary, setSummary] = useState("");
  const [assignee, setAssignee] = useState("");
  const [msg, setMsg] = useState<string | null>(null);
+ const [caseMsg, setCaseMsg] = useState<string | null>(null);
 
  async function toggle(shopId: number) {
  // Optimistic, WITH a rollback path (v0.11.16, review item 8): the
@@ -105,25 +107,33 @@ export default function PolicyPanel({
  refresh();
  }
 
+ // v0.28.0: a small form in the row instead of two browser pop-ups; the
+ // request is the same (channel + how the retailer agreed).
+ const [attest, setAttest] = useState<{ shopId: number; channel: string; evidence: string } | null>(null);
+ const [saving, setSaving] = useState(false);
  async function attestConsent(shopId: number) {
- const evidence = window.prompt("How did the retailer agree to calls? (e.g. agreed in person at the shop today)");
- if (!evidence || evidence.trim().length < 8) { setMsg("Attested consent needs a short note on how the retailer agreed."); return; }
- const inPerson = window.confirm("OK = agreed in person. Cancel = agreed on a call they started.");
+ if (!attest || saving) return;
+ if (attest.evidence.trim().length < 8) { setMsg("Attested consent needs a short note on how the retailer agreed."); return; }
+ setSaving(true);
  const res = await fetch("/api/permissions", { method: "POST", headers: { ...csrfHeaders(), "Content-Type": "application/json" },
- body: JSON.stringify({ shopId, allowed: true, attestedChannel: inPerson ? "retailer-in-person" : "retailer-phone", evidence: evidence.trim() }) }).catch(() => null);
+ body: JSON.stringify({ shopId, allowed: true, attestedChannel: attest.channel, evidence: attest.evidence.trim() }) }).catch(() => null);
+ setSaving(false);
  if (!res?.ok) { const d = await res?.json().catch(() => null); setMsg(d?.error ?? "Could not record attested consent."); return; }
- setPerms(new Map(perms).set(shopId, true)); setMsg("Staff-attested consent recorded."); refresh();
+ setPerms(new Map(perms).set(shopId, true)); setAttest(null); setMsg("Staff-attested consent recorded."); refresh();
  }
 
  async function escalate() {
- if (!selCaseId || !summary.trim()) return;
+ if (!selCaseId || !summary.trim() || saving) return;
+ setSaving(true);
  const res = await fetch("/api/escalations", {
  method: "POST",
  headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ invoiceId: selCaseId, summary: summary.trim(), assignee: assignee || undefined }),
- });
- const data = await res.json();
- setMsg(res.ok ? `${data.message} ${data.notify?.message ?? ""}`.trim() : data.error);
+ }).catch(() => null);
+ setSaving(false);
+ const data = await res?.json().catch(() => null);
+ if (!res || !data) { setCaseMsg("No answer from DueMate. Check the list of cases before trying again."); return; }
+ setCaseMsg(res.ok ? `${data.message} ${data.notify?.message ?? ""}`.trim() : data.error);
  if (res.ok) {
  setSummary("");
  setAssignee("");
@@ -143,10 +153,10 @@ export default function PolicyPanel({
  method: "POST",
  headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({ shopId, ...rule }),
- });
- const data = await res.json();
- setRuleMsg(res.ok ? `✓ Rule saved.` : `✕ ${data.error ?? "Save failed"}`);
- refresh();
+ }).catch(() => null);
+ const data = await res?.json().catch(() => null);
+ setRuleMsg(res?.ok ? `Rule saved for ${shops.find((s) => s.shopId === shopId)?.shopName ?? "the shop"}.` : `Not saved. ${data?.error ?? "Check the connection and try again."}`);
+ if (res?.ok) refresh();
  }
 
  const channelLabel = (channel: string) =>
@@ -172,65 +182,90 @@ export default function PolicyPanel({
 
  const provenanceLine = (p: ConsentProvenance): string => {
  const verdict = p.verdict;
- const when = p.grantedAt ? formatDateBD(p.grantedAt.slice(0, 10)) : "date not recorded";
- const withdrawn = p.withdrawnAt ? ` · Withdrawn ${formatDateBD(p.withdrawnAt.slice(0, 10))}` : "";
+ const when = p.grantedAt ? formatDateBD(dhakaDateOf(p.grantedAt)) : "date not recorded";
+ const withdrawn = p.withdrawnAt ? ` · Withdrawn ${formatDateBD(dhakaDateOf(p.withdrawnAt))}` : "";
  return `${verdict} · ${when} · via ${channelLabel(p.channel)}${withdrawn}`;
  };
 
+ // v0.28.0: three plain sections split by a line. The panel already sits in
+ // a card on the Disputes page, so it draws no second one.
+ const label = "block text-sm font-medium";
  return (
- <div className="rounded-2xl border border-hairline bg-vault-panel p-5 text-left sm:p-6">
- <p className="font-mono text-[11px] text-vault-muted">Contact permission</p>
+ <div className="divide-y divide-hairline text-left">
+ <section className="pb-5">
+ <SectionLabel>Contact permission</SectionLabel>
  {/* What the switch does (v0.11.11, review item 22): it only
      controls whether staff may call. An open dispute blocks calls
      anyway, and switching calls off never closes a dispute. */}
- <p className="mt-2 text-xs leading-relaxed text-vault-muted">
- This switch only controls whether staff may call the shop. An open
- dispute blocks calls anyway until a person resolves it, and turning calls off never closes a dispute.
+ <p className="mt-1 max-w-3xl text-xs text-vault-muted">
+ Only whether staff may call. An open dispute blocks calls until a person resolves it, and turning calls off never closes a dispute.
  </p>
- <div className="mt-3 space-y-2">
+ {shops.length === 0 ? <p className="mt-3 text-sm text-vault-muted">No shop to show.</p> :
+ <ul className="mt-2 divide-y divide-hairline">
  {shops.map((s) => {
  const on = perms.get(s.shopId) ?? false;
+ const blocked = blockedState(s);
  return (
- <div key={s.shopId} className="flex items-start justify-between gap-3">
- <span className="text-sm">
- {s.shopName}
- {s.hasOpenDispute && (
- <span className="block text-xs leading-relaxed text-[#b3261e]">Dispute open — never called</span>
+ <li key={s.shopId} className="py-3">
+ <div className="flex items-start justify-between gap-3">
+ <div className="min-w-0 text-sm">
+ <p className="font-medium">{s.shopName}</p>
+ {s.hasOpenDispute && <p className="text-xs text-[#8e2318]">Dispute open — never called</p>}
+ <p className="text-xs text-vault-muted">{s.provenance ? provenanceLine(s.provenance) : "No permission record — calls blocked by default."}</p>
+ {blocked && (
+ <details className="mt-1 text-xs">
+ <summary className="inline-flex min-h-9 cursor-pointer items-center font-semibold text-vault-gold">How to unblock calls ›</summary>
+ <ConsentUnblockHint state={blocked} withdrawnAt={s.provenance?.withdrawnAt} className="max-w-2xl" />
+ </details>
  )}
- {s.provenance ? (
- <span className="mt-0.5 block text-xs leading-relaxed text-vault-muted">{provenanceLine(s.provenance)}</span>
- ) : (
- <span className="mt-0.5 block text-xs leading-relaxed text-vault-muted">No permission record — calls blocked by default.</span>
- )}
- <ConsentUnblockHint state={blockedState(s)} withdrawnAt={s.provenance?.withdrawnAt} className="mt-0.5" />
- {blockedState(s) && <button onClick={() => attestConsent(s.shopId)} disabled={refreshing} className={`${ghostBtn} mt-1`}>Record retailer agreed (attested)</button>}
- </span>
+ {blocked && attest?.shopId !== s.shopId && <button type="button" onClick={() => { setAttest({ shopId: s.shopId, channel: "retailer-in-person", evidence: "" }); setMsg(null); }} disabled={refreshing} className={`${ghostBtn} mt-1 min-h-11`}>Record retailer agreed (attested)</button>}
+ </div>
  <button
+ type="button"
+ aria-pressed={on}
+ aria-label={`${s.shopName}: ${on ? "calls allowed" : "do not call"}. Press to change.`}
  onClick={() => toggle(s.shopId)}
  disabled={refreshing}
- className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${
- on ? "bg-emerald-400/20 text-accent" : "bg-red-400/20 text-[#b3261e]"
+ className={`min-h-11 shrink-0 rounded-full border px-4 text-xs font-semibold transition-colors ${
+ on ? "border-[#bcdcc4] bg-[#e3f1e6] text-[#1d5b2c]" : "border-[#f0c1ba] bg-[#fbe5e2] text-[#8e2318]"
  }`}
  >
  {on ? "Calls allowed" : "Do not call"}
  </button>
  </div>
+ {attest?.shopId === s.shopId && (
+ <form className="mt-3 grid max-w-xl gap-3 border-l-2 border-hairline pl-4" onSubmit={(e) => { e.preventDefault(); void attestConsent(s.shopId); }}>
+ <label className={label}>Where did they agree?
+ <select className={inputCls + " mt-1"} value={attest.channel} onChange={(e) => setAttest({ ...attest, channel: e.target.value })}>
+ <option value="retailer-in-person">In person</option><option value="retailer-phone">On a call they started</option>
+ </select></label>
+ <label className={label}>How did they agree?
+ <input className={inputCls + " mt-1"} required minLength={8} value={attest.evidence} onChange={(e) => setAttest({ ...attest, evidence: e.target.value })} />
+ <span className="mt-1 block text-xs font-normal text-vault-muted">For example: agreed in person at the shop today.</span></label>
+ <div className="flex flex-wrap gap-2">
+ <button className={`${ghostBtn} min-h-11`} disabled={saving || refreshing}>{saving ? "Saving…" : "Save permission"}</button>
+ <button type="button" className="min-h-11 px-3 text-sm font-semibold text-vault-muted hover:text-vault-ink" onClick={() => setAttest(null)}>Cancel</button>
+ </div>
+ </form>
+ )}
+ </li>
  );
  })}
- </div>
+ </ul>}
+ {msg && <p role="status" className="mt-3 text-sm font-medium">{msg}</p>}
+ </section>
 
- <p className="mt-6 font-mono text-[11px] text-vault-muted">Delivery rules (Two-Way Promise)</p>
- <p className="mt-2 text-xs leading-relaxed text-vault-muted">
- Each late delivery day moves the payment date by the days below, up to the maximum.
- Lateness comes from the confirmed delivery record — never typed in.
+ <section className="py-5">
+ <SectionLabel>Delivery rules (Two-Way Promise)</SectionLabel>
+ <p className="mt-1 max-w-3xl text-xs text-vault-muted">
+ Each late delivery day moves the payment date, up to the maximum. Lateness comes from the confirmed delivery record — never typed in.
  </p>
- <div className="mt-3 grid gap-3 lg:grid-cols-2">
+ <ul className="mt-2 divide-y divide-hairline">
  {shops.map((s) => {
  const rule = rules.get(s.shopId) ?? s.deliveryRule;
  return (
- <div key={s.shopId} className="rounded-xl border border-hairline p-3">
- <p className="text-sm font-semibold">{s.shopName}</p>
- <div className="mt-3 grid grid-cols-2 gap-2">
+ <li key={s.shopId} className="grid items-end gap-3 py-3 md:grid-cols-[minmax(0,1fr)_11rem_11rem_auto]">
+ <p className="self-center text-sm font-medium">{s.shopName}</p>
  <label className="text-xs text-vault-muted">
  Days shifted per late day
  <select
@@ -241,7 +276,7 @@ export default function PolicyPanel({
  }
  >
  {[0, 1, 2, 3].map((n) => (
- <option key={n} value={n} className="text-black">{n}</option>
+ <option key={n} value={n}>{n}</option>
  ))}
  </select>
  </label>
@@ -255,54 +290,56 @@ export default function PolicyPanel({
  }
  >
  {[0, 1, 2, 3, 5, 7, 10, 14].map((n) => (
- <option key={n} value={n} className="text-black">{n}</option>
+ <option key={n} value={n}>{n}</option>
  ))}
  </select>
  </label>
- </div>
- <button onClick={() => saveRule(s.shopId)} className={`${ghostBtn} mt-3 w-full`}>
- Save rule for{" "}{s.shopName}
+ <button type="button" disabled={refreshing} onClick={() => saveRule(s.shopId)} className={`${ghostBtn} min-h-11`}>
+ <span className="sr-only">Save rule for{" "}{s.shopName}</span><span aria-hidden="true">Save rule</span>
  </button>
- </div>
+ </li>
  );
  })}
- </div>
- {ruleMsg && <p className="mt-3 text-sm text-vault-ink/70">{ruleMsg}</p>}
+ </ul>
+ {ruleMsg && <p role="status" className="mt-3 text-sm font-medium">{ruleMsg}</p>}
+ </section>
 
- <p className="mt-6 font-mono text-[11px] text-vault-muted">Escalate to a person</p>
- <select className={inputCls + " mt-3"} value={selCaseId} onChange={(e) => setCaseId(Number(e.target.value))}>
+ <section className="pt-5">
+ <SectionLabel>Escalate to a person</SectionLabel>
+ <div className="mt-3 grid items-end gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,1fr)_auto]">
+ <label className={label}>Bill
+ <select className={inputCls + " mt-1"} value={selCaseId} onChange={(e) => setCaseId(Number(e.target.value))}>
  {openCases.map((c) => (
- <option key={c.invoiceId} value={c.invoiceId} className="text-black">{c.label}</option>
+ <option key={c.invoiceId} value={c.invoiceId}>{c.label}</option>
+ ))}
+ </select></label>
+ <label className={label}>One line for the human
+ <input className={inputCls + " mt-1"} value={summary} onChange={(e) => setSummary(e.target.value)} /></label>
+ <label className={label}>
+ Hand it to
+ <select className={inputCls + " mt-1"} value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+ <option value="">Unassigned — anyone can pick it up</option>
+ {staffNames.map((n) => (
+ <option key={n} value={n}>{displayUsername(n)}</option>
  ))}
  </select>
- <div className="mt-3 flex gap-2">
- <input className={inputCls} placeholder="One line for the human" value={summary} onChange={(e) => setSummary(e.target.value)} />
- <button onClick={escalate} disabled={!summary.trim()} className={`${ghostBtn} shrink-0 whitespace-nowrap`}>
+ </label>
+ <button type="button" onClick={escalate} disabled={saving || !summary.trim()} className={`${ghostBtn} min-h-11 shrink-0 whitespace-nowrap`}>
  Escalate
  </button>
  </div>
  {!summary.trim() && (
- <p className="mt-2 text-xs leading-relaxed text-vault-muted">
- Type one line for the human first — the button stays grey until there is one.
- </p>
+ <p className="mt-2 text-xs text-vault-muted">Type one line for the human first.</p>
  )}
- <label className="mt-3 block text-xs text-vault-muted">
- Hand it to
- <select className={inputCls + " mt-1"} value={assignee} onChange={(e) => setAssignee(e.target.value)}>
- <option value="" className="text-black">Unassigned — anyone can pick it up</option>
- {staffNames.map((n) => (
- <option key={n} value={n} className="text-black">{displayUsername(n)}</option>
- ))}
- </select>
- </label>
- {msg && <p className="mt-3 text-sm text-vault-ink/70">{msg}</p>}
+ {caseMsg && <p role="status" className="mt-3 text-sm font-medium">{caseMsg}</p>}
 
  {escalations.length > 0 && (
- <>
- <p className="mt-6 font-mono text-[11px] text-vault-gold">With human review</p>
+ <div className="mt-5">
+ <SectionLabel count={escalations.length}>With human review</SectionLabel>
  <HumanReviewCases cases={escalations} staffNames={staffNames} />
- </>
+ </div>
  )}
+ </section>
  </div>
  );
 }

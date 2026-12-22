@@ -69,7 +69,7 @@ export async function POST(req: Request) {
   // runs on what is actually saved.
   const stored = canonicaliseBDPhone(String(body?.phone ?? ""));
   const warnings: string[] = [];
-  if (await hasShopWithPhone(stored, id)) warnings.push(DUPLICATE_PHONE_WARNING);
+  if (await hasShopWithPhone(stored, id, session.distributorId)) warnings.push(DUPLICATE_PHONE_WARNING);
   if (!isUsableBDPhone(stored)) warnings.push(PHONE_WARNING);
   return NextResponse.json(
     { id, warning: warnings.length ? warnings.join(" ") : null, warnings },
@@ -88,7 +88,7 @@ export async function PATCH(req:Request) {
   if(!Number.isSafeInteger(shopId)||!isUsableBDPhone(phone)||typeof body?.previousPhone!=="string"||reason.length<4||reason.length>500)
     return NextResponse.json({error:"Choose a relationship, enter a valid phone and explain the correction"},{status:400});
   const result=await withTx(async c=>{
-    const shop=(await c.query("SELECT phone FROM shops WHERE id=$1 AND distributor_id=$2 FOR UPDATE",[shopId,owner.distributorId])).rows[0];
+    const shop=(await c.query("SELECT phone FROM shops WHERE id=$1 AND distributor_id=$2 FOR NO KEY UPDATE",[shopId,owner.distributorId])).rows[0];
     if(!shop)return {status:404,error:"Relationship unavailable"};
     if(shop.phone===phone)return {status:200};
     if(shop.phone!==body.previousPhone)return {status:409,error:"Contact changed. Reload the relationship before correcting it."};

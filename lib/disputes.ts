@@ -226,7 +226,9 @@ export async function disputeDetails(tenant: number, opts: { invoiceId?: number;
   let where = "i.distributor_id=$1";
   if (opts.invoiceId) { args.push(opts.invoiceId); where += ` AND d.invoice_id=$${args.length}`; }
   if (opts.shopId) { args.push(opts.shopId); where += ` AND i.shop_id=$${args.length}`; }
-  if (opts.disputeId) { args.push(opts.disputeId); where += ` AND d.id=$${args.length}`; }
+  // v0.28.0 (AUTH-11): an id of 0 is a wrong id, not "no filter". Callers
+  // validate first; NaN would be a database error here.
+  if (opts.disputeId !== undefined) { args.push(opts.disputeId); where += ` AND d.id=$${args.length}`; }
   if (opts.open) where += " AND d.status='OPEN'";
   if (opts.decided) where += " AND d.status<>'OPEN'";
   args.push(Math.min(500, opts.limit ?? 200));

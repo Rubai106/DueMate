@@ -3,13 +3,16 @@
 // v0.21.3 (R4): rendered per request via layout.tsx in this folder,
 // so the CSP nonce minted in middleware matches the inline scripts
 // Next stamps (segment config is ignored in client components).
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms live in
 // the shared module now — this page used to carry its own copies in
 // the old navy/gold tokens.
-import { inputCls, goldBtn, ghostBtn, cardCls, displayUsername } from "@/lib/ui";
+import { inputCls, goldBtn, ghostBtn, displayUsername } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
-import Wordmark from "@/app/Wordmark";
+import { ROLE_LABEL, isRole } from "@/lib/roles";
+import { Notice } from "../dashboard/kit";
+import AuthShell, { FormMessage, MoneyStates } from "./AuthShell";
+import PasswordInput from "./PasswordInput";
 
 interface Me {
   loggedIn: boolean;
@@ -18,6 +21,8 @@ interface Me {
   mustChangePassword?: boolean;
   usersExist?: boolean;
 }
+
+const UNREACHABLE = "Could not reach the server — check your connection and try again.";
 
 export default function LoginPage() {
   const [me, setMe] = useState<Me | null>(null);
@@ -36,7 +41,8 @@ export default function LoginPage() {
 
   async function refreshMe() {
     const res = await fetch("/api/auth/me").catch(() => null);
-    if (res) setMe(await res.json().catch(() => ({ loggedIn: false })));
+    // v0.28.0: a failed check shows the form, not "Checking…" for ever.
+    setMe(res ? await res.json().catch(() => ({ loggedIn: false })) : { loggedIn: false });
   }
 
   async function refreshDemo() {
@@ -69,10 +75,13 @@ export default function LoginPage() {
       method: "POST",
       headers: { ...csrfHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
-    });
-    const data = await res.json().catch(() => ({}));
+    }).catch(() => null);
+    const data = res ? await res.json().catch(() => ({})) : { error: UNREACHABLE };
+    // v0.28.0: straight to work. The "You are signed in" page was one more
+    // click for everybody; it is now only for people who open /login again.
+    if (res?.ok && !data.mustChangePassword) { window.location.href = "/dashboard"; return; }
     setBusy(false);
-    if (!res.ok) {
+    if (!res?.ok) {
       setMsg(`✕ ${data.error ?? "Sign-in failed"}`);
       return;
     }
@@ -93,17 +102,14 @@ export default function LoginPage() {
       method: "POST",
       headers: { ...csrfHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ currentPassword, newPassword }),
-    });
-    const data = await res.json().catch(() => ({}));
-    setBusy(false);
-    if (!res.ok) {
+    }).catch(() => null);
+    const data = res ? await res.json().catch(() => ({})) : { error: UNREACHABLE };
+    if (!res?.ok) {
+      setBusy(false);
       setMsg(`✕ ${data.error ?? "Password change failed"}`);
       return;
     }
-    setCurrentPassword("");
-    setNewPassword("");
-    setMsg("✓ Password changed — you are signed in.");
-    await refreshMe();
+    window.location.href = "/dashboard";
   }
 
   async function logout() {
@@ -112,132 +118,50 @@ export default function LoginPage() {
     setMsg(null);
   }
 
-  return (
-    <main className="relative z-10 mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 py-12 text-center">
-      <Wordmark />
-      <h1 className="mt-6 font-display text-4xl font-black">
-        Sign in
-      </h1>
+  const mustChange = Boolean(me?.loggedIn && me.mustChangePassword);
+  const frame = (title: ReactNode, sub: ReactNode, body: ReactNode) => <AuthShell title={title} sub={sub} aside={<MoneyStates />}>{body}</AuthShell>;
 
-      <div className={`${cardCls} mt-8 w-full text-left`}>
-        {me === null ? (
-          <p className="text-sm text-muted">Checking who is signed in…</p>
-        ) : me.loggedIn && me.mustChangePassword ? (
-          <>
-            <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-sm text-[#7a5500]">
-              Signed in as{" "}<b>{displayUsername(me.username ?? "")}</b> — change your password to continue.
-              Staff features stay locked until then.
-            </p>
-            <label className="mt-4 block text-xs text-muted">
-              Current password
-              <input
-                className={inputCls + " mt-1"}
-                type="password"
-                autoComplete="current-password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-              />
-            </label>
-            <label className="mt-3 block text-xs text-muted">
-              New password (at least 8 characters)
-              <input
-                className={inputCls + " mt-1"}
-                type="password"
-                autoComplete="new-password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && changePassword()}
-              />
-            </label>
-            <button
-              onClick={changePassword}
-              disabled={busy || !currentPassword || newPassword.length < 8}
-              className={`${goldBtn} mt-4 w-full`}
-            >
-              Change password
-            </button>
-            <button onClick={logout} className={`${ghostBtn} mt-2 w-full`}>
-              Sign out
-            </button>
-          </>
-        ) : me.loggedIn ? (
-          <>
-            <p className="rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-2.5 text-sm text-accent">
-              ✓ Signed in as{" "}<b>{displayUsername(me.username ?? "")}</b> ({me.role}).
-            </p>
-            <div className="mt-4 flex flex-col gap-2">
-              <a href="/dashboard" className={`${goldBtn} text-center`}>
-                Open dashboard
-              </a>
-              {me.role === "admin" && (
-                <a href="/admin" className={`${ghostBtn} text-center`}>
-                  Manage accounts
-                </a>
-              )}
-              <button onClick={logout} className={ghostBtn}>
-                Sign out
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            {me.usersExist === false && (
-              <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-sm text-[#7a5500]">
-                No administrator exists yet — nobody can sign in. The deployer
-                must set <b>DUEMATE_ADMIN_PASSWORD</b> and re-run the seed
-                to create the first admin account.
-              </p>
-            )}
-            <label className="mt-4 block text-xs text-muted">
-              Mobile number or username
-              <input
-                className={inputCls + " mt-1"}
-                type="text"
-                autoComplete="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-              />
-            </label>
-            <label className="mt-3 block text-xs text-muted">
-              Password
-              <input
-                className={inputCls + " mt-1"}
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && login()}
-              />
-            </label>
-            <button
-              onClick={login}
-              disabled={busy || !username || !password}
-              className={`${goldBtn} mt-4 w-full`}
-            >
-              Sign in
-            </button>
-            <p className="mt-4 text-center text-sm text-muted">
-              New distributor?{" "}
-              <a href="/register" className="font-semibold text-vault-gold hover:text-vault-goldsoft">
-                Create your workspace
-              </a>
-            </p>
-            {demo?.available && (
-              <>
-                <button
-                  onClick={enterDemo}
-                  disabled={demoBusy || busy}
-                  className={`${goldBtn} mt-3 w-full`}
-                >
-                  Explore the sample workspace
-                </button>
-                <p className="mt-2 text-xs text-muted">Sample shops only — invented records, no real money.</p>
-              </>
-            )}
-          </>
-        )}
-        {msg && <p className="mt-3 text-sm text-[#454b42]">{msg}</p>}
-      </div>
-    </main>
-  );
+  if (me === null) return frame("Sign in", null, <p className="text-sm text-muted">Checking who is signed in…</p>);
+
+  if (mustChange) return frame("Choose your own password",
+    <>Signed in as{" "}<b>{displayUsername(me.username ?? "")}</b>. You are using a password someone else set, so change it to continue. Staff features stay locked until then.</>,
+    <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); if (!busy) void changePassword(); }}>
+      <PasswordInput label="Current password" autoComplete="current-password" value={currentPassword} onChange={setCurrentPassword} />
+      <PasswordInput label="New password" autoComplete="new-password" value={newPassword} onChange={setNewPassword} hint="At least 8 characters, and different from the current one." />
+      <FormMessage msg={msg} />
+      <button type="submit" disabled={busy || !currentPassword || newPassword.length < 8} className={`${goldBtn} min-h-12 w-full`}>{busy ? "Changing…" : "Change password"}</button>
+      <button type="button" onClick={logout} className={`${ghostBtn} min-h-11 w-full`}>Sign out</button>
+    </form>);
+
+  if (me.loggedIn) return frame("You are signed in",
+    <>Signed in as{" "}<b>{displayUsername(me.username ?? "")}</b> ({isRole(me.role) ? ROLE_LABEL[me.role] : me.role}).</>,
+    <div className="grid gap-3">
+      <FormMessage msg={msg} />
+      <a href="/dashboard" className={`${goldBtn} min-h-12`}>Open dashboard</a>
+      {me.role === "admin" && <a href="/admin" className={`${ghostBtn} inline-flex min-h-11 items-center justify-center`}>Manage accounts</a>}
+      <button type="button" onClick={logout} className={`${ghostBtn} min-h-11`}>Sign out</button>
+    </div>);
+
+  return frame("Sign in",
+    <>New distributor?{" "}<a href="/register" className="font-semibold text-vault-gold hover:text-vault-goldsoft">Create your workspace</a></>,
+    <>
+      {me.usersExist === false && (
+        <div className="mb-5"><Notice tone="warn">No administrator exists yet — nobody can sign in. The deployer must set <b>DUEMATE_ADMIN_PASSWORD</b> and re-run the seed to create the first admin account.</Notice></div>
+      )}
+      <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); if (!busy) void login(); }}>
+        <label className="block text-sm font-medium text-ink">
+          Mobile number or username
+          <input className={inputCls + " mt-1.5 font-normal"} type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} />
+        </label>
+        <PasswordInput label="Password" autoComplete="current-password" value={password} onChange={setPassword} />
+        <FormMessage msg={msg} />
+        <button type="submit" disabled={busy || !username || !password} className={`${goldBtn} min-h-12 w-full`}>{busy ? "Signing in…" : "Sign in"}</button>
+      </form>
+      {demo?.available && (
+        <div className="mt-6 border-t border-hairline pt-5">
+          <button type="button" onClick={enterDemo} disabled={demoBusy || busy} className={`${ghostBtn} min-h-11 w-full`}>{demoBusy ? "Opening…" : "Explore the sample workspace"}</button>
+          <p className="mt-2 text-xs text-muted">Sample shops only — invented records, no real money.</p>
+        </div>
+      )}
+    </>);
 }

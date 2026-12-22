@@ -31,6 +31,39 @@
 // both files carry the same verdicts. If the wording changes, change
 // both files and both tests.
 
+import { dhakaDateOf } from "./dates.ts";
+
+/** v0.28.0 (AUTH-1, F13): THE no-contact rule, as SQL over a
+ *  shop_permissions row aliased p. Used by the contact policy, the contact
+ *  status and the permissions route, so a screen can never offer a visit or
+ *  link the server refuses.
+ *
+ *  Two ways to be "do not contact":
+ *  1. Calls are off on any channel other than a plain staff switch or phone
+ *     correction (those two stop calls only; an OFF row of unknown origin
+ *     may be a real opt-out, so it stays blocked).
+ *  2. The current row is only a staff switch or phone correction, ON or
+ *     OFF, and the last thing the retailer themself said was no. Before
+ *     v0.28.0 a staff switch could overwrite an opt-out in both directions;
+ *     this reads the retailer's word from the history instead. A later yes
+ *     from the retailer, or one the owner recorded, is itself the last word.
+ *  Refusals the phone-change trigger wrote on a retailer channel before
+ *  migration 0039 are not the retailer's word; they share their timestamp
+ *  with the contact assignment that trigger closed. */
+const LAST_RETAILER_WORD = `FROM consent_events ce
+         WHERE ce.shop_id = p.shop_id AND ce.channel LIKE 'retailer%'
+           AND (ce.allowed OR NOT EXISTS (SELECT 1 FROM contact_assignments ca
+                 WHERE ca.shop_id = ce.shop_id AND ca.valid_until = ce.recorded_at))
+         ORDER BY ce.id DESC LIMIT 1)`;
+export const NO_CONTACT_SQL = `(CASE WHEN p.channel IN ('staff-toggle', 'contact-change')
+    THEN (SELECT NOT ce.allowed ${LAST_RETAILER_WORD} IS TRUE
+    ELSE (p.withdrawn_at IS NOT NULL OR p.calls_allowed = false) END)`;
+/** When the "no" that NO_CONTACT_SQL reads was said. Meaningful only for a
+ *  retailer it calls opted out: the staff write's own time is not it. */
+export const NO_CONTACT_AT_SQL = `(CASE WHEN p.channel IN ('staff-toggle', 'contact-change')
+    THEN (SELECT ce.recorded_at ${LAST_RETAILER_WORD}
+    ELSE coalesce(p.withdrawn_at, p.captured_at) END)`;
+
 /** The permission record fields this verdict reads. Structural, not
  *  the full PermissionRow from lib/db.ts — this module stays free of
  *  the database so the queue page, the call panels, and the tests can
@@ -143,7 +176,7 @@ export function practiceConsentGate(
   const kind = consentKind(record);
   const blockedState = consentBlockedState(record, opts);
   const label = consentVerdict(record);
-  const withdrawnDay = record?.withdrawn_at ? String(record.withdrawn_at).slice(0, 10) : null;
+  const withdrawnDay = record?.withdrawn_at ? dhakaDateOf(record.withdrawn_at) : null;
   const reason =
     kind === "retailer"
       ? "Verified retailer consent is on record — practice may start."

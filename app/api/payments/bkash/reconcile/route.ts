@@ -139,7 +139,11 @@ export async function POST(req: Request) {
           { status: 400 }
         );
       }
-      await resolvePaymentReconciliation(reconciliationId, note);
+      // v0.28.0 (FIN-6): false means another tab closed the item first, so
+      // this note was not stored. Never answer "resolved" for it.
+      if (!(await resolvePaymentReconciliation(reconciliationId, note))) {
+        return NextResponse.json({ error: "this item was already resolved — refresh to see how" }, { status: 409 });
+      }
       return NextResponse.json({ ok: true, resolved: true, reconciliationId });
     }
     return NextResponse.json(

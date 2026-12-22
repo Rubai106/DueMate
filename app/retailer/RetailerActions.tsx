@@ -9,6 +9,11 @@ import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { formatTaka, parseTakaInput } from "@/lib/format";
 import { csrfHeaders } from "@/lib/csrf-client";
 
+// v0.28.0: phone first — 48px fields and buttons, a visible label on every
+// field, one heading size, and results in green or red beside the button.
+const headCls = "text-base font-semibold text-vault-ink";
+const labelCls = "block text-sm font-medium";
+const resultCls = (ok: boolean) => `mt-2 text-sm font-medium leading-relaxed ${ok ? "text-accent" : "text-[#a1261b]"}`;
 
 export function ConfirmForm({ invoiceId, amount, balanceVersion, t, alreadyConfirmed = false }: { invoiceId: number; amount: number; balanceVersion:number; t: RetailerStrings; alreadyConfirmed?: boolean }) {
   const router = useRouter();
@@ -53,20 +58,20 @@ export function ConfirmForm({ invoiceId, amount, balanceVersion, t, alreadyConfi
   }
 
   return (
-    <div className="mt-3">
-      <p className="text-xs text-vault-muted">{t.confirmHeading}</p>
-      <div className="mt-2 grid grid-cols-2 gap-2">
-        <input className={inputCls} type="number" min="1" max={amount} value={value} disabled={confirmed} onChange={(e) => setValue(e.target.value)} aria-label={t.amountLabel} />
-        <input className={inputCls} placeholder={t.notePlaceholder} value={note} disabled={confirmed} onChange={(e) => setNote(e.target.value)} />
-      </div>
-      <button onClick={confirm} disabled={busy || confirmed || !parseTakaInput(value)} className={`${goldBtn} mt-2 w-full`}>
+    <div>
+      <p className={headCls}>{t.confirmHeading}</p>
+      <p className="mt-1 text-sm leading-relaxed text-vault-muted">{t.confirmFootnote}</p>
+      {!confirmed && <div className="mt-3 grid grid-cols-2 gap-2">
+        <label className={labelCls}>{t.amountLabel}<input className={inputCls + " mt-1 min-h-12"} type="number" inputMode="numeric" min="1" max={amount} value={value} onChange={(e) => setValue(e.target.value)} /></label>
+        <label className={labelCls}>{t.notePlaceholder}<input className={inputCls + " mt-1 min-h-12"} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      </div>}
+      <button type="button" onClick={confirm} disabled={busy || confirmed || !parseTakaInput(value)} className={`${goldBtn} mt-3 min-h-12 w-full disabled:text-vault-muted`}>
         {confirmed ? `✓ ${t.confirmSuccess}` : busy ? t.confirming : fill(t.confirmButton, { amount: formatTaka(parseTakaInput(value) || 0) })}
       </button>
       {!parseTakaInput(value) && !busy && (
-        <p className="mt-2 text-xs text-vault-muted">{t.amountHint}</p>
+        <p className="mt-2 text-sm text-vault-muted">{t.amountHint}</p>
       )}
-      <p className="mt-2 text-xs text-vault-muted">{t.confirmFootnote}</p>
-      {msgKind && <p role="status" className="mt-2 text-sm leading-relaxed text-vault-muted">{msgKind==="success" ? `✓ ${t.confirmSuccess}` : msgKind==="connection" ? t.connectionError : `✕ ${retailerError(t, msg)}`}</p>}
+      {msgKind && <p role="status" className={msgKind==="success" ? "sr-only" : resultCls(false)}>{msgKind==="success" ? `✓ ${t.confirmSuccess}` : msgKind==="connection" ? t.connectionError : `✕ ${retailerError(t, msg)}`}</p>}
     </div>
   );
 }
@@ -96,21 +101,21 @@ export function DeleteCallHistoryForm({ t }: { t: RetailerStrings }) {
   }
 
   return (
-    <div className="mt-3">
-      <p className="text-xs text-vault-muted">{t.deleteHeading}</p>
-      <p className="mt-2 text-sm leading-relaxed text-vault-muted">
+    <div className="text-sm">
+      <p className="font-semibold">{t.deleteHeading}</p>
+      <p className="mt-1 leading-relaxed text-vault-muted">
         {t.deleteBody}
       </p>
       {!armed ? (
-        <button onClick={() => setArmed(true)} className={`${ghostBtn} mt-2 w-full`}>
+        <button type="button" onClick={() => setArmed(true)} className={`${ghostBtn} mt-3 min-h-12 w-full`}>
           {t.deleteButton}
         </button>
       ) : (
-        <button onClick={remove} disabled={busy} className={`${ghostBtn} mt-2 w-full`}>
+        <button type="button" onClick={remove} disabled={busy} className={`${ghostBtn} mt-3 min-h-12 w-full border-[#b3261e] text-[#a1261b]`}>
           {busy ? t.deleting : t.deleteConfirmButton}
         </button>
       )}
-      {msgKind && <p role="status" className="mt-2 text-sm leading-relaxed text-vault-muted">{msgKind==="success" ? `✓ ${t.deleteSuccess}` : `✕ ${retailerError(t, msg, t.deleteError)}`}</p>}
+      {msgKind && <p role="status" className={resultCls(msgKind==="success")}>{msgKind==="success" ? `✓ ${t.deleteSuccess}` : `✕ ${retailerError(t, msg, t.deleteError)}`}</p>}
     </div>
   );
 }
@@ -124,11 +129,13 @@ export function DeleteCallHistoryForm({ t }: { t: RetailerStrings }) {
 // so. When a grant is already on file the form says so instead of
 // asking again; stopping calls is by saying so on a call (which
 // revokes the grant at once) or by asking the distributor.
-export function ConsentGrantForm({ t, alreadyGranted, source = null }: {
+export function ConsentGrantForm({ t, alreadyGranted, source = null, disclosure }: {
   t: RetailerStrings; alreadyGranted: boolean;
   /** Where the recorded grant came from, so the label never claims
    *  the retailer tapped here when staff attested it in person. */
   source?: "link" | "in-person" | "phone" | null;
+  /** Who may call and where this choice is kept — read before choosing. */
+  disclosure?: string;
 }) {
   const [granted, setGranted] = useState(alreadyGranted);
   const [grantedSource, setGrantedSource] = useState(source);
@@ -156,17 +163,18 @@ export function ConsentGrantForm({ t, alreadyGranted, source = null }: {
       ? fill(t.consentGrantedAttested, { how: grantedSource === "in-person" ? t.consentHowInPerson : t.consentHowPhone })
       : t.consentGranted;
   return (
-    <div className="mt-3">
-      <p className="text-xs text-vault-muted">{t.consentHeading}</p>
-      <p className="mt-2 text-sm leading-relaxed text-vault-muted">
+    <div>
+      <h2 className={headCls}>{t.consentHeading}</h2>
+      {disclosure && <p className="mt-1 text-sm leading-relaxed text-vault-muted">{disclosure}</p>}
+      <p className="mt-2 text-sm leading-relaxed">
         {granted ? grantedText : t.consentBody}
       </p>
-      {(
-        <button onClick={grant} disabled={busy} className={`${goldBtn} mt-2 w-full`}>
-          {busy ? t.consenting : granted ? (armed ? t.consentWithdrawConfirmButton : t.consentWithdrawButton) : t.consentButton}
-        </button>
-      )}
-      {msgKind && <p role="status" className="mt-2 text-sm leading-relaxed text-vault-muted">{msgKind==="granted" ? `✓ ${t.consentSuccess}` : msgKind==="stopped" ? t.consentStopped : `✕ ${retailerError(t, msg, t.consentError)}`}</p>}
+      {/* Giving permission is a choice, never the page's main action, so
+          neither state is the filled button. */}
+      <button type="button" onClick={grant} disabled={busy} className={`${ghostBtn} mt-3 min-h-12 w-full ${granted ? "" : "border-vault-gold text-vault-gold"}`}>
+        {busy ? t.consenting : granted ? (armed ? t.consentWithdrawConfirmButton : t.consentWithdrawButton) : t.consentButton}
+      </button>
+      {msgKind && <p role="status" className={resultCls(msgKind!=="error")}>{msgKind==="granted" ? `✓ ${t.consentSuccess}` : msgKind==="stopped" ? t.consentStopped : `✕ ${retailerError(t, msg, t.consentError)}`}</p>}
     </div>
   );
 }
@@ -204,8 +212,8 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
   }
 
   return (
-    <div className="mt-3">
-      <p className="text-xs text-vault-muted">{t.payHeading}</p>
+    <div>
+      <p className={headCls}>{t.payHeading}</p>
       {sandbox && (
         <p className="mt-2 rounded-xl border border-[#e2136e]/50 bg-[#fde7f1] px-4 py-3 text-sm font-semibold text-[#8a0f45]">
           {t.paySandbox}
@@ -217,18 +225,19 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
       <p className="mt-1 text-sm font-semibold text-vault-ink">
         {fill(t.payOutstanding, { remaining: formatTaka(remaining) })}
       </p>
-      <div className="mt-2 grid grid-cols-2 gap-2">
+      <label className={labelCls + " mt-3"}>{t.payAmountLabel}
+      <span className="flex items-center gap-3">
         <input
-          className={inputCls}
+          className={inputCls + " mt-1 min-h-12 max-w-[12rem]"}
           type="text"
           inputMode="numeric"
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          aria-label={t.payAmountLabel}
         />
-        <span className="self-center text-sm text-vault-muted">{fill(t.ofTotal, { amount: formatTaka(amount) })}</span>
-      </div>
+        <span className="text-sm font-normal text-vault-muted">{fill(t.ofTotal, { amount: formatTaka(amount) })}</span>
+      </span></label>
       <button
+        type="button"
         onClick={pay}
         disabled={
           busy ||
@@ -237,17 +246,17 @@ export function PayWithBkash({ invoiceId, amount, remaining, sandbox, t }: { inv
             return !Number.isFinite(payAmount) || payAmount < 1 || payAmount > remaining;
           })()
         }
-        className="mt-2 w-full rounded-lg bg-[#e2136e] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#c0105e] disabled:cursor-not-allowed disabled:bg-black/[0.06] disabled:text-vault-muted/60"
+        className="mt-3 min-h-12 w-full rounded-lg bg-[#d10f63] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#c0105e] disabled:cursor-not-allowed disabled:bg-black/[0.06] disabled:text-vault-muted/60"
       >
         {busy ? t.openingBkash : fill(t.payButton, { amount: formatTaka(parseTakaInput(value) || 0) })}
       </button>
       {(() => {
         const payAmount = parseTakaInput(value);
         return (!Number.isFinite(payAmount) || payAmount < 1 || payAmount > remaining) && !busy ? (
-          <p className="mt-2 text-xs text-vault-muted">{fill(t.payAmountHint, { remaining: formatTaka(remaining) })}</p>
+          <p className="mt-2 text-sm text-vault-muted">{fill(t.payAmountHint, { remaining: formatTaka(remaining) })}</p>
         ) : null;
       })()}
-      {msg && <p className="mt-2 text-sm leading-relaxed text-vault-muted">{msg}</p>}
+      {msg && <p role="alert" className={resultCls(false)}>{msg}</p>}
     </div>
   );
 }
@@ -306,57 +315,57 @@ export function DisputeForm({ invoiceId, invoiceNumber, remaining, t }: { invoic
 
   if (review && !done) {
     return (
-      <div className="mt-3 rounded-xl border border-[#e6c770] bg-[#fbf1d3] p-3 text-sm text-[#4a3500]" role="group" aria-label={t.disputeReviewHeading}>
-        <p className="font-semibold">{t.disputeReviewHeading}</p>
+      <div className="text-sm" role="group" aria-label={t.disputeReviewHeading}>
+        <p className={headCls}>{t.disputeReviewHeading}</p>
         <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
-          <dt className="text-[#7a5500]">{t.disputeInvoiceLabel}</dt><dd className="font-mono">{invoiceNumber ?? `#${invoiceId}`}</dd>
-          <dt className="text-[#7a5500]">{t.disputeAmountRow}</dt><dd className="font-semibold">{formatTaka(amount ?? 0)}{scope === "whole" ? ` (${t.disputeScopeWhole.replace(/\s*\(\{amount\}\)/, "")})` : ""}</dd>
-          <dt className="text-[#7a5500]">{t.disputeTypeRow}</dt><dd>{t.disputeLabels[category] ?? category}</dd>
-          <dt className="text-[#7a5500]">{t.disputeReasonRow}</dt><dd className="[overflow-wrap:anywhere]">“{detail.trim()}”</dd>
+          <dt className="text-vault-muted">{t.disputeInvoiceLabel}</dt><dd className="font-mono">{invoiceNumber ?? `#${invoiceId}`}</dd>
+          <dt className="text-vault-muted">{t.disputeAmountRow}</dt><dd className="font-semibold">{formatTaka(amount ?? 0)}{scope === "whole" ? ` (${t.disputeScopeWhole.replace(/\s*\(\{amount\}\)/, "")})` : ""}</dd>
+          <dt className="text-vault-muted">{t.disputeTypeRow}</dt><dd>{t.disputeLabels[category] ?? category}</dd>
+          <dt className="text-vault-muted">{t.disputeReasonRow}</dt><dd className="[overflow-wrap:anywhere]">“{detail.trim()}”</dd>
         </dl>
-        <p className="mt-2 text-xs">{t.disputeReviewNote}</p>
+        <p className="mt-3 rounded-lg border border-[#ecd894] bg-[#fdf6e2] px-3 py-2 leading-relaxed text-[#5c4200]">{t.disputeReviewNote}</p>
         <div className="mt-3 grid gap-2">
-          <button type="button" onClick={send} disabled={busy || done} className={`${goldBtn} w-full`}>{busy ? t.reporting : t.disputeConfirm}</button>
-          <button type="button" onClick={() => { setReview(false); setMsg(null); }} disabled={busy} className={`${ghostBtn} w-full`}>{t.disputeBack}</button>
+          <button type="button" onClick={send} disabled={busy || done} className={`${goldBtn} min-h-12 w-full`}>{busy ? t.reporting : t.disputeConfirm}</button>
+          <button type="button" onClick={() => { setReview(false); setMsg(null); }} disabled={busy} className={`${ghostBtn} min-h-12 w-full`}>{t.disputeBack}</button>
         </div>
-        {msg && <p role="status" className="mt-2 text-sm leading-relaxed">{msg}</p>}
+        {msg && <p role="alert" className={resultCls(false)}>{msg}</p>}
       </div>
     );
   }
 
   return (
-    <div className="mt-3">
-      <p className="text-xs text-vault-muted">{t.disputeHeading}</p>
+    <div>
+      <p className={headCls}>{t.disputeHeading}</p>
       {done ? <p role="status" className="mt-2 text-sm font-semibold text-accent">✓ {t.disputeSuccess}</p> : <>
-      <select aria-label={t.disputeChooseType} className={inputCls + " mt-2"} value={category} onChange={(e) => setCategory(e.target.value)}>
+      <select aria-label={t.disputeChooseType} className={inputCls + " mt-3 min-h-12"} value={category} onChange={(e) => setCategory(e.target.value)}>
         <option value="" className="text-black">{t.disputeChooseType}</option>
         {Object.entries(t.disputeLabels).map(([v, l]) => (
           <option key={v} value={v} className="text-black">{l}</option>
         ))}
       </select>
-      <fieldset className="mt-2 grid gap-1.5 text-sm">
-        <legend className="sr-only">{t.disputeAmountRow}</legend>
-        <label className="flex min-h-11 items-center gap-2 rounded-lg border border-hairline px-3">
-          <input type="radio" name={`scope-${invoiceId}`} checked={scope === "whole"} onChange={() => setScope("whole")} className="accent-vault-gold" />
+      <fieldset className="mt-3 grid gap-2 text-sm">
+        <legend className="mb-1 font-medium">{t.disputeAmountRow}</legend>
+        <label className="flex min-h-12 items-center gap-3 rounded-lg border border-hairline bg-surface px-3 py-2">
+          <input type="radio" name={`scope-${invoiceId}`} checked={scope === "whole"} onChange={() => setScope("whole")} className="h-5 w-5 shrink-0 accent-vault-gold" />
           {fill(t.disputeScopeWhole, { amount: formatTaka(max) })}
         </label>
-        <label className="flex min-h-11 items-center gap-2 rounded-lg border border-hairline px-3">
-          <input type="radio" name={`scope-${invoiceId}`} checked={scope === "part"} onChange={() => setScope("part")} className="accent-vault-gold" />
+        <label className="flex min-h-12 items-center gap-3 rounded-lg border border-hairline bg-surface px-3 py-2">
+          <input type="radio" name={`scope-${invoiceId}`} checked={scope === "part"} onChange={() => setScope("part")} className="h-5 w-5 shrink-0 accent-vault-gold" />
           {t.disputeScopePart}
         </label>
       </fieldset>
       {scope === "part" && (
-        <label className="mt-2 block text-xs text-vault-muted">{t.disputeAmountRow} (৳)
-          <input className={inputCls + " mt-1"} inputMode="numeric" value={part} onChange={(e) => setPart(e.target.value.replace(/[^0-9০-৯]/g, ""))} />
+        <label className={labelCls + " mt-3"}>{t.disputeAmountRow} (৳)
+          <input className={inputCls + " mt-1 min-h-12"} inputMode="numeric" value={part} onChange={(e) => setPart(e.target.value.replace(/[^0-9০-৯]/g, ""))} />
         </label>
       )}
-      <label className="mt-2 block text-xs text-vault-muted">{t.disputeDetailLabel}
-        <input className={inputCls + " mt-1"} placeholder={t.disputePlaceholder} value={detail} onChange={(e) => setDetail(e.target.value)} maxLength={300} />
+      <label className={labelCls + " mt-3"}>{t.disputeDetailLabel}
+        <input className={inputCls + " mt-1 min-h-12"} placeholder={t.disputePlaceholder} value={detail} onChange={(e) => setDetail(e.target.value)} maxLength={300} />
       </label>
       <button type="button" onClick={() => { const p = check(); if (p) { setMsg(`✕ ${p}`); return; } setMsg(null); setReview(true); }}
-        className={`${ghostBtn} mt-2 w-full`}>{t.disputeReview}</button>
+        className={`${goldBtn} mt-3 min-h-12 w-full`}>{t.disputeReview}</button>
       </>}
-      {msg && !done && <p role="status" className="mt-2 text-sm leading-relaxed text-[#a1261b]">{msg}</p>}
+      {msg && !done && <p role="alert" className={resultCls(false)}>{msg}</p>}
     </div>
   );
 }
@@ -386,34 +395,36 @@ export function WeeklyCapForm({ currentCap, t }: { currentCap: number; t: Retail
   }
 
   return (
-    <div className="mt-3">
-      <p className="text-xs text-vault-muted">{t.capHeading}</p>
-      <p className="mt-2 text-sm leading-relaxed text-vault-muted">
+    <div className="text-sm">
+      <p className="font-semibold">{t.capHeading}</p>
+      <p className="mt-1 leading-relaxed text-vault-muted">
         {fill(t.capBody, { cap: formatTaka(currentCap) })}
       </p>
-      <div className="mt-2 grid grid-cols-2 gap-2">
+      <label className={labelCls + " mt-3"}>{t.capLabel}
+      <span className="flex items-center gap-3">
         <input
-          className={inputCls}
+          className={inputCls + " mt-1 min-h-12 max-w-[12rem]"}
           type="number"
+          inputMode="numeric"
           min="1"
           step="1"
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          aria-label={t.capLabel}
         />
-        <span className="self-center text-sm text-vault-muted">{t.perWeek}</span>
-      </div>
+        <span className="font-normal text-vault-muted">{t.perWeek}</span>
+      </span></label>
       <button
+        type="button"
         onClick={save}
         disabled={busy || !Number.isFinite(parseTakaInput(value)) || parseTakaInput(value) <= 0}
-        className={`${goldBtn} mt-2 w-full`}
+        className={`${ghostBtn} mt-3 min-h-12 w-full`}
       >
         {busy ? t.savingCap : t.saveCapButton}
       </button>
       {(!Number.isFinite(parseTakaInput(value)) || parseTakaInput(value) <= 0) && !busy && (
-        <p className="mt-2 text-xs text-vault-muted">{t.capHint}</p>
+        <p className="mt-2 text-vault-muted">{t.capHint}</p>
       )}
-      {msg && <p className="mt-2 text-sm leading-relaxed text-vault-muted">{msg}</p>}
+      {msg && <p role="status" className={resultCls(msg.startsWith("✓"))}>{msg}</p>}
     </div>
   );
 }

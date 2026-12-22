@@ -1,7 +1,8 @@
 import { listShops } from "@/lib/db";
 import { AddShopForm, AddInvoiceForm } from "../../AddForms";
 import ImportPanel from "../../ImportPanel";
-import { cardCls, Kicker, SectionHeading, TopBar } from "../ui";
+import { TopBar } from "../ui";
+import { Disclosure, Page, PageHeader } from "../kit";
 import { dashboardDistributorId } from "../tenant";
 
 export const dynamic = "force-dynamic";
@@ -9,6 +10,11 @@ export const runtime = "nodejs";
 
 // Add Records (v0.11.11): this page shows only the record forms and the
 // smart record import that belongs with them — nothing else.
+// v0.28.0: three equal task cards. The import card grows to the full width
+// while its rows are being checked (data-wide in ImportPanel).
+const task = "min-w-0 rounded-xl border border-hairline bg-surface shadow-card md:col-span-3 xl:col-span-2 peer-data-[wide=true]:xl:col-span-3";
+const taskTitle = "border-b border-hairline px-4 py-3 text-[0.95rem] font-semibold";
+
 export default async function AddRecordsPage({ searchParams }: { searchParams?: Promise<{ shopId?: string }> }) {
   // v0.11.16, tenant isolation (review P0): the invoice form's shop
   // list is this distributor's shops only — a shop from another
@@ -24,63 +30,30 @@ export default async function AddRecordsPage({ searchParams }: { searchParams?: 
 
   return (
     <>
-      <TopBar section="add records" />
-
-      <div className="px-5 pb-24 pt-6 min-[901px]:px-7 min-[901px]:pt-[26px]">
-        {/* 01 · SMART RECORD IMPORT — first (v0.11.16, review item 8):
-            importing a khata is the first step; the manual forms are
-            the fallback underneath. Reorder only — the forms
-            themselves are unchanged. */}
-        <section>
-          <Kicker>Smart record import</Kicker>
-          <SectionHeading>
-            The khata,{" "}read.
-          </SectionHeading>
-          <div className="mt-6">
-            <ImportPanel />
-          </div>
-        </section>
-
-        {/* ADD RECORDS */}
-        <section className={`mt-12 ${cardCls}`}>
-          <div className="text-left">
-            <Kicker>Add records</Kicker>
-          </div>
-          <div className="mt-6 grid gap-8 lg:grid-cols-2 lg:gap-0">
-            <div className="lg:pr-8">
-              <h3 className="text-xs font-semibold text-vault-gold">Add a shop</h3>
-              <div className="mt-3"><AddShopForm /></div>
-            </div>
-            <div className="border-t border-vault-gold/20 pt-8 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
-              <h3 className="text-xs font-semibold text-vault-gold">Add an invoice</h3>
-              <div className="mt-3"><AddInvoiceForm shops={shops.map((s) => ({ id: s.id, name: s.name, phone: s.phone }))} initialShopId={initialShopId} /></div>
-            </div>
-          </div>
-        </section>
-
-        {/* WHAT HAPPENS NEXT (design audit item 8): the three steps
-            after records land, so the page does not end at the forms. */}
-        <section aria-label="What happens next" className={`mt-6 ${cardCls}`}>
-          <Kicker>What happens next</Kicker>
-          <ol className="mt-4 grid gap-5 sm:grid-cols-3">
-            {[
-              ["Confirm the rows", "Uncertain rows are held for your review — never guessed."],
-              ["Follow-up list fills", "Invoices are ranked by amount and how late they are, ready in Who to contact."],
-              ["Send retailer links", "Each shop gets a private Bangla link to check its bill."],
-            ].map(([title, body], i) => (
-              <li key={title} className="flex gap-3">
-                <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-vault-gold/15 text-sm font-bold text-vault-gold">
-                  {i + 1}
-                </span>
-                <span>
-                  <b className="block text-[0.95rem] font-semibold">{title}</b>
-                  <span className="mt-0.5 block text-sm leading-relaxed text-vault-muted">{body}</span>
-                </span>
-              </li>
-            ))}
+      <TopBar section="add records" hideTitle />
+      <Page>
+        <PageHeader title="Add retailers and invoices" sub="Import a whole list, or type one in." />
+        {/* Import first (v0.11.16, review item 8): it is the first step for a
+            new distributor; the manual forms follow. */}
+        <div className="mt-5 grid grid-cols-1 items-stretch gap-5 md:grid-cols-6">
+          <ImportPanel />
+          <section aria-labelledby="add-shop-h" className={task}>
+            <h2 id="add-shop-h" className={taskTitle}>Add a shop</h2>
+            <div className="p-4"><AddShopForm /></div>
+          </section>
+          <section aria-labelledby="add-invoice-h" className={task}>
+            <h2 id="add-invoice-h" className={taskTitle}>Add an invoice</h2>
+            <div className="p-4"><AddInvoiceForm shops={shops.map((s) => ({ id: s.id, name: s.name, phone: s.phone }))} initialShopId={initialShopId} /></div>
+          </section>
+        </div>
+        <Disclosure summary="What happens next" className="mt-5 max-w-2xl">
+          <ol className="list-decimal space-y-1 pl-5">
+            <li>Import rows that are uncertain are held for your review — never guessed.</li>
+            <li>Invoices appear in <a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href="/dashboard/queue">Follow-up</a>, ranked by amount and how late they are.</li>
+            <li>From each retailer’s page you can send a private Bangla link to check their bill.</li>
           </ol>
-        </section>
-      </div>
+        </Disclosure>
+      </Page>
     </>
   );
 }

@@ -150,8 +150,23 @@ async function fingerprint(db: string) {
   });
 }
 
+// v0.28.0: a client newer than the server writes a dump the server cannot
+// restore (pg_dump 17+ sets transaction_timeout, unknown to 16); an older one
+// cannot dump at all. Say so instead of failing halfway through.
+async function sameMajorVersion() {
+  const c = new pg.Client({ connectionString: ADMIN });
+  await c.connect();
+  const server = Math.floor(Number((await c.query("SHOW server_version_num")).rows[0].server_version_num) / 10000);
+  await c.end();
+  for (const tool of ["pg_dump", "pg_restore"]) {
+    const major = Number(/(\d+)/.exec(execFileSync(tool, ["--version"]).toString())?.[1]);
+    if (major !== server) throw new Error(`${tool} is version ${major} but the server is ${server}. Use client tools of the same major version.`);
+  }
+}
+
 async function main() {
   const started = new Date().toISOString();
+  await sameMajorVersion();
   const upgrade = await upgradeDrill();
   const ws = await seedSource();
   const source = await fingerprint(SRC);
@@ -198,4 +213,9 @@ async function main() {
   say(ok ? "DRILL PASSED" : "DRILL FAILED");
   process.exit(ok ? 0 : 1);
 }
-main().catch((e) => { console.error(e); process.exit(1); });
+main().catch((e) => {
+  console.error(e);
+  // Shown on the run page, not only in the log.
+  if (process.env.GITHUB_ACTIONS) console.log(`::error title=Backup drill::${String(e?.message ?? e).replace(/\s+/g, " ").slice(0, 400)}`);
+  process.exit(1);
+});

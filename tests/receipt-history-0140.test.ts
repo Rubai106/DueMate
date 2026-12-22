@@ -36,11 +36,13 @@ test("listReceipts returns every receipt for the distributor, latest first", asy
   await db.setPermission(shop, true);
   const lock1 = await db.lockPromiseAtomic(inv1, 5000, "2026-12-11");
   assert.equal(lock1.ok, true);
+  await db.recordPayment(inv1, 5000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   const close1 = await db.closePromise(lock1.ok ? lock1.promiseId : 0, "KEPT");
   assert.equal(close1.ok, true);
   assert.ok(close1.receiptCode);
   const lock2 = await db.lockPromiseAtomic(inv2, 4000, "2026-12-12");
   assert.equal(lock2.ok, true);
+  await db.recordPayment(inv2, 4000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   const close2 = await db.closePromise(lock2.ok ? lock2.promiseId : 0, "KEPT");
   assert.equal(close2.ok, true);
   assert.ok(close2.receiptCode);

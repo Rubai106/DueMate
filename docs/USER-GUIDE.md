@@ -1,4 +1,4 @@
-# User guide (v0.26.0)
+# User guide (v0.28.0)
 
 DueMate has six places. You see only the ones your role needs.
 
@@ -42,7 +42,7 @@ Inside each group: most overdue first; same due date → larger amount first, th
 
 **Contact hours.** Calls, visits and bill links started by staff are allowed only inside the workspace contact hours (Settings → Contact rules; default 09:00–20:00 Bangladesh time). The buttons say so and the server refuses the same actions. A conversation the retailer starts can always be recorded (*They contacted us*).
 
-**Do not contact.** A retailer who asked not to be contacted is flagged on Retailers, the retailer page and Who to contact. Calls, visits and bill links are blocked for them; only a conversation they start can be recorded.
+**Do not contact.** A retailer who asked not to be contacted is flagged on Retailers, the retailer page and Who to contact. Calls, visits and bill links are blocked for them; only a conversation they start can be recorded. Staff cannot switch this off. The retailer can allow contact again on their own bill page, or the owner records that they agreed and what they said.
 
 **Invalid phone.** A stored number that is not a Bangladeshi mobile (for example "abc") shows *Invalid phone*. Calls and WhatsApp are blocked until the owner corrects it (retailer page → Contact → Correct phone number). A corrected number needs the retailer's permission again; it is never treated as an opt-out.
 
@@ -68,9 +68,20 @@ If terms were agreed, send the retailer's review link, or on a visit let them an
 - permission the retailer gave you in person, which you can record;
 - their bill link.
 
+## Dates
+
+Every date field works two ways: type it as day/month/year, or press the calendar button. In the calendar, arrow keys move by day, Page Up and Page Down by month, Enter chooses and Escape closes.
+
+## Commitments and holds
+
+- **Kept** needs verified money behind the promise. If some is missing, the page says how much. Once the owner verifies the payment, the commitment is marked kept and the receipt is issued by itself.
+- **Our delivery was late, and the date has passed?** Open Agreements → Commitments → Update a commitment, choose the one marked *date passed*, and record the delivery. The date moves by the late days.
+- **On hold with no open case** (Agreements → Disputes) lists bills an older version left paused. *Release hold* lets work continue and records no payment.
+
 ## Money (owner and accountant)
 
 - **Payments.** Cash staff or SRs record is *reported* until the owner verifies it at the top of the page. Record cash against a bill, or as cash with no bill yet; the owner assigns it later. A retried or double-clicked entry is saved once. A wrong entry is rejected with a reason, or reversed with a reason after verification. Nothing is deleted.
+- **After a reversal** the owner decides how much belongs on the bill, and what happened to the rest: leave it as history, keep it as unallocated cash (it was received), or record that it was never received.
 - **Credit notes.** Returns, damage and discounts. Staff or the accountant prepare one; the owner (or the accountant, if the owner allows it) approves it, and only then does the balance fall.
 - **Disputes (Agreements → Disputes).** The owner assigns a reviewer (owner or accountant), who reads both sides' evidence and records an outcome with a reason the retailer sees. Correcting the money is a separate credit note, linked to the decision. A later dispute on the same bill links to the earlier one, whose decision stays on record.
 - **Payments page figures.** Cash to verify, bKash in progress, unallocated cash and verified this month — each tile jumps to its block. An old entry larger than its bill (for example ৳9,999 typed against a ৳300 bill before v0.23.8) is flagged and cannot be confirmed; reject it with a reason and record the right amount.

@@ -79,10 +79,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "The photo must be a valid non-interlaced PNG file within the image size limit." }, { status: 400 });
   }
   const ref="postgres/"+deliveryId;
-  await withTx(async c=>{
-    await c.query("INSERT INTO delivery_photos(delivery_id,png) VALUES($1,$2) ON CONFLICT(delivery_id) DO UPDATE SET png=excluded.png",[deliveryId,Buffer.from(bytes)]);
+  // v0.28.0 (AUTH-6): evidence is written once. The same photo again is a
+  // retry and succeeds; a different one is refused, also when the original
+  // is still a file from before photos moved into the database (GET prefers
+  // the database row, so inserting one would hide it).
+  const outcome=await withTx(async c=>{
+    const row=(await c.query("SELECT evidence_photo_path FROM deliveries WHERE id=$1 FOR UPDATE",[deliveryId])).rows[0];
+    const stored=(await c.query("SELECT png FROM delivery_photos WHERE delivery_id=$1",[deliveryId])).rows[0]?.png as Buffer|undefined;
+    const kept=stored ?? (row?.evidence_photo_path && evidencePhotoExists(deliveryId) ? readFileSync(evidencePhotoPath(deliveryId)) : null);
+    if(kept) return kept.equals(bytes) ? "same" : "different";
+    await c.query("INSERT INTO delivery_photos(delivery_id,png) VALUES($1,$2)",[deliveryId,Buffer.from(bytes)]);
     await c.query("UPDATE deliveries SET evidence_type='photo',evidence_photo_path=$1 WHERE id=$2",[ref,deliveryId]);
+    return "saved";
   });
+  if(outcome==="different") return NextResponse.json({error:"This delivery already has a photo. Recorded evidence cannot be replaced."},{status:409});
+  if(outcome==="same") return NextResponse.json({deliveryId,photo:ref,duplicate:true,message:"This photo is already attached."});
   return NextResponse.json(
     { deliveryId, photo: ref, message: "Photo evidence attached." },
     { status: 201 }

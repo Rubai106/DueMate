@@ -87,45 +87,42 @@ export default function HumanReviewCases({ cases, staffNames }: {
     }
   }
 
+  const result = msg && <p role={msg.ok ? "status" : "alert"} className={`mt-2 text-sm font-medium ${msg.ok ? "text-accent" : "text-[#b3261e]"}`}>{msg.text}</p>;
   if (rows.length === 0) {
     return (
       <div>
-        <p className="mt-3 text-sm text-vault-muted">No human-review cases waiting.</p>
-        {msg && <p role={msg.ok ? "status" : "alert"} className="mt-2 text-sm">{msg.text}</p>}
+        <p className="text-sm text-vault-muted">No human-review cases waiting.</p>
+        {result}
       </div>
     );
   }
 
+  // v0.28.0: one line per case — what it is, who has it, close it.
   return (
     <div>
-      <ul className="mt-3 divide-y divide-hairline">
+      <ul className="-my-1 divide-y divide-hairline">
         {rows.map((e) => (
-          <li key={e.id} className="py-3 text-sm">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <span><b>{e.shopName}</b> · {e.invoiceNumber} — {e.summary}</span>
-              <span className={e.assignee ? "text-vault-muted" : "font-semibold text-[#a1261b]"}>
-                {e.assignee ? `With ${displayUsername(e.assignee)}` : "Not assigned yet"}
-              </span>
+          <li key={e.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 text-sm">
+            <div className="min-w-0 flex-1 basis-64">
+              <p><b className="font-semibold">{e.shopName}</b> · {e.invoiceNumber}</p>
+              <p className="text-vault-muted [overflow-wrap:anywhere]">{e.summary}</p>
             </div>
-            <div className="mt-2 flex flex-wrap items-end gap-2">
-              <label className="text-xs text-vault-muted">
-                Assign to
-                <select
-                  aria-label={`Assign human-review case for ${e.shopName} ${e.invoiceNumber}`}
-                  className={inputCls + " mt-1 w-auto"}
-                  value={e.assignee}
-                  disabled={busyId === e.id}
-                  onChange={(ev) => void assign(e, ev.target.value)}
-                >
-                  <option value="" className="text-black">Unassigned — anyone can pick it up</option>
-                  {staffNames.map((n) => (
-                    <option key={n} value={n} className="text-black">{displayUsername(n)}</option>
-                  ))}
-                </select>
-              </label>
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <select
+                aria-label={`Assign human-review case for ${e.shopName} ${e.invoiceNumber}`}
+                className={inputCls + " min-h-11 flex-1 sm:w-60 sm:flex-none" + (e.assignee ? "" : " font-semibold text-[#a1261b]")}
+                value={e.assignee}
+                disabled={busyId === e.id}
+                onChange={(ev) => void assign(e, ev.target.value)}
+              >
+                <option value="" className="text-black">Not assigned yet — anyone can take it</option>
+                {staffNames.map((n) => (
+                  <option key={n} value={n} className="text-black">With {displayUsername(n)}</option>
+                ))}
+              </select>
               <button
                 type="button"
-                className={ghostBtn}
+                className={`${ghostBtn} min-h-11`}
                 disabled={busyId === e.id}
                 onClick={() => void resolve(e)}
               >
@@ -135,7 +132,7 @@ export default function HumanReviewCases({ cases, staffNames }: {
           </li>
         ))}
       </ul>
-      {msg && <p role={msg.ok ? "status" : "alert"} className="mt-2 text-sm">{msg.text}</p>}
+      {result}
     </div>
   );
 }

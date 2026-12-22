@@ -11,7 +11,8 @@ const GROUP_ICON: Record<string, IconName> = {
 // v0.25.0 — six destinations (lib/nav.ts), filtered by role. Related pages
 // live as tabs inside their destination (SectionTabs), so the sidebar stays
 // short enough to read at a glance. On narrow screens the same six links
-// become one scrollable row, not a select menu.
+// become one row of six, all visible (v0.28.0: Money and Settings used
+// to be off the edge of a phone).
 export interface SidebarCounts {
   shops: number;
   due: number;
@@ -53,33 +54,33 @@ export default function DashboardSidebar({
   const active = activeFor(pathname)?.group.key;
 
   return (
-    <aside className="border-b border-white/10 bg-vault-side text-[#f4f6f5] min-[901px]:sticky min-[901px]:top-0 min-[901px]:flex min-[901px]:h-screen min-[901px]:flex-col min-[901px]:overflow-y-auto min-[901px]:border-b-0 min-[901px]:border-r">
-      <div className="flex items-center justify-between px-4 pt-3 min-[901px]:block min-[901px]:px-5 min-[901px]:pt-6">
-        <a href="/dashboard" className="inline-flex items-center gap-2 font-vault text-[1.25rem] font-bold leading-none text-[#f4f6f5]">
-          <span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-lg bg-[#2f9b74] text-[0.95rem] font-extrabold text-white">D</span>
-          <span>Due<span className="text-[#a7d8c2]">Mate</span></span>
+    <aside className="border-b border-hairline bg-[#fbfcfb] text-vault-ink min-[901px]:sticky min-[901px]:top-0 min-[901px]:flex min-[901px]:h-screen min-[901px]:flex-col min-[901px]:overflow-y-auto min-[901px]:border-b-0 min-[901px]:border-r">
+      <div className="flex items-center justify-between px-4 pt-3 min-[901px]:block min-[901px]:px-5 min-[901px]:pt-5">
+        <a href="/dashboard" className="inline-flex items-center gap-2 font-vault text-[1.25rem] font-bold leading-none text-vault-ink">
+          <span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-lg bg-vault-gold text-[0.95rem] font-extrabold text-white">D</span>
+          <span>Due<span className="text-vault-gold">Mate</span></span>
         </a>
-        {foot && <span className="truncate pl-3 text-xs text-white/75 min-[901px]:hidden">{foot.workspaceName}</span>}
+        {foot && <span className="truncate pl-3 text-xs text-vault-muted min-[901px]:hidden">{foot.workspaceName}</span>}
       </div>
-      <nav aria-label="Main" className="mt-2 overflow-x-auto px-2 pb-2 min-[901px]:mt-7 min-[901px]:overflow-visible min-[901px]:px-3">
-        <ul className="flex gap-1 min-[901px]:flex-col">
+      <nav aria-label="Main" className="mt-2 px-1 pb-1.5 min-[901px]:mt-6 min-[901px]:px-3">
+        <ul className="grid auto-cols-auto grid-flow-col min-[901px]:flex min-[901px]:flex-col min-[901px]:gap-1">
           {groups.map((g) => {
             const isActive = active === g.key;
             const count = g.countKey ? counts[g.countKey] : null;
             return (
-              <li key={g.key} className="shrink-0">
+              <li key={g.key} className="min-w-0">
                 <a
                   href={g.href}
                   aria-current={isActive ? "page" : undefined}
-                  className={`flex min-h-11 items-center gap-2.5 whitespace-nowrap rounded-lg px-3 text-[0.92rem] font-medium transition-colors ${
-                    isActive ? "bg-[#2f9b74]/25 text-white ring-1 ring-inset ring-white/10" : "text-white/80 hover:bg-white/[0.07] hover:text-white"
+                  className={`flex min-h-12 flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-lg text-[0.68rem] font-medium tracking-tight transition-colors sm:text-xs min-[901px]:min-h-11 min-[901px]:flex-row min-[901px]:justify-start min-[901px]:gap-2.5 min-[901px]:px-3 min-[901px]:text-[0.92rem] min-[901px]:tracking-normal ${
+                    isActive ? "bg-accent-soft font-semibold text-accent-deep" : "text-vault-ink/80 hover:bg-[#eef3f0] hover:text-vault-ink"
                   }`}
                 >
-                  <Icon name={GROUP_ICON[g.key] ?? "file"} className={`h-[18px] w-[18px] ${isActive ? "text-[#a7d8c2]" : "text-white/60"}`} />
-                  <span className="flex min-w-0 flex-1 flex-col py-1.5 leading-tight">
+                  <Icon name={GROUP_ICON[g.key] ?? "file"} className={`h-[18px] w-[18px] ${isActive ? "text-vault-gold" : "text-vault-muted"}`} />
+                  <span className="flex min-w-0 flex-col leading-tight min-[901px]:flex-1 min-[901px]:py-1.5">
                     <span>{g.label}</span>
                     {count !== null && count > 0 && (
-                      <span title={countTitle(g.countKey!)} className="mt-0.5 text-[0.7rem] font-semibold tabular-nums text-[#a7d8c2]">
+                      <span title={countTitle(g.countKey!)} className="mt-0.5 hidden text-[0.7rem] font-medium tabular-nums text-vault-muted min-[901px]:block">
                         {countText(g.countKey!, count)}
                       </span>
                     )}
@@ -92,12 +93,12 @@ export default function DashboardSidebar({
       </nav>
       {foot && (
         <div className="mt-auto hidden px-3 pb-4 min-[901px]:block">
-          <div className="rounded-xl border border-white/10 bg-white/[0.06] px-3.5 py-3">
-            <p className="break-words text-sm font-semibold leading-snug text-white">{foot.workspaceName}</p>
-            <p className="mt-0.5 text-xs text-white/70">{foot.statusLine}</p>
+          <div className="rounded-xl border border-hairline bg-surface px-3.5 py-3 shadow-card">
+            <p className="break-words text-sm font-semibold leading-snug text-vault-ink">{foot.workspaceName}</p>
+            <p className="mt-0.5 text-xs text-vault-muted">{foot.statusLine}</p>
             {role === "admin" && foot.nextStep && (
-              <a href={foot.nextStep.href} className="mt-2.5 block text-xs font-semibold text-[#a7d8c2] hover:text-white">
-                <span className="mb-1.5 block h-1 overflow-hidden rounded-full bg-white/10" aria-hidden="true"><span className="block h-full rounded-full bg-[#2f9b74]" style={{ width: `${Math.round((foot.doneCount / Math.max(1, foot.totalSteps)) * 100)}%` }} /></span>
+              <a href={foot.nextStep.href} className="mt-2.5 block text-xs font-semibold text-vault-gold hover:text-vault-goldsoft">
+                <span className="mb-1.5 block h-1 overflow-hidden rounded-full bg-accent-soft" aria-hidden="true"><span className="block h-full rounded-full bg-vault-gold" style={{ width: `${Math.round((foot.doneCount / Math.max(1, foot.totalSteps)) * 100)}%` }} /></span>
                 Setup {foot.doneCount} of {foot.totalSteps} · Next: {foot.nextStep.label} →
               </a>
             )}

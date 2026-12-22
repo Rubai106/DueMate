@@ -3,7 +3,7 @@ import { getPool, withTx, openDispute, setPermission, DISPUTE_CATEGORIES, type D
 import { validatePromiseDate } from "./rules.ts";
 import { recordContact, evaluateCollectionPolicy } from "./intelligence-db.ts";
 import { recordProposal } from "./commitments.ts";
-import { hasCallConsent, consentKind, type ConsentRecord } from "./consent.ts";
+import { NO_CONTACT_SQL, hasCallConsent, consentKind, type ConsentRecord } from "./consent.ts";
 
 export async function latestReviews(tenant:number, ids:number[]) {
   const {rows} = await getPool().query(`SELECT DISTINCT ON(invoice_id) invoice_id,result,
@@ -102,7 +102,7 @@ export async function saveReview(tenant:number, actor:number, raw:unknown) {
       prior.category===category && prior.detail===detail && prior.date===date
       ? {status:200,duplicate:true} : bad("This submission already has a different result. Refresh.",409);
     const shop=(await c.query(`SELECT s.id, s.phone FROM shops s JOIN invoices i ON i.shop_id=s.id
-      WHERE i.id=$1 AND s.distributor_id=$2 AND i.distributor_id=$2 FOR UPDATE OF s`,[invoiceId,tenant])).rows[0];
+      WHERE i.id=$1 AND s.distributor_id=$2 AND i.distributor_id=$2 FOR NO KEY UPDATE OF s`,[invoiceId,tenant])).rows[0];
     if(!shop) return bad("Invoice unavailable.",404);
     await c.query("SELECT id FROM invoices WHERE id=$1 FOR UPDATE",[invoiceId]);
     // Contact rules + collection policy, enforced here and not only in
@@ -121,12 +121,11 @@ export async function saveReview(tenant:number, actor:number, raw:unknown) {
     //   staff-asserted, so the audit record says so (below).
     const protective = ["stop","help","dispute"].includes(result);
     if (initiatedBy==="us" && result!=="stop") {
-      const perm=(await c.query("SELECT * FROM shop_permissions WHERE shop_id=$1",[shop.id])).rows[0];
+      const perm=(await c.query(`SELECT p.*, ${NO_CONTACT_SQL} AS no_contact FROM shop_permissions p WHERE p.shop_id=$1`,[shop.id])).rows[0];
       const rec:ConsentRecord|null = perm ? {calls_allowed:perm.calls_allowed?1:0, channel:String(perm.channel), scope:perm.scope,
         consent_version:perm.consent_version, withdrawn_at:perm.withdrawn_at ? new Date(perm.withdrawn_at).toISOString() : null,
         consent_granted_at:perm.consent_granted_at ? new Date(perm.consent_granted_at).toISOString() : null} : null;
-      const withdrawnByRetailer = !!rec?.withdrawn_at && rec.channel.startsWith("retailer");
-      if (withdrawnByRetailer)
+      if (perm?.no_contact)
         return bad("This retailer asked not to be contacted. Record a conversation only if they contacted you.",403);
       // v0.26.0: a call we started needs a real number. "abc" or a
       // landline-shaped string can never have been dialled, so a phone

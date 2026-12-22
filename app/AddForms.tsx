@@ -4,12 +4,15 @@ import { useRouter } from "next/navigation";
 
 // v0.16.0, P2 batch, audit J-P2-02: inputCls lives in the shared
 // atoms module now.
-import { inputCls } from "@/lib/ui";
+import { inputCls, goldBtn } from "@/lib/ui";
 import DateInput from "./DateInput";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { parseTakaInput } from "@/lib/format";
-const btnCls =
- "shrink-0 whitespace-nowrap rounded-lg bg-vault-gold px-4 py-2 text-sm font-bold text-white hover:bg-vault-goldsoft transition-colors";
+// v0.28.0: one column of labelled fields, the result beside the button.
+const field = "block min-w-0 text-sm font-medium";
+const control = " mt-1 min-h-11 font-normal";
+const okCls = "rounded-lg border border-[#bcdcc4] bg-[#eef7f0] px-3 py-2 text-sm text-[#1d5b2c]";
+const errCls = "text-sm text-[#b3261e]";
 
 export function AddShopForm() {
  const router = useRouter();
@@ -22,11 +25,14 @@ export function AddShopForm() {
  // block. The shop IS saved; the warning says calls + WhatsApp are
  // off until the number is fixed.
  const [warning, setWarning] = useState<string | null>(null);
+ // v0.28.0: a successful add says so, and where to go on.
+ const [added, setAdded] = useState<string | null>(null);
  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
  e.preventDefault();
  setBusy(true);
  setError(null);
  setWarning(null);
+ setAdded(null);
  const fd = new FormData(e.currentTarget);
  let res: Response | null = null;
  try {
@@ -52,6 +58,7 @@ export function AddShopForm() {
  }
  (e.target as HTMLFormElement).reset();
  setWarning(data?.warning ?? null);
+ setAdded(String(fd.get("name") ?? "").trim());
  setBusy(false);
  // Dropdown refresh + preselect: land back on this page with the new
  // shop chosen in the Add-invoice picker below, so the invoice can be
@@ -60,13 +67,17 @@ export function AddShopForm() {
  router.refresh();
  }
  return (
- <form onSubmit={onSubmit} onChange={() => setWarning(null)} className="grid grid-cols-2 gap-3">
- <label className="col-span-2 text-sm font-medium">Shop name<input name="name" required placeholder="e.g. Karim Traders" className={`${inputCls} mt-1`} /></label>
- <label className="text-sm font-medium">Phone<input name="phone" placeholder="01712345678" className={`${inputCls} mt-1`} /></label>
- <label className="text-sm font-medium">Retailer&apos;s weekly limit ৳ (optional)<input name="weeklyCap" inputMode="numeric" placeholder="Blank = ৳50,000 starting limit" className={`${inputCls} mt-1`} /><span className="mt-1 block text-xs font-normal text-vault-muted">The retailer sets their own limit and can change it. Leave blank if you don&apos;t know it — a starting limit of ৳50,000 a week is used until they set theirs. Commas are fine (50,000).</span></label>
- <button disabled={busy} className={`${btnCls} col-span-2`}>{busy ? "Adding…" : "Add shop"}</button>
- {error && <p className="w-full text-sm text-[#b3261e]">{error}</p>}
- {warning && <p role="status" className="w-full text-sm text-[#7a5500]">{warning} <button type="button" className="font-semibold" onClick={() => setWarning(null)}>Dismiss</button></p>}
+ <form onSubmit={onSubmit} onChange={() => setWarning(null)} className="grid gap-4">
+ <label className={field}>Shop name<input name="name" required placeholder="e.g. Karim Traders" className={inputCls + control} /></label>
+ <label className={field}>Phone<input name="phone" inputMode="tel" placeholder="01712345678" className={inputCls + control} /></label>
+ <div>
+ <label className={field}>Retailer&apos;s weekly limit ৳ (optional)<input name="weeklyCap" inputMode="numeric" placeholder="Blank = ৳50,000 starting limit" aria-describedby="weekly-cap-help" className={inputCls + control} /></label>
+ <p id="weekly-cap-help" className="mt-1 text-xs text-vault-muted">The retailer sets this and can change it. Leave blank if you don’t know it: a starting limit of ৳50,000 a week is used until they set theirs.</p>
+ </div>
+ {error && <p role="alert" className={errCls}>{error}</p>}
+ <div><button disabled={busy} className={goldBtn + " min-h-11"}>{busy ? "Adding…" : "Add shop"}</button></div>
+ {added && <p role="status" className={okCls}>{added} added. It is chosen in “Add an invoice”.</p>}
+ {warning && <div className="flex items-start justify-between gap-3 rounded-lg border border-[#ecd894] bg-[#fdf6e2] px-3 py-2 text-sm text-[#5c4200]"><p role="status">{warning}</p><button type="button" className="-my-2 shrink-0 font-semibold" onClick={() => setWarning(null)}>Dismiss</button></div>}
  </form>
  );
 }
@@ -130,23 +141,24 @@ export function AddInvoiceForm({ shops, initialShopId }: { shops: { id: number; 
  router.refresh();
  }
  return (
- <form onSubmit={onSubmit} className="grid grid-cols-2 gap-3">
- <label className="col-span-2 text-sm font-medium">Shop<select name="shopId" required className={`${inputCls} mt-1`} value={shopId || ""} onChange={(e) => setShopId(Number(e.target.value))}>
- <option value="" disabled>Choose shop…</option>
+ <form onSubmit={onSubmit} className="grid gap-4">
+ <label className={field}>Shop<select name="shopId" required className={inputCls + control} value={shopId || ""} onChange={(e) => setShopId(Number(e.target.value))}>
+ <option value="" disabled>{shops.length ? "Choose shop…" : "Add a shop first"}</option>
  {shops.map((s) => (
  <option key={s.id} value={s.id} className="text-black">{s.name}{s.phone ? ` (${s.phone})` : ""}</option>
  ))}
  </select></label>
- <label className="text-sm font-medium">Invoice number<input name="number" required placeholder="INV-230" className={`${inputCls} mt-1`} /></label>
- <label className="text-sm font-medium">Amount ৳<input name="amount" inputMode="numeric" required placeholder="Whole taka, e.g. 30,000" className={`${inputCls} mt-1`} /></label>
- {/* Text date, not a native date picker (v0.11.11, review item 16):
-     the picker rendered mm/dd/yyyy in some locales and was marked
-     invalid before being touched, while the server only accepts
-     yyyy-mm-dd — so the field now shows the format it must be. */}
- <label className="col-span-2 text-sm font-medium">Due date<DateInput name="dueDate" required className={`${inputCls} mt-1`} value={dueDate} onChange={setDueDate} ariaLabel="Due date" /></label>
- <button disabled={busy} className={`${btnCls} col-span-2`}>{busy ? "Adding…" : "Add invoice"}</button>
- {saved && <p role="status" className="w-full text-sm text-accent">{saved}</p>}
- {error && <p className="w-full text-sm text-[#b3261e]">{error}</p>}
+ <div className="grid grid-cols-2 gap-3">
+ <label className={field}>Invoice number<input name="number" required placeholder="INV-230" className={inputCls + control} /></label>
+ <label className={field}>Amount ৳<input name="amount" inputMode="numeric" required placeholder="30,000" className={inputCls + control} /></label>
+ </div>
+ {/* Shared DateInput, not a native date picker (v0.11.11, review item 16):
+     that one rendered mm/dd/yyyy in some locales. The server accepts any
+     real calendar date here, so there is no min or max. */}
+ <label className={field}>Due date<DateInput name="dueDate" required className={inputCls + control} value={dueDate} onChange={setDueDate} ariaLabel="Due date" /></label>
+ {error && <p role="alert" className={errCls}>{error}</p>}
+ <div><button disabled={busy} className={goldBtn + " min-h-11"}>{busy ? "Adding…" : "Add invoice"}</button></div>
+ {saved && <p role="status" className={okCls}>{saved}</p>}
  </form>
  );
 }

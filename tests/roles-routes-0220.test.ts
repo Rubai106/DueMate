@@ -20,6 +20,7 @@ const { schema, db } = await setupTestSchema("rolesroutes");
 after(() => teardownTestSchema(schema, db));
 const pool = db.getPool();
 const { hashPassword } = await import("../lib/auth.ts");
+const { dhakaTodayISO } = await import("../lib/dates.ts");
 const loginRoute = await import("../app/api/auth/login/route.ts");
 const routesRoute = await import("../app/api/routes/route.ts");
 const routeIdRoute = await import("../app/api/routes/[id]/route.ts");
@@ -136,7 +137,7 @@ test("an SR cannot use the staff API (dashboard, ledger, ageing, export, adjustm
 
 test("an SR records visits only on their shops; a proposed date is staff-entered and changes no balance", async () => {
   const before = (await pool.query("SELECT balance_version FROM invoices WHERE id=$1", [i5])).rows[0].balance_version;
-  let r = await srVisits.POST(req("http://localhost/api/sr/visits", srA.cookie, { shopId: shopA1, invoiceId: i5, outcome: "proposed_date", proposedAmount: 1500, proposedDate: "2026-12-20", note: "said Sunday" }));
+  let r = await srVisits.POST(req("http://localhost/api/sr/visits", srA.cookie, { shopId: shopA1, invoiceId: i5, outcome: "proposed_date", proposedAmount: 1500, proposedDate: dhakaTodayISO(), note: "said today" })); // v0.28.0 (F17): the fixed date had passed; a proposed date cannot be in the past
   assert.equal(r.status, 201);
   assert.equal((await r.json()).reviewNeeded, true);
   r = await srVisits.POST(req("http://localhost/api/sr/visits", srA.cookie, { shopId: shopA1, outcome: "proposed_date" }));
@@ -160,6 +161,7 @@ test("SR cash is pending until the owner confirms; retries do not double; wrong 
   assert.equal(r.status, 201);
   assert.equal((await r.json()).status, "pending_owner_check");
   r = await srCash.POST(req("http://localhost/api/sr/cash", srA.cookie, body));
+  assert.match((await r.clone().json()).message, /already recorded .* not added again/, "v0.28.0: a repeat never reads like a new record");
   assert.equal(r.status, 200);
   assert.equal((await r.json()).duplicate, true);
   const s = (await pool.query("SELECT * FROM invoice_financial_state WHERE id=$1", [i10])).rows[0];

@@ -43,6 +43,10 @@ const NOW = new Date("2026-12-03T12:00:00.000Z");
 const CUTOFF = "2026-09-04 12:00:00";
 
 const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+// v0.28.0 (AUTH-4): the retention run is for the platform admin; an ordinary owner is refused below.
+await db.getPool().query("UPDATE users SET is_platform_admin=true WHERE id=$1", [bossId]);
+const ownerId = await db.createUser("plain-owner", auth.hashPassword("ownerpass1"), "admin", 1);
+await db.setUserPassword(ownerId, auth.hashPassword("ownerpass1"), new Date().toISOString());
 await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 const staffId = await db.createUser("staff1", auth.hashPassword("staffpass1"), "staff", 1);
 await db.setUserPassword(staffId, auth.hashPassword("staffpass1"), new Date().toISOString());
@@ -212,6 +216,11 @@ test("retention: admin run route is admin-only and reports counts", async () => 
     new Request("http://localhost/api/admin/retention/run", withCsrf( { method: "POST", headers: { cookie: staffCookie } }))
   );
   assert.equal(staffRes.status, 403, "staff is not admin");
+  const ownerCookie = await loginSession("plain-owner", "ownerpass1");
+  const ownerRes = await retentionRunRoute.POST(
+    new Request("http://localhost/api/admin/retention/run", withCsrf( { method: "POST", headers: { cookie: ownerCookie } }))
+  );
+  assert.equal(ownerRes.status, 403, "a workspace owner is not the platform admin");
 
   const bossCookie = await loginSession("boss", "bosspass1");
   const res = await retentionRunRoute.POST(

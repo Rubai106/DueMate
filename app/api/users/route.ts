@@ -10,6 +10,7 @@ import { hashPassword, requireAdminUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
 import { staffLimitGate } from "@/lib/workspace";
 import { withPlanLock } from "@/lib/plan-locks";
+import { canonicaliseBDPhone } from "@/lib/phones";
 
 export const runtime = "nodejs";
 
@@ -37,7 +38,9 @@ export async function POST(req: Request) {
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
   const body = await req.json().catch(() => null);
-  const username = String(body?.username ?? "").trim();
+  // v0.28.0 (AUTH-7): login folds +880/880/01 spellings into one name, so an
+  // account stored as typed (8801…) could never be found again.
+  const username = canonicaliseBDPhone(String(body?.username ?? "").trim());
   const password = String(body?.password ?? "");
   const role = String(body?.role ?? "staff");
   if (!USERNAME_RE.test(username)) {
@@ -67,7 +70,9 @@ export async function POST(req: Request) {
   const outcome = await withPlanLock(session.distributorId, async () => {
     const staffLimit = await staffLimitGate(session.distributorId, { countPendingInvites: true });
     if (!staffLimit.ok) return { ok: false as const, staffLimit };
-    if (await getUserByUsername(username)) return { ok: false as const, duplicate: true as const };
+    // An older account may still be stored as 880…; a new 01… one would shadow it.
+    const older = canonicaliseBDPhone("88" + username) === username ? await getUserByUsername("88" + username) : null;
+    if (older || (await getUserByUsername(username))) return { ok: false as const, duplicate: true as const };
     const id = await createUser(username, passwordHash, role, session.distributorId);
     return { ok: true as const, id };
   });

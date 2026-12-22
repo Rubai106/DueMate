@@ -1,7 +1,9 @@
 "use client";
 import { useState } from "react";
-import { inputCls, goldBtn, cardCls } from "@/lib/ui";
+import { inputCls, goldBtn } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
+import { FormMessage } from "../login/AuthShell";
+import PasswordInput from "../login/PasswordInput";
 
 // The accept form: name + password, one POST that consumes the
 // invite and signs the new staff member in.
@@ -36,32 +38,14 @@ export default function InviteForm({ token }: { token: string }) {
   const ready = name.trim().length >= 2 && password.length >= 8;
 
   return (
-    <div className={`${cardCls} mt-8 w-full text-left`}>
-      <label className="block text-xs text-muted">
+    <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); if (ready && !busy) void accept(); }}>
+      <label className="block text-sm font-medium text-ink">
         Your name
-        <input
-          className={inputCls + " mt-1"}
-          type="text"
-          autoComplete="name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
+        <input className={inputCls + " mt-1.5 font-normal"} type="text" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
       </label>
-      <label className="mt-3 block text-xs text-muted">
-        Password (at least 8 characters)
-        <input
-          className={inputCls + " mt-1"}
-          type="password"
-          autoComplete="new-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && ready && accept()}
-        />
-      </label>
-      <button onClick={accept} disabled={busy || !ready} className={`${goldBtn} mt-5 w-full`}>
-        {busy ? "Joining…" : "Join the workspace"}
-      </button>
-      {msg && <p className="mt-3 text-sm text-[#454b42]">{msg}</p>}
-    </div>
+      <PasswordInput label="Password" autoComplete="new-password" value={password} onChange={setPassword} hint="At least 8 characters. Only you know it." />
+      <FormMessage msg={msg} />
+      <button type="submit" disabled={busy || !ready} className={`${goldBtn} min-h-12 w-full`}>{busy ? "Joining…" : "Join the workspace"}</button>
+    </form>
   );
 }

@@ -86,6 +86,7 @@ function deliveryBody(promiseId: number) {
 test("2d: delivery confirmation on a closed promise is 409 and records nothing", async () => {
   const cookie = await bossSession();
   const promiseId = await db.createPromise(invoice, 5000, D(0));
+  await db.recordPayment(invoice, 5000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   await db.closePromise(promiseId, "KEPT");
   const { res, body } = await postJson(
     confirmRoute.POST as (req: Request) => Promise<Response>,
@@ -102,6 +103,7 @@ test("2d: delivery confirmation on a settled invoice is 409 and records nothing"
   const cookie = await bossSession();
   const inv = await db.createInvoice(shop, "INV-G2", 8000, D(0));
   const promiseId = await db.createPromise(inv, 5000, D(0));
+  await db.recordPayment(inv, 8000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   await db.settleInvoice(inv);
   const { res, body } = await postJson(
     confirmRoute.POST as (req: Request) => Promise<Response>,
@@ -121,6 +123,7 @@ test("2d: delay processing on a closed promise is 409 and moves nothing", async 
   const cookie = await bossSession();
   const promiseId = await db.createPromise(invoice, 5000, D(0));
   const deliveryId = await db.recordDelivery(promiseId, D(2), "20 cartons soap", 1000, "note", D(0));
+  await db.recordPayment(invoice, 5000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   await db.closePromise(promiseId, "KEPT");
   const { res, body } = await postJson(
     delayRoute.POST as (req: Request) => Promise<Response>,
@@ -138,6 +141,7 @@ test("2d: delay processing on a settled invoice is 409 and moves nothing", async
   const inv = await db.createInvoice(shop, "INV-G3", 8000, D(0));
   const promiseId = await db.createPromise(inv, 5000, D(0));
   const deliveryId = await db.recordDelivery(promiseId, D(2), "20 cartons soap", 1000, "note", D(0));
+  await db.recordPayment(inv, 8000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   await db.settleInvoice(inv);
   const { res, body } = await postJson(
     delayRoute.POST as (req: Request) => Promise<Response>,

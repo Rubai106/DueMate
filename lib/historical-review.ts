@@ -1,4 +1,5 @@
-import { getPool, withTx, settleInvoice } from "./db.ts";
+import { getPool, withTx, settleInvoice, recheckKeptPromisesTx } from "./db.ts";
+import { dhakaTodayISO } from "./dates.ts";
 
 export async function historicalCases(tenant:number) {
   return (await getPool().query(`SELECT h.id,h.payment_id,h.reason,h.decision,h.support,h.snapshot,h.posting_id,
@@ -36,11 +37,14 @@ export async function decideHistory(tenant:number, owner:number,id:number,decisi
       const state=(await c.query("SELECT accounting_remainder FROM invoice_financial_state WHERE id=$1",[item.invoice_id])).rows[0];
       if(item.snapshot.amount>Number(state.accounting_remainder)) return {status:409,error:"Amount exceeds accounting remainder"};
       await c.query("INSERT INTO historical_provider_claims VALUES($1,$2) ON CONFLICT DO NOTHING",[trx,id]);
-      posting=(await c.query("INSERT INTO payments(invoice_id,amount,source,reference,matched) VALUES($1,$2,'HISTORICAL_ALLOCATION',$3,true) RETURNING id",
-        [item.invoice_id,item.snapshot.amount,trx])).rows[0].id;
+      // v0.28.0 (FIN-11): the money keeps the original payment's date; the
+      // column default was the UTC date, yesterday until 06:00 Dhaka.
+      const paid=(await c.query("SELECT paid_at::text AS day FROM payments WHERE id=$1",[item.payment_id])).rows[0];
+      posting=(await c.query("INSERT INTO payments(invoice_id,amount,source,reference,matched,paid_at) VALUES($1,$2,'HISTORICAL_ALLOCATION',$3,true,$4) RETURNING id",
+        [item.invoice_id,item.snapshot.amount,trx,paid?.day??dhakaTodayISO()])).rows[0].id;
     } else if(decision==="reverse" && posting){
       await c.query("UPDATE payments SET matched=false WHERE id=$1",[posting]);
-      await c.query("INSERT INTO allocation_reversals(payment_id,actor,reason,original_amount) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",[posting,owner,support,item.snapshot.amount]);
+      await c.query("INSERT INTO allocation_reversals(payment_id,actor,reason,original_amount,created_at) VALUES($1,$2,$3,$4,clock_timestamp()) ON CONFLICT DO NOTHING",[posting,owner,support,item.snapshot.amount]);
     }
     const next=decision==="reverse"?"pending":decision;
     await c.query("INSERT INTO historical_decisions(case_id,owner_id,before_state,after_state,support,posting_id) VALUES($1,$2,$3,$4,$5,$6)",[id,owner,item.decision,next,support,posting]);
@@ -49,6 +53,9 @@ export async function decideHistory(tenant:number, owner:number,id:number,decisi
     // v0.21.0: a substantiation that brings an OPEN invoice's verified
     // remainder to zero settles it (same rule as reviewReversal); nothing
     // else is settled or reopened implicitly.
+    // v0.28.0 (FIN-12): decided again as anything but substantiated after a
+    // reversal — a promise that money kept is checked again.
+    if(item.invoice_id && !["pending","substantiated"].includes(next)) await recheckKeptPromisesTx(c,item.invoice_id,String(owner));
     if(item.invoice_id && next==="substantiated"){
       const after=(await c.query("SELECT stored_status,accounting_remainder,historical_hold FROM invoice_financial_state WHERE id=$1",[item.invoice_id])).rows[0];
       if(after.stored_status==="OPEN" && Number(after.accounting_remainder)===0 && !after.historical_hold) await settleInvoice(item.invoice_id,c);

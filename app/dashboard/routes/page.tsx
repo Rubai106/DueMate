@@ -1,5 +1,7 @@
 import { listFieldVisits, listRoutes, listUsers, routeSummaries } from "@/lib/db";
-import { cardCls, Kicker, TopBar } from "../ui";
+import { TopBar } from "../ui";
+import { Card, Empty, Page, PageHeader, moneyCls, tableCls, tdCls, thCls } from "../kit";
+import { formatDateBD } from "@/lib/dates";
 import { dashboardSession } from "../tenant";
 import { formatTaka } from "@/lib/format";
 import { dhakaToday } from "@/lib/api-helpers";
@@ -25,28 +27,51 @@ export default async function RoutesPage() {
       "SELECT id, name, route_id, credit_limit FROM shops WHERE distributor_id = $1 ORDER BY name", [distributorId]).then((r) => r.rows),
   ]);
   const srs = users.filter((u) => u.role === "sr" && u.active === 1).map((u) => ({ id: u.id, username: u.username }));
+  const rows = summaries.filter((s) => s.route_id !== null || s.shops > 0);
+  const num = `${tdCls} text-right tabular-nums`;
+  const numTh = `${thCls} text-right`;
   return (
     <>
-      <TopBar section="routes" />
-      <div className="px-5 pb-24 pt-6 min-[901px]:px-7 min-[901px]:pt-[26px]">
-        <section className={cardCls + " overflow-x-auto"} aria-label="Route summary">
-          <Kicker>Routes and SRs · {asOf}</Kicker>
-          <h2 className="mt-2 font-vault text-[1.15rem] font-semibold">Who is collecting where</h2>
-          <table data-numeric="true" className="mt-3 w-full min-w-[820px] text-sm">
-            <thead className="text-left text-xs text-vault-muted"><tr><th className="py-2">Route</th><th>SR</th><th>Shops</th><th>Overdue invoices</th><th>Overdue amount</th><th>Disputed / human review</th><th>Active commitments</th><th>Verified (30 days)</th><th>Visits today</th><th>Visits to review</th></tr></thead>
-            <tbody>
-              {summaries.filter((s) => s.route_id !== null || s.shops > 0).map((s) => (
-                <tr key={s.route_id ?? "none"} className="border-t border-hairline">
-                  <th scope="row" className="py-2 text-left font-medium"><a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href={`/dashboard/ageing?route=${s.route_id ?? "none"}`}>{s.route_name}</a></th>
-                  <td>{s.sr_username ?? (s.route_id === null ? "—" : "Not assigned")}</td><td>{s.shops}</td><td>{s.overdue_invoices}</td>
-                  <td className="font-mono">{formatTaka(Number(s.overdue_amount))}</td><td>{s.disputed_invoices}</td><td>{s.active_commitments}</td>
-                  <td className="font-mono">{formatTaka(Number(s.verified_last_30))}</td><td>{s.visits_today}</td><td>{s.visits_unreviewed}</td>
-                </tr>
+      <TopBar section="routes" hideTitle />
+      <Page>
+        <PageHeader title="Routes and field visits" sub={`Who is collecting where, as of ${formatDateBD(asOf)}`} />
+        <Card id="route-summary" title="Route summary" className="mt-5">
+          {rows.length === 0 ? <Empty>No routes yet.</Empty> : (<>
+            {/* v0.28.0: columns that can be compared from 1024px; stacked facts below that. */}
+            <div className="-mx-4 -my-3 hidden overflow-x-auto rounded-b-xl lg:block">
+              <table className={tableCls}>
+                <thead><tr><th scope="col" className={`${thCls} pl-4`}>Route</th><th scope="col" className={thCls}>SR</th><th scope="col" className={numTh}>Shops</th><th scope="col" className={numTh}>Overdue bills</th><th scope="col" className={numTh}>Overdue amount</th><th scope="col" className={numTh}>Disputed or in review</th><th scope="col" className={numTh}>Active commitments</th><th scope="col" className={numTh}>Verified, 30 days</th><th scope="col" className={numTh}>Visits today</th><th scope="col" className={`${numTh} pr-4`}>Visits to review</th></tr></thead>
+                <tbody>
+                  {rows.map((s) => (
+                    <tr key={s.route_id ?? "none"} className="[&:last-child>*]:border-b-0">
+                      <th scope="row" className={`${tdCls} pl-4 text-left font-medium`}><a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href={`/dashboard/ageing?route=${s.route_id ?? "none"}`}>{s.route_name}</a></th>
+                      <td className={tdCls}>{s.sr_username ?? (s.route_id === null ? "—" : "Not assigned")}</td><td className={num}>{s.shops}</td><td className={num}>{s.overdue_invoices}</td>
+                      <td className={`${tdCls} ${moneyCls}`}>{formatTaka(Number(s.overdue_amount))}</td><td className={num}>{s.disputed_invoices}</td><td className={num}>{s.active_commitments}</td>
+                      <td className={`${tdCls} ${moneyCls}`}>{formatTaka(Number(s.verified_last_30))}</td><td className={num}>{s.visits_today}</td><td className={`${num} pr-4`}>{s.visits_unreviewed}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ul className="-my-3 divide-y divide-hairline lg:hidden">
+              {rows.map((s) => (
+                <li key={s.route_id ?? "none"} className="py-3 text-sm">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <a className="font-semibold text-vault-gold" href={`/dashboard/ageing?route=${s.route_id ?? "none"}`}>{s.route_name}</a>
+                    <span className={`${moneyCls} font-semibold`}>{formatTaka(Number(s.overdue_amount))}<span className="block text-xs font-normal text-vault-muted">overdue, {s.overdue_invoices} bills</span></span>
+                  </div>
+                  <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1 text-xs sm:grid-cols-3">
+                    {([["SR", s.sr_username ?? (s.route_id === null ? "—" : "Not assigned")], ["Shops", s.shops], ["Disputed or in review", s.disputed_invoices], ["Active commitments", s.active_commitments],
+                      ["Verified, 30 days", formatTaka(Number(s.verified_last_30))], ["Visits today", s.visits_today], ["Visits to review", s.visits_unreviewed]] as [string, React.ReactNode][]).map(([k, v]) => (
+                      <div key={k} className="flex min-w-0 justify-between gap-2"><dt className="text-vault-muted">{k}</dt><dd className={`min-w-0 text-right tabular-nums ${k === "SR" ? "[overflow-wrap:anywhere]" : "whitespace-nowrap"}`}>{v}</dd></div>
+                    ))}
+                  </dl>
+                </li>
               ))}
-            </tbody>
-          </table>
-          {srs.length === 0 && <p className="mt-3 text-sm text-vault-muted">No SR accounts yet. Invite one from Admin → Invite staff with the role “SR (field)”.</p>}
-        </section>
+            </ul>
+          </>)}
+        </Card>
+        {srs.length === 0 && <p className="mt-3 text-sm text-vault-muted">No SR accounts yet. Invite one from Admin → Invite staff with the role “SR (field)”.</p>}
         <RoutesPanel
           isOwner={role === "admin"}
           canReview={canReviewFieldVisits(role)}
@@ -59,7 +84,7 @@ export default async function RoutesPage() {
             note: v.note, createdAt: String(v.created_at), reviewedBy: v.reviewed_by_name, reviewNote: v.review_note,
           }))}
         />
-      </div>
+      </Page>
     </>
   );
 }

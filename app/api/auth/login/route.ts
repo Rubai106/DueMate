@@ -4,7 +4,7 @@ import {
   createSession,
   getWorkspace,
   isLoginLocked,
-  recordLoginFailure,
+  reserveLoginAttempt,
   resetLoginFailures,
   LOGIN_LOCK_MINUTES,
 } from "@/lib/db";
@@ -53,6 +53,7 @@ export async function POST(req: Request) {
   // one account) before lookup AND lockout, so spelling variants
   // neither miss the account nor split the failure counter.
   const username = canonicaliseBDPhone(String(body?.username ?? "").trim());
+  const typedUsername = String(body?.username ?? "").trim();
   const password = String(body?.password ?? "");
   const generic = NextResponse.json(
     { error: "invalid username or password" },
@@ -65,16 +66,23 @@ export async function POST(req: Request) {
   if (!username || !password || username.length > 120) return generic;
   const clientIp = clientIpFromHeaders(req.headers);
   if (await isLoginLocked(username, clientIp)) return locked;
-  const user = await getUserByUsername(username);
+  // v0.28.0 (AUTH-2): the attempt is counted before the password is
+  // checked, so guesses sent in parallel cannot share one count.
+  const attempt = await reserveLoginAttempt(username, clientIp);
+  if (attempt.refused) return locked;
+  let user = await getUserByUsername(username);
+  // v0.28.0 (AUTH-7): accounts created before usernames were folded on
+  // create may be stored as typed (8801…). Tried only when the canonical
+  // name finds nobody; the lockout stays on the canonical name.
+  if (!user && typedUsername !== username) user = await getUserByUsername(typedUsername);
   if (!user || user.active !== 1) {
     verifyPassword(password, TIMING_EQUALISER_HASH);
-    if (await recordLoginFailure(username, clientIp)) return locked;
-    return generic;
+    return attempt.last ? locked : generic;
   }
-  if (!verifyPassword(password, user.password_hash)) {
-    if (await recordLoginFailure(username, clientIp)) return locked;
-    return generic;
-  }
+  if (!verifyPassword(password, user.password_hash)) return attempt.last ? locked : generic;
+  // The password is right: not a failed attempt, whatever the workspace
+  // status says below.
+  await resetLoginFailures(username, clientIp);
   // v0.21.0: a suspended workspace's users cannot sign in. Checked
   // only AFTER the password verifies, so the clear message below
   // never tells a password guesser that the account exists.
@@ -85,7 +93,6 @@ export async function POST(req: Request) {
       { status: 403 }
     );
   }
-  await resetLoginFailures(username, clientIp);
   const token = newSessionToken();
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
   await createSession(user.id, hashToken(token), expiresAt);

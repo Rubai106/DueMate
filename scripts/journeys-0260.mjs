@@ -32,6 +32,12 @@ const record = (journey, check, ok, detail = {}) => {
 const today = (await q1("SELECT (now() AT TIME ZONE 'Asia/Dhaka')::date::text AS d")).d;
 const plus = (n) => { const d = new Date(today + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
+// v0.28.0: the hour the server's contact rule sees. Start the server and this
+// script with the same DUEMATE_TEST_CONTACT_TIME=HH:MM (honoured only on a
+// local *_demo database) and nothing is skipped at night.
+const contactHour = async () => process.env.DUEMATE_TEST_CONTACT_TIME ? Number(process.env.DUEMATE_TEST_CONTACT_TIME.slice(0, 2))
+  : Number((await q1("SELECT extract(hour FROM now() AT TIME ZONE 'Asia/Dhaka')::int AS h")).h);
+
 // ---- synthetic fixtures ------------------------------------------------------
 const hash = (p) => { const s = randomBytes(16); return s.toString("hex") + ":" + scryptSync(p, s, 64).toString("hex"); };
 const tag = randomUUID().slice(0, 6);
@@ -65,6 +71,7 @@ async function signIn(p, u) {
   await p.fill("input[autocomplete=username]", u.name);
   await p.fill("input[autocomplete=current-password]", u.pass);
   const [r] = await Promise.all([p.waitForResponse((x) => x.url().includes("/api/auth/login")), p.locator("input[autocomplete=current-password]").press("Enter")]);
+  if (r.ok()) await p.waitForURL((u) => !u.pathname.startsWith("/login")); // v0.28.0: sign-in opens the dashboard by itself
   await p.waitForLoadState("networkidle");
   return r.status();
 }
@@ -150,7 +157,7 @@ try {
     await signIn(p, staff);
     // The default quiet hours (evening and night, Dhaka time) block calls;
     // when this runs inside them, the row must say so, with when to retry.
-    const hour = Number((await q1("SELECT extract(hour FROM now() AT TIME ZONE 'Asia/Dhaka')::int AS h")).h);
+    const hour = await contactHour();
     if (hour >= 20 || hour < 9) {
       await p.goto(base + `/dashboard/queue?find=J-${TAG}-1`, { waitUntil: "networkidle" });
       const qText = await p.locator("main").innerText();
@@ -178,7 +185,7 @@ try {
     const opening = guide.split(/if it is someone else/i)[0];
     record("2 phone", "the guide opens without disclosing the bill (Bangla + English)", /আসসালামু আলাইকুম/.test(opening) && /Am I speaking with the owner/.test(opening) && !/৳/.test(opening));
     await p.getByRole("radio", { name: /^No answer/ }).check();
-    record("2 phone", "'No answer' asks for no identity and suggests trying tomorrow", (await p.getByRole("checkbox").count()) === 0 && (await p.getByLabel("Follow-up date").inputValue()) === plus(1));
+    record("2 phone", "'No answer' asks for no identity and suggests trying tomorrow", (await p.getByRole("checkbox").count()) === 0 && Date.parse((await p.getByLabel("Follow-up date").inputValue()) + " UTC") === Date.parse(plus(1)), { boxes: await p.getByRole("checkbox").count(), date: await p.getByLabel("Follow-up date").inputValue() });
     const s1 = await save(p);
     const r1 = await q1("SELECT result, identity, review_on::text AS review_on FROM follow_up_reviews WHERE invoice_id=$1 ORDER BY id DESC LIMIT 1", [I(1)]);
     record("2 phone", "no answer is recorded with the next date, identity not claimed", s1 === 201 && r1?.result === "missed" && r1.identity === "not_verified" && r1.review_on === plus(1));
@@ -421,7 +428,7 @@ try {
     await ow.p.goto(base + `/dashboard/shops/${shopA}`, { waitUntil: "networkidle" });
     await ow.p.getByRole("button", { name: "Record a commitment" }).click();
     await ow.p.locator("select[name=kind]").selectOption("corrected_invoice");
-    await ow.p.locator("input[name=dueDate]").fill(plus(2));
+    await ow.p.getByLabel("Do it by").fill(plus(2).split("-").reverse().join("/")); // typed as people type it: day/month/year
     await ow.p.locator("input[name=description]").fill("Send the corrected bill for J-1");
     await ow.p.locator("select[name=assignedTo]").selectOption(String(acct.id));
     await ow.p.getByRole("button", { name: "Save commitment" }).click();
@@ -622,7 +629,7 @@ try {
     record("9 defects", "13: Settings and Practice show the same AI state", !!aiSettings && aiSettings === aiPractice, { aiSettings, aiPractice });
     // 6 — the owner's window governs links: set 09:00–19:00 and check the server agrees with the clock.
     const set = await api(ow.p, "/api/workspace/contact-rules", "POST", { openHour: 9, closeHour: 19 });
-    const h = Number((await q1("SELECT extract(hour FROM now() AT TIME ZONE 'Asia/Dhaka')::int AS h")).h);
+    const h = await contactHour();
     const shouldBeOpen = h >= 9 && h < 19;
     const lk = await api(ow.p, "/api/retailer/links", "POST", { shopId: bk });
     record("9 defects", `6: with 09:00–19:00 set, a bill link at ${h}:xx Dhaka is ${shouldBeOpen ? "allowed" : "refused"}`, set.status === 200 && (shouldBeOpen ? lk.status === 200 : lk.status === 409 && /contact hours/.test(JSON.stringify(lk.body))), { link: lk.status });

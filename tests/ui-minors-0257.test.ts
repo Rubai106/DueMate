@@ -71,7 +71,7 @@ test("revoked invite is hidden at once and its link box cleared", () => {
 test("ageing held is labelled paused, human review included", () => {
   const page = read("app/dashboard/ageing/page.tsx");
   assert.match(page, /Held \(paused — not chased\)/);
-  assert.match(page, /r\.human_help \? "Held — human review"/);
+  assert.match(page, /r\.human_help \? \["Held — human review", "stop"\]/);
   assert.doesNotMatch(page, /<th>Held<\/th>/);
 });
 

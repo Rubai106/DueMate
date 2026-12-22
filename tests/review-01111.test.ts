@@ -100,7 +100,7 @@ test("v0.11.11-14: settlement and promise dropdowns are labelled", () => {
   // v0.24.0: staff no longer lock — they propose terms for the retailer to confirm.
   assert.match(p, /Invoice to propose terms for/, "proposal dropdown is labelled");
   // Second overhaul: one shared selector for delivery + closing.
-  assert.match(p, /Commitment — delivery and closing below act on this one/, "shared commitment dropdown is labelled");
+  assert.match(p, /Commitment\s*<span className="sr-only"> — delivery and closing below act on this one<\/span>/, "shared commitment dropdown is labelled");
   assert.equal((p.match(/lockedPromises\.map/g) ?? []).length, 1, "exactly one commitment selector");
 });
 
@@ -150,7 +150,7 @@ test("design apply: hero coin sits in flow, pauses offscreen; smooth anchor jump
 // (2)/(3)/(4) Landing: no Pricing destination, honest sign-in CTAs,
 // a footer with a Sign in link and a copyright line.
 test("v0.11.11-234: landing has no Pricing link, honest sign-in, real footer", () => {
-  const landing = app("page.tsx");
+  const landing = app("page.tsx") + app("Landing.tsx");
   assert.doesNotMatch(landing, /href="#pricing"/, "no Pricing nav link");
   assert.doesNotMatch(landing, />\s*Get started</, "no 'Get started' — there is no signup to start");
   assert.match(landing, /Retailers use their controls free/, "the page says retailers use a private link");
@@ -162,9 +162,11 @@ test("v0.11.11-234: landing has no Pricing link, honest sign-in, real footer", (
 // the {" "} joins still carry the spaces (the old "Staffsign in" bug
 // must not come back in the plain form either).
 test("v0.11.11-520: span-built headings keep their spaces", () => {
-  assert.match(app("login/page.tsx"), />\s*Sign in\s*</, "login heading is plain Sign in");
+  // v0.28.0: the h1 is AuthShell's title, passed as one plain string.
+  assert.match(app("login/page.tsx"), /frame\("Sign in"/, "login heading is plain Sign in");
+  assert.match(app("login/AuthShell.tsx"), /<h1[^>]*>\{title\}<\/h1>/, "the title is the page's h1");
   assert.match(app("login/page.tsx"), /Signed in as\{" "\}<b>/, "login signed-in line keeps its space");
-  assert.match(app("admin/page.tsx"), /Staff\{" "\}accounts\./, "admin heading keeps its space");
+  assert.match(app("admin/page.tsx"), /<PageHeader title="Staff accounts" \/>/, "admin heading keeps its space"); // v0.28.0: one plain string
   // v0.15.1, Batch 4, audit J-P1-13: the retailer heading lives in
   // the retailer dictionary now as one plain string — no JSX
   // span-join, so the space cannot collapse; the string itself must
@@ -173,7 +175,8 @@ test("v0.11.11-520: span-built headings keep their spaces", () => {
   assert.match(app("StaffBar.tsx"), /\{displayUsername\(me\.username \?\? ""\)\}<\/b> · \{ROLE/, "the signed-in line shows the name and role, spaced");
   assert.match(app("PolicyPanel.tsx"), /Save rule for\{" "\}\{s\.shopName\}/, "Save rule keeps its space");
   assert.match(app("dashboard/practice/page.tsx"), /Practise a conversation/, "the practice heading is plain text");
-  assert.match(app("dashboard/add-records/page.tsx"), /The khata,\{" "\}read\./, "add-records heading keeps its space");
+  // v0.28.0: the slogan became a plain title (one string, no span join).
+  assert.match(app("dashboard/add-records/page.tsx"), /<PageHeader title="Add retailers and invoices"/, "add-records heading is one plain string");
   assert.match(app("dashboard/disputes/page.tsx"), /A person can always step in\./, "disputes copy keeps its space");
 });
 
@@ -190,7 +193,9 @@ test("v0.11.11-6: admin Disable confirms, warns on the lone admin", () => {
   // not.
   assert.match(readSrc("lib/ui.ts"), /disabled:bg-black\/\[0\.06\] disabled:text-vault-muted\/60/, "disabled buttons are grey on paper");
   assert.match(a, /from "@\/lib\/ui"/, "AdminPanel uses the shared button atoms");
-  assert.match(app("admin/page.tsx"), /max-w-2xl/, "the admin page is wider than a narrow centred column");
+  // v0.28.0: the console uses the shared full-width page frame.
+  assert.match(app("admin/page.tsx"), /<Page>\{body\}<\/Page>/, "the admin page is wider than a narrow centred column");
+  assert.doesNotMatch(app("admin/page.tsx"), /mx-auto max-w-/, "and is not a centred column");
 });
 
 // (7)/(8) Ledger rows expand in place with a link to their section;
@@ -222,7 +227,7 @@ test("v0.11.11-910: Promise Lock foot is gone (v0.12.0 §16 item 12)", () => {
 // audit — side-by-side squeezed the panel's three columns).
 test("v0.11.11-18: promises panel full width, receipt below", () => {
   const p = app("dashboard/promises/page.tsx");
-  assert.match(p, /<PromisePanel lockOptions=\{\[\]\} lockedPromises=\{lockedPromises\} showPropose=\{false\} \/>/, "the panel is full width, deliveries and closing only");
+  assert.match(p, /<PromisePanel lockOptions=\{\[\]\} lockedPromises=\{\[\.\.\.lockedPromises, \.\.\.latePromises\]\} showPropose=\{false\} \/>/, "the panel is full width, deliveries and closing only");
   assert.doesNotMatch(p, /-rotate-1/, "the receipt is not tilted");
 });
 
@@ -253,7 +258,7 @@ test("v0.11.11-21: receipt hash is SHA-256 in full, with a copy button", () => {
 // marked never-called.
 test("v0.11.11-22: contact permission explains the dispute gate", () => {
   const p = app("PolicyPanel.tsx");
-  assert.match(p, /An open\n dispute blocks calls anyway/, "the explainer names the dispute gate");
+  assert.match(p, /An open dispute blocks calls until a person resolves it/, "the explainer names the dispute gate");
   assert.match(p, /Dispute open — never called/, "disputed shops are marked never-called");
   const d = app("dashboard/disputes/page.tsx");
   assert.match(d, /hasOpenDispute/, "the disputes page supplies the flag");

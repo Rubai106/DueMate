@@ -19,7 +19,7 @@ test("visible surfaces carry sample wording, not demo wording", () => {
   assert.match(login, /Explore the sample workspace/);
   assert.doesNotMatch(login, /demo-staff/);
   assert.match(read("app/dashboard/practice/page.tsx"), /Practice — browser only, not a phone call/);
-  assert.match(read("app/page.tsx"), /Synthetic sample · commitment receipt/);
+  assert.match(read("app/Landing.tsx"), /Synthetic sample · commitment receipt/);
   assert.match(read("app/docs/DocsClient.tsx"), /"Product tour"/);
   assert.match(read("README.md"), /\*\*Live product:\*\*/);
   assert.doesNotMatch(read("README.md"), /Live demo|demo workspace|demo-grade/);

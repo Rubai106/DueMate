@@ -90,15 +90,19 @@ test("close-out export rows: unknown stays null, discrepancy shown", () => {
 
 test("a11y basics on new pages: labels, focus, touch targets, no overflow", () => {
   const closeOut = src("app/dashboard/close-out/page.tsx");
-  assert.match(closeOut, /htmlFor="close-from"/);
-  assert.match(closeOut, /htmlFor="close-to"/);
+  // v0.28.0: the two dates are the shared DateRange; idPrefix "close" keeps the
+  // ids close-from / close-to and their real <label htmlFor>.
+  assert.match(closeOut, /<DateRange[^>]*idPrefix="close" strict/);
+  assert.match(src("app/DateFields.tsx"), /htmlFor=\{`\$\{idPrefix\}-from`\}/);
+  assert.match(src("app/DateFields.tsx"), /htmlFor=\{`\$\{idPrefix\}-to`\}/);
   assert.doesNotMatch(closeOut, /type="date"/, "no native date picker (house rule)");
-  assert.match(closeOut, /placeholder="yyyy-mm-dd"/);
-  assert.match(closeOut, /min-h-11/, "44px touch targets");
+  // v0.28.0: buttons and downloads use the kit's shared classes, which carry
+  // the 44px target and the visible focus ring.
+  assert.match(closeOut, /<a className=\{secondaryBtn\} href=\{download\("csv"\)\} download>/);
+  assert.match(src("app/dashboard/kit.tsx"), /const BTN = "[^"]*min-h-11[^"]*focus-visible:ring-2/, "44px touch targets, visible focus on download links");
   assert.match(closeOut, /overflow-x-auto/, "table scrolls inside its card, page never overflows");
   assert.match(closeOut, /<caption/, "table caption for screen readers");
   assert.match(closeOut, /scope="row"/);
-  assert.match(closeOut, /focus-visible:ring-2/, "visible focus on download links");
   assert.doesNotMatch(closeOut, /(?<!min-)w-\[\d{3,}px\]/, "no fixed wide widths outside the scroll container");
 
   // v0.25.0: Getting started lives in Settings (the old URL redirects).

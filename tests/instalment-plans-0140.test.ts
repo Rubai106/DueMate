@@ -91,6 +91,7 @@ test("a plain full lock stores no plan", async () => {
 test("closing the first instalment, then locking the second, links the row", async () => {
   const first = (await db.listPromises(1)).find((p) => p.invoice_id === inv && p.status === "LOCKED");
   assert.ok(first);
+  await db.recordPayment(inv, 3000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   const closed = await db.closePromise(first.id, "KEPT");
   assert.equal(closed.ok, true);
   assert.ok(closed.receiptCode);
@@ -123,6 +124,7 @@ test("a Lock refusal leaves the later row TO_ARRANGE", async () => {
   assert.equal(lock1.ok, true);
   const first = (await db.listPromises(1)).find((p) => p.invoice_id === invCap && p.status === "LOCKED");
   assert.ok(first);
+  await db.recordPayment(invCap, 3000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   assert.equal((await db.closePromise(first.id, "KEPT")).ok, true);
   await db.setShopWeeklyCap(capShop,100);
   const lock2 = await db.lockPromiseAtomic(invCap, 3000, D(7));
@@ -135,6 +137,7 @@ test("a Lock refusal leaves the later row TO_ARRANGE", async () => {
 test("settling the invoice closes the plan", async () => {
   const lock = await db.lockPromiseAtomic(invSettle, 3000, D(0));
   assert.equal(lock.ok, true);
+  await db.recordPayment(invSettle, 9000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   await db.settleInvoice(invSettle);
   const plans = (await db.listInstalmentPlans(1)).filter((p) => p.invoice_id === invSettle);
   assert.equal(plans.length, 3);

@@ -17,6 +17,7 @@
 // never unblocks a call (strict consent, lib/consent.ts).
 export type { ConsentBlockedState } from "@/lib/consent";
 import type { ConsentBlockedState } from "@/lib/consent";
+import { formatDateBD, dhakaDateOf } from "@/lib/dates";
 
 const STATE_LINE: Record<ConsentBlockedState, string> = {
   "never-granted": "Never granted — the retailer has not given call permission.",
@@ -29,7 +30,7 @@ export function consentStateLine(
   state: ConsentBlockedState,
   withdrawnAt?: string | null
 ): string {
-  const date = withdrawnAt ? ` (${withdrawnAt.slice(0, 10)})` : "";
+  const date = withdrawnAt ? ` (${formatDateBD(dhakaDateOf(withdrawnAt))})` : "";
   return state === "withdrawn" || state === "switched-off"
     ? STATE_LINE[state].replace(" —", `${date} —`)
     : STATE_LINE[state];
@@ -47,17 +48,20 @@ export default function ConsentUnblockHint({
   if (!state) return null;
   return (
     <span className={`block text-xs leading-relaxed text-[#7a5500] ${className}`}>
-      {consentStateLine(state, withdrawnAt)} To unblock, the retailer must
-      grant it:{" "}
-      <a
-        href="/dashboard#retailer-links"
-        className="font-semibold text-vault-gold hover:text-vault-goldsoft"
-      >
-        send their Bangla bill link (Overview → Retailer links)
-      </a>{" "}
-      and ask them to tap “Yes, you may call me about my bills” there, or
-      record staff-attested consent if they agree in person or on a call
-      they started. A staff switch alone does not unblock calls.
+      {/* v0.28.0: bill links are made on the retailer's own page (the old
+          link pointed at a panel Today no longer has). */}
+      {consentStateLine(state, withdrawnAt)}{" "}
+      {state === "withdrawn" ? (
+        // v0.28.0 (AUTH-1): no links or visits while opted out, so do not suggest them.
+        <>Do not send links or visit about money. If they come to you and agree again, the owner
+        records what they said, or they allow it on their own bill page. A staff switch cannot undo this.</>
+      ) : (
+        <>To unblock, ask on a visit, or send their Bangla bill link (
+        <a href="/dashboard/retailers" className="font-semibold text-vault-gold hover:text-vault-goldsoft">Retailers</a>
+        {" "}→ open the retailer → Bill link) where they tap “Yes, you may call me about my
+        bills”. If they agree in person or on a call they started, record it as staff-attested
+        consent. A staff switch alone does not unblock calls.</>
+      )}
     </span>
   );
 }

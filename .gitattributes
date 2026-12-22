@@ -1,5 +1,12 @@
-# v0.11.9: render.yaml must stay LF — the secrets-boot test matches
-# `sync: false` on the line after each secret key, and a CRLF checkout
-# (Windows) broke that match. Pinned narrowly to this one file so
-# nothing else is re-normalised.
+# v0.28.0: source text is LF on every platform. Many tests read source files
+# and match text across line breaks; a Windows checkout with CRLF failed two
+# of them for no product reason. (render.yaml was already pinned in v0.11.9.)
+*.ts text eol=lf
+*.tsx text eol=lf
+*.mjs text eol=lf
+*.js text eol=lf
+*.css text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
 render.yaml text eol=lf

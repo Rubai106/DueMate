@@ -47,7 +47,9 @@ test("J-P2-03: every text input/select uses the shared input (so every input rin
       // (v0.16.0, P2 batch, audit J-P2-09: the shared DateInput passes
       // its caller's class straight through — every call site passes
       // inputCls, pinned by the test below, so the ring still holds.)
-      if (rel === "DateInput.tsx" && cls === "className") continue;
+      if (rel === "DateInput.tsx" && cls.startsWith("className")) continue;
+      // v0.28.0: hidden inputs carry a form value and are never focusable.
+      if (/^<input type="hidden"/.test(chunk)) continue;
       assert.match(cls, /inputCls/, `${rel} has a text input/select not using the shared inputCls (${cls.slice(0, 60)})`);
     }
   }
@@ -85,7 +87,7 @@ test("J-P2-03: no tap target under 44px on the queue", () => {
   assert.match(q, /className=\{ghostBtn \+ " min-h-11"\}>Search/, "the search button is 44px");
   assert.match(q, /inline-flex min-h-11 items-center"\} href="\/dashboard\/queue">Show all/, "show all is 44px");
   // v0.26.0: the row action is the shared kit button (min-h-11).
-  assert.match(q, /className=\{primaryBtn\}>Follow up</, "each row's Follow up action is 44px");
+  assert.match(q, /className=\{secondaryBtn\}>Follow up</, "each row's Follow up action is 44px");
   assert.match(readFileSync(new URL("../app/dashboard/kit.tsx", import.meta.url), "utf8"), /const BTN = "inline-flex min-h-11/, "the kit button is 44px");
   assert.doesNotMatch(q, /min-h-(?:9|10)\b/, "no smaller tap target on the queue");
 });

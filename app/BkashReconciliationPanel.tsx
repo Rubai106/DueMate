@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { formatTaka } from "@/lib/format";
 import { csrfHeaders } from "@/lib/csrf-client";
+import { formatDateBD, dhakaDateOf } from "@/lib/dates";
 
 
 export interface ReconciliationItem {
@@ -152,11 +153,14 @@ export default function BkashReconciliationPanel({
     refresh();
   }
 
+  // v0.28.0: rows in one list instead of cards inside the card; the long
+  // rule about re-checking is said once, in the group's heading line.
+  const result = <div aria-live="polite">{msg && <p role="status" className="mb-3 rounded-lg border border-hairline bg-[#f7f9f8] px-3 py-2 text-sm leading-relaxed">{msg}</p>}</div>;
   if (visibleItems.length === 0 && visibleAttempts.length === 0) {
     return (
-      <div className="mt-3">
-        {msg && <p role="status" className="mb-2 text-sm leading-relaxed text-vault-ink/75">{msg}</p>}
-        <p className="text-sm leading-relaxed text-vault-muted">
+      <div>
+        {result}
+        <p className="text-sm text-vault-muted">
           No open reconciliations — every verified bKash payment is applied.
         </p>
       </div>
@@ -164,70 +168,77 @@ export default function BkashReconciliationPanel({
   }
 
   return (
-    <div className="mt-3 space-y-3">
+    <div>
+      {result}
+      <div className="grid gap-5">
       {visibleAttempts.length > 0 && (
-        <div className="space-y-3">
-          <p className="text-xs leading-relaxed text-vault-muted">
-            Payments to re-check with bKash ({visibleAttempts.length}) — bKash has not confirmed these yet, or marked
-            them failed. If money left the retailer&apos;s wallet, re-check: it records the
-            payment only if bKash now confirms it completed.
-          </p>
+        <section aria-label="Payments to re-check">
+          <h3 className="text-sm font-semibold">Payments to re-check with bKash ({visibleAttempts.length})</h3>
+          <p className="mt-0.5 text-xs leading-relaxed text-vault-muted">Not counted. If money left the retailer&apos;s wallet, re-check: it is recorded only if bKash now confirms it.</p>
+          <ul className="mt-2 divide-y divide-hairline border-t border-hairline">
           {visibleAttempts.map((attempt) => (
-            <div key={attempt.id} className="rounded-xl border border-hairline bg-vault-panel p-4">
-              <p className="text-sm text-vault-ink">
-                <b>{formatTaka(attempt.amount)}</b> · {attempt.shopName ? `${attempt.shopName} · ` : ""}{attempt.invoiceNumber}
-                {attempt.outstanding !== undefined && <span className="text-xs text-vault-muted"> · {formatTaka(attempt.outstanding)} still outstanding on this invoice</span>}
-                <span className="text-xs text-vault-muted">
-                  {" "}· {attempt.invoiceStatus === "SETTLED"
-                    ? "invoice already settled — re-check only if money left the wallet; a confirmed payment becomes a reconciliation item, never a second settlement"
+            <li key={attempt.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5">
+              <div className="min-w-0 flex-1 basis-60 text-sm">
+                <span id={`bk-${attempt.id}`} className="[overflow-wrap:anywhere]"><b className="font-semibold">{formatTaka(attempt.amount)}</b> · {attempt.shopName ? `${attempt.shopName} · ` : ""}{attempt.invoiceNumber}</span>
+                <span className="block text-xs text-vault-muted">
+                  {attempt.invoiceStatus === "SETTLED"
+                    ? "Bill already settled — a confirmed payment becomes a reconciliation item, never a second settlement"
                     : attempt.status === "failed"
-                    ? "marked failed — re-check if money left the wallet"
-                    : "awaiting bKash confirmation"}
-                  {" "}· {attempt.createdAt.slice(0, 10)}
+                    ? "Marked failed"
+                    : "Awaiting bKash confirmation"}
+                  {" "}· {formatDateBD(dhakaDateOf(attempt.createdAt))}
+                  {attempt.outstanding !== undefined && <> · {formatTaka(attempt.outstanding)} still outstanding on this invoice</>}
                 </span>
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  onClick={() => void recheck(attempt)}
-                  disabled={busyAttemptId !== null || refreshing}
-                  className={goldBtn}
-                >
-                  {busyAttemptId === attempt.id ? "Checking with bKash…" : "Re-check with bKash"}
-                </button>
               </div>
-            </div>
+              <button
+                aria-describedby={`bk-${attempt.id}`}
+                onClick={() => void recheck(attempt)}
+                disabled={busyAttemptId !== null || refreshing}
+                className={ghostBtn + " min-h-11 w-full sm:w-auto"}
+              >
+                {busyAttemptId === attempt.id ? "Checking with bKash…" : "Re-check with bKash"}
+              </button>
+            </li>
           ))}
-        </div>
+          </ul>
+        </section>
       )}
       {visibleItems.length > 0 && (
-        <p className="text-xs leading-relaxed text-vault-muted">Open reconciliation items ({visibleItems.length}) — verified bKash money not yet applied to a bill.</p>
+        <section aria-label="Open reconciliation items">
+          <h3 className="text-sm font-semibold">Open reconciliation items ({visibleItems.length})</h3>
+          <p className="mt-0.5 text-xs leading-relaxed text-vault-muted">Verified bKash money not yet applied to a bill.</p>
+          <ul className="mt-2 divide-y divide-hairline border-t border-hairline">
+          {visibleItems.map((item) => (
+            <li key={item.id} className="flex flex-wrap items-end gap-x-4 gap-y-2 py-3">
+              <div className="min-w-0 flex-1 basis-72 text-sm">
+                <span className="[overflow-wrap:anywhere]"><b className="font-semibold">{formatTaka(item.amount)}</b> · {item.shopName ? `${item.shopName} · ` : ""}{item.invoiceNumber}
+                {item.trxId ? <span className="text-xs text-vault-muted"> · {item.trxId}</span> : null}</span>
+                {item.outstanding !== undefined && <span className="block text-xs text-vault-muted">{formatTaka(item.outstanding)} still outstanding on this invoice</span>}
+                <span className="block text-xs leading-relaxed text-vault-muted">{item.reason}</span>
+              </div>
+              <button onClick={() => void act(item, "apply")} disabled={busyId !== null || refreshing} className={goldBtn + " min-h-11 w-full sm:w-auto"}>
+                {busyId === item.id ? "Working…" : "Apply to invoice"}
+              </button>
+              <div className="flex w-full flex-wrap items-end gap-2">
+                <label className="min-w-0 flex-1 basis-60 text-xs font-medium">Or say how the money was handled
+                  <input
+                    className={inputCls + " mt-1"}
+                    value={notes[item.id] ?? ""}
+                    onChange={(e) => setNotes((n) => ({ ...n, [item.id]: e.target.value }))}
+                    placeholder="e.g. refunded to the retailer offline"
+                    aria-label={`Resolution note for ${item.invoiceNumber}`}
+                  />
+                </label>
+                <button onClick={() => void act(item, "note")} disabled={busyId !== null || refreshing} className={ghostBtn + " min-h-11 w-full sm:w-auto"}>
+                  Close with note
+                </button>
+              </div>
+            </li>
+          ))}
+          </ul>
+        </section>
       )}
-      {visibleItems.map((item) => (
-        <div key={item.id} className="rounded-xl border border-hairline bg-vault-panel p-4">
-          <p className="text-sm text-vault-ink">
-            <b>{formatTaka(item.amount)}</b> · {item.shopName ? `${item.shopName} · ` : ""}{item.invoiceNumber}
-            {item.outstanding !== undefined && <span className="text-xs text-vault-muted"> · {formatTaka(item.outstanding)} still outstanding on this invoice</span>}
-            {item.trxId ? <span className="font-mono text-xs text-vault-muted"> · {item.trxId}</span> : null}
-          </p>
-          <p className="mt-1 text-xs leading-relaxed text-vault-muted">{item.reason}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button onClick={() => void act(item, "apply")} disabled={busyId !== null || refreshing} className={goldBtn}>
-              {busyId === item.id ? "Working…" : "Apply to invoice"}
-            </button>
-            <input
-              className={inputCls + " min-w-[200px] flex-1"}
-              value={notes[item.id] ?? ""}
-              onChange={(e) => setNotes((n) => ({ ...n, [item.id]: e.target.value }))}
-              placeholder="Note — e.g. refunded to the retailer offline"
-              aria-label={`Resolution note for ${item.invoiceNumber}`}
-            />
-            <button onClick={() => void act(item, "note")} disabled={busyId !== null || refreshing} className={ghostBtn}>
-              Close with note
-            </button>
-          </div>
-        </div>
-      ))}
-      {msg && <p role="status" className="text-sm leading-relaxed text-vault-ink/75">{msg}</p>}
+      </div>
     </div>
   );
 }

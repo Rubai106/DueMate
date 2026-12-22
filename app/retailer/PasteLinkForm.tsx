@@ -48,13 +48,11 @@ export default function PasteLinkForm({ t }: { t: RetailerStrings }) {
       onSubmit={open}
       className={`mt-4 w-full ${cardCls} text-left`}
     >
-      <p className="font-mono text-[11px] text-vault-muted">
-        {t.pasteHeading}
-      </p>
-      <label className="mt-3 block text-xs text-vault-muted">
+      <h2 className="text-base font-semibold">{t.pasteHeading}</h2>
+      <label className="mt-2 block text-sm font-medium">
         {t.pasteLabel}
         <input
-          className={inputCls + " mt-1"}
+          className={inputCls + " mt-1 min-h-12"}
           type="text"
           autoComplete="off"
           placeholder={t.pastePlaceholder}
@@ -67,12 +65,11 @@ export default function PasteLinkForm({ t }: { t: RetailerStrings }) {
       </label>
       <button
         type="submit"
-        className={`${goldBtn} mt-4 w-full`}
-        disabled={!value.trim()}
+        className={`${goldBtn} mt-3 min-h-12 w-full`}
       >
         {t.pasteButton}
       </button>
-      {hint && <p className="mt-2 text-xs leading-relaxed text-[#7a5500]">{hint}</p>}
+      {hint && <p role="alert" className="mt-2 text-sm leading-relaxed text-[#7a5500]">{hint}</p>}
     </form>
   );
 }

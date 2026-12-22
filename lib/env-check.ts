@@ -2,6 +2,8 @@
 // boot with a message naming each variable and what is wrong; warnings are
 // logged. Values are never printed (only names), so the log carries no
 // secret. Non-production boots only warn, so local dev and tests work.
+import { testContactMinutes } from "./contact-window.ts";
+
 export interface EnvReport { errors: string[]; warnings: string[] }
 
 const truthy = (v: string | undefined) => /^(1|true|yes|on)$/i.test((v ?? "").trim());
@@ -66,6 +68,10 @@ export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): EnvRe
   for (const k of ["CALL_HOURS_START", "CALL_HOURS_END"]) {
     const v = env[k];
     if (v && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) errors.push(`${k} must be HH:MM (24-hour).`);
+  }
+  if (env.DUEMATE_TEST_CONTACT_TIME) {
+    if (testContactMinutes(env) === null) errors.push("DUEMATE_TEST_CONTACT_TIME is a test-only clock (HH:MM) and works only with DUEMATE_DEMO_DATASET=true and a local database whose name ends in _demo — unset it.");
+    else warnings.push("DUEMATE_TEST_CONTACT_TIME is set — contact hours use a fixed test time, not the real clock.");
   }
   return { errors, warnings };
 }

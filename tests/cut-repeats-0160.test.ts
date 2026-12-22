@@ -68,7 +68,7 @@ test("J-P2-04: the Lock privacy explanation appears once", () => {
 });
 
 test("J-P2-04: landing section padding is cut to the dashboard rhythm", () => {
-  const landing = app("page.tsx");
+  const landing = app("page.tsx") + app("Landing.tsx");
   assert.doesNotMatch(landing, /pt-\[140px\]/, "no 140px section gap remains");
   assert.doesNotMatch(landing, /pt-\[150px\]/, "no 150px CTA gap remains");
   const gaps = (landing.match(/pt-16/g) ?? []).length;

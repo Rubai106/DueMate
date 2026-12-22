@@ -18,6 +18,20 @@ Policy and reporting: [../SECURITY.md](../SECURITY.md). Earlier audit detail: [S
 | Privacy | Account details disclosed on the follow-up page only after the staff member records a verified identity (UI gate + server rule + DB constraint). Retailer pages receive only the fields the retailer may see (no staff names, assignment or internal events). AI requests exclude shop name, invoice number and phone. Partner API/webhook payloads carry ids and money identity only — no shop name or phone. |
 | Contact rules | Opt-out and the one contact window (default 09:00–20:00 Asia/Dhaka, owner-set) are enforced server-side on every staff-started call, visit and bill link; buttons merely mirror the server. A phone correction preserves a real retailer withdrawal (migration 0039) — staff cannot clear an opt-out by editing the number. |
 
+## Fixed in v0.28.0
+
+| Severity | Issue | Fix |
+|---|---|---|
+| High | Staff could cancel a retailer's own opt-out with one switch. | Refused on the server; only the retailer, or the owner recording what the retailer said. |
+| High | Password guesses sent in parallel escaped the lockout. | Each attempt is reserved before the password is checked. |
+| Medium | Preflight and retention endpoints accepted any workspace owner. | Platform admin only. |
+| Medium | Adding a shop revealed whether another distributor had that number. | The answer covers the caller's own workspace only. |
+| Medium | A recorded delivery photo could be replaced. | Refused once a photo is on record. |
+| Medium | Sample accounts with published passwords stayed active on an upgraded real database. | Switched off at startup. |
+| Low | Retailer links worked again after a suspension; snapshots showed office totals to staff; the receipt-check limit trusted a forged address. | Links and sessions end on suspension; owner and accountant only; trusted proxy address. |
+
+This was an internal review. There has been no independent audit.
+
 ## Fixed in v0.24.0
 
 | Severity | Issue | Fix |

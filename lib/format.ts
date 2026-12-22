@@ -10,6 +10,11 @@ export function formatTaka(n: number): string {
   return "৳" + Math.round(Number.isFinite(n) ? n : 0).toLocaleString("en-IN");
 }
 
+/** A plain count in the same digit grouping, without the taka sign. */
+export function formatCount(n: number): string {
+  return Math.round(Number.isFinite(n) ? n : 0).toLocaleString("en-IN");
+}
+
 /** Parse a taka amount a person typed. People write "30,000" (and
  *  ৩০,০০০, "৳30,000", "30 000"); Number("30,000") is NaN, which used
  *  to surface as ৳NaN / a silently disabled button. Returns NaN for

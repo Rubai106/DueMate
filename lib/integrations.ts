@@ -5,6 +5,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { validateEnvironment } from "./env-check.ts";
+import { dhakaDateOf } from "./dates.ts";
 import { groqFailureMessage, type GroqErrorKind } from "./groq.ts";
 
 export type IntegrationState = "ok" | "not_configured" | "configured_untested" | "sandbox" | "active" | "disabled" | "error" | "auth_failed";
@@ -58,10 +59,10 @@ export async function aiAssistanceStatus(query: Query | null, env: NodeJS.Proces
     detail: "Off. Everything works without it; only Practice and speech-to-text need it.",
     fix: "Optional: set GROQ_API_KEY (free key at console.groq.com). Text and audio go to Groq only when staff use Practice or speech input." };
   if (failedLast && failKind === "auth") return { ...base, state: "auth_failed", usable: false,
-    detail: `Groq authentication failed on ${fail!.slice(0, 10)}.`, fix: groqFailureMessage("auth") };
+    detail: `Groq authentication failed on ${dhakaDateOf(fail)}.`, fix: groqFailureMessage("auth") };
   if (failedLast) return { ...base, state: "error", usable: false,
-    detail: `The last request failed on ${fail!.slice(0, 10)}. ${groqFailureMessage((failKind as GroqErrorKind) ?? null)} Use “Retry test” — a successful test clears this.` };
-  if (ok) return { ...base, state: "active", usable: true, detail: `Working — last successful request ${ok.slice(0, 10)}.` };
+    detail: `The last request failed on ${dhakaDateOf(fail)}. ${groqFailureMessage((failKind as GroqErrorKind) ?? null)} Use “Retry test” — a successful test clears this.` };
+  if (ok) return { ...base, state: "active", usable: true, detail: `Working — last successful request ${dhakaDateOf(ok)}.` };
   return { ...base, state: "configured_untested", usable: true,
     detail: "Key is set but not tested in the last 30 days.", fix: "Use “Test connection” to check it." };
 }
@@ -78,6 +79,7 @@ export async function integrationStatus(query: Query | null, env: NodeJS.Process
   // Database + migrations.
   let dbOk = false;
   let pending: number | null = null;
+  let noTables = false;
   if (query) {
     try {
       await query("SELECT 1");
@@ -85,12 +87,15 @@ export async function integrationStatus(query: Query | null, env: NodeJS.Process
       const files = readdirSync(join(process.cwd(), "migrations")).filter((f) => /^\d+_.*\.js$/.test(f)).map((f) => f.replace(/\.js$/, ""));
       const applied = new Set((await query("SELECT name FROM pgmigrations")).rows.map((r) => String(r.name)));
       pending = files.filter((f) => !applied.has(f)).length;
-    } catch { /* reported below */ }
+    } catch (e) { noTables = (e as { code?: string })?.code === "42P01"; }
   }
+  // v0.28.0 (OPS-5): connected but the migration list is unreadable is not
+  // "all applied" — an empty database reported itself ready.
+  const unknown = dbOk && pending === null;
   out.push({ key: "database", name: "Database (PostgreSQL)", required: true,
-    state: !set(env, "DATABASE_URL") ? "not_configured" : !dbOk ? "error" : pending ? "error" : "ok",
-    detail: !set(env, "DATABASE_URL") ? "DATABASE_URL is not set." : !dbOk ? "Cannot connect to the database." : pending ? `${pending} migration(s) not applied.` : "Connected; all migrations applied.",
-    fix: !set(env, "DATABASE_URL") ? "Set DATABASE_URL to a postgres:// connection string." : !dbOk ? "Check DATABASE_URL, the network and the database password." : pending ? "Run: npm run migrate" : undefined });
+    state: !set(env, "DATABASE_URL") ? "not_configured" : !dbOk || unknown || pending ? "error" : "ok",
+    detail: !set(env, "DATABASE_URL") ? "DATABASE_URL is not set." : !dbOk ? "Cannot connect to the database." : noTables ? "Connected, but there are no DueMate tables yet." : unknown ? "Connected, but could not check migrations." : pending ? `${pending} migration(s) not applied.` : "Connected; all migrations applied.",
+    fix: !set(env, "DATABASE_URL") ? "Set DATABASE_URL to a postgres:// connection string." : !dbOk ? "Check DATABASE_URL, the network and the database password." : unknown && !noTables ? "Check that the database user can read pgmigrations and that the migrations folder is deployed." : noTables || pending ? "Run: npm run migrate" : undefined });
 
   for (const [k, name, what] of [["RETAILER_LINK_SECRET", "Retailer link signing key", "retailer bill links"], ["RECEIPT_HMAC_SECRET", "Receipt signing key", "payment and commitment receipts"]] as const) {
     const problem = mention(k);

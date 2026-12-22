@@ -1,6 +1,6 @@
 # UI/UX refresh (v0.27.0) — follow-up issues
 
-Found while redesigning and verifying v0.27.0. Items 1, 4, 5 and 6 were fixed in the pre-merge check (retailer-link inline styles restyled to the new palette, superseded/path/header notes in scripts). Items 2 and 3 remain: CI workflow changes cannot ride the snapshot push, and a clock override would disagree with the server clock that enforces quiet hours.
+**All six are closed.** Items 1, 4, 5 and 6 were fixed before v0.27.0 was merged. v0.28.0 closed item 2 (CI runs the journeys and both interface checks) and item 3 (a fixed contact hour for tests, accepted only on a local demo database). The table is kept as the record.
 
 | # | Area | What was found | Why it was not changed here | Suggested follow-up |
 |---|---|---|---|---|

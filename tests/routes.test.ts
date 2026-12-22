@@ -121,7 +121,10 @@ const shopBlocked = await db.createShop("Blocked Shop", "01710000004", 50000);
 const invBlocked = await db.createInvoice(shopBlocked, "INV-T2", 5000, D(8));
 await db.setPermission(shopBlocked, false);
 // A kept promise mints the receipt the verify tests check.
-const receiptPromise = await db.createPromise(invOk, 10000, D(-2));
+// Its own bill: a paid one has nothing left to call about.
+const invReceipt = await db.createInvoice(await db.createShop("Receipt Shop", "01710000012", 50000), "INV-T3", 10000, D(8));
+const receiptPromise = await db.createPromise(invReceipt, 10000, D(-2));
+await db.recordPayment(invReceipt, 10000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
 const { receiptCode } = await db.closePromise(receiptPromise, "KEPT");
 assert.ok(receiptCode, "fixture receipt must exist");
 

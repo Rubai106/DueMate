@@ -69,6 +69,7 @@ async function closePromise(
 test("2a: two simultaneous closes of one promise — one succeeds, one 409, exactly one receipt", async () => {
   const cookie = await bossSession();
   const promiseId = await db.createPromise(invoice, 10000, "2026-12-20");
+  await db.recordPayment(invoice, 10000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   const [first, second] = await Promise.all([
     closePromise(cookie, promiseId, "KEPT"),
     closePromise(cookie, promiseId, "KEPT"),
@@ -87,6 +88,7 @@ test("2a: two simultaneous closes of one promise — one succeeds, one 409, exac
 test("2a: a BROKEN close after a KEPT close is 409 and never overwrites the outcome", async () => {
   const cookie = await bossSession();
   const promiseId = await db.createPromise(invoice, 5000, "2026-12-20");
+  await db.recordPayment(invoice, 5000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   const kept = await closePromise(cookie, promiseId, "KEPT");
   assert.equal(kept.res.status, 200);
   const broken = await closePromise(cookie, promiseId, "BROKEN");
@@ -98,6 +100,7 @@ test("2a: a BROKEN close after a KEPT close is 409 and never overwrites the outc
 
 test("2a: db-level closePromise reports the loser instead of overwriting", async () => {
   const promiseId = await db.createPromise(invoice, 5000, "2026-12-20");
+  await db.recordPayment(invoice, 5000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   const first = await db.closePromise(promiseId, "KEPT");
   assert.equal(first.ok, true);
   assert.ok(first.receiptCode);

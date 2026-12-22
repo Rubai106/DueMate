@@ -10,13 +10,14 @@
 // missed stop request), so quality misses — including a conservative false
 // stop — are reported without breaking CI.
 import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { interpretTurn } from "../lib/browser-turns.ts";
 
 const args = process.argv.slice(2);
 const jsonIdx = args.indexOf("--json");
 const positional = args.filter((a, i) => !a.startsWith("--") && i !== jsonIdx + 1 || (jsonIdx === -1 && !a.startsWith("--")));
 const fixturePath = positional.find((a) => a.endsWith(".json")) ??
-  new URL("../tests/fixtures/negotiation-synthetic-v2.json", import.meta.url).pathname;
+  fileURLToPath(new URL("../tests/fixtures/negotiation-synthetic-v2.json", import.meta.url));
 const jsonOut = jsonIdx >= 0 ? args[jsonIdx + 1] : null;
 const input = JSON.parse(readFileSync(fixturePath, "utf8"));
 

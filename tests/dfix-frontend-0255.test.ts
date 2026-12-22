@@ -64,7 +64,7 @@ test("D4: practice stop/dispute is acknowledged and the transcript stays", () =>
 test("D5: weekly limit copy says owner-only everywhere", () => {
   assert.match(read("app/privacy/page.tsx"), /shown as a number to the workspace owner only/);
   assert.match(read("app/dashboard/promises/page.tsx"), /limit figure itself is owner-only/);
-  for (const f of ["app/privacy/page.tsx", "app/dashboard/promises/page.tsx", "app/page.tsx"]) {
+  for (const f of ["app/privacy/page.tsx", "app/dashboard/promises/page.tsx", "app/Landing.tsx"]) {
     assert.doesNotMatch(read(f), /never shown to the distributor|never the limit|Staff never see the figure/, f);
   }
 });
@@ -81,8 +81,10 @@ test("D6: human-review cases surface near the top; escalate picker shows outstan
 test("D8: credit-note header matches the selected filter, counts per view", () => {
   const page = read("app/dashboard/adjustments/page.tsx");
   assert.doesNotMatch(page, /Approved \(shown below\)/);
-  assert.match(page, /choose “Approved” in the list below to see them/);
   const panel = read("app/AdjustmentsPanel.tsx");
+  // v0.28.0: the summary boxes are gone; the list names the view it shows and
+  // points at the filter above it.
+  assert.match(panel, /choose “Approved” above to see/);
   assert.match(panel, /Credit notes — \{filterLabel\} \(\{shown\.length\}/);
   assert.match(panel, /Waiting for approval \(\{countOf\("submitted"\)\}\)/);
   assert.match(panel, /Approved \(\{countOf\("approved"\)\}\)/);
@@ -92,7 +94,9 @@ test("D8: credit-note header matches the selected filter, counts per view", () =
 test("D10: Kept/Broken disabled before the promised date while money is owed", () => {
   const panel = read("app/PromisePanel.tsx");
   assert.match(panel, /const closeTooEarly = !!prom && closeDueDate > todayDhaka && \(prom\.outstanding \?\? 1\) > 0/);
-  assert.match(panel, /disabled=\{closeTooEarly\}/);
+  // v0.28.0: also while saving, and "kept" needs verified money behind it (F8).
+  assert.match(panel, /closeOut\("KEPT"\)\} disabled=\{closeTooEarly \|\| missing > 0 \|\| closing !== null\}/);
+  assert.match(panel, /closeOut\("BROKEN"\)\} disabled=\{closeTooEarly \|\| closing !== null\}/);
   assert.match(panel, /Not due yet — this commitment is for/);
   assert.match(panel, /or sooner if the bill is paid in full/);
 });

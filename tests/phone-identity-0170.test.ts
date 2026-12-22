@@ -86,11 +86,13 @@ test("shops with no phone never share a cap", async () => {
 
 test("hasShopWithPhone folds spellings, excludes self, ignores empty", async () => {
   const a = await db.createShop("Fold Shop", "01710000102", 50000);
-  assert.equal(await db.hasShopWithPhone("+8801710000102"), true);
-  assert.equal(await db.hasShopWithPhone("8801710000102"), true);
-  assert.equal(await db.hasShopWithPhone("01710000102", a), false, "excluding self, no duplicate");
-  assert.equal(await db.hasShopWithPhone(""), false);
-  assert.equal(await db.hasShopWithPhone("01710000999"), false);
+  // v0.28.0 (AUTH-3): the check names the workspace it is asked for.
+  assert.equal(await db.hasShopWithPhone("+8801710000102", undefined, 1), true);
+  assert.equal(await db.hasShopWithPhone("8801710000102", undefined, 1), true);
+  assert.equal(await db.hasShopWithPhone("01710000102", a, 1), false, "excluding self, no duplicate");
+  assert.equal(await db.hasShopWithPhone("", undefined, 1), false);
+  assert.equal(await db.hasShopWithPhone("01710000999", undefined, 1), false);
+  assert.equal(await db.hasShopWithPhone("01710000102", undefined, 2), false, "another workspace never learns of it");
 });
 
 test("POST /api/shops warns on a duplicate phone, and leaks nothing", async () => {
@@ -101,9 +103,10 @@ test("POST /api/shops warns on a duplicate phone, and leaks nothing", async () =
   const second = await createShopApi(cookie, "Dup Two", "+8801710000103");
   assert.equal(second.status, 201, "duplicate is a warning, never a block");
   assert.ok(
-    String(second.body.warning).includes("Another shop already uses this phone number") &&
-      String(second.body.warning).includes("share one weekly limit"),
-    "warning says plainly that the number is shared and what that means"
+    // v0.28.0 (AUTH-3): no shared weekly limit exists since migration 0004.
+    String(second.body.warning).includes("Another of your shops already uses this phone number") &&
+      !/weekly limit/.test(String(second.body.warning)),
+    "warning says plainly that the number is already used, and claims nothing untrue"
   );
   assert.ok(
     !String(second.body.warning).includes("Dup One"),
@@ -118,7 +121,7 @@ test("POST /api/shops: a fresh usable number gets no warning, a no-phone shop ge
   const nophone = await createShopApi(cookie, "No Phone Shop", "");
   assert.equal(nophone.body.warning, "No usable phone — calls + WhatsApp off");
   assert.ok(
-    !String(nophone.body.warning).includes("share one weekly promise cap"),
+    !String(nophone.body.warning).includes("already uses this phone number"),
     "no duplicate warning for an empty phone"
   );
 });

@@ -34,6 +34,11 @@ export async function POST(req: Request) {
   // 'LOCKED') admits exactly one closer; the loser gets alreadyClosed
   // and this route answers 409 instead of overwriting.
   const result = await closePromise(promiseId, outcome);
+  // v0.28.0 (F8): kept needs verified money, for the owner as well.
+  if (!result.ok && !result.alreadyClosed) {
+    const { error, promised, covered, missing, reported } = result;
+    return NextResponse.json({ error, promised, covered, missing, reported }, { status: 409 });
+  }
   if (!result.ok) {
     return NextResponse.json(
       { error: `promise is already ${result.status.toLowerCase()}` },

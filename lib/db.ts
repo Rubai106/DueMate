@@ -29,7 +29,7 @@
 import pg from "pg";
 import { createHash, randomUUID, randomBytes } from "node:crypto";
 import { parseDeliveryRule, cashOutcome, isoWeekKey, checkPromiseLock, shiftDueDate, applyDeliveryRule, validatePromiseDate, promiseOptions, instalmentPlanDates, type DeliveryRule } from "./rules.ts";
-import { consentKind } from "./consent.ts";
+import { consentKind, NO_CONTACT_SQL } from "./consent.ts";
 import { canonicaliseBDPhone } from "./phones.ts";
 import { dhakaTodayISO, isPromiseExpired } from "./dates.ts";
 import { isRealCalendarDate } from "./importRows.ts";
@@ -40,6 +40,8 @@ import {
 } from "./importConfirmValidation.ts";
 import { evidenceFingerprint, evidenceMatches, receiptHash, verifyReceiptHashKind, generateReceiptCode, type ReceiptHashKind } from "./receipts.ts";
 import { formatTaka } from "./format.ts";
+import { promiseCoverage } from "./promise-coverage.ts";
+import { REKEEPABLE_SQL, billCoverageTx, coverageOf, keptStanding } from "./bill-coverage.ts";
 
 // `pg` parses BIGINT (COUNT, SUM, window_start) as a string to avoid
 // precision loss; every BIGINT in this schema is a small integer
@@ -264,11 +266,12 @@ export async function ensurePerDistributorAutoCallSettings(): Promise<void> {
   );
 }
 
-/** Run all startup maintenance: disable stale demo accounts, ensure a
- *  settings row per distributor, and canonicalise any shop phone that
- *  predates canonicalisation (v0.11.0, Phase 2 item 2a(i) — shops are
- *  written canonical from day one on Postgres, so this is a no-op on
- *  a fresh database; it only repairs data that arrived another way). */
+/** Test-schema preparation only (tests/pg-test-setup.mjs), on a fresh
+ *  database. v0.28.0 (OPS-4): never call this at server start. The phone
+ *  loop rewrites shops.phone, and the contact triggers treat any changed
+ *  text as a new contact: on an upgraded database it would silently
+ *  revoke real call permissions and retailer links. The server calls
+ *  disableStaleDemoAccounts() alone (instrumentation.ts). */
 export async function runStartupMaintenance(): Promise<void> {
   await disableStaleDemoAccounts();
   await ensurePerDistributorAutoCallSettings();
@@ -336,11 +339,16 @@ export async function getShopRule(shopId: number): Promise<DeliveryRule> {
   return parseDeliveryRule(row?.delivery_rule);
 }
 
-/** Lock the tenant relationship, its current policy, then the invoice. Membership edits use the same order. */
+/** Lock the tenant relationship, its current policy, then the invoice. Membership edits use the same order.
+ *  v0.28.0 (OPS-1): every shops/businesses lock is FOR NO KEY UPDATE. It
+ *  still serialises these paths against each other, but FOR UPDATE also
+ *  blocked the foreign-key check of any insert naming the shop, so a
+ *  credit note or cash split already holding the bill deadlocked with a
+ *  retailer promise. Never use plain FOR UPDATE on these two tables. */
 async function lockPolicy(client: DbClient, shopId: number) {
-  const shop = await qOne<{business_id:number}>("SELECT business_id FROM shops WHERE id=$1 FOR UPDATE",[shopId],client);
+  const shop = await qOne<{business_id:number}>("SELECT business_id FROM shops WHERE id=$1 FOR NO KEY UPDATE",[shopId],client);
   if (!shop) return undefined;
-  return qOne<{id:number;weekly_cap:number;version:number}>("SELECT * FROM businesses WHERE id=$1 FOR UPDATE",[shop.business_id],client);
+  return qOne<{id:number;weekly_cap:number;version:number}>("SELECT * FROM businesses WHERE id=$1 FOR NO KEY UPDATE",[shop.business_id],client);
 }
 export async function setShopWeeklyCap(shopId: number, weeklyCap: number): Promise<void> {
   // Cap 0 is refused, not stored: a 0 cap silently blocks every
@@ -513,9 +521,16 @@ export async function listInvoicesPage(
   limit: number,
   offset: number
 ): Promise<{ rows: InvoiceRow[]; total: number }> {
+  // v0.28.0 (OPS-6): choose the page of ids first, then compute balances
+  // for those rows only. Sorting the view itself computed every balance in
+  // the workspace for each page. Same rows, same order: due_date and id
+  // come straight from invoices, and the view has one row per invoice.
   const rows = await q<InvoiceRow>(
-    `SELECT i.* FROM invoice_financial_state i JOIN shops s ON s.id = i.shop_id
-     WHERE s.distributor_id = $1 ORDER BY i.due_date, i.id LIMIT $2 OFFSET $3`,
+    `SELECT f.* FROM (
+       SELECT i.id FROM invoices i JOIN shops s ON s.id = i.shop_id
+        WHERE s.distributor_id = $1 ORDER BY i.due_date, i.id LIMIT $2 OFFSET $3) page
+     CROSS JOIN LATERAL (SELECT v.* FROM invoice_financial_state v WHERE v.id = page.id) f
+     ORDER BY f.due_date, f.id`,
     [distributorId, limit, offset]
   );
   const count = await qOne<{ total: number }>(
@@ -558,14 +573,6 @@ export async function createShop(name: string, phone: string, weeklyCap: number,
   return createShopTx(getPool(), name, phone, weeklyCap, distributorId);
 }
 
-/** v0.17.0, F-08: true when another shop already uses this phone.
- *  The check is deliberately cross-distributor and runs on the
- *  canonical form — the Lock sums by phone across distributors (see
- *  lockedTotalForShop), so +880/880/01 spellings of one number are
- *  the same retailer and a duplicate in ANY distributor shares the
- *  cap. An empty phone never matches: shops with no phone are
- *  unlinked to any retailer. The caller only learns that a duplicate
- *  exists — never the other shop's name, distributor, or locks. */
 /** Exact duplicate shop in the same workspace (v0.23.8): same name
  *  (case/space-insensitive) AND same canonical phone. Two identical
  *  rows are indistinguishable in every picker, so creation is refused
@@ -581,12 +588,17 @@ export async function findDuplicateShop(distributorId: number, name: string, pho
   return row ?? null;
 }
 
-export async function hasShopWithPhone(phone: string, excludeShopId?: number): Promise<boolean> {
+/** v0.17.0, F-08: true when another shop of this workspace already uses
+ *  this phone, on the canonical form (+880/880/01 are one number). An
+ *  empty phone never matches. v0.28.0 (AUTH-3): scoped to the workspace —
+ *  the old cross-distributor check told any trial signup whether a number
+ *  was someone else's customer. */
+export async function hasShopWithPhone(phone: string, excludeShopId: number | undefined, distributorId: number): Promise<boolean> {
   const canonical = canonicaliseBDPhone(phone);
   if (!canonical) return false;
   const row = await qOne<{ id: number }>(
-    "SELECT id FROM shops WHERE phone = $1 AND id <> $2 LIMIT 1",
-    [canonical, excludeShopId ?? -1]
+    "SELECT id FROM shops WHERE phone = $1 AND id <> $2 AND distributor_id = $3 LIMIT 1",
+    [canonical, excludeShopId ?? -1, distributorId]
   );
   return !!row;
 }
@@ -1487,54 +1499,70 @@ async function mintReceiptForPromiseTx(
   return null;
 }
 
-/** Close every still-LOCKED promise on an invoice as KEPT, receipting
- *  each (v0.12.0, §16 item 1) — and, v0.17.0 F-01, every EXPIRED
- *  promise too (BROKEN with expired_at set): a promise paid after its
- *  date is kept, even if late — the expired_at marker stays, so the
- *  history still shows it expired. A manually BROKEN promise (no
- *  expired_at) never becomes KEPT here. Runs on the caller's
- *  client inside the caller's transaction — no BEGIN/COMMIT of
- *  its own. */
-async function closeLockedPromisesForInvoiceTx(client: pg.PoolClient, invoiceId: number): Promise<void> {
-  const closable = await q<{ id: number }>(
-    `SELECT id FROM promises WHERE invoice_id = $1
-     AND (status = 'LOCKED' OR (status = 'BROKEN' AND expired_at IS NOT NULL))`,
-    [invoiceId],
-    client
-  );
-  for (const p of closable) {
-    await client.query(
-      `UPDATE promises SET status = 'KEPT' WHERE id = $1
-       AND (status = 'LOCKED' OR (status = 'BROKEN' AND expired_at IS NOT NULL))`,
-      [p.id]
-    );
-    await mintReceiptForPromiseTx(client, p.id);
-  }
+// --- v0.28.0: which verified money covers which promise: lib/bill-coverage.ts
+
+/** v0.28.0 (F8): taka of verified money behind each promise of a bill, for
+ *  screens, so a button is never offered that the server will refuse. */
+export async function coveredByPromise(invoiceId: number): Promise<Map<number, number>> {
+  return withTx(async (c) => {
+    return coverageOf(await billCoverageTx(c, invoiceId)).covered;
+  });
 }
 
+/** v0.28.0 (FIN-13): the receipt, the plan row and the status move
+ *  together, and only when this call is the one that closed the promise.
+ *  kept_at is the clock, not now(): now() is when the transaction started,
+ *  which can be before the money of another confirmation this one waited
+ *  for. A promise un-kept by a reversal or set aside (REKEEPABLE_SQL) may be
+ *  kept again; past its date it is recorded as paid late. */
+async function markPromiseKeptTx(client: pg.PoolClient, promiseId: number): Promise<boolean> {
+  const changed = await client.query(`UPDATE promises p SET status='KEPT',kept_at=clock_timestamp(),
+      expired_at=CASE WHEN status='REVIEW' AND promised_date<$2::date THEN coalesce(expired_at,clock_timestamp()) ELSE expired_at END
+    WHERE id=$1 AND (status='LOCKED' OR (status='BROKEN' AND expired_at IS NOT NULL)
+      OR ${REKEEPABLE_SQL})`, [promiseId, dhakaTodayISO()]);
+  if (changed.rowCount !== 1) return false;
+  await client.query("UPDATE instalment_plans SET status='KEPT' WHERE promise_id=$1", [promiseId]);
+  await mintReceiptForPromiseTx(client, promiseId);
+  return true;
+}
 
-/** v0.27.1: a promise is fulfilled when verified allocated payments
- * received after it was locked cover its amount — even when the
- * invoice still has a balance. Sequential promises share the pool
- * in promised-date order, so one payment cannot keep two promises. */
+/** Move a LOCKED promise that no longer fits to REVIEW, with the reason on
+ *  record: it holds no capacity, and verified money that covers it later
+ *  still keeps it. */
+async function setPromiseAsideTx(client: DbClient, invoiceId: number, promiseId: number, reason: string): Promise<void> {
+  await client.query("UPDATE promises SET status='REVIEW' WHERE id=$1", [promiseId]);
+  await client.query("INSERT INTO invoice_events(invoice_id,actor,kind,details) VALUES($1,'system','promise set aside',$2)",
+    [invoiceId, JSON.stringify({ promiseId, reason })]);
+}
+
+/** Close every promise verified money covers — even when the invoice still
+ * has a balance. An EXPIRED promise paid later is kept too: its expired_at
+ * marker stays, so the history still shows it was late. A promise a person
+ * marked BROKEN (no expired_at) never becomes KEPT here. */
 async function closeFulfilledPromisesTx(client: pg.PoolClient, invoiceId: number): Promise<void> {
   await expireOverduePromisesTx(client, dhakaTodayISO(), invoiceId);
-  const promises = await q<{id:number;amount:number;created_at:string}>(
-    `SELECT id,amount,created_at FROM promises WHERE invoice_id=$1
-     AND (status='LOCKED' OR (status='BROKEN' AND expired_at IS NOT NULL))
-     ORDER BY promised_date,id`,[invoiceId],client);
-  let consumed = 0;
-  for (const p of promises) {
-    const paid = Number((await client.query(
-      `SELECT coalesce(sum(amount),0) AS total FROM allocated_payments
-       WHERE invoice_id=$1 AND matched_at >= $2::timestamptz`,[invoiceId,p.created_at])).rows[0].total);
-    if (paid - consumed >= p.amount) {
-      await client.query(`UPDATE promises SET status='KEPT' WHERE id=$1
-        AND (status='LOCKED' OR (status='BROKEN' AND expired_at IS NOT NULL))`,[p.id]);
-      await client.query("UPDATE instalment_plans SET status='KEPT' WHERE promise_id=$1",[p.id]);
-      await mintReceiptForPromiseTx(client,p.id);
-      consumed += p.amount;
-    } else break;
+  const bill = await billCoverageTx(client, invoiceId, true);
+  const { whole } = coverageOf(bill);
+  for (const p of bill.promises)
+    if ((p.status === "LOCKED" || (p.status === "BROKEN" && p.expired) || p.unkept) && whole.has(p.id))
+      await markPromiseKeptTx(client, p.id);
+}
+
+/** v0.28.0 (FIN-12): after an owner decides a reversal, a promise that WAS
+ *  covered and no longer is stops counting as kept: BROKEN (expired) when
+ *  its date has passed, otherwise REVIEW. The original receipt stays; the
+ *  change is an event, and verifyReceipt reports it. */
+export async function recheckKeptPromisesTx(client: DbClient, invoiceId: number, actor: string): Promise<void> {
+  const bill = await billCoverageTx(client, invoiceId, true);
+  for (const p of bill.promises) {
+    if (p.status !== "KEPT") continue;
+    const standing = keptStanding(bill, p);
+    if (!standing.backed || standing.coveredIfRestored) continue;
+    const next = p.promisedDate < dhakaTodayISO() ? "BROKEN" : "REVIEW";
+    await client.query("UPDATE promises SET status=$2,kept_at=NULL,expired_at=CASE WHEN $2='BROKEN' THEN coalesce(expired_at,now()) ELSE expired_at END WHERE id=$1", [p.id, next]);
+    await client.query("UPDATE instalment_plans SET status=$2 WHERE promise_id=$1", [p.id, next]);
+    await client.query("INSERT INTO invoice_events(invoice_id,actor,kind,details) VALUES($1,$2,'promise no longer covered',$3)",
+      [invoiceId, actor, JSON.stringify({ promiseId: p.id, amount: p.amount, promisedDate: p.promisedDate, status: next })]);
   }
 }
 
@@ -1542,7 +1570,7 @@ async function closeFulfilledPromisesTx(client: pg.PoolClient, invoiceId: number
  *  Settling used to leave the invoice's LOCKED promise ACTIVE, still
  *  consuming the retailer's weekly capacity after the money was in.
  *  Now the invoice status flip and the promise close (KEPT, with its
- *  PromiseProof receipt) happen together: the paid promise stops
+ *  PromiseProof receipt, when verified money covers it) happen together: the paid promise stops
  *  counting against the cap the moment the invoice settles, on every
  *  rail — cash confirm, bKash verify, reconciliation apply, and the
  *  simulated checkout all settle through here.
@@ -1558,7 +1586,13 @@ async function settleInvoiceTx(client: pg.PoolClient, invoiceId: number): Promis
   // not as a plain LOCKED promise that never expired.
   await expireOverduePromisesTx(client, dhakaTodayISO(), invoiceId);
   await client.query("UPDATE invoices SET status = 'SETTLED' WHERE id = $1", [invoiceId]);
-  await closeLockedPromisesForInvoiceTx(client, invoiceId);
+  // v0.28.0 (FIN-9): a settled bill is not proof that a promise was paid —
+  // a credit note or a write-off settles it too. Verified money decides:
+  // covered promises (late ones included) are KEPT; a LOCKED one nobody
+  // paid for goes to REVIEW with no receipt, so it stops holding capacity.
+  await closeFulfilledPromisesTx(client, invoiceId);
+  for (const p of await q<{ id: number }>("SELECT id FROM promises WHERE invoice_id=$1 AND status='LOCKED' ORDER BY id", [invoiceId], client))
+    await setPromiseAsideTx(client, invoiceId, p.id, "the bill was settled without a payment that covers it");
   await closeInstalmentPlanForInvoiceTx(client, invoiceId);
 }
 
@@ -2192,8 +2226,11 @@ export async function applyPaymentReconciliation(
   | { applied: false; reason: string }
 > {
   return await withTx(async (client) => {
+    // v0.28.0 (FIN-6): lock the item before reading its status. A
+    // "refunded offline" note could commit while Apply waited for the
+    // invoice, and the refunded money then settled the bill too.
     const rec = await qOne<PaymentReconciliationRow>(
-      "SELECT * FROM payment_reconciliations WHERE id = $1",
+      "SELECT * FROM payment_reconciliations WHERE id = $1 FOR UPDATE",
       [id],
       client
     );
@@ -2242,10 +2279,12 @@ export async function applyPaymentReconciliation(
     const settled = outcome !== "installment";
     if (settled) await settleInvoiceTx(client, rec.invoice_id); else await closeFulfilledPromisesTx(client, rec.invoice_id);
     const note = `Applied to invoice ${invoice.number} — room opened after reconciliation.`;
-    await client.query(
+    const closed = await client.query(
       "UPDATE payment_reconciliations SET status = 'RESOLVED', resolution_note = $1, resolved_at = now() WHERE id = $2 AND status = 'OPEN'",
       [note, id]
     );
+    // v0.28.0: cannot happen under the row lock; throwing rolls the money back.
+    if (closed.rowCount !== 1) throw Error("The reconciliation item changed while it was being applied");
     return {
       applied: true,
       paymentId: payment.id,
@@ -2722,9 +2761,12 @@ export async function verifyReceipt(code: string) {
       currentStatus:event.kind==="commitment"?event.current_status:null,
       currentDate:event.kind==="commitment"&&event.current_date&&String(event.current_date).slice(0,10)!==String(event.effective_date).slice(0,10)?String(event.current_date).slice(0,10):null};
   }
-  const row = await qOne<ReceiptRow & { issued_at: string; promise_status: string; invoice_status: string }>(
+  const row = await qOne<ReceiptRow & { issued_at: string; promise_status: string; invoice_id: number; paid_in_full: boolean; rekept_at: string | null }>(
     `SELECT r.code, r.hash, r.promise_id, r.issued_at, s.name AS shop_name, p.amount, p.promised_date,
-            p.status AS promise_status, i.number AS invoice_number, i.status AS invoice_status
+            p.status AS promise_status, i.number AS invoice_number, p.invoice_id,
+            CASE WHEN p.status='KEPT' AND EXISTS(SELECT FROM invoice_events e WHERE e.invoice_id=i.id
+              AND e.kind='promise no longer covered' AND e.details->>'promiseId'=p.id::text) THEN p.kept_at END AS rekept_at,
+            (i.status='SETTLED' AND (SELECT coalesce(sum(a.amount),0) FROM allocated_payments a WHERE a.invoice_id=i.id)>=i.amount) AS paid_in_full
      FROM receipts r
      JOIN promises p ON p.id = r.promise_id
      JOIN invoices i ON i.id = p.invoice_id
@@ -2744,17 +2786,42 @@ export async function verifyReceipt(code: string) {
   // and word the evidence for what it is. The fingerprint still
   // covers the original promised-date facts — unchanged.
   const issuedAt = row.issued_at ? new Date(row.issued_at).toISOString() : null;
-  const keptDate = issuedAt ? dhakaTodayISO(new Date(issuedAt)) : row.promised_date;
-  const settled = row.invoice_status === "SETTLED";
+  // v0.28.0 (RV2-4): kept again after a reversal — the day that counts is
+  // the day the real money kept it, and the change is said out loud.
+  const keptOn = row.rekept_at ? new Date(row.rekept_at).toISOString() : issuedAt;
+  const keptDate = keptOn ? dhakaTodayISO(new Date(keptOn)) : row.promised_date;
+  // v0.28.0 (FIN-9/FIN-12): the wording follows the money, not the bill's
+  // status — a credit note settles a bill too, and a reversal can take the
+  // money back after the receipt was issued. The receipt row never changes.
+  // The receipt asks about the moment it was issued, so its promise is read
+  // as kept then, whatever became of it since.
+  const bill = await withTx((c) => billCoverageTx(c, row.invoice_id));
+  bill.promises = bill.promises.map((p) => (p.id === row.promise_id ? { ...p, status: "KEPT" } : p));
+  const standing = keptStanding(bill, bill.promises.find((p) => p.id === row.promise_id)!);
+  const stillKept = row.promise_status === "KEPT";
+  const lost = !stillKept || (standing.backed && !standing.covered);
+  const amended = lost || Boolean(row.rekept_at);
+  const provenance = !lost && row.rekept_at
+    ? "commitment kept by a later payment — the first payment behind it was reversed"
+    : !lost
+    ? standing.backed
+      ? row.paid_in_full ? "commitment kept — bill settled by verified payment" : "commitment kept"
+      : "commitment marked kept by staff — no verified payment on record covers it"
+    : stillKept && standing.coveredIfRestored
+      ? "commitment was kept — the payment behind it is under review"
+      : standing.backed
+        ? "commitment was recorded as kept — the payment behind it was later reversed"
+        : "commitment is no longer recorded as kept";
   const dataset = await qOne<{ disposable: boolean }>("SELECT disposable FROM dataset_settings");
   return {
     valid: hashKind !== null,
     hashKind,
     code: row.code,
     kind: "kept commitment",
-    provenance: settled ? "commitment kept — bill settled by verified payment" : "commitment kept",
+    provenance,
     environment: dataset?.disposable ? "demo" : "operational",
-    amended: false,
+    amended,
+    promiseStatus: row.promise_status,
     amount: row.amount,
     promised_date: row.promised_date,
     eventDate: keptDate,
@@ -2941,6 +3008,30 @@ export interface DeliveryShiftResult {
   originalDueDate?: string;
   effectiveDueDate?: string;
   rule: DeliveryRule;
+  // v0.28.0 (F9): where the promise stands after the shift.
+  promiseStatus?: string;
+}
+
+/** v0.28.0 (F9): a promise that merely passed its date (the sweep) can
+ *  still take a late delivery — the distributor's lateness must not
+ *  depend on when the server last restarted. Broken by a person, or
+ *  followed by a newer active promise, it cannot. */
+async function deliveryRefusalTx(c: DbClient, promise: PromiseRow): Promise<string | null> {
+  if (promise.status === "LOCKED") return null;
+  const expired = promise.status === "BROKEN" && !!promise.expired_at;
+  if (promise.status !== "REVIEW" && !expired) return "promise is already " + promise.status.toLowerCase();
+  // Only one promise may be active. This also covers a promise in REVIEW:
+  // after a dispute decision the bill is open and may carry a new one.
+  const newer = await c.query("SELECT 1 FROM promises WHERE invoice_id=$1 AND id<>$2 AND (status='LOCKED' OR ($3 AND id>$2 AND status='REVIEW')) LIMIT 1", [promise.invoice_id, promise.id, expired]);
+  return newer.rowCount ? "A newer promise is active on this bill. Record the delivery on the newer promise." : null;
+}
+
+/** Clearing the expiry marker keeps it on record as an event. */
+async function reopenExpiredPromiseTx(c: DbClient, promise: PromiseRow, deliveryId: number, status: string): Promise<void> {
+  const expired = await c.query("SELECT expired_at,promised_date::text AS date FROM promises WHERE id=$1", [promise.id]);
+  await c.query("UPDATE promises SET expired_at=NULL WHERE id=$1", [promise.id]);
+  await c.query("INSERT INTO invoice_events(invoice_id,actor,kind,details) VALUES($1,coalesce(nullif(current_setting('duemate.actor',true),''),'system'),'promise restored after late delivery',$2)",
+    [promise.invoice_id, JSON.stringify({ promiseId: promise.id, deliveryId, expiredAt: expired.rows[0].expired_at, priorDate: expired.rows[0].date, status })]);
 }
 
 /** A delivery correction names its predecessor. Retried commands return their original decision. */
@@ -2958,7 +3049,9 @@ export async function confirmDeliveryCommand(tenant:number,actor:string,input:{
     const previous=await qOne<{id:number;details_hash:string;decision:DeliveryShiftResult|null}>("SELECT * FROM deliveries WHERE promise_id=$1 AND command_key=$2",[input.promiseId,input.key],client);
     if(previous) return previous.details_hash===hash ? {status:200,id:previous.id,shift:previous.decision,promiseId:input.promiseId} : {status:409,error:"Command details changed"};
     if(!invoice || !promise || !["OPEN","DELIVERY_REVIEW"].includes(invoice.status)) return {status:409,error:"invoice is "+(invoice?.status.toLowerCase()??"unavailable")};
-    if(!["LOCKED","REVIEW"].includes(promise.status)) return {status:409,error:"promise is already "+promise.status.toLowerCase()};
+    const refusal=await deliveryRefusalTx(client,promise);
+    if(refusal) return {status:409,error:refusal};
+    await client.query("SELECT set_config('duemate.actor',$1,true)",["staff:"+actor]);
     const last=await qOne<{id:number}>("SELECT id FROM deliveries WHERE promise_id=$1 ORDER BY id DESC LIMIT 1",[input.promiseId],client);
     if(last && input.prior!==last.id) return {status:409,error:"Review the latest delivery before correcting it",previousDeliveryId:last.id};
     const id=Number((await client.query(`INSERT INTO deliveries(promise_id,delivery_date,expected_delivery_date,products,price,evidence,command_key,details_hash)
@@ -2966,6 +3059,7 @@ export async function confirmDeliveryCommand(tenant:number,actor:string,input:{
     const shift=input.expected && !input.partial ? await applyDeliveryShift(input.promiseId,id,client) : null;
     if(input.partial) {
       await client.query("UPDATE invoices SET status='DELIVERY_REVIEW' WHERE id=$1",[invoice.id]);
+      if(promise.status==="BROKEN") await reopenExpiredPromiseTx(client,promise,id,"REVIEW");
       await client.query("UPDATE promises SET status='REVIEW' WHERE id=$1",[promise.id]);
       await client.query("UPDATE instalment_plans SET status='REVIEW' WHERE promise_id=$1",[promise.id]);
     }
@@ -2984,7 +3078,9 @@ export async function applyDeliveryShift(promiseId:number,deliveryId:number,clie
     const delivery=await qOne<DeliveryRow & {decision:DeliveryShiftResult|null}>("SELECT * FROM deliveries WHERE id=$1 AND promise_id=$2",[deliveryId,promiseId],c);
     if(!delivery || !delivery.expected_delivery_date) throw Error("delivery has no agreed delivery date for this promise");
     if(delivery.decision) return delivery.decision;
-    if(!policy||!promise||!invoice||!["OPEN","DELIVERY_REVIEW"].includes(invoice.status)||!["LOCKED","REVIEW"].includes(promise.status)) throw Error("Delivery requires an active agreement");
+    if(!policy||!promise||!invoice||!["OPEN","DELIVERY_REVIEW"].includes(invoice.status)) throw Error("Delivery requires an active agreement");
+    const refusal=await deliveryRefusalTx(c,promise);
+    if(refusal) throw Error(refusal);
     const daysLate=Math.max(0,(Date.parse(delivery.delivery_date)-Date.parse(delivery.expected_delivery_date))/86400000);
     const row=await qOne<{delivery_rule:string}>("SELECT delivery_rule FROM shops WHERE id=$1",[target.shop_id],c);
     const rule=parseDeliveryRule(row?.delivery_rule);
@@ -3000,13 +3096,30 @@ export async function applyDeliveryShift(promiseId:number,deliveryId:number,clie
     const originalDueDate=priorDecision?.decision?.originalDueDate
       || String(invoice.due_date).slice(0,10);
     const effectiveDueDate=shiftDueDate(originalDueDate,shiftDays);
-    const mustRecheck=isoWeekKey(promise.promised_date)!==isoWeekKey(effectiveDate)||promise.status==="REVIEW";
+    // v0.28.0 (F9): an expired promise comes back only when its shifted
+    // date is still ahead and the bill still owes what it leaves unpaid.
+    // Expiry released its capacity, so the weekly limit is always rechecked.
+    const expired=promise.status==="BROKEN";
+    if(expired) {
+      const bill=await billCoverageTx(c,invoice.id);
+      const paid=promiseCoverage(bill.promises.map((p)=>p.id===promiseId?{...p,status:"LOCKED"}:p),bill.payments.filter((p)=>p.live)).get(promiseId)!;
+      if(effectiveDate<dhakaTodayISO() || promise.amount-paid>netFace(invoice)-await paidTotalForInvoiceTx(c,invoice.id)) {
+        await c.query("UPDATE promises SET original_promised_date=$1,promised_date=$2,delivery_late_days=$3 WHERE id=$4",[originalDate,effectiveDate,daysLate,promiseId]);
+        await c.query("UPDATE invoices SET due_date=$1 WHERE id=$2",[effectiveDueDate,invoice.id]);
+        await c.query("UPDATE instalment_plans SET due_date=$1 WHERE promise_id=$2",[effectiveDate,promiseId]);
+        const kept={daysLate,shiftDays,effectiveDate,originalDate,originalDueDate,effectiveDueDate,rule,collectionHold:false,promiseStatus:"BROKEN"};
+        await c.query("UPDATE deliveries SET decision=$1 WHERE id=$2",[JSON.stringify(kept),deliveryId]);
+        return kept;
+      }
+    }
+    const mustRecheck=expired||isoWeekKey(promise.promised_date)!==isoWeekKey(effectiveDate)||promise.status==="REVIEW";
     const collectionHold=mustRecheck && (await lockedTotalForShopTx(c,target.shop_id,effectiveDate,undefined,promiseId))+promise.amount>policy.weekly_cap;
     const status=collectionHold?"REVIEW":"LOCKED";
+    if(expired) await reopenExpiredPromiseTx(c,promise,deliveryId,status);
     await c.query("UPDATE promises SET original_promised_date=$1,promised_date=$2,delivery_late_days=$3,status=$4 WHERE id=$5",[originalDate,effectiveDate,daysLate,status,promiseId]);
     await c.query("UPDATE invoices SET due_date=$1,status=$2 WHERE id=$3",[effectiveDueDate,collectionHold?"DELIVERY_REVIEW":"OPEN",invoice.id]);
     await c.query("UPDATE instalment_plans SET due_date=$1,status=$2 WHERE promise_id=$3",[effectiveDate,status,promiseId]);
-    const result={daysLate,shiftDays,effectiveDate,originalDate,originalDueDate,effectiveDueDate,rule,collectionHold};
+    const result={daysLate,shiftDays,effectiveDate,originalDate,originalDueDate,effectiveDueDate,rule,collectionHold,promiseStatus:status};
     await c.query("UPDATE deliveries SET decision=$1 WHERE id=$2",[JSON.stringify(result),deliveryId]);
     return result;
   };
@@ -3019,6 +3132,50 @@ async function updateInvoiceDueDateTx(client: Queryable, invoiceId: number, dueD
 
 export async function updateInvoiceDueDate(invoiceId: number, dueDate: string): Promise<void> {
   await updateInvoiceDueDateTx(getPool(), invoiceId, dueDate);
+}
+
+/** Lock a bill in the shared order: shop, business, invoice. */
+export async function lockBillTx(c: DbClient, invoiceId: number): Promise<{ invoice: InvoiceRow; weeklyCap: number } | null> {
+  const target=await qOne<InvoiceRow>("SELECT * FROM invoices WHERE id=$1",[invoiceId],c);
+  if(!target) return null;
+  const policy=await lockPolicy(c,target.shop_id);
+  const invoice=await qOne<InvoiceRow>("SELECT * FROM invoices WHERE id=$1 FOR UPDATE",[invoiceId],c);
+  return policy && invoice ? {invoice,weeklyCap:policy.weekly_cap} : null;
+}
+
+/** v0.28.0: the one way a frozen bill (dispute, human help) goes back to
+ *  work. The caller holds the locks from lockBillTx and has checked that
+ *  nothing else holds the bill.
+ *  - A locked promise that no longer fits (more than is owed, date passed
+ *    while the bill was frozen, over the weekly limit) goes to REVIEW: the
+ *    retailer could not act on it. The BILL does not wait for it (FIN-3) —
+ *    a promise in review holds no capacity and blocks no new promise.
+ *  - v0.23.5: an unreviewed allocation reversal outranks reopening, so the
+ *    owner review stays reachable; a zero remainder settles the bill
+ *    instead of reopening it at ৳0. */
+export async function releaseHoldTx(c: DbClient, invoice: InvoiceRow, weeklyCap: number): Promise<{ status: string; remainder: number }> {
+  const promises=await q<PromiseRow>("SELECT * FROM promises WHERE invoice_id=$1 AND status='LOCKED' FOR UPDATE",[invoice.id],c);
+  const {covered}=coverageOf(await billCoverageTx(c,invoice.id));
+  for(const p of promises) {
+    // What is already paid towards the promise is not asked for again.
+    if (p.amount-(covered.get(p.id)??0)>netFace(invoice)-await paidTotalForInvoiceTx(c,invoice.id) || p.promised_date<dhakaTodayISO() ||
+      p.amount+await lockedTotalForShopTx(c,invoice.shop_id,p.promised_date,undefined,p.id)>weeklyCap) {
+      await setPromiseAsideTx(c,invoice.id,p.id,"it no longer fitted when the bill went back to work");
+      await c.query("UPDATE instalment_plans SET status='REVIEW' WHERE promise_id=$1",[p.id]);
+    }
+  }
+  const unreviewed=await c.query(`SELECT 1 FROM allocation_reversals r JOIN payments p ON p.id=r.payment_id
+    WHERE p.invoice_id=$1 AND p.source<>'HISTORICAL_ALLOCATION' AND p.matched_at IS NOT NULL
+      AND NOT EXISTS(SELECT FROM allocation_reviews a WHERE a.original_payment=r.payment_id) LIMIT 1`,[invoice.id]);
+  // Remaining from the same source every other surface reads
+  // (invoice_financial_state.accounting_remainder = face − verified
+  // − approved credits), clamped at 0 — never the original face.
+  const remainder=Math.max(0, Number((await c.query(
+    "SELECT accounting_remainder FROM invoice_financial_state WHERE id=$1",[invoice.id])).rows[0]?.accounting_remainder ?? 0));
+  if(unreviewed.rowCount) await c.query("UPDATE invoices SET status='ALLOCATION_REVIEW' WHERE id=$1",[invoice.id]);
+  else if(remainder<=0) await settleInvoiceTx(c,invoice.id);
+  else await c.query("UPDATE invoices SET status='OPEN' WHERE id=$1",[invoice.id]);
+  return {status:(await c.query("SELECT status FROM invoices WHERE id=$1",[invoice.id])).rows[0].status,remainder};
 }
 
 /** Resolve the open dispute on an invoice: the dispute row becomes
@@ -3035,41 +3192,31 @@ export async function resolveDispute(invoiceId: number, note?: string, client?: 
   // Callers that already hold a transaction pass their client;
   // otherwise this opens its own.
   const run = async (c: pg.PoolClient): Promise<string|null> => {
-    const target=await qOne<InvoiceRow>("SELECT * FROM invoices WHERE id=$1",[invoiceId],c);
-    if(!target) return null;
-    const policy=await lockPolicy(c,target.shop_id);
-    const locked=await qOne<InvoiceRow & {distributor_id:number}>("SELECT * FROM invoices WHERE id=$1 FOR UPDATE",[invoiceId],c);
-    if(locked?.status!=="DISPUTED" || !policy || (reviewer && locked.distributor_id!==reviewer.tenant)) return null;
-    const promises=await q<PromiseRow>("SELECT * FROM promises WHERE invoice_id=$1 AND status='LOCKED' FOR UPDATE",[invoiceId],c);
-    let review=false;
-    for(const p of promises) {
-      if (p.amount>netFace(locked)-await paidTotalForInvoiceTx(c,invoiceId) || p.promised_date<dhakaTodayISO() ||
-        p.amount+await lockedTotalForShopTx(c,target.shop_id,p.promised_date,undefined,p.id)>policy.weekly_cap) {
-        review=true;
-        await c.query("UPDATE promises SET status='REVIEW' WHERE id=$1",[p.id]);
-        await c.query("UPDATE instalment_plans SET status='REVIEW' WHERE promise_id=$1",[p.id]);
-      }
+    const bill=await lockBillTx(c,invoiceId);
+    if(!bill) return null;
+    const locked=bill.invoice as InvoiceRow & {distributor_id:number};
+    if(reviewer && locked.distributor_id!==reviewer.tenant) return null;
+    // v0.28.0 (FIN-3): before this release a decision could park the bill
+    // in DELIVERY_REVIEW with no delivery in question, and cash was then
+    // refused with no staff action to release it. Resolving again releases
+    // it; a hold that a delivery record really put there stays. The
+    // decision itself is already on record and is not written twice.
+    if(locked.status==="DELIVERY_REVIEW") {
+      const real=await c.query(`SELECT 1 FROM promises p JOIN LATERAL (SELECT decision FROM deliveries d WHERE d.promise_id=p.id ORDER BY d.id DESC LIMIT 1) d ON true
+        WHERE p.invoice_id=$1 AND p.status='REVIEW' AND (d.decision->>'collectionHold')::boolean LIMIT 1`,[invoiceId]);
+      const decided=await c.query("SELECT 1 FROM disputes WHERE invoice_id=$1 HAVING count(*)>0 AND count(*) FILTER (WHERE status='OPEN')=0",[invoiceId]);
+      if(real.rowCount || !decided.rowCount) return null;
+      const {status}=await releaseHoldTx(c,locked,bill.weeklyCap);
+      await c.query("INSERT INTO invoice_events(invoice_id,actor,kind,details) VALUES($1,$2,'hold released',$3)",
+        [invoiceId,reviewer?"staff:"+reviewer.actor:"system",JSON.stringify({from:"DELIVERY_REVIEW",status,reason:"dispute already decided; no delivery holds this bill"})]);
+      return status;
     }
+    if(locked.status!=="DISPUTED") return null;
     const resolved=await c.query(
       "UPDATE disputes SET status = 'RESOLVED', resolution_note = $1, resolved_at = now() WHERE invoice_id = $2 AND status = 'OPEN' RETURNING id",
       [clean, invoiceId]
     );
-    // v0.23.5: an unreviewed allocation reversal outranks reopening —
-    // land in ALLOCATION_REVIEW so the owner review is reachable. A
-    // zero accounting remainder (e.g. a full credit note approved
-    // while disputed) settles instead of reopening at ৳0.
-    const unreviewed=await c.query(`SELECT 1 FROM allocation_reversals r JOIN payments p ON p.id=r.payment_id
-      WHERE p.invoice_id=$1 AND p.source<>'HISTORICAL_ALLOCATION'
-        AND NOT EXISTS(SELECT FROM allocation_reviews a WHERE a.original_payment=r.payment_id) LIMIT 1`,[invoiceId]);
-    // Remaining from the same source every other surface reads
-    // (invoice_financial_state.accounting_remainder = face − verified
-    // − approved credits), clamped at 0 — never the original face.
-    const remainder=Math.max(0, Number((await c.query(
-      "SELECT accounting_remainder FROM invoice_financial_state WHERE id=$1",[invoiceId])).rows[0]?.accounting_remainder ?? 0));
-    if(unreviewed.rowCount) await c.query("UPDATE invoices SET status='ALLOCATION_REVIEW' WHERE id=$1",[invoiceId]);
-    else if(remainder<=0) await settleInvoiceTx(c,invoiceId);
-    else await c.query("UPDATE invoices SET status=$1 WHERE id=$2",[review?"DELIVERY_REVIEW":"OPEN",invoiceId]);
-    const status=(await c.query("SELECT status FROM invoices WHERE id=$1",[invoiceId])).rows[0].status;
+    const {status,remainder}=await releaseHoldTx(c,locked,bill.weeklyCap);
     // A decision ends the human-review hold on this bill: open
     // escalations close with it, so the invoice does not stay
     // "with a person" (and uncollectible) after being decided.
@@ -3158,6 +3305,8 @@ export async function openDisputeReason(invoiceId: number): Promise<string | nul
  *  violation raised inside a transaction would abort it. */
 export type ClosePromiseResult =
   | { ok: true; receiptCode: string | null; receiptHash: string | null }
+  // v0.28.0 (F8): KEPT refused — verified money does not cover it.
+  | { ok: false; alreadyClosed: false; status: string; error: string; promised: number; covered: number; missing: number; reported: number }
   | {
       ok: false;
       alreadyClosed: true;
@@ -3168,11 +3317,27 @@ export type ClosePromiseResult =
 
 export async function closePromise(promiseId: number, outcome: "KEPT" | "BROKEN"): Promise<ClosePromiseResult> {
   return await withTx(async (client) => {
+    // v0.28.0: invoice before promise, the order every settle path uses.
+    const bill = await qOne<{ id: number }>("SELECT i.id FROM invoices i JOIN promises p ON p.invoice_id=i.id WHERE p.id=$1 FOR UPDATE OF i", [promiseId], client);
+    // v0.28.0 (F8): a promise is not a payment. KEPT needs verified money
+    // behind it, whoever asks — the same calculation that closes promises.
+    if (bill && outcome === "KEPT") {
+      const state = await billCoverageTx(client, bill.id, true);
+      const promise = state.promises.find((p) => p.id === promiseId)!;
+      const covered = coverageOf(state).covered.get(promiseId)!;
+      if (promise.status === "LOCKED" && covered < promise.amount) {
+        const reported = Number((await client.query("SELECT pending_declarations FROM invoice_financial_state WHERE id=$1", [bill.id])).rows[0].pending_declarations);
+        const missing = promise.amount - covered;
+        return { ok: false, alreadyClosed: false, status: promise.status, promised: promise.amount, covered, missing, reported,
+          error: `This promise cannot be marked kept yet. ${formatTaka(promise.amount)} was promised and ${formatTaka(covered)} is covered by verified payments received after the promise was made, so ${formatTaka(missing)} is missing.` +
+            (reported > 0 ? ` ${formatTaka(reported)} of reported cash on this bill is waiting for the owner to verify.` : " Record the payment and have the owner verify it.") };
+      }
+    }
     // Conditional update: only a still-LOCKED promise moves. 0 rows
     // changed means a concurrent close already took it (or it was
     // never LOCKED) — report that instead of overwriting.
     const changed = await client.query(
-      "UPDATE promises SET status = $1 WHERE id = $2 AND status = 'LOCKED'",
+      "UPDATE promises SET status = $1, kept_at = CASE WHEN $1 = 'KEPT' THEN clock_timestamp() END WHERE id = $2 AND status = 'LOCKED'",
       [outcome, promiseId]
     );
     if ((changed.rowCount ?? 0) !== 1) {
@@ -3324,7 +3489,7 @@ export function isRetailerVerifiedConsent(record: PermissionRow | undefined): bo
 export async function setPermission(
   shopId: number,
   allowed: boolean,
-  opts?: { capturedBy?: string; scope?: string; channel?: string },
+  opts?: { capturedBy?: string; scope?: string; channel?: string; evidence?: string },
   tx?: pg.PoolClient
 ): Promise<void> {
   const channel = opts?.channel ?? (opts?.capturedBy === "retailer" ? "retailer-phone" : "staff-toggle");
@@ -3336,7 +3501,11 @@ export async function setPermission(
       ? CONSENT_VERSION
       : null;
   const run = async (client: pg.PoolClient) => {
-    await client.query("SELECT id FROM shops WHERE id=$1 FOR UPDATE",[shopId]);
+    await client.query("SELECT id FROM shops WHERE id=$1 FOR NO KEY UPDATE",[shopId]);
+    // v0.28.0 (AUTH-5): record_consent_event() (migration 0042) reads this,
+    // so the evidence lands on the append-only event, not on the row that
+    // the next change overwrites.
+    if (opts?.evidence) await client.query("SELECT set_config('duemate.consent_evidence', $1, true)", [opts.evidence]);
   await client.query(
     `INSERT INTO shop_permissions (shop_id, calls_allowed, captured_by, captured_at, scope, channel, withdrawn_at, consent_version, consent_granted_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      ON CONFLICT(shop_id) DO UPDATE SET calls_allowed = excluded.calls_allowed, captured_by = excluded.captured_by, captured_at = excluded.captured_at, scope = excluded.scope, channel = excluded.channel, withdrawn_at = excluded.withdrawn_at, consent_version = excluded.consent_version, consent_granted_at = excluded.consent_granted_at`,
@@ -3352,12 +3521,40 @@ export async function setPermission(
       allowed && consentVersion ? now : null,
     ]
   );
+    if (opts?.evidence) await client.query("SELECT set_config('duemate.consent_evidence', '', true)");
     if(!allowed){
       await client.query("UPDATE browser_negotiations SET stopped=true,confirmed=false,proposal=NULL WHERE invoice_id IN(SELECT id FROM invoices WHERE shop_id=$1)",[shopId]);
       await client.query("UPDATE retailer_proposals SET expires_at=now() WHERE shop_id=$1 AND consumed_by IS NULL",[shopId]);
     }
   };
   if (tx) await run(tx); else await withTx(run);
+}
+
+/** v0.28.0 (AUTH-1/F1): a permission change made by STAFF. The retailer's
+ *  own no-contact instruction outranks it: a plain switch never lifts it
+ *  and never relabels it, in either direction. Only the owner may record
+ *  that the retailer agreed again, with evidence of what was said; the
+ *  retailer's own link (app/api/retailer/consent) always works. Read and
+ *  write share the shop row lock setPermission takes, so an opt-out that
+ *  arrives at the same moment is never overwritten. */
+export async function setPermissionByStaff(input: {
+  shopId: number; allowed: boolean; capturedBy: string; isOwner: boolean;
+  attested?: { channel: "retailer-phone" | "retailer-in-person"; evidence: string };
+}): Promise<{ ok: true; channel: string; unchanged: boolean } | { ok: false; status: 403 | 409; error: string }> {
+  return withTx(async (client) => {
+    await client.query("SELECT id FROM shops WHERE id=$1 FOR NO KEY UPDATE", [input.shopId]);
+    const row = (await client.query(`SELECT p.channel, ${NO_CONTACT_SQL} AS no_contact FROM shop_permissions p WHERE p.shop_id=$1`, [input.shopId])).rows[0];
+    if (row?.no_contact) {
+      if (!input.allowed) return { ok: true, channel: String(row.channel), unchanged: true };
+      if (!input.attested)
+        return { ok: false, status: 409, error: "This retailer asked not to be contacted, so a staff switch cannot turn it back on. The retailer can allow it again on their own link, or the owner can record that they agreed and what they said." };
+      if (!input.isOwner)
+        return { ok: false, status: 403, error: "This retailer asked not to be contacted. Only the owner can record that they agreed again." };
+    }
+    const channel = input.attested?.channel ?? "staff-toggle";
+    await setPermission(input.shopId, input.allowed, { capturedBy: input.capturedBy, channel, evidence: input.attested?.evidence }, client);
+    return { ok: true, channel, unchanged: false };
+  });
 }
 
 export interface EscalationRow {
@@ -3935,9 +4132,8 @@ export async function deleteSessionsForUser(userId: number): Promise<void> {
 // 5 consecutive failed sign-ins lock the (username, client IP) pair for
 // 15 minutes; a successful sign-in clears that pair's record. Failures
 // for unknown or disabled usernames are counted too (v0.21.2, B9), so
-// the lock cannot be used to probe which accounts exist. An expired
-// lock is cleared lazily on the next check, and the failure count
-// restarts from 1 after it. While locked, further failures do NOT
+// the lock cannot be used to probe which accounts exist. The failure
+// count restarts from 1 after an expired lock. While locked, further failures do NOT
 // extend the deadline, so an attacker cannot hold a pair locked
 // forever by failing forever.
 //
@@ -3973,10 +4169,9 @@ export async function getLoginAttempt(username: string, clientIp = ""): Promise<
 
 export async function isLoginLocked(username: string, clientIp = ""): Promise<boolean> {
   const row = await getLoginAttempt(username, clientIp);
-  if (row?.locked_until) {
-    if (new Date(row.locked_until).getTime() > Date.now()) return true;
-    await exec("DELETE FROM login_attempts WHERE username = $1 AND client_ip = $2", [username, clientIp]);
-  }
+  // An expired lock is restarted inside reserveLoginAttempt's upsert; a
+  // DELETE here could erase a reservation made a moment ago (v0.28.0).
+  if (row?.locked_until && new Date(row.locked_until).getTime() > Date.now()) return true;
   if (!clientIp) return false;
   // Spray guard: one address with several usernames currently locked
   // is refused for every username until those locks expire.
@@ -3988,29 +4183,27 @@ export async function isLoginLocked(username: string, clientIp = ""): Promise<bo
   return (spray?.locked_usernames ?? 0) >= MAX_LOCKED_USERNAMES_PER_IP;
 }
 
-/** Record one failed sign-in. Returns true when this failure trips the
- *  lock (the 5th consecutive failure for this username+IP pair). */
-export async function recordLoginFailure(username: string, clientIp = ""): Promise<boolean> {
-  const row = await getLoginAttempt(username, clientIp);
-  let failures = (row?.failures ?? 0) + 1;
-  let lockedUntil = row?.locked_until ?? null;
-  if (lockedUntil && new Date(lockedUntil).getTime() <= Date.now()) {
-    // A previous lock has expired: start counting again from 1.
-    failures = 1;
-    lockedUntil = null;
-  }
-  let tripped = false;
-  if (failures >= MAX_LOGIN_FAILURES && !lockedUntil) {
-    lockedUntil = new Date(Date.now() + LOGIN_LOCK_MINUTES * 60 * 1000).toISOString();
-    tripped = true;
-  }
-  await exec(
-    `INSERT INTO login_attempts (username, client_ip, failures, locked_until, updated_at)
-     VALUES ($1, $2, $3, $4, now())
-     ON CONFLICT(username, client_ip) DO UPDATE
-       SET failures = excluded.failures, locked_until = excluded.locked_until, updated_at = now()`,
-    [username, clientIp, failures, lockedUntil]
+/** v0.28.0 (AUTH-2): count one attempt BEFORE its password is checked.
+ *  One atomic upsert, so guesses sent in parallel each get their own
+ *  number; the old read-then-write let a burst of 60 count as one. The
+ *  caller deletes the row (resetLoginFailures) when the password is right.
+ *  `refused` = over the limit, do not check the password at all;
+ *  `last` = the 5th attempt: a wrong password now answers "locked". */
+export async function reserveLoginAttempt(username: string, clientIp = ""): Promise<{ refused: boolean; last: boolean }> {
+  const { rows } = await exec(
+    `INSERT INTO login_attempts AS a (username, client_ip, failures, locked_until, updated_at)
+     VALUES ($1, $2, 1, NULL, now())
+     ON CONFLICT(username, client_ip) DO UPDATE SET
+       failures = CASE WHEN a.locked_until <= now() THEN 1 ELSE a.failures + 1 END,
+       locked_until = CASE WHEN a.locked_until <= now() THEN NULL
+                           WHEN a.locked_until IS NOT NULL THEN a.locked_until
+                           WHEN a.failures + 1 >= $3 THEN now() + make_interval(mins => $4)
+                           ELSE NULL END,
+       updated_at = now()
+     RETURNING failures`,
+    [username, clientIp, MAX_LOGIN_FAILURES, LOGIN_LOCK_MINUTES]
   );
+  const failures = Number(rows[0].failures);
   // Opportunistic cleanup: counters untouched for a day (including rows
   // created for unknown usernames) carry no signal and must not
   // accumulate forever. Active locks are never touched.
@@ -4019,7 +4212,7 @@ export async function recordLoginFailure(username: string, clientIp = ""): Promi
      WHERE updated_at < now() - interval '1 day'
        AND (locked_until IS NULL OR locked_until <= now())`
   );
-  return tripped;
+  return { refused: failures > MAX_LOGIN_FAILURES, last: failures === MAX_LOGIN_FAILURES };
 }
 
 export async function resetLoginFailures(username: string, clientIp = ""): Promise<void> {
@@ -4135,24 +4328,44 @@ export async function reverseAllocation(tenant:number,owner:number,paymentId:num
     if(prior) return prior.reason===reason?{status:200,reversed:true}:{status:409,error:"Reversal already recorded"};
     if(!payment.matched || !(await c.query("SELECT id FROM allocated_payments WHERE id=$1",[paymentId])).rowCount) return {status:409,error:"No verified allocation to reverse"};
     await c.query("SELECT id FROM invoices WHERE id=$1 FOR UPDATE",[payment.invoice_id]);
-    await c.query("INSERT INTO allocation_reversals(payment_id,actor,reason,original_amount) VALUES($1,$2,$3,$4)",[paymentId,owner,reason,payment.amount]);
+    await c.query("INSERT INTO allocation_reversals(payment_id,actor,reason,original_amount,created_at) VALUES($1,$2,$3,$4,clock_timestamp())",[paymentId,owner,reason,payment.amount]);
     await c.query("UPDATE payments SET matched=false WHERE id=$1",[paymentId]);
     await c.query("UPDATE invoices SET status='ALLOCATION_REVIEW' WHERE id=$1 AND status IN ('OPEN','SETTLED')",[payment.invoice_id]);
     await c.query("INSERT INTO invoice_events(invoice_id,actor,kind,details) VALUES($1,$2,'allocation reversed',$3)",[payment.invoice_id,String(owner),JSON.stringify({paymentId,amount:payment.amount,reason})]);
     return {status:200,reversed:true};
   });
 }
-export async function reviewReversal(tenant:number,owner:number,paymentId:number,amount:number,reason:string) {
+/** v0.28.0 (FIN-1): everything of one cash receipt that sits on bills now:
+ *  its split lines, plus lines an owner review re-applied from them
+ *  (before v0.28.0 those were not linked to the receipt). */
+async function receiptAllocatedTx(c: DbClient, receiptId: number): Promise<number> {
+  return Number((await c.query(`WITH RECURSIVE line(id) AS (
+      SELECT allocation_payment_id FROM cash_assignments WHERE payment_id=$1 AND allocation_payment_id IS NOT NULL
+      UNION SELECT a.new_payment FROM allocation_reviews a JOIN line l ON l.id=a.original_payment WHERE a.new_payment IS NOT NULL)
+    SELECT coalesce(sum(p.amount),0)::bigint AS total FROM line l JOIN payments p ON p.id=l.id WHERE p.matched`,[receiptId])).rows[0].total);
+}
+/** The owner's word on reversed cash the review did not re-apply (FIN-8). */
+export type RemainderChoice = "received" | "not_received";
+export async function reviewReversal(tenant:number,owner:number,paymentId:number,amount:number,reason:string,remainder?:RemainderChoice) {
   if(!Number.isSafeInteger(amount)||amount<0||reason.trim().length<4||reason.length>500)return {status:400,error:"Enter a whole taka amount and a supporting reason"};
+  if(remainder!==undefined&&remainder!=="received"&&remainder!=="not_received")return {status:400,error:"Say whether the unused amount was received or not received"};
   return withTx(async c=>{
-    const row=(await c.query(`SELECT p.id,p.invoice_id,p.source,p.environment,p.matched_at,r.original_amount
+    const row=(await c.query(`SELECT p.id,p.invoice_id,p.source,p.environment,p.matched_at,p.paid_at::text AS paid_at,i.shop_id,r.original_amount
       FROM allocation_reversals r JOIN payments p ON p.id=r.payment_id JOIN invoices i ON i.id=p.invoice_id
       JOIN shops s ON s.id=i.shop_id WHERE p.id=$1 AND s.distributor_id=$2 FOR UPDATE OF r`,[paymentId,tenant])).rows[0];
     if(!row)return {status:404,error:"Reversal unavailable"};
     if(row.source==="HISTORICAL_ALLOCATION")return {status:409,error:"Use the historical review case"};
     if(!row.matched_at)return {status:409,error:"This cash was rejected while pending — it was never allocated, so there is no allocation to review"};
-    const prior=(await c.query("SELECT applied,reason FROM allocation_reviews WHERE original_payment=$1",[paymentId])).rows[0];
-    if(prior)return prior.applied===amount && prior.reason===reason?{status:200}:{status:409,error:"This reversal already has a final owner decision"};
+    const prior=(await c.query("SELECT applied,reason,remainder_choice,remainder_payment FROM allocation_reviews WHERE original_payment=$1",[paymentId])).rows[0];
+    if(prior)return prior.applied===amount && prior.reason===reason && (remainder===undefined || prior.remainder_choice===remainder)?{status:200,...(prior.remainder_payment?{unallocatedPaymentId:prior.remainder_payment}:{})}:{status:409,error:"This reversal already has a final owner decision"};
+    // v0.28.0: where this money first came from — the receipt it was split
+    // from, if any, and the source it was received by.
+    const origin=(await c.query(`WITH RECURSIVE back(id,depth) AS (SELECT $1::int,0
+        UNION ALL SELECT a.original_payment,b.depth+1 FROM back b JOIN allocation_reviews a ON a.new_payment=b.id)
+      SELECT p.source,(SELECT ca.payment_id FROM back b2 JOIN cash_assignments ca ON ca.allocation_payment_id=b2.id ORDER BY b2.depth LIMIT 1) AS receipt
+      FROM back b JOIN payments p ON p.id=b.id ORDER BY b.depth DESC LIMIT 1`,[paymentId])).rows[0];
+    // FIN-1: the receipt is locked before the bill, as the split path does.
+    const receipt=origin.receipt?(await c.query("SELECT id,amount FROM payments WHERE id=$1 FOR UPDATE",[origin.receipt])).rows[0]:null;
     await c.query("SELECT id FROM invoices WHERE id=$1 FOR UPDATE",[row.invoice_id]);
     const state=(await c.query("SELECT * FROM invoice_financial_state WHERE id=$1",[row.invoice_id])).rows[0];
     // v0.23.5: a pending reversal review is completable whatever hold
@@ -4162,20 +4375,43 @@ export async function reviewReversal(tenant:number,owner:number,paymentId:number
     // only drives the status when the invoice is in ALLOCATION_REVIEW
     // (or OPEN); other holds keep their status.
     if(amount>row.original_amount||amount>Number(state.accounting_remainder))return {status:409,error:"Amount exceeds the reversed payment or remaining invoice balance"};
+    const unused=Number(row.original_amount)-amount;
+    if(receipt && amount){
+      const free=Number(receipt.amount)-await receiptAllocatedTx(c,receipt.id);
+      if(amount>free)return {status:409,error:`This line came from cash receipt #${receipt.id}, and only ${formatTaka(Math.max(0,free))} of that receipt is still unallocated. The rest is already on other bills.`};
+    }
+    if(receipt && unused && remainder==="not_received")
+      return {status:409,error:`This line came from cash receipt #${receipt.id}. The unused amount goes back to that receipt as unallocated cash, so it cannot be marked not received here.`};
+    if(!receipt && unused && remainder==="received" && origin.source!=="CASH")
+      return {status:409,error:"Only cash can be kept as unallocated cash. Review this provider payment without that choice."};
     let posting=null;
     if(amount){
-      posting=(await c.query("INSERT INTO payments(invoice_id,amount,matched,source,environment,reference) VALUES($1,$2,true,'REVIEW_ALLOCATION',$3,$4) RETURNING id",[row.invoice_id,amount,row.environment,"Owner review of allocation #"+paymentId])).rows[0].id;
+      // v0.28.0 (FIN-11): the money keeps the day it was received.
+      posting=(await c.query("INSERT INTO payments(invoice_id,amount,matched,source,environment,reference,paid_at) VALUES($1,$2,true,'REVIEW_ALLOCATION',$3,$4,$5) RETURNING id",[row.invoice_id,amount,row.environment,"Owner review of allocation #"+paymentId,row.paid_at])).rows[0].id;
+      if(receipt) await c.query(`INSERT INTO cash_assignments
+        (payment_id,invoice_id,shop_id,actor_id,amount,prior_version,remaining,reason,allocation_payment_id)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[receipt.id,row.invoice_id,row.shop_id,owner,amount,state.balance_version,
+          Number(state.accounting_remainder)-amount,("Owner review: "+reason).slice(0,300),posting]);
       await issueEvidence(c,"payment",row.invoice_id,posting,amount,dhakaTodayISO(),"owner-reviewed allocation");
     }
-    await c.query("INSERT INTO allocation_reviews(original_payment,owner_id,reason,applied,new_payment) VALUES($1,$2,$3,$4,$5)",[paymentId,owner,reason,amount,posting]);
+    // v0.28.0 (FIN-8): only an explicit 'received' creates the unallocated
+    // receipt — a zero review is also how false cash is recorded. A split
+    // line needs none: its unused part is already back on its receipt.
+    let kept:number|null=null;
+    if(unused && remainder==="received" && !receipt)
+      kept=(await c.query("INSERT INTO payments(shop_id,amount,matched,source,environment,reference,paid_at,idempotency_key) VALUES($1,$2,true,'CASH',$3,$4,$5,$6) RETURNING id",
+        [row.shop_id,unused,row.environment,"Kept unallocated after owner review of payment #"+paymentId,row.paid_at,"review-remainder:"+paymentId])).rows[0].id;
+    await c.query("INSERT INTO allocation_reviews(original_payment,owner_id,reason,applied,new_payment,remainder_choice,remainder_payment) VALUES($1,$2,$3,$4,$5,$6,$7)",[paymentId,owner,reason,amount,posting,remainder??null,kept]);
+    await recheckKeptPromisesTx(c,row.invoice_id,String(owner));
     const pending=await c.query(`SELECT 1 FROM allocation_reversals r JOIN payments p ON p.id=r.payment_id
-      WHERE p.invoice_id=$1 AND p.source<>'HISTORICAL_ALLOCATION' AND NOT EXISTS(SELECT FROM allocation_reviews a WHERE a.original_payment=r.payment_id)`,[row.invoice_id]);
+      WHERE p.invoice_id=$1 AND p.source<>'HISTORICAL_ALLOCATION' AND p.matched_at IS NOT NULL
+        AND NOT EXISTS(SELECT FROM allocation_reviews a WHERE a.original_payment=r.payment_id)`,[row.invoice_id]);
     if(!pending.rowCount && ["ALLOCATION_REVIEW","OPEN"].includes(state.status)){
       if(Number(state.accounting_remainder)===amount)await settleInvoiceTx(c,row.invoice_id);
-      else { await c.query("UPDATE invoices SET status='OPEN',balance_version=balance_version+1 WHERE id=$1 AND status='ALLOCATION_REVIEW'",[row.invoice_id]); if(amount) await closeFulfilledPromisesTx(c,row.invoice_id); }
+      else { await c.query("UPDATE invoices SET status='OPEN',balance_version=balance_version+1 WHERE id=$1 AND status='ALLOCATION_REVIEW'",[row.invoice_id]); await closeFulfilledPromisesTx(c,row.invoice_id); }
     }
-    await c.query("INSERT INTO invoice_events(invoice_id,actor,kind,details) VALUES($1,$2,'allocation reviewed',$3)",[row.invoice_id,String(owner),JSON.stringify({paymentId,amount,reason})]);
-    return {status:200};
+    await c.query("INSERT INTO invoice_events(invoice_id,actor,kind,details) VALUES($1,$2,'allocation reviewed',$3)",[row.invoice_id,String(owner),JSON.stringify({paymentId,amount,reason,...(remainder?{remainder,unused}:{}),...(kept?{unallocatedPaymentId:kept}:{})})]);
+    return {status:200,...(kept?{unallocatedPaymentId:kept}:{})};
   });
 }
 /** Owner reject/void of PENDING (unconfirmed) cash (v0.23.5). A pending
@@ -4195,7 +4431,7 @@ export async function rejectPendingCash(tenant:number,owner:number,paymentId:num
     const prior=(await c.query("SELECT reason FROM allocation_reversals WHERE payment_id=$1",[paymentId])).rows[0];
     if(prior) return prior.reason===reason?{status:200,rejected:true,duplicate:true}:{status:409,error:"This cash was already rejected or reversed"};
     if(payment.source!=="CASH"||payment.matched) return {status:409,error:"Only pending (unconfirmed) cash can be rejected — confirmed money is reversed through allocation review"};
-    await c.query("INSERT INTO allocation_reversals(payment_id,actor,reason,original_amount) VALUES($1,$2,$3,$4)",[paymentId,owner,reason,payment.amount]);
+    await c.query("INSERT INTO allocation_reversals(payment_id,actor,reason,original_amount,created_at) VALUES($1,$2,$3,$4,clock_timestamp())",[paymentId,owner,reason,payment.amount]);
     if(payment.invoice_id) await c.query("INSERT INTO invoice_events(invoice_id,actor,kind,details) VALUES($1,$2,'pending cash rejected',$3)",
       [payment.invoice_id,String(owner),JSON.stringify({paymentId,amount:payment.amount,reason})]);
     return {status:200,rejected:true};
@@ -4425,6 +4661,24 @@ export class WorkspaceDecisionError extends Error {
   }
 }
 
+/** v0.23.5: suspension reaches the retailer side too — live retailer
+ *  sessions end and unused one-time links are revoked, so a suspended
+ *  workspace's bills cannot be opened or acted on. v0.28.0 (AUTH-9): one
+ *  helper, because the platform console's own path (decideWorkspace) had
+ *  missed it and old links came back to life after an unsuspend. Partner
+ *  keys and webhook delivery pause via their own checks (lib/partner.ts,
+ *  lib/webhook-sender.ts) and resume on restore. */
+async function endRetailerAccessTx(client: pg.PoolClient, distributorId: number): Promise<void> {
+  await client.query(
+    "DELETE FROM retailer_sessions WHERE shop_id IN (SELECT id FROM shops WHERE distributor_id = $1)",
+    [distributorId]
+  );
+  await client.query(
+    "UPDATE retailer_links SET used_at = now() WHERE used_at IS NULL AND shop_id IN (SELECT id FROM shops WHERE distributor_id = $1)",
+    [distributorId]
+  );
+}
+
 /** v0.21.1 — one audited platform decision on a workspace, in ONE
  *  transaction with the workspace row locked:
  *    approve        trial|suspended → approved. Requires a verification
@@ -4483,6 +4737,7 @@ export async function decideWorkspace(input: {
         "DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE distributor_id = $1)",
         [input.distributorId]
       );
+      await endRetailerAccessTx(client, input.distributorId);
     } else if (input.action === "unsuspend") {
       if (from !== "suspended") throw new WorkspaceDecisionError("workspace is not suspended", 409);
       to = ws.approved_at ? "approved" : "trial";
@@ -4513,6 +4768,7 @@ export async function decideWorkspace(input: {
         "DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE distributor_id = $1)",
         [input.distributorId]
       );
+      await endRetailerAccessTx(client, input.distributorId);
     }
     await client.query(
       `INSERT INTO workspace_status_events (distributor_id, actor_user_id, action, from_status, to_status, reason)
@@ -4567,19 +4823,7 @@ export async function setWorkspaceStatus(
         "DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE distributor_id = $1)",
         [distributorId]
       );
-      // v0.23.5: suspension reaches the retailer side too — live
-      // retailer sessions end and unused one-time links are revoked,
-      // so a suspended workspace's bills cannot be opened or acted on.
-      // Partner keys and webhook delivery pause via their own checks
-      // (lib/partner.ts, lib/webhook-sender.ts) and resume on restore.
-      await client.query(
-        "DELETE FROM retailer_sessions WHERE shop_id IN (SELECT id FROM shops WHERE distributor_id = $1)",
-        [distributorId]
-      );
-      await client.query(
-        "UPDATE retailer_links SET used_at = now() WHERE used_at IS NULL AND shop_id IN (SELECT id FROM shops WHERE distributor_id = $1)",
-        [distributorId]
-      );
+      await endRetailerAccessTx(client, distributorId);
     }
     return true;
   });
@@ -4762,26 +5006,33 @@ export async function createAdjustment(input: {
   idempotencyKey: string | null;
   submit: boolean;
 }): Promise<AdjResult> {
-  return withTx(async (client) => {
-    if (input.idempotencyKey) {
-      const prior = await qOne<AdjustmentRow>(
-        "SELECT * FROM invoice_adjustments WHERE distributor_id = $1 AND idempotency_key = $2",
-        [input.distributorId, input.idempotencyKey],
-        client
-      );
-      if (prior) {
-        if (prior.invoice_id !== input.invoiceId || prior.amount !== input.amount) {
-          return { status: 409, body: { error: "this request key was already used for a different credit note" } };
-        }
-        return { status: 200, body: { adjustment: prior, duplicate: true } };
-      }
+  const alreadySaved = async (client: DbClient): Promise<AdjResult | null> => {
+    if (!input.idempotencyKey) return null;
+    const prior = await qOne<AdjustmentRow>(
+      "SELECT * FROM invoice_adjustments WHERE distributor_id = $1 AND idempotency_key = $2",
+      [input.distributorId, input.idempotencyKey],
+      client
+    );
+    if (!prior) return null;
+    if (prior.invoice_id !== input.invoiceId || prior.amount !== input.amount) {
+      return { status: 409, body: { error: "this request key was already used for a different credit note" } };
     }
+    return { status: 200, body: { adjustment: prior, duplicate: true } };
+  };
+  const attempt = () => withTx<AdjResult>(async (client) => {
+    const before = await alreadySaved(client);
+    if (before) return before;
     const invoice = await qOne<InvoiceRow>(
       "SELECT * FROM invoices WHERE id = $1 AND distributor_id = $2 FOR UPDATE",
       [input.invoiceId, input.distributorId],
       client
     );
     if (!invoice) return { status: 404, body: { error: "invoice not found" } };
+    // v0.28.0 (FIN-14): look again under the bill lock. The other half of a
+    // double click may have saved the note while this one waited; answering
+    // before the settled/cap checks avoids a misleading 409.
+    const meanwhile = await alreadySaved(client);
+    if (meanwhile) return meanwhile;
     if (invoice.status === "SETTLED") return { status: 409, body: { error: "this invoice is already settled" } };
     const { cap, accounting, reserved } = await outstandingForAdjustmentTx(client, invoice);
     if (input.amount > cap) {
@@ -4814,6 +5065,15 @@ export async function createAdjustment(input: {
     if (input.submit) await adjustmentEventTx(client, row!.id, input.actor.id, "submitted", "draft", "submitted");
     return { status: 201, body: { adjustment: row } };
   });
+  try {
+    return await attempt();
+  } catch (e) {
+    // The same key on two different bills takes two different locks, so the
+    // unique index decides. The retry then finds the saved note.
+    const pg = e as { code?: string; constraint?: string };
+    if (pg.code === "23505" && pg.constraint === "invoice_adjustments_distributor_id_idempotency_key_key") return await attempt();
+    throw e;
+  }
 }
 
 export async function submitAdjustment(distributorId: number, actor: Actor, id: number): Promise<AdjResult> {
@@ -4939,12 +5199,13 @@ export async function decideAdjustment(input: {
     const remaining = accounting - adj.amount;
     // Locked promises larger than what is now owed go to REVIEW —
     // approval must not leave a commitment standing over a balance
-    // that no longer exists (v0.23.5).
-    const overPromised = await client.query(
-      "UPDATE promises SET status='REVIEW' WHERE invoice_id=$1 AND status='LOCKED' AND amount>$2 RETURNING id",
-      [invoice.id, Math.max(0, remaining)]);
-    for (const row of overPromised.rows) {
-      await client.query("UPDATE instalment_plans SET status='REVIEW' WHERE promise_id=$1", [row.id]);
+    // that no longer exists (v0.23.5). v0.28.0 (RV2-2): what is already
+    // paid towards the promise is not asked for again.
+    const bill = await billCoverageTx(client, invoice.id, true), { covered } = coverageOf(bill);
+    for (const p of bill.promises) {
+      if (p.status !== "LOCKED" || p.amount - (covered.get(p.id) ?? 0) <= Math.max(0, remaining)) continue;
+      await setPromiseAsideTx(client, invoice.id, p.id, "a credit note left less owed than was promised");
+      await client.query("UPDATE instalment_plans SET status='REVIEW' WHERE promise_id=$1", [p.id]);
     }
     let settled = false;
     if (remaining === 0 && invoice.status === "OPEN") {
@@ -5184,10 +5445,31 @@ export interface FieldVisitRow {
   review_note: string;
 }
 
-export async function recordFieldVisit(input: {
+export interface FieldVisitInput {
   distributorId: number; userId: number; shopId: number; invoiceId: number | null;
   outcome: VisitOutcome; proposedAmount: number | null; proposedDate: string | null; note: string;
-}): Promise<number> {
+}
+
+/** v0.28.0 (F18): the visit this person already saved under this request
+ *  key, or null. A key reused for a different visit is refused. */
+export async function fieldVisitForKey(input: FieldVisitInput, requestKey: string, client: Queryable = getPool()): Promise<number | null> {
+  const v = (await client.query(
+    `SELECT id, (shop_id = $4 AND invoice_id IS NOT DISTINCT FROM $5::int AND outcome = $6
+        AND proposed_amount IS NOT DISTINCT FROM $7::int AND proposed_date IS NOT DISTINCT FROM $8::date AND note = $9) AS same
+     FROM field_visits WHERE distributor_id = $1 AND recorded_by = $2 AND request_key = $3`,
+    [input.distributorId, input.userId, requestKey, input.shopId, input.invoiceId, input.outcome, input.proposedAmount, input.proposedDate, input.note]
+  )).rows[0];
+  if (!v) return null;
+  if (!v.same) throw new RouteError("this request already recorded a different visit — refresh and try again", 409);
+  return Number(v.id);
+}
+
+export async function recordFieldVisit(input: FieldVisitInput): Promise<number> {
+  return (await recordFieldVisitOnce(input)).id;
+}
+
+/** Save a visit; with a request key, a retry returns the first one. */
+export async function recordFieldVisitOnce(input: FieldVisitInput, requestKey: string | null = null): Promise<{ id: number; duplicate: boolean }> {
   return withTx(async (client) => {
     const shop = await qOne<{ id: number }>("SELECT id FROM shops WHERE id = $1 AND distributor_id = $2", [input.shopId, input.distributorId], client);
     if (!shop) throw new RouteError("shop not found", 404);
@@ -5196,11 +5478,13 @@ export async function recordFieldVisit(input: {
       if (!inv) throw new RouteError("that invoice is not this shop's", 404);
     }
     const r = await client.query(
-      `INSERT INTO field_visits (distributor_id, shop_id, invoice_id, recorded_by, outcome, proposed_amount, proposed_date, note)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-      [input.distributorId, input.shopId, input.invoiceId, input.userId, input.outcome, input.proposedAmount, input.proposedDate, input.note]
+      `INSERT INTO field_visits (distributor_id, shop_id, invoice_id, recorded_by, outcome, proposed_amount, proposed_date, note, request_key)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       ON CONFLICT (distributor_id, recorded_by, request_key) WHERE request_key IS NOT NULL DO NOTHING RETURNING id`,
+      [input.distributorId, input.shopId, input.invoiceId, input.userId, input.outcome, input.proposedAmount, input.proposedDate, input.note, requestKey]
     );
-    return Number(r.rows[0].id);
+    if (r.rows[0]) return { id: Number(r.rows[0].id), duplicate: false };
+    return { id: (await fieldVisitForKey(input, requestKey!, client))!, duplicate: true };
   });
 }
 
@@ -5474,11 +5758,17 @@ export async function lookupInvoices(distributorId: number, query: string) {
 export async function pendingChecks(distributorId: number) {
   await expireStaleBkashAttempts(distributorId);
   const r = await qOne<{ cash_n: number; cash_sum: number; notes_n: number; notes_sum: number; visits_n: number; bkash_n: number; bkash_sum: number }>(
+    // v0.28.0 (FIN-10): cash entries, the rows Settlement lists under "Cash
+    // to verify" (listPendingCashPayments) — including cash reported
+    // without a bill, which the invoice view cannot see. cashN counts
+    // entries, not bills.
     `SELECT
-       (SELECT count(*)::int FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id
-          WHERE s.distributor_id = $1 AND f.pending_declarations > 0) AS cash_n,
-       (SELECT coalesce(sum(f.pending_declarations),0)::bigint FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id
-          WHERE s.distributor_id = $1) AS cash_sum,
+       (SELECT count(*)::int FROM payments p LEFT JOIN invoices i ON i.id = p.invoice_id JOIN shops s ON s.id = coalesce(i.shop_id, p.shop_id)
+          WHERE s.distributor_id = $1 AND p.source = 'CASH' AND NOT p.matched
+            AND NOT EXISTS (SELECT 1 FROM allocation_reversals r WHERE r.payment_id = p.id)) AS cash_n,
+       (SELECT coalesce(sum(p.amount),0)::bigint FROM payments p LEFT JOIN invoices i ON i.id = p.invoice_id JOIN shops s ON s.id = coalesce(i.shop_id, p.shop_id)
+          WHERE s.distributor_id = $1 AND p.source = 'CASH' AND NOT p.matched
+            AND NOT EXISTS (SELECT 1 FROM allocation_reversals r WHERE r.payment_id = p.id)) AS cash_sum,
        (SELECT count(*)::int FROM invoice_adjustments WHERE distributor_id = $1 AND status = 'submitted') AS notes_n,
        (SELECT coalesce(sum(amount),0)::bigint FROM invoice_adjustments WHERE distributor_id = $1 AND status = 'submitted') AS notes_sum,
        (SELECT count(*)::int FROM field_visits WHERE distributor_id = $1 AND reviewed_at IS NULL) AS visits_n,
@@ -5639,11 +5929,7 @@ export async function assignConfirmedCashSplit(tenant: number, actor: number, in
     if (payment.invoice_id !== null)
       return {error:"Cash already allocated. Review the payment history."};
 
-    const allocatedRow = await qOne<{total:number}>(`
-      SELECT coalesce(sum(child.amount),0)::int AS total
-      FROM cash_assignments ca JOIN payments child ON child.id=ca.allocation_payment_id
-      WHERE ca.payment_id=$1 AND child.matched`, [paymentId], client);
-    const alreadyAllocated = Number(allocatedRow?.total ?? 0);
+    const alreadyAllocated = await receiptAllocatedTx(client, paymentId);
     const remainderBefore = payment.amount - alreadyAllocated;
 
     // Idempotent retry: this request key already landed.

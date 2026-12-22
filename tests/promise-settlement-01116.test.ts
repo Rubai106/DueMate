@@ -96,7 +96,7 @@ test("item 1: every PromisePanel handler resets busy / reports network failure (
   assert.match(lockWith, /Couldn't reach the server/, "a network failure shows a plain-language verdict");
   // closeOut and recordDelivery have no busy flag, but a failed fetch
   // must still surface instead of throwing unhandled.
-  assert.match(panel, /async function closeOut[\s\S]*?catch \{\s*setCloseMsg\("Couldn't reach the server/, "closeOut reports a network failure");
+  assert.match(panel, /async function closeOut[\s\S]*?catch \{\s*setCloseMsg\(\{ ok: false, text: "Couldn't reach the server/, "closeOut reports a network failure");
   assert.match(panel, /async function recordDelivery[\s\S]*?catch \{\s*setDeliveryMsg\("✕ Couldn't reach the server/, "recordDelivery reports a network failure");
 });
 
@@ -157,9 +157,9 @@ test("item 2: each locked promise shows the exact promise amount, the outstandin
   // v0.27.2: the confirmed list markup lives in ConfirmedCommitments
   // (client component, so a late-delivery shift shows immediately).
   const list = src("app/ConfirmedCommitments.tsx");
-  assert.match(list, /Promised <b>\{formatTaka\(p\.amount\)\}<\/b>/, "the exact promise amount is shown");
-  assert.match(list, /Still owed on the invoice <b>\{formatTaka\(p\.outstanding\)\}<\/b>/, "the actual remaining balance is shown");
-  assert.match(list, /Promised for <b>\{formatDateBD\(p\.promisedDate\)\}<\/b>/, "the promised date is shown, formatted");
+  assert.match(list, />Promised<\/th>[\s\S]*\{formatTaka\(p\.amount\)\}/, "the exact promise amount is shown");
+  assert.match(list, />Still owed<\/th>[\s\S]*\{formatTaka\(p\.outstanding\)\}<\/td>/, "the actual remaining balance is shown");
+  assert.match(list, />Promised for<\/th>[\s\S]*\{formatDateBD\(p\.promisedDate\)\}/, "the promised date is shown, formatted");
 });
 
 test("item 2: outstanding balance is the invoice amount minus matched payments (behaviour)", async () => {
@@ -316,6 +316,7 @@ test("item 4d: closing a promise as KEPT generates a FRESH HMAC receipt that ver
   const shopId = await db.createShop("Receipt Shop", "01710000004", 50000);
   const invId = await db.createInvoice(shopId, "INV-RCPT-1", 15000, "2026-11-25");
   const promiseId = await db.createPromise(invId, 15000, "2026-11-25");
+  await db.recordPayment(invId, 15000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
   // The demo path: the PromisePanel's close-out posts to /api/promises/close.
   const closeRes = await closeRoute.POST(
     reqWithCookie("http://localhost/api/promises/close", bossCookie, {
@@ -374,8 +375,8 @@ test("item 5: every rendered date on the promises, settlement and verifier pages
   const settlement = src("app/dashboard/settlement/page.tsx");
   assert.match(settlement, /\{formatDateBD\(p\.paid_at\.slice\(0, 10\)\)\}/, "each payment's date is formatted");
   const blocks = src("app/SettlementBlocks.tsx");
-  assert.match(blocks, /formatDateBD\(p\.createdAt\.slice\(0, 10\)\)/, "pending-cash dates are formatted");
-  assert.match(blocks, /formatDateBD\(n\.createdAt\.slice\(0, 10\)\)/, "transaction-note dates are formatted");
+  assert.match(blocks, /formatDateBD\(dhakaDateOf\(p\.createdAt\)\)/, "pending-cash dates are formatted");
+  assert.match(blocks, /formatDateBD\(dhakaDateOf\(n\.createdAt\)\)/, "transaction-note dates are formatted");
   assert.doesNotMatch(blocks, /\.createdAt\.slice\(0, 10\)\}/, "no raw ISO date is rendered in the blocks");
   // Verifier page: the promised date.
   const verify = src("app/receipts/verify/page.tsx");

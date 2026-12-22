@@ -1,5 +1,5 @@
 import { aiAssistanceStatus, STATE_LABEL } from "@/lib/integrations";
-import { Chip } from "../kit";
+import { Card, Chip, Page, PageHeader, WithRail } from "../kit";
 import { listShops, listInvoices, getPermissionRecords, openDisputeReasons, invoicePaidTotals, netFace, isSampleScopeWorkspace , getPool } from "@/lib/db";
 import { practiceConsentGate } from "@/lib/consent";
 import LiveCall from "../../LiveCall";
@@ -70,42 +70,43 @@ export default async function PracticePage() {
   // v0.26.0: the same AI status Settings shows (lib/integrations.ts
   // aiAssistanceStatus), so the two pages can never disagree.
   const ai = await aiAssistanceStatus((sql, p) => getPool().query(sql, p as unknown[]), process.env, distributorId);
+  const sampleNote = demo ? "On this sample workspace, practice agreements are saved as sample records."
+    : "On your real records it changes nothing — no commitment, no dispute, no permission change, no pause. To follow up with a real retailer, use Who to contact.";
   return (
     <>
-      <TopBar section="practice" />
-      <div className="mx-auto max-w-[920px] px-5 pb-24 pt-5 min-[901px]:px-7">
-        <p role="note" className="rounded-md border border-[#e6c770] bg-[#fbf1d3] px-4 py-3 text-sm text-[#4a3500]">
-          <b>Practice — browser only, not a phone call.</b> Use this to practise a Bangla collection conversation in the browser.
-          {demo ? " On this sample workspace, practice agreements are saved as sample records."
-            : " On your real records it changes nothing — no commitment, no dispute, no permission change, no pause. To follow up with a real retailer, use Who to contact."}
-        </p>
-        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-hairline bg-surface px-3 py-2 text-sm" aria-label="AI status">
-          <span className="font-medium">AI assistance:</span>
-          <Chip tone={ai.state === "active" ? "ok" : ai.state === "configured_untested" ? "warn" : ai.state === "not_configured" ? "muted" : "stop"}>{STATE_LABEL[ai.state]}</Chip>
-          <span className="min-w-0 text-vault-muted">{ai.state === "active" ? "Typed and spoken practice are available."
-            : ai.state === "configured_untested" ? "Not tested yet — the first practice turn will show whether it works."
-            : ai.state === "not_configured" ? "Off — the sample script below works without AI."
-            : ai.fix ?? ai.detail}</span>
-          <a className="ml-auto text-sm font-semibold text-vault-gold hover:text-vault-goldsoft" href="/dashboard/settings#ai">Settings →</a>
-        </div>
-        <section aria-label="Practice conversation" className="mt-5">
-          <h2 className="text-lg font-semibold">Practise a conversation</h2>
-          <p className="mt-1 max-w-2xl text-sm text-vault-muted">
-            Type what a retailer might say, or speak if audio is switched on. Amounts, dates, refusals and disputes are decided by fixed rules, not by the AI.
-            Speech and text go to the AI provider only when you press a button here.
-          </p>
-          {practiceShops.length === 0 && (
-            <p className="mt-3 rounded-md border border-hairline bg-surface px-4 py-3 text-sm text-vault-muted">
-              No bill can be practised on right now. Held, disputed and settled bills are not listed for practice — pick this up again once a bill is open and clear, or work the held/disputed case from Follow-up.
+      <TopBar section="practice" hideTitle />
+      <Page>
+        <PageHeader title="Practise a conversation" sub={<><b className="font-semibold text-vault-ink">Practice — browser only, not a phone call.</b> {sampleNote}</>} />
+        <WithRail className="mt-5" rail={<>
+          <Card title="AI status" actions={<a className="text-sm font-semibold text-vault-gold hover:text-vault-goldsoft" href="/dashboard/settings#ai">Settings →</a>}>
+            <p className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="font-medium">AI assistance:</span>
+              <Chip tone={ai.state === "active" ? "ok" : ai.state === "configured_untested" ? "warn" : ai.state === "not_configured" ? "muted" : "stop"}>{STATE_LABEL[ai.state]}</Chip>
             </p>
-          )}
-          <div className="mt-4"><LiveCall shops={practiceShops} practice={!demo} /></div>
-        </section>
-        <details className="mt-8 rounded-md border border-hairline bg-vault-panel p-4">
-          <summary className="cursor-pointer text-sm font-semibold">Sample script — fixed wording, for training</summary>
-          <div className="mt-4"><CallPanel shops={practiceShops} /></div>
-        </details>
-      </div>
+            <p className="mt-1.5 text-sm text-vault-muted">{ai.state === "active" ? "Typed and spoken practice are available."
+              : ai.state === "configured_untested" ? "The first practice turn will show whether it works."
+              : ai.state === "not_configured" ? "The sample script works without AI."
+              : ai.fix ?? ai.detail}</p>
+          </Card>
+          <Card title="How practice works">
+            <ul className="grid list-disc gap-1.5 pl-4 text-sm text-vault-muted marker:text-hairline">
+              <li>You play the retailer: type what they might say, or speak if audio is on.</li>
+              <li>Amounts, dates, refusals and disputes are decided by fixed rules, not by the AI.</li>
+              <li>Speech and text go to the AI provider only when you press a button here.</li>
+            </ul>
+          </Card>
+        </>}>
+          {practiceShops.length === 0 ? (
+            <p className="rounded-xl border border-hairline bg-surface px-4 py-4 text-sm text-vault-muted shadow-card">
+              No bill can be practised on right now. Held, disputed and settled bills are not listed for practice — pick this up again once a bill is open and clear.
+            </p>
+          ) : <LiveCall shops={practiceShops} practice={!demo} />}
+          <details className="rounded-xl border border-hairline bg-surface shadow-card">
+            <summary className="min-h-11 cursor-pointer px-4 py-3 text-sm font-semibold">Sample script — fixed wording, for training</summary>
+            <div className="border-t border-hairline p-4"><CallPanel shops={practiceShops} /></div>
+          </details>
+        </WithRail>
+      </Page>
     </>
   );
 }

@@ -2,7 +2,8 @@
 // invoice, and every reason they may not, named separately with what to do
 // instead. Read-only; tenant-scoped (another workspace's invoice → null).
 import { getPool } from "./db.ts";
-import { consentKind, type ConsentRecord } from "./consent.ts";
+import { consentKind, NO_CONTACT_SQL, type ConsentRecord } from "./consent.ts";
+import { dhakaDateOf } from "./dates.ts";
 import { isUsableBDPhone, canonicaliseBDPhone } from "./phones.ts";
 import { bookkeepingGate } from "./workspace.ts";
 import { formatTaka } from "./format.ts";
@@ -53,7 +54,7 @@ export async function loadFollowUpCase(tenant: number, invoiceId: number, todayI
   if (!inv) return null;
   const shopId = n(inv.shop_id);
   const [perm, dispute, promise, proposal, last, owed, gate] = await Promise.all([
-    pool.query("SELECT * FROM shop_permissions WHERE shop_id=$1", [shopId]),
+    pool.query(`SELECT p.*, ${NO_CONTACT_SQL} AS no_contact FROM shop_permissions p WHERE p.shop_id=$1`, [shopId]),
     pool.query("SELECT id, reference, disputed_amount, category FROM disputes WHERE invoice_id=$1 AND status='OPEN' ORDER BY id DESC LIMIT 1", [invoiceId]),
     pool.query(`SELECT p.amount, p.promised_date::text AS d, p.status FROM promises p JOIN invoices i ON i.id=p.invoice_id
                  WHERE i.shop_id=$1 ORDER BY p.id DESC LIMIT 1`, [shopId]),
@@ -76,8 +77,9 @@ export async function loadFollowUpCase(tenant: number, invoiceId: number, todayI
     kind === "retailer" || kind === "attested" ? kind
     : kind === "demo" ? (demoDataset ? "demo" : "incomplete")
     : !rec ? "never"
+    : p.no_contact === true ? "withdrawn" // v0.28.0 (F13): one no-contact rule everywhere
     : rec.channel === "contact-change" ? "never" // v0.26.0: phone corrected — needs a new grant, not an opt-out
-    : rec.withdrawn_at ? (rec.channel.startsWith("retailer") ? "withdrawn" : "switched-off")
+    : rec.withdrawn_at || rec.calls_allowed !== 1 ? "switched-off"
     : "incomplete";
   const usable = isUsableBDPhone(inv.phone) ? canonicaliseBDPhone(inv.phone) : null;
   const d = dispute.rows[0];
@@ -86,7 +88,7 @@ export async function loadFollowUpCase(tenant: number, invoiceId: number, todayI
   if (!gate.ok) blocks.push({ key: "workspace", title: "Workspace restricted", detail: gate.error ?? "This workspace cannot record changes right now.",
     action: { text: "The owner should contact DueMate support. You can still record a retailer's request to stop contact." }, blocksCall: true, blocksCollection: true });
   if (consent === "withdrawn") blocks.push({ key: "withdrawn", title: "The retailer asked not to be contacted",
-    detail: `They withdrew permission${rec?.withdrawn_at ? " on " + rec.withdrawn_at.slice(0, 10) : ""}. Do not call or visit to ask about money.`,
+    detail: `They withdrew permission${rec?.withdrawn_at ? " on " + dhakaDateOf(rec.withdrawn_at) : ""}. Do not call or visit to ask about money.`,
     action: { text: "Only record a conversation if the retailer contacts you. They can grant permission again on their bill link." }, blocksCall: true, blocksCollection: false });
   if (!usable) blocks.push({ key: "no_phone", title: inv.phone ? "Invalid phone number" : "No phone number",
     detail: inv.phone ? `“${inv.phone}” is not a valid Bangladeshi mobile number.` : "No phone number is on file.",

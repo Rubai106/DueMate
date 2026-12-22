@@ -1,3 +1,5 @@
+import StrandedHolds from "../../StrandedHolds";
+import { strandedHolds } from "@/lib/escalations";
 import { consentVerdict } from "@/lib/consent";
 import {
   listShops, listInvoices, getPermissions, getPermissionRecords,
@@ -8,7 +10,8 @@ import { parseDeliveryRule } from "@/lib/rules";
 import PolicyPanel from "../../PolicyPanel";
 import DisputeResolveCard from "../../DisputeResolveCard";
 import HumanReviewCases from "../../HumanReviewCases";
-import { cardCls, Kicker, TopBar } from "../ui";
+import { TopBar } from "../ui";
+import { Page, PageHeader, secondaryBtn } from "../kit";
 import { dashboardSession } from "../tenant";
 import { disputeDetails, canDecideDisputes } from "@/lib/disputes";
 import { getPool } from "@/lib/db";
@@ -119,74 +122,88 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
     id: e.id, shopName: e.shop_name, invoiceNumber: e.invoice_number, summary: e.summary,
     assignee: e.assignee ?? "",
   }));
+  const stranded = filter ? [] : await strandedHolds(distributorId);
   const shownOpenCases = filter === "assigned" ? openCaseRows.filter((d) => d.assigned_to === meId) : openCaseRows;
   const shownEscalations = filter === "assigned" ? escalationRows.filter((e) => e.assignee === meUsername) : escalationRows;
   // Staff who can take an escalation (v0.11.8, gap 3): active accounts only.
   const staffNames = (await listUsers(distributorId)).filter((u) => u.active === 1).map((u) => u.username);
 
+  // v0.28.0: one list per group (open, human review, decided); a case opens in
+  // place, so the page shows every case before any form.
+  const card = "rounded-xl border border-hairline bg-surface shadow-card";
+  const head = "flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-hairline px-4 py-3";
+  const h2 = "text-[0.95rem] font-semibold text-vault-ink";
+  const note = "text-xs text-vault-muted";
   return (
     <>
-      <TopBar section="disputes" />
-
-      <div className="px-5 pb-24 pt-6 min-[901px]:px-7 min-[901px]:pt-[26px]">
-        <nav aria-label="Case filter" className="mb-4 flex flex-wrap gap-2 text-sm">
+      <TopBar section="disputes" hideTitle />
+      <Page>
+        <PageHeader title="Disputes" sub="What needs a person. A disputed bill stays paused until someone decides." />
+        <nav aria-label="Case filter" className="my-4 flex flex-wrap gap-2 text-sm">
           {([["All cases", "/dashboard/disputes", filter === null], ["Assigned to you", "/dashboard/disputes?filter=assigned", filter === "assigned"], ["Human review", "/dashboard/disputes?filter=human", filter === "human"]] as const).map(([label, href, on]) => (
-            <a key={href} href={href} aria-current={on ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full border px-4 font-semibold ${on ? "border-vault-gold bg-vault-gold text-white" : "border-hairline bg-paper text-vault-ink/80 hover:border-vault-gold hover:text-vault-ink"}`}>{label}</a>
+            <a key={href} href={href} aria-current={on ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full border px-4 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold sm:min-h-10 ${on ? "border-vault-gold bg-accent-soft text-vault-gold" : "border-hairline bg-surface text-vault-muted hover:border-vault-gold hover:text-vault-ink"}`}>{label}</a>
           ))}
-          {filter === "assigned" && <span className="inline-flex items-center text-vault-muted">Showing only cases assigned to you.</span>}
-          {filter === "human" && <span className="inline-flex items-center text-vault-muted">Human-review cases first, then open disputes.</span>}
         </nav>
-        {/* OPEN DISPUTES — first (v0.11.11, review item 19): this nav
-            item used to land on the policy block while the open
-            dispute itself lived on the Call Queue page. v0.11.16,
-            review item 8: the resolution card lives HERE now — the
-            reason, the human action (WhatsApp + what we agreed), the
-            resolution note and the resulting invoice state are all on
-            this page. A dispute is resolved without navigating to
-            another section; the queue page's card is only a demoted
-            sample-script leftover. */}
+        {/* OPEN DISPUTES — first (v0.11.11, review item 19). v0.11.16,
+            review item 8: each dispute is resolved here, without
+            navigating to another section. */}
         <div className="flex flex-col">
-        <section aria-label="Open disputes" className={cardCls + (filter === "human" ? " order-2 mt-6" : " order-1")}>
-          <Kicker>Open disputes</Kicker>
-          <h2 className="mt-2 font-vault text-[1.05rem] font-semibold">What needs a person</h2>
-          {openCount > 0 && <p className="mt-1 text-sm text-vault-muted">{openCount} open · oldest first{pages > 1 ? ` · page ${page} of ${pages}` : ""}</p>}
+        <section aria-labelledby="open-h" className={card + (filter === "human" ? " order-2 mt-5" : " order-1")}>
+          <div className={head}>
+            <h2 id="open-h" className={h2}>Open disputes · {filter === "assigned" ? shownOpenCases.length : openCount}</h2>
+            <p className={note}>{shownOpenCases.length > 0 && <>Oldest first{filter !== "assigned" && pages > 1 ? ` · page ${page} of ${pages}` : ""}</>}</p>
+          </div>
           {shownOpenCases.length === 0 ? (
-            <p className="mt-3 text-sm text-vault-muted">
+            <p className="px-4 py-4 text-sm text-vault-muted">
               {filter === "assigned"
                 ? "No open disputes are assigned to you."
                 : humanReviewCount > 0
-                ? `No open disputes. ${humanReviewCount} human-review case${humanReviewCount === 1 ? "" : "s"} still need${humanReviewCount === 1 ? "s" : ""} a person — listed right below, not buried in the controls.`
+                ? `No open disputes. ${humanReviewCount} human-review case${humanReviewCount === 1 ? "" : "s"} still need${humanReviewCount === 1 ? "s" : ""} a person.`
                 : "No open disputes — nothing waiting on a person."}
             </p>
           ) : (
-            <div className="mt-4 space-y-3">
+            <div className="divide-y divide-hairline">
               {shownOpenCases.map((d) => (
                 <DisputeResolveCard key={d.id} d={toCase(d)} reviewers={reviewers} canDecide={canDecideDisputes(role)} meId={meId} isOwner={role === "admin"} />
               ))}
             </div>
           )}
+          {filter !== "assigned" && pages > 1 && (
+            <nav aria-label="Dispute pages" className="flex gap-2 border-t border-hairline px-4 py-3">
+              {page > 1 && <a className={secondaryBtn} href={`?page=${page - 1}`}>Previous</a>}
+              {page < pages && <a className={secondaryBtn} href={`?page=${page + 1}`}>Next</a>}
+            </nav>
+          )}
         </section>
 
         {(filter === "assigned" ? shownEscalations.length > 0 : humanReviewCount > 0) && (
-          <section aria-label="Human review cases" className={cardCls + (filter === "human" ? " order-1" : " order-2 mt-6")}>
-            <Kicker>Human review · {filter === "assigned" ? shownEscalations.length : humanReviewCount} waiting</Kicker>
-            <p className="mt-1 text-sm text-vault-muted">These bills are paused for a person. Assign each case here, and mark it resolved once a person has handled it — closing a case unpauses its bill.</p>
-            <HumanReviewCases cases={shownEscalations} staffNames={staffNames} />
+          <section aria-label="Human review cases" className={card + (filter === "human" ? " order-1" : " order-2 mt-5")}>
+            <div className={head}>
+              <h2 className={h2}>Human review · {filter === "assigned" ? shownEscalations.length : humanReviewCount} waiting</h2>
+              <p className={note}>These bills are paused. Closing a case unpauses its bill.</p>
+            </div>
+            <div className="px-4 py-2"><HumanReviewCases cases={shownEscalations} staffNames={staffNames} /></div>
           </section>
         )}
         </div>
 
-        {filter !== "assigned" && pages > 1 && (
-          <nav aria-label="Dispute pages" className="mt-3 flex gap-4 text-sm">
-            {page > 1 && <a className="font-semibold text-vault-gold" href={`?page=${page - 1}`}>Previous</a>}
-            {page < pages && <a className="font-semibold text-vault-gold" href={`?page=${page + 1}`}>Next</a>}
-          </nav>
+        {stranded.length > 0 && (
+          <section aria-labelledby="stranded-h" className={card + " mt-5"}>
+            <div className={head}>
+              <h2 id="stranded-h" className={h2}>On hold with no open case · {stranded.length}</h2>
+              <p className={note}>The case is closed but the bill was left paused. Releasing it records no payment.</p>
+            </div>
+            <div className="px-4"><StrandedHolds holds={stranded} /></div>
+          </section>
         )}
+
         {!filter && decidedRows.length > 0 && (
-          <section aria-label="Decided disputes" className={cardCls + " mt-6"}>
-            <Kicker>Decided — kept on record</Kicker>
-            <p className="mt-1 text-sm text-vault-muted">Decisions are permanent. A later dispute on the same bill reopens the matter as a new case linked to this one.</p>
-            <div className="mt-3 space-y-3">
+          <section aria-labelledby="decided-h" className={card + " mt-5"}>
+            <div className={head}>
+              <h2 id="decided-h" className={h2}>Decided — kept on record</h2>
+              <p className={note}>Decisions are permanent. A later dispute opens a new case linked to the old one.</p>
+            </div>
+            <div className="divide-y divide-hairline">
               {decidedRows.map((d) => (
                 <DisputeResolveCard key={d.id} d={toCase(d)} reviewers={reviewers} canDecide={false} meId={meId} isOwner={false} />
               ))}
@@ -197,19 +214,19 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
         {/* Contact permission, delivery rules and human review — the
             controls that only live here, collapsed so the cases above
             stay the page. */}
-        <details open={humanReviewCount > 0} className="mt-10 rounded-md border border-hairline bg-vault-panel px-4 py-3">
-          <summary className="min-h-11 cursor-pointer py-2 font-semibold">Contact permission, delivery rules and human review</summary>
-          <p className="text-sm text-vault-muted">Call permission per shop, the late-delivery date-shift rule, and handing a case to a person. A person can always step in.</p>
-          <div className="mt-4">
-            <form method="get" className="mb-3 flex flex-wrap items-end gap-2 text-sm">
-              <label>Find a shop (name or phone)<input name="shop" defaultValue={shopQuery} className={inputCls + " mt-1"} /></label>
-              <button className="min-h-11 rounded-lg border border-hairline px-3" type="submit">Search</button>
-              <span className="text-xs text-vault-muted">{shopQuery ? `${policyTotal} matching shops` : `Shops with an open dispute (${policyTotal})`}{policyTotal > POLICY_SHOPS ? ` — first ${POLICY_SHOPS} shown` : ""}. Every shop's settings are on its retailer profile.</span>
+        <details open={humanReviewCount > 0} className={"group mt-5 px-4 py-2 " + card}>
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[0.95rem] font-semibold [&::-webkit-details-marker]:hidden">Contact permission, delivery rules and human review<span aria-hidden="true" className="text-vault-gold transition-transform group-open:rotate-90">›</span></summary>
+          <div className="border-t border-hairline py-4">
+            <p className="text-sm text-vault-muted">Settings for each shop, and handing a case to a person. A person can always step in.</p>
+            <form method="get" className="mb-4 mt-3 flex flex-wrap items-end gap-2 text-sm">
+              <label className="w-full font-medium sm:w-72">Find a shop (name or phone)<input name="shop" defaultValue={shopQuery} className={inputCls + " mt-1"} /></label>
+              <button className={secondaryBtn} type="submit">Search</button>
+              <span className="w-full text-xs text-vault-muted">{shopQuery ? `${policyTotal} matching shop${policyTotal === 1 ? "" : "s"}` : `Shops with an open dispute (${policyTotal})`}{policyTotal > POLICY_SHOPS ? ` — first ${POLICY_SHOPS} shown` : ""}. Every shop&apos;s settings are on its retailer profile.</span>
             </form>
             <PolicyPanel shops={policyShops} openCases={openCases} escalations={escalationRows} staffNames={staffNames} />
           </div>
         </details>
-      </div>
+      </Page>
     </>
   );
 }

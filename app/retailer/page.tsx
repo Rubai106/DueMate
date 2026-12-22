@@ -9,7 +9,7 @@ import { retailerShop, retailerInvoices, permissionForShop } from "@/lib/db";
 import { hasCallConsent, consentKind } from "@/lib/consent";
 import { getRetailerShopId } from "@/lib/retailer-links";
 import { bkashSandbox,bkashConfigured } from "@/lib/bkash";
-import { formatDateBD } from "@/lib/dates";
+import { formatDateBD, dhakaDateOf } from "@/lib/dates";
 import { retailerLangFromCookie, retailerStrings, fill } from "@/lib/retailer-i18n";
 import { ConfirmForm, DisputeForm, PayWithBkash, WeeklyCapForm, DeleteCallHistoryForm, ConsentGrantForm } from "./RetailerActions";
 import PasteLinkForm from "./PasteLinkForm";
@@ -22,7 +22,7 @@ import RetailerLanguageToggle from "./RetailerLanguageToggle";
 import BillChoices from "./BillChoices";
 // v0.16.0, P2 batch, audit J-P2-02: shared Vault atoms — this page
 // used to carry the old navy/gold card + button classes inline.
-import { inputCls, goldBtn, cardCls } from "@/lib/ui";
+import { inputCls, ghostBtn, cardCls } from "@/lib/ui";
 import { formatTaka } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -83,42 +83,32 @@ export default async function RetailerPage({
       ])
     : [[], [], []];
 
+  const head = (
+    <div className="flex items-center justify-between gap-3">
+      <p className="inline-flex min-w-0 items-center gap-2 text-sm font-semibold text-vault-gold"><span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-accent text-[0.85rem] font-extrabold text-white">D</span>{t.eyebrow}</p>
+      <RetailerLanguageToggle lang={lang} label={t.toggleLabel} />
+    </div>
+  );
   if (!shop) {
     return (
-      <main lang={lang === "bn" ? "bn" : "en"} className="relative z-10 mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-4 py-12 text-left">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="inline-flex items-center gap-2 text-sm font-semibold text-vault-gold"><span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-lg bg-accent text-[0.85rem] font-extrabold text-white">D</span>{t.eyebrow}</p>
-          <RetailerLanguageToggle lang={lang} label={t.toggleLabel} />
-        </div>
-        <h1 className="mt-5 font-display text-2xl font-bold">
+      <main lang={lang === "bn" ? "bn" : "en"} className="relative z-10 mx-auto w-full max-w-lg px-4 pb-16 pt-4 text-left sm:pt-16">
+        {head}
+        <h1 className="mt-6 font-display text-2xl font-bold leading-snug sm:mt-10">
           {t.hero}
         </h1>
-        <div className={`mt-8 w-full ${cardCls} text-left`}>
-          <p className="text-sm leading-relaxed text-[#454b42]">
-            {t.noShopIntro}
-          </p>
-          <p className="mt-3 text-sm leading-relaxed text-[#454b42]">
-            {t.noShopPhone}
-          </p>
-          <p className="mt-3 text-xs leading-relaxed text-muted">
-            {t.disclosureNoShop}
-          </p>
-        </div>
+        <p className="mt-3 text-base leading-relaxed">
+          {t.noShopIntro}
+        </p>
         {/* Paste-a-link (v0.11.11, review item 23): a retailer who has
             the link in another app can paste it here instead of
             tapping it — it opens the same confirmation page. */}
         <PasteLinkForm t={t} />
-        <p className="mt-6 w-full text-left text-xs leading-relaxed text-muted">
-          {t.afterOpen}
-        </p>
-        {staffViewing && <p className="mt-10">
-          <Link
-            href="/dashboard"
-            className="inline-block rounded-lg border border-hairline px-5 py-2.5 text-sm font-semibold text-vault-muted transition-colors hover:border-vault-gold hover:text-vault-ink"
-          >
-            {t.backLink}
-          </Link>
-        </p>}
+        <div className="mt-6 space-y-3 text-sm leading-relaxed text-vault-muted">
+          <p>{t.noShopPhone}</p>
+          <p>{t.disclosureNoShop}</p>
+          <p>{t.afterOpen}</p>
+        </div>
+        {staffViewing && <p className="mt-8"><Link href="/dashboard" className={`${ghostBtn} inline-flex min-h-11 items-center`}>{t.backLink}</Link></p>}
       </main>
     );
   }
@@ -142,39 +132,45 @@ export default async function RetailerPage({
       const resolutionNote = inv.status !== "DISPUTED" ? inv.resolution_note : null;
       const remaining = Number(inv.accounting_remainder ?? inv.amount);
       return (
-        <div key={inv.id} className={cardCls}>
-          {inv.historical_hold && <p role="status">{lang==="bn"?"পুরোনো পরিশোধ যাচাই হচ্ছে। এখন টাকা চাওয়া হবে না।":"Historical payment under review. Collection paused."} · {formatTaka(Number(inv.historical_amount)||0)}</p>}
+        <div key={inv.id} className="rounded-xl border border-hairline bg-vault-panel p-4 shadow-card sm:p-5">
           <div className="flex items-start justify-between gap-3">
-            <div>
-              <b className="font-display text-xl font-black">{inv.number}</b>
+            <div className="min-w-0">
+              <h3 className="text-base font-bold [overflow-wrap:anywhere]">{inv.number}</h3>
               <p className="mt-0.5 text-sm text-vault-muted">{fill(t.due, { date: formatDateBD(inv.due_date, lang) })}</p>
             </div>
-            <div className="text-right">
-              <b className="block font-display text-2xl font-black">{formatTaka(remaining)}</b><small>{lang === "bn" ? "মূল চালান" : "Original invoice"} {formatTaka(inv.amount)}</small><small className="block">{lang==="bn"?"যাচাইকৃত পরিশোধ":"Verified payments"} {formatTaka(Number(inv.allocated_total ?? 0))}</small>
-              {Number(inv.credited_total ?? 0) > 0 && <small className="block">{lang==="bn"?"অনুমোদিত ক্রেডিট নোট (ফেরত/ছাড়)":"Approved credit notes (returns/discounts)"} {formatTaka(Number(inv.credited_total))}</small>}
-              <span
-                className={`mt-1.5 inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${
-                  inv.status === "SETTLED"
-                    ? "bg-[#e3f1e6] text-[#1d5b2c] ring-[#bcdcc4]"
-                    : inv.status === "DISPUTED"
-                      ? "bg-[#fbe5e2] text-[#8e2318] ring-[#f0c1ba]"
+            <span
+              className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${
+                inv.status === "SETTLED"
+                  ? "bg-[#e3f1e6] text-[#1d5b2c] ring-[#bcdcc4]"
+                  : inv.status === "DISPUTED"
+                    ? "bg-[#fbe5e2] text-[#8e2318] ring-[#f0c1ba]"
+                    : inv.status === "OPEN"
+                      ? "bg-[#eef1ef] text-[#585d55] ring-[#ddd8cb]"
                       : "bg-[#fbf1d3] text-[#6b4a00] ring-[#ecd894]"
-                }`}
-              >
-                {inv.status === "SETTLED" ? t.statusSettled : inv.status === "DISPUTED" ? t.statusDisputed : inv.status === "OPEN" ? t.statusOpen : lang==="bn"?"আদায় স্থগিত":"Collection paused"}
-              </span>
-            </div>
+              }`}
+            >
+              {inv.status === "SETTLED" ? t.statusSettled : inv.status === "DISPUTED" ? t.statusDisputed : inv.status === "OPEN" ? t.statusOpen : lang==="bn"?"আদায় স্থগিত":"Collection paused"}
+            </span>
           </div>
+          {/* v0.28.0: what is owed first, then how it was worked out
+              (original − verified − approved credit). */}
+          <p className="mt-2"><span className="font-display text-[1.75rem] font-black leading-tight tabular-nums">{formatTaka(remaining)}</span> <span className="text-sm text-vault-muted">{lang === "bn" ? "বাকি" : "still owed"}</span></p>
+          <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+            <div className="flex gap-1.5"><dt className="text-vault-muted">{lang === "bn" ? "মূল চালান" : "Original invoice"}</dt><dd className="tabular-nums">{formatTaka(inv.amount)}</dd></div>
+            <div className="flex gap-1.5"><dt className="text-vault-muted">{lang==="bn"?"যাচাইকৃত পরিশোধ":"Verified payments"}</dt><dd className="tabular-nums">{formatTaka(Number(inv.allocated_total ?? 0))}</dd></div>
+            {Number(inv.credited_total ?? 0) > 0 && <div className="flex gap-1.5"><dt className="text-vault-muted">{lang==="bn"?"অনুমোদিত ক্রেডিট নোট (ফেরত/ছাড়)":"Approved credit notes (returns/discounts)"}</dt><dd className="tabular-nums">{formatTaka(Number(inv.credited_total))}</dd></div>}
+          </dl>
+          {inv.historical_hold && <p role="status" className="mt-3 rounded-lg border border-[#ecd894] bg-[#fdf6e2] px-3 py-2 text-sm text-[#5c4200]">{lang==="bn"?"পুরোনো পরিশোধ যাচাই হচ্ছে। এখন টাকা চাওয়া হবে না।":"Historical payment under review. Collection paused."} · {formatTaka(Number(inv.historical_amount)||0)}</p>}
 
           {proofs.filter(p=>p.invoice_number===inv.number).map(p=><p className="mt-2 flex flex-wrap items-center gap-2 text-sm" key={p.code}>{p.reversed?(lang==="bn"?"পরিশোধের বরাদ্দ প্রত্যাহার করা হয়েছে":"Payment allocation reversed"):p.kind==="payment"?(lang==="bn"?"বরাদ্দকৃত পরিশোধ":"Payment allocation"):(lang==="bn"?"প্রতিশ্রুতির প্রমাণ":"Agreement")} · {formatTaka(p.amount)}{p.kind==="commitment"&&(p.current_date||p.effective_date)?(lang==="bn"?` · ${formatDateBD(p.current_date||p.effective_date, lang)} তারিখের মধ্যে${p.current_date&&p.effective_date&&p.current_date!==p.effective_date?` (আগে ${formatDateBD(p.effective_date, lang)} ছিল, দেরি ডেলিভারির কারণে বদলেছে)`:""}`:` by ${formatDateBD(p.current_date||p.effective_date, lang)}${p.current_date&&p.effective_date&&p.current_date!==p.effective_date?` (moved from ${formatDateBD(p.effective_date, lang)} because delivery was late)`:""}`):""} <a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-white" href={`/receipts/verify?code=${encodeURIComponent(p.code)}`}>{p.code}</a></p>)}
           {confirmations.length > 0 && (
-            <p className="mt-3 text-sm text-accent">
+            <p className="mt-3 text-sm font-medium text-accent">
               ✓ {confirmations[0].balance_version!==null && inv.balance_version!==undefined && confirmations[0].balance_version!==inv.balance_version ? (lang==="bn"?"আগে নিশ্চিত করেছিলেন (হিসাব পরে বদলেছে)":"Earlier confirmation (balance has since changed)") : t.confirmed} {formatTaka(confirmations[0].amount)}
-              {confirmations[0].note ? ` — “${confirmations[0].note}”` : ""} ({formatDateBD(confirmations[0].created_at.slice(0, 10), lang)})
+              {confirmations[0].note ? ` — “${confirmations[0].note}”` : ""} ({formatDateBD(dhakaDateOf(confirmations[0].created_at), lang)})
             </p>
           )}
           {dispute && (
-            <p className="mt-3 rounded-xl border border-red-400/40 bg-red-400/10 px-4 py-3 text-sm text-[#b3261e]">
+            <p className="mt-3 rounded-lg border border-[#f0c1ba] bg-[#fdf1ef] px-3 py-2 text-sm leading-relaxed text-[#7c1f15]">
               {fill(t.disputeOpen, { reason: dispute })}
             </p>
           )}
@@ -192,13 +188,13 @@ export default async function RetailerPage({
             </p>
           )}
           <BillChoices key={`${inv.id}-${inv.status}-${inv.balance_version}`} bn={lang==="bn"} options={[
-            ...(inv.status === "OPEN" ? [{ key: "confirm", label: lang==="bn" ? "হিসাব ঠিক আছে — নিশ্চিত করি" : "The amount is right — confirm it",
+            ...(inv.status === "OPEN" ? [{ key: "confirm", label: lang==="bn" ? "হিসাব ঠিক আছে — নিশ্চিত করি" : "The amount is right — confirm it", short: lang==="bn" ? "হিসাব ঠিক আছে" : "The amount is right",
               node: <ConfirmForm key={inv.balance_version} balanceVersion={inv.balance_version!} invoiceId={inv.id} amount={remaining} t={t} alreadyConfirmed={Boolean(inv.confirmation && inv.confirmation.balance_version !== null && inv.confirmation.balance_version === inv.balance_version)} /> }] : []),
-            ...(inv.status === "OPEN" ? [{ key: "problem", label: lang==="bn" ? "বিলে সমস্যা আছে — জানাই" : "Something is wrong — report it",
+            ...(inv.status === "OPEN" ? [{ key: "problem", label: lang==="bn" ? "বিলে সমস্যা আছে — জানাই" : "Something is wrong — report it", short: lang==="bn" ? "বিলে সমস্যা আছে" : "Something is wrong",
               node: <DisputeForm invoiceId={inv.id} invoiceNumber={inv.number} remaining={remaining} t={t} /> }] : []),
-            ...(["OPEN","RETAILER_HOLD","DELIVERY_REVIEW"].includes(inv.status) ? [{ key: "plan", label: lang==="bn" ? "কবে দিতে পারব জানাই / সাহায্য চাই" : "Say when I can pay, or ask for help",
+            ...(["OPEN","RETAILER_HOLD","DELIVERY_REVIEW"].includes(inv.status) ? [{ key: "plan", label: lang==="bn" ? "কবে দিতে পারব জানাই / সাহায্য চাই" : "Say when I can pay, or ask for help", short: lang==="bn" ? "কবে দিতে পারব" : "Say when I can pay",
               node: <AgreementActions bill={inv.number} remaining={remaining} invoiceId={inv.id} version={inv.balance_version!} bn={lang==="bn"} held={inv.status!=="OPEN"}/> }] : []),
-            ...(inv.status === "OPEN" && bkashConfigured() ? [{ key: "bkash", label: lang==="bn" ? "bKash-এ পরিশোধ করি" : "Pay with bKash",
+            ...(inv.status === "OPEN" && bkashConfigured() ? [{ key: "bkash", label: lang==="bn" ? "bKash-এ পরিশোধ করি" : "Pay with bKash", minor: true,
               node: <PayWithBkash invoiceId={inv.id} amount={inv.amount} remaining={remaining} sandbox={bkashSandbox()} t={t} /> }] : []),
           ]} />
         </div>
@@ -206,107 +202,91 @@ export default async function RetailerPage({
     })
   );
 
+  // v0.28.0: on a phone the order is total → what waits for an answer → each
+  // bill → the retailer's own controls. On a wide screen those controls sit
+  // beside the bills instead of 1,500px below them.
+  const fold = "group rounded-xl border border-hairline bg-vault-panel px-4 shadow-card";
+  const foldHead = "flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 text-base font-semibold [&::-webkit-details-marker]:hidden";
+  const arrow = <span aria-hidden="true" className="text-vault-gold transition-transform group-open:rotate-90">›</span>;
   return (
-    <main lang={lang === "bn" ? "bn" : "en"} className="relative z-10 mx-auto max-w-xl px-4 pb-20 pt-4 text-left">
-      {/* v0.27.0: one column, one width; identity + language first, then
-          the total, then each bill as a card. */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="inline-flex items-center gap-2 text-sm font-semibold text-vault-gold"><span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-lg bg-accent text-[0.85rem] font-extrabold text-white">D</span>{t.eyebrow}</p>
-        <RetailerLanguageToggle lang={lang} label={t.toggleLabel} />
-      </div>
-      <h1 className="mt-4 font-display text-2xl font-bold leading-snug">
-        {t.hero}
-      </h1>
-      <p className="mt-1.5 text-sm leading-relaxed text-vault-muted">
-        {fill(t.shopIntro, { shop: shop.name })} · {distributor}
-      </p>
-      {!number && invoices.length > 0 && (
-        <section aria-label={lang==="bn" ? "মোট বাকি" : "Total owed"} className="mt-4 flex items-center gap-4 rounded-xl border border-hairline bg-vault-panel px-4 py-4 shadow-card">
-          <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent"><svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7.5V18a2 2 0 0 0 2 2h14V9.5H6A2 2 0 0 1 4 7.5Zm0 0A2 2 0 0 1 6 5.5h11v4" /><circle cx="16.5" cy="14.8" r="1" /></svg></span>
-          <span className="min-w-0">
-            <span className="block text-sm text-vault-muted">{lang==="bn" ? "মোট বাকি" : "Total still owed"}</span>
-            <span className="block font-display text-3xl font-black tabular-nums">{formatTaka(owedTotal)}</span>
-            <span className="block text-sm text-vault-muted">{lang==="bn" ? `${openCount}টি বিল · শুধু যাচাই করা পরিশোধ বাদ দেওয়া হয়েছে` : `${openCount} unpaid bill${openCount === 1 ? "" : "s"} · only verified payments are deducted`}</span>
-          </span>
-        </section>
-      )}
-      <RetailerAgreements bn={lang==="bn"} proposals={retailerProposals} commitments={retailerCommitments} disputes={retailerDisputes} />
-      {invoices.length > 0 && (
-        <div className="mt-4 space-y-4 text-left">
-          {invoiceCards}
+    <main lang={lang === "bn" ? "bn" : "en"} className="relative z-10 mx-auto w-full max-w-xl px-4 pb-16 pt-3 text-left lg:max-w-[1080px] lg:px-6 lg:pt-6">
+      {head}
+      <div className="mt-4 grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:mt-8 lg:grid-cols-[minmax(0,1fr)_350px] lg:gap-8">
+        <div className="grid min-w-0 gap-4">
+          <div>
+            <h1 className="font-display text-2xl font-bold leading-snug">
+              {t.hero}
+            </h1>
+            <p className="mt-1 text-sm text-vault-muted"><b className="font-semibold text-vault-ink">{shop.name}</b> · {distributor}</p>
+          </div>
+          {!number && invoices.length > 0 && (
+            <section aria-label={lang==="bn" ? "মোট বাকি" : "Total owed"} className="rounded-xl bg-accent-deep px-4 py-4 text-white sm:px-5">
+              <p className="text-sm text-white/85">{lang==="bn" ? "মোট বাকি" : "Total still owed"}</p>
+              <p className="font-display text-[2.25rem] font-black leading-tight tabular-nums">{formatTaka(owedTotal)}</p>
+              <p className="mt-0.5 text-sm text-white/85">{lang==="bn" ? `${openCount}টি বিল · শুধু যাচাই করা পরিশোধ বাদ দেওয়া হয়েছে` : `${openCount} unpaid bill${openCount === 1 ? "" : "s"} · only verified payments are deducted`}</p>
+            </section>
+          )}
+          <RetailerAgreements bn={lang==="bn"} proposals={retailerProposals} commitments={retailerCommitments} disputes={retailerDisputes} />
+          {invoices.length > 0 && (
+            <section aria-labelledby="bills-h" className="grid gap-4">
+              <h2 id="bills-h" className="-mb-1 text-lg font-bold">{lang==="bn" ? "আপনার বিল" : "Your bills"}</h2>
+              {invoiceCards}
+            </section>
+          )}
+          {invoices.length === 0 && (
+            <p className="rounded-xl border border-hairline bg-vault-panel px-4 py-3 text-sm text-vault-muted">
+              {number
+                ? fill(t.noInvoiceNumber, { number, shop: shop.name })
+                : fill(t.noInvoices, { shop: shop.name })}
+            </p>
+          )}
+          {(invoices.length > 1 || number) && (
+            <form method="get" className="flex flex-wrap items-end gap-2">
+              <label className="min-w-0 flex-1 basis-40 text-sm font-medium">{t.invoiceLabel}
+                <input name="number" defaultValue={number} placeholder={t.invoicePlaceholder} className={inputCls + " mt-1"} />
+              </label>
+              <button className={`${ghostBtn} min-h-11`}>{t.findInvoice}</button>
+            </form>
+          )}
         </div>
-      )}
 
-      <RetailerExplainer bn={lang==="bn"} distributor={distributor ?? ""} />
+        <aside className="grid min-w-0 gap-4">
+          {/* v0.19.0, item A1 — strict consent: the retailer grants, on
+              their own link page, that DueMate may call them about their
+              bills. The grant (version + timestamp) is what the call
+              gate requires; a staff toggle alone no longer authorises
+              a call. v0.12.1 (audit J-P1-06): who may call, and where the
+              retailer's choice goes, is stated right above that choice. */}
+          <section className={cardCls}>
+            {await (async () => {
+              const rec = await permissionForShop(shop.id);
+              const kind = consentKind(rec);
+              const source = kind === "retailer" ? "link" as const
+                : kind === "attested" ? (rec?.channel === "retailer-in-person" ? "in-person" as const : "phone" as const)
+                : null;
+              return <ConsentGrantForm t={t} alreadyGranted={hasCallConsent(rec)} source={source} disclosure={t.disclosureShop} />;
+            })()}
+          </section>
 
-      <details className={`mt-4 w-full ${cardCls} text-left`}>
-        <summary className="cursor-pointer font-semibold">{lang==="bn" ? "আমার সাপ্তাহিক সীমা" : "My weekly limit"}</summary>
-        <p className="mb-2 mt-3 text-sm">{(scope?.members??1)>1 ? (lang==="bn"?"অনুমোদিত যৌথ সীমা":"Verified shared limit") : (lang==="bn"?"শুধু এই দোকানের সীমা। যৌথ সীমা যাচাই হয়নি।":"This shop only. Shared capacity unverified.")}</p>
-        <WeeklyCapForm key={shop.weekly_cap} currentCap={shop.weekly_cap} t={t} />
-        <CapacityLink bn={lang==="bn"} members={scope?.members??1}/>
-      </details>
+          <RetailerExplainer bn={lang==="bn"} intro={fill(t.shopIntro, { shop: shop.name })} />
 
-      {/* v0.12.1, post-§16 owner-approved batch (audit J-P1-06,
-          disclosure copy only): where the retailer's voice and words
-          go when DueMate calls. Disclosure only — no retention or
-          deletion behaviour changes here. */}
-      <p className="mt-3 text-xs leading-relaxed text-vault-muted">
-        {t.disclosureShop}
-      </p>
+          <details className={fold}>
+            <summary className={foldHead}>{lang==="bn" ? "আমার সাপ্তাহিক সীমা" : "My weekly limit"}{arrow}</summary>
+            <div className="border-t border-hairline py-3">
+              <p className="mb-3 text-sm text-vault-muted">{(scope?.members??1)>1 ? (lang==="bn"?"অনুমোদিত যৌথ সীমা":"Verified shared limit") : (lang==="bn"?"শুধু এই দোকানের সীমা। যৌথ সীমা যাচাই হয়নি।":"This shop only. Shared capacity unverified.")}</p>
+              <WeeklyCapForm key={shop.weekly_cap} currentCap={shop.weekly_cap} t={t} />
+              <CapacityLink bn={lang==="bn"} members={scope?.members??1}/>
+            </div>
+          </details>
 
-      {/* v0.19.0, item A1 — strict consent: the retailer grants, on
-          their own link page, that DueMate may call them about their
-          bills. The grant (version + timestamp) is what the call
-          gate requires; a staff toggle alone no longer authorises
-          a call. */}
-      <div className={`mt-6 w-full ${cardCls} text-left`}>
-        {await (async () => {
-          const rec = await permissionForShop(shop.id);
-          const kind = consentKind(rec);
-          const source = kind === "retailer" ? "link" as const
-            : kind === "attested" ? (rec?.channel === "retailer-in-person" ? "in-person" as const : "phone" as const)
-            : null;
-          return <ConsentGrantForm t={t} alreadyGranted={hasCallConsent(rec)} source={source} />;
-        })()}
+          <details className={fold}>
+            <summary className={foldHead}>{lang==="bn" ? "আমার রেকর্ড মুছুন" : "Delete my conversation records"}{arrow}</summary>
+            <div className="border-t border-hairline py-3"><DeleteCallHistoryForm t={t} /></div>
+          </details>
+
+          {staffViewing && <Link href="/dashboard" className={`${ghostBtn} inline-flex min-h-11 items-center justify-self-start`}>{t.backLink}</Link>}
+        </aside>
       </div>
-
-      <details className={`mt-4 w-full ${cardCls} text-left`}>
-        <summary className="cursor-pointer font-semibold">{lang==="bn" ? "আমার রেকর্ড মুছুন" : "Delete my conversation records"}</summary>
-        <div className="mt-3"><DeleteCallHistoryForm t={t} /></div>
-      </details>
-
-      <form
-        method="get"
-        className={`mt-6 ${cardCls} text-left`}
-      >
-        <label className="block text-xs text-vault-muted">{t.invoiceLabel}</label>
-        <input
-          name="number"
-          defaultValue={number}
-          placeholder={t.invoicePlaceholder}
-          className={inputCls + " mt-2"}
-        />
-        <button className={`${goldBtn} mt-4 w-full`}>
-          {t.findInvoice}
-        </button>
-      </form>
-
-      {invoices.length === 0 && (
-        <p className="mt-6 rounded-xl border border-hairline bg-vault-panel px-4 py-3 text-sm text-vault-muted">
-          {number
-            ? fill(t.noInvoiceNumber, { number, shop: shop.name })
-            : fill(t.noInvoices, { shop: shop.name })}
-        </p>
-      )}
-
-      {staffViewing && <div className="mt-10">
-        <Link
-          href="/dashboard"
-          className="inline-block rounded-lg border border-hairline px-5 py-2.5 text-sm font-semibold text-vault-muted transition-colors hover:border-vault-gold hover:text-vault-ink"
-        >
-          {t.backLink}
-        </Link>
-      </div>}
     </main>
   );
 }

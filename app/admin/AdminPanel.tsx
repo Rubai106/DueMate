@@ -3,8 +3,12 @@ import { useState } from "react";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms live in
 // the shared module now — this file used to carry its own copies in
 // the old navy/gold tokens.
-import { inputCls, goldBtn, ghostBtn, cardCls, displayUsername } from "@/lib/ui";
+import { inputCls, goldBtn, ghostBtn, displayUsername } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
+import { ROLE_LABEL, isRole } from "@/lib/roles";
+import { Card, Chip, SectionLabel } from "../dashboard/kit";
+import { FormMessage } from "../login/AuthShell";
+import PasswordInput from "../login/PasswordInput";
 
 export interface AdminUser {
   id: number;
@@ -15,12 +19,16 @@ export interface AdminUser {
   created_at: string;
 }
 
-export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[] }) {
+// v0.28.0: the list says who is who — your own account, active accounts,
+// disabled ones — and the result of an action shows where it was taken.
+export default function AdminPanel({ initialUsers, me, title = "Members" }: { initialUsers: AdminUser[]; me: string; title?: string }) {
   const [users, setUsers] = useState<AdminUser[]>(initialUsers);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState("staff");
   const [msg, setMsg] = useState<string | null>(null);
+  const [created, setCreated] = useState<string | null>(null);
+  const [rowBusy, setRowBusy] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
@@ -34,22 +42,22 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
   }
 
   async function createUser() {
-    setMsg(null);
+    setCreated(null);
     setBusy(true);
     const res = await fetch("/api/users", {
       method: "POST",
       headers: { ...csrfHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ username, password, role }),
-    });
-    const data = await res.json().catch(() => ({}));
+    }).catch(() => null);
+    const data = res ? await res.json().catch(() => ({})) : { error: "Could not reach the server — check your connection and try again" };
     setBusy(false);
-    if (!res.ok) {
-      setMsg(`✕ ${data.error ?? "Could not create the account"}`);
+    if (!res?.ok) {
+      setCreated(`✕ ${data.error ?? "Could not create the account"}`);
       return;
     }
     setUsername("");
     setPassword("");
-    setMsg(`✓ Account created for ${data.user.username} — they must change their password on first sign-in.`);
+    setCreated(`✓ Account created for ${data.user.username} — they must change their password on first sign-in.`);
     await refresh();
   }
 
@@ -66,16 +74,20 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
     }
     setConfirmingId(null);
     setMsg(null);
+    setRowBusy(user.id);
     const res = await fetch(`/api/users/${user.id}`, {
       method: "PATCH",
       headers: { ...csrfHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ active: !user.active }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
+    }).catch(() => null);
+    const data = res ? await res.json().catch(() => ({})) : { error: "Could not reach the server — check your connection and try again" };
+    setRowBusy(null);
+    if (!res?.ok) {
       setMsg(`✕ ${data.error ?? "Could not change the account"}`);
       return;
     }
+    // Moves between Active and Disabled at once, not after the refresh lands.
+    setUsers((prev) => prev.map((u) => (u.id === user.id ? { ...u, active: data.user.active } : u)));
     setMsg(
       data.user.active
         ? `✓ ${displayUsername(data.user.username)} is enabled again.`
@@ -84,107 +96,80 @@ export default function AdminPanel({ initialUsers }: { initialUsers: AdminUser[]
     await refresh();
   }
 
-  return (
-    <div className="space-y-6">
-      <div className={`${cardCls} text-left`}>
-        <p className="font-mono text-[11px] text-vault-muted">Staff accounts</p>
-        <div className="mt-3 space-y-2">
-          {users.map((u) => {
-            const soleAdmin =
-              u.active &&
-              u.role === "admin" &&
-              users.filter((x) => x.active && x.role === "admin").length === 1;
-            const confirming = confirmingId === u.id;
-            return (
-              <div key={u.id} className="rounded-xl border border-hairline px-4 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-sm">
-                    <b>{displayUsername(u.username)}</b>{" "}
-                    <span className="text-vault-muted">· {u.role}</span>{" "}
-                    <span className={u.active ? "text-accent" : "text-[#b3261e]"}>
-                      · {u.active ? "enabled" : "disabled"}
-                    </span>{" "}
-                    <span className="text-vault-muted">
-                      · {u.passwordChanged ? "password set" : "must change password"}
-                    </span>
-                  </div>
-                  <button onClick={() => toggleActive(u)} disabled={soleAdmin}
-                    title={soleAdmin ? "The only active admin cannot be disabled — add another admin first" : undefined}
-                    className={ghostBtn + (soleAdmin ? " cursor-not-allowed opacity-50" : "")}>
-                    {u.active ? (confirming ? "Confirm disable" : "Disable") : "Enable"}
-                  </button>
-                </div>
-                {soleAdmin && (
-                  <p className="mt-2 text-xs leading-relaxed text-[#7a5500]">
-                    This is the only active admin, so it cannot be disabled — add another admin first, or nobody could manage accounts.
-                  </p>
-                )}
-                {confirming && !soleAdmin && (
-                  <p className="mt-2 text-xs leading-relaxed text-[#7a5500]">
-                    Disabling signs this account out everywhere. Tap “Confirm disable” again to do it.
-                  </p>
-                )}
-              </div>
-            );
-          })}
-          {users.length === 0 && (
-            <p className="text-sm text-vault-muted">No staff accounts yet.</p>
-          )}
+  const row = (u: AdminUser) => {
+    const soleAdmin = u.active && u.role === "admin" && users.filter((x) => x.active && x.role === "admin").length === 1;
+    const confirming = confirmingId === u.id, self = u.username === me;
+    return (
+      <li key={u.id} className="py-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold [overflow-wrap:anywhere]">{displayUsername(u.username)}</p>
+            <p className="mt-0.5 text-[0.8rem] text-vault-muted">{isRole(u.role) ? ROLE_LABEL[u.role] : u.role}</p>
+          </div>
+          <div className="flex items-center gap-3">
+            {u.active && !u.passwordChanged && <Chip tone="warn">Must change password</Chip>}
+            {/* The server refuses disabling your own account, so no button is offered. */}
+            {!self && (
+              <button type="button" onClick={() => toggleActive(u)} disabled={soleAdmin} aria-label={`${u.active ? (confirming ? "Confirm disable" : "Disable") : "Enable"} ${displayUsername(u.username)}`}
+                aria-busy={rowBusy === u.id} className={`${ghostBtn} min-h-11 ${confirming ? "border-[#b3261e] text-[#8e2318]" : ""}`}>
+                {rowBusy === u.id ? "Saving…" : u.active ? (confirming ? "Confirm disable" : "Disable") : "Enable"}
+              </button>
+            )}
+            {confirming && <button type="button" onClick={() => setConfirmingId(null)} className={`${ghostBtn} min-h-11`}>Cancel</button>}
+          </div>
         </div>
-        {msg && <p className="mt-3 text-sm text-vault-muted">{msg}</p>}
-      </div>
+        {soleAdmin && <p className="mt-1.5 text-xs leading-relaxed text-vault-muted">This is the only active admin, so it cannot be disabled — add another owner first.</p>}
+        {confirming && !soleAdmin && <p role="status" className="mt-1.5 text-xs leading-relaxed text-[#7a5500]">Disabling signs this account out everywhere. Their records stay. You can enable it again later.</p>}
+      </li>
+    );
+  };
+  const mine = users.filter((u) => u.username === me), active = users.filter((u) => u.active && u.username !== me), disabled = users.filter((u) => !u.active && u.username !== me);
 
-      <div className={`${cardCls} text-left`}>
-        <p className="font-mono text-[11px] text-vault-muted">Create an account</p>
-        <p className="mt-2 text-xs leading-relaxed text-vault-muted">
-          New accounts must change their password on first sign-in before any staff feature works.
-        </p>
-        <label className="mt-4 block text-xs text-vault-muted">
-          Username
-          <input
-            className={inputCls + " mt-1"}
-            type="text"
-            autoComplete="off"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-          />
-        </label>
-        <label className="mt-3 block text-xs text-vault-muted">
-          Password (at least 8 characters)
-          <input
-            className={inputCls + " mt-1"}
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
-        <label className="mt-3 block text-xs text-vault-muted">
-          Role
-          <select
-            className={inputCls + " mt-1"}
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
-          >
-            <option value="staff" className="text-black">Staff — disputes, calls, deliveries, bKash</option>
-            <option value="accountant" className="text-black">Accountant — imports, payments, credit notes, exports</option>
-            <option value="sr" className="text-black">SR (field) — only the shops on their routes</option>
-            <option value="admin" className="text-black">Admin — staff plus manage accounts</option>
-          </select>
-        </label>
-        <button
-          onClick={createUser}
-          disabled={busy || !username || password.length < 8}
-          className={`${goldBtn} mt-4 w-full`}
-        >
-          Create account
-        </button>
-        {(!username || password.length < 8) && (
-          <p className="mt-2 text-xs leading-relaxed text-vault-muted">
-            Enter a username and a password of at least 8 characters to create the account.
-          </p>
-        )}
+  return (
+    <Card id="members" title={title}>
+      {mine.length > 0 && <><SectionLabel>Your account</SectionLabel><ul className="mb-3">{mine.map(row)}</ul></>}
+      <div className={mine.length ? "border-t border-hairline pt-4" : ""}>
+        <SectionLabel count={active.length}>Active</SectionLabel>
+        {active.length ? <ul className="divide-y divide-hairline">{active.map(row)}</ul> : <p className="py-3 text-sm text-vault-muted">Nobody else yet. Send an invitation to add your first team member.</p>}
       </div>
-    </div>
+      {disabled.length > 0 && <div className="mt-2 border-t border-hairline pt-4"><SectionLabel count={disabled.length}>Disabled</SectionLabel><ul className="divide-y divide-hairline">{disabled.map(row)}</ul></div>}
+      <div className={msg ? "mb-3 mt-2" : ""}><FormMessage msg={msg} /></div>
+
+      {/* The invitation is the normal way in; this is for someone without a
+          mobile number to hand. */}
+      <details className="group -mx-4 -mb-3 border-t border-hairline px-4">
+        <summary className="flex min-h-12 cursor-pointer items-center text-sm font-semibold text-vault-gold hover:text-vault-goldsoft">Create an account with a temporary password</summary>
+        <form className="grid gap-4 pb-5 pt-1 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (!busy) void createUser(); }}>
+          <label className="block text-sm font-medium">
+            Username
+            <input className={inputCls + " mt-1.5 font-normal"} type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} />
+          </label>
+          <label className="block text-sm font-medium">
+            Role
+            <select className={inputCls + " mt-1.5 font-normal"} value={role} onChange={(e) => setRole(e.target.value)}>
+              <RoleOptions />
+            </select>
+          </label>
+          <PasswordInput label="Temporary password" autoComplete="new-password" value={password} onChange={setPassword} hint="At least 8 characters. They must change it when they first sign in." />
+          <div className="sm:pt-[1.85rem]"><button type="submit" disabled={busy || !username || password.length < 8} className={`${goldBtn} min-h-11`}>{busy ? "Creating…" : "Create account"}</button></div>
+          {(username || password) && (!username || password.length < 8) && (
+            <p className="text-xs text-vault-muted sm:col-span-2">Enter a username and a password of at least 8 characters to create the account.</p>
+          )}
+          <div className={created ? "sm:col-span-2" : "hidden"}><FormMessage msg={created} /></div>
+        </form>
+      </details>
+    </Card>
+  );
+}
+
+/** The same four roles, in the same words, wherever one is chosen. */
+export function RoleOptions() {
+  return (
+    <>
+      <option value="staff">Staff — follow-up, disputes, cash</option>
+      <option value="accountant">Accountant — imports, credit notes, exports</option>
+      <option value="sr">SR (field) — only the shops on their routes</option>
+      <option value="admin">Owner — everything, including this team</option>
+    </>
   );
 }

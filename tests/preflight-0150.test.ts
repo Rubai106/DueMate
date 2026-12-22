@@ -45,6 +45,10 @@ const deadProbe = async () => ({ reachable: false, ok: false });
 // shop names / invoice numbers, exact counts (5 shops / 5 invoices /
 // 2 promises / 1 receipt / 1 dispute).
 const bossId = await db.createUser("boss", auth.hashPassword("bosspass1"), "admin");
+// v0.28.0 (AUTH-4): preflight is for the platform admin; an ordinary owner is refused below.
+await db.getPool().query("UPDATE users SET is_platform_admin=true WHERE id=$1", [bossId]);
+const ownerId = await db.createUser("plain-owner", auth.hashPassword("ownerpass1"), "admin", 1);
+await db.setUserPassword(ownerId, auth.hashPassword("ownerpass1"), new Date().toISOString());
 await db.setUserPassword(bossId, auth.hashPassword("bosspass1"), new Date().toISOString());
 const d1Id = await db.createUser("demo-staff-d1", auth.hashPassword("demo-d1-staff"), "staff", 1);
 await db.setUserPassword(d1Id, auth.hashPassword("demo-d1-staff"), new Date().toISOString());
@@ -199,6 +203,11 @@ test("preflight: admin route is admin-only and returns the same checks", async (
     new Request("http://localhost/api/admin/preflight", withCsrf( { headers: { cookie: staffCookie } })),
   );
   assert.equal(asStaff.status, 403);
+  const ownerCookie = await loginSession("plain-owner", "ownerpass1");
+  const asOwner = await preflightRoute.GET(
+    new Request("http://localhost/api/admin/preflight", withCsrf( { headers: { cookie: ownerCookie } })),
+  );
+  assert.equal(asOwner.status, 403, "a workspace owner is not the platform admin");
 
   const bossCookie = await loginSession("boss", "bosspass1");
   const asAdmin = await preflightRoute.GET(

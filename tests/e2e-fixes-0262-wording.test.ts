@@ -56,7 +56,7 @@ test("version stamp: package version, Settings footer reads it, changelogs entry
   const pkg = JSON.parse(read("package.json")) as { version: string };
   // v0.27.0 (UI/UX refresh) bumped the package; the v0.26.2 changelog
   // entries below must still be there.
-  assert.equal(pkg.version, "0.27.2"); // v0.27.2 remaining-E2E fixes
+  assert.equal(pkg.version, "0.28.0"); // v0.28.0 product readiness
   const settings = read("app/dashboard/settings/page.tsx");
   assert.match(settings, /import pkg from "\.\.\/\.\.\/\.\.\/package\.json"/);
   assert.match(settings, /<footer[^>]*>DueMate v\{pkg\.version\}<\/footer>/);

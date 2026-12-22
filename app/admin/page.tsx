@@ -11,7 +11,9 @@ import WorkspaceConsole from "./WorkspaceConsole";
 import DocsSettingsPanel from "./DocsSettingsPanel";
 // v0.16.0, P2 batch, audit J-P2-02: shared Vault atoms — the cards
 // and buttons used to be the old navy/gold versions inline here.
-import { goldBtn, cardCls } from "@/lib/ui";
+import { goldBtn } from "@/lib/ui";
+import Wordmark from "../Wordmark";
+import { Notice, Page, PageHeader, WithRail } from "../dashboard/kit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -29,93 +31,87 @@ export default async function AdminPage() {
   // /admin remains the platform operator's console (workspaces, plans).
   if (session && session.role === "admin" && !session.isPlatformAdmin && !me.mustChangePassword) redirect("/dashboard/team");
 
-  return (
-    <main className="relative z-10 mx-auto max-w-2xl px-5 pb-24 pt-16 text-center">
-      <p className="font-mono text-[11px] text-vault-gold">DueMate · Staff admin</p>
-      <h1 className="mt-4 font-display text-4xl font-black sm:text-5xl">
-        Staff{" "}accounts.
-      </h1>
-
-      <div className="mt-8">
-        {!session || session.role !== "admin" ? (
-          <div className={`${cardCls} text-left`}>
-            <p className="text-sm leading-relaxed text-vault-muted">
-              This page is for admins only. Sign in as admin first.
-            </p>
-            <a
-              href="/login"
-              className={`${goldBtn} mt-4 inline-block`}
-            >
-              Sign in as admin →
-            </a>
-          </div>
-        ) : me.mustChangePassword ? (
-          <div className={`${cardCls} text-left`}>
-            <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-sm text-[#7a5500]">
-              Change your password to continue — staff features stay locked until then.
-            </p>
-            <a
-              href="/login"
-              className={`${goldBtn} mt-4 inline-block`}
-            >
-              Change password →
-            </a>
-          </div>
-        ) : (
-          // v0.11.16, tenant isolation (review P0): an admin manages
-          // only their own distributor's accounts. v0.21.0: the
-          // invite panel is the same scope; the workspace console
-          // renders ONLY for the platform admin — a self-registered
-          // owner never sees another workspace.
-          <div className="space-y-6">
-            <AdminPanel
-              initialUsers={(await listUsers(session.distributorId)).map(toPublicUser)}
-            />
-            <InvitePanel
-              initialInvites={(await listStaffInvites(session.distributorId)).map(toPublicInvite)}
-            />
-            {session.isPlatformAdmin && <DocsSettingsPanel />}
-            {session.isPlatformAdmin && (
-              <WorkspaceConsole
-                ownDistributorId={session.distributorId}
-                initialPlans={(await listPlans()).map((p) => ({ ...p, priceLabel: planPriceLabel(p) }))}
-                initialRateCards={await listRateCards()}
-                initialAiCost={await aiCostReport()}
-                initialWorkspaces={await (async () => {
-                  const rows = await listWorkspacesForPlatform();
-                  const plans = await effectivePlanSummaries(rows.map((w) => w.id));
-                  return rows.map((w) => ({
-                  plan: plans.get(w.id) ?? null,
-                  id: w.id,
-                  name: w.name,
-                  status: workspaceStatus(w),
-                  ownerName: w.owner_name ?? "",
-                  ownerMobile: w.owner_mobile ?? "",
-                  ownerContactVerified: Boolean(w.owner_mobile_verified_at),
-                  createdAt: w.created_at,
-                  trialEndsAt: w.trial_ends_at,
-                  trialDaysLeft: trialDaysLeft(w),
-                  approvedAt: w.approved_at,
-                  suspendedAt: w.suspended_at,
-                  shops: Number(w.shop_count),
-                  invoices: Number(w.invoice_count),
-                  users: Number(w.user_count),
-                  }));
-                })()}
-              />
-            )}
-          </div>
-        )}
-      </div>
-
-      <div className="mt-6">
-        <a
-          href="/dashboard"
-          className="inline-block rounded-lg border border-hairline px-5 py-2.5 text-sm font-semibold text-vault-muted transition-colors hover:border-vault-gold hover:text-vault-ink"
-        >
-          ← Back to the dashboard
-        </a>
-      </div>
-    </main>
+  const frame = (body: React.ReactNode) => (
+    <div className="min-h-screen bg-vault-navy font-vaultbody text-vault-ink antialiased">
+      <header className="border-b border-hairline bg-surface">
+        <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-5 min-[901px]:px-7">
+          <Wordmark size="md" href="/dashboard" />
+          <a href="/dashboard" className="inline-flex min-h-11 items-center text-sm font-semibold text-vault-muted hover:text-vault-ink">← Back to the dashboard</a>
+        </div>
+      </header>
+      <main><Page>{body}</Page></main>
+    </div>
   );
+
+  if (!session || session.role !== "admin") return frame(<>
+    <PageHeader title="Staff accounts" />
+    <div className="mt-5 max-w-xl"><Notice tone="info">This page is for admins only. Sign in as admin first.</Notice><a href="/login" className={`${goldBtn} mt-4 min-h-11`}>Sign in as admin</a></div>
+  </>);
+  if (me.mustChangePassword) return frame(<>
+    <PageHeader title="Staff accounts" />
+    <div className="mt-5 max-w-xl"><Notice>Change your password to continue — staff features stay locked until then.</Notice><a href="/login" className={`${goldBtn} mt-4 min-h-11`}>Change password</a></div>
+  </>);
+
+  // v0.11.16, tenant isolation (review P0): an admin manages only their own
+  // distributor's accounts. v0.21.0: the workspace console renders ONLY for
+  // the platform admin — a self-registered owner never sees another workspace.
+  const users = (await listUsers(session.distributorId)).map(toPublicUser);
+  const invites = (await listStaffInvites(session.distributorId)).map(toPublicInvite);
+  const team = <AdminPanel me={session.username} title="Staff accounts" initialUsers={users} />;
+  if (!session.isPlatformAdmin) return frame(<>
+    <PageHeader title="Staff accounts" />
+    <WithRail className="mt-5" rail={<InvitePanel initialInvites={invites} />}>{team}</WithRail>
+  </>);
+
+  const [rows, plans, rateCards, aiCost] = await Promise.all([listWorkspacesForPlatform(), listPlans(), listRateCards(), aiCostReport()]);
+  const planOf = await effectivePlanSummaries(rows.map((w) => w.id));
+  const workspaces = rows.map((w) => ({
+    plan: planOf.get(w.id) ?? null,
+    id: w.id,
+    name: w.name,
+    status: workspaceStatus(w),
+    ownerName: w.owner_name ?? "",
+    ownerMobile: w.owner_mobile ?? "",
+    ownerContactVerified: Boolean(w.owner_mobile_verified_at),
+    createdAt: w.created_at,
+    trialEndsAt: w.trial_ends_at,
+    trialDaysLeft: trialDaysLeft(w),
+    approvedAt: w.approved_at,
+    suspendedAt: w.suspended_at,
+    shops: Number(w.shop_count),
+    invoices: Number(w.invoice_count),
+    users: Number(w.user_count),
+  }));
+  const count = (s: string) => workspaces.filter((w) => w.status === s).length;
+  const trials = count("trial"), suspended = count("suspended");
+
+  // v0.28.0: the console used to be one 4,000px centred column with the
+  // operator's own staff on top. Workspaces come first, as one row each; the
+  // forms used once a month are folded; the operator's own team sits last.
+  return frame(<>
+    <PageHeader title="Platform console" sub="Every workspace, the plans they can be given, and what AI use costs." />
+    <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-hairline bg-hairline shadow-card lg:grid-cols-4">
+      {([["Workspaces", workspaces.length, ""], ["On trial", trials, trials ? "waiting for approval" : ""], ["Suspended", suspended, ""],
+        ["AI requests without a price", aiCost.unpricedEvents, `of ${aiCost.totalEvents} measured`]] as const).map(([k, v, note]) => (
+        <div key={k} className="bg-surface px-4 py-3">
+          <dt className="text-xs font-medium text-vault-muted">{k}</dt>
+          <dd className="mt-0.5 text-[1.3rem] font-semibold leading-tight tabular-nums">{v}{note && <span className="ml-1.5 text-xs font-normal text-vault-muted">{note}</span>}</dd>
+        </div>
+      ))}
+    </dl>
+    <div className="mt-5 grid gap-5">
+      <WorkspaceConsole
+        ownDistributorId={session.distributorId}
+        initialPlans={plans.map((p) => ({ ...p, priceLabel: planPriceLabel(p) }))}
+        initialRateCards={rateCards}
+        initialAiCost={aiCost}
+        initialWorkspaces={workspaces}
+      />
+      <div className="grid items-start gap-5 lg:grid-cols-2 xl:grid-cols-3">
+        {team}
+        <InvitePanel initialInvites={invites} />
+        <DocsSettingsPanel />
+      </div>
+    </div>
+  </>);
 }

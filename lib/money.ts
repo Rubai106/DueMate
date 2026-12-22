@@ -23,7 +23,8 @@
 //                disputed bill, help requests, delivery/allocation and
 //                historical reviews. Not asked for until the hold ends.
 //                owed = collectible + disputed + on_hold, always.
-//   reported     cash staff or SRs reported that the owner has not verified.
+//   reported     cash staff or SRs reported that the owner has not verified,
+//                including cash reported without naming a bill (v0.28.0).
 //                Never part of any total above until verified.
 //   committed    confirmed (retailer-locked) commitments not yet past their date.
 //   proposed     proposals waiting for the retailer's own answer.
@@ -68,6 +69,12 @@ const POSITION_SQL = `
            count(*) FILTER (WHERE remaining > 0) AS open_invoices,
            count(*) FILTER (WHERE collectible > 0 AND due_date < $2::date) AS overdue_invoices
       FROM f GROUP BY shop_id
+  ), u AS (
+    -- v0.28.0 (FIN-10): pending cash with no bill; f only sees bills.
+    SELECT p.shop_id, sum(p.amount) AS reported FROM payments p JOIN shops s ON s.id = p.shop_id
+     WHERE s.distributor_id = $1 AND p.invoice_id IS NULL AND p.source = 'CASH' AND NOT p.matched
+       AND NOT EXISTS (SELECT 1 FROM allocation_reversals r WHERE r.payment_id = p.id)
+       AND ($3::int[] IS NULL OR p.shop_id = ANY($3::int[])) GROUP BY p.shop_id
   ), c AS (
     SELECT i.shop_id, sum(p.amount) AS committed FROM promises p JOIN invoices i ON i.id = p.invoice_id
      WHERE i.distributor_id = $1 AND p.status = 'LOCKED' AND p.promised_date >= $2::date
@@ -80,11 +87,11 @@ const POSITION_SQL = `
   SELECT s.id AS shop_id,
          coalesce(m.owed,0)::bigint AS owed, coalesce(m.collectible,0)::bigint AS collectible,
          coalesce(m.overdue,0)::bigint AS overdue, coalesce(m.disputed,0)::bigint AS disputed,
-         coalesce(m.reported,0)::bigint AS reported, coalesce(m.pending_credits,0)::bigint AS pending_credits,
+         (coalesce(m.reported,0) + coalesce(u.reported,0))::bigint AS reported, coalesce(m.pending_credits,0)::bigint AS pending_credits,
          coalesce(c.committed,0)::bigint AS committed, coalesce(q.proposed,0)::bigint AS proposed,
          coalesce(q.proposals,0)::int AS proposals,
          coalesce(m.open_invoices,0)::int AS open_invoices, coalesce(m.overdue_invoices,0)::int AS overdue_invoices
-    FROM shops s LEFT JOIN m ON m.shop_id = s.id LEFT JOIN c ON c.shop_id = s.id LEFT JOIN q ON q.shop_id = s.id
+    FROM shops s LEFT JOIN m ON m.shop_id = s.id LEFT JOIN u ON u.shop_id = s.id LEFT JOIN c ON c.shop_id = s.id LEFT JOIN q ON q.shop_id = s.id
    WHERE s.distributor_id = $1 AND ($3::int[] IS NULL OR s.id = ANY($3::int[]))`;
 
 const n = (v: unknown) => Number(v ?? 0);

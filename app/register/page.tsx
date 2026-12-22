@@ -5,9 +5,13 @@
 // Next stamps (segment config is ignored in client components).
 import { useEffect, useState } from "react";
 import { isUsableBDPhone } from "@/lib/phones";
-import { inputCls, goldBtn, cardCls } from "@/lib/ui";
+import { inputCls, goldBtn } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
-import Wordmark from "@/app/Wordmark";
+import AuthShell, { FormMessage } from "../login/AuthShell";
+import PasswordInput from "../login/PasswordInput";
+
+const LABEL = "block text-sm font-medium text-ink";
+const GAP = " mt-1.5 font-normal";
 
 // Self-serve registration (v0.21.0). Plain and honest copy: what the
 // trial includes, what the limits are, and what unlocks after
@@ -66,96 +70,62 @@ export default function RegisterPage() {
   const started = businessName || ownerName || mobile || password || consent;
 
   return (
-    <main className="relative z-10 mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 py-12 text-center">
-      <Wordmark />
-      <h1 className="mt-6 font-display text-4xl font-black">
-        Create your workspace
-      </h1>
-      {/* v0.27.0: the trial terms as chips; the two limits stay in words. */}
-      <ul className="mx-auto mt-4 flex max-w-md flex-wrap justify-center gap-2 text-xs font-semibold text-accent">
-        <li className="rounded-full bg-accent-soft px-3 py-1">30-day free trial</li>
-        <li className="rounded-full bg-accent-soft px-3 py-1">Up to 20 shops</li>
-        <li className="rounded-full bg-accent-soft px-3 py-1">Up to 100 invoices</li>
-      </ul>
-      <p className="mx-auto mt-3 max-w-sm text-[0.82rem] leading-relaxed text-vault-muted">
-        bKash links unlock after approval. The Bangla AI conversation is practice-only training, not a live negotiator.
-      </p>
-
-      <div className={`${cardCls} mt-8 w-full text-left`}>
-        <label className="block text-xs text-vault-muted">
+    <AuthShell title="Create your workspace"
+      sub={<>Already have one?{" "}<a href="/login" className="font-semibold text-vault-gold hover:text-vault-goldsoft">Sign in</a></>}
+      aside={<TrialFacts />}>
+      <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); if (ready && !busy) void register(); }}>
+        <label className={LABEL}>
           Business name
-          <input
-            className={inputCls + " mt-1"}
-            type="text"
-            autoComplete="organization"
-            placeholder="e.g. Rahman Traders"
-            value={businessName}
-            onChange={(e) => setBusinessName(e.target.value)}
-          />
+          <input className={inputCls + GAP} type="text" autoComplete="organization" placeholder="e.g. Rahman Traders" value={businessName} onChange={(e) => setBusinessName(e.target.value)} />
         </label>
-        <label className="mt-3 block text-xs text-vault-muted">
+        <label className={LABEL}>
           Your name
-          <input
-            className={inputCls + " mt-1"}
-            type="text"
-            autoComplete="name"
-            value={ownerName}
-            onChange={(e) => setOwnerName(e.target.value)}
-          />
+          <input className={inputCls + GAP} type="text" autoComplete="name" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
         </label>
-        <label className="mt-3 block text-xs text-vault-muted">
-          Mobile number — your sign-in name
-          <input
-            className={inputCls + " mt-1"}
-            type="tel"
-            autoComplete="tel"
-            inputMode="tel"
-            placeholder="01712345678"
-            value={mobile}
-            onChange={(e) => setMobile(e.target.value)}
-          />
-        </label>
-        <label className="mt-3 block text-xs text-vault-muted">
-          Password — 8+ characters
-          <input
-            className={inputCls + " mt-1"}
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && ready && register()}
-          />
-        </label>
-        <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-sm leading-relaxed text-vault-muted">
-          <input
-            type="checkbox"
-            className="mt-1 h-4 w-4 flex-none accent-[#136a4f]"
-            checked={consent}
-            onChange={(e) => setConsent(e.target.checked)}
-          />
+        <div>
+          <label className={LABEL}>
+            Mobile number
+            <input className={inputCls + GAP} type="tel" autoComplete="tel" inputMode="tel" placeholder="01712345678" aria-describedby="mobile-hint" value={mobile} onChange={(e) => setMobile(e.target.value)} />
+          </label>
+          <p id="mobile-hint" className="mt-1.5 text-xs text-muted">This is your sign-in name.</p>
+        </div>
+        <PasswordInput label="Password" autoComplete="new-password" value={password} onChange={setPassword} hint="At least 8 characters." />
+        <label className="flex cursor-pointer items-start gap-3 text-sm leading-relaxed text-[#3f4a44]">
+          <input type="checkbox" className="mt-1 h-[18px] w-[18px] flex-none accent-[#136a4f]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
           <span>
             I accept the{" "}
             <a href="/terms" target="_blank" rel="noopener" className="font-semibold text-vault-gold hover:text-vault-goldsoft">terms of use</a> and{" "}
-            <a href="/privacy" target="_blank" rel="noopener" className="font-semibold text-vault-gold hover:text-vault-goldsoft">privacy notice</a>, and I am
-            authorised to create a workspace for this business.
+            <a href="/privacy" target="_blank" rel="noopener" className="font-semibold text-vault-gold hover:text-vault-goldsoft">privacy notice</a>, and I am authorised to create a workspace for this business.
           </span>
         </label>
-        <button onClick={register} disabled={busy || !ready} className={`${goldBtn} mt-5 w-full`}>
-          {busy ? "Creating your workspace…" : "Create your workspace"}
-        </button>
-        {!ready && !busy && started && (
-          <p role="status" className="mt-2 text-xs leading-relaxed text-vault-muted">
-            To continue: {problems.join("; ")}.
+        <FormMessage msg={msg} />
+        <div>
+          <button type="submit" disabled={busy || !ready} className={`${goldBtn} min-h-12 w-full`}>{busy ? "Creating your workspace…" : "Create your workspace"}</button>
+          <p role="status" className="mt-2 min-h-[1.25rem] text-xs leading-relaxed text-muted">
+            {!ready && !busy && started ? `To continue: ${problems.join("; ")}.` : ""}
           </p>
-        )}
-        {msg && <p className="mt-3 text-sm text-vault-muted">{msg}</p>}
-        <p className="mt-4 text-center text-sm text-vault-muted">
-          Already have a workspace?{" "}
-          <a href="/login" className="font-semibold text-vault-gold hover:text-vault-goldsoft">
-            Sign in
-          </a>
-        </p>
-      </div>
-    </main>
+        </div>
+      </form>
+    </AuthShell>
+  );
+}
+
+// What the trial includes, before signing up rather than discovered after.
+function TrialFacts() {
+  return (
+    <>
+      <h2 className="text-[1.35rem] font-extrabold leading-snug tracking-[-0.02em]">30-day free trial</h2>
+      <dl className="mt-5 divide-y divide-hairline border-y border-hairline text-sm">
+        {([
+          ["Included", "Up to 20 shops and up to 100 invoices"],
+          ["Cost", "No card. Pricing is not set yet, and nobody is charged during the pilot"],
+          ["After approval", "bKash links unlock and the trial limits lift. We confirm your number with you first"],
+          ["Bangla AI", "The conversation is practice-only training, not a live negotiator"],
+        ] as const).map(([k, v]) => (
+          <div key={k} className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-3 py-3"><dt className="font-semibold">{k}</dt><dd className="leading-relaxed text-muted">{v}</dd></div>
+        ))}
+      </dl>
+      <p className="mt-4 text-sm leading-relaxed text-muted">Nothing is shared with a retailer until you send it.</p>
+    </>
   );
 }
