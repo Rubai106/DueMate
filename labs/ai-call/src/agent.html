@@ -1,0 +1,47 @@
+<!doctype html><meta charset="utf-8"><title>DueMate AI caller</title><script src="/jssip.js"></script><p>AI caller. Leave this window open.</p><button>on</button>
+<script>
+/* global JsSIP, lab */
+let ua, session, ctx, out, far, gone;
+window.connect = (password) => new Promise((ok, no) => {
+  ctx = new AudioContext(); out = ctx.createMediaStreamDestination();
+  ua = new JsSIP.UA({ sockets: [new JsSIP.WebSocketInterface("ws://127.0.0.1:8088/ws")], uri: "sip:agent@127.0.0.1", password, register: false, session_timers: false });
+  ua.on("connected", () => ok()); ua.on("disconnected", (e) => no(new Error("calling server unreachable: " + (e?.reason ?? "")))); ua.start();
+});
+window.place = (id, target) => {
+  far = null; let end; gone = new Promise((k) => { end = k; });
+  session = ua.call(`sip:${target}@127.0.0.1`, { mediaStream: out.stream, pcConfig: { iceServers: [] }, eventHandlers: {
+    progress: (e) => { if (e.response?.status_code === 180) lab(id, "ringing"); },
+    accepted: () => lab(id, "accepted"),
+    confirmed: () => {
+      far = session.connection.getReceivers().map((x) => x.track).find((x) => x?.kind === "audio") ?? null;
+      if (far) { const el = new Audio(); el.muted = true; el.srcObject = new MediaStream([far]); el.play().catch(() => {}); } // Chrome only decodes audio that is being played
+      lab(id, "connected");
+    },
+    failed: (e) => { end(); lab(id, "failed", { code: e.message?.status_code ?? null, cause: e.cause, by: e.originator }); },
+    ended: (e) => { end(); lab(id, "ended", { cause: e.cause, by: e.originator }); },
+  } });
+};
+window.say = async (url) => {
+  const buf = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+  const s = ctx.createBufferSource(); s.buffer = buf; s.connect(out); s.start();
+  await Promise.race([new Promise((k) => { s.onended = k; }), gone]); try { s.stop(); } catch {}
+};
+// One turn of listening. Returns { heard: [best, ...other guesses], speechEndedAt } or { error }.
+window.listen = ({ silenceMs = 7000, settleMs = 900, maxMs = 20000 } = {}) => new Promise((done) => {
+  const r = new webkitSpeechRecognition(); r.lang = "bn-BD"; r.continuous = true; r.interimResults = true; r.maxAlternatives = 5;
+  let guesses = [], last = 0, timer, error = null, final = false;
+  const stopIn = (ms) => { clearTimeout(timer); timer = setTimeout(() => r.stop(), ms); };
+  const hard = setTimeout(() => r.stop(), maxMs), dead = setTimeout(() => finish(), maxMs + 5000);
+  const finish = () => { clearTimeout(timer); clearTimeout(hard); clearTimeout(dead); done(error && !guesses.length ? { error } : { heard: guesses, speechEndedAt: last || null }); };
+  r.onresult = (v) => {
+    const all = [...v.results]; final = all.every((x) => x.isFinal);
+    guesses = [...new Set([0, 1, 2, 3, 4].map((k) => all.map((x) => (x[k] ?? x[0]).transcript.trim()).join(" ")))].filter(Boolean);
+    last = Date.now(); stopIn(final ? settleMs : 2000);
+  };
+  r.onerror = (e) => { if (!["no-speech", "aborted"].includes(e.error)) error = e.error; };
+  r.onend = finish; gone.then(() => r.abort());
+  if (!far || far.readyState !== "live") { error = "no-audio"; return finish(); }
+  try { r.start(far); stopIn(silenceMs); } catch (e) { error = String(e); finish(); }
+});
+window.hangup = () => { try { session.terminate(); } catch {} };
+</script>

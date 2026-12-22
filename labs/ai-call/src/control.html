@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DueMate call test</title>
+<style>
+body{font:16px/1.5 system-ui,"Noto Sans Bengali",sans-serif;margin:0;background:#f7f5ef;color:#1d2a24}main{max-width:720px;margin:auto;padding:24px 16px}
+h1{font-size:24px;margin:0}section{background:#fff;border:1px solid #ddd8c9;border-radius:12px;padding:16px;margin-top:16px}label{display:block;font-weight:600}
+select,button{font:inherit;min-height:44px;border-radius:8px;border:1px solid #8a917f;padding:0 14px;background:#fff}button.go{background:#14532d;color:#fff;border-color:#14532d;font-weight:600}
+button:focus-visible,select:focus-visible{outline:3px solid #b7791f;outline-offset:2px}.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.muted{color:#5a6259;font-size:14px}
+.out{font-size:22px;font-weight:700}ol{padding-left:0;list-style:none}li{margin:6px 0}.ai{color:#14532d}
+</style><main><h1>DueMate call test</h1><p class="muted">Invented data. Calls the Linphone app on your own phone through this PC. Not a mobile or WhatsApp call.</p>
+<section><div class="row"><div><label for="when">Call রহিম স্টোর</label><select id="when"><option value="0">Now</option><option value="30">In 30 seconds</option><option value="60">In 1 minute</option><option value="300">In 5 minutes</option></select></div><button class="go" id="go">Schedule AI call</button></div><p id="msg" role="status" class="muted"></p></section>
+<div id="list" aria-live="polite"></div></main>
+<script>
+const T="__TOKEN__",$=(i)=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
+const post=(u,b)=>fetch(u,{method:"POST",headers:{"x-lab-token":T},body:JSON.stringify(b)});
+const O={proposal:"New proposal awaiting review",payment_reported:"Payment reported, awaiting verification",dispute:"Dispute raised",callback_requested:"Callback requested",human_requested:"Wants to speak to a person",contact_declined:"Contact declined",wrong_person:"Wrong person",unclear:"Unclear, needs a person",no_response:"Answered, but said nothing",hung_up:"Hung up before finishing"};
+$("go").onclick=async()=>{$("go").disabled=true;const r=await post("/schedule",{key:crypto.randomUUID(),inSeconds:Number($("when").value)});$("msg").textContent=r.ok?"Scheduled. You can leave this page.":"Could not schedule: "+await r.text();$("go").disabled=false;draw()};
+let seen="";async function draw(){let c;try{c=await(await fetch("/calls")).json()}catch{$("msg").textContent="The call program is not running.";return}const s=JSON.stringify(c);if(s===seen)return;seen=s;$("list").replaceChildren(...c.map(v=>{const b=el("section");b.append(el("div","muted",new Date(v.scheduledFor).toLocaleString()+(v.seconds?` · ${v.seconds} seconds`:"")),el("div","out",v.outcome?O[v.outcome.outcome]:v.status));
+if(v.outcome?.amount)b.append(el("div","",`৳${v.outcome.amount.toLocaleString("en-IN")}`+(v.outcome.date?` on ${new Date(v.outcome.date).toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",timeZone:"UTC"})}`:"")+(v.outcome.readBackConfirmed?" · read back, retailer said yes":"")));
+if(v.outcome?.outcome==="proposal")b.append(el("div","muted","This is a proposal, not a promise or a payment."));if(v.error)b.append(el("div","muted",v.error));
+b.append(el("div","muted",v.events.map(e=>e.status).join(" → ")));const o=el("ol");for(const l of v.transcript)o.append(el("li",l.who,`${l.who==="ai"?"AI":"Retailer"}: ${l.silent?"(silence)":l.text}`));b.append(o);
+if(["Scheduled","Calling","Ringing","Connected"].includes(v.status)){const x=el("button","","Cancel");x.onclick=()=>post("/cancel",{id:v.id});b.append(x)}return b}))}
+draw();setInterval(draw,1000);
+</script></html>
