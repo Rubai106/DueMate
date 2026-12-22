@@ -81,7 +81,7 @@ test("v0.11.17: promise panel retry is a ghost button", () => {
   const src = app("PromisePanel.tsx");
   assert(!src.includes("underline"), "PromisePanel still has underlined text");
   assert(src.includes("Retry loading the ways to pay"), "retry action is gone");
-  assert(src.includes("setOptionsError(null); setOptions([]); router.refresh();"), "retry lost its action");
+  assert(src.includes("setOptionsError(null); setOptions([]); refresh();"), "retry lost its action");
   assert(src.includes("ghostBtn"), "PromisePanel retry is not on a button style");
 });
 

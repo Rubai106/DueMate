@@ -373,12 +373,12 @@ export async function retailerShop(id:number) {
   return qOne<ShopRow>("SELECT s.*,b.weekly_cap FROM shops s JOIN businesses b ON b.id=s.business_id WHERE s.id=$1",[id]);
 }
 export async function retailerInvoices(shopId:number, number?:string) {
-  return q<InvoiceRow & {confirmation:{amount:number;note:string;created_at:string}|null;dispute_reason:string|null;resolution_note:string|null}>(`
+  return q<InvoiceRow & {confirmation:{amount:number;note:string;created_at:string;balance_version:number|null}|null;dispute_reason:string|null;resolution_note:string|null}>(`
     SELECT f.*,to_jsonb(cf) AS confirmation,
       (SELECT reason FROM disputes WHERE invoice_id=f.id AND status='OPEN' ORDER BY id DESC LIMIT 1) AS dispute_reason,
       (SELECT resolution_note FROM disputes WHERE invoice_id=f.id AND status='RESOLVED' ORDER BY id DESC LIMIT 1) AS resolution_note
     FROM invoice_financial_state f LEFT JOIN LATERAL (
-      SELECT amount,note,created_at FROM confirmations WHERE invoice_id=f.id AND balance_version=f.balance_version ORDER BY id DESC LIMIT 1
+      SELECT amount,note,created_at,balance_version FROM confirmations WHERE invoice_id=f.id ORDER BY id DESC LIMIT 1
     ) cf ON true WHERE shop_id=$1 AND ($2::text IS NULL OR upper(number)=upper($2)) ORDER BY due_date,id`,[shopId,number||null]);
 }
 export async function invoiceById(id:number,shopId?:number) {
@@ -1236,7 +1236,7 @@ export async function confirmCashPaymentAtomic(paymentId: number, tenant?:number
     const paidTotal = await paidTotalForInvoiceTx(client, payment.invoice_id!);
     const { outcome, excess } = cashOutcome(paidTotal, netFace(invoice));
     const settled = outcome !== "installment";
-    if (settled) await settleInvoiceTx(client, payment.invoice_id!);
+    if (settled) await settleInvoiceTx(client, payment.invoice_id!); else await closeFulfilledPromisesTx(client, payment.invoice_id!);
     return {
       ok: true,
       paymentId,
@@ -1496,6 +1496,32 @@ async function closeLockedPromisesForInvoiceTx(client: pg.PoolClient, invoiceId:
       [p.id]
     );
     await mintReceiptForPromiseTx(client, p.id);
+  }
+}
+
+
+/** v0.27.1: a promise is fulfilled when verified allocated payments
+ * received after it was locked cover its amount — even when the
+ * invoice still has a balance. Sequential promises share the pool
+ * in promised-date order, so one payment cannot keep two promises. */
+async function closeFulfilledPromisesTx(client: pg.PoolClient, invoiceId: number): Promise<void> {
+  await expireOverduePromisesTx(client, dhakaTodayISO(), invoiceId);
+  const promises = await q<{id:number;amount:number;created_at:string}>(
+    `SELECT id,amount,created_at FROM promises WHERE invoice_id=$1
+     AND (status='LOCKED' OR (status='BROKEN' AND expired_at IS NOT NULL))
+     ORDER BY promised_date,id`,[invoiceId],client);
+  let consumed = 0;
+  for (const p of promises) {
+    const paid = Number((await client.query(
+      `SELECT coalesce(sum(amount),0) AS total FROM allocated_payments
+       WHERE invoice_id=$1 AND matched_at >= $2::timestamptz`,[invoiceId,p.created_at])).rows[0].total);
+    if (paid - consumed >= p.amount) {
+      await client.query(`UPDATE promises SET status='KEPT' WHERE id=$1
+        AND (status='LOCKED' OR (status='BROKEN' AND expired_at IS NOT NULL))`,[p.id]);
+      await client.query("UPDATE instalment_plans SET status='KEPT' WHERE promise_id=$1",[p.id]);
+      await mintReceiptForPromiseTx(client,p.id);
+      consumed += p.amount;
+    } else break;
   }
 }
 
@@ -1924,7 +1950,7 @@ export async function settleBkashPaymentAtomic(
     const paidTotal = await paidTotalForInvoiceTx(client, invoiceId);
     const { outcome } = cashOutcome(paidTotal, netFace(invoice));
     const settled = outcome !== "installment";
-    if (settled) await settleInvoiceTx(client, invoiceId);
+    if (settled) await settleInvoiceTx(client, invoiceId); else await closeFulfilledPromisesTx(client, invoiceId);
     return {
       settled,
       paymentId,
@@ -2201,7 +2227,7 @@ export async function applyPaymentReconciliation(
     const paidTotal = netFace(invoice) - remaining + rec.amount;
     const { outcome } = cashOutcome(paidTotal, netFace(invoice));
     const settled = outcome !== "installment";
-    if (settled) await settleInvoiceTx(client, rec.invoice_id);
+    if (settled) await settleInvoiceTx(client, rec.invoice_id); else await closeFulfilledPromisesTx(client, rec.invoice_id);
     const note = `Applied to invoice ${invoice.number} — room opened after reconciliation.`;
     await client.query(
       "UPDATE payment_reconciliations SET status = 'RESOLVED', resolution_note = $1, resolved_at = now() WHERE id = $2 AND status = 'OPEN'",
@@ -4114,7 +4140,7 @@ export async function reviewReversal(tenant:number,owner:number,paymentId:number
       WHERE p.invoice_id=$1 AND p.source<>'HISTORICAL_ALLOCATION' AND NOT EXISTS(SELECT FROM allocation_reviews a WHERE a.original_payment=r.payment_id)`,[row.invoice_id]);
     if(!pending.rowCount && ["ALLOCATION_REVIEW","OPEN"].includes(state.status)){
       if(Number(state.accounting_remainder)===amount)await settleInvoiceTx(c,row.invoice_id);
-      else await c.query("UPDATE invoices SET status='OPEN',balance_version=balance_version+1 WHERE id=$1 AND status='ALLOCATION_REVIEW'",[row.invoice_id]);
+      else { await c.query("UPDATE invoices SET status='OPEN',balance_version=balance_version+1 WHERE id=$1 AND status='ALLOCATION_REVIEW'",[row.invoice_id]); if(amount) await closeFulfilledPromisesTx(c,row.invoice_id); }
     }
     await c.query("INSERT INTO invoice_events(invoice_id,actor,kind,details) VALUES($1,$2,'allocation reviewed',$3)",[row.invoice_id,String(owner),JSON.stringify({paymentId,amount,reason})]);
     return {status:200};
@@ -4144,8 +4170,8 @@ export async function rejectPendingCash(tenant:number,owner:number,paymentId:num
   });
 }
 export async function recentEvidence(distributorId:number,shopId?:number) {
-  return q<{code:string;kind:string;amount:number;invoice_number:string;provenance:string;environment:string;reversed:boolean;effective_date:string;issued_at:string}>(`SELECT EXISTS(SELECT FROM allocation_reversals r WHERE r.payment_id=e.payment_id) AS reversed,e.code,e.kind,e.amount,e.effective_date::text AS effective_date,e.issued_at,e.provenance,e.environment,i.number AS invoice_number
-    FROM agreement_evidence e JOIN invoices i ON i.id=e.invoice_id JOIN shops s ON s.id=i.shop_id
+  return q<{code:string;kind:string;amount:number;invoice_number:string;provenance:string;environment:string;reversed:boolean;effective_date:string;current_date:string|null;issued_at:string}>(`SELECT EXISTS(SELECT FROM allocation_reversals r WHERE r.payment_id=e.payment_id) AS reversed,e.code,e.kind,e.amount,e.effective_date::text AS effective_date,pr.promised_date::text AS current_date,e.issued_at,e.provenance,e.environment,i.number AS invoice_number
+    FROM agreement_evidence e JOIN invoices i ON i.id=e.invoice_id JOIN shops s ON s.id=i.shop_id LEFT JOIN promises pr ON pr.id=e.promise_id
     WHERE s.distributor_id=$1 AND ($2::int IS NULL OR s.id=$2) ORDER BY e.issued_at DESC LIMIT 50`,[distributorId,shopId??null]);
 }
 
@@ -5544,7 +5570,7 @@ export async function assignConfirmedCash(tenant: number, actor: number, input: 
       (payment_id,invoice_id,shop_id,actor_id,amount,prior_version,remaining,reason)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,[paymentId,invoiceId,payment.shop_id,actor,amount,version,remaining,reason]);
     const code = await issueEvidence(client,"payment",invoiceId,paymentId,amount,dhakaTodayISO(),"owner-confirmed cash allocation");
-    if (!remaining) await settleInvoiceTx(client,invoiceId);
+    if (!remaining) await settleInvoiceTx(client,invoiceId); else await closeFulfilledPromisesTx(client,invoiceId);
     return {code,duplicate:false};
   });
 }
@@ -5644,7 +5670,7 @@ export async function assignConfirmedCashSplit(tenant: number, actor: number, in
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
         [paymentId,line.invoiceId,payment.shop_id,actor,line.amount,line.version,remaining,reason,childId,requestKey]);
       codes.push(await issueEvidence(client,"payment",line.invoiceId,childId,line.amount,dhakaTodayISO(),"owner-confirmed split cash allocation"));
-      if (!remaining) await settleInvoiceTx(client,line.invoiceId);
+      if (!remaining) await settleInvoiceTx(client,line.invoiceId); else await closeFulfilledPromisesTx(client,line.invoiceId);
     }
     return {codes, duplicate:false, allocated:total, remainder:remainderBefore-total};
   });

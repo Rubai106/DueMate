@@ -81,7 +81,7 @@ test("reopen after historical review: stale retailer confirmation is hidden and 
   assert.ok(newVersion > oldVersion);
 
   const shown = (await db.retailerInvoices(shop, "INV-MIX"))[0];
-  assert.equal(shown.confirmation, null, "the old confirmation is not presented as current");
+  assert.equal(shown.confirmation.balance_version, oldVersion, "old confirmation kept as history, labelled earlier (balance changed)"); assert.notEqual(shown.confirmation.balance_version, newVersion);
 
   assert.equal((await db.confirmCurrentBalance(shop, MIXED, 3000, oldVersion, "stale version")).status, 409);
   assert.equal((await db.confirmCurrentBalance(shop, MIXED, 8000, newVersion, "asked to pay twice")).status, 409);

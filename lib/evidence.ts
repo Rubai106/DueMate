@@ -158,7 +158,12 @@ export interface EvidenceContactEvent {
   createdAt: string;
 }
 
+export interface EvidenceDelivery {
+  id: number; deliveryDate: string; expectedDate: string | null;
+  products: string; decision: Record<string, unknown> | null; createdAt: string;
+}
 export interface EvidenceRecords {
+  deliveries?: EvidenceDelivery[];
   invoiceEvents: EvidenceInvoiceEvent[];
   confirmations: EvidenceConfirmation[];
   disputes: EvidenceDispute[];
@@ -180,7 +185,7 @@ export interface TimelineEntry {
   kind:
     | "invoice" | "invoice_event" | "confirmation" | "dispute" | "promise"
     | "payment" | "cash_assignment" | "reversal" | "adjustment"
-    | "field_visit" | "contact";
+    | "field_visit" | "contact" | "delivery";
   /** Canonical table the entry was read from. */
   source: string;
   title: string;
@@ -257,7 +262,7 @@ function when(value: string | Date | null | undefined): string {
 const KIND_ORDER: Record<TimelineEntry["kind"], number> = {
   invoice: 0, contact: 1, field_visit: 2, confirmation: 3, promise: 4,
   dispute: 5, payment: 6, cash_assignment: 7, adjustment: 8,
-  reversal: 9, invoice_event: 10,
+  reversal: 9, invoice_event: 10, delivery: 4,
 };
 
 export function buildInvoiceEvidence(
@@ -354,6 +359,16 @@ export function buildInvoiceEvidence(
     });
   }
 
+  for (const d of records.deliveries ?? []) {
+    const dec = d.decision ?? {};
+    const late = Number(dec.daysLate ?? 0), shift = Number(dec.shiftDays ?? 0);
+    push({
+      key: `delivery-${d.id}`, at: when(d.createdAt), kind: "delivery", source: "deliveries",
+      title: `Delivery recorded — ${String(d.deliveryDate).slice(0,10)}${d.expectedDate ? ` (agreed ${String(d.expectedDate).slice(0,10)})` : ""}`,
+      detail: `${d.products ? `Products: ${d.products}. ` : ""}${late > 0 ? `Delivery was ${late} ${late===1?"day":"days"} late; commitment moved ${shift} ${shift===1?"day":"days"}${dec.effectiveDate ? ` to ${String(dec.effectiveDate).slice(0,10)}` : ""}${dec.originalDueDate && dec.effectiveDueDate ? ` and invoice due date moved ${String(dec.originalDueDate).slice(0,10)} → ${String(dec.effectiveDueDate).slice(0,10)}` : ""} under the late-delivery rule.` : "Delivery was on time; no date moved."} A delivery record does not change the amount owed.`,
+      amount: null, effect: "none",
+    });
+  }
   for (const d of records.disputes) {
     push({
       key: `dispute-${d.id}`,

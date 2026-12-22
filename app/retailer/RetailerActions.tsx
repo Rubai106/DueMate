@@ -15,6 +15,7 @@ export function ConfirmForm({ invoiceId, amount, balanceVersion, t }: { invoiceI
   const [value, setValue] = useState(String(amount));
   const [note, setNote] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
+  const [msgKind, setMsgKind] = useState<"success"|"error"|"connection"|null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
 
@@ -25,7 +26,7 @@ export function ConfirmForm({ invoiceId, amount, balanceVersion, t }: { invoiceI
     // which field is wrong here, in the page's language, instead of
     // after a round trip.
     if (parseTakaInput(value) !== amount) {
-      setMsg(`✕ ${retailerError(t, "confirm amount must match the remaining balance")}`);
+      setMsgKind("error"); setMsg("confirm amount must match the remaining balance");
       return;
     }
     setBusy(true);
@@ -42,9 +43,9 @@ export function ConfirmForm({ invoiceId, amount, balanceVersion, t }: { invoiceI
     // Bangla by default. An error still shows the server's own words
     // (English) — localising error strings is a follow-up, recorded
     // in FIX_REPORT.md (Batch 4, item 4).
-    setMsg(res.ok ? `✓ ${t.confirmSuccess}` : `✕ ${retailerError(t, data.error)}`);
+    setMsgKind(res.ok ? "success" : "error"); setMsg(res.ok ? null : data.error);
     if (res.ok) { setConfirmed(true); router.refresh(); }
-    } catch { setMsg(t.connectionError); }
+    } catch { setMsgKind("connection"); setMsg(null); }
     finally { setBusy(false); }
   }
 
@@ -62,7 +63,7 @@ export function ConfirmForm({ invoiceId, amount, balanceVersion, t }: { invoiceI
         <p className="mt-2 text-xs text-vault-muted">{t.amountHint}</p>
       )}
       <p className="mt-2 text-xs text-vault-muted">{t.confirmFootnote}</p>
-      {msg && <p className="mt-2 text-sm leading-relaxed text-vault-muted">{msg}</p>}
+      {msgKind && <p role="status" className="mt-2 text-sm leading-relaxed text-vault-muted">{msgKind==="success" ? `✓ ${t.confirmSuccess}` : msgKind==="connection" ? t.connectionError : `✕ ${retailerError(t, msg)}`}</p>}
     </div>
   );
 }
@@ -76,6 +77,7 @@ export function ConfirmForm({ invoiceId, amount, balanceVersion, t }: { invoiceI
 export function DeleteCallHistoryForm({ t }: { t: RetailerStrings }) {
   const [armed, setArmed] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [msgKind, setMsgKind] = useState<"success"|"error"|null>(null);
   const [busy, setBusy] = useState(false);
 
   async function remove() {
@@ -85,7 +87,7 @@ export function DeleteCallHistoryForm({ t }: { t: RetailerStrings }) {
     const data = await res.json().catch(() => ({}));
     // Success line localised here — the API answers in English (see
     // ConfirmForm above for why; errors still show server words).
-    setMsg(res.ok ? `✓ ${t.deleteSuccess}` : `✕ ${retailerError(t, data.error, t.deleteError)}`);
+    setMsgKind(res.ok ? "success" : "error"); setMsg(res.ok ? null : data.error);
     setBusy(false);
     setArmed(false);
   }
@@ -105,7 +107,7 @@ export function DeleteCallHistoryForm({ t }: { t: RetailerStrings }) {
           {busy ? t.deleting : t.deleteConfirmButton}
         </button>
       )}
-      {msg && <p className="mt-2 text-sm leading-relaxed text-vault-muted">{msg}</p>}
+      {msgKind && <p role="status" className="mt-2 text-sm leading-relaxed text-vault-muted">{msgKind==="success" ? `✓ ${t.deleteSuccess}` : `✕ ${retailerError(t, msg, t.deleteError)}`}</p>}
     </div>
   );
 }
@@ -129,6 +131,7 @@ export function ConsentGrantForm({ t, alreadyGranted, source = null }: {
   const [grantedSource, setGrantedSource] = useState(source);
   const [armed, setArmed] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [msgKind, setMsgKind] = useState<"granted"|"stopped"|"error"|null>(null);
   const [busy, setBusy] = useState(false);
 
   async function grant() {
@@ -139,7 +142,7 @@ export function ConsentGrantForm({ t, alreadyGranted, source = null }: {
     setMsg(null);
     const res = await fetch("/api/retailer/consent", { headers: {...csrfHeaders(),"Content-Type":"application/json"}, method: "POST",body:JSON.stringify({allowed:!granted}) });
     const data = await res.json().catch(() => ({}));
-    setMsg(res.ok ? (granted ? t.consentStopped : `✓ ${t.consentSuccess}`) : `✕ ${retailerError(t, data.error, t.consentError)}`);
+    setMsgKind(res.ok ? (granted ? "stopped" : "granted") : "error"); setMsg(res.ok ? null : data.error);
     setBusy(false);
     setArmed(false);
     if (res.ok) { setGrantedSource(granted ? null : "link"); setGranted(!granted); }
@@ -160,7 +163,7 @@ export function ConsentGrantForm({ t, alreadyGranted, source = null }: {
           {busy ? t.consenting : granted ? (armed ? t.consentWithdrawConfirmButton : t.consentWithdrawButton) : t.consentButton}
         </button>
       )}
-      {msg && <p role="status" className="mt-2 text-sm leading-relaxed text-vault-muted">{msg}</p>}
+      {msgKind && <p role="status" className="mt-2 text-sm leading-relaxed text-vault-muted">{msgKind==="granted" ? `✓ ${t.consentSuccess}` : msgKind==="stopped" ? t.consentStopped : `✕ ${retailerError(t, msg, t.consentError)}`}</p>}
     </div>
   );
 }

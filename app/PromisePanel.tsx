@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { fairnessDates, type PromiseOption } from "@/lib/rules";
 import { formatDateBD, formatDateLongBD, defaultPromiseDateISO } from "@/lib/dates";
@@ -71,6 +71,8 @@ export default function PromisePanel({
  showPropose?: boolean;
 }) {
  const router = useRouter();
+ const [, startTransition] = useTransition();
+ const refresh = () => startTransition(() => router.refresh());
  const [invId, setInvId] = useState(lockOptions[0]?.invoiceId ?? 0);
  const [amount, setAmount] = useState("");
  const [date, setDate] = useState(() => defaultPromiseDateISO());
@@ -148,7 +150,7 @@ export default function PromisePanel({
  } finally {
  setBusy(false);
  }
- router.refresh();
+ refresh();
  }
 
  async function lock() {
@@ -193,7 +195,7 @@ export default function PromisePanel({
  } catch {
  setCloseMsg("Couldn't reach the server — check the connection and try again.");
  }
- router.refresh();
+ refresh();
  }
 
  const [deliveryDate, setDeliveryDate] = useState("");
@@ -266,11 +268,11 @@ export default function PromisePanel({
  if (data.collectionHold || data.shift?.collectionHold) {
  setDeliveryMsg("Collection paused. The retailer can choose a new date after delivery review.");
  } else if (data.shift) {
- const s = data.shift as { daysLate: number; shiftDays: number; effectiveDate: string };
- setDelayMsg(
+ const s = data.shift as { daysLate: number; shiftDays: number; effectiveDate: string; originalDueDate?: string; effectiveDueDate?: string };
+ setDelayMsg((
  s.shiftDays > 0
  ? `✓ Delivery was ${s.daysLate} ${s.daysLate === 1 ? "day" : "days"} late — payment date moved to ${formatDateLongBD(s.effectiveDate)}.`
- : `✓ Delivery was on time — payment date stays ${formatDateLongBD(s.effectiveDate)}.`
+ : `✓ Delivery was on time — payment date stays ${formatDateLongBD(s.effectiveDate)}.` ) + (s.shiftDays > 0 && s.originalDueDate && s.effectiveDueDate ? ` Invoice due date also moved ${formatDateLongBD(s.originalDueDate)} → ${formatDateLongBD(s.effectiveDueDate)} under the same late-delivery rule.` : "")
  );
  } else {
  setDelayMsg("No agreed delivery date was given, so the payment date did not move.");
@@ -287,7 +289,7 @@ export default function PromisePanel({
  } catch {
  setDeliveryMsg("✕ Couldn't reach the server — check the connection and try again.");
  }
- router.refresh();
+ refresh();
  }
 
  return (
@@ -338,7 +340,7 @@ export default function PromisePanel({
  <div className="mt-4 rounded-lg border border-red-300/40 bg-red-400/10 px-3 py-2">
  <p className="text-sm text-[#b3261e]">{optionsError}</p>
  <button
- onClick={() => { setOptionsError(null); setOptions([]); router.refresh(); }}
+ onClick={() => { setOptionsError(null); setOptions([]); refresh(); }}
  className={`${ghostBtn} mt-1`}
  >
  Retry loading the ways to pay
@@ -407,7 +409,7 @@ export default function PromisePanel({
  {days === 0 ? (
  <>Delivery <b className="text-vault-ink">on time</b> (from the confirmed delivery record, never typed in)</>
  ) : (
- <>Delivery late by — <b className="text-vault-ink">{days} {days === 1 ? "day" : "days"}</b> (from the confirmed delivery record, never typed in)</>
+ <>Delivery late by <b className="text-vault-ink">{days} {days === 1 ? "day" : "days"}</b> (from the confirmed delivery record, never typed in)</>
  )}
  </p>
  <div className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
@@ -426,11 +428,11 @@ export default function PromisePanel({
  <input className={inputCls} type="number" min="0" placeholder="Price ৳" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Delivery price" />
  </div>
  <div className="mt-3">
- <label className="text-xs text-vault-muted">
+ <label className="block text-xs text-vault-muted">
  Agreed delivery date
- <label className="block mt-2"><input type="checkbox" checked={partial} onChange={e=>setPartial(e.target.checked)}/> Partial delivery · pause collection for review</label>
  <DateInput className={inputCls + " mt-1"} value={expectedDeliveryDate} onChange={setExpectedDeliveryDate} ariaLabel="Agreed delivery date" />
  </label>
+ <label className="mt-3 block text-xs text-vault-muted"><input type="checkbox" checked={partial} onChange={e=>setPartial(e.target.checked)}/> Partial delivery · pause collection for review</label>
  </div>
  <input className={inputCls + " mt-3"} placeholder="Products delivered (e.g. 20 cartons soap)" value={products} onChange={(e) => setProducts(e.target.value)} />
  {/* Delivery evidence (v0.15.0, Batch 4, audit J-P1-11): a REQUIRED
