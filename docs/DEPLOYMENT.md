@@ -1,6 +1,6 @@
 # Deployment
 
-One Node 22 process and one PostgreSQL 16 database. Sessions live in the database, so the app process is stateless. Configuration: [CONFIGURATION.md](CONFIGURATION.md). Operations runbook (incidents, ledger audit, platform admin): [../DEPLOY.md](../DEPLOY.md).
+One Node 22 process and one PostgreSQL 16 database. Sessions and money live in the database. Three small things live inside the process: the receipt-check limit, bKash recheck timers and the AI call station's status ([what this means for running two copies](SCALING.md#what-breaks-and-what-to-change)). Configuration: [CONFIGURATION.md](CONFIGURATION.md). Operations runbook (incidents, ledger audit, platform admin): [../DEPLOY.md](../DEPLOY.md).
 
 ## Local setup
 

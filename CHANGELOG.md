@@ -8,6 +8,9 @@
 - **Simpler for the SR:** no visit answer is chosen in advance, Bangla labels sit beside the English ones, and the screen says when an entry is only a note. Bangla digits now work in the amount boxes for cash, disputes, credit notes, follow-up and the weekly limit.
 - **Permission wording:** the shop's permission covers calls from a person, not automated calls. The shop's delete button now also removes the words of AI calls.
 - **Corrected documents:** the data-protection law in force, the limits of the browser-request check, and what competitors already offer.
+- **Faster pages:** the menu counts read the bills once for each page instead of several times. With one owner and 10,000 bills, Today went from 3.1 to 1.5 seconds on our test PC. [What was measured](docs/SCALING.md).
+- **Privacy in Bangla:** a short summary for shopkeepers, opened from the shop's page. The page now says where data is hosted.
+- **For judges:** new pages for [technical proof](docs/JUDGE-TECHNICAL-PROOF.md), [impact and ethics](docs/IMPACT-AND-ETHICS.md) and [growth](docs/SCALING.md); the business page covers cost to win a customer, KarbarX and a second country. One price statement everywhere.
 - No database change. New browser check: `scripts/reported-cash-check.mjs`, also in CI.
 
 ## Unreleased — AI call, sample workspaces only

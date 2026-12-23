@@ -297,7 +297,7 @@ export default async function RetailerPage({
             <div className="border-t border-hairline py-3"><DeleteCallHistoryForm t={t} /></div>
           </details>
 
-          <Link href="/privacy" className="inline-flex min-h-11 items-center justify-self-start text-sm font-semibold text-vault-gold">{lang==="bn" ? "আপনার তথ্য কীভাবে রাখা হয় (ইংরেজিতে)" : "How your information is kept"}</Link>
+          <Link href={lang==="bn" ? "/privacy#bn" : "/privacy"} className="inline-flex min-h-11 items-center justify-self-start text-sm font-semibold text-vault-gold">{lang==="bn" ? "আপনার তথ্য কীভাবে রাখা হয়" : "How your information is kept"}</Link>
 
           {staffViewing && <Link href="/dashboard" className={`${ghostBtn} inline-flex min-h-11 items-center justify-self-start`}>{t.backLink}</Link>}
         </aside>

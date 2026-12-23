@@ -1,7 +1,8 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getMePayload } from "@/lib/auth";
-import { getWorkspace, sidebarCounts } from "@/lib/db";
+import { getWorkspace } from "@/lib/db";
+import { sidebarCounts } from "./counts";
 import { onboardingProgress } from "@/lib/intelligence-db";
 import { trialDaysLeft, workspaceStatus } from "@/lib/workspace";
 import type { SidebarFoot } from "../DashboardSidebar";

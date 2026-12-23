@@ -41,7 +41,7 @@ The following disclosures should remain in the application and competition mater
 
 - The live host is a free-tier demo service and may sleep when idle; it is not dependable production hosting.
 - bKash is sandbox-only; live merchant settlement has not been demonstrated.
-- Automated outbound calling and SMS/OTP are not offered.
+- DueMate calls no real retailer. A free Bangla AI call works as a demonstration, on sample data, to our own test phone. SMS/OTP is not offered.
 - No real-customer pilot, distributor interview study, or willingness-to-pay study has been completed.
 - Native-speaker validation and real-conversation AI accuracy figures are not available.
 - No external application-security assessment has been completed.
@@ -65,5 +65,20 @@ The following disclosures should remain in the application and competition mater
 “No endorsement is claimed. We have identified a specific expert-review contribution that would be useful, but it has not happened.”
 
 **Can you demonstrate real bKash settlement or automated calls?**  
-“No. bKash has only been exercised in its sandbox, and automated outbound calling is not offered in this release.”
+“No real bKash payment: it has only been used in its sandbox. For calls: DueMate calls no real retailer. A free Bangla AI call works as a demonstration, on sample data, to our own test phone.”
+
+**What is new compared with KarbarX?**  
+“Not the Bangla calls or promise dates; KarbarX already offers those. Our difference is SR cash: the shop sees the same entry, it stays reported until the owner confirms it, and if the shop disagrees both accounts stand side by side. We found no mention of this on KarbarX's public page. That does not prove it is missing.”
+
+**Can the SR still cheat?**  
+“Yes, by recording nothing. The shop sees only what was recorded. If the shop speaks up, the bill is paused.”
+
+**Can the owner ignore a complaint?**  
+“They can delay it, but they cannot chase that bill or confirm that cash until they decide. No outside body reviews the case.”
+
+**What if the shop has no smartphone?**  
+“It is protected less. Staff can record its answer in person, which is weaker evidence. We advise a paper receipt.”
+
+**What if the AI mishears?**  
+“If an amount is unclear it asks again, then reads it back. Only a proposal is saved, and the shop still confirms it on its own link.”
 

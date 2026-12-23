@@ -492,7 +492,7 @@ export async function listInvoices(distributorId?: number): Promise<InvoiceRow[]
   }
   return q<InvoiceRow>(
     `SELECT i.*, ${human} FROM invoice_financial_state i JOIN shops s ON s.id = i.shop_id
-     WHERE s.distributor_id = $1 ORDER BY i.due_date`,
+     WHERE s.distributor_id = $1 AND i.id IN (SELECT id FROM invoices WHERE distributor_id = $1) ORDER BY i.due_date`,
     [distributorId]
   );
 }
@@ -5803,14 +5803,18 @@ export async function pendingChecks(distributorId: number) {
  *  bill leaves the count only when it settles or nothing is owed. */
 export async function sidebarCounts(distributorId: number): Promise<{ shops: number; due: number; disputes: number }> {
   const r = await qOne<{ shops: number; due: number; disputes: number }>(
-    `SELECT (SELECT count(DISTINCT f.shop_id)::int FROM invoice_financial_state f
-              JOIN shops s ON s.id = f.shop_id
-              WHERE s.distributor_id = $1 AND f.status <> 'SETTLED'
-                AND greatest(f.accounting_remainder, 0) > 0) AS shops,
-            (SELECT count(*)::int FROM invoice_financial_state f
-              JOIN shops s ON s.id = f.shop_id
-              WHERE s.distributor_id = $1 AND f.status <> 'SETTLED'
-                AND greatest(f.accounting_remainder, 0) > 0) AS due,
+    `WITH owing AS (
+       -- One pass over this workspace's bills. The remainder is the ledger
+       -- view's own formula (bill - verified money - credits); the view is
+       -- asked only about a settled bill that still shows money owed, which
+       -- may be held for historical review.
+       SELECT i.shop_id FROM invoices i LEFT JOIN (
+           SELECT a.invoice_id, sum(a.amount) AS total FROM allocated_payments a
+             JOIN invoices mine ON mine.id = a.invoice_id WHERE mine.distributor_id = $1 GROUP BY a.invoice_id) paid ON paid.invoice_id = i.id
+        WHERE i.distributor_id = $1 AND i.amount - coalesce(paid.total, 0) - i.credited_total > 0
+          AND (i.status <> 'SETTLED' OR (SELECT f.status FROM invoice_financial_state f WHERE f.id = i.id) <> 'SETTLED'))
+     SELECT (SELECT count(DISTINCT shop_id)::int FROM owing) AS shops,
+            (SELECT count(*)::int FROM owing) AS due,
             (SELECT count(DISTINCT i.id)::int FROM invoices i
               WHERE i.distributor_id = $1
                 AND (i.status = 'DISPUTED'

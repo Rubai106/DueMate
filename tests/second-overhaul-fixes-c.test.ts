@@ -56,8 +56,8 @@ test("stale copy stays gone", () => {
     assert.match(read(f), /practice-only/, f);
   }
   assert.doesNotMatch(read("app/LiveCall.tsx"), /can change the ledger/);
-  assert.doesNotMatch(read("CONGRESS/one-page-summary.md"), /Current build: v0\.24\.0|Suite 1,180/);
-  assert.match(read("CONGRESS/one-page-summary.md"), /Current build: v0\.25\.0/);
+  assert.doesNotMatch(read("CONGRESS/one-page-summary.md"), /Current build: v0\.2[45]\.0|Suite 1,180/);
+  assert.match(read("CONGRESS/one-page-summary.md"), /Current build: v0\.28\.0/);
   // API docs must name the method the route actually exports (POST).
   const api = read("docs/API.md");
   assert.doesNotMatch(api, /PATCH \/api\/(shops\/:id\/details|workspace\/details)/);

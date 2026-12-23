@@ -1,5 +1,5 @@
 # Independent green-build signal: install, unit tests, typecheck, build.
-# Runs on every push and pull request to main. Node 22 matches the
+# Runs on pull requests to main, and on pushes to main, release/** and final/**. Node 22 matches the
 # repo's engines field (package.json: "node": ">=22").
 name: CI
 
@@ -8,6 +8,9 @@ on:
     branches: [main, 'release/**', 'final/**']
   pull_request:
     branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -51,6 +54,8 @@ jobs:
           grep -q "done — 0 migration(s) applied" second.log
           test "$(psql "$FRESH" -Atc 'SELECT count(*) FROM pgmigrations')" = "$(ls migrations | wc -l)"
       - run: npm test
+      # The AI call's Bangla reader and conversation rules (no network).
+      - run: node --test labs/ai-call/test/unit.test.mjs
       - run: npm run build
 
   # Cash-allocation browser check (v0.22.3): scripts/cash-review.mjs

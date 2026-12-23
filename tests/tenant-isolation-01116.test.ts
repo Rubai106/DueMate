@@ -245,8 +245,8 @@ test("dashboard layout loads only the tenant's data (source pin)", () => {
   // every shop and invoice; each count must be filtered by the tenant.
   assert.match(src, /sidebarCounts\(distributorId\)/, "sidebar counts are tenant-scoped");
   const dbSrc = readFileSync(path.join(process.cwd(), "lib", "db.ts"), "utf8");
-  const fn = dbSrc.slice(dbSrc.indexOf("export async function sidebarCounts("), dbSrc.indexOf("export async function sidebarCounts(") + 900);
-  assert.equal((fn.match(/distributor_id = \$1/g) ?? []).length, 3, "shops, due and dispute counts are each filtered by the tenant");
+  const fn = dbSrc.slice(dbSrc.indexOf("export async function sidebarCounts("), dbSrc.indexOf("export async function originalDueDates("));
+  assert.equal((fn.match(/distributor_id = \$1/g) ?? []).length, 3, "the bills, their payments and the dispute count are each filtered by the tenant");
   // v0.12.0, §16 item 12: the layout no longer computes the sidebar
   // Lock percentage, so it no longer loads promises at all — the
   // pages that need them load their own, scoped the same way.

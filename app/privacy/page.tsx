@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import LegalPage from "../LegalPage";
 import { SIGNUP_CONSENT_VERSION } from "@/lib/workspace";
+import { CALL_RETENTION_DAYS } from "@/lib/retention";
 
 export const metadata: Metadata = { title: "DueMate — Privacy" };
 
@@ -15,7 +16,8 @@ export const dynamic = "force-dynamic";
 // lib/tts-audio.ts, app/api/import/ocr and migrations.
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy" updated="21 December 2026" version={SIGNUP_CONSENT_VERSION}>
+    <LegalPage title="Privacy" updated="23 December 2026" version={SIGNUP_CONSENT_VERSION}>
+      <p><a href="#bn" lang="bn" className="inline-flex min-h-11 items-center font-semibold text-accent">দোকানদারের জন্য বাংলায় সংক্ষেপে</a></p>
       <p>
         DueMate is a receivables workspace used by a distributor (the &ldquo;workspace&rdquo;), its staff, and the
         retailers it supplies. The distributor decides which shops and invoices to put in DueMate and is responsible
@@ -43,6 +45,7 @@ export default function PrivacyPage() {
 
       <h2>Outside services</h2>
       <ul>
+        <li><b>Hosting:</b> this service and its database run on servers in Singapore, outside Bangladesh (Render and Neon).</li>
         <li><b>Groq (United States):</b> only when a workspace that has been approved uses the optional voice or AI-assisted negotiation. Spoken audio is sent for transcription and conversation text for a reply. Groq&apos;s own logs may be kept for up to 30 days under its terms.</li>
         <li><b>Google text-to-speech:</b> when a spoken reply is played, the reply text is sent to Google to make the audio.</li>
         <li><b>Google speech recognition (AI call demonstration only):</b> during a demonstration call, what the person says is sent by the Chrome browser to Google to be turned into text. DueMate keeps the text for up to 90 days and no sound; if the person disputes the bill, their words stay with that dispute. We found no published statement of how long Google keeps that audio, so it is not used with real retailers.</li>
@@ -77,6 +80,23 @@ export default function PrivacyPage() {
         Retailers: ask the distributor who sent your link; they control their ledger. Distributors: contact the DueMate
         team member who approved your workspace. During the pilot there is no separate data-protection officer.
       </p>
+
+      {/* A short Bangla summary for shopkeepers. The heading sits inside the
+          section, so the English contents list is unchanged. */}
+      <section lang="bn" id="bn" className="mt-12 scroll-mt-6 rounded-xl border border-hairline bg-accent-soft px-5 pb-6 leading-[1.85]">
+        <h2 className="!mt-6">দোকানদারের জন্য সংক্ষেপে</h2>
+        <ul>
+          <li><b>কী রাখা হয়:</b> দোকানের নাম, ফোন নম্বর, বিল, টাকা দেওয়ার হিসাব, আর আপনি এখানে যা জানান।</li>
+          <li><b>কে দেখে:</b> যে পরিবেশক আপনাকে লিংক পাঠিয়েছেন, তিনি ও তাঁর কর্মীরা। অন্য পরিবেশক আপনার বিল দেখতে পান না। আপনার সাপ্তাহিক সীমার অঙ্ক পরিবেশকের দিকে শুধু ব্যবসার মালিক দেখেন, তাঁর কর্মীরা নয়।</li>
+          <li><b>কোথায় থাকে:</b> বাংলাদেশের বাইরে, সিঙ্গাপুরের সার্ভারে।</li>
+          <li><b>বাইরের সেবা:</b> মুখে বা লিখে কথোপকথন করলে সেই আওয়াজ বা লেখা যুক্তরাষ্ট্রের Groq-এ যেতে পারে। উত্তর পড়ে শোনালে সেই লেখা Google-এ যায়। বিকাশে দিলে টাকার অঙ্ক ও বিলের নম্বর বিকাশে যায়।</li>
+          <li><b>কত দিন:</b> কথোপকথনের লেখা {CALL_RETENTION_DAYS.toLocaleString("bn-BD")} দিন পরে মুছে যায়। চাইলে আপনি আগেই মুছতে পারেন। বিল ও টাকার হিসাব থেকে যায়। আপত্তির সঙ্গে লেখা কথাও থেকে যায়।</li>
+          <li><b>ফোন বন্ধ করতে:</b> আপনার বিলের পাতায় ফোনের অনুমতি তুলে নিন।</li>
+          <li><b>হিসাব ভুল হলে:</b> বিলের পাতা থেকে আপত্তি জানান। সিদ্ধান্ত না হওয়া পর্যন্ত ওই বিলের টাকা চাওয়া বন্ধ থাকে।</li>
+          <li><b>প্রশ্ন থাকলে:</b> যে পরিবেশক লিংক পাঠিয়েছেন তাঁকে জিজ্ঞেস করুন। নিজের রসিদ রেখে দিন।</li>
+        </ul>
+        <p>এটি সংক্ষেপ। পুরো নিয়ম উপরে ইংরেজিতে আছে। কোনো আইনজীবী বা বাইরের কেউ এই লেখা এখনো দেখে দেননি।</p>
+      </section>
     </LegalPage>
   );
 }

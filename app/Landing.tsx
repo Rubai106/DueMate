@@ -210,7 +210,7 @@ export default function Landing({ heroReceipt }: { heroReceipt: HeroReceipt | nu
               ))}
             </dl>
             <p className="mt-5 text-[0.94rem] leading-[1.6]" id="pricing">
-              <b className="font-bold text-ink">Pricing:</b> not set yet — a monthly subscription plus usage pricing agreed with pilot distributors before anyone is charged.
+              <b className="font-bold text-ink">Pricing:</b> proposed test price ৳750, ৳1,500 or ৳3,500 a month, by number of active shops. No distributor has agreed to it yet, and nobody is charged.
             </p>
           </div>
           <dl className="grid content-start gap-x-10 gap-y-6 sm:grid-cols-2">
@@ -302,7 +302,7 @@ const PREVIEW: { t: string; s: string; d: string; tone: Tone }[] = [
 const STEPS: { title: string; chip: string; tone: Tone; lead: string; text: string; owed: string }[] = [
   { title: "Promise", chip: "Proposed", tone: "muted", lead: "৳10,000 by Friday", text: "Promise Lock checks it against the retailer’s weekly limit. Over the limit, it is refused.", owed: "৳15,000" },
   { title: "Confirm", chip: "Agreed", tone: "info", lead: "The retailer says yes", text: "On their private link, or in person with staff recording the answer. No answer, no agreement.", owed: "৳15,000" },
-  { title: "Report", chip: "Not verified", tone: "warn", lead: "Staff record ৳10,000 cash", text: "Cash a collector reports is pending until the owner confirms it.", owed: "৳15,000" },
+  { title: "Report", chip: "Not verified", tone: "warn", lead: "Staff record ৳10,000 cash", text: "The shop sees the same entry. It stays pending until the owner confirms it.", owed: "৳15,000" },
   { title: "Verify", chip: "Verified", tone: "ok", lead: "The owner confirms it arrived", text: "Matched to the bill, and a receipt is issued. Now the balance goes down.", owed: "৳5,000" },
 ];
 

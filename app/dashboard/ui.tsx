@@ -4,7 +4,8 @@
 import SectionTabs, { SectionName } from "./SectionTabs";
 import { cookies } from "next/headers";
 import { getMePayload } from "@/lib/auth";
-import { countAssignedToYou, isSampleScopeWorkspace, sidebarCounts } from "@/lib/db";
+import { countAssignedToYou, isSampleScopeWorkspace } from "@/lib/db";
+import { sidebarCounts } from "./counts";
 import StaffBar from "../StaffBar";
 
 // v0.16.0, P2 batch, audit J-P2-02: the card class lives in the
