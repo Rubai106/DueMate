@@ -121,6 +121,7 @@ try {
   const r = await open(360), u = new URL(link);
   await go(r, u.pathname + u.search); await r.getByRole("button", { name: /Open your bills/ }).click(); await r.waitForURL(/\/retailer$/); await r.waitForLoadState("networkidle");
   record("the shop sees the reported cash and an unchanged balance", /৳5,000/.test(await main(r)) && /৳12,000/.test(await main(r)) && !WORDS.test(await main(r)) && await fits(r), (await main(r)).slice(0, 700)); await shot(r, "08-shop");
+  record("the shop is not offered a bKash button that cannot work", !/bKash/.test(await main(r)), (await main(r)).slice(0, 700));
   await go(o, `/statement/${inv.shop_id}`);
   record("the statement says the reported ৳5,000 is not taken off", /Total still owed\s*৳12,000/.test(await main(o)) && /not confirmed yet[^\n]*৳5,000/.test(await main(o)), await main(o));
   await go(o, "/dashboard/settlement");

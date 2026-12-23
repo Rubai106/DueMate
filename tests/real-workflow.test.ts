@@ -297,7 +297,7 @@ test("2: retailer create without bKash credentials is a clean 503", async () => 
   try {
     const { res, body } = await retailerCreate(cookie, invPay, 1000);
     assert.equal(res.status, 503);
-    assert.match(String(body.error), /not configured/);
+    assert.match(String(body.error), /bKash payment is not connected, so no payment was started/);
   } finally {
     process.env.BKASH_USERNAME = "test-user";
     process.env.BKASH_PASSWORD = "test-pass";

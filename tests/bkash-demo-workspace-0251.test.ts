@@ -61,8 +61,8 @@ test("sandbox checkout in an operational workspace refuses with a clear reason",
   assert.equal(res.ok, false);
   if (!res.ok) {
     assert.equal(res.status, 403);
-    assert.match(res.error, /only run in the sample workspace/);
-    assert.match(res.error, /pay the distributor directly/i);
+    assert.match(res.error, /not connected for this business, so no payment was started/);
+    assert.match(res.error, /pay your distributor directly/i);
   }
 });
 
@@ -108,4 +108,11 @@ test("sandbox settlement and counting are refused in an operational workspace", 
   assert.equal(await db.paidTotalForInvoice(opInv), 0);
   const listed = await db.listPayments(opDist);
   assert.equal(listed.find((p: any) => p.reference === "direct")?.matched, 0);
+});
+
+test("the shop's bKash button follows the same rule as the checkout", async () => {
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync("app/retailer/page.tsx", "utf8");
+  assert.match(page, /const canPayBkash = bkashConfigured\(\) && invoices\.length > 0 && \(await isDemoScopeForInvoice\(invoices\[0\]\.id\)\) === bkashSandbox\(\);/);
+  assert.match(page, /inv\.status === "OPEN" && canPayBkash \?/);
 });

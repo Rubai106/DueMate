@@ -7,6 +7,7 @@
 - **Statement for a shop:** unpaid bills and confirmed payments on one page, in English or Bangla, to print or save as PDF. Money that is only reported is listed apart and not taken off.
 - **Import keeps mobile numbers.** A sheet may have a mobile number column; new shops used to arrive without a number and could not be called or sent a link. The template has the column too.
 - **A clean install is clean.** The first account gets its own business instead of a sample one, and `npm run bootstrap` replaces a seed command that refused to run on a real database.
+- **No dead bKash button:** a shop sees "Pay with bKash" only where a payment can start. Real businesses without a connected bKash account used to show a button that was always refused.
 - **When a page fails**, people see a plain message in English and Bangla with a button to try again.
 - **Plainer settings:** a business owner no longer sees server settings or test-payment notices that do not concern them. "Automatic calls: Not connected" says what is true, and [Connecting automatic calls](CALLING-PROVIDER.md) lists what is missing.
 - New browser check on a clean install: `scripts/new-business-check.mjs`, also in CI.
