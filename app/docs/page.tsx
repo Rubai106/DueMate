@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { getPool } from "@/lib/db";
 import { getDocsSettings, docsVisible } from "@/lib/docs-settings";
 import { aiAssistanceStatus } from "@/lib/integrations";
-import Wordmark from "../Wordmark";
+import SiteHeader from "../SiteHeader";
 import DocsClient from "./DocsClient";
 
 export const runtime = "nodejs";
@@ -32,7 +32,7 @@ export default async function DocsPage() {
   if (!docsVisible(settings)) {
     return (
       <div className="flex min-h-screen flex-col bg-surface font-body text-ink">
-        <header className="px-5 py-6 sm:px-10"><Wordmark size="md" /></header>
+        <SiteHeader />
         <main className="mx-auto flex w-full max-w-[34rem] flex-1 flex-col justify-center px-5 pb-28">
           <h1 className="text-[2rem] font-extrabold tracking-[-0.02em]">Not available</h1>
           <p className="mt-3 leading-relaxed text-muted">

@@ -236,9 +236,9 @@ export default async function RetailerPage({
             <p className="mt-1 text-sm text-vault-muted"><b className="font-semibold text-vault-ink">{shop.name}</b> · {distributor}</p>
           </div>
           {!number && invoices.length > 0 && (
-            <section aria-label={lang==="bn" ? "মোট বাকি" : "Total owed"} className="rounded-xl bg-accent-deep px-4 py-4 text-white sm:px-5">
+            <section aria-label={lang==="bn" ? "মোট বাকি" : "Total owed"} className="rounded-xl bg-accent-deep px-5 py-6 text-white">
               <p className="text-sm text-white/85">{lang==="bn" ? "মোট বাকি" : "Total still owed"}</p>
-              <p className="font-display text-[2.25rem] font-black leading-tight tabular-nums">{formatTaka(owedTotal)}</p>
+              <p className="font-display text-[2.75rem] font-black leading-tight tabular-nums">{formatTaka(owedTotal)}</p>
               <p className="mt-0.5 text-sm text-white/85">{lang==="bn" ? `${openCount}টি বিল · শুধু যাচাই করা পরিশোধ বাদ দেওয়া হয়েছে` : `${openCount} unpaid bill${openCount === 1 ? "" : "s"} · only verified payments are deducted`}</p>
             </section>
           )}

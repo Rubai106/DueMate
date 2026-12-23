@@ -1,15 +1,15 @@
 "use client";
-import Wordmark from "./Wordmark";
+import SiteHeader from "./SiteHeader";
 
 /** What anyone sees when a page fails: no technical words, a way to try
  *  again, and what happened to their work — in English and Bangla, because
  *  shopkeepers see it too. */
 export default function ErrorScreen({ reset, code }: { reset: () => void; code?: string }) {
   return (
-    <main className="flex min-h-screen flex-col bg-surface px-5 py-6 font-body text-ink sm:px-10">
-      <Wordmark size="md" />
-      <div className="mx-auto flex w-full max-w-[34rem] flex-1 flex-col justify-center pb-28">
-        <h1 className="text-[1.9rem] font-extrabold leading-tight tracking-[-0.02em]">This page could not open</h1>
+    <main className="flex min-h-screen flex-col bg-surface font-body text-ink">
+      <SiteHeader />
+      <div className="mx-auto flex w-full max-w-[34rem] flex-1 flex-col justify-center px-5 pb-28 pt-10">
+        <h1 className="text-[2.2rem] font-extrabold leading-tight tracking-[-0.03em]">This page could not open</h1>
         <p className="mt-3 leading-relaxed text-muted">The problem is on our side. Everything already saved is safe. If you were saving something, check that it is there before you enter it again.</p>
         <p lang="bn" className="mt-2 leading-relaxed text-muted">পাতাটি এখন খোলা যাচ্ছে না। আগে যা সেভ হয়েছে তা ঠিক আছে। একটু পরে আবার চেষ্টা করুন।</p>
         <div className="mt-6 flex flex-wrap gap-3">

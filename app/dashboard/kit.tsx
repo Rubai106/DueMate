@@ -21,7 +21,7 @@
 // optional icon badge, chips with a leading mark (so status never depends
 // on colour alone), and table/row classes shared by every list.
 import type { ReactNode } from "react";
-import { Icon, type IconName } from "./icons";
+import { Icon } from "./icons";
 
 export type Tone = "ok" | "warn" | "stop" | "info" | "muted";
 
@@ -87,34 +87,29 @@ export function PageHeader({ title, sub, actions }: { title: ReactNode; sub?: Re
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-[1.5rem] font-semibold leading-tight tracking-tight sm:text-[1.65rem]">{title}</h1>
-        {sub && <p className="mt-1 text-sm text-vault-muted">{sub}</p>}
+        <h1 className="text-[1.6rem] font-extrabold leading-tight tracking-[-0.025em] sm:text-[1.9rem]">{title}</h1>
+        {sub && <p className="mt-1 text-[0.95rem] text-vault-muted">{sub}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }
 
-const TILE_ICON: Record<Tone | "none", string> = {
-  ok: "bg-[#e3f1e6] text-[#1d5b2c]", warn: "bg-[#fbf1d3] text-[#6b4a00]", stop: "bg-[#fbe5e2] text-[#8e2318]",
-  info: "bg-[#e8eef6] text-[#24466b]", muted: "bg-[#eef1ef] text-[#585d55]", none: "bg-accent-soft text-accent",
-};
+const FIGURE: Record<Tone, string> = { ok: "text-[#0a6646]", warn: "text-[#8a5200]", stop: "text-[#a1261b]", info: "text-[#24466b]", muted: "text-vault-ink" };
 
-export function StatTile({ label, value, hint, href, tone, icon }: { label: string; value: ReactNode; hint?: ReactNode; href?: string; tone?: Tone; icon?: IconName }) {
-  const bar = tone === "stop" ? "before:bg-[#c2412f]" : tone === "warn" ? "before:bg-[#d4a017]" : tone === "ok" ? "before:bg-accent" : "before:bg-transparent";
+/** One figure: the number first, then what it is. The state colours the number;
+ *  the hint says the same in words. */
+export function StatTile({ label, value, hint, href, tone, strong }: { label: string; value: ReactNode; hint?: ReactNode; href?: string; tone?: Tone; /** The page's one leading figure, on deep green. */ strong?: boolean }) {
   const body = (
     <>
-      <span className="flex items-start justify-between gap-2">
-        <span className="block text-xs font-medium text-vault-muted">{label}</span>
-        {icon && <span className={`-mr-1 -mt-0.5 grid h-8 w-8 place-items-center rounded-lg ${TILE_ICON[tone ?? "none"]}`}><Icon name={icon} className="h-[18px] w-[18px]" /></span>}
-      </span>
-      <span className="mt-1 block font-mono text-[clamp(1.1rem,5.2vw,1.45rem)] font-semibold leading-tight tabular-nums text-vault-ink">{value}</span>
-      {hint && <span className="mt-auto block pt-1 text-xs text-vault-muted">{hint}</span>}
+      <span className={`block text-sm font-semibold ${strong ? "text-white" : "text-vault-ink"}`}>{label}</span>
+      <span className={`mt-1 block font-mono text-[clamp(1.3rem,6vw,1.9rem)] font-extrabold leading-tight tracking-[-0.03em] tabular-nums ${strong ? "text-accent-sun" : FIGURE[tone ?? "muted"]}`}>{value}</span>
+      {hint && <span className={`mt-auto block pt-1.5 text-xs ${strong ? "text-white/80" : "text-vault-muted"}`}>{hint}</span>}
     </>
   );
-  const cls = `relative flex h-full min-h-[108px] flex-col rounded-xl border border-hairline bg-surface px-4 py-3 shadow-card before:absolute before:inset-y-3 before:left-0 before:w-[3px] before:rounded-r ${bar}`;
+  const cls = `flex h-full min-h-[108px] flex-col rounded-xl border px-4 py-3.5 ${strong ? "border-accent-deep bg-accent-deep text-white" : "border-hairline bg-surface"}`;
   return href
-    ? <a href={href} className={`${cls} transition-colors hover:border-vault-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold`}>{body}</a>
+    ? <a href={href} className={`${cls} transition-colors hover:border-vault-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold focus-visible:ring-offset-2`}>{body}</a>
     : <div className={cls}>{body}</div>;
 }
 
@@ -126,7 +121,7 @@ export function Card({ title, chip, actions, children, id, className = "", foote
       {(title || chip || actions) && (
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {title && <h2 id={id ? `${id}-h` : undefined} className="text-[0.95rem] font-semibold text-vault-ink">{title}</h2>}
+            {title && <h2 id={id ? `${id}-h` : undefined} className="text-[1.02rem] font-bold tracking-[-0.01em] text-vault-ink">{title}</h2>}
             {chip}
           </div>
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -177,6 +172,14 @@ export function Facts({ rows }: { rows: [ReactNode, ReactNode][] }) {
       ))}
     </dl>
   );
+}
+
+/** A shop's first letter, so a long list can be scanned by eye. One colour on
+ *  purpose: a coloured letter would look like a rating of the shop. Drawn with
+ *  CSS, so screen readers and copied text skip it. */
+export function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md" | "lg" }) {
+  const first = name.trim().match(/^[^\p{L}\p{N}]*([\p{L}\p{N}]\p{M}*)/u)?.[1]?.toUpperCase() ?? "•";
+  return <span aria-hidden="true" data-initial={first} className={`inline-grid shrink-0 place-items-center rounded-lg bg-accent-soft font-bold text-accent-panel before:content-[attr(data-initial)] ${size === "lg" ? "h-12 w-12 text-xl" : size === "sm" ? "h-8 w-8 text-xs" : "h-10 w-10 text-sm"}`} />;
 }
 
 export function Empty({ children }: { children: ReactNode }) {

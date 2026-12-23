@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — New look
+
+- **Every page redesigned**, from the home page and sign-in to the owner's, SR's and shop's screens. The look comes from the khata: deep green, one yellow, ruled pages with the red margin line, and a stamp for confirmed money.
+- **Home page:** what is said at the counter with the answer beside it, the day as a route with four stops, one bill followed on a khata page, and a piece of the product for each person.
+- **Phones:** the menu is a bar at the bottom, within reach of the thumb, and the top is one slim bar instead of two rows.
+- **Easier to scan:** the main figure on Today and on a shop stands out, figures are bigger, and lists show each shop's first letter. The letters have one colour, so they never look like a rating.
+- Money rules, permissions and wording of the records are unchanged. No database change.
+
 ## Unreleased — Ready for a distributor
 
 - **New home page and Help page**, in English and Bangla: what DueMate does in a day, for whom, planned prices, common questions and four steps to start. Nobody is charged today, and the page says so.

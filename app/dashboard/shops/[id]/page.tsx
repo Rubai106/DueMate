@@ -16,7 +16,7 @@ import OurCommitments from "../../../OurCommitments";
 import RetailerContact from "../../../RetailerContact";
 import RetailerLinkPanel from "../../../RetailerLinkPanel";
 import { contactStatusForShops } from "@/lib/contact-status";
-import { ActionLink, Card, Chip, Disclosure, Facts, Notice, Page, PageHeader, SectionLabel, StatTile, WithRail, moneyCls, secondaryBtn, tableCls, tdCls, thCls, type Tone } from "../../kit";
+import { Avatar, ActionLink, Card, Chip, Disclosure, Facts, Notice, Page, PageHeader, SectionLabel, StatTile, WithRail, moneyCls, secondaryBtn, tableCls, tdCls, thCls, type Tone } from "../../kit";
 import { windowLabel } from "@/lib/contact-window";
 
 export const dynamic = "force-dynamic";
@@ -130,7 +130,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
       <Page>
         <nav aria-label="Breadcrumb" className="mb-1 text-sm"><a className="inline-flex min-h-8 items-center font-medium text-vault-gold hover:text-vault-goldsoft" href="/dashboard/retailers">← Retailers</a></nav>
 
-        <PageHeader title={<span className="[overflow-wrap:anywhere]">{p.shop.name}</span>}
+        <PageHeader title={<span className="flex items-center gap-3"><Avatar size="lg" name={p.shop.name} /><span className="min-w-0 [overflow-wrap:anywhere]">{p.shop.name}</span></span>}
           sub={<span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {usable ? <span className="font-mono text-vault-ink">{p.shop.phone}</span> : p.shop.phone ? <span className="font-mono text-[#8e2318]">“{p.shop.phone}”</span> : <span>No phone</span>}
             <span aria-hidden className="hidden sm:inline">·</span><span>Call permission: {callsLabel}</span>
@@ -165,7 +165,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <StatTile label="Owed" value={formatTaka(m.owed)} hint={`${m.open_invoices} unpaid bill${m.open_invoices === 1 ? "" : "s"}`} />
+          <StatTile label="Owed" strong value={formatTaka(m.owed)} hint={`${m.open_invoices} unpaid bill${m.open_invoices === 1 ? "" : "s"}`} />
           <StatTile label="Late" value={formatTaka(m.overdue)} tone={m.overdue > 0 ? "warn" : undefined} hint={m.disputed > 0 ? `${formatTaka(m.disputed)} disputed` : `${m.overdue_invoices} late bill${m.overdue_invoices === 1 ? "" : "s"}`} />
           {m.reported + pendingBkashTotal > 0 && <StatTile label="Waiting to be confirmed" value={formatTaka(m.reported + pendingBkashTotal)} tone="info"
             hint={[m.reported > 0 ? `${formatTaka(m.reported)} cash reported` : "", pendingBkashTotal > 0 ? `${formatTaka(pendingBkashTotal)} bKash in progress` : ""].filter(Boolean).join(" · ")} />}

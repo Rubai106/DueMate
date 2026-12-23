@@ -1,4 +1,4 @@
-import Wordmark from "@/app/Wordmark";
+import SiteHeader from "@/app/SiteHeader";
 // v0.21.3 (R4): a custom not-found page, rendered per request so its
 // inline scripts carry the middleware CSP nonce. Next's built-in
 // not-found page is prerendered without a nonce, and the strict
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default function NotFound() {
   return (
     <div className="flex min-h-screen flex-col bg-surface font-body text-ink">
-      <header className="px-5 py-6 sm:px-10"><Wordmark size="md" /></header>
+      <SiteHeader />
       <main aria-label="Page not found" className="mx-auto flex w-full max-w-[34rem] flex-1 flex-col justify-center px-5 pb-28">
         <p className="text-sm font-semibold text-accent">404</p>
         <h1 className="mt-2 text-[2rem] font-extrabold tracking-[-0.02em]">Page not found</h1>

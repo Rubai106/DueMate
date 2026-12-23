@@ -1,6 +1,6 @@
 "use client";
 import { inputCls } from "@/lib/ui";
-import Wordmark from "../Wordmark";
+import SiteHeader from "../SiteHeader";
 import { useMemo, useState } from "react";
 
 export interface LiveState {
@@ -135,12 +135,7 @@ export default function DocsClient({ live }: { live: LiveState }) {
   // cards under a dark banner. The words are unchanged.
   return (
     <div className="min-h-screen bg-surface font-body text-ink">
-      <header className="border-b border-hairline">
-        <div className="mx-auto flex h-16 max-w-[1160px] items-center justify-between px-5 sm:px-8">
-          <Wordmark size="md" />
-          <a href="/login" className="inline-flex min-h-11 items-center text-sm font-medium text-muted hover:text-accent">Sign in</a>
-        </div>
-      </header>
+      <SiteHeader label="Docs" width="max-w-[1160px]" links={[["/help", "Help"], ["/login", "Sign in"]]} />
       <div className="mx-auto grid max-w-[1160px] gap-x-16 px-5 pb-24 pt-10 sm:px-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <nav aria-label="Sections" className="hidden lg:sticky lg:top-6 lg:block lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto">
           <p className="text-sm font-semibold">Sections</p>
@@ -148,7 +143,7 @@ export default function DocsClient({ live }: { live: LiveState }) {
         </nav>
         <main className="min-w-0 max-w-[46rem]">
           <p className="text-sm font-semibold text-accent">DueMate · Live documentation</p>
-          <h1 className="mt-2 text-[2rem] font-extrabold leading-tight tracking-[-0.02em] sm:text-[2.4rem]">Baki dues. Promises kept.</h1>
+          <h1 className="mt-2 text-[2.2rem] font-extrabold leading-tight tracking-[-0.03em] sm:text-[2.9rem]">Baki dues. Promises kept.</h1>
           <p className="mt-2 leading-relaxed text-muted">Pitch, technical documentation and live system status in one page.</p>
           <dl className="mt-6 grid gap-x-8 gap-y-4 border-y border-hairline py-4 text-sm sm:grid-cols-[auto_auto_minmax(0,1fr)_auto]">
             {[["Version", `v${live.version}`], ["Database", live.database], ["Groq", live.groqStatus], ["Automated tests", live.testCount]].map(([k, v]) => (

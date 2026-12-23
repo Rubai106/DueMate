@@ -16,9 +16,9 @@ export default async function SrPage() {
   if (me.role !== "sr") redirect("/dashboard");
   return (
     <div className="min-h-screen bg-vault-navy font-vaultbody text-vault-ink antialiased">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline bg-surface px-4 py-2 sm:px-5 min-[901px]:px-7">
-        <p className="inline-flex items-center gap-2 font-vault text-[1.2rem] font-bold"><span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-lg bg-accent text-[0.9rem] font-extrabold text-white">D</span><span>Due<span className="text-vault-gold">Mate</span></span> <span className="text-sm font-normal text-vault-muted">· field</span></p>
-        <StaffBar initialMe={me} />
+      <header className="flex items-center justify-between gap-3 bg-accent-deep px-4 py-2 text-white [&_*]:text-inherit [&_button]:border-white/25 [&_button]:bg-white/10 sm:px-5 min-[901px]:px-7">
+        <p className="inline-flex shrink-0 items-center gap-2 font-vault text-[1.2rem] font-bold"><span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-lg bg-accent-sun text-base font-extrabold !text-accent-deep">D</span><span className="max-sm:sr-only">Due<span className="!text-accent-sun">Mate</span></span> <span className="text-sm font-normal max-sm:sr-only">· field</span></p>
+        <div className="min-w-0 flex-1"><StaffBar initialMe={me} /></div>
       </header>
       {/* v0.28.0: the same page frame as the dashboard, so a wide screen is used. */}
       <main>

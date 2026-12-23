@@ -7,7 +7,7 @@ import { formatDateBD, dhakaDateOf } from "@/lib/dates";
 // and input used to be the old navy/gold versions inline here.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { formatTaka } from "@/lib/format";
-import Wordmark from "@/app/Wordmark";
+import SiteHeader from "@/app/SiteHeader";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -47,9 +47,9 @@ export default async function VerifyReceiptPage({
     <div className="flex items-baseline justify-between gap-4 py-2"><dt className="text-muted">{label}</dt><dd className="text-right font-semibold [overflow-wrap:anywhere]">{value}</dd></div>
   );
   return (
-    <main className="relative z-10 mx-auto w-full max-w-xl px-4 pb-16 pt-6 text-left sm:pt-16">
-      <Wordmark size="md" />
-      <h1 className="mt-6 font-display text-2xl font-bold leading-snug sm:text-[1.75rem]">Check a receipt <span lang="bn" className="block text-lg font-semibold text-muted">রসিদ যাচাই করুন</span></h1>
+    <><SiteHeader width="max-w-xl !px-4" />
+    <main className="relative z-10 mx-auto w-full max-w-xl px-4 pb-16 pt-6 text-left sm:pt-12">
+      <h1 className="font-display text-2xl font-bold leading-snug sm:text-[1.75rem]">Check a receipt <span lang="bn" className="block text-lg font-semibold text-muted">রসিদ যাচাই করুন</span></h1>
 
       {/* Programmatic label (v0.11.16, review item 10): the input used
           to have a placeholder but no label. The focus ring is a real
@@ -96,7 +96,7 @@ export default async function VerifyReceiptPage({
       )}
 
       {code && result && (
-        <section role="status" className="mt-6 overflow-hidden rounded-xl border border-hairline bg-surface text-sm shadow-card">
+        <section role="status" className="mt-6 overflow-hidden rounded-xl border border-hairline bg-surface text-sm ">
           <div className={`px-5 py-4 ${result.valid ? "bg-accent-soft" : "bg-[#fdf1ef]"}`}>
             <h2 className={`text-lg font-bold ${result.valid ? "text-accent" : "text-[#8e2318]"}`}>
               {result.valid ? "Valid receipt · সঠিক রসিদ ✓" : "Receipt does not check out · রসিদটি মিলছে না ✕"}
@@ -145,6 +145,6 @@ export default async function VerifyReceiptPage({
       <p className="mt-4 text-sm">
         <Link href="/" className={`${ghostBtn} inline-flex min-h-11 items-center`}>Back to DueMate · DueMate-এ ফিরুন</Link>
       </p>
-    </main>
+    </main></>
   );
 }

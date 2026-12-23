@@ -37,7 +37,7 @@ select option {
    the light surface everywhere (components with their own ring keep
    it; this is the floor, not a replacement). */
 :focus-visible {
-  outline: 2px solid #136a4f;
+  outline: 2px solid #0b7a54;
   outline-offset: 2px;
 }
 
@@ -56,7 +56,7 @@ html {
   border-radius: 5px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #136a4f;
+  background: #0b7a54;
 }
 
 /* Landing page: the bits Tailwind cannot express — the CSS coin
@@ -163,4 +163,46 @@ table[data-numeric="true"] th:not(:first-child),
 table[data-numeric="true"] td:not(:first-child) {
   text-align: right;
   padding-left: 1rem;
+}
+
+/* New look: a khata page — blue rules between the entries and the red double
+   line of the margin. Used where the product explains a balance. */
+.khata {
+  position: relative;
+  background: #fff;
+  --rule: #c5d9ea;
+}
+.khata::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: var(--margin, 3.25rem);
+  width: 4px;
+  border-inline: 1px solid #e2574c;
+  pointer-events: none;
+}
+.khata-row {
+  border-bottom: 1px solid var(--rule);
+}
+/* The rubber stamp for money the owner has confirmed. */
+.stamp {
+  display: inline-block;
+  transform: rotate(-7deg);
+  border: 3px double currentColor;
+  border-radius: 6px;
+  padding: 0.15rem 0.7rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+/* Phones: the menu is a bar at the bottom, so nothing focused or jumped to may
+   end up under it. */
+@media (max-width: 900px) {
+  html:has([data-bottom-nav]) {
+    scroll-padding-bottom: 6rem;
+  }
+}
+@media print {
+  [data-bottom-nav] {
+    display: none;
+  }
 }
