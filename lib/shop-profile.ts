@@ -189,7 +189,7 @@ export async function shopProfile(tenant: number, shopId: number, role = ""): Pr
   if (inFlight.size > 0) next.push({ text: `A bKash payment is in progress — wait for bKash to confirm before asking again`, href: "#payments" });
   const urgent = rows.filter((r) => r.status === "OPEN" && !r.human_help && n(r.collectible) > 0 && n(r.pending_declarations) === 0 && n(r.pending_adjustments) === 0 && !inFlight.has(Number(r.id)))
     .sort((a, b) => n(b.days_overdue) - n(a.days_overdue) || n(b.collectible) - n(a.collectible))[0];
-  if (money.overdue > 0 && next.length === 0 && urgent) next.push({ text: `Overdue with nothing pending — follow up on ${urgent.number}`, href: `/dashboard/follow-up/${urgent.id}` });
+  if (money.overdue > 0 && next.length === 0 && urgent) next.push({ text: `This shop has a late bill — ask about ${urgent.number}`, href: `/dashboard/follow-up/${urgent.id}` });
   return {
     shop: { id: shop.id, name: shop.name, phone: shop.phone, created_at: new Date(shop.created_at).toISOString(), route: shop.route, sr: shop.sr,
       credit_limit: shop.credit_limit === null ? null : n(shop.credit_limit), preferred_contact: shop.preferred_contact, contact_note: shop.contact_note,

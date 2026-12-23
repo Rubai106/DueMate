@@ -9,7 +9,7 @@ import path from "node:path";
 
 const readSrc = (p: string) => readFileSync(path.join(process.cwd(), p), "utf8").replace(/\r\n/g, "\n");
 const dash = (p: string) => readSrc(path.join("app", "dashboard", p));
-const BADGE = /Sample data — seeded shops · Sandbox payments/;
+const BADGE = /Sample data\.<\/b> These shops and payments are not real/;
 
 test("the demo badge lives once in the TopBar, gated on seeded data", async () => {
   const top = dash("ui.tsx");
@@ -31,7 +31,7 @@ test("the first step for an empty workspace is the setup checklist, not a separa
   const page = dash("page.tsx");
   assert.match(page, /showChecklist && workspace/, "the checklist shows while setup is unfinished");
   assert.match(page, /checklist\.some\(\(i\) => !i\.done\)/, "it hides once every step is done");
-  assert.match(page, /href="\/dashboard\/add-records"/, "Today links straight to adding retailers and invoices");
+  assert.match(page, /href: "\/dashboard\/add-records"/, "Today links straight to adding retailers and invoices");
   assert.match(dash("retailers/page.tsx"), /Add your first retailer/, "an empty retailer list says what to do first");
 });
 

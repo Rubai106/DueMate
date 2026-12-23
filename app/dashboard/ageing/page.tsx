@@ -24,7 +24,7 @@ type SP = Promise<Record<string, string | undefined>>;
 export default async function AgeingPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const { distributorId, role } = await dashboardSession();
-  if (!canViewOfficeReports(role)) return (<><TopBar section="ageing" hideTitle /><Page><PageHeader title="Overdue ageing" sub="Only the owner or an accountant can open Overdue ageing." /></Page></>);
+  if (!canViewOfficeReports(role)) return (<><TopBar section="ageing" hideTitle /><Page><PageHeader title="Late bills" sub="Only the owner or an accountant can open Late bills." /></Page></>);
   if (canExport(role)) { try { await captureSnapshot(distributorId, dhakaToday(), "opportunistic", { refresh: true }); } catch {} }
   const snapshots = await listSnapshots(distributorId, 50, 0, sp.hist ?? "");
   // v0.28.0: the "latest" figures come from the newest two days, not from
@@ -85,7 +85,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
     <>
       <TopBar section="ageing" hideTitle />
       <Page>
-        <PageHeader title="Overdue ageing" sub={`Unpaid money by due date, as of ${formatDateBD(asOf)}`}
+        <PageHeader title="Late bills" sub={`Unpaid money by due date, as of ${formatDateBD(asOf)}`}
           actions={<a className={secondaryBtn} href="/api/export/ledger">Export ledger CSV</a>} />
 
         <Card className="mt-5">

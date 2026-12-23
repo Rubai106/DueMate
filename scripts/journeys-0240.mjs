@@ -111,12 +111,12 @@ try {
     const profileText = await p.locator("main").innerText();
     record("1 distributor", "ledger opens the retailer profile with money split by certainty", /Outstanding \(undisputed\)/.test(profileText) && /Reported, not verified/.test(profileText) && /What happened, newest first/.test(profileText));
     // Assign a follow-up: our own commitment to the retailer.
-    await p.getByRole("button", { name: "Record a commitment" }).click();
+    await p.getByRole("button", { name: "Add something we will do" }).click();
     await p.locator("select[name=kind]").selectOption("statement");
     await p.locator("input[name=dueDate]").fill(plus(2));
     await p.locator("input[name=description]").fill("Send the November statement");
     await p.locator("select[name=assignedTo]").selectOption(String(acct.id));
-    await p.getByRole("button", { name: "Save commitment" }).click();
+    await p.getByRole("button", { name: "Save", exact: true }).click();
     await p.getByText("Send the November statement").first().waitFor();
     const dc = await q1("SELECT * FROM distributor_commitments WHERE shop_id=$1", [shopA]);
     record("1 distributor", "assigns a follow-up (distributor commitment) to the accountant", dc?.assigned_to === acct.id && dc.status === "open");

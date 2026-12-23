@@ -83,21 +83,21 @@ export async function todayActions(tenant: number, todayISO: string, userId = 0)
   const s = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
   const all: TodayAction[] = [
     { key: "bkash-pending", count: n("bkash_n"), amount: n("bkash_sum"), roles: ["admin"],
-      text: `${s(n("bkash_n"), "bKash payment is", "bKash payments are")} waiting for bKash to confirm — auto-rechecking, nothing recorded yet`, href: "/dashboard/settlement#bkash" },
+      text: `${s(n("bkash_n"), "bKash payment is", "bKash payments are")} waiting for bKash to confirm. We keep checking`, href: "/dashboard/settlement#bkash" },
     { key: "cash", count: n("cash_n"), amount: n("cash_sum"), roles: ["admin"],
-      text: `${s(n("cash_n"), "cash entry is", "cash entries are")} reported but not verified`, href: "/dashboard/settlement#verify" },
+      text: `${s(n("cash_n"), "cash entry is", "cash entries are")} waiting for you to confirm`, href: "/dashboard/settlement#verify" },
     { key: "disputes-mine", count: n("disputes_mine"),
-      text: `${s(n("disputes_mine"), "dispute is", "disputes are")} assigned to you`, href: "/dashboard/disputes" },
+      text: `${s(n("disputes_mine"), "bill problem is", "bill problems are")} assigned to you`, href: "/dashboard/disputes" },
     { key: "disputes-unassigned", count: n("disputes_unassigned"), roles: ["admin", "accountant"],
-      text: `${s(n("disputes_unassigned"), "open dispute has", "open disputes have")} no reviewer yet`, href: "/dashboard/disputes" },
+      text: `${s(n("disputes_unassigned"), "bill problem has", "bill problems have")} nobody working on it`, href: "/dashboard/disputes" },
     { key: "help", count: n("help_n"),
       text: `${s(n("help_n"), "retailer asked", "retailers asked")} for a person — collection paused`, href: "/dashboard/disputes" },
     { key: "callbacks", count: n("callbacks"),
       text: `${s(n("callbacks"), "callback or follow-up is", "callbacks or follow-ups are")} due`, href: "/dashboard/queue?due=1" },
     { key: "commitments-today", count: n("commitments_today"), amount: n("commitments_today_sum"),
-      text: `${s(n("commitments_today"), "confirmed commitment is", "confirmed commitments are")} due today`, href: "/dashboard/promises#confirmed" },
+      text: `${s(n("commitments_today"), "promised payment is", "promised payments are")} due today`, href: "/dashboard/promises#confirmed" },
     { key: "commitments-missed", count: n("commitments_missed"),
-      text: `${s(n("commitments_missed"), "confirmed commitment passed", "confirmed commitments passed")} its date without a verified payment`, href: "/dashboard/promises#missed" },
+      text: `${s(n("commitments_missed"), "promised date", "promised dates")} passed without a payment`, href: "/dashboard/promises#missed" },
     { key: "ours", count: n("ours_due"),
       text: `${s(n("ours_due"), "thing we promised a retailer is", "things we promised retailers are")} due or late`, href: "/dashboard/promises#ours" },
     { key: "notes", count: n("notes_n"), roles: ["admin", "accountant"],
@@ -105,7 +105,7 @@ export async function todayActions(tenant: number, todayISO: string, userId = 0)
     { key: "visits", count: n("visits_n"), roles: ["admin", "accountant"],
       text: `${s(n("visits_n"), "field visit report waits", "field visit reports wait")} for review`, href: "/dashboard/routes" },
     { key: "proposals", count: n("proposals"),
-      text: `${s(n("proposals"), "proposal is", "proposals are")} waiting for the retailer's answer — nothing to do unless they ask`, href: "/dashboard/promises#proposals" },
+      text: `${s(n("proposals"), "payment date is", "payment dates are")} waiting for the shop to agree`, href: "/dashboard/promises#proposals" },
   ];
   return all.filter((a) => a.count > 0);
 }

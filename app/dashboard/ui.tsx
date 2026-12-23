@@ -86,7 +86,7 @@ export async function TopBar({ section, hideTitle = false }: { section: string; 
           nobody should mistake invented shops for real money. */}
       {demoData && (
         <p role="note" className="border-b border-[#ecd894] bg-[#fdf6e2] px-5 py-1.5 text-[0.8rem] text-[#5c4200] min-[901px]:px-7">
-          <b className="font-semibold">Sample data — seeded shops · Sandbox payments.</b> <span className="max-sm:sr-only">These retailers, invoices and payments are invented for practice. </span>None of it is real money.
+          <b className="font-semibold">Sample data.</b> These shops and payments are not real.
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-surface px-4 py-1.5 sm:px-5 min-[901px]:px-7">
@@ -95,21 +95,21 @@ export async function TopBar({ section, hideTitle = false }: { section: string; 
         {/* v0.28.0: where you are, in the bar's own empty space — it used to
             take a third header row above the tabs. */}
         <SectionName />
-        <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1 sm:w-auto">
+        <div className="flex w-full min-w-0 max-w-full items-center justify-between gap-x-3 gap-y-1 sm:w-auto sm:flex-wrap">
           {/* "Assigned to you (N)" (audit J-P1-12): always shown — zero is an
               answer, and a staff member otherwise never learns they own a case. */}
           {me.loggedIn && (
-            <a href="/dashboard/disputes?filter=assigned" title="Open human-review cases and disputes assigned to you" className={`inline-flex min-h-8 items-center rounded-full px-3 text-xs font-semibold ${assigned > 0 ? "bg-vault-gold text-white hover:bg-vault-goldsoft" : "border border-hairline bg-paper text-vault-ink/80 hover:text-vault-ink"}`}>
+            <a href="/dashboard/disputes?filter=assigned" title="Open human-review cases and disputes assigned to you" className={`${assigned > 0 ? "inline-flex" : "hidden sm:inline-flex"} min-h-8 shrink-0 items-center rounded-full px-3 text-xs font-semibold ${assigned > 0 ? "bg-vault-gold text-white hover:bg-vault-goldsoft" : "border border-hairline bg-paper text-vault-ink/80 hover:text-vault-ink"}`}>
               Assigned to you ({assigned})
             </a>
           )}
           {me.loggedIn && humanReview > 0 && (
-            <a href="/dashboard/disputes?filter=human" title="Invoices needing a person — open dispute or human review, including cases not assigned to anyone yet" className="inline-flex min-h-8 items-center rounded-full bg-[#fbe5e2] px-3 text-xs font-semibold text-[#8e2318] ring-1 ring-inset ring-[#f0c1ba] hover:bg-[#f8d7d2]">
-              Human review ({humanReview})
+            <a href="/dashboard/disputes?filter=human" title="Invoices needing a person — open dispute or human review, including cases not assigned to anyone yet" className="inline-flex min-h-8 shrink-0 items-center rounded-full bg-[#fbe5e2] px-3 text-xs font-semibold text-[#8e2318] ring-1 ring-inset ring-[#f0c1ba] hover:bg-[#f8d7d2]">
+              To sort out ({humanReview})
             </a>
           )}
-          {/* Phones: identity and Sign out share the first row, the two counters the second. */}
-          <div className="order-first w-full sm:order-none sm:w-auto"><StaffBar initialMe={me} /></div>
+          {/* Phones: one row — the name shortens, a zero counter is left out. */}
+          <div className="order-first min-w-0 flex-1 sm:order-none sm:w-auto sm:flex-none"><StaffBar initialMe={me} /></div>
         </div>
       </div>
       {served ? <SectionTabs role={String(me.role ?? "")} /> : null}

@@ -226,10 +226,10 @@ test("item 3: settlement shows the sandbox status and the demo-data indicator", 
   // this page — it lives once in the shared TopBar, shown only on
   // seeded demo data. The sandbox labelling below is unchanged.)
   const top = src("app/dashboard/ui.tsx");
-  assert.match(top, /Sample data — seeded shops · Sandbox payments/, "the exact demo-data indicator is in the TopBar");
+  assert.match(top, /Sample data\.<\/b> These shops and payments are not real/, "the exact demo-data indicator is in the TopBar");
   assert.match(top, /isSampleScopeWorkspace\(me\.distributorId\)/, "the TopBar badge is gated on seeded data");
   const page = src("app/dashboard/settlement/page.tsx");
-  assert.doesNotMatch(page, /Sample data — seeded shops · Sandbox payments/, "the Settlement page carries no badge copy of its own");
+  assert.doesNotMatch(page, /Sample data\.<\/b> These shops and payments are not real/, "the Settlement page carries no badge copy of its own");
   assert.match(page, /sample \? "bKash: test payments only, no real money moves"/, "test bKash is unmistakable where it can be used: on sample data");
   assert.match(page, /bKash: connected — real payments/, "live bKash is labelled the other way");
   const blocks = src("app/SettlementBlocks.tsx");

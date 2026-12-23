@@ -45,14 +45,14 @@ export default function OurCommitments({ shopId, rows, invoices, users }: {
     <section id="our-commitments" aria-labelledby="oc-h" className="scroll-mt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="oc-h" className="text-sm font-semibold text-vault-ink">What we promised this retailer</h3>
-        <button type="button" className={ghostBtn} onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Close" : "Record a commitment"}</button>
+        <button type="button" className={ghostBtn} onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Close" : "Add something we will do"}</button>
       </div>
-      <p className="mt-0.5 text-xs text-vault-muted">The retailer can see these unless marked internal.</p>
+      {(open || rows.length > 0) && <p className="mt-0.5 text-xs text-vault-muted">The retailer can see these unless marked internal.</p>}
       {open && <form className="mt-3 grid max-w-2xl gap-3 border-t border-hairline pt-3 sm:grid-cols-2" onSubmit={async (e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
         const ok = await send("/api/commitments", { shopId, kind: f.get("kind"), description: f.get("description"), dueDate: f.get("dueDate"),
-          invoiceId: f.get("invoiceId") || null, assignedTo: f.get("assignedTo") || null, visibleToRetailer: f.get("internal") !== "on", key }, "Commitment recorded.");
+          invoiceId: f.get("invoiceId") || null, assignedTo: f.get("assignedTo") || null, visibleToRetailer: f.get("internal") !== "on", key }, "Saved.");
         if (ok) { setOpen(false); setDue(""); setKey(crypto.randomUUID()); }
       }}>
         <label className={field}>What we will do<select name="kind" required className={inputCls + " mt-1"}><option value="">Choose</option>
@@ -64,10 +64,10 @@ export default function OurCommitments({ shopId, rows, invoices, users }: {
         <label className={field}>Who does it<select name="assignedTo" className={inputCls + " mt-1"}><option value="">Unassigned</option>
           {users.map((u) => <option key={u.id} value={u.id}>{displayUsername(u.username)}</option>)}</select></label>
         <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="internal" className="h-4 w-4 accent-vault-gold" /> Internal only (not shown to the retailer)</label>
-        <div className="sm:justify-self-end"><button className={goldBtn} disabled={busy}>{busy ? "Saving…" : "Save commitment"}</button></div>
+        <div className="sm:justify-self-end"><button className={goldBtn} disabled={busy}>{busy ? "Saving…" : "Save"}</button></div>
       </form>}
       {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-2 text-sm font-medium ${msg.ok ? "text-accent" : "text-[#b3261e]"}`}>{msg.text}</p>}
-      {rows.length === 0 ? <p className="mt-2 text-sm text-vault-muted">No commitments recorded.</p> : (
+      {rows.length === 0 ? null : (
         <ul className="mt-2 divide-y divide-hairline border-t border-hairline">{rows.map((c) => (
           <li key={c.id} className="py-2.5 text-sm">
             <p><span className="font-semibold">{KINDS[c.kind] ?? c.kind}</span>{c.invoice_number ? ` · ${c.invoice_number}` : ""} — {c.description}</p>

@@ -58,7 +58,7 @@ export default async function FollowUpPage({ params, searchParams }: { params: P
     ["Call permission", CONSENT_TEXT[c.consent]],
     ...(c.shop.preferredContact ? [["Prefers", PREF[c.shop.preferredContact] ?? c.shop.preferredContact] as [string, React.ReactNode]] : []),
     ["All bills", <>{formatTaka(c.shopOwed)} owed in total</>],
-    ["Last commitment", c.lastCommitment ? `${formatTaka(c.lastCommitment.amount)} by ${formatDateBD(c.lastCommitment.date)} · ${c.lastCommitment.status === "LOCKED" ? "confirmed by the retailer" : c.lastCommitment.status.toLowerCase()}` : "None"],
+    ["Last promise", c.lastCommitment ? `${formatTaka(c.lastCommitment.amount)} by ${formatDateBD(c.lastCommitment.date)} · ${c.lastCommitment.status === "LOCKED" ? "confirmed by the retailer" : c.lastCommitment.status.toLowerCase()}` : "None"],
     ["Last follow-up", c.lastFollowUp ? `${outcomeLabel(c.lastFollowUp.result)} · ${formatDateBD(c.lastFollowUp.day)}${c.lastFollowUp.reviewOn ? ` · next on ${formatDateBD(c.lastFollowUp.reviewOn)}` : ""}` : "None recorded"],
   ];
   // v0.28.0: one restriction message. Every reason is a line in it; the

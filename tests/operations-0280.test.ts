@@ -168,7 +168,7 @@ test("FIN-10: cash reported without a bill reaches Today, the queue, the shop an
   const cash = async (d: number) => (await todayActions(d, day(0))).find((a) => a.key === "cash");
   const one = await cash(dist);
   assert.deepEqual([one?.count, one?.amount], [1, 7000]);
-  assert.match(one!.text, /^1 cash entry is reported but not verified/);
+  assert.match(one!.text, /^1 cash entry is waiting for you to confirm/);
   await db.recordPayment(inv, 500, "CASH", "slip", false, undefined, null);
   const two = await cash(dist);
   assert.deepEqual([two?.count, two?.amount], [2, 7500]);

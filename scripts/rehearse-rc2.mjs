@@ -115,7 +115,7 @@ try{
   await goto(staff,"/dashboard/settlement");
   await scene(staff,"Staff records 5,000 taka and retries after losing the response");
   const cashForm=staff.getByRole("button",{name:"Record cash collected"}).locator("..");
-  await staff.getByLabel("Invoice — Cash").selectOption(String(stage.id));
+  await staff.getByLabel("Which bill?").selectOption(String(stage.id));
   const amount=cashForm.getByRole("spinbutton");
   const record=cashForm.getByRole("button",{name:"Record cash collected"});
   await amount.fill("5000");

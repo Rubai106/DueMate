@@ -42,7 +42,7 @@ type SP = Promise<Record<string, string | undefined>>;
 export default async function EvidencePage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const { distributorId, role } = await dashboardSession();
-  if (!canViewOfficeReports(role)) return (<><TopBar section="evidence" hideTitle /><Page><PageHeader title="Balance explanation" sub="Only the owner or an accountant can open Balance explanation." /></Page></>);
+  if (!canViewOfficeReports(role)) return (<><TopBar section="evidence" hideTitle /><Page><PageHeader title="History of a bill" sub="Only the owner or an accountant can open History of a bill." /></Page></>);
   const q = (sp.q ?? "").trim().slice(0, 80);
   const invoiceNumber = (sp.invoice ?? "").trim().slice(0, 80);
   const result = invoiceNumber
@@ -88,7 +88,7 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
     <>
       <TopBar section="evidence" hideTitle />
       <Page>
-        <PageHeader title="Balance explanation" sub="Every payment, credit note, promise and dispute behind one bill." />
+        <PageHeader title="History of a bill" sub="Every payment, credit note, promise and dispute behind one bill." />
         <Card title="Why is this amount still owed?" className="mt-5">
           <form className="flex flex-wrap items-end gap-3" method="get">
             <label className="w-full text-sm font-medium sm:w-96">

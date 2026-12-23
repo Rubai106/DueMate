@@ -50,7 +50,7 @@ test("D: close-out validates dates before deriving default range", () => {
 
 test("E: demo-data badge visible below 901px", () => {
   const ui = src("app/dashboard/ui.tsx");
-  const badge = ui.slice(ui.indexOf("Sample data — seeded shops") - 400, ui.indexOf("Sample data — seeded shops"));
+  const badge = ui.slice(ui.indexOf("Sample data.</b>") - 400, ui.indexOf("Sample data.</b>"));
   assert.doesNotMatch(badge, /hidden[^"]*min-\[901px\]:/);
   // v0.25.0: a full-width banner on every screen size, not a small pill.
   assert.match(badge, /<p role="note" className="border-b/);

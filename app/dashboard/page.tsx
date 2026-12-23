@@ -11,7 +11,9 @@ import { todayActions } from "@/lib/today";
 import { TopBar } from "./ui";
 import { formatTaka } from "@/lib/format";
 import { contactStatusForShops } from "@/lib/contact-status";
-import { Card, Chip, Empty, Page, PageHeader, StatTile, moneyCls, primaryBtn, secondaryBtn, tableCls, thCls } from "./kit";
+import { Card, Chip, Empty, Icon, Page, PageHeader, StatTile, moneyCls, tableCls, thCls } from "./kit";
+
+import type { IconName } from "./icons";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -35,6 +37,12 @@ const cardLink = "text-sm font-semibold text-vault-gold hover:text-vault-goldsof
 const rowLink = "hover:bg-[#f7f9f8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vault-gold";
 const row = "border-b border-hairline last:border-b-0 hover:bg-[#f7f9f8] [&>td]:align-middle";
 const nameLink = "flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded font-semibold hover:text-vault-goldsoft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold";
+
+const JOBS: { href: string; icon: IconName; en: string; bn: string }[] = [
+  { href: "/dashboard/queue", icon: "followup", en: "Ask for dues", bn: "বাকি টাকা চান" },
+  { href: "/dashboard/settlement#record", icon: "money", en: "Write down cash", bn: "টাকা পেয়েছি, লিখি" },
+  { href: "/dashboard/add-records", icon: "file", en: "Add a shop or bill", bn: "দোকান বা বিল যোগ" },
+];
 
 /** One figure of the money strip: label left / amount right on phones, stacked from md. */
 function figure(href: string | null, label: string, amount: number, op?: string) {
@@ -92,25 +100,42 @@ export default async function Today() {
   const optedOutOverdue = overdueShops.filter(([id]) => contact.get(id)?.optedOut).length;
   const dueToday = dueCommitments.rows.filter((r) => String(r.d) <= todayISO);
 
+  // A business with money owed works first; setup waits below the figures.
+  const setup = showChecklist && workspace && (
+    <div className="mt-4">
+      <OnboardingChecklist businessName={workspace.name} statusLine="Set up DueMate in four steps." items={checklist} canDismiss primary={!owing} />
+    </div>
+  );
+
   return (
     <>
       <TopBar section="overview" hideTitle />
       <Page>
-        <PageHeader title="Today" sub={<>{dayLabel}{statusLine && ` · ${statusLine}`}</>}
-          actions={<><a href="/dashboard/queue" className={owing || !showChecklist ? primaryBtn : secondaryBtn}>Start follow-up</a><a href="/dashboard/add-records" className={secondaryBtn}>Add retailers or invoices</a></>} />
+        <PageHeader title="Today" sub={<>{dayLabel}{statusLine && ` · ${statusLine}`}</>} />
 
-        {showChecklist && workspace && (
-          <div className="mt-4">
-            <OnboardingChecklist businessName={workspace.name} statusLine="Set up DueMate in four steps." items={checklist} canDismiss primary={!owing} />
-          </div>
-        )}
+        {!owing && setup}
 
-        <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <StatTile label="Outstanding" value={fig(formatTaka(m.owed))} hint={`${shopsOwing} retailer${shopsOwing === 1 ? " owes" : "s owe"} money`} href="/dashboard/retailers" />
-          <StatTile label="Overdue" value={fig(formatTaka(m.overdue))} tone={m.overdue > 0 ? "warn" : undefined} hint={`${m.overdue_invoices} invoice${m.overdue_invoices === 1 ? "" : "s"} past due`} href="/dashboard/queue" />
-          <StatTile label={`Verified in ${monthLabel}`} value={fig(formatTaka(received.amount))} tone={received.amount > 0 ? "ok" : undefined} hint={`${received.count} payment${received.count === 1 ? "" : "s"}`} href="/dashboard/settlement" />
-          <StatTile label="Commitments due" value={fig(dueToday.length)} hint={dueToday.length ? `${formatTaka(dueToday.reduce((t, r) => t + Number(r.amount), 0))} due today or earlier` : "None due today"} href="/dashboard/promises#confirmed" />
+        {/* The three jobs of a working day, in English and Bangla. */}
+        <nav aria-label="Daily jobs" className="mt-4 grid gap-2.5 sm:grid-cols-3 sm:gap-3">
+          {JOBS.map((j, k) => {
+            const main = k === (owing ? 0 : 2) && (owing || !showChecklist);
+            return (
+              <a key={j.href} href={j.href} className={`flex min-h-16 items-center gap-3 rounded-xl border px-4 py-3 shadow-card transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold focus-visible:ring-offset-2 ${main ? "border-vault-gold bg-vault-gold text-white hover:bg-vault-goldsoft" : "border-hairline bg-surface text-vault-ink hover:border-vault-gold"}`}>
+                <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg ${main ? "bg-white/15" : "bg-accent-soft text-accent"}`}><Icon name={j.icon} className="h-5 w-5" /></span>
+                <span className="min-w-0"><span className="block text-base font-semibold leading-tight">{j.en}</span><span lang="bn" className={`block text-sm ${main ? "text-white/90" : "text-vault-muted"}`}>{j.bn}</span></span>
+              </a>
+            );
+          })}
+        </nav>
+
+        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <StatTile label="Owed to you" value={fig(formatTaka(m.owed))} hint={`${shopsOwing} retailer${shopsOwing === 1 ? " owes" : "s owe"} money`} href="/dashboard/retailers" />
+          <StatTile label="Late" value={fig(formatTaka(m.overdue))} tone={m.overdue > 0 ? "warn" : undefined} hint={`${m.overdue_invoices} late bill${m.overdue_invoices === 1 ? "" : "s"}`} href="/dashboard/queue" />
+          <StatTile label={`Received in ${monthLabel}`} value={fig(formatTaka(received.amount))} tone={received.amount > 0 ? "ok" : undefined} hint={`${received.count} confirmed payment${received.count === 1 ? "" : "s"}`} href="/dashboard/settlement" />
+          <StatTile label="Promised by today" value={fig(dueToday.length)} hint={dueToday.length ? `${formatTaka(dueToday.reduce((t, r) => t + Number(r.amount), 0))} promised, not paid yet` : "Nothing promised"} href="/dashboard/promises#confirmed" />
         </div>
+
+        {owing && setup}
 
         {aiOn && <AiCallsToday first={aiCalls} station={stationState()} today={todayISO} />}
 
@@ -129,7 +154,7 @@ export default async function Today() {
           )}
         </Card>
 
-        <div className="mt-5 grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-2">
+        {(attention.length > 0 || optedOutOverdue > 0 || dueCommitments.rows.length > 0) && <div className="mt-5 grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-2">
           <Card id="to-contact" className="overflow-hidden" title="Retailers to contact" actions={<a href="/dashboard/queue" className={cardLink}>Full list →</a>}
             footer={optedOutOverdue > 0 ? <>{optedOutOverdue} overdue retailer{optedOutOverdue === 1 ? " has" : "s have"} asked not to be contacted — <a className="font-semibold text-vault-gold" href="/dashboard/retailers?show=nocontact">see them</a></> : undefined}>
             {attention.length === 0 ? <Empty>No overdue retailers to contact.</Empty> : (
@@ -158,8 +183,8 @@ export default async function Today() {
             )}
           </Card>
 
-          <Card id="due" className="overflow-hidden" title="Commitments this week" actions={<a href="/dashboard/promises#confirmed" className={cardLink}>All commitments →</a>}>
-            {dueCommitments.rows.length === 0 ? <Empty>No confirmed commitment is due in the next 7 days.</Empty> : (
+          <Card id="due" className="overflow-hidden" title="Promised this week" actions={<a href="/dashboard/promises#confirmed" className={cardLink}>All promises →</a>}>
+            {dueCommitments.rows.length === 0 ? <Empty>Nobody has promised money for the next 7 days.</Empty> : (
               <div className="-mx-4 -my-3">
                 <table className={tableCls}>
                   <thead><tr><th scope="col" className={thCls + " pl-4"}>Retailer</th><th scope="col" className={thCls + " hidden sm:table-cell"}>Invoice</th><th scope="col" className={thCls}>Date</th><th scope="col" className={thCls + " pr-4 text-right"}>Amount</th></tr></thead>
@@ -177,9 +202,12 @@ export default async function Today() {
               </div>
             )}
           </Card>
-        </div>
+        </div>}
 
-        <Card id="money-position" className="mt-5 overflow-hidden" title="Money position" footer="Owed = can be collected + disputed + on hold. Reported cash, commitments and proposals are not money and are never added.">
+        {/* The full breakdown is one tap away; the figures above answer the daily question. */}
+        <details id="money-position" className="group mt-5 scroll-mt-4">
+        <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm font-semibold text-vault-gold hover:text-vault-goldsoft [&::-webkit-details-marker]:hidden">Money position: what can be collected now<span aria-hidden="true" className="transition-transform group-open:rotate-90">›</span></summary>
+        <Card className="mt-1 overflow-hidden" footer="Owed = can be collected + disputed + on hold. Reported cash, commitments and proposals are not money and are never added.">
           <div className="-mx-4 -my-3 grid divide-y divide-hairline xl:grid-cols-[4fr_3fr] xl:divide-x xl:divide-y-0">
             <dl className="grid px-4 py-3 md:grid-cols-4 md:gap-4">
               {figure("/dashboard/retailers", "Can be collected", m.collectible)}
@@ -194,6 +222,7 @@ export default async function Today() {
             </dl>
           </div>
         </Card>
+        </details>
       </Page>
     </>
   );

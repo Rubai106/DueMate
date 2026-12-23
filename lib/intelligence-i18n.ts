@@ -46,7 +46,7 @@ const en: IntelligenceStrings = {
   policyBlocked: "Follow-up blocked",
   policyReconsider: "Try again",
   policyHumanReview: "Human review",
-  closeOutTitle: "Period close-out",
+  closeOutTitle: "Daily totals & export",
   closeOutIntro:
     "Opening to closing for one period, from real records only. Pending cash and credit notes are shown, never subtracted. A missing snapshot stays unknown — never invented.",
   periodFrom: "Period from (opening date)",

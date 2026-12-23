@@ -268,7 +268,7 @@ test("item 11: dashboard shows the money strip, a conditional first step + demo 
   // mixed into outstanding-to-chase.
   // v0.25.0: Today shows the money position, each figure defined in a line
   // (lib/money.ts), and what needs action (lib/today.ts).
-  for (const label of ["Owed by retailers", "Can be collected", "Overdue", "Disputed", "On hold for review", "Verified in", "Reported, not verified", "Confirmed commitments", "Proposals awaiting retailers"]) {
+  for (const label of ["Owed by retailers", "Can be collected", "Overdue", "Disputed", "On hold for review", "Received in", "Reported, not verified", "Confirmed commitments", "Proposals awaiting retailers"]) {
     assert.match(dash, new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), `dashboard must show "${label}"`);
   }
   assert.doesNotMatch(dash, /Promise-kept/, "decorative promise-kept % must be gone");
@@ -276,7 +276,7 @@ test("item 11: dashboard shows the money strip, a conditional first step + demo 
   // full card at zero invoices, one muted line otherwise — and the
   // badge lives once in the TopBar, gated on seeded data.)
   assert.match(dash, /showChecklist && workspace/, "the setup checklist shows only while setup is unfinished");
-  assert.match(dash, /href="\/dashboard\/add-records"/, "Today links to adding retailers and invoices");
+  assert.match(dash, /href: "\/dashboard\/add-records"/, "Today links to adding retailers and invoices");
   const top = src("app/dashboard/ui.tsx");
   assert.match(top, /isSampleScopeWorkspace\(me\.distributorId\)/, "demo badge must be conditional on actual seeded state");
   // J-P1-01 removes the pilot card from the Overview entirely — the

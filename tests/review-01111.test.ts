@@ -94,13 +94,13 @@ test("v0.11.11-13: no faded-gold disabled buttons left; disabled buttons explain
 test("v0.11.11-14: settlement and promise dropdowns are labelled", () => {
   const s = app("SettlementBlocks.tsx");
   assert.doesNotMatch(s, /Invoice — Stripe/, "no Stripe dropdown — the simulated option is gone (v0.11.13)");
-  assert.match(s, /Invoice — Cash/, "Cash dropdown is labelled");
+  assert.match(s, /Which bill\?/, "Cash dropdown is labelled");
   assert.match(s, /Invoice — bKash note/, "bKash dropdown is labelled");
   const p = app("PromisePanel.tsx");
   // v0.24.0: staff no longer lock — they propose terms for the retailer to confirm.
   assert.match(p, /Invoice to propose terms for/, "proposal dropdown is labelled");
   // Second overhaul: one shared selector for delivery + closing.
-  assert.match(p, /Commitment\s*<span className="sr-only"> — delivery and closing below act on this one<\/span>/, "shared commitment dropdown is labelled");
+  assert.match(p, /Which promise\?\s*<span className="sr-only"> — delivery and closing below act on this one<\/span>/, "shared commitment dropdown is labelled");
   assert.equal((p.match(/lockedPromises\.map/g) ?? []).length, 1, "exactly one commitment selector");
 });
 
@@ -172,7 +172,7 @@ test("v0.11.11-520: span-built headings keep their spaces", () => {
   // span-join, so the space cannot collapse; the string itself must
   // carry it.
   assert.match(readSrc("lib/retailer-i18n.ts"), /Your bills, checked by you\./, "retailer heading keeps its space");
-  assert.match(app("StaffBar.tsx"), /\{displayUsername\(me\.username \?\? ""\)\}<\/b> · \{ROLE/, "the signed-in line shows the name and role, spaced");
+  assert.match(app("StaffBar.tsx"), /\{displayUsername\(me\.username \?\? ""\)\}<\/b><span className="max-sm:sr-only"> · \{ROLE/, "the signed-in line shows the name and role, spaced");
   assert.match(app("PolicyPanel.tsx"), /Save rule for\{" "\}\{s\.shopName\}/, "Save rule keeps its space");
   assert.match(app("dashboard/practice/page.tsx"), /Practise a conversation/, "the practice heading is plain text");
   // v0.28.0: the slogan became a plain title (one string, no span join).
@@ -238,7 +238,7 @@ test("v0.11.11-18: promises panel full width, receipt below", () => {
 test("v0.11.11-19: disputes page leads with the open disputes", () => {
   const d = app("dashboard/disputes/page.tsx");
   assert.match(d, /Open disputes/, "an Open disputes section leads the page");
-  assert.match(d, /What needs a person/, "the section says what it is");
+  assert.match(d, /Nobody asks for money on these bills until you decide/, "the section says what it is");
   assert.match(d, /DisputeResolveCard/, "each dispute carries its resolution card on this page");
   assert.doesNotMatch(d, /\/dashboard\/queue#call/, "no link out to the queue page to resolve");
   assert.match(d, /openDisputeReason/, "the reason comes from the dispute record");

@@ -65,15 +65,15 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
   const [refreshing, startRefresh] = useTransition();
   const refresh = () => startRefresh(() => router.refresh());
 
-  const OUTCOMES: { k: Outcome; label: string; hint?: string }[] = [
-    { k: "no_answer", label: mode === "visit" ? "Retailer was not at the shop" : "No answer" },
-    { k: "callback", label: "They asked us to call or come back later" },
-    { k: "wrong_person", label: "Could not speak with the right person", hint: "Someone else answered, a wrong number, or you could not confirm who it was" },
-    { k: "spoke", label: "Spoke with the retailer about the account" },
-    { k: "dispute", label: "They reported a problem with the bill" },
-    { k: "payment", label: "They say they have already paid" },
-    { k: "help", label: "They asked for help from a person" },
-    { k: "stop", label: "They asked not to be contacted again" },
+  const OUTCOMES: { k: Outcome; label: string; bn: string; hint?: string }[] = [
+    { k: "no_answer", label: mode === "visit" ? "Retailer was not at the shop" : "No answer", bn: mode === "visit" ? "দোকানে পাওয়া যায়নি" : "ফোন ধরেনি" },
+    { k: "callback", label: "They asked us to call or come back later", bn: "পরে ফোন করতে বা আসতে বলেছে" },
+    { k: "wrong_person", label: "Could not speak with the right person", bn: "ঠিক লোকের সঙ্গে কথা হয়নি", hint: "Someone else answered, a wrong number, or you could not confirm who it was" },
+    { k: "spoke", label: "Spoke with the retailer about the account", bn: "হিসাব নিয়ে কথা হয়েছে" },
+    { k: "dispute", label: "They reported a problem with the bill", bn: "বিলে সমস্যা আছে বলেছে" },
+    { k: "payment", label: "They say they have already paid", bn: "বলেছে টাকা দিয়ে দিয়েছে" },
+    { k: "help", label: "They asked for help from a person", bn: "একজন মানুষের সাহায্য চেয়েছে" },
+    { k: "stop", label: "They asked not to be contacted again", bn: "আর যোগাযোগ করতে মানা করেছে" },
   ];
   const allowed = OUTCOMES.filter((o) => c.canCollect || ["no_answer", "wrong_person", "stop"].includes(o.k))
     .filter((o) => !(mode === "inbound" && o.k === "no_answer"));
@@ -213,7 +213,7 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
               {allowed.map((o) => (
                 <label key={o.k} className={`flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm focus-within:ring-2 focus-within:ring-vault-gold ${outcome === o.k ? "border-vault-gold bg-accent-soft/50 font-medium" : "border-hairline hover:border-vault-gold"}`}>
                   <input type="radio" name="outcome" className="mt-1 accent-vault-gold" checked={outcome === o.k} onChange={() => choose(o.k)} />
-                  <span>{o.label}{o.hint && outcome === o.k && <span className="mt-0.5 block text-xs font-normal text-vault-muted">{o.hint}</span>}</span>
+                  <span>{o.label}<span lang="bn" className="block text-sm font-normal text-vault-muted">{o.bn}</span>{o.hint && outcome === o.k && <span className="mt-0.5 block text-xs font-normal text-vault-muted">{o.hint}</span>}</span>
                 </label>
               ))}
             </div>
@@ -290,8 +290,8 @@ function Guide({ c }: { c: CaseProps }) {
       "I'll write this down and send you a link — you confirm or decline it yourself. Confirming is not paying."],
   ];
   return (
-    <details className="mt-4 border-t border-hairline pt-3 text-sm" open>
-      <summary className="min-h-9 cursor-pointer font-semibold">Conversation guide (বাংলা / English)</summary>
+    <details className="mt-4 border-t border-hairline pt-3 text-sm">
+      <summary className="min-h-9 cursor-pointer font-semibold">What to say — Conversation guide (কী বলবেন)</summary>
       <p className="text-xs text-vault-muted">Suggestions, not a script. Never pressure, and never mention the bill before you know who you are speaking with.</p>
       <dl className="mt-3 grid gap-x-8 gap-y-3 md:grid-cols-2">
         {lines.map(([h, bn, en]) => (

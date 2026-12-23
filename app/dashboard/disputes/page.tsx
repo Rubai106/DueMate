@@ -138,9 +138,9 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
     <>
       <TopBar section="disputes" hideTitle />
       <Page>
-        <PageHeader title="Disputes" sub="What needs a person. A disputed bill stays paused until someone decides." />
+        <PageHeader title="Problems with bills" sub="Nobody asks for money on these bills until you decide." />
         <nav aria-label="Case filter" className="my-4 flex flex-wrap gap-2 text-sm">
-          {([["All cases", "/dashboard/disputes", filter === null], ["Assigned to you", "/dashboard/disputes?filter=assigned", filter === "assigned"], ["Human review", "/dashboard/disputes?filter=human", filter === "human"]] as const).map(([label, href, on]) => (
+          {([["All cases", "/dashboard/disputes", filter === null], ["Assigned to you", "/dashboard/disputes?filter=assigned", filter === "assigned"], ["Needs a person", "/dashboard/disputes?filter=human", filter === "human"]] as const).map(([label, href, on]) => (
             <a key={href} href={href} aria-current={on ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full border px-4 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold sm:min-h-10 ${on ? "border-vault-gold bg-accent-soft text-vault-gold" : "border-hairline bg-surface text-vault-muted hover:border-vault-gold hover:text-vault-ink"}`}>{label}</a>
           ))}
         </nav>
@@ -179,7 +179,7 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
         {(filter === "assigned" ? shownEscalations.length > 0 : humanReviewCount > 0) && (
           <section aria-label="Human review cases" className={card + (filter === "human" ? " order-1" : " order-2 mt-5")}>
             <div className={head}>
-              <h2 className={h2}>Human review · {filter === "assigned" ? shownEscalations.length : humanReviewCount} waiting</h2>
+              <h2 className={h2}>Needs a person · {filter === "assigned" ? shownEscalations.length : humanReviewCount} waiting</h2>
               <p className={note}>These bills are paused. Closing a case unpauses its bill.</p>
             </div>
             <div className="px-4 py-2"><HumanReviewCases cases={shownEscalations} staffNames={staffNames} /></div>

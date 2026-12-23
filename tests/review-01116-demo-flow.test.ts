@@ -149,7 +149,7 @@ test("v0.11.16-3b: the card's resolve payload completes the resolution (behaviou
 test("v0.11.16-4a: Today has one obvious first action for a new distributor", () => {
   const o = dash("page.tsx");
   assert.match(o, /OnboardingChecklist/, "the setup checklist sits at the top until done");
-  assert.match(o, /href="\/dashboard\/add-records"/, "the first action links to Add or import");
+  assert.match(o, /href: "\/dashboard\/add-records"/, "the first action links to Add or import");
   assert.ok(o.indexOf("<OnboardingChecklist") < o.indexOf("Money position"), "the checklist comes before any number");
 });
 
@@ -164,10 +164,10 @@ test("v0.11.16-4c: Overview carries the demo-data indicator, word for word", () 
   // shared TopBar now — the Overview renders it through the TopBar,
   // gated on seeded data, with no copy of its own.)
   const top = readSrc(path.join(process.cwd(), "app", "dashboard", "ui.tsx"));
-  assert.match(top, /Sample data — seeded shops · Sandbox payments/, "the exact demo-data indicator is in the TopBar");
+  assert.match(top, /Sample data\.<\/b> These shops and payments are not real/, "the exact demo-data indicator is in the TopBar");
   assert.match(top, /isSampleScopeWorkspace\(me\.distributorId\)/, "the TopBar badge is gated on seeded data");
   const o = dash("page.tsx");
-  assert.doesNotMatch(o, /Sample data — seeded shops · Sandbox payments/, "the Overview carries no badge copy of its own");
+  assert.doesNotMatch(o, /Sample data\.<\/b> These shops and payments are not real/, "the Overview carries no badge copy of its own");
 });
 
 test("v0.11.16-4d: pilot panel is gone from the Overview — the honest empty state lives in the submission summary", () => {

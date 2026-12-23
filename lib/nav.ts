@@ -25,6 +25,8 @@ export interface NavPage {
 export interface NavGroup {
   key: string;
   label: string;
+  /** The same word in Bangla, shown beside the English one. */
+  bn: string;
   href: string;
   pages: NavPage[];
   countKey?: "due" | "shops" | "disputes";
@@ -34,31 +36,31 @@ const OFFICE: NavRole[] = ["admin", "accountant"];
 const OWNER: NavRole[] = ["admin"];
 
 export const NAV_GROUPS: NavGroup[] = [
-  { key: "today", label: "Today", href: "/dashboard", pages: [
+  { key: "today", label: "Today", bn: "আজ", href: "/dashboard", pages: [
     { href: "/dashboard", label: "Today" },
   ] },
-  { key: "retailers", label: "Retailers", href: "/dashboard/retailers", countKey: "shops", pages: [
+  { key: "retailers", label: "Retailers", bn: "দোকান", href: "/dashboard/retailers", countKey: "shops", pages: [
     { href: "/dashboard/retailers", label: "All retailers", match: ["/dashboard/shops/", "/dashboard/ledger"] },
     { href: "/dashboard/add-records", label: "Add or import" },
   ] },
-  { key: "follow-up", label: "Follow-up", href: "/dashboard/queue", countKey: "due", pages: [
+  { key: "follow-up", label: "Follow-up", bn: "তাগাদা", href: "/dashboard/queue", countKey: "due", pages: [
     { href: "/dashboard/queue", label: "Who to contact", match: ["/dashboard/follow-up/"] },
     { href: "/dashboard/routes", label: "Routes & field visits" },
     { href: "/dashboard/practice", label: "Practice" },
   ] },
-  { key: "agreements", label: "Agreements", href: "/dashboard/promises", countKey: "disputes", pages: [
-    { href: "/dashboard/promises", label: "Commitments" },
-    { href: "/dashboard/disputes", label: "Disputes" },
+  { key: "agreements", label: "Agreements", bn: "ওয়াদা", href: "/dashboard/promises", countKey: "disputes", pages: [
+    { href: "/dashboard/promises", label: "Promises to pay" },
+    { href: "/dashboard/disputes", label: "Problems with bills" },
   ] },
-  { key: "money", label: "Money", href: "/dashboard/settlement", pages: [
+  { key: "money", label: "Money", bn: "টাকা", href: "/dashboard/settlement", pages: [
     { href: "/dashboard/settlement", label: "Payments" },
     { href: "/dashboard/adjustments", label: "Credit notes" },
-    { href: "/dashboard/ageing", label: "Overdue ageing", roles: OFFICE },
-    { href: "/dashboard/close-out", label: "Close-out & export", roles: OFFICE },
-    { href: "/dashboard/evidence", label: "Balance explanation", roles: OFFICE },
+    { href: "/dashboard/ageing", label: "Late bills", roles: OFFICE },
+    { href: "/dashboard/close-out", label: "Daily totals & export", roles: OFFICE },
+    { href: "/dashboard/evidence", label: "History of a bill", roles: OFFICE },
   ] },
-  { key: "settings", label: "Settings", href: "/dashboard/settings", pages: [
-    { href: "/dashboard/settings", label: "Setup & integrations", roles: OWNER, match: ["/dashboard/onboarding"] },
+  { key: "settings", label: "Settings", bn: "সেটিংস", href: "/dashboard/settings", pages: [
+    { href: "/dashboard/settings", label: "Business setup", roles: OWNER, match: ["/dashboard/onboarding"] },
     { href: "/dashboard/team", label: "Team", roles: OWNER },
     { href: "/dashboard/business", label: "Plan", roles: OWNER },
     { href: "/dashboard/impact", label: "Impact", roles: OWNER },
