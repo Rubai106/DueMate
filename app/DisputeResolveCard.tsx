@@ -7,7 +7,7 @@ import { inputCls, goldBtn, ghostBtn, displayUsername } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { formatTaka, parseTakaInput, takaDigits } from "@/lib/format";
 import { decisionTextWithoutOutcome, statusLabel } from "@/lib/dispute-labels";
-import { Chip } from "./dashboard/kit";
+import { Avatar, Chip } from "./dashboard/kit";
 
 // v0.24.0 — one dispute as a case: what is disputed and how much, who
 // reviews it, the evidence from both sides, every step so far, earlier
@@ -112,10 +112,10 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
   const label = "block text-sm font-medium";
   return (
     <article className="text-sm" aria-label={`Dispute ${d.reference}`}>
-      <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 px-4 py-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.7fr)_9.5rem_11rem_5.5rem] ${expanded ? "bg-[#f7f9f8]" : ""}`}>
-        <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-          <h3 className="font-semibold"><a className="text-vault-gold hover:text-vault-goldsoft" href={`/dashboard/shops/${d.shopId}`}>{d.shopName}</a></h3>
-          <p className="text-xs text-vault-muted">{d.reference} · bill {d.number}</p>
+      <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 py-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.7fr)_9.5rem_11rem_5.5rem] `}>
+        <div className="flex min-w-0 items-center gap-3 lg:col-start-1 lg:row-start-1">
+          <Avatar name={d.shopName} /><div className="min-w-0"><h3 className="text-[0.98rem] font-semibold"><a className="text-vault-ink hover:text-vault-goldsoft" href={`/dashboard/shops/${d.shopId}`}>{d.shopName}</a></h3>
+          <p className="text-xs text-vault-muted"><span className="whitespace-nowrap">{d.reference}</span> · <span className="whitespace-nowrap">bill {d.number}</span></p></div>
         </div>
         <div className="col-span-2 row-start-2 min-w-0 lg:col-span-1 lg:col-start-2 lg:row-start-1">
           <p className="font-medium">{d.categoryLabel}</p>
@@ -134,7 +134,7 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
       </div>
       {msg && <p role={msg.ok ? "status" : "alert"} className={`px-4 pb-3 font-medium ${msg.ok ? "text-accent" : "text-[#b3261e]"}`}>{msg.text}</p>}
 
-      {expanded && <div id={bodyId} className="grid gap-x-10 gap-y-5 border-t border-hairline px-4 py-4 lg:grid-cols-2">
+      {expanded && <div id={bodyId} className="grid gap-x-10 gap-y-5 rounded-2xl bg-[#f3f7f5] px-5 py-5 mb-4 lg:grid-cols-2">
         <div className="min-w-0 space-y-4">
           <div>
             {open && <p className="font-medium text-[#8e2318]">Open — whole bill paused until decided; no payment requests on any part of it</p>}

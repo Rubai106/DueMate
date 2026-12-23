@@ -105,6 +105,7 @@ try {
     await p.goto(base + "/dashboard", { waitUntil: "networkidle" });
     record("1 setup", "lands on Today with the four-step setup", new URL(p.url()).pathname === "/dashboard" && /Set up DueMate in four steps/.test(await p.locator("main").innerText()));
     await p.goto(base + "/dashboard/settings", { waitUntil: "networkidle" });
+    for (const row of ["Business", "Automatic calls"]) await p.locator("main summary", { hasText: row }).first().click(); // each setting opens under its own row
     await p.getByLabel(/Business name/).fill(`Journey Traders ${tag} Ltd (synthetic)`);
     await Promise.all([p.waitForResponse((r) => r.url().includes("/api/workspace/details")), p.getByRole("button", { name: "Save", exact: true }).click()]);
     const ch = await q1("SELECT count(*)::int AS n FROM workspace_changes WHERE distributor_id=$1 AND field='name'", [D1]);
@@ -624,7 +625,7 @@ try {
     await ow.p.goto(base + `/dashboard/settings`, { waitUntil: "networkidle" });
     t = await ow.p.locator("main").innerText();
     const aiSettings = /AI assistance\s*(Not connected|Connected, not tested|Authentication failed|Needs attention|Active)/.exec(t)?.[1];
-    record("9 defects", "6: Settings shows the contact hours the server enforces", /Contact hours:/.test(t) && /(Open|Closed) now/.test(t));
+    record("9 defects", "6: Settings shows the contact hours the server enforces", /Contact hours\s*(Open|Closed) now\s*\S/.test(t));
     await ow.p.goto(base + `/dashboard/practice`, { waitUntil: "networkidle" });
     t = await ow.p.locator("main").innerText();
     const aiPractice = /AI assistance:\s*(Not connected|Connected, not tested|Authentication failed|Needs attention|Active)/.exec(t)?.[1];

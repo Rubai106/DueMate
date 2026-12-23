@@ -352,6 +352,7 @@ if (personaOk) {
   const acct = await newPage(1280);
   await signIn(acct.page, "persona-a-accountant", "persona-a-accountant-pass");
   await acct.page.goto(base + "/dashboard/adjustments", { waitUntil: "networkidle" });
+  await acct.page.getByRole("button", { name: "New credit note" }).click();
   await acct.page.getByLabel("Invoice number or shop name").fill("A-0000");
   await acct.page.getByRole("button", { name: "Find invoice" }).click();
   await acct.page.locator("ul[aria-label='Matching invoices'] button").first().click();

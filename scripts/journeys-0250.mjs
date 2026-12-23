@@ -100,6 +100,7 @@ try {
     await p.goto(base + "/dashboard", { waitUntil: "networkidle" });
     record("1 setup", "lands on Today with the four-step setup", new URL(p.url()).pathname === "/dashboard" && /Set up DueMate in four steps/.test(await p.locator("main").innerText()));
     await p.goto(base + "/dashboard/settings", { waitUntil: "networkidle" });
+    for (const row of ["Business", "Automatic calls"]) await p.locator("main summary", { hasText: row }).first().click(); // each setting opens under its own row
     await p.getByLabel(/Business name/).fill(`Journey Traders ${tag} Ltd (synthetic)`);
     await Promise.all([p.waitForResponse((r) => r.url().includes("/api/workspace/details")), p.getByRole("button", { name: "Save" }).click()]);
     const ch = await q1("SELECT count(*)::int AS n FROM workspace_changes WHERE distributor_id=$1 AND field='name'", [D1]);

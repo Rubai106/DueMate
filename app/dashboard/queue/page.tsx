@@ -180,7 +180,7 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
           <StatTile label="Money to check first" value={checks.cashN + checks.notesN} hint={check ? `${check}. Those bills wait.` : "Nothing to verify"}
             href={checks.cashN > 0 ? "/dashboard/settlement#verify" : checks.notesN > 0 ? "/dashboard/adjustments" : undefined} tone={check ? "warn" : undefined} />
         </div>
-        {outsideHours && <div className="mt-3"><Notice tone="info">{outsideHours} Calls, visits and bill links are paused; you can still record a conversation the retailer starts.</Notice></div>}
+        {outsideHours && <div className="mt-3"><Notice tone="info">{outsideHours} You can still open a bill and write down what a shop tells you.</Notice></div>}
 
         <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <form className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto" role="search">
@@ -215,12 +215,12 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
                 {/* Phones: each row becomes a stacked block; the headings go. */}
                 <table className={`${tableCls} block md:table md:table-fixed`}>
                   <colgroup className="hidden md:table-column-group">
-                    <col className="w-11" /><col /><col className="w-24" /><col className="w-44 xl:w-[15rem]" /><col className="hidden w-[16%] xl:table-column" /><col className="w-24 xl:w-28" /><col className="w-[8.5rem]" />
+                    <col className="w-11" /><col /><col className="w-24" /><col className="w-44 lg:w-[15rem]" /><col className="hidden w-[16%] min-[1480px]:table-column" /><col className="w-24 xl:w-28" /><col className="w-[8.5rem]" />
                   </colgroup>
                   <thead className={first === 0 ? "hidden md:table-header-group" : "hidden md:table-header-group md:[&_th]:h-0 md:[&_th]:overflow-hidden md:[&_th]:border-0 md:[&_th]:!py-0 md:[&_th]:text-[0px] md:[&_th]:leading-[0]"}>
                     <tr>
                       <th scope="col" className={`${thCls} pl-4`}><span title="Position in the whole list">#</span></th><th scope="col" className={thCls}>Retailer and bill</th><th scope="col" className={thCls}>Overdue</th>
-                      <th scope="col" className={thCls}>Contact</th><th scope="col" className={`${thCls} hidden xl:table-cell`}>History</th>
+                      <th scope="col" className={thCls}>Contact</th><th scope="col" className={`${thCls} hidden min-[1480px]:table-cell`}>History</th>
                       <th scope="col" className={`${thCls} text-right`}>Amount</th><th scope="col" className={`${thCls} pr-4 text-right`}>Action</th>
                     </tr>
                   </thead>
@@ -238,7 +238,6 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
                             <span className="flex items-center gap-3"><Avatar name={r.shopName} /><span className="min-w-0">
                             <a href={`/dashboard/shops/${i.shop_id}`} className="text-[0.98rem] font-semibold text-vault-ink hover:text-vault-goldsoft">{r.shopName}</a>
                             <span className="block text-[0.82rem] text-vault-muted"><span className="md:hidden">{r.rank}. </span>{i.number}<span className="md:hidden"> · {dueText(r.days)}</span></span>
-                            {(h.past || h.last) && <span className="block text-xs text-vault-muted max-md:hidden xl:hidden">{[h.past, h.last].filter(Boolean).join(" · ")}</span>}
                             </span></span>
                           </td>
                           <td className={`${wideCell} hidden md:table-cell`}>
@@ -246,7 +245,7 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
                             <span className="sr-only">{dueText(r.days)}</span>
                           </td>
                           <td className={`${cell} max-md:col-start-1 max-md:self-center`}>{statusCell(r)}</td>
-                          <td className={`${wideCell} hidden text-xs text-vault-muted xl:table-cell`}>{h.past || (h.last ? "" : "—")}{h.last && <span className="block">{h.last}</span>}</td>
+                          <td className={`${wideCell} hidden text-xs text-vault-muted min-[1480px]:table-cell`}>{h.past || (h.last ? "" : "—")}{h.last && <span className="block">{h.last}</span>}</td>
                           <td className={`${cell} ${moneyCls} font-semibold max-md:col-start-2 max-md:row-start-1`}>{formatTaka(r.remaining)}</td>
                           <td className={`${cell} pr-4 text-right max-md:col-start-2 max-md:row-start-2`}>
                             {/* The first shop has the page's one filled button; the others repeat it lighter. */}
@@ -254,7 +253,7 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
                               ? <a href={`/dashboard/follow-up/${i.id}`} aria-describedby={`bill-${i.id}`} className={primaryBtn}>Follow up</a>
                               : r.group === "now" && !reachBlocked
                               ? <a href={`/dashboard/follow-up/${i.id}`} aria-describedby={`bill-${i.id}`} className={secondaryBtn}>Follow up</a>
-                              : <a href={`/dashboard/follow-up/${i.id}`} aria-describedby={`bill-${i.id}`} className={secondaryBtn} title={reachBlocked ?? r.st.text}>{reachBlocked ? "View · not now" : "View"}</a>}
+                              : <a href={`/dashboard/follow-up/${i.id}`} aria-describedby={`bill-${i.id}`} className={secondaryBtn + " min-w-[6.6rem]"} title={reachBlocked ?? r.st.text}>View</a>}
                           </td>
                         </tr>
                       );

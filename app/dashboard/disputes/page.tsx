@@ -130,9 +130,9 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
 
   // v0.28.0: one list per group (open, human review, decided); a case opens in
   // place, so the page shows every case before any form.
-  const card = "rounded-2xl border border-hairline bg-surface";
-  const head = "flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-hairline px-4 py-3";
-  const h2 = "text-[0.95rem] font-semibold text-vault-ink";
+  const card = "min-w-0";
+  const head = "flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-hairline pb-2.5";
+  const h2 = "text-[1.1rem] font-bold";
   const note = "text-xs text-vault-muted";
   return (
     <>
@@ -148,13 +148,13 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
             review item 8: each dispute is resolved here, without
             navigating to another section. */}
         <div className="flex flex-col">
-        <section aria-labelledby="open-h" className={card + (filter === "human" ? " order-2 mt-5" : " order-1")}>
+        <section aria-labelledby="open-h" className={card + (filter === "human" ? " order-2 mt-10" : " order-1")}>
           <div className={head}>
             <h2 id="open-h" className={h2}>Open disputes · {filter === "assigned" ? shownOpenCases.length : openCount}</h2>
             <p className={note}>{shownOpenCases.length > 0 && <>Oldest first{filter !== "assigned" && pages > 1 ? ` · page ${page} of ${pages}` : ""}</>}</p>
           </div>
           {shownOpenCases.length === 0 ? (
-            <p className="px-4 py-4 text-sm text-vault-muted">
+            <p className="py-4 text-[0.95rem] text-vault-muted">
               {filter === "assigned"
                 ? "No open disputes are assigned to you."
                 : humanReviewCount > 0
@@ -169,7 +169,7 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
             </div>
           )}
           {filter !== "assigned" && pages > 1 && (
-            <nav aria-label="Dispute pages" className="flex gap-2 border-t border-hairline px-4 py-3">
+            <nav aria-label="Dispute pages" className="flex gap-2 border-t border-hairline py-3">
               {page > 1 && <a className={secondaryBtn} href={`?page=${page - 1}`}>Previous</a>}
               {page < pages && <a className={secondaryBtn} href={`?page=${page + 1}`}>Next</a>}
             </nav>
@@ -177,31 +177,31 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
         </section>
 
         {(filter === "assigned" ? shownEscalations.length > 0 : humanReviewCount > 0) && (
-          <section aria-label="Human review cases" className={card + (filter === "human" ? " order-1" : " order-2 mt-5")}>
+          <section aria-label="Human review cases" className={card + (filter === "human" ? " order-1" : " order-2 mt-10")}>
             <div className={head}>
               <h2 className={h2}>Needs a person · {filter === "assigned" ? shownEscalations.length : humanReviewCount} waiting</h2>
-              <p className={note}>These bills are paused. Closing a case unpauses its bill.</p>
+              <p className={note}>Paused until you close the case</p>
             </div>
-            <div className="px-4 py-2"><HumanReviewCases cases={shownEscalations} staffNames={staffNames} /></div>
+            <div className="py-2"><HumanReviewCases cases={shownEscalations} staffNames={staffNames} /></div>
           </section>
         )}
         </div>
 
         {stranded.length > 0 && (
-          <section aria-labelledby="stranded-h" className={card + " mt-5"}>
+          <section aria-labelledby="stranded-h" className={card + " mt-10"}>
             <div className={head}>
               <h2 id="stranded-h" className={h2}>On hold with no open case · {stranded.length}</h2>
-              <p className={note}>The case is closed but the bill was left paused. Releasing it records no payment.</p>
+              <p className={note}>Releasing a bill records no payment</p>
             </div>
-            <div className="px-4"><StrandedHolds holds={stranded} /></div>
+            <div><StrandedHolds holds={stranded} /></div>
           </section>
         )}
 
         {!filter && decidedRows.length > 0 && (
-          <section aria-labelledby="decided-h" className={card + " mt-5"}>
+          <section aria-labelledby="decided-h" className={card + " mt-10"}>
             <div className={head}>
               <h2 id="decided-h" className={h2}>Decided — kept on record</h2>
-              <p className={note}>Decisions are permanent. A later dispute opens a new case linked to the old one.</p>
+              <p className={note}>Decisions are permanent</p>
             </div>
             <div className="divide-y divide-hairline">
               {decidedRows.map((d) => (
@@ -214,7 +214,7 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
         {/* Contact permission, delivery rules and human review — the
             controls that only live here, collapsed so the cases above
             stay the page. */}
-        <details open={humanReviewCount > 0} className={"group mt-5 px-4 py-2 " + card}>
+        <details open={humanReviewCount > 0} className={"group mt-10 rounded-2xl border border-hairline px-5 py-2 " + card}>
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[0.95rem] font-semibold [&::-webkit-details-marker]:hidden">Contact permission, delivery rules and human review<span aria-hidden="true" className="text-vault-gold transition-transform group-open:rotate-90">›</span></summary>
           <div className="border-t border-hairline py-4">
             <p className="text-sm text-vault-muted">Settings for each shop, and handing a case to a person. A person can always step in.</p>

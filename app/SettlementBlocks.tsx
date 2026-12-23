@@ -286,14 +286,13 @@ export default function SettlementBlocks({
  // right. Before, all four panels were open at once with a reject form per row.
  // With nothing to check, the form is the page: no empty boxes beside it.
  const showVerify = visiblePending.length > 0 || Boolean(confirmMsg);
- const hasLeft = showVerify || Boolean(before) || Boolean(after);
+ // One column: check cash first, then write new cash down, each at full width.
  return (
- <div className={`grid grid-cols-[minmax(0,1fr)] items-start gap-5 ${hasLeft ? "xl:grid-cols-[minmax(0,1fr)_400px]" : "max-w-2xl"}`}>
- {hasLeft && <div className="grid min-w-0 gap-5">
+ <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
  {before}
- {showVerify && <section id="verify" aria-labelledby="verify-h" className={`${blockCls} scroll-mt-4`}>
- <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3">
- <h2 id="verify-h" className={blockTitle}>Cash to confirm ({visiblePending.length})</h2>
+ {showVerify && <section id="verify" aria-labelledby="verify-h" className={"min-w-0 scroll-mt-4 overflow-hidden rounded-2xl border border-[#f0dfae] bg-surface"}>
+ <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0dfae] bg-[#fff8e4] px-4 py-3 sm:px-5">
+ <h2 id="verify-h" className="text-[1.1rem] font-bold">Cash to confirm ({visiblePending.length})</h2>
  {visiblePending.length > 0 && <Chip tone="warn">Not counted yet</Chip>}
  </header>
  <div aria-live="polite">
@@ -307,18 +306,18 @@ export default function SettlementBlocks({
  const tooBig = p.invoiceId !== null && p.invoiceRemaining != null && p.amount > p.invoiceRemaining;
  const open = rejectId === p.id;
  return (
- <li key={p.id} className="px-4 py-2.5">
+ <li key={p.id} className="px-4 py-3.5 sm:px-5">
  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
  <div className="min-w-0 flex-1 basis-48">
- <b id={`cash-${p.id}`} className="block text-sm font-semibold [overflow-wrap:anywhere]">{p.shopName} · {p.invoiceNumber ?? "Unreferenced cash"}</b>
+ <b id={`cash-${p.id}`} className="block text-[0.98rem] font-semibold [overflow-wrap:anywhere]">{p.shopName} · {p.invoiceNumber ?? "Unreferenced cash"}</b>
  <span className="block text-xs text-vault-muted [overflow-wrap:anywhere]">Recorded by {p.recordedBy || "staff"} · {formatDateBD(dhakaDateOf(p.createdAt))}</span>
  </div>
- <b className="shrink-0 text-right text-base font-semibold tabular-nums">{formatTaka(p.amount)}</b>
+ <b className="shrink-0 text-right text-lg font-bold tabular-nums">{formatTaka(p.amount)}</b>
  {isAdmin ? (
  <div className="flex w-full items-center gap-1 sm:w-auto">
  {p.dispute ? <a href="/dashboard/disputes" className={`${ghostBtn} inline-flex min-h-11 flex-1 items-center justify-center sm:flex-none`}>Decide the dispute first</a> : tooBig ? <Chip tone="stop">Cannot confirm — larger than the bill</Chip> : (
  <button type="button" aria-describedby={`cash-${p.id}`} onClick={() => cashConfirm(p)} disabled={busy !== "" || refreshing}
- className={`${ghostBtn} min-h-11 flex-1 border-vault-gold/50 text-vault-gold sm:flex-none`}>
+ className={`${ghostBtn} min-h-11 flex-1 !border-[#a9d8c3] !bg-accent-soft !text-accent-panel sm:flex-none`}>
  {busy === `confirm-${p.id}` ? "Confirming…" : p.invoiceId === null ? "Confirm cash received" : "Confirm — count it as paid"}
  </button>
  )}
@@ -376,28 +375,26 @@ export default function SettlementBlocks({
  )}
  </section>}
  {after}
- </div>}
 
- <section id="record" aria-labelledby="record-h" className={`${blockCls} scroll-mt-4`}>
- <header className="border-b border-hairline px-4 py-3"><h2 id="record-h" className={blockTitle}>Write down money you received <span lang="bn" className="font-normal text-vault-muted">টাকা পেয়েছি</span></h2></header>
- <div className="px-4 py-4">
- <div role="group" aria-label="What to record" className="grid grid-cols-3 gap-1 rounded-lg bg-[#eef1ef] p-1">
+ <section id="record" aria-labelledby="record-h" className={"min-w-0 scroll-mt-4 rounded-2xl bg-[#f3f7f5] px-4 py-5 sm:px-6"}>
+ <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+ <h2 id="record-h" className="text-[1.1rem] font-bold">Write down money you received <span lang="bn" className="font-normal text-vault-muted">টাকা পেয়েছি</span></h2>
+ <div role="group" aria-label="What to record" className="grid w-full grid-cols-3 gap-1 rounded-lg bg-[#e2eae6] p-1 sm:w-auto">
  {TASKS.map(([k, name]) => (
  <button key={k} type="button" aria-pressed={task === k} onClick={() => setTask(k)}
- className={`min-h-11 rounded-md px-1.5 text-[0.8rem] font-semibold leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold ${task === k ? "bg-surface text-vault-gold shadow-card" : "text-vault-muted hover:text-vault-ink"}`}>
+ className={`min-h-11 rounded-md px-1.5 text-[0.82rem] sm:px-4 font-semibold leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold ${task === k ? "bg-surface text-vault-gold shadow-card" : "text-vault-muted hover:text-vault-ink"}`}>
  {name}
  </button>
  ))}
  </div>
+ </div>
+ <div>
  {finder && task !== "nobill" && <div className="mt-4">{finder}</div>}
 
  {task !== "nobill" && !hasInvoices && <p className="mt-4 text-sm text-vault-muted">No open invoices right now.{canRecordFor ? " Cash can still be recorded with no bill." : ""}</p>}
 
  {task === "bill" && hasInvoices && (
- <form className="mt-4 grid gap-4" onSubmit={(e) => { e.preventDefault(); void cashRecord(); }}>
- <p className="text-sm leading-relaxed text-vault-muted">
- The owner must confirm it before the bill goes down.
- </p>
+ <form className="mt-4 grid items-start gap-x-4 gap-y-3 lg:grid-cols-[minmax(0,2.3fr)_minmax(0,1fr)_auto]" onSubmit={(e) => { e.preventDefault(); void cashRecord(); }}>
  <BillPicker label="Which bill?" bills={openInvoices} value={cashSelId}
  onPick={(id) => { sessionStorage.removeItem(commandSlot("invoice")); setCashInvId(id); setCashMsg(null); }} />
  <label className={fieldLabel}>
@@ -414,25 +411,23 @@ export default function SettlementBlocks({
  {/* The usual case in one tap. The person still checks it and presses Record. */}
  {cashSel && cashSel.remaining > 0 && cashAmount !== String(cashSel.remaining) && (
  <button type="button" onClick={() => { if (cashAmount !== "") sessionStorage.removeItem(commandSlot("invoice")); setCashAmount(String(cashSel.remaining)); }}
- className="-mt-1 inline-flex min-h-11 w-fit items-center rounded-full bg-accent-soft px-4 text-sm font-semibold text-accent-panel hover:bg-[#d3eddf] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold">
+ className="inline-flex min-h-11 w-fit items-center rounded-full bg-[#d9f0e4] px-4 lg:col-span-full text-sm font-semibold text-accent-panel hover:bg-[#d3eddf] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold">
  They paid all of it: {formatTaka(cashSel.remaining)}
  </button>
  )}
  {cashOverBalance && cashSel && (
- <p role="alert" className="text-sm text-[#b3261e]">
+ <p role="alert" className="text-sm text-[#b3261e] lg:col-span-full">
  That is more than the {formatTaka(cashSel.remaining)} still owed on {cashSel.number}. Record {formatTaka(cashSel.remaining)} or less here, and the extra under “Cash, no bill”.
  </p>
  )}
- <div>
  <button
  type="submit"
  disabled={busy !== "" || refreshing || !cashSelId || !cashAmount || cashOverBalance}
- className={`${goldBtn} min-h-11 w-full`}
+ className={`${goldBtn} min-h-[2.9rem] w-full whitespace-nowrap lg:col-start-3 lg:row-start-1 lg:mt-6`}
  >
  {busy === "cash" ? "Recording…" : "Record cash collected"}
  </button>
- <p className={`${hint} mt-2`}>{!cashSelId ? "Choose the bill first." : !cashAmount ? "Enter the amount above first." : "Recorded under your own sign-in."}</p>
- </div>
+ <p className={`${hint} lg:col-span-full`}>{!cashSelId ? "Choose the bill first." : !cashAmount ? "Enter the amount above first." : "Recorded under your own sign-in."} The owner must confirm it before the bill goes down.</p>
  <Result msg={cashMsg} />
  </form>
  )}
@@ -442,8 +437,7 @@ export default function SettlementBlocks({
      it before it counts, and it stays listed as unreferenced cash
      until then. */}
  {task === "nobill" && (
- <form className="mt-4 grid gap-4" onSubmit={(e) => { e.preventDefault(); void offlineRecord(); }}>
- <p className="text-sm leading-relaxed text-vault-muted">The owner confirms it, then assigns it to a bill. No balance changes before that.</p>
+ <form className="mt-4 grid items-start gap-x-4 gap-y-3 lg:grid-cols-[minmax(0,2.3fr)_minmax(0,1fr)_auto]" onSubmit={(e) => { e.preventDefault(); void offlineRecord(); }}>
  <label className={fieldLabel}>
  Shop — cash received offline
  <select
@@ -470,28 +464,22 @@ export default function SettlementBlocks({
  onChange={(e) => {if(offlineAmount!=="")sessionStorage.removeItem(commandSlot("offline"));setOfflineAmount(takaDigits(e.target.value))}}
  />
  </label>
- <div>
  <button
  type="submit"
  disabled={busy !== "" || refreshing || !offlineAmount || !offlineSelId}
- className={`${goldBtn} min-h-11 w-full`}
+ className={`${goldBtn} min-h-[2.9rem] w-full whitespace-nowrap lg:col-start-3 lg:row-start-1 lg:mt-6`}
  >
  {busy === "offline" ? "Recording…" : "Record cash received offline"}
  </button>
- <p className={`${hint} mt-2`}>{shops.length === 0 ? "No shops yet — add a shop first." : !offlineSelId ? "Choose the shop first." : !offlineAmount ? "Enter the amount above first." : "Recorded under your own sign-in."}</p>
- </div>
+ <p className={`${hint} lg:col-span-full`}>{shops.length === 0 ? "No shops yet — add a shop first." : !offlineSelId ? "Choose the shop first." : !offlineAmount ? "Enter the amount above first." : "Recorded under your own sign-in."} The owner confirms it, then chooses the bill.</p>
  <Result msg={offlineMsg} />
  </form>
  )}
 
  {task === "bkash" && hasInvoices && (
- <form className="mt-4 grid gap-4" onSubmit={(e) => { e.preventDefault(); void trxNoteSave(); }}>
- <p className="text-sm leading-relaxed text-vault-muted">
- The number the retailer shows you after paying you by bKash. This is a note only: it
- never marks anything paid — the owner checks it against the bKash statement.
- </p>
+ <form className="mt-4 grid items-start gap-x-4 gap-y-3 lg:grid-cols-[minmax(0,2.3fr)_minmax(0,1fr)_auto]" onSubmit={(e) => { e.preventDefault(); void trxNoteSave(); }}>
  {/* bKash sandbox vs live, unmistakable (v0.11.16). */}
- {sampleData && bkashSandbox && <p className="text-xs font-semibold text-[#6b4a00]">bKash: test payments only, no real money moves.</p>}
+ {sampleData && bkashSandbox && <p className="lg:col-span-full text-xs font-semibold text-[#6b4a00]">bKash: test payments only, no real money moves.</p>}
  <BillPicker label="Invoice — bKash note" bills={openInvoices} value={trxSelId} onPick={(id) => { setTrxInvId(id); setTrxMsg(null); }} />
  <label className={fieldLabel}>
  bKash transaction number
@@ -502,16 +490,15 @@ export default function SettlementBlocks({
  onChange={(e) => setTrxNumber(e.target.value)}
  />
  </label>
- <div>
  <button
  type="submit"
  disabled={busy !== "" || refreshing || !trxSelId || !trxNumber.trim()}
- className={`${goldBtn} min-h-11 w-full`}
+ className={`${goldBtn} min-h-[2.9rem] w-full whitespace-nowrap lg:col-start-3 lg:row-start-1 lg:mt-6`}
  >
  {busy === "trx" ? "Saving…" : "Save transaction number"}
  </button>
- {(!trxSelId || !trxNumber.trim()) && <p className={`${hint} mt-2`}>{!trxSelId ? "Choose the bill first." : "Enter the bKash transaction number above first."}</p>}
- </div>
+ {(!trxSelId || !trxNumber.trim()) && <p className={`${hint} lg:col-span-full`}>{!trxSelId ? "Choose the bill first." : "Enter the bKash transaction number above first."}</p>}
+ <p className={`${hint} lg:col-span-full`}>This is a note only: it never marks anything paid. The owner checks it against the bKash statement.</p>
  <Result msg={trxMsg} />
  </form>
  )}
@@ -536,7 +523,7 @@ export default function SettlementBlocks({
 
 function Result({ msg }: { msg: { ok: boolean; text: string } | null }) {
  return (
- <div aria-live="polite">
+ <div aria-live="polite" className="empty:hidden lg:col-span-full">
  {msg && <p className={`rounded-lg border px-3 py-2 text-sm leading-relaxed ${msg.ok ? "border-[#bcdcc4] bg-[#eef7f0] text-[#1d5b2c]" : "border-[#f0c1ba] bg-[#fdf1ef] text-[#8e2318]"}`}>{msg.text}</p>}
  </div>
  );
@@ -557,7 +544,7 @@ function BillPicker({ label, bills, value, onPick }: { label: string; bills: Ope
  const chosen = value ? bills.find((i) => i.id === value) : undefined;
  if (chosen && !shown.includes(chosen)) shown.unshift(chosen);
  return (
- <div className="grid gap-3">
+ <div className={`grid min-w-0 gap-3 ${bills.length > 8 ? "lg:grid-cols-2" : ""}`}>
  {bills.length > 8 && (
  <label className="block text-sm font-medium text-vault-ink">
  Find a bill
