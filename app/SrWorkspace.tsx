@@ -6,7 +6,7 @@ import { copyText } from "../lib/clipboard.ts";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { ghostBtn, goldBtn, inputCls } from "@/lib/ui";
 import { Card, Disclosure } from "./dashboard/kit";
-import { formatTaka, parseTakaInput } from "@/lib/format";
+import { formatTaka, parseTakaInput, takaDigits } from "@/lib/format";
 import { OUTCOME_LABEL } from "./RoutesPanel";
 import DateInput from "./DateInput";
 
@@ -24,6 +24,22 @@ const GROUPS = [
   { key: "late30", label: "More than 30 days late" }, { key: "late", label: "1 to 30 days late" },
   { key: "notdue", label: "Not late yet" }, { key: "hold", label: "Do not collect" },
 ] as const;
+// A visit is a note: it pauses nothing and promises nothing (app/api/sr/visits).
+// The SR is told so, because the retailer standing there believes otherwise.
+const OUTCOME_BN: Record<string, string> = {
+  proposed_date: "টাকা দেওয়ার দিন বলেছেন", refused: "দিতে চাননি", disputed: "বিল মানছেন না", return_claimed: "মাল ফেরত দিয়েছেন বলছেন",
+  not_available: "দোকান বন্ধ / দোকানের মালিক নেই", asked_for_owner: "আমাদের মালিকের সঙ্গে কথা বলতে চান", wrong_shop: "এই বিল তাঁর নয় বলছেন", discussed: "কথা হয়েছে, টাকা বা তারিখ বলেননি", other: "অন্য কিছু",
+};
+const PAUSES_NOTHING: [string, string] = ["This is only a note. It does not pause the bill. Send the bills link so the retailer can report the problem, or tell the office today.",
+  "এটি শুধু নোট। এতে টাকা চাওয়া বন্ধ হয় না। দোকানদারকে বিলের লিংক দিন, অথবা আজই অফিসে জানান।"];
+const NOTE_ONLY: Record<string, [string, string] | undefined> = {
+  proposed_date: ["This is only a note. It becomes a promise after the office sends it and the retailer confirms.", "এটি শুধু নোট। অফিস পাঠালে এবং দোকানদার নিশ্চিত করলে তবেই এটি প্রতিশ্রুতি হবে।"],
+  disputed: PAUSES_NOTHING, return_claimed: PAUSES_NOTHING, wrong_shop: PAUSES_NOTHING,
+};
+const SAVED: Record<string, string | undefined> = {
+  proposed_date: "Saved as a note. The office must send it to the retailer to confirm.",
+  disputed: "Saved as a note. The bill is not paused.", return_claimed: "Saved as a note. The bill is not paused.", wrong_shop: "Saved as a note. The bill is not paused.",
+};
 type GroupKey = (typeof GROUPS)[number]["key"];
 const held = (i: Inv) => i.status !== "OPEN" || i.human_help === true;
 const groupOf = (s: Shop): GroupKey => (s.invoices.every(held) ? "hold" : s.maxLate > 30 ? "late30" : s.maxLate > 0 ? "late" : "notdue");
@@ -40,7 +56,7 @@ export default function SrWorkspace() {
   const [data, setData] = useState<{ invoices: Inv[]; visits: Visit[]; total?: number; note?: string } | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const [mode, setMode] = useState<"visit" | "cash" | null>(null);
-  const [f, setF] = useState({ outcome: "proposed_date", invoiceId: "", amount: "", date: "", note: "", receipt: "" });
+  const [f, setF] = useState({ outcome: "", invoiceId: "", amount: "", date: "", note: "", receipt: "" });
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -70,7 +86,7 @@ export default function SrWorkspace() {
     }
     return [...m.values()].sort((a, b) => b.maxLate - a.maxLate || b.owed - a.owed);
   }, [data]);
-  const reset = () => { setMode(null); setF({ outcome: "proposed_date", invoiceId: "", amount: "", date: "", note: "", receipt: "" }); setKey(crypto.randomUUID()); };
+  const reset = () => { setMode(null); setF({ outcome: "", invoiceId: "", amount: "", date: "", note: "", receipt: "" }); setKey(crypto.randomUUID()); };
 
   // The connection can drop in the field: say so and keep what was typed. The
   // cash entry carries its key, so sending it again never counts it twice.
@@ -82,10 +98,10 @@ export default function SrWorkspace() {
     finally { setBusy(false); }
   };
   async function saveVisit(shopId: number) {
-    const r = await attempt("/api/sr/visits", { shopId, invoiceId: f.invoiceId || null, outcome: f.outcome, proposedAmount: f.amount || null, proposedDate: f.date || null, note: f.note, idempotencyKey: key });
+    const r = await attempt("/api/sr/visits", { shopId, invoiceId: f.invoiceId || null, outcome: f.outcome, proposedAmount: f.amount ? parseTakaInput(f.amount) : null, proposedDate: f.date || null, note: f.note, idempotencyKey: key });
     if (!r) return;
     if (!r.ok) return setMsg({ kind: "err", text: r.body.error ?? "Not saved" });
-    setMsg({ kind: "ok", text: "Visit saved. The owner will review it." }); reset(); void load();
+    setMsg({ kind: "ok", text: SAVED[f.outcome] ?? "Visit saved. The owner will review it." }); reset(); void load();
   }
   async function saveCash() {
     // v0.28.0 (F14): the key outlives a reload until the server answers, so
@@ -139,9 +155,9 @@ export default function SrWorkspace() {
         ))}
       </ul>
       <div className="grid gap-2 sm:grid-cols-3">
-        <button type="button" aria-pressed={mode === "visit"} className={(mode === "visit" ? "!border-vault-gold !bg-accent-soft " : "") + ghostBtn + " min-h-11"} onClick={() => start(s, "visit")}>Record visit</button>
-        <button type="button" aria-pressed={mode === "cash"} className={(mode === "cash" ? "!border-vault-gold !bg-accent-soft " : "") + ghostBtn + " min-h-11"} onClick={() => start(s, "cash")}>Cash received</button>
-        <button type="button" className={ghostBtn + " min-h-11"} disabled={busy} onClick={() => { setOpen(s.id); void makeLink(s.id); }}>Bills link for the retailer</button>
+        <button type="button" aria-pressed={mode === "visit"} className={(mode === "visit" ? "!border-vault-gold !bg-accent-soft " : "") + ghostBtn + " min-h-11"} onClick={() => start(s, "visit")}>Record visit<span lang="bn" className="ml-1.5 font-normal">দেখা করেছি</span></button>
+        <button type="button" aria-pressed={mode === "cash"} className={(mode === "cash" ? "!border-vault-gold !bg-accent-soft " : "") + ghostBtn + " min-h-11"} onClick={() => start(s, "cash")}>Cash received<span lang="bn" className="ml-1.5 font-normal">টাকা পেয়েছি</span></button>
+        <button type="button" className={ghostBtn + " min-h-11"} disabled={busy} onClick={() => { setOpen(s.id); void makeLink(s.id); }}>Bills link for the retailer<span lang="bn" className="ml-1.5 font-normal">বিলের লিংক</span></button>
       </div>
       {link && (
         <div className="max-w-xl text-sm">
@@ -153,10 +169,12 @@ export default function SrWorkspace() {
       {mode === "visit" && (
         <form className="grid max-w-xl gap-3" onSubmit={(e) => { e.preventDefault(); void saveVisit(s.id); }}>
           <label className={label}>What happened
-            <select className={inputCls + " mt-1"} value={f.outcome} onChange={(e) => setF({ ...f, outcome: e.target.value })}>
-              {Object.entries(OUTCOME_LABEL).filter(([k]) => k !== "payment_reported").map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            <select className={inputCls + " mt-1"} required value={f.outcome} onChange={(e) => setF({ ...f, outcome: e.target.value })}>
+              <option value="">Choose · বেছে নিন</option>
+              {Object.entries(OUTCOME_LABEL).filter(([k]) => k !== "payment_reported").map(([k, v]) => <option key={k} value={k}>{v}{OUTCOME_BN[k] ? ` · ${OUTCOME_BN[k]}` : ""}</option>)}
             </select>
           </label>
+          {NOTE_ONLY[f.outcome] && <p role="note" className="rounded-lg border border-[#ecd894] bg-[#fdf6e2] px-3 py-2 text-sm leading-relaxed text-[#5c4200]">{NOTE_ONLY[f.outcome]![0]}<span lang="bn" className="mt-1 block">{NOTE_ONLY[f.outcome]![1]}</span></p>}
           <label className={label}>Invoice (optional)
             <select className={inputCls + " mt-1"} value={f.invoiceId} onChange={(e) => setF({ ...f, invoiceId: e.target.value })}>
               <option value="">Whole shop</option>{s.invoices.map((i) => <option key={i.id} value={i.id}>{i.number}</option>)}
@@ -164,7 +182,7 @@ export default function SrWorkspace() {
           </label>
           {f.outcome === "proposed_date" && (
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className={label}>Amount the retailer said (৳)<input className={inputCls + " mt-1"} inputMode="numeric" required value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/[^0-9]/g, "") })} /></label>
+              <label className={label}>Amount the retailer said (৳) · কত টাকা বলেছেন<input className={inputCls + " mt-1"} inputMode="numeric" required value={f.amount} onChange={(e) => setF({ ...f, amount: takaDigits(e.target.value) })} /></label>
               {/* No earliest or latest day: the server accepts any real date here. */}
               <div className={label}>Date the retailer said<div className="mt-1"><DateInput ariaLabel="Date the retailer said" className={inputCls} required value={f.date} onChange={(v) => setF({ ...f, date: v })} /></div></div>
             </div>
@@ -182,10 +200,10 @@ export default function SrWorkspace() {
             </select>
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className={label}>Amount received (৳)<input className={inputCls + " mt-1"} inputMode="numeric" required value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/[^0-9]/g, "") })} /></label>
+            <label className={label}>Amount received (৳) · কত টাকা পেলেন<input className={inputCls + " mt-1"} inputMode="numeric" required value={f.amount} onChange={(e) => setF({ ...f, amount: takaDigits(e.target.value) })} /></label>
             <label className={label}>Receipt / slip number (optional)<input className={inputCls + " mt-1"} maxLength={80} value={f.receipt} onChange={(e) => setF({ ...f, receipt: e.target.value })} /></label>
           </div>
-          <p className="text-xs text-vault-muted">The bill changes only after the owner confirms this cash.</p>
+          <p className="text-xs text-vault-muted">The bill changes only after the owner confirms this cash. The retailer sees the amount you enter.<span lang="bn" className="block">আমাদের মালিক টাকা পেয়েছেন বলে নিশ্চিত করলে তবেই বাকি কমবে। আপনি যে অঙ্ক লিখবেন, দোকানদার তা দেখতে পাবেন।</span></p>
           <button className={goldBtn + " min-h-11 sm:justify-self-start"} disabled={busy} type="submit">{busy ? "Saving…" : "Report cash"}</button>
         </form>
       )}

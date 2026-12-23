@@ -1287,6 +1287,9 @@ export interface PendingCashRow {
    *  legacy entry larger than the bill is flagged instead of offered for
    *  a confirmation that can only fail. */
   invoiceRemaining?: number | null;
+  /** The retailer's own words while this bill is disputed. The cash cannot
+   *  be confirmed until that case is decided, so both accounts are shown. */
+  dispute?: { reason: string; amount: number | null; byRetailer: boolean } | null;
 }
 
 /** Cash the staff recorded but the owner has not confirmed yet
@@ -1306,7 +1309,8 @@ export async function listPendingCashPayments(distributorId?: number): Promise<P
     distributorId === undefined
       ? `SELECT p.id, p.invoice_id, i.number AS invoice_number, s.name AS shop_name,
                 p.amount, p.reference, p.created_at,
-                (SELECT greatest(f.accounting_remainder,0) FROM invoice_financial_state f WHERE f.id = p.invoice_id) AS invoice_remaining
+                (SELECT greatest(f.accounting_remainder,0) FROM invoice_financial_state f WHERE f.id = p.invoice_id) AS invoice_remaining,
+                (SELECT json_build_object('reason',d.reason,'amount',d.disputed_amount,'byRetailer',d.opened_by='retailer') FROM disputes d WHERE d.invoice_id=p.invoice_id AND d.status='OPEN' ORDER BY d.id DESC LIMIT 1) AS dispute
          FROM payments p
          LEFT JOIN invoices i ON i.id = p.invoice_id
          LEFT JOIN shops s ON s.id = COALESCE(i.shop_id, p.shop_id)
@@ -1314,7 +1318,8 @@ export async function listPendingCashPayments(distributorId?: number): Promise<P
          ORDER BY p.id DESC`
       : `SELECT p.id, p.invoice_id, i.number AS invoice_number, s.name AS shop_name,
                 p.amount, p.reference, p.created_at,
-                (SELECT greatest(f.accounting_remainder,0) FROM invoice_financial_state f WHERE f.id = p.invoice_id) AS invoice_remaining
+                (SELECT greatest(f.accounting_remainder,0) FROM invoice_financial_state f WHERE f.id = p.invoice_id) AS invoice_remaining,
+                (SELECT json_build_object('reason',d.reason,'amount',d.disputed_amount,'byRetailer',d.opened_by='retailer') FROM disputes d WHERE d.invoice_id=p.invoice_id AND d.status='OPEN' ORDER BY d.id DESC LIMIT 1) AS dispute
          FROM payments p
          LEFT JOIN invoices i ON i.id = p.invoice_id
          LEFT JOIN shops s ON s.id = COALESCE(i.shop_id, p.shop_id)
@@ -1330,16 +1335,18 @@ export async function listPendingCashPayments(distributorId?: number): Promise<P
     reference: string;
     created_at: string;
     invoice_remaining: number | null;
+    dispute: { reason: string; amount: number | null; byRetailer: boolean } | null;
   }>(sql, args);
   return rows.map((r) => ({
     id: r.id,
     invoiceRemaining: r.invoice_remaining === null || r.invoice_remaining === undefined ? null : Number(r.invoice_remaining),
+    dispute: r.dispute ?? null,
     invoiceId: r.invoice_id ?? null,
     invoiceNumber: r.invoice_number ?? null,
     shopName: r.shop_name,
     amount: r.amount,
     recordedBy: r.reference
-      .replace(/^CASH · recorded by /, "")
+      .replace(/^CASH · (?:recorded by |reported by (?=SR ))/, "")
       .replace(/ · unreferenced.*$/, "")
       .trim(),
     createdAt: r.created_at,

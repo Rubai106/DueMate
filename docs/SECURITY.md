@@ -8,9 +8,9 @@ Policy and reporting: [../SECURITY.md](../SECURITY.md). Earlier audit detail: [S
 |---|---|
 | Authentication | Hashed session tokens (indexed lookup), scrypt password hashes, forced change on first sign-in, per (username, client IP) login lockout, session revocation on password change and workspace suspension. |
 | Authorisation | Server-side on every route; roles owner / accountant / staff / SR; SR allow-list (`/api/sr/*`, `/api/auth/*` only); platform admin separate and audited. Dashboard pages take their tenant through `app/dashboard/tenant.ts`, which gives none to SR, must-change and signed-out sessions. |
-| Tenant isolation | `distributor_id` from the session on every query; cross-tenant objects answer 404; same-workspace triggers on cross-table links. |
+| Tenant isolation | `distributor_id` from the session on every query; cross-tenant objects answer 404; database triggers back this up on some cross-table links (for example routes), not on all of them. |
 | Financial actions | Cash verification owner-only; dispute decisions owner/accountant (assignee or owner); credit-note approval by policy, never self-approval; commitments only from the retailer's answer on their own link or a staff-attested in-person answer with the retailer present (typed amount required to confirm or decline; DueMate cannot verify who typed it, so the retailer's own link is the stronger proof) (DB guard on source); proposals withdrawable by staff, with no staff confirm action. |
-| CSRF | Double-submit token + Origin check on every state-changing request. |
+| CSRF | Double-submit token + Origin check on state-changing requests from a browser. Provider callbacks, the partner API and the AI-call computer have no browser session; they use a provider check, an API key or a shared secret instead. |
 | Input | Parameterised SQL only; length and type checks per field; uploads type-sniffed from bytes (PNG/JPEG evidence ≤ 2 MB; spreadsheet guard and size caps on import); CSV export formula-neutralised. |
 | Headers | Per-request CSP nonce, `frame-ancestors 'none'`, no-referrer on retailer and invite pages, HSTS behind TLS. |
 | Secrets | Validated at boot, never logged; retailer links and receipts HMAC-signed; one-time links expire in 24 h; synthesised audio ids HMAC-keyed (v0.24.0). |
@@ -44,7 +44,7 @@ This was an internal review. There has been no independent audit.
 
 ## Residual risks
 
-No external penetration test. Field-visit and dispute notes are free text and may contain personal data (staff are told to omit private details). Evidence photos are stored in the database (2 MB cap) without malware scanning beyond type sniffing. Bangladesh's Personal Data Protection Ordinance 2025 (gazetted November 2025) applies to personal data processing; DueMate has **not** had a legal review against it — see [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md).
+No external penetration test. Field-visit and dispute notes are free text and may contain personal data (staff are told to omit private details). Evidence photos are stored in the database (2 MB cap) without malware scanning beyond type sniffing. Bangladesh's Personal Data Protection Act 2026 (Act 63 of 2026, which replaced the 2025 Ordinance and its 2026 amendment) applies to personal data processing; DueMate has **not** had a legal review against it — see [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md).
 
 ## v0.25.0 changes
 

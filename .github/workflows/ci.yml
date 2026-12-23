@@ -219,6 +219,8 @@ jobs:
           set -o pipefail
           node scripts/journeys-0260.mjs | tee journeys.log
           ! grep -q SKIPPED journeys.log
+      - name: Reported cash — SR, shop and owner see the same thing
+        run: node scripts/reported-cash-check.mjs
       - name: Ledger audit over everything the journeys wrote
         run: npm run audit:ledger -- --strict
       - name: Server log on failure

@@ -5,7 +5,7 @@ DueMate's HTTP API is the Next.js route handlers under `app/api/`. It is the sam
 ## Rules every route follows
 
 - **Authorisation is server-side.** Each handler resolves the session from the cookie and checks the role itself; hiding a button is never the control. Workspace (tenant) comes from the session, never from the request body. Another workspace's object answers **404**, exactly like a missing one.
-- **CSRF.** Every state-changing request needs the `x-csrf-token` header matching the `duemate_csrf` cookie, and a same-origin `Origin`.
+- **CSRF.** Every state-changing request from a browser needs the `x-csrf-token` header matching the `duemate_csrf` cookie, and a same-origin `Origin`. Provider callbacks, the partner API and the AI-call computer use their own checks.
 - **SR accounts** may call only `/api/sr/*` and `/api/auth/*` (an allow-list in `lib/auth.ts`); every other staff route refuses them with 403.
 - **Idempotency.** Commands that create records accept a client key (`idempotencyKey`, or `key` as a UUID). Repeating the same request returns the first result and creates nothing new; reusing a key with different details is a 409.
 - **Errors** are `{"error": "plain sentence"}` with 400 (invalid input), 401 (no session), 403 (role or rule), 404 (not found in your workspace), 409 (state changed or conflict — refresh), 413/415 (upload size/type), 429 (rate limit).

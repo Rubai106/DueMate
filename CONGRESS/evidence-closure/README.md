@@ -26,6 +26,7 @@ A blank form, a prepared protocol, an introductory conversation, an informal com
 2. [Permissioned pilot protocol](PILOT-PROTOCOL.md) — four-week, one-distributor feasibility pilot with a two-week baseline and two-week DueMate period; define denominators and safety stop rules before starting.
 3. [Independent Bangla evaluation](BANGLA-EVALUATION.md) — an independent, blinded review of real consented Bangla speech and retailer-facing language, separate from the synthetic regression suite.
 4. [External application-security assessment](EXTERNAL-SECURITY-ASSESSMENT.md) — a qualified third-party review in an isolated staging environment, with a written scope and retest.
+0. [Final-week pack](FINAL-WEEK-PACK.md) — the short version: a three-minute demo, a ten-minute distributor talk and the NRB request.
 5. [NRB contribution plan](NRB-COLLABORATION.md) — request one specific review from a non-resident Bangladeshi and record the contribution, resulting change and attribution permission.
 
 The older [RC4 validation packet](../rc4/validation-packet.md) is retained as a dated historical instrument. These v0.23.12 work packages are the current execution plan.

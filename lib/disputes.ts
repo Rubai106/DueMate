@@ -213,7 +213,7 @@ export async function decideDispute(tenant: number, actor: { id: number; role: s
 
 export interface DisputeDetail {
   id: number; reference: string; invoice_id: number; invoice_number: string; shop_id: number; shop_name: string; category: string;
-  category_label: string; reason: string; status: string; disputed_amount: number | null; remaining: number; assigned_to: number | null;
+  category_label: string; reason: string; status: string; disputed_amount: number | null; remaining: number; reported_cash: number; assigned_to: number | null;
   assigned_name: string | null; opened_by: string; reopens_id: number | null; reopens_reference: string | null; created_at: string; resolved_at: string | null;
   events: { actor: string; event: string; detail: string; created_at: string }[];
   evidence: { id: number; added_by: string; note: string; has_image: boolean; created_at: string }[];
@@ -236,7 +236,7 @@ export async function disputeDetails(tenant: number, opts: { invoiceId?: number;
   const pool = getPool();
   const rows = (await pool.query(
     `SELECT d.id, d.reference, d.invoice_id, i.number AS invoice_number, i.shop_id, s.name AS shop_name, d.category, d.reason, d.status,
-            d.disputed_amount, greatest(f.accounting_remainder - coalesce(f.written_off,0), 0)::int AS remaining, d.assigned_to,
+            d.disputed_amount, greatest(f.accounting_remainder - coalesce(f.written_off,0), 0)::int AS remaining, f.pending_declarations::int AS reported_cash, d.assigned_to,
             a.username AS assigned_name, d.opened_by, d.reopens_id, r.reference AS reopens_reference, d.created_at, d.resolved_at
      FROM disputes d JOIN invoices i ON i.id=d.invoice_id JOIN shops s ON s.id=i.shop_id
      JOIN invoice_financial_state f ON f.id=i.id LEFT JOIN users a ON a.id=d.assigned_to LEFT JOIN disputes r ON r.id=d.reopens_id

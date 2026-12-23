@@ -83,8 +83,8 @@ try{
   await goto(retailer,"/retailer?number=STAGE-250");await retailer.getByText(/35,000/).first().waitFor();await retailer.screenshot({path:path.join(out,"partial-payment.png")});
   const payment=(await c.query("SELECT code FROM agreement_evidence WHERE kind='payment' AND invoice_id=$1",[stage.id])).rows[0];assert.ok(payment);
   await goto(owner,"/receipts/verify?code="+payment.code);await owner.getByText(/Valid receipt/).first().waitFor();
-  await goto(retailer,"/retailer?number=STAGE-250");await retailer.getByRole("button",{name:/এখন দিতে পারব না|I cannot pay now/}).click();
-  await retailer.getByText(/আদায়ের অনুরোধ বন্ধ|আদায় স্থগিত|Collection paused/).first().waitFor();
+  await goto(retailer,"/retailer?number=STAGE-250");await retailer.getByRole("button",{name:/এখন দিতে পারব না|I cannot pay now/}).click();await retailer.getByRole("button",{name:/হ্যাঁ, জানান|Yes, tell them/}).click();
+  await retailer.getByText(/টাকা চাওয়া বন্ধ|Collection paused/).first().waitFor();
   const blocked=await post(staff,"/api/promises",{invoiceId:stage.id,amount:100,promisedDate:day});assert.equal(blocked.status,409);
   const onDb=(await c.query(`SELECT i.status,(SELECT COUNT(*) FROM confirmations WHERE invoice_id=i.id)::int AS agreed,
     (SELECT COUNT(*) FROM agreement_evidence WHERE invoice_id=i.id AND kind='commitment')::int AS receipts,

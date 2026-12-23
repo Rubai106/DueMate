@@ -216,7 +216,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
                 <span className="block text-xs text-vault-muted">{bill?.number ?? (allocated > 0 ? "Split across bills" : "Unreferenced cash")}{p.paid_at && <span className="lg:hidden"> · {formatDateBD(p.paid_at.slice(0, 10))}</span>}</span>
               </td>
               <td className={`${tdCls} ${cell} max-sm:col-start-1 text-xs text-vault-muted`}>
-                <span className="[overflow-wrap:anywhere]">{sourceLabel(p.source)}{p.reference ? ` · ${p.reference}` : ""}</span>
+                <span className="[overflow-wrap:anywhere]">{sourceLabel(p.source)}{p.reference ? ` · ${p.reference.replace(/^CASH · /, "")}` : ""}</span>
                 {p.assignment_reason && <span className="block [overflow-wrap:anywhere]">Assigned by {p.assigned_by}: {p.assignment_reason}</span>}
                 {allocated > 0 && p.invoice_id === null && <span className="block">{formatTaka(allocated)} allocated · {formatTaka(p.amount - allocated)} unallocated</span>}
                 {p.reversed && p.reviewed_amount != null && <span className="block">Owner reviewed · {formatTaka(p.reviewed_amount)} reapplied</span>}
@@ -262,7 +262,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
         {selected && <>
           <div>
             <h3 className="font-semibold">{shopName.get(selected.shop_id!)} · {formatTaka(remainderOf(selected))} unallocated of {formatTaka(selected.amount)}</h3>
-            <p className="text-xs text-vault-muted">#{selected.id}{selected.reference ? ` · ${selected.reference}` : ""}</p>
+            <p className="text-xs text-vault-muted">#{selected.id}{selected.reference ? ` · ${selected.reference.replace(/^CASH · /, "")}` : ""}</p>
           </div>
           <form action="/dashboard/settlement#cash-review" className="flex flex-wrap items-end gap-2">
             <input className="hidden" type="hidden" name="cash" value={selected.id}/>

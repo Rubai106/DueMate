@@ -95,7 +95,7 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
     const shop = shopsById.get(d.shop_id);
     return {
       id: d.id, reference: d.reference, invoiceId: d.invoice_id, shopId: d.shop_id, shopName: d.shop_name, number: d.invoice_number,
-      categoryLabel: d.category_label, reason: d.reason, status: d.status, disputedAmount: d.disputed_amount, remaining: Number(d.remaining),
+      category: d.category, reportedCash: Number(d.reported_cash), categoryLabel: d.category_label, reason: d.reason, status: d.status, disputedAmount: d.disputed_amount, remaining: Number(d.remaining),
       assignedTo: d.assigned_to, assignedName: d.assigned_name, openedBy: d.opened_by, reopensReference: d.reopens_reference, createdAt: String(d.created_at),
       phone: shop?.phone && !permissionRecords.get(d.shop_id)?.withdrawn_at ? shop.phone : null,
       events: d.events.map((e) => ({ ...e, created_at: String(e.created_at) })),

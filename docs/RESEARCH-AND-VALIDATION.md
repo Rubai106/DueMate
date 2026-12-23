@@ -15,7 +15,7 @@
 - **[P]** UNCDF's landscape study (fieldwork 2017–18, published 2018) estimated over 1.1 million FMCG retail micro-merchants with roughly US$18bn of annual sales, credit demand above US$6bn a year, and 65% of merchants reporting credit transactions with their suppliers in the previous three months ([Financial Express on the UNCDF study, 2018](https://old.thefinancialexpress.com.bd/trade/micro-merchants-have-limited-access-to-finance-1526878896); [UNCDF publication](https://www.uncdf.org/article/3986/micro-merchant-research-into-action-series-landscape-assessment-of-retail-micro-merchants-in-bangladesh)). The figures are eight years old and were collected before COVID-19 and before mobile-money growth since then.
 - **[P]** MicroSave Consulting (2026) reports that supply-chain payments between retailers and distributors are still mostly cash despite digitisation ([MicroSave, May 2026](https://www.microsave.net/2026/05/14/why-bangladeshs-supply-chains-still-run-on-cash-despite-digitization/)).
 - **[P]** Future Startup (2026) describes distributors' working capital being tied up in receivables from retailers while they owe suppliers ([Future Startup, June 2026](https://futurestartup.com/2026/06/04/how-receivable-based-financing-can-reduce-the-sme-financing-gap-in-bangladesh/)).
-- **[P]** Bangladesh's Personal Data Protection Ordinance 2025 was approved in October 2025 and gazetted in November 2025 ([Daily Star](https://www.thedailystar.net/news/data-frontiers-where-does-bangladesh-fit-the-global-privacy-debate-4085556)). An amendment ordinance was gazetted in February 2026 ([TBS](https://www.tbsnews.net/node/1416106)). Some obligations take effect 18 months after gazettement ([Daily Star](https://www.thedailystar.net/tech-startup/news/bangladeshs-personal-data-protection-ordinance-2025-key-takeaways-4015401)). Retailer names, phone numbers and payment histories are personal data. **DueMate has had no legal review against the ordinance** ([KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md)).
+- **[P]** Bangladesh's Personal Data Protection Act 2026 (Act 63 of 2026, 10 April 2026) repealed the 2025 Ordinance and its 2026 amendment in section 44 ([Bangladesh laws](http://bdlaws.minlaw.gov.bd/act-print-1692.html)). Retailer names, phone numbers and payment histories are personal data. **DueMate has had no legal review against the Act** ([KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md)).
 
 Earlier desk research remains in [../RESEARCH/](../RESEARCH/) with the same rule: no claim of user contact.
 
@@ -71,6 +71,6 @@ DueMate implements these for a smaller market. It does not invent them.
 Before any claim of impact:
 1. Run five moderated usability sessions with distributor staff and five with retailers on the synthetic sample workspace, with consent, measuring task success and errors.
 2. Run a two-week shadow pilot with one distributor alongside their existing khata. Compare promises kept, disputes found earlier and minutes per collection call.
-3. Get a legal review under the PDPO before storing real retailer data.
+3. Get a legal review under the Personal Data Protection Act 2026 before storing real retailer data.
 
 Publish the results, including any negative ones, here.

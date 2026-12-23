@@ -300,7 +300,7 @@ const PREVIEW: { t: string; s: string; d: string; tone: Tone }[] = [
 ];
 
 const STEPS: { title: string; chip: string; tone: Tone; lead: string; text: string; owed: string }[] = [
-  { title: "Promise", chip: "Proposed", tone: "muted", lead: "৳10,000 by Friday", text: "Promise Lock checks it against the weekly limit the retailer set. Over the limit, it is refused.", owed: "৳15,000" },
+  { title: "Promise", chip: "Proposed", tone: "muted", lead: "৳10,000 by Friday", text: "Promise Lock checks it against the retailer’s weekly limit. Over the limit, it is refused.", owed: "৳15,000" },
   { title: "Confirm", chip: "Agreed", tone: "info", lead: "The retailer says yes", text: "On their private link, or in person with staff recording the answer. No answer, no agreement.", owed: "৳15,000" },
   { title: "Report", chip: "Not verified", tone: "warn", lead: "Staff record ৳10,000 cash", text: "Cash a collector reports is pending until the owner confirms it.", owed: "৳15,000" },
   { title: "Verify", chip: "Verified", tone: "ok", lead: "The owner confirms it arrived", text: "Matched to the bill, and a receipt is issued. Now the balance goes down.", owed: "৳5,000" },
@@ -341,7 +341,7 @@ const CAPABILITIES: { what: string; status: string; tone: Tone; note: string }[]
   { what: "Retailer records, khata import, retailer links, disputes, cash recording, owner review", status: "Available", tone: "ok", note: "Open during the trial." },
   { what: "bKash payment links", status: "After approval", tone: "warn", note: "Tested against the bKash sandbox only." },
   { what: "Bangla AI practice conversation in the browser", status: "Practice only", tone: "warn", note: "Staff training — it never commits a real retailer. Needs AI configured by the operator." },
-  { what: "Automated outbound phone calls", status: "Not offered", tone: "muted", note: "Live calling has not been demonstrated." },
+  { what: "Automated outbound phone calls", status: "Not offered", tone: "muted", note: "Only a demonstration exists: sample data, ringing our own test phone." },
   { what: "Independent accuracy figures for Bangla understanding", status: "Not available", tone: "muted", note: "Evaluation is being prepared." },
 ];
 

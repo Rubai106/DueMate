@@ -18,3 +18,21 @@ Public product material reviewed 18 December 2026. These are vendor claims, not 
 Choose a khata for simple bilateral balances, an established DMS for full distribution operations and a payment provider to move money. DueMate needs to win the narrower case where a disputed balance, multiple staff and realistic repayment terms intersect. Billing, alerts, visit planning, voice and split receipts already have substitutes.
 
 Before a procurement claim, obtain comparable quotes including SMS, seats, VAT and onboarding. Test in Bangla on an offline Android device, attempt an over-cap agreement, dispute a partly paid invoice and reverse one allocation. Verify calling consent and signed agreement export in each trial. Current evidence cannot rank vendors on those dimensions.
+
+## KarbarX — the closest local rival
+
+Vendor claims, read on 23 December 2026, not tested. Its [home page](https://karbarx.com/?lang=en) advertises Bangla automatic calls, a keypad promise date, a customer portal and payment notices to the customer, at ৳1,500 or ৳3,000 a month plus ৳10,000 onboarding. Its [brochure](https://karbarx.com/downloads/karbarx-brochure.pdf) shows customers setting a pay date and promises marked kept, partial or broken. A text search of the brochure found no dispute function; that does not prove there is none.
+
+**So DueMate must not claim** to be first or only for Bangla calls, customer-set pay dates, promise tracking or a customer portal.
+
+## Showing the payer what was recorded
+
+This idea is not new either. Vendor pages, read on 23 December 2026:
+
+| Product | What it says |
+|---|---|
+| [Credgenics](https://www.credgenics.com/cg-collect) (India, lenders) | Field collections with instant borrower receipts |
+| [Resolve](https://resolvepay.com/blog/inside-an-ai-collections-call) (US, trade credit) | A sample AI call where the buyer says it paid, and collection pauses until accounting checks |
+| [Sarvam](https://www.sarvam.ai/voice-agents/collections) (India) | A voice agent that hears "I already paid", asks for the reference and flags the account |
+
+**What DueMate can say:** for a distributor's cash rounds in Bangladesh, the shop, the SR and the owner see the same cash entry; it stays "reported" until the owner confirms it; and if the shop disagrees, the bill is paused and both accounts stand side by side. We have not seen all of these together in one local product. We have not tested the others.

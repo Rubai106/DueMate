@@ -15,6 +15,12 @@ export function formatCount(n: number): string {
   return Math.round(Number.isFinite(n) ? n : 0).toLocaleString("en-IN");
 }
 
+/** What an amount box keeps while someone types: Western or Bangla digits.
+ *  Read the result with parseTakaInput, never Number(). */
+export function takaDigits(typed: string): string {
+  return typed.replace(/[^0-9০-৯]/g, "");
+}
+
 /** Parse a taka amount a person typed. People write "30,000" (and
  *  ৩০,০০০, "৳30,000", "30 000"); Number("30,000") is NaN, which used
  *  to surface as ৳NaN / a silently disabled button. Returns NaN for

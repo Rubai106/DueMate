@@ -75,7 +75,7 @@ AI assistance is optional and off unless `GROQ_API_KEY` is set. It is used only 
 
 ## AI call (sample workspaces only)
 
-Not in a release; not on the live site. The card **AI call** appears on the follow-up page only when `AI_CALL_STATION_SECRET` is set **and** the workspace is sample data. It rings a registered **test phone**, never the retailer's number, so its results may not enter a real business's records. The calling computer is described in [labs/ai-call](../labs/ai-call/README.md).
+Off by default. The card **AI call** appears on the follow-up page only when `AI_CALL_STATION_SECRET` is set **and** the workspace is sample data. It rings a registered **test phone**, never the retailer's number, so its results may not enter a real business's records. The calling computer is described in [labs/ai-call](../labs/ai-call/README.md).
 
 **The steps**
 

@@ -88,6 +88,12 @@ async function collectedTotal(): Promise<number> {
     .reduce((s, p) => s + p.amount, 0);
 }
 
+// Loaded before the first test: waiting between tests lets node run `after`
+// early on a busy machine, which drops the tables the later tests need.
+const allocate = await import("../app/api/payments/cash/allocate/route.ts");
+const endpoint = "http://localhost/api/payments/cash/allocate";
+const ownerCookie = await loginAs("boss","bosspass1");
+
 test("offline cash: staff record is pending — unmatched, no invoice, not counted yet", async () => {
   const staff = await loginAs("staff1", "staffpass1");
   const before = await collectedTotal();
@@ -259,9 +265,6 @@ test("offline cash: UI pins — entry block, shop dropdown, no unknown heading; 
   assert.match(page, /Unreferenced cash/, "latest matched handles a payment with no invoice");
 });
 
-const allocate = await import("../app/api/payments/cash/allocate/route.ts");
-const endpoint = "http://localhost/api/payments/cash/allocate";
-const ownerCookie = await loginAs("boss","bosspass1");
 const pool = db.getPool();
 const applyCash = (data:Record<string,unknown>, cookie=ownerCookie) => postJson(allocate.POST,endpoint,cookie,data);
 async function cashFixture(tag:string, amount=600, shop=shopA, confirmed=true) {

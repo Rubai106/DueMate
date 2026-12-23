@@ -3,7 +3,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { ghostBtn, goldBtn, inputCls } from "@/lib/ui";
-import { formatTaka } from "@/lib/format";
+import { formatTaka, parseTakaInput, takaDigits } from "@/lib/format";
 import { formatDateBD } from "@/lib/dates";
 import { Card, Chip, Disclosure, WithRail, type Tone } from "./dashboard/kit";
 
@@ -75,10 +75,10 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
   async function create(submit: boolean) {
     if (!picked) return;
     setBusy(true); setMsg(null);
-    const r = await post("/api/adjustments", { invoiceId: picked.id, ...form, amount: Number(form.amount), quantity: form.quantity === "" ? null : Number(form.quantity), submit, idempotencyKey: crypto.randomUUID() });
+    const r = await post("/api/adjustments", { invoiceId: picked.id, ...form, amount: parseTakaInput(form.amount), quantity: form.quantity === "" ? null : Number(form.quantity), submit, idempotencyKey: crypto.randomUUID() });
     setBusy(false);
     if (!r.ok) { setMsg({ kind: "err", text: r.body.errors?.join("; ") ?? r.body.error ?? "Not saved", at: "form" }); return; }
-    setMsg({ kind: "ok", text: `${formatTaka(Number(form.amount))} for ${picked.shop_name} · ${picked.number} — ${submit ? "sent for approval." : "saved as a draft."}`, at: "form" });
+    setMsg({ kind: "ok", text: `${formatTaka(parseTakaInput(form.amount))} for ${picked.shop_name} · ${picked.number} — ${submit ? "sent for approval." : "saved as a draft."}`, at: "form" });
     setForm({ category: "return", description: "", quantity: "", amount: "", reason: "", supportingRef: "" });
     setQuery(""); setFound([]); setSearched(null); setPicked(null); setFilter(submit ? "submitted" : "draft");
     refresh();
@@ -104,7 +104,7 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
   // A credit note can never exceed what the bill still owes — the
   // submit buttons stay disabled (with the figure named) instead of
   // letting staff submit and bounce off the server.
-  const noteAmount = Number(form.amount);
+  const noteAmount = parseTakaInput(form.amount);
   const overBalance = !!picked && form.amount !== "" && noteAmount > remainingOf(picked);
   const shown = rows.filter((a) => filter === "all" || a.status === filter);
   const countOf = (status: string) => rows.filter((a) => a.status === status).length;
@@ -168,7 +168,7 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
                   </select>
                 </label>
                 <label className={field}>Amount (৳)
-                  <input className={inputCls + " mt-1"} inputMode="numeric" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value.replace(/[^0-9]/g, "") })} required />
+                  <input className={inputCls + " mt-1"} inputMode="numeric" value={form.amount} onChange={(e) => setForm({ ...form, amount: takaDigits(e.target.value) })} required />
                 </label>
               </div>
               {overBalance && (

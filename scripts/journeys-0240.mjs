@@ -155,6 +155,7 @@ try {
     record("2 field", "SR sees only the shop on their route", text.includes(`Rahman Store ${tag}`) && !text.includes(`Karim Traders ${tag}`));
     await p.locator("section[aria-label] button[aria-expanded]").first().click();
     await p.getByRole("button", { name: "Record visit" }).click();
+    await p.getByLabel("What happened").selectOption("proposed_date");
     await p.getByLabel("Amount the retailer said (৳)").fill("3000");
     await p.getByLabel("Date the retailer said").fill(plus(4));
     const [v] = await Promise.all([p.waitForResponse((r) => r.url().includes("/api/sr/visits")), p.getByRole("button", { name: "Save visit" }).click()]);

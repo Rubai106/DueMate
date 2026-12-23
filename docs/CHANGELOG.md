@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased — AI call, sample workspaces only (branch `feat/ai-call-proof`)
+## Unreleased — Reported is not received
+
+- **The shop sees reported cash.** When an SR or staff member reports cash, the shop's bill says so, says the distributor has not confirmed it yet, and that the balance falls only after that. If the amount is wrong, the shop can say so from the same bill.
+- **The owner sees both accounts.** Payments shows what the retailer says beside what was reported, and points to the dispute instead of offering a confirm button that would be refused. For missing cash, Disputes warns against a correction amount, which would take the money off twice. Steps: [Payment verification](guides/PAYMENT-VERIFICATION.md).
+- **Simpler for the shop:** confirming a balance is one button with nothing to type; "I cannot pay now" and "Request human help" ask once more; promises no longer look like payments; plainer Bangla.
+- **Simpler for the SR:** no visit answer is chosen in advance, Bangla labels sit beside the English ones, and the screen says when an entry is only a note. Bangla digits now work in the amount boxes for cash, disputes, credit notes, follow-up and the weekly limit.
+- **Permission wording:** the shop's permission covers calls from a person, not automated calls. The shop's delete button now also removes the words of AI calls.
+- **Corrected documents:** the data-protection law in force, the limits of the browser-request check, and what competitors already offer.
+- No database change. New browser check: `scripts/reported-cash-check.mjs`, also in CI.
+
+## Unreleased — AI call, sample workspaces only
 
 - **Schedule AI call** on the follow-up page: an automated Bangla call to a registered test phone, followed live, with the result on Today for staff to approve. No paid service. Off unless `AI_CALL_STATION_SECRET` is set. See [Calling](CALLING-AND-CONFIRMATION.md#ai-call-sample-workspaces-only). Migration `0043_ai_calls` adds one table.
 - **Amounts in the call reader:** tens are no longer dropped ("একশো পঞ্চাশ" was read as 100) and lakhs are understood.
