@@ -5,7 +5,7 @@ import { whatsappUrl } from "../lib/phones.ts";
 import { disputeWhatsAppText } from "./CallPanel";
 import { inputCls, goldBtn, ghostBtn, displayUsername } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
-import { formatTaka, parseTakaInput } from "@/lib/format";
+import { formatTaka, parseTakaInput, takaDigits } from "@/lib/format";
 import { decisionTextWithoutOutcome, statusLabel } from "@/lib/dispute-labels";
 import { Chip } from "./dashboard/kit";
 
@@ -19,7 +19,7 @@ import { Chip } from "./dashboard/kit";
 // opens to the evidence and the decision. A case assigned to the signed-in
 // reviewer starts open: it is their next job.
 export interface DisputeCaseData {
-  id: number; reference: string; invoiceId: number; shopId: number; shopName: string; number: string; categoryLabel: string; reason: string;
+  id: number; reference: string; invoiceId: number; shopId: number; shopName: string; number: string; category: string; reportedCash: number; categoryLabel: string; reason: string;
   status: string; disputedAmount: number | null; remaining: number; assignedTo: number | null; assignedName: string | null; openedBy: string;
   reopensReference: string | null; createdAt: string; phone: string | null;
   events: { actor: string; event: string; detail: string; created_at: string }[];
@@ -139,6 +139,7 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
           <div>
             {open && <p className="font-medium text-[#8e2318]">Open — whole bill paused until decided; no payment requests on any part of it</p>}
             <p className="text-vault-muted">{d.disputedAmount ? `${formatTaka(d.disputedAmount)} disputed when opened · ${formatTaka(d.remaining)} still owed now` : `Whole bill disputed · ${formatTaka(d.remaining)} still owed now`}</p>
+            {open && d.reportedCash > 0 && <p className="font-medium text-[#5c4200]">{formatTaka(d.reportedCash)} cash was reported on this bill and is not checked yet. Compare it with what the retailer says.</p>}
             <p className="text-vault-muted">Opened by {who(d.openedBy).toLowerCase()}, {when(d.createdAt)}{d.reopensReference ? ` · reopens ${d.reopensReference}` : ""}</p>
           </div>
 
@@ -193,10 +194,12 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
           <fieldset><legend className="font-semibold">Decision</legend>
             {OUTCOMES.map(([k, v]) => <label key={k} className="flex min-h-11 items-center gap-2 lg:min-h-9"><input className="h-4 w-4 accent-vault-gold" type="radio" name={`o-${d.id}`} checked={outcome === k} onChange={() => setOutcome(k)} />{v}</label>)}
           </fieldset>
+          {/* A credit note writes money off. Missing cash was received, so it is recorded, not written off. */}
+          {(outcome === "upheld" || outcome === "partly_upheld") && ["MISSING_PAYMENT", "PAYMENT_ALLOCATION"].includes(d.category) && <p role="note" className="rounded-lg border border-[#ecd894] bg-[#fdf6e2] px-3 py-2 leading-relaxed text-[#5c4200]"><b>Was the money really received?</b> Leave the correction amount empty. After this decision, go to <a className="font-semibold" href="/dashboard/settlement">Payments</a>. {d.reportedCash ? <>If the reported {formatTaka(d.reportedCash)} is right, the owner confirms it. If it is wrong, <b>reject it first</b>, then record the right amount. Never count both.</> : "Record the right amount there. The owner confirms it."}</p>}
           {(outcome === "upheld" || outcome === "partly_upheld") && <>
             <label className={label}>{outcome === "partly_upheld" ? "Correction amount — how much of the bill is wrong (৳)" : "Correction amount (৳, optional)"}
               <input className={inputCls + " mt-1 max-w-xs"} inputMode="numeric" value={correction}
-                onChange={(e) => setCorrection(e.target.value.replace(/[^0-9]/g, ""))}
+                onChange={(e) => setCorrection(takaDigits(e.target.value))}
                 placeholder={d.disputedAmount ? `Up to ${formatTaka(d.disputedAmount)} in dispute` : `Up to ${formatTaka(d.remaining)} remaining`} />
               <span className="mt-1 block text-xs font-normal text-vault-muted">This creates a credit note for this amount, pending approval in Credit notes. The balance changes only once that note is approved.</span>
             </label>

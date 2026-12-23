@@ -74,7 +74,10 @@ test("(6) follow-up sidebar count and description agree (held included)", () => 
   // included), NOT status='OPEN' only — opening a dispute (OPEN →
   // DISPUTED) must not drop the count 11 → 10.
   assert.doesNotMatch(fn, /FROM invoices WHERE distributor_id = \$1 AND status = 'OPEN'/);
-  assert.match(fn, /f\.status <> 'SETTLED'\s*\n\s*AND greatest\(f\.accounting_remainder, 0\) > 0\) AS due/);
+  // (The numbers themselves are compared with the ledger view, bill state
+  // by bill state, in tests/menu-counts.test.ts.)
+  assert.match(fn, /i\.amount - coalesce\(paid\.total, 0\) - i\.credited_total > 0\s*\n\s*AND \(i\.status <> 'SETTLED' OR /);
+  assert.match(fn, /\(SELECT count\(\*\)::int FROM owing\) AS due/);
   const sidebar = read("app/DashboardSidebar.tsx");
   assert.match(sidebar, /key === "due" \? `\$\{n\} bills`/);
   assert.match(sidebar, /including bills not due yet and held or disputed bills \(listed last, never chased\)/);

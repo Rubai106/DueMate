@@ -118,7 +118,7 @@ function TrialFacts() {
       <dl className="mt-5 divide-y divide-hairline border-y border-hairline text-sm">
         {([
           ["Included", "Up to 20 shops and up to 100 invoices"],
-          ["Cost", "No card. Pricing is not set yet, and nobody is charged during the pilot"],
+          ["Cost", "No card, and nobody is charged. Proposed test price later: ৳750 to ৳3,500 a month"],
           ["After approval", "bKash links unlock and the trial limits lift. We confirm your number with you first"],
           ["Bangla AI", "The conversation is practice-only training, not a live negotiator"],
         ] as const).map(([k, v]) => (

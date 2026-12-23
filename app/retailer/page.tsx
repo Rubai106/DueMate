@@ -1,3 +1,4 @@
+import { decisionTextWithoutOutcome } from "@/lib/dispute-labels";
 import { getSessionUser } from "@/lib/auth";
 import CapacityLink from "./CapacityLink";
 import { getDistributorNameForShop,recentEvidence } from "@/lib/db";
@@ -76,7 +77,7 @@ export default async function RetailerPage({
         distributorCommitmentsForRetailer(shop.id),
         // Only the fields the retailer may see — no staff names, assignment or internal events.
         shopWorkspace(shop.id).then(async (ws) => ws ? (await disputeDetails(ws.distributor_id, { shopId: shop.id, limit: 20 })).map((d) => ({
-          id: d.id, reference: d.reference, invoice_number: d.invoice_number, status: d.status, category_label: d.category_label,
+          id: d.id, reference: d.reference, invoice_number: d.invoice_number, status: d.status, category_label: lang === "bn" ? (d.category === "WRONG_AMOUNT" ? "বিলের অঙ্ক ভুল" : t.disputeLabels[d.category] ?? t.disputeLabels.OTHER!) : d.category_label,
           disputed_amount: d.disputed_amount, reason: d.reason, created_at: String(d.created_at), reopens_reference: d.reopens_reference,
           decision: d.decision ? { outcome: d.decision.outcome, decision: d.decision.decision, decided_at: String(d.decision.decided_at) } : null,
         })) : []),
@@ -131,6 +132,7 @@ export default async function RetailerPage({
       // flow): shown on the invoice card once it is open again.
       const resolutionNote = inv.status !== "DISPUTED" ? inv.resolution_note : null;
       const remaining = Number(inv.accounting_remainder ?? inv.amount);
+      const reported = Number(inv.pending_declarations ?? 0);
       return (
         <div key={inv.id} className="rounded-xl border border-hairline bg-vault-panel p-4 shadow-card sm:p-5">
           <div className="flex items-start justify-between gap-3">
@@ -149,20 +151,20 @@ export default async function RetailerPage({
                       : "bg-[#fbf1d3] text-[#6b4a00] ring-[#ecd894]"
               }`}
             >
-              {inv.status === "SETTLED" ? t.statusSettled : inv.status === "DISPUTED" ? t.statusDisputed : inv.status === "OPEN" ? t.statusOpen : lang==="bn"?"আদায় স্থগিত":"Collection paused"}
+              {inv.status === "SETTLED" ? t.statusSettled : inv.status === "DISPUTED" ? t.statusDisputed : inv.status === "OPEN" ? t.statusOpen : lang==="bn"?"টাকা চাওয়া বন্ধ":"Collection paused"}
             </span>
           </div>
           {/* v0.28.0: what is owed first, then how it was worked out
               (original − verified − approved credit). */}
           <p className="mt-2"><span className="font-display text-[1.75rem] font-black leading-tight tabular-nums">{formatTaka(remaining)}</span> <span className="text-sm text-vault-muted">{lang === "bn" ? "বাকি" : "still owed"}</span></p>
           <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
-            <div className="flex gap-1.5"><dt className="text-vault-muted">{lang === "bn" ? "মূল চালান" : "Original invoice"}</dt><dd className="tabular-nums">{formatTaka(inv.amount)}</dd></div>
+            <div className="flex gap-1.5"><dt className="text-vault-muted">{lang === "bn" ? "মূল বিল" : "Original invoice"}</dt><dd className="tabular-nums">{formatTaka(inv.amount)}</dd></div>
             <div className="flex gap-1.5"><dt className="text-vault-muted">{lang==="bn"?"যাচাইকৃত পরিশোধ":"Verified payments"}</dt><dd className="tabular-nums">{formatTaka(Number(inv.allocated_total ?? 0))}</dd></div>
             {Number(inv.credited_total ?? 0) > 0 && <div className="flex gap-1.5"><dt className="text-vault-muted">{lang==="bn"?"অনুমোদিত ক্রেডিট নোট (ফেরত/ছাড়)":"Approved credit notes (returns/discounts)"}</dt><dd className="tabular-nums">{formatTaka(Number(inv.credited_total))}</dd></div>}
           </dl>
           {inv.historical_hold && <p role="status" className="mt-3 rounded-lg border border-[#ecd894] bg-[#fdf6e2] px-3 py-2 text-sm text-[#5c4200]">{lang==="bn"?"পুরোনো পরিশোধ যাচাই হচ্ছে। এখন টাকা চাওয়া হবে না।":"Historical payment under review. Collection paused."} · {formatTaka(Number(inv.historical_amount)||0)}</p>}
 
-          {proofs.filter(p=>p.invoice_number===inv.number).map(p=><p className="mt-2 flex flex-wrap items-center gap-2 text-sm" key={p.code}>{p.reversed?(lang==="bn"?"পরিশোধের বরাদ্দ প্রত্যাহার করা হয়েছে":"Payment allocation reversed"):p.kind==="payment"?(lang==="bn"?"বরাদ্দকৃত পরিশোধ":"Payment allocation"):(lang==="bn"?"প্রতিশ্রুতির প্রমাণ":"Agreement")} · {formatTaka(p.amount)}{p.kind==="commitment"&&(p.current_date||p.effective_date)?(lang==="bn"?` · ${formatDateBD(p.current_date||p.effective_date, lang)} তারিখের মধ্যে${p.current_date&&p.effective_date&&p.current_date!==p.effective_date?` (আগে ${formatDateBD(p.effective_date, lang)} ছিল, দেরি ডেলিভারির কারণে বদলেছে)`:""}`:` by ${formatDateBD(p.current_date||p.effective_date, lang)}${p.current_date&&p.effective_date&&p.current_date!==p.effective_date?` (moved from ${formatDateBD(p.effective_date, lang)} because delivery was late)`:""}`):""} <a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-white" href={`/receipts/verify?code=${encodeURIComponent(p.code)}`}>{p.code}</a></p>)}
+          {proofs.filter(p=>p.invoice_number===inv.number).map(p=><p className="mt-2 flex flex-wrap items-center gap-2 text-sm" key={p.code}>{p.reversed?(lang==="bn"?"এই বিলের জমা বাতিল করা হয়েছে":"Payment allocation reversed"):p.kind==="payment"?(lang==="bn"?"এই বিলে জমা":"Payment allocation"):(lang==="bn"?"আপনি কথা দিয়েছেন (টাকা দেওয়া নয়)":"You promised (not a payment)")} · {formatTaka(p.amount)}{p.kind==="commitment"&&(p.current_date||p.effective_date)?(lang==="bn"?` · ${formatDateBD(p.current_date||p.effective_date, lang)} তারিখের মধ্যে${p.current_date&&p.effective_date&&p.current_date!==p.effective_date?` (আগে ${formatDateBD(p.effective_date, lang)} ছিল, দেরি ডেলিভারির কারণে বদলেছে)`:""}`:` by ${formatDateBD(p.current_date||p.effective_date, lang)}${p.current_date&&p.effective_date&&p.current_date!==p.effective_date?` (moved from ${formatDateBD(p.effective_date, lang)} because delivery was late)`:""}`):""} <a className={p.kind==="payment"&&!p.reversed?"inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-white":"inline-flex min-h-11 items-center rounded-lg border border-[#c9d3cd] bg-surface px-3 text-sm font-semibold text-vault-ink"} href={`/receipts/verify?code=${encodeURIComponent(p.code)}`}>{p.code}</a></p>)}
           {confirmations.length > 0 && (
             <p className="mt-3 text-sm font-medium text-accent">
               ✓ {confirmations[0].balance_version!==null && inv.balance_version!==undefined && confirmations[0].balance_version!==inv.balance_version ? (lang==="bn"?"আগে নিশ্চিত করেছিলেন (হিসাব পরে বদলেছে)":"Earlier confirmation (balance has since changed)") : t.confirmed} {formatTaka(confirmations[0].amount)}
@@ -176,10 +178,21 @@ export default async function RetailerPage({
           )}
           {resolutionNote && (
             <p className="mt-3 text-sm text-vault-muted">
-              {fill(t.agreed, { note: resolutionNote })}
+              {fill(t.agreed, { note: decisionTextWithoutOutcome(resolutionNote) })}
             </p>
           )}
 
+          {/* Cash someone reported is shown to the person who handed it over, and
+              never as paid. It says "reported": DueMate does not know who is right. */}
+          {reported > 0 && (
+            <div className="mt-3 rounded-lg border border-[#ecd894] bg-[#fdf6e2] px-3 py-2 text-sm leading-relaxed text-[#5c4200]" role="note">
+              <p><b className="font-semibold">{lang==="bn" ? `${formatTaka(reported)} নগদ দেওয়া হয়েছে বলে লেখা আছে।` : `${formatTaka(reported)} cash is reported on this bill.`}</b>{" "}
+                {inv.status === "SETTLED"
+                  ? (lang==="bn" ? "পরিবেশক এখনও এই টাকা মিলিয়ে দেখেননি। এই বিলে আর বাকি নেই, তাই পরিবেশককে জিজ্ঞেস করুন।" : "Your distributor has not confirmed it. This bill owes nothing more, so ask them about this money.")
+                  : (lang==="bn" ? "পরিবেশক এখনও মিলিয়ে দেখেননি। টাকা মিলে গেলে তবেই আপনার বাকি কমবে।" : "Your distributor has not confirmed it yet. Your balance goes down only after that.")}</p>
+              {inv.status === "OPEN" && <p className="mt-1">{lang==="bn" ? "অঙ্কটি ভুল? নিচে ‘বিলে সমস্যা আছে’ চাপুন।" : "Wrong amount? Press “Something is wrong” below."}</p>}
+            </div>
+          )}
           {Number(inv.pending_adjustments ?? 0) > 0 && (
             <p className="mt-3 text-sm text-vault-muted" role="note">
               {lang==="bn"
@@ -283,6 +296,8 @@ export default async function RetailerPage({
             <summary className={foldHead}>{lang==="bn" ? "আমার রেকর্ড মুছুন" : "Delete my conversation records"}{arrow}</summary>
             <div className="border-t border-hairline py-3"><DeleteCallHistoryForm t={t} /></div>
           </details>
+
+          <Link href={lang==="bn" ? "/privacy#bn" : "/privacy"} className="inline-flex min-h-11 items-center justify-self-start text-sm font-semibold text-vault-gold">{lang==="bn" ? "আপনার তথ্য কীভাবে রাখা হয়" : "How your information is kept"}</Link>
 
           {staffViewing && <Link href="/dashboard" className={`${ghostBtn} inline-flex min-h-11 items-center justify-self-start`}>{t.backLink}</Link>}
         </aside>

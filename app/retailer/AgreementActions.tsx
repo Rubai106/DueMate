@@ -20,6 +20,8 @@ export function AgreementActions({invoiceId,version,bn,held,bill,remaining}:{bil
   // the just-confirmed terms still in reach. Changing terms is an
   // explicit tap, never the leftover state.
   const [done,setDone]=useState(false);
+  // Pausing the bill is one stray thumb away, so it takes a second tap.
+  const [sure,setSure]=useState<"decline"|"human"|null>(null);
   // v0.28.0: the calendar offers only what the server accepts (today to 90
   // days ahead, lib/rules.ts validatePromiseDate).
   const today=dhakaTodayISO(),latest=addDaysISO(today,MAX_PROMISE_DAYS_AHEAD);
@@ -45,7 +47,7 @@ export function AgreementActions({invoiceId,version,bn,held,bill,remaining}:{bil
         return;
       }
     }
-    setBusy(true);setMessage("");
+    setBusy(true);setMessage("");setSure(null);
     try {
       const r=await fetch("/api/retailer/agreement",{method:"POST",headers:{...csrfHeaders(),"Content-Type":"application/json"},
         body:JSON.stringify({invoiceId,balanceVersion:version,amount:parseTakaInput(amount),date,reference,action})});
@@ -54,7 +56,7 @@ export function AgreementActions({invoiceId,version,bn,held,bill,remaining}:{bil
       // v0.21.2: one read-back for every commitment path (lib/readback.ts) —
       // written-out date with weekday, and "a promise is not a payment".
       if(data.proposal){setReference(data.proposal);setMessage(commitmentReadBack(data.amount,data.date??date,bn?"bn":"en"));}
-      else {setReference("");setReceipt(data.reference??"");setAmount("");setDate("");if(action==="confirm")setDone(true);setMessage(data.hold?(bn?"আদায়ের অনুরোধ বন্ধ করা হয়েছে। একজন মানুষ যোগাযোগ না করা পর্যন্ত টাকা চাওয়া হবে না।":"Collection paused. Nobody will ask for payment until a person follows up."):(data.amount&&data.date?commitmentRecorded(data.amount,data.date,bn?"bn":"en"):(bn?"প্রতিশ্রুতি সংরক্ষিত হয়েছে।":"Agreement recorded.")));router.refresh();}
+      else {setReference("");setReceipt(data.reference??"");setAmount("");setDate("");if(action==="confirm")setDone(true);setMessage(data.hold?(bn?"টাকা চাওয়া বন্ধ করা হয়েছে। একজন মানুষ যোগাযোগ না করা পর্যন্ত টাকা চাওয়া হবে না।":"Collection paused. Nobody will ask for payment until a person follows up."):(data.amount&&data.date?commitmentRecorded(data.amount,data.date,bn?"bn":"en"):(bn?"প্রতিশ্রুতি সংরক্ষিত হয়েছে।":"Agreement recorded.")));router.refresh();}
     }catch{setMessage(bn?"সংযোগ বিচ্ছিন্ন। আবার চেষ্টা করুন।":"Connection interrupted. Please retry.");}
     finally{setBusy(false);}
   }
@@ -73,13 +75,17 @@ export function AgreementActions({invoiceId,version,bn,held,bill,remaining}:{bil
       <b>{bn?"নিশ্চিত করার আগে মিলিয়ে নিন":"Check before confirming"}</b>
       <p>{bill} · {bn?"এখন বাকি":"Still owed"} {formatTaka(remaining)}</p>
       <p>{bn?"পরিমাণ বা তারিখ বদলাতে উপরে লিখুন। এতে টাকা কাটা হবে না।":"Edit above to change the terms. No money will move."}</p>
-      {held && <p>{bn?"নিশ্চিত করলে এই বিলের বিরতি শেষ হবে।":"Confirming will reopen this paused bill."}</p>}
+      {held && <p>{bn?"নিশ্চিত করলে এই বিলের টাকা চাওয়া আবার চালু হবে।":"Confirming will reopen this paused bill."}</p>}
     </div>}
     <p role="status" className={message?"text-sm font-medium leading-relaxed":""}>{message}</p>
     <div className="flex flex-wrap items-center gap-3">
     {receipt&&<a className="inline-flex min-h-11 items-center rounded-lg bg-vault-gold px-3 text-sm font-semibold text-white" href={`/receipts/verify?code=${encodeURIComponent(receipt)}`}>{receipt}</a>}
     <button type="button" className={goldBtn+big} onClick={()=>submit(reference?"confirm":"propose")}>{reference?(bn?"হ্যাঁ, নিশ্চিত করছি":"Confirm these terms"):(bn?"প্রস্তাবটি দেখুন":"Review my proposal")}</button>
     </div>
-    {!held&&<div className="grid grid-cols-2 gap-2 border-t border-hairline pt-3"><button type="button" className={ghostBtn+big} onClick={()=>submit("decline")}>{bn?"এখন দিতে পারব না":"I cannot pay now"}</button>
-    <button type="button" className={ghostBtn+big} onClick={()=>submit("human")}>{bn?"একজনের সাহায্য চাই":"Request human help"}</button></div>}</fieldset>;
+    {!held&&<div className="border-t border-hairline pt-3">{sure
+      ?<div role="group" className="space-y-2"><p className="text-sm leading-relaxed">{bn?"একজন মানুষ আপনার সঙ্গে কথা না বলা পর্যন্ত এই বিলের টাকা চাওয়া হবে না।":"Nobody will ask for money on this bill until a person has spoken with you."}</p>
+        <div className="grid grid-cols-2 gap-2"><button type="button" className={goldBtn+big} onClick={()=>submit(sure)}>{bn?"হ্যাঁ, জানান":"Yes, tell them"}</button>
+        <button type="button" className={ghostBtn+big} onClick={()=>setSure(null)}>{bn?"ফিরে যান":"Go back"}</button></div></div>
+      :<div className="grid grid-cols-2 gap-2"><button type="button" className={ghostBtn+big} onClick={()=>setSure("decline")}>{bn?"এখন দিতে পারব না":"I cannot pay now"}</button>
+        <button type="button" className={ghostBtn+big} onClick={()=>setSure("human")}>{bn?"একজনের সাহায্য চাই":"Request human help"}</button></div>}</div>}</fieldset>;
 }

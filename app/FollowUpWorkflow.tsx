@@ -248,7 +248,7 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
           {outcome === "spoke" && (sub === "proposed" || sub === "agreed") && (
             <div>
               <div className="flex flex-wrap items-start gap-4">
-                <label className={field + " w-full sm:w-44"}>Amount (৳)<input className={inputCls + " mt-1"} name="amount" inputMode="numeric" pattern="[0-9,]+" required /></label>
+                <label className={field + " w-full sm:w-44"}>Amount (৳)<input className={inputCls + " mt-1"} name="amount" inputMode="numeric" pattern="[0-9০-৯,]+" required /></label>
                 <label className={field + " w-full sm:w-60"}>Pay by<DateInput value={payBy} onChange={setPayBy} ariaLabel="Pay by" className={inputCls + " mt-1"} required min={c.today} max={lastDay} /><input type="hidden" className="hidden" name="proposedDate" value={payBy} /></label>
               </div>
               <p className="mt-2 max-w-2xl text-xs text-vault-muted">This becomes a <b>proposal</b>, not a commitment. DueMate checks the balance and the retailer&apos;s weekly limit now. The retailer answers on their own bill link{mode === "visit" ? ", or staff record their answer on this device with the retailer present" : ""}.</p>
@@ -258,13 +258,13 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
             <div className="grid gap-3">
               <label className={field + " max-w-md"}>What is the problem?<select className={inputCls + " mt-1"} name="category" required><option value="">Choose</option>
                 {DISPUTE_TYPES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-              <label className={field}>Amount disputed (৳)<input className={inputCls + " mt-1 max-w-[11rem]"} name="amount" inputMode="numeric" pattern="[0-9,]*" />
+              <label className={field}>Amount disputed (৳)<input className={inputCls + " mt-1 max-w-[11rem]"} name="amount" inputMode="numeric" pattern="[0-9০-৯,]*" />
                 <span className={hintCls}>Leave empty for the whole bill. Even a part dispute pauses the whole bill until a person decides.</span></label>
               <label className={field + " max-w-xl"}>Describe it in their words (the retailer can see this)<textarea className={inputCls + " mt-1"} rows={3} name="detail" minLength={4} maxLength={300} required /></label>
             </div>
           )}
           {outcome === "payment" && (
-            <label className={field}>Amount they say they paid (৳)<input className={inputCls + " mt-1 max-w-[11rem]"} name="amount" inputMode="numeric" pattern="[0-9,]+" required />
+            <label className={field}>Amount they say they paid (৳)<input className={inputCls + " mt-1 max-w-[11rem]"} name="amount" inputMode="numeric" pattern="[0-9০-৯,]+" required />
               <span className={hintCls}>This is only a report. If cash was handed over, record it in Money → Payments; it counts once the owner verifies it.</span></label>
           )}
           {outcome && outcome !== "dispute" && <label className={field + " max-w-xl"}>Note (optional)<input className={inputCls + " mt-1"} name="note" maxLength={300} /></label>}

@@ -66,11 +66,8 @@ export interface RetailerStrings {
   toggleLabel: string;
   // Confirm this balance
   confirmHeading: string;
-  notePlaceholder: string;
-  amountLabel: string;
   confirmButton: string;
   confirming: string;
-  amountHint: string;
   confirmFootnote: string;
   confirmSuccess: string;
   // Dispute
@@ -163,7 +160,7 @@ const en: RetailerStrings = {
   disclosureNoShop:
     "DueMate never calls you. Only your distributor's staff may call you, from their own phone, and only if you allow it.",
   disclosureShop:
-    "DueMate never calls you. Your distributor's staff may call you from their own phone if you allow it below — a real person, not a machine. What you choose here is kept by your distributor; DueMate does not share it with other distributors.",
+    "DueMate never calls you. Your distributor's staff may call you from their own phone if you allow it below — a real person, not a machine. This permission does not cover automated calls. What you choose here is kept by your distributor; DueMate does not share it with other distributors.",
   afterOpen:
     "Once your bills are open you can confirm what you owe, report a missing payment, a return, or a wrong charge, pay with bKash, and set your own weekly promise cap.",
   backLink: "← Back to the distributor view",
@@ -183,12 +180,9 @@ const en: RetailerStrings = {
   agreed: "Dispute decision: “{note}”",
   toggleLabel: "Language",
   confirmHeading: "Confirm this balance",
-  notePlaceholder: "Note (optional)",
-  amountLabel: "Amount to confirm",
   confirmButton: "Confirm {amount} — this is correct",
   confirming: "Confirming…",
-  amountHint: "Enter the amount above first — the button stays grey until there is one.",
-  confirmFootnote: "Confirming records an agreement, not a payment. Money still moves through settlement.",
+  confirmFootnote: "This only says the balance is right. It is not a payment. It may be used later as a record of what you owed.",
   confirmSuccess: "Confirmed — recorded as an agreement, not a payment.",
   disputeHeading: "Something is wrong with this bill?",
   disputeLabels: {
@@ -233,9 +227,9 @@ const en: RetailerStrings = {
   payAmountHint: "Enter an amount between ৳1 and {remaining}.",
   payAmountLabel: "bKash amount",
   payOutstanding: "Still outstanding on this invoice: {remaining}",
-  capHeading: "Your weekly promise cap — you set it",
+  capHeading: "Your weekly promise cap — you can change it",
   capBody:
-    "Promises in any one week cannot total more than this cap. It is yours to set — the distributor cannot raise it for you, and a promise above it is refused with a smaller amount suggested instead. Current cap: {cap} per week.",
+    "Promises in any one week cannot total more than this cap. It is yours to change — it starts at a standard figure until you do. The distributor cannot raise it for you, and a promise above it is refused with a smaller amount suggested instead. Current cap: {cap} per week.",
   perWeek: "taka per week",
   saveCapButton: "Save my weekly cap",
   savingCap: "Saving…",
@@ -281,42 +275,39 @@ const bn: RetailerStrings = {
   eyebrow: "DueMate · খুচরা বিক্রেতা",
   hero: "আপনার বিল, আপনিই যাচাই করুন।",
   noShopIntro:
-    "আপনার চালান দেখতে, পরিবেশক আপনাকে যে নিরাপদ লিংক পাঠিয়েছেন সেটি খুলুন। প্রতিটি লিংক একবারই কাজ করে এবং ২৪ ঘণ্টা থাকে — আপনার লিংকের মেয়াদ শেষ হয়ে গেলে বা না পেয়ে থাকলে, পরিবেশকের কাছে নতুন লিংক চান।",
+    "আপনার বিল দেখতে, পরিবেশক আপনাকে যে নিরাপদ লিংক পাঠিয়েছেন সেটি খুলুন। প্রতিটি লিংক একবারই কাজ করে এবং ২৪ ঘণ্টা থাকে — আপনার লিংকের মেয়াদ শেষ হয়ে গেলে বা না পেয়ে থাকলে, পরিবেশকের কাছে নতুন লিংক চান।",
   noShopPhone:
     "শুধু আপনার ফোন নম্বর দিয়ে আপনার বিল খোলে না, আর এখানে নম্বর লেখাও হয় না: শুধু লিংকই প্রমাণ করে বিলগুলো আপনার।",
   disclosureNoShop:
     "DueMate নিজে কখনো আপনাকে ফোন করে না। শুধু আপনার পরিবেশকের কর্মী নিজের ফোন থেকে ফোন করতে পারেন, এবং তা শুধু আপনি অনুমতি দিলে।",
   disclosureShop:
-    "DueMate নিজে কখনো আপনাকে ফোন করে না। আপনি নিচে অনুমতি দিলে আপনার পরিবেশকের কর্মী নিজের ফোন থেকে আপনাকে ফোন করতে পারেন — একজন মানুষ, কোনো যন্ত্র নয়। এখানে আপনি যা বেছে নেন তা আপনার পরিবেশকের কাছে থাকে; DueMate অন্য পরিবেশককে তা জানায় না।",
+    "DueMate নিজে কখনো আপনাকে ফোন করে না। আপনি নিচে অনুমতি দিলে আপনার পরিবেশকের কর্মী নিজের ফোন থেকে আপনাকে ফোন করতে পারেন — একজন মানুষ, কোনো যন্ত্র নয়। এই অনুমতি যন্ত্রের কলের জন্য নয়। এখানে আপনি যা বেছে নেন তা আপনার পরিবেশকের কাছে থাকে; DueMate অন্য পরিবেশককে তা জানায় না।",
   afterOpen:
-    "বিল খুললে আপনি যা দিতে হবে তা নিশ্চিত করতে পারবেন, হারিয়ে যাওয়া পরিশোধ, ফেরত বা ভুল বিল জানাতে পারবেন, বিকাশে পরিশোধ করতে পারবেন এবং নিজের সাপ্তাহিক প্রতিশ্রুতির সীমা ঠিক করতে পারবেন।",
+    "বিল খুললে আপনি যা দিতে হবে তা নিশ্চিত করতে পারবেন, দেওয়া টাকা না দেখালে, মাল ফেরত দিলে বা বিল ভুল হলে জানাতে পারবেন, বিকাশে পরিশোধ করতে পারবেন এবং নিজের সাপ্তাহিক প্রতিশ্রুতির সীমা ঠিক করতে পারবেন।",
   backLink: "← পরিবেশকের পাতায় ফিরুন",
   shopIntro:
-    "{shop}-এর চালানগুলো দেখানো হচ্ছে। যা দিতে হবে তা নিশ্চিত করুন, অথবা হারিয়ে যাওয়া পরিশোধ, ফেরত বা ভুল বিল জানান। এখানকার কিছুই অন্য দোকানের সঙ্গে ভাগ করা হয় না।",
-  invoiceLabel: "চালান নম্বর (ঐচ্ছিক)",
+    "{shop}-এর বিলগুলো দেখানো হচ্ছে। যা দিতে হবে তা নিশ্চিত করুন, অথবা দেওয়া টাকা না দেখালে, মাল ফেরত দিলে বা বিল ভুল হলে জানান। এখানকার কিছুই অন্য দোকানের সঙ্গে ভাগ করা হয় না।",
+  invoiceLabel: "বিল নম্বর (ঐচ্ছিক)",
   invoicePlaceholder: "INV-221",
-  findInvoice: "চালান খুঁজুন",
-  noInvoiceNumber: "{shop}-এর নামে {number} চালান নেই।",
-  noInvoices: "{shop}-এর নামে কোনো চালান নেই।",
+  findInvoice: "বিল খুঁজুন",
+  noInvoiceNumber: "{shop}-এর নামে {number} নম্বরের বিল নেই।",
+  noInvoices: "{shop}-এর নামে কোনো বিল নেই।",
   due: "পরিশোধের শেষ তারিখ {date}",
   statusSettled: "পরিশোধিত",
-  statusDisputed: "বিরোধ খোলা আছে",
-  statusOpen: "খোলা আছে",
+  statusDisputed: "আপত্তি চলছে",
+  statusOpen: "বাকি আছে",
   confirmed: "আপনি নিশ্চিত করেছেন",
-  disputeOpen: "বিরোধ খোলা আছে — “{reason}”। পুরো বিলটি স্থগিত আছে — একজন মানুষ সিদ্ধান্ত না দেওয়া পর্যন্ত এই বিলের কোনো অংশের টাকাই চাওয়া হবে না।",
+  disputeOpen: "আপত্তি চলছে — “{reason}”। পুরো বিলটি স্থগিত আছে — একজন মানুষ সিদ্ধান্ত না দেওয়া পর্যন্ত এই বিলের কোনো অংশের টাকাই চাওয়া হবে না।",
   agreed: "আপত্তির সিদ্ধান্ত: “{note}”",
   toggleLabel: "ভাষা",
   confirmHeading: "এই হিসাবটি নিশ্চিত করুন",
-  notePlaceholder: "মন্তব্য (ঐচ্ছিক)",
-  amountLabel: "নিশ্চিত করার অঙ্ক",
   confirmButton: "{amount} নিশ্চিত করুন — এটি সঠিক",
   confirming: "নিশ্চিত করা হচ্ছে…",
-  amountHint: "আগে উপরে টাকার অঙ্ক লিখুন — অঙ্ক না থাকলে বোতামটি ধূসর থাকবে।",
-  confirmFootnote: "নিশ্চিত করা মানে একটি চুক্তি লিপিবদ্ধ করা, পরিশোধ নয়। টাকা এখনও নিষ্পত্তির মাধ্যমেই যাবে।",
-  confirmSuccess: "নিশ্চিত হয়েছে — চুক্তি হিসেবে লিপিবদ্ধ হয়েছে, পরিশোধ হিসেবে নয়।",
+  confirmFootnote: "এই বোতাম চাপলে শুধু জানানো হয় যে হিসাব ঠিক আছে। এতে টাকা দেওয়া হয় না। পরে এটি বাকির প্রমাণ হিসেবে দেখানো হতে পারে।",
+  confirmSuccess: "হিসাব ঠিক আছে বলে লেখা হলো। টাকা দেওয়া হলো না।",
   disputeHeading: "এই বিলে কিছু ভুল আছে?",
   disputeLabels: {
-    MISSING_PAYMENT: "হারিয়ে যাওয়া পরিশোধ — আমি টাকা দিয়েছি, দেখাচ্ছে না",
+    MISSING_PAYMENT: "টাকা দিয়েছি, এখানে দেখাচ্ছে না",
     RETURN: "ফেরত — পণ্য ফেরত দেওয়া হয়েছে",
     WRONG_CHARGE: "ভুল বিল — বিলটি ভুল",
     DAMAGED_OR_MISSING: "মাল কম বা নষ্ট এসেছে",
@@ -329,14 +320,14 @@ const bn: RetailerStrings = {
   disputePlaceholder: "কী হয়েছে? (যেমন: 2 Dec-এ ৳5,000 দিয়েছি, দেখাচ্ছে না)",
   reportButton: "জানান — একজন মানুষ দেখবেন, ততক্ষণ কোনো ফোন নয়",
   reporting: "জানানো হচ্ছে…",
-  disputeSuccess: "বিরোধ খোলা হয়েছে। পুরো বিলটি স্থগিত আছে — একজন মানুষ সিদ্ধান্ত না দেওয়া পর্যন্ত এই বিলের কোনো অংশের টাকাই চাওয়া হবে না।",
+  disputeSuccess: "আপত্তি জানানো হয়েছে। একজন মানুষ সিদ্ধান্ত না দেওয়া পর্যন্ত এই বিলের কোনো অংশের টাকাই চাওয়া হবে না।",
   disputeChooseType: "কী ভুল হয়েছে বেছে নিন",
   disputeScopeWhole: "পুরো বকেয়া টাকা ({amount})",
   disputeScopePart: "শুধু কিছু অংশ (তবু সিদ্ধান্ত না হওয়া পর্যন্ত পুরো বিল স্থগিত থাকবে)",
   disputeDetailLabel: "কী হয়েছে? (লিখতে হবে)",
   disputeReview: "পাঠানোর আগে দেখে নিন",
   disputeReviewHeading: "আপনার আপত্তি মিলিয়ে নিন",
-  disputeReviewNote: "‘নিশ্চিত করুন’ না চাপা পর্যন্ত কিছু পাঠানো হবে না। ডিস্ট্রিবিউটরের একজন মানুষ দেখবেন; শুধু কিছু অংশ নিয়ে আপত্তি হলেও পুরো বিলটি স্থগিত থাকবে এবং সিদ্ধান্ত না হওয়া পর্যন্ত কোনো অংশের টাকাই চাওয়া হবে না।",
+  disputeReviewNote: "‘নিশ্চিত করে আপত্তি পাঠান’ না চাপা পর্যন্ত কিছু পাঠানো হবে না। পরিবেশকের একজন মানুষ দেখবেন; শুধু কিছু অংশ নিয়ে আপত্তি হলেও পুরো বিলটি স্থগিত থাকবে এবং সিদ্ধান্ত না হওয়া পর্যন্ত কোনো অংশের টাকাই চাওয়া হবে না।",
   disputeConfirm: "নিশ্চিত করে আপত্তি পাঠান",
   disputeBack: "ফিরে গিয়ে বদলান",
   disputeNeedType: "বিলে কী ভুল তা বেছে নিন।",
@@ -356,10 +347,10 @@ const bn: RetailerStrings = {
   openingBkash: "বিকাশ খোলা হচ্ছে…",
   payAmountHint: "৳1 থেকে {remaining}-এর মধ্যে একটি অঙ্ক লিখুন।",
   payAmountLabel: "বিকাশের অঙ্ক",
-  payOutstanding: "এই চালানে এখনও বাকি: {remaining}",
-  capHeading: "আপনার সাপ্তাহিক প্রতিশ্রুতির সীমা — আপনিই ঠিক করুন",
+  payOutstanding: "এই বিলে এখনও বাকি: {remaining}",
+  capHeading: "আপনার সাপ্তাহিক প্রতিশ্রুতির সীমা — আপনি বদলাতে পারেন",
   capBody:
-    "কোনো এক সপ্তাহে প্রতিশ্রুতি মোট এই সীমার বেশি হতে পারবে না। এটি আপনার — পরিবেশক আপনার জন্য এটি বাড়াতে পারবেন না, আর সীমার বেশি প্রতিশ্রুতি দিলে তা ফিরিয়ে দিয়ে ছোট অঙ্কের প্রস্তাব দেওয়া হয়। বর্তমান সীমা: প্রতি সপ্তাহে {cap}।",
+    "কোনো এক সপ্তাহে প্রতিশ্রুতি মোট এই সীমার বেশি হতে পারবে না। আপনি না বদলানো পর্যন্ত একটি সাধারণ সীমা বসানো থাকে। পরিবেশক আপনার জন্য এটি বাড়াতে পারবেন না, আর সীমার বেশি প্রতিশ্রুতি দিলে তা ফিরিয়ে দিয়ে ছোট অঙ্কের প্রস্তাব দেওয়া হয়। বর্তমান সীমা: প্রতি সপ্তাহে {cap}।",
   perWeek: "টাকা প্রতি সপ্তাহে",
   saveCapButton: "আমার সাপ্তাহিক সীমা সংরক্ষণ করুন",
   savingCap: "সংরক্ষণ করা হচ্ছে…",
@@ -368,27 +359,27 @@ const bn: RetailerStrings = {
   capSuccess: "আপনার সাপ্তাহিক প্রতিশ্রুতির সীমা এখন {cap}। কোনো এক সপ্তাহে প্রতিশ্রুতি মোট এর চেয়ে বেশি হতে পারবে না।",
   deleteHeading: "আপনার কলের লিখিত কথোপকথন — আপনি মুছে ফেলতে পারেন",
   deleteBody:
-    "আপনাকে করা কলের লিখিত কথোপকথন ৯০ দিন রাখা হয়, তারপর নিজে থেকেই মুছে যায়। চাইলে এখান থেকে আরও আগেও মুছে ফেলতে পারেন। কলের তারিখ, ফলাফল ও সময়কাল সংরক্ষিত থাকে। শুধু কথাগুলোই যাবে — আপনার চালান, প্রতিশ্রুতি ও পরিশোধ যেমন আছে তেমনই থাকবে।",
+    "আপনাকে করা কলের লিখিত কথোপকথন ৯০ দিন রাখা হয়, তারপর নিজে থেকেই মুছে যায়। চাইলে এখান থেকে আরও আগেও মুছে ফেলতে পারেন। কলের তারিখ, ফলাফল ও সময়কাল সংরক্ষিত থাকে। শুধু কথাগুলোই যাবে — আপনার বিল, প্রতিশ্রুতি ও পরিশোধ যেমন আছে তেমনই থাকবে।",
   deleteButton: "আমার কলের লিখিত কথোপকথন মুছুন",
   deleteConfirmButton: "আবার চাপ দিয়ে মুছুন — এটি ফেরানো যাবে না",
   deleting: "মোছা হচ্ছে…",
-  deleteSuccess: "কলের লিখিত কথোপকথন মুছে ফেলা হয়েছে। আপনার চালান, প্রতিশ্রুতি ও পরিশোধ যেমন ছিল তেমনই আছে।",
+  deleteSuccess: "কলের লিখিত কথোপকথন মুছে ফেলা হয়েছে। আপনার বিল, প্রতিশ্রুতি ও পরিশোধ যেমন ছিল তেমনই আছে।",
   deleteError: "লিখিত কথোপকথন মোছা যায়নি।",
   consentHeading: "আপনার বিল নিয়ে ফোন — আপনার অনুমতি",
   consentBody:
     "আপনার পরিবেশকের কর্মী কি অপরিশোধিত বিল নিয়ে আপনাকে ফোন করতে পারবেন? একজন মানুষ নিজের ফোন থেকে ফোন করবেন। যেকোনো সময় ফোন বন্ধ করতে পারবেন — আবার বোতাম চাপুন বা তাঁদের বলুন। হ্যাঁ বলা মানে টাকা দিতে রাজি হওয়া নয়।",
   consentButton: "হ্যাঁ, আমার বিল নিয়ে আমাকে ফোন করতে পারেন",
-  consentWithdrawButton: "কলের অনুমতি প্রত্যাহার করুন",
-  consentStopped: "কল বন্ধ করা হয়েছে",
+  consentWithdrawButton: "ফোনের অনুমতি বন্ধ করুন",
+  consentStopped: "ফোনের অনুমতি বন্ধ করা হয়েছে",
   connectionError: "সংযোগ বিচ্ছিন্ন। আবার চেষ্টা করুন।",
   consenting: "সংরক্ষণ করা হচ্ছে…",
-  consentSuccess: "ধন্যবাদ — আপনার অনুমতি লিপিবদ্ধ হয়েছে। যেকোনো সময় এখানে তা প্রত্যাহার করতে পারবেন।",
-  consentGranted: "আপনি আপনার পরিবেশকের কর্মীদের বিল নিয়ে ফোন করার অনুমতি দিয়েছেন। যেকোনো সময় তা প্রত্যাহার করতে পারবেন।",
-  consentGrantedLink: "আপনি এই লিংকেই আপনার পরিবেশকের কর্মীদের বিল নিয়ে ফোন করার অনুমতি দিয়েছেন। যেকোনো সময় তা প্রত্যাহার করতে পারবেন।",
-  consentGrantedAttested: "কর্মীরা লিখেছেন যে আপনি বিল নিয়ে ফোনে রাজি হয়েছেন ({how})। এটি ঠিক না হলে এখান থেকে প্রত্যাহার করুন — কর্মীদের ফোন বন্ধ করতে হবে।",
+  consentSuccess: "ধন্যবাদ — আপনার অনুমতি লিপিবদ্ধ হয়েছে। যেকোনো সময় এখানে তা বন্ধ করতে পারবেন।",
+  consentGranted: "আপনি আপনার পরিবেশকের কর্মীদের বিল নিয়ে ফোন করার অনুমতি দিয়েছেন। যেকোনো সময় তা বন্ধ করতে পারবেন।",
+  consentGrantedLink: "আপনি এই লিংকেই আপনার পরিবেশকের কর্মীদের বিল নিয়ে ফোন করার অনুমতি দিয়েছেন। যেকোনো সময় তা বন্ধ করতে পারবেন।",
+  consentGrantedAttested: "কর্মীরা লিখেছেন যে আপনি বিল নিয়ে ফোনে রাজি হয়েছেন ({how})। এটি ঠিক না হলে এখান থেকে অনুমতি বন্ধ করুন — কর্মীদের ফোন বন্ধ করতে হবে।",
   consentHowInPerson: "সামনাসামনি রাজি হয়েছেন",
   consentHowPhone: "আপনার শুরু করা ফোনে রাজি হয়েছেন",
-  consentWithdrawConfirmButton: "প্রত্যাহার করতে আবার চাপুন — কর্মীরা ফোন বন্ধ করবেন",
+  consentWithdrawConfirmButton: "অনুমতি বন্ধ করতে আবার চাপুন — কর্মীরা আর ফোন করবেন না",
   consentError: "আপনার অনুমতি সংরক্ষণ করা যায়নি।",
   pasteHeading: "ইতিমধ্যে লিংক আছে?",
   pasteLabel: "আপনার খুচরা বিক্রেতার লিংক এখানে বসান",
@@ -411,7 +402,7 @@ export function retailerStrings(lang: RetailerLang): RetailerStrings {
 // English text. DRAFT COPY — needs native-speaker review like the rest of
 // this file (see CONGRESS/rc3/bangla-review-checklist.md).
 const BN_ERRORS: Array<[RegExp, string]> = [
-  [/press Confirm to send/i, "আপত্তিটি দেখে ‘নিশ্চিত করুন’ চাপুন — তার আগে কিছু পাঠানো হয় না।"],
+  [/press Confirm to send/i, "আপত্তিটি দেখে ‘নিশ্চিত করে আপত্তি পাঠান’ চাপুন — তার আগে কিছু পাঠানো হয় না।"],
   [/Choose what is wrong/i, "বিলে কী ভুল তা বেছে নিন।"],
   [/Say what happened in 4/i, "কী হয়েছে কয়েক শব্দে লিখুন (অন্তত ৪টি অক্ষর)।"],
   [/whole amount or only part/i, "পুরো টাকা নিয়ে নাকি কিছু অংশ নিয়ে আপত্তি, তা বেছে নিন।"],
@@ -423,7 +414,7 @@ const BN_ERRORS: Array<[RegExp, string]> = [
   [/online payment links unlock|online payment is not available/i, "এই দোকানে এখন অনলাইনে টাকা দেওয়া যাচ্ছে না। অনুগ্রহ করে সরাসরি পরিবেশককে টাকা দিন।"],
   [/workspace is suspended|suspended/i, "এই পরিবেশকের হিসাব এখন বন্ধ আছে। অনুগ্রহ করে সরাসরি পরিবেশকের সঙ্গে যোগাযোগ করুন।"],
   [/historical payment/i, "পুরোনো একটি পরিশোধ যাচাই হচ্ছে। এখন কিছু করতে হবে না — যাচাই শেষে আবার দেখুন।"],
-  [/confirm amount must match/i, "নিশ্চিত করার অঙ্কটি উপরে দেখানো বকেয়ার সমান হতে হবে। বকেয়া ভুল মনে হলে নিচে আপত্তি জানান।"],
+  [/confirm amount must match/i, "বাকির হিসাব বদলেছে। পাতাটি আবার খুলে নতুন হিসাব দেখুন। হিসাব ভুল মনে হলে ‘বিলে সমস্যা আছে’ চাপুন।"],
   [/disputed amount exceeds/i, "আপত্তির অঙ্কটি এই বিলের বকেয়ার চেয়ে বেশি। বকেয়া বা তার কম লিখুন, অথবা পুরো বিলের জন্য খালি রাখুন।"],
   [/balance changed|current balance|latest proposal|proposal expired/i, "বকেয়ার হিসাব বদলেছে। পৃষ্ঠাটি আবার লোড করে নতুন হিসাব দেখুন, অথবা আপত্তি জানান।"],
   [/settled/i, "এই বিল পরিশোধ হয়ে গেছে। এতে আর কিছু করার দরকার নেই।"],
@@ -463,7 +454,7 @@ const EN_ERRORS: Array<[RegExp, string]> = [
   // Field-specific confirm/dispute amount errors: name the field and
   // the fix, never a generic line (confirm 101 / dispute 101 on a
   // ৳100 bill both landed here).
-  [/confirm amount must match|review the current balance or open a dispute/i, "That amount does not match what this bill still owes. Enter the exact remaining amount shown above to confirm it — or report a dispute below if the balance is wrong."],
+  [/confirm amount must match|review the current balance or open a dispute/i, "That amount does not match what this bill still owes. Reload the page to see the exact remaining amount — or press “Something is wrong” if the balance is wrong."],
   [/review the current balance and submit whole taka/i, "Enter the amount to confirm in whole taka (for example 5000), matching the remaining amount shown above."],
   [/disputed amount exceeds/i, "The disputed amount is more than this bill still owes. Enter the amount still owed or less — or leave it empty to dispute the whole bill."],
   [/disputed amount/i, "Enter the disputed amount in whole taka, no more than this bill still owes."],

@@ -10,6 +10,11 @@ Rules used: only capabilities a vendor **publishes** are listed. "Not stated" me
 | **TallyKhata** | Digital baki khata; payment reminders ("Tagada message") sent through SMS, IMO, WhatsApp and Messenger; TallyPay QR accepting several payment apps; loan access from banks through the app. The vendor states it is licensed by Bangladesh Bank. Free to use (news report, 2020). | https://www.tallykhata.com/en/home-eng/ ; https://www.tallykhata.com/7-reasons-why-tallykhata-is-the-perfect-bookkeeping-payment-solution-for-shops-and-small-businesses/ | 2026-12-12 | Khata import, ledger, retailer link | TallyKhata is the incumbent free khata for small shops. DueMate is not a replacement for it; it sits between a **distributor** and the many shops it supplies, and adds a two-sided balance confirmation, retailer-set commitments and separate payment evidence. A shop could keep TallyKhata and still use a DueMate link. | Whether TallyKhata offers distributor-side multi-retailer views, promise tracking or dispute handling; its current pricing for any paid tier. |
 | **Paper khata / Excel + phone calls** (status quo) | No vendor. Observed only through prior team assumptions; **no interview data yet**. | — | — | Everything | The pilot baseline. | Time spent, dispute frequency and partial-payment recording: all to be measured by the interview form (`validation-packet.md`). |
 
+## Added 23 Dec 2026
+
+- **KarbarX does more than this page first said.** Its brochure (PDF created 13 Nov 2026) shows a portal where the customer sets a pay date, and promises marked kept, partial or broken. Its home page says customers get notified when they pay, so a shop could notice wrongly recorded cash there too. Prices were unchanged on 23 Dec; the page carries no date. A text search of the brochure found no dispute function, which does not prove there is none.
+- Similar ideas elsewhere are listed in [RESEARCH](../../RESEARCH/COMPETITOR-AND-PRIOR-ART.md#showing-the-payer-what-was-recorded).
+
 ## What DueMate can defensibly say
 
 - "Bangla promise-date collection exists in the market (KarbarX). DueMate focuses on the step between a promise and a payment: a retailer-set limit, consent-based sharing, and a ledger that never counts a promise or pending cash as money."

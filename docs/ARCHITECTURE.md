@@ -1,6 +1,6 @@
 # Architecture
 
-A modular monolith, deliberately kept: one Next.js 15 (App Router, React 19, TypeScript) process and one PostgreSQL 16 database. No queue, cache or microservice is required at the scales tested (see [TESTING.md](TESTING.md#performance)).
+A modular monolith, deliberately kept: one Next.js 15 (App Router, React 19, TypeScript) process and one PostgreSQL 16 database. No queue, cache or microservice is used. What was tested and what breaks as it grows: [SCALING.md](SCALING.md).
 
 ```
 browser (staff dashboard, SR /sr, retailer /retailer)
@@ -35,6 +35,18 @@ PostgreSQL 16   migrations/ (0001–0043), views, guard and audit triggers
 **Money.** Cash recorded by staff/SR is an unmatched payment (pending). Owner confirmation allocates it (single or split), writing allocation and receipt rows; reversal is a new row with a reason. bKash (sandbox, sample workspace only) is allocated only after execute + query verification; pending attempts are shown on the retailer page and never counted as paid.
 
 **Contact.** One window (`lib/contact-window.ts`: workspace setting → `CALL_HOURS_*` → 09:00–20:00 Asia/Dhaka) and one contact status (`lib/contact-status.ts`: permission, opt-out, invalid phone) gate every staff-started call, visit and bill link, in the buttons and on the server alike. A retailer-started conversation can still be recorded. Correcting a phone number ends permission for the new number but preserves a real opt-out (migration 0039).
+
+**Reported cash.** An SR or staff member reports it (`recordCashPaymentAtomic`) and the balance stays. The shop's bill shows the same entry (`app/retailer/page.tsx`). If the shop objects, `openDispute` pauses the bill, and the owner sees both accounts (`app/SettlementBlocks.tsx`). The owner or an accountant decides the dispute, then the owner confirms or rejects the entry; the balance falls once. Tests: `tests/reported-cash.test.ts`, `tests/offline-cash.test.ts`.
+
+**AI call (sample data, our own test phone only).**
+
+```
+staff schedule → station takes the call → last check (permission, hours, limits) → phone rings
+   → station sends back only the words it heard → DueMate works out the result itself
+   → staff approve on Today → the shop confirms on its own link
+```
+
+The station can never send a result, only words. Two stations cannot take one call, and a call that was taken is never repeated. Code: `lib/ai-call/`, `labs/ai-call/`. Tests: `tests/ai-calls.test.ts`, `labs/ai-call/test/unit.test.mjs`.
 
 ## AI boundary
 

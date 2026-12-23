@@ -114,4 +114,5 @@ npm run test:duemate   # the whole loop through DueMate; settings at the top of 
 - Rule tests: 47 of 47. Simulated calls through the real calling server: 15 of 15. Checks of whole calls through DueMate: 14 of 14.
 - Three live calls to one person's phone running Linphone, two of them through DueMate. Each ended with the right amount and day, read back and confirmed. In two, the first answer had to be repeated.
 - One live call failed because the phone had just lost its connection. That is why the phone is now checked first.
+- 64 stored samples: a **computer voice** with noise added, heard by Chrome. Of 42 amounts, 38 were right, 4 were asked again and 0 were wrong. This is our own small development set, not accuracy ([more](../../docs/JUDGE-TECHNICAL-PROOF.md#ai-that-will-not-guess-money)).
 - Not tested: other speakers, regional accents, a noisy shop, iPhone, or Linphone in the background.

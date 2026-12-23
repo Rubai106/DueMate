@@ -98,7 +98,7 @@ export default function RetailerAgreements({ bn, proposals, commitments, dispute
           "Your distributor's staff wrote this down after talking with you. It is not a commitment until you confirm it. Saying no is fine.")}</p>
         <ul className="mt-3 divide-y divide-hairline border-t border-hairline">{visibleProposals.map((p) => (
           <li key={p.id} className="pt-3 [&:not(:last-child)]:pb-4">
-            <p className="text-base font-semibold">{L(`চালান ${p.invoice_number}: ${formatDateBD(p.promised_date, "bn")} তারিখের মধ্যে ${formatTaka(p.amount)}`, `Invoice ${p.invoice_number}: ${formatTaka(p.amount)} by ${formatDateBD(p.promised_date)}`)}</p>
+            <p className="text-base font-semibold">{L(`বিল ${p.invoice_number}: ${formatDateBD(p.promised_date, "bn")} তারিখের মধ্যে ${formatTaka(p.amount)}`, `Invoice ${p.invoice_number}: ${formatTaka(p.amount)} by ${formatDateBD(p.promised_date)}`)}</p>
             <p className="mt-0.5 text-sm text-vault-muted">{p.retailer_said_yes ? L("আপনি কথায় রাজি হয়েছিলেন বলে লেখা হয়েছে — এখানে নিশ্চিত করুন।", "Recorded as agreed in conversation — confirm it here.")
               : p.proposed_by === "retailer" ? L("আপনার প্রস্তাব হিসেবে লেখা হয়েছে।", "Recorded as your proposal.") : L("পরিবেশকের প্রস্তাব।", "Your distributor's proposal.")}</p>
             <div className="mt-3 grid grid-cols-2 gap-2">
@@ -122,7 +122,7 @@ export default function RetailerAgreements({ bn, proposals, commitments, dispute
         <ul className="mt-2 divide-y divide-hairline text-sm">{disputes.map((d) => (
           <li key={d.id} className="py-3 last:pb-0">
             <p className="font-semibold">{d.invoice_number} <span className="font-normal text-vault-muted">· {d.reference}</span></p>
-            <p className={d.status === "OPEN" ? "font-medium text-[#8e2318]" : "font-medium text-accent"}>{d.status === "OPEN" ? L("যাচাই চলছে — এই চালানের টাকা চাওয়া বন্ধ", "Under review — no payment requests on this bill") : L("সিদ্ধান্ত হয়েছে", "Decided")}</p>
+            <p className={d.status === "OPEN" ? "font-medium text-[#8e2318]" : "font-medium text-accent"}>{d.status === "OPEN" ? L("যাচাই চলছে — এই বিলের টাকা চাওয়া বন্ধ", "Under review — no payment requests on this bill") : L("সিদ্ধান্ত হয়েছে", "Decided")}</p>
             <p className="text-vault-muted">{d.category_label}{d.disputed_amount ? ` · ${formatTaka(d.disputed_amount)}` : ""}{d.reopens_reference ? L(` · ${d.reopens_reference} আবার খোলা`, ` · reopens ${d.reopens_reference}`) : ""}</p>
             {d.decision && <p className="mt-1">{OUTCOME[d.decision.outcome ?? ""]?.[bn ? 0 : 1] ?? L("সিদ্ধান্ত", "Decision")}: {decisionTextWithoutOutcome(d.decision.decision)}</p>}
             {d.status === "OPEN" && <details className="group mt-1">

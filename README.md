@@ -2,15 +2,21 @@
 
 **Trade-credit follow-up for FMCG distributors in Bangladesh, with Bangla-enabled retailer negotiation.** A distributor records retailers and unpaid invoices, sees who needs attention, phones or visits them, and records what happened. The retailer confirms any agreed terms on a private Bangla/English link — or, on a visit, staff record the retailer's answer in person with the retailer present (staff-attested), and every payment is verified before it counts. The retailer journey is Bangla with an English toggle. The staff dashboard is primarily English, and its Bangla copy is a draft that has not been independently reviewed.
 
-**Release v0.28.0, 22 December 2026 — product readiness.** Migrations 0001–0043. Every page redesigned on one frame, calendar date fields everywhere, and corrections to promises, cash allocation, consent and sign-in found in a full audit. Report with before/after pictures: [evidence/final-product-audit](evidence/final-product-audit/README.md). Changes: [CHANGELOG.md](CHANGELOG.md).
+**Reported is not received.** When a sales representative (SR) reports cash, the shop sees the same entry. The balance does not move until the owner confirms it. If the shop disagrees, the bill is paused and both accounts stand side by side.
 
-**Release v0.27.0, 22 December 2026 — UI/UX refresh.** Presentation only: a light, consistent design system (tiles, cards, chips, icons, sentence-case labels that keep Bangla shaping intact) across the landing page, dashboard, retailer page and SR app, with no change to APIs, data, rules or permissions. Report: [docs/UIUX-REPORT-0270.md](docs/UIUX-REPORT-0270.md).
+| The shop sees what the SR reported | The owner sees both accounts |
+|---|---|
+| ![The shop's bill showing reported cash](docs/evidence/reported-cash/2a-shop-sees-reported-cash.png) | ![The owner's payment screen with both accounts](docs/evidence/reported-cash/3a-owner-both-accounts.png) |
 
-**Release v0.26.0, 20 December 2026.** Migrations 0001–0040. Full audit and redesign: the 13 reported defects are fixed and pinned by regression tests (honest Groq errors, opt-out enforced everywhere, review-and-confirm disputes, agreement receipts kept apart from dispute decisions, visible pending bKash, one contact window enforced on every contact route, reconciled allocations, invalid phones, copy-link confirmation, close-out periods, bKash wording, the queue order, one AI status), plus bugs found on the way (a corrected phone number no longer reads as an opt-out). Pages now lead with figures, status chips and cards instead of paragraphs. Merged to `main` via PR #53 (`eb504b5`) and live at the address below; CI is green. A post-merge blocker fix keeps a real retailer opt-out intact when staff correct the phone number (migration 0039 preserves the withdrawal instead of relabelling it). History: [CHANGELOG.md](CHANGELOG.md).
+**DueMate calls no real retailer. A free Bangla AI call works as a demonstration, on sample data, to our own test phone.** It asks again when an amount is unclear, instead of guessing.
+
+**For judges:** [technical proof](docs/JUDGE-TECHNICAL-PROOF.md) · [impact and ethics](docs/IMPACT-AND-ETHICS.md) · [business and second country](docs/BUSINESS-MODEL.md) · [growing to 1,000 distributors](docs/SCALING.md) · [compared with others](RESEARCH/COMPETITOR-AND-PRIOR-ART.md#side-by-side) · [one-page summary](CONGRESS/one-page-summary.md)
+
+Current release: v0.28.0, migrations 0001–0043. Changes: [CHANGELOG.md](CHANGELOG.md).
 
 [![CI](https://github.com/Rubai106/DueMate/actions/workflows/ci.yml/badge.svg)](https://github.com/Rubai106/DueMate/actions/workflows/ci.yml)
 
-**Live product:** https://duemate-5gbr.onrender.com. It runs on free-tier hosting, sleeps after about 15 minutes idle, and takes about a minute to wake. All of its data is synthetic.
+**Live product:** https://duemate-5gbr.onrender.com. It runs on free-tier hosting, sleeps after about 15 minutes idle, and takes about a minute to wake. The first visit may show an error page; wait a minute and reload. All of its data is synthetic.
 
 ## How a distributor uses it
 
@@ -33,14 +39,12 @@ The main workflow:
 5. If terms were agreed, they become a **proposal**. The retailer confirms or declines it on their own link. On a visit, staff can instead record the retailer's answer in person with the retailer present, typing the amount on the staff device — that path is staff-attested: DueMate cannot verify who typed, so the retailer's own link is the stronger proof.
 6. Cash staff report counts only when the owner verifies it.
 
-Full guide: [docs/USER-GUIDE.md](docs/USER-GUIDE.md).
-
 ## What DueMate is not
 
-- **No telephony.** DueMate places no calls and cannot see whether a call connected. Automated outbound calling is not offered, and the old telephony code is frozen and switched off.
+- **No calls to real retailers.** Staff call from their own phone, and DueMate cannot see whether a call connected. The AI call is a demonstration only ([how it works](labs/ai-call/README.md)).
 - **Not a payment processor.** It holds no money. "Reported" cash is never counted until the owner verifies it. bKash runs in sandbox unless a merchant contract exists.
 - **No credit score.** The follow-up order is explained on every row. A staff click alone never confirms a retailer's commitment: the retailer answers on their own link, or staff record the answer in person with the retailer present (staff-attested, typed amount required to confirm or decline). AI never decides anything financial.
-- **Limits stay private.** There is no capacity-dependent offer list. The retailer's weekly limit is shared across distributors, and no figures are shown. A proposal is answered yes/no, with the reason if it is refused.
+- **Limits stay private.** There is no capacity-dependent offer list. The retailer's weekly limit is shared across distributors only if the retailer agrees. Only the owner sees the figure; other staff do not. A proposal is answered yes/no, with the reason if it is refused.
 
 Rules enforced on the server and in the database:
 - **Promise Lock:** a commitment must fit the balance, the retailer's limit and the dates, and is created only from the retailer's answer on their own link or a staff-attested in-person answer with the retailer present.
@@ -50,9 +54,7 @@ Rules enforced on the server and in the database:
 - **Audit:** financial and change logs are append-only.
 - **Tenant isolation**, signed single-use retailer links, and session/CSRF protection.
 
-Details: [docs/CALLING-AND-CONFIRMATION.md](docs/CALLING-AND-CONFIRMATION.md), [docs/SECURITY.md](docs/SECURITY.md).
-
-**Optional AI.** It is off unless `GROQ_API_KEY` is set, and is used only in Follow-up → Practice (a browser practice conversation, clearly marked as practice). Audio starts off. When staff turn it on, voice clips go to Groq (US) for transcription. The chat model receives amounts, dates and scrubbed text only, never the shop name, invoice number or phone number.
+**Optional AI.** Groq is off unless `GROQ_API_KEY` is set, and is used only in Follow-up → Practice (a browser practice conversation, clearly marked as practice). The AI call demonstration uses Chrome's speech recognition instead, which sends the sound to Google. Audio starts off. When staff turn it on, voice clips go to Groq (US) for transcription. The chat model receives amounts, dates and scrubbed text only, never the shop name, invoice number or phone number.
 
 ## Run locally
 
@@ -81,12 +83,10 @@ npm run build && npm start   # http://localhost:3000, sign in as "admin"
 ```bash
 DATABASE_URL=postgres://…/duemate_test npm test   # unit and database-backed suite; the database must be named duemate_test
 npm run lint && npx tsc --noEmit && npm run build
-node scripts/journeys-0260.mjs                    # 9 end-to-end browser journeys (119 checks) against a running disposable sample instance
+node scripts/journeys-0260.mjs                    # 9 end-to-end browser journeys against a running disposable sample instance
 ```
 
-CI (`.github/workflows/ci.yml`) runs lint and typecheck; migrations twice on a fresh PostgreSQL 16, checking that they are idempotent; the full suite (1,322 tests at v0.26.0) and the build; and the nine browser journeys (119 checks), cash-review and interaction checks. CI is green on `main`; in the local build sandbox 1,321 of 1,322 pass — the one failure is the SheetJS 0.20.3 pin, which that sandbox cannot fetch (see [docs/TESTING.md](docs/TESTING.md)).
-
-Results and their honest scope: [docs/TESTING.md](docs/TESTING.md).
+CI runs on every pull request to `main`: lint and types, migrations twice on an empty PostgreSQL 16, the full suite (over 1,500 tests), the AI call's voice rules, the build, and the browser checks. The badge above shows the result for `main`.
 
 ## Documentation
 
@@ -94,6 +94,6 @@ Results and their honest scope: [docs/TESTING.md](docs/TESTING.md).
 
 ## Limitations
 
-There is **no real-customer pilot**. There has been no independent external security assessment. Hosting is free-tier, not a production SLA. Bangla staff copy has not been reviewed. bKash is sandbox only. Calling is the native dialler only. Full list: [docs/KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITATIONS.md).
+There is **no real-customer pilot**. There has been no independent external security assessment. Hosting is free-tier, not a production SLA. Bangla staff copy has not been reviewed. bKash is sandbox only. Real calls are made by people from their own phones. Full list: [docs/KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITATIONS.md).
 
 Private project: no license is granted, and all rights are reserved.

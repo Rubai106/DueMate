@@ -104,7 +104,10 @@ test("D10: Kept/Broken disabled before the promised date while money is owed", (
 test("D10: retailer confirm disables after confirmation", () => {
   const actions = read("app/retailer/RetailerActions.tsx");
   assert.match(actions, /const \[confirmed, setConfirmed\] = useState\(alreadyConfirmed\)/); // v0.27.2: seeded from the server record so it survives refresh
-  assert.match(actions, /disabled=\{busy \|\| confirmed \|\| !parseTakaInput\(value\)\}/);
+  // The exact balance is the only figure the server accepts, so the shop no
+  // longer types it: the button is the whole form and sends that balance.
+  assert.match(actions, /disabled=\{busy \|\| confirmed\}/);
+  assert.match(actions, /JSON\.stringify\(\{ invoiceId, amount, balanceVersion, note: "" \}\)/);
   assert.match(actions, /confirmed \? `✓ \$\{t\.confirmSuccess\}`/);
 });
 

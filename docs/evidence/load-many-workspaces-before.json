@@ -1,0 +1,68 @@
+{
+  "date": "2026-12-23",
+  "machine": "AMD Ryzen 5 3400G with Radeon Vega Graphics, 8 threads, 14 GB, win32; database, app and test on the same computer",
+  "node": "v24.13.0",
+  "database": "18.2",
+  "businesses": 51,
+  "shops": 12500,
+  "bills": 60000,
+  "levels": [
+    {
+      "users": 1,
+      "seconds": 12,
+      "pagesOpened": 12,
+      "pageP50ms": 404,
+      "pageP95ms": 697,
+      "pageMaxMs": 697,
+      "cashReports": 2,
+      "cashP95ms": 51
+    },
+    {
+      "users": 10,
+      "seconds": 12,
+      "pagesOpened": 59,
+      "pageP50ms": 1502,
+      "pageP95ms": 1955,
+      "pageMaxMs": 1966,
+      "cashReports": 11,
+      "cashP95ms": 1607
+    },
+    {
+      "users": 25,
+      "seconds": 12,
+      "pagesOpened": 75,
+      "pageP50ms": 4637,
+      "pageP95ms": 5706,
+      "pageMaxMs": 5746,
+      "cashReports": 12,
+      "cashP95ms": 3449
+    },
+    {
+      "users": 50,
+      "seconds": 12,
+      "pagesOpened": 91,
+      "pageP50ms": 9438,
+      "pageP95ms": 11375,
+      "pageMaxMs": 11480,
+      "cashReports": 16,
+      "cashP95ms": 8779
+    }
+  ],
+  "largestBusiness": {
+    "shops": 2500,
+    "bills": 10000,
+    "oneUserMedianMs": {
+      "/dashboard": 3058,
+      "/dashboard/queue": 5586,
+      "/dashboard/settlement": 2500,
+      "/dashboard/retailers": 3290,
+      "/dashboard/promises": 2332
+    }
+  },
+  "cashReportsAccepted": 41,
+  "cashReportsSaved": 41,
+  "balancesMoved": false,
+  "pagesShowingAnotherBusiness": 0,
+  "errors": 0,
+  "errorSamples": []
+}

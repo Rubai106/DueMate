@@ -15,7 +15,7 @@
 
 Found and fixed: a React hydration error (#418) seen on some cold starts came from the home page. Its sections reached the browser in separate pieces, and one arriving late made React rebuild the page. With pieces delayed at random it failed in 7 of 50 loads; sent as one component it failed in 0 of 240. The other 15 pages tested the same way had none in 360 loads.
 
-Not run: load tests for this release, any real payment, call or message.
+Not run: any real payment, call or message to a retailer. Load was tested on 23 December: [SCALING.md](SCALING.md#what-was-measured).
 
 **Fixed contact hour.** `DUEMATE_TEST_CONTACT_TIME=12:00`, set for both the server and `journeys-0260.mjs`, fixes the hour the contact rule sees. It is ignored unless the database is local and its name ends in `_demo`.
 
@@ -53,7 +53,7 @@ The table below is the local build-sandbox run. Since then the branch was **merg
 | Browser journeys (`scripts/journeys-0260.mjs`, journeys 1–9) | **119 checks, 0 failed, 0 skipped**, run at about 22:40 Bangladesh time |
 | `scripts/cash-review.mjs` | passed |
 | `scripts/browser-check-interactions.mjs` | 20/20 |
-| Screenshots | 18 pages × desktop 1280 / tablet 820 / mobile 390, before and after, plus AI-test, Practice and receipt states. No horizontal overflow ([evidence/screenshots-0260](evidence/screenshots-0260/README.md)). |
+| Screenshots | 18 pages × desktop 1280 / tablet 820 / mobile 390, before and after, plus AI-test, Practice and receipt states. No horizontal overflow. |
 
 **Tests changed, with the same intent:**
 - **Source pins whose wording or layout changed.** About 30 pins were updated; each change carries a `v0.26.0` comment saying what it now checks.
@@ -152,13 +152,14 @@ DATABASE_URL=postgres://…/duemate_test npm test   # node:test, DB-backed, refu
 npm run build
 ```
 
-CI (`.github/workflows/ci.yml`) runs on every push and on pull requests to `main`. Since v0.25.0 the main job also checks migration idempotency, and a separate `journeys` job runs `npm run doctor` and the nine journeys (`scripts/journeys-0260.mjs`, 119 checks) against a built server. CI is green on `main` at v0.26.0. The main job's steps are:
+CI (`.github/workflows/ci.yml`) runs on pull requests to `main`, and on pushes to `main`, `release/**` and `final/**`. Since v0.25.0 the main job also checks migration idempotency, and a separate `journeys` job runs `npm run doctor` and the nine journeys (`scripts/journeys-0260.mjs`) and the reported-cash check against a built server. The main job's steps are:
 1. `npm ci`
 2. lint
 3. typecheck
 4. migrate a fresh database twice and check that the applied count equals the file count
 5. `npm test`
-6. build
+6. the AI call's voice rules (`labs/ai-call/test/unit.test.mjs`)
+7. build
 
 It uses only throwaway CI database credentials and no secrets.
 
@@ -248,4 +249,4 @@ Updated pins: tests that asserted old behaviour now assert the stricter rules. S
 - The first run found two regressions, both fixed before this run:
   - The disputes page was 31–38% slower. It rendered every open dispute with its full history, plus a 6.7 MB policy panel. Paging and bounding fixed it.
   - Ageing was 21% slower for persona C. The SQL was not the cause; an unconditional session-user lookup was, and it is now opt-in.
-- Not measured: a hosted database over the network, or concurrent load. The earlier 20-user profile is in `AUDIT/QA-AND-PERFORMANCE.md`.
+- Not measured: a hosted database over the network. Many businesses at once: [SCALING.md](SCALING.md#what-was-measured).

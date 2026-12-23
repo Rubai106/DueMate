@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { csrfHeaders } from "@/lib/csrf-client";
-import { formatTaka, parseTakaInput } from "@/lib/format";
+import { formatTaka, parseTakaInput, takaDigits } from "@/lib/format";
 import { formatDateBD } from "@/lib/dates";
 import { ghostBtn, goldBtn, inputCls } from "@/lib/ui";
 
@@ -112,9 +112,9 @@ export default function CashAssignment({paymentId,amount,receiptAmount,bills,own
           <label className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <span className="min-w-0 flex-1 basis-40"><span className="sr-only">Amount for </span><b className="font-semibold">{b.number}</b>
               <span className="block text-xs text-vault-muted">{formatTaka(b.balance)} owed · due {formatDateBD(b.due)}</span></span>
-            <span className="w-32 shrink-0"><input className={inputCls+" text-right tabular-nums"} type="number" min="0" step="1" inputMode="numeric"
+            <span className="w-32 shrink-0"><input className={inputCls+" text-right tabular-nums"} type="text" inputMode="numeric"
               disabled={busy} value={line ? String(line.entered) : ""}
-              onChange={e => setAmount(b, e.target.value)} placeholder="0"/></span>
+              onChange={e => setAmount(b, takaDigits(e.target.value))} placeholder="0"/></span>
           </label>
           {line && <p aria-live="polite" className="mt-1 text-right text-xs text-vault-muted">leaves <strong className="text-vault-ink">{formatTaka(b.balance - line.entered)}</strong> owed</p>}
         </li>;

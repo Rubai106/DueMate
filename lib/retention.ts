@@ -35,6 +35,9 @@ import { getPool } from "./db.ts";
 /** Call transcripts and TTS audio older than this are deleted. */
 export const CALL_RETENTION_DAYS = 90;
 
+/** An AI call heard a dispute that is not on the bill yet: staff must still read it. */
+const WAITING = "coalesce(outcome='dispute' AND review='open' AND protected_at IS NULL, false)";
+
 /** The TTS audio directory (same as lib/tts-audio.ts). */
 export function ttsAudioDir(): string {
   return path.join(tmpdir(), "duemate-tts");
@@ -74,7 +77,11 @@ export async function scrubCallHistoryForShop(shopId: number): Promise<number> {
     [shopId]
   );
   await getPool().query("DELETE FROM browser_negotiations WHERE invoice_id IN (SELECT id FROM invoices WHERE shop_id=$1)",[shopId]);
-  return res.rowCount ?? 0;
+  // AI test calls: the same promise. The result (a date, a dispute) stays. The
+  // words of a dispute that is not on the bill yet stay until it is.
+  const ai = await getPool().query(
+    `UPDATE ai_calls SET transcript=NULL, outcome_words=CASE WHEN ${WAITING} THEN outcome_words END WHERE shop_id=$1 AND ended_at IS NOT NULL AND (transcript IS NOT NULL OR (outcome_words IS NOT NULL AND NOT (${WAITING})))`, [shopId]);
+  return (res.rowCount ?? 0) + (ai.rowCount ?? 0);
 }
 
 /** Delete TTS audio files older than the retention period, by file
@@ -117,7 +124,10 @@ export async function runRetentionCleanup(now: Date = new Date()): Promise<{
   transcriptsScrubbed: number;
   audioDeleted: number;
 }> {
-  const transcriptsScrubbed = await scrubOldCallTranscripts(now);
+  // AI calls too, here as well as in sweepAiCalls: that one stops running when
+  // the feature is switched off, and the words must still go after 90 days.
+  const ai = await getPool().query("UPDATE ai_calls SET transcript=NULL, outcome_words=NULL WHERE ended_at < $1::timestamptz AND (transcript IS NOT NULL OR outcome_words IS NOT NULL)", [retentionCutoffISO(now)]);
+  const transcriptsScrubbed = await scrubOldCallTranscripts(now) + (ai.rowCount ?? 0);
   const audioDeleted = await deleteOldTtsAudio(now);
   await getPool().query("DELETE FROM browser_negotiations WHERE expires_at<now()");
   await getPool().query(`INSERT INTO maintenance_runs(job,last_success,result) VALUES('retention',now(),$1) ON CONFLICT(job)

@@ -432,6 +432,7 @@ if (personaOk) {
   const firstShop = sr.page.locator("section[aria-label] button[aria-expanded]").first();
   await firstShop.click();
   await sr.page.getByRole("button", { name: "Record visit" }).click();
+  await sr.page.getByLabel("What happened").selectOption("proposed_date");
   await sr.page.getByLabel("Amount the retailer said (৳)").fill("1500");
   await sr.page.getByLabel("Date the retailer said").fill("2026-12-24");
   await sr.page.getByLabel("Note").fill("Owner will pay on Thursday");

@@ -6,7 +6,7 @@ import { formatDateBD, dhakaDateOf } from "@/lib/dates";
 // live in the shared module now — this file used to carry its
 // own copies.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
-import { formatTaka, parseTakaInput } from "@/lib/format";
+import { formatTaka, parseTakaInput, takaDigits } from "@/lib/format";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { Chip } from "./dashboard/kit";
 
@@ -34,6 +34,7 @@ export interface PendingCashItem {
  recordedBy: string;
  createdAt: string;
  invoiceRemaining?: number | null;
+ dispute?: { reason: string; amount: number | null; byRetailer: boolean } | null;
 }
 
 /** A bKash transaction number staff wrote down after the retailer
@@ -309,7 +310,7 @@ export default function SettlementBlocks({
  <b className="shrink-0 text-right text-base font-semibold tabular-nums">{formatTaka(p.amount)}</b>
  {isAdmin ? (
  <div className="flex w-full items-center gap-1 sm:w-auto">
- {tooBig ? <Chip tone="stop">Cannot confirm — larger than the bill</Chip> : (
+ {p.dispute ? <a href="/dashboard/disputes" className={`${ghostBtn} inline-flex min-h-11 flex-1 items-center justify-center sm:flex-none`}>Decide the dispute first</a> : tooBig ? <Chip tone="stop">Cannot confirm — larger than the bill</Chip> : (
  <button type="button" aria-describedby={`cash-${p.id}`} onClick={() => cashConfirm(p)} disabled={busy !== "" || refreshing}
  className={`${ghostBtn} min-h-11 flex-1 border-vault-gold/50 text-vault-gold sm:flex-none`}>
  {busy === `confirm-${p.id}` ? "Confirming…" : p.invoiceId === null ? "Confirm cash received" : "Confirm — count it as paid"}
@@ -323,6 +324,13 @@ export default function SettlementBlocks({
  </div>
  ) : <span className="w-full sm:w-auto"><Chip tone="warn">Recorded — waiting for owner confirmation</Chip></span>}
  </div>
+ {p.dispute && (
+ <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 rounded-lg border border-[#ecd894] bg-[#fdf6e2] px-3 py-2 text-sm text-[#5c4200]">
+ <dt className="font-semibold">{p.dispute.byRetailer ? "Retailer says" : "Dispute note"}</dt><dd className="[overflow-wrap:anywhere]">{p.dispute.amount ? `${formatTaka(p.dispute.amount)} disputed: ` : ""}“{p.dispute.reason}”</dd>
+ <dt className="font-semibold">Reported</dt><dd>{formatTaka(p.amount)} by {p.recordedBy || "staff"}</dd>
+ <dt className="font-semibold">{isAdmin ? "You counted" : "Owner counted"}</dt><dd>Not yet. Nothing has been taken off the bill.</dd>
+ </dl>
+ )}
  {tooBig && p.invoiceRemaining != null && (
  <p className="mt-1 text-xs text-[#8e2318]">
  Larger than what the bill still owes ({formatTaka(p.invoiceRemaining)}). Reject it with a reason, then record the right amount, and any extra as cash with no bill.
@@ -390,12 +398,11 @@ export default function SettlementBlocks({
  Cash amount in taka
  <input
  className={inputCls + " mt-1"}
- type="number"
- min="1"
+ type="text"
  inputMode="numeric"
  placeholder="0"
  value={cashAmount}
- onChange={(e) => {if(cashAmount!=="")sessionStorage.removeItem(commandSlot("invoice"));setCashAmount(e.target.value)}}
+ onChange={(e) => {if(cashAmount!=="")sessionStorage.removeItem(commandSlot("invoice"));setCashAmount(takaDigits(e.target.value))}}
  />
  </label>
  {cashOverBalance && cashSel && (
@@ -443,12 +450,11 @@ export default function SettlementBlocks({
  Amount in taka
  <input
  className={inputCls + " mt-1"}
- type="number"
- min="1"
+ type="text"
  inputMode="numeric"
  placeholder="0"
  value={offlineAmount}
- onChange={(e) => {if(offlineAmount!=="")sessionStorage.removeItem(commandSlot("offline"));setOfflineAmount(e.target.value)}}
+ onChange={(e) => {if(offlineAmount!=="")sessionStorage.removeItem(commandSlot("offline"));setOfflineAmount(takaDigits(e.target.value))}}
  />
  </label>
  <div>

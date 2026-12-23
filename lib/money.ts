@@ -58,6 +58,7 @@ const POSITION_SQL = `
            EXISTS (SELECT 1 FROM disputes d WHERE d.invoice_id = f.id AND d.status = 'OPEN') AS has_open_dispute
       FROM invoice_financial_state f JOIN shops s ON s.id = f.shop_id
      WHERE s.distributor_id = $1 AND ($3::int[] IS NULL OR f.shop_id = ANY($3::int[]))
+       AND f.id IN (SELECT id FROM invoices WHERE distributor_id = $1) -- start from our own bills, not everyone's
   ), m AS (
     SELECT shop_id,
            sum(remaining) AS owed,

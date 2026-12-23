@@ -6,7 +6,7 @@ import { fill, retailerError, type RetailerStrings } from "@/lib/retailer-i18n";
 // the shared module now — this file used to carry its own copies in
 // the old navy/gold tokens.
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
-import { formatTaka, parseTakaInput } from "@/lib/format";
+import { formatTaka, parseTakaInput, takaDigits } from "@/lib/format";
 import { csrfHeaders } from "@/lib/csrf-client";
 
 // v0.28.0: phone first — 48px fields and buttons, a visible label on every
@@ -17,8 +17,6 @@ const resultCls = (ok: boolean) => `mt-2 text-sm font-medium leading-relaxed ${o
 
 export function ConfirmForm({ invoiceId, amount, balanceVersion, t, alreadyConfirmed = false }: { invoiceId: number; amount: number; balanceVersion:number; t: RetailerStrings; alreadyConfirmed?: boolean }) {
   const router = useRouter();
-  const [value, setValue] = useState(String(amount));
-  const [note, setNote] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [msgKind, setMsgKind] = useState<"success"|"error"|"connection"|null>(null);
   const [busy, setBusy] = useState(false);
@@ -29,21 +27,15 @@ export function ConfirmForm({ invoiceId, amount, balanceVersion, t, alreadyConfi
 
   async function confirm() {
     if (confirmed) return;
-    // Confirming means agreeing the exact remaining balance — an
-    // amount above (or below) it is refused by the server, so say
-    // which field is wrong here, in the page's language, instead of
-    // after a round trip.
-    if (parseTakaInput(value) !== amount) {
-      setMsgKind("error"); setMsg("confirm amount must match the remaining balance");
-      return;
-    }
+    // Only the exact balance can be confirmed (the server refuses any other
+    // figure), so there is nothing to type.
     setBusy(true);
     setMsg(null);
     try {
     const res = await fetch("/api/retailer/confirm", {
       method: "POST",
       headers: { ...csrfHeaders(), "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceId, amount: parseTakaInput(value), balanceVersion, note }),
+      body: JSON.stringify({ invoiceId, amount, balanceVersion, note: "" }),
     });
     const data = await res.json();
     // The success line is localised here, not taken from the server:
@@ -61,16 +53,9 @@ export function ConfirmForm({ invoiceId, amount, balanceVersion, t, alreadyConfi
     <div>
       <p className={headCls}>{t.confirmHeading}</p>
       <p className="mt-1 text-sm leading-relaxed text-vault-muted">{t.confirmFootnote}</p>
-      {!confirmed && <div className="mt-3 grid grid-cols-2 gap-2">
-        <label className={labelCls}>{t.amountLabel}<input className={inputCls + " mt-1 min-h-12"} type="number" inputMode="numeric" min="1" max={amount} value={value} onChange={(e) => setValue(e.target.value)} /></label>
-        <label className={labelCls}>{t.notePlaceholder}<input className={inputCls + " mt-1 min-h-12"} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-      </div>}
-      <button type="button" onClick={confirm} disabled={busy || confirmed || !parseTakaInput(value)} className={`${goldBtn} mt-3 min-h-12 w-full disabled:text-vault-muted`}>
-        {confirmed ? `✓ ${t.confirmSuccess}` : busy ? t.confirming : fill(t.confirmButton, { amount: formatTaka(parseTakaInput(value) || 0) })}
+      <button type="button" onClick={confirm} disabled={busy || confirmed} className={`${goldBtn} mt-3 min-h-12 w-full disabled:text-vault-muted`}>
+        {confirmed ? `✓ ${t.confirmSuccess}` : busy ? t.confirming : fill(t.confirmButton, { amount: formatTaka(amount) })}
       </button>
-      {!parseTakaInput(value) && !busy && (
-        <p className="mt-2 text-sm text-vault-muted">{t.amountHint}</p>
-      )}
       {msgKind && <p role="status" className={msgKind==="success" ? "sr-only" : resultCls(false)}>{msgKind==="success" ? `✓ ${t.confirmSuccess}` : msgKind==="connection" ? t.connectionError : `✕ ${retailerError(t, msg)}`}</p>}
     </div>
   );
@@ -404,12 +389,9 @@ export function WeeklyCapForm({ currentCap, t }: { currentCap: number; t: Retail
       <span className="flex items-center gap-3">
         <input
           className={inputCls + " mt-1 min-h-12 max-w-[12rem]"}
-          type="number"
           inputMode="numeric"
-          min="1"
-          step="1"
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => setValue(takaDigits(e.target.value))}
         />
         <span className="font-normal text-vault-muted">{t.perWeek}</span>
       </span></label>
