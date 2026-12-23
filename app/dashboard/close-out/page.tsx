@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { TopBar } from "../ui";
-import { Card, Facts, Page, PageHeader, StatTile, WithRail, primaryBtn, secondaryBtn, tableCls, thCls, tdCls, moneyCls } from "../kit";
+import { Card, Disclosure, Facts, moneyCls, Page, PageHeader, primaryBtn, secondaryBtn, StatTile, tableCls, tdCls, thCls, tilesCls } from "../kit";
 import { dashboardSession } from "../tenant";
 import { captureSnapshot, closeOutReport } from "@/lib/intelligence-db";
 import { canExport, canViewOfficeReports } from "@/lib/roles";
@@ -103,12 +103,35 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
       { label: t.unallocated, value: r.unallocated, note: "Current figure, as of today" },
     ] },
   ];
+  const figures = (g: (typeof groups)[number]) => (
+          <section aria-label={g.title} className="min-w-0 overflow-x-auto rounded-2xl border border-hairline bg-surface">
+            <table className={tableCls}>
+              <caption className="sr-only">{g.title}: {D(from)} to {D(to)}</caption>
+              <thead className="sr-only"><tr><th scope="col">Figure</th><th scope="col">Amount</th></tr></thead>
+                <tbody>
+                  <tr><th scope="rowgroup" colSpan={2} className={`${thCls} !px-4`}><span className="text-vault-ink">{g.title}</span><span className="ml-2 font-normal">{g.note}</span></th></tr>
+                  {g.rows.map((row) => {
+                    const [name, extra] = nameAndNote(row.label);
+                    const notes = [extra, row.note].filter((x): x is string => Boolean(x));
+                    return (
+                      <tr key={row.label} className={row.strong ? "bg-[#f7f9f8] font-semibold" : ""}>
+                        <th scope="row" className={`${tdCls} !px-4 text-left [overflow-wrap:anywhere] ${row.strong ? "font-semibold" : "font-medium"}`}>{name}
+                          {notes.length > 0 && <span className="block text-xs font-normal text-vault-muted">{notes.map((x, i) => <Fragment key={x}>{i > 0 && " · "}{i === 0 ? x.charAt(0).toUpperCase() + x.slice(1) : x}</Fragment>)}</span>}
+                        </th>
+                        <td className={`${tdCls} ${moneyCls} whitespace-nowrap !px-4 align-middle ${row.value === null ? "text-vault-muted" : ""}`}>{row.sign && row.value ? `${row.sign} ` : ""}{money(row.value)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+            </table>
+          </section>
+  );
   const download = (format: string) => `/api/close-out?from=${from}&to=${to}&format=${format}`;
   return (
     <>
       <TopBar section="close-out" hideTitle />
       <Page>
-        <PageHeader title={t.closeOutTitle} sub="Opening to closing for one period, from real records only." />
+        <PageHeader title={t.closeOutTitle} sub="What was owed at the start, what moved, what is owed now" />
         <div className="mt-5">{period}</div>
 
         <div className="mb-3 mt-6 flex flex-wrap items-center justify-between gap-3">
@@ -124,24 +147,28 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
             </p>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className={tilesCls}>
           <StatTile label={t.opening} value={money(r.opening)} hint={r.opening === null ? missing(from, r.openingSnapshotDate) : `Snapshot of ${D(from)}`} />
-          <StatTile label="Verified in the period" value={money(r.verifiedAllocations)} hint="On bills; the only collections" />
+          <StatTile tone="ok" label="Verified in the period" value={money(r.verifiedAllocations)} hint="On bills; the only collections" />
           <StatTile label="Closing outstanding" value={money(r.actualClosing)} hint={r.actualClosing === null ? missing(to, r.closingSnapshotDate) : `Snapshot of ${D(to)}`} />
           <StatTile label="Difference" value={money(r.discrepancy)} tone={r.discrepancy === null ? undefined : r.reconciles ? "ok" : "stop"}
-            hint={r.discrepancy === null ? "Needs both opening and closing" : r.reconciles ? "Reconciles exactly" : "Does not reconcile — investigate before relying on this period"} />
+            hint={r.discrepancy === null ? "Needs both opening and closing" : r.reconciles ? "Reconciles exactly" : "Does not reconcile — check before relying on it"} />
         </div>
 
-        <WithRail className="mt-5" rail={<>
+        <div className="mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-5 min-[1100px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+          <div className="grid min-w-0 gap-5">
+          {figures(groups[0])}
           <Card title="When it was measured (Dhaka time)">
             <Facts rows={[
               ["Opening snapshot", humanTime(r.openingCapturedAt)],
               ["Closing snapshot", humanTime(r.closingCapturedAt)],
             ]} />
-            <p className="mt-3 text-xs leading-relaxed text-vault-muted">
+            <Disclosure summary="How movements are counted" className="mt-1"><p>
               With both snapshots, movements are counted between these exact times; a payment after the closing one belongs to the next period. Otherwise they are the records dated after {D(from)}, up to and including {D(to)}. A missing snapshot stays unknown — never invented.
-            </p>
+            </p></Disclosure>
           </Card>
+          </div>
+          <div className="grid min-w-0 gap-5">
           <Card title="What the closing is made of">
             <Facts rows={[
               ["Undisputed", money(r.closingBreakdown?.undisputed ?? null)],
@@ -151,32 +178,10 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
             ]} />
             <p className="mt-3 text-xs text-vault-muted">All of it is in the total — held money is shown, never hidden.</p>
           </Card>
-        </>}>
-          <section aria-label="Close-out figures" className="min-w-0 overflow-x-auto rounded-2xl border border-hairline bg-surface">
-            <table className={tableCls}>
-              <caption className="sr-only">{t.closeOutTitle}: {D(from)} to {D(to)}</caption>
-              <thead className="sr-only"><tr><th scope="col">Figure</th><th scope="col">Amount</th></tr></thead>
-              {groups.map((g) => (
-                <tbody key={g.title}>
-                  <tr><th scope="rowgroup" colSpan={2} className={`${thCls} !px-4`}><span className="text-vault-ink">{g.title}</span><span className="ml-2 font-normal">{g.note}</span></th></tr>
-                  {g.rows.map((row) => {
-                    const [name, extra] = nameAndNote(row.label);
-                    const notes = [extra, row.note].filter((x): x is string => Boolean(x));
-                    return (
-                      <tr key={row.label} className={row.strong ? "bg-[#f7f9f8] font-semibold" : ""}>
-                        <th scope="row" className={`${tdCls} !px-4 text-left [overflow-wrap:anywhere] ${row.strong ? "font-semibold" : "font-medium"}`}>{name}
-                          {notes.length > 0 && <span className="block text-xs font-normal text-vault-muted">{notes.map((x, i) => <Fragment key={x}>{i > 0 && " · "}{i === 0 ? x.charAt(0).toUpperCase() + x.slice(1) : x}</Fragment>)}</span>}
-                        </th>
-                        <td className={`${tdCls} ${moneyCls} whitespace-nowrap !px-4 align-middle ${row.value === null ? "text-vault-muted" : ""}`}>{row.sign && row.value ? `${row.sign} ` : ""}{money(row.value)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              ))}
-            </table>
-            <p className="px-4 py-3 text-xs text-vault-muted">Promises, pending cash and write-offs are never counted as money received.</p>
-          </section>
-        </WithRail>
+          {figures(groups[1])}
+          <p className="text-xs text-vault-muted">Promises, pending cash and write-offs are never counted as money received.</p>
+          </div>
+        </div>
       </Page>
     </>
   );

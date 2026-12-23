@@ -76,7 +76,7 @@ test("the Promises page renders the full receipt list, not just the latest", () 
     new URL("../app/dashboard/promises/page.tsx", import.meta.url),
     "utf8"
   );
-  assert.match(src, /Kept promises ·/, "the history section exists");
+  assert.match(src, /title="Kept promises"/, "the history section exists");
   assert.match(src, /receipts\.map\(/, "the page maps over all receipts, not receipts[0] alone");
   assert.match(src, /receipts\/verify\?code=/, "each row links to the public verifier");
 });

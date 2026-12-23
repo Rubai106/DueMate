@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — Clear pages
+
+- **No more holes in the middle.** Payments, Agreements, Problems, Late bills, Credit notes and Daily totals are now one full-width column: the figures, what needs a decision, then the list.
+- **Settings is a short list:** each setting, what it is now, and "Edit" or "More". The form or the explanation opens under its own row.
+- **Forms open when needed.** Updating a promise and preparing a credit note open in a panel over the page, from the row or button that asks for it. Escape or Close puts it away.
+- **Follow-up:** every row has the same "View" button. Outside contact hours the page says so once, at the top.
+- **Less to read:** explanations moved behind one tap, and columns that are empty for every bill are left out. No money rule, permission or database change.
+
 ## Unreleased — The next job is worked out for you
 
 - **Today starts with one job.** DueMate picks it from the records (cash to check, then the longest overdue shop it is allowed to ask) and gives it one button. The rest follow in order. It never suggests a shop with a dispute, a promise still to come, cash being checked, or a request not to be contacted; `tests/next-shops.test.ts` holds this together with "Who to contact".

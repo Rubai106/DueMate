@@ -5,7 +5,8 @@ import { csrfHeaders } from "@/lib/csrf-client";
 import { ghostBtn, goldBtn, inputCls } from "@/lib/ui";
 import { formatTaka, parseTakaInput, takaDigits } from "@/lib/format";
 import { formatDateBD } from "@/lib/dates";
-import { Card, Chip, Disclosure, WithRail, type Tone } from "./dashboard/kit";
+import { Card, Chip, Disclosure, type Tone } from "./dashboard/kit";
+import SideSheet, { OpenSheet } from "./dashboard/SideSheet";
 
 // v0.22.0 — prepare, submit, approve and reject credit notes. Every
 // decision goes to the server, which re-checks role, policy, the current
@@ -122,9 +123,83 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
   </>;
 
   return (
-    <WithRail className="mt-5" rail={<>
+    <div className="mt-6 grid gap-8">
+      <section className="min-w-0" aria-labelledby="notes-list">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-2.5">
+          <h2 id="notes-list" className="text-[1.1rem] font-bold">Credit notes — {filterLabel} ({shown.length} · {formatTaka(shown.reduce((sum, a) => sum + a.amount, 0))})</h2>
+          <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-sm font-medium">Show
+            <select className={inputCls + " !w-auto"} value={filter} onChange={(e) => setFilter(e.target.value)}>
+              <option value="submitted">Waiting for approval ({countOf("submitted")})</option><option value="draft">Drafts ({countOf("draft")})</option>
+              <option value="approved">Approved ({countOf("approved")})</option><option value="rejected">Rejected ({countOf("rejected")})</option><option value="all">All ({rows.length})</option>
+            </select>
+          </label>
+          {canPrepare && <OpenSheet event="duemate:new-note" className={goldBtn + " min-h-11"}>New credit note</OpenSheet>}
+          </div>
+        </header>
+        {answer("list", "mt-3")}
+        {shown.length === 0 ? <p className="py-6 text-[0.95rem] text-vault-muted">No credit notes are {filterLabel.toLowerCase()}. {countOf("approved") > 0 && filter !== "approved" ? `There ${countOf("approved") === 1 ? "is 1 approved note" : `are ${countOf("approved")} approved notes`} — choose “Approved” above to see ${countOf("approved") === 1 ? "it" : "them"}.` : "Choose another view above to see other notes."}</p> : (
+          <ul className="divide-y divide-hairline">
+            {shown.map((a) => {
+              const own = a.createdBy === meUsername;
+              const mayDecide = canApprove && a.status === "submitted" && (!own || (isOwner && policy.ownerSelfApproval));
+              const open = deciding === a.id;
+              return (
+                <li key={a.id} className="py-4">
+                  <div className="flex flex-wrap items-start gap-x-4 gap-y-2 text-sm">
+                    <div className="min-w-0 flex-1 basis-64 [overflow-wrap:anywhere]">
+                      <p id={`note-${a.id}`} className="font-semibold">{a.shopName} · {a.invoiceNumber}</p>
+                      <p>{CATEGORY_LABEL[a.category] ?? a.category}: {a.description}{a.quantity ? ` (qty ${Number(a.quantity)})` : ""} — {a.reason}{a.supportingRef ? ` · ref ${a.supportingRef}` : ""}</p>
+                      <p className="mt-0.5 text-xs text-vault-muted">{a.reference} · {own ? "you" : a.createdBy}, {formatDateBD(new Date(a.createdAt).toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" }))}{a.decidedBy ? ` · ${STATUS_LABEL[a.status] ?? a.status} by ${a.decidedBy}` : ""}{a.decisionNote ? ` — “${a.decisionNote}”` : ""}</p>
+                      {canApprove && a.status === "submitted" && own && !mayDecide && <p className="mt-1 text-xs text-vault-muted">You prepared this note, so someone else approves it.</p>}
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <b className="text-base font-semibold tabular-nums">{formatTaka(a.amount)}</b>
+                      {(filter === "all" || !mayDecide) && <Chip tone={STATUS_TONE[a.status] ?? "muted"}>{STATUS_LABEL[a.status] ?? a.status}</Chip>}
+                    </div>
+                    {(mayDecide || ((a.status === "draft" || a.status === "submitted") && own)) && (
+                      <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+                        {mayDecide && <button type="button" aria-describedby={`note-${a.id}`} className={ghostBtn + " min-h-11 flex-1 border-vault-gold/50 sm:flex-none"} disabled={busy} onClick={() => act(a, "approve")}>Approve</button>}
+                        {mayDecide && <button type="button" aria-expanded={open} aria-describedby={`note-${a.id}`} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-[#8e2318] hover:bg-[#fdf1ef] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold" onClick={() => setDeciding(open ? null : a.id)}>{open ? "Cancel" : "Reject or add a note…"}</button>}
+                        {a.status === "draft" && own && <button type="button" aria-describedby={`note-${a.id}`} className={ghostBtn + " min-h-11 flex-1 border-vault-gold/50 sm:flex-none"} disabled={busy} onClick={() => act(a, "submit")}>Submit</button>}
+                        {(a.status === "draft" || a.status === "submitted") && own && <button type="button" aria-describedby={`note-${a.id}`} className={ghostBtn + " min-h-11"} disabled={busy} onClick={() => act(a, "withdraw")}>Withdraw</button>}
+                      </div>
+                    )}
+                  </div>
+                  {open && mayDecide && (
+                    <form className="mt-3 flex flex-wrap items-end gap-2 rounded-lg bg-[#f7f9f8] p-3" onSubmit={(e) => { e.preventDefault(); void act(a, "reject"); }}>
+                      <label className="min-w-0 flex-1 basis-60 text-sm font-medium">Note (required to reject)
+                        <span className="block text-xs font-normal text-vault-muted">Also saved if you approve.</span>
+                        <input autoFocus required className={inputCls + " mt-1"} value={notes[a.id] ?? ""} onChange={(e) => setNotes({ ...notes, [a.id]: e.target.value })} />
+                      </label>
+                      <button type="submit" className="min-h-11 w-full rounded-lg border border-[#b3261e]/50 bg-surface px-4 text-sm font-semibold text-[#8e2318] hover:bg-[#fdf1ef] disabled:cursor-not-allowed disabled:border-hairline disabled:text-vault-muted/60 sm:w-auto" disabled={busy}>Reject</button>
+                    </form>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <div className="border-t border-hairline pt-1.5">
+          <Disclosure summary="What a credit note changes"><p className="max-w-3xl pb-2">For returns, damaged or expired goods, schemes and discounts. The bill keeps its original amount, and collections are not increased. {rule}</p></Disclosure>
+        </div>
+      </section>
+      <div className="max-w-xl">
+      {isOwner ? (
+        <Card id="policy" title="Who approves credit notes">
+          <fieldset disabled={busy} className="grid text-sm">
+            <legend className="sr-only">Who approves credit notes</legend>
+            <label className="flex min-h-11 items-center gap-2.5"><input className="accent-vault-gold" type="radio" name="ap" checked={policy.adjustmentApproval === "owner_only"} onChange={() => savePolicy("owner_only", policy.ownerSelfApproval)} /> Owner only</label>
+            <label className="flex min-h-11 items-center gap-2.5"><input className="accent-vault-gold" type="radio" name="ap" checked={policy.adjustmentApproval === "owner_or_accountant"} onChange={() => savePolicy("owner_or_accountant", policy.ownerSelfApproval)} /> Owner or accountant</label>
+            <label className="mt-1 flex min-h-11 items-center gap-2.5 border-t border-hairline pt-1"><input className="accent-vault-gold" type="checkbox" checked={policy.ownerSelfApproval} onChange={(e) => savePolicy(policy.adjustmentApproval, e.target.checked)} /> The owner may approve a note they prepared (small teams)</label>
+          </fieldset>
+          <p className="mt-1 text-xs text-vault-muted">Otherwise nobody approves their own note.</p>
+          {answer("policy", "mt-2")}
+        </Card>
+      ) : <Card title="Who approves credit notes"><p className="text-sm text-vault-muted">{rule}</p></Card>}
+      </div>
       {canPrepare && (
-        <Card id="new-note" title="Prepare a credit note">
+        <SideSheet id="new-note" title="Prepare a credit note" openOn="duemate:new-note">
           <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); void search(); }}>
             <label className={field}>Invoice number or shop name
               <input className={inputCls + " mt-1"} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="e.g. INV-1042 or Rahim Store" />
@@ -197,79 +272,9 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
             </form>
           )}
           {answer("form", "mt-3")}
-        </Card>
+        </SideSheet>
       )}
 
-      {isOwner ? (
-        <Card id="policy" title="Who approves credit notes">
-          <fieldset disabled={busy} className="grid text-sm">
-            <legend className="sr-only">Who approves credit notes</legend>
-            <label className="flex min-h-11 items-center gap-2.5"><input className="accent-vault-gold" type="radio" name="ap" checked={policy.adjustmentApproval === "owner_only"} onChange={() => savePolicy("owner_only", policy.ownerSelfApproval)} /> Owner only</label>
-            <label className="flex min-h-11 items-center gap-2.5"><input className="accent-vault-gold" type="radio" name="ap" checked={policy.adjustmentApproval === "owner_or_accountant"} onChange={() => savePolicy("owner_or_accountant", policy.ownerSelfApproval)} /> Owner or accountant</label>
-            <label className="mt-1 flex min-h-11 items-center gap-2.5 border-t border-hairline pt-1"><input className="accent-vault-gold" type="checkbox" checked={policy.ownerSelfApproval} onChange={(e) => savePolicy(policy.adjustmentApproval, e.target.checked)} /> The owner may approve a note they prepared (small teams)</label>
-          </fieldset>
-          <p className="mt-1 text-xs text-vault-muted">Otherwise nobody approves their own note.</p>
-          {answer("policy", "mt-2")}
-        </Card>
-      ) : <Card title="Who approves credit notes"><p className="text-sm text-vault-muted">{rule}</p></Card>}
-    </>}>
-      <section className="min-w-0 rounded-2xl border border-hairline bg-surface" aria-labelledby="notes-list">
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-2.5">
-          <h2 id="notes-list" className="text-[0.95rem] font-semibold">Credit notes — {filterLabel} ({shown.length} · {formatTaka(shown.reduce((sum, a) => sum + a.amount, 0))})</h2>
-          <label className="flex items-center gap-2 text-sm font-medium">Show
-            <select className={inputCls + " !w-auto"} value={filter} onChange={(e) => setFilter(e.target.value)}>
-              <option value="submitted">Waiting for approval ({countOf("submitted")})</option><option value="draft">Drafts ({countOf("draft")})</option>
-              <option value="approved">Approved ({countOf("approved")})</option><option value="rejected">Rejected ({countOf("rejected")})</option><option value="all">All ({rows.length})</option>
-            </select>
-          </label>
-        </header>
-        {answer("list", "mx-4 mt-3")}
-        {shown.length === 0 ? <p className="px-4 py-4 text-sm text-vault-muted">No credit notes are {filterLabel.toLowerCase()}. {countOf("approved") > 0 && filter !== "approved" ? `There ${countOf("approved") === 1 ? "is 1 approved note" : `are ${countOf("approved")} approved notes`} — choose “Approved” above to see ${countOf("approved") === 1 ? "it" : "them"}.` : "Choose another view above to see other notes."}</p> : (
-          <ul className="divide-y divide-hairline">
-            {shown.map((a) => {
-              const own = a.createdBy === meUsername;
-              const mayDecide = canApprove && a.status === "submitted" && (!own || (isOwner && policy.ownerSelfApproval));
-              const open = deciding === a.id;
-              return (
-                <li key={a.id} className="px-4 py-3">
-                  <div className="flex flex-wrap items-start gap-x-4 gap-y-2 text-sm">
-                    <div className="min-w-0 flex-1 basis-64 [overflow-wrap:anywhere]">
-                      <p id={`note-${a.id}`} className="font-semibold">{a.shopName} · {a.invoiceNumber}</p>
-                      <p>{CATEGORY_LABEL[a.category] ?? a.category}: {a.description}{a.quantity ? ` (qty ${Number(a.quantity)})` : ""} — {a.reason}{a.supportingRef ? ` · ref ${a.supportingRef}` : ""}</p>
-                      <p className="mt-0.5 text-xs text-vault-muted">{a.reference} · {own ? "you" : a.createdBy}, {formatDateBD(new Date(a.createdAt).toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" }))}{a.decidedBy ? ` · ${STATUS_LABEL[a.status] ?? a.status} by ${a.decidedBy}` : ""}{a.decisionNote ? ` — “${a.decisionNote}”` : ""}</p>
-                      {canApprove && a.status === "submitted" && own && !mayDecide && <p className="mt-1 text-xs text-vault-muted">You prepared this note, so someone else approves it.</p>}
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1">
-                      <b className="text-base font-semibold tabular-nums">{formatTaka(a.amount)}</b>
-                      {(filter === "all" || !mayDecide) && <Chip tone={STATUS_TONE[a.status] ?? "muted"}>{STATUS_LABEL[a.status] ?? a.status}</Chip>}
-                    </div>
-                    {(mayDecide || ((a.status === "draft" || a.status === "submitted") && own)) && (
-                      <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-                        {mayDecide && <button type="button" aria-describedby={`note-${a.id}`} className={ghostBtn + " min-h-11 flex-1 border-vault-gold/50 sm:flex-none"} disabled={busy} onClick={() => act(a, "approve")}>Approve</button>}
-                        {mayDecide && <button type="button" aria-expanded={open} aria-describedby={`note-${a.id}`} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-[#8e2318] hover:bg-[#fdf1ef] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold" onClick={() => setDeciding(open ? null : a.id)}>{open ? "Cancel" : "Reject or add a note…"}</button>}
-                        {a.status === "draft" && own && <button type="button" aria-describedby={`note-${a.id}`} className={ghostBtn + " min-h-11 flex-1 border-vault-gold/50 sm:flex-none"} disabled={busy} onClick={() => act(a, "submit")}>Submit</button>}
-                        {(a.status === "draft" || a.status === "submitted") && own && <button type="button" aria-describedby={`note-${a.id}`} className={ghostBtn + " min-h-11"} disabled={busy} onClick={() => act(a, "withdraw")}>Withdraw</button>}
-                      </div>
-                    )}
-                  </div>
-                  {open && mayDecide && (
-                    <form className="mt-3 flex flex-wrap items-end gap-2 rounded-lg bg-[#f7f9f8] p-3" onSubmit={(e) => { e.preventDefault(); void act(a, "reject"); }}>
-                      <label className="min-w-0 flex-1 basis-60 text-sm font-medium">Note (required to reject)
-                        <span className="block text-xs font-normal text-vault-muted">Also saved if you approve.</span>
-                        <input autoFocus required className={inputCls + " mt-1"} value={notes[a.id] ?? ""} onChange={(e) => setNotes({ ...notes, [a.id]: e.target.value })} />
-                      </label>
-                      <button type="submit" className="min-h-11 w-full rounded-lg border border-[#b3261e]/50 bg-surface px-4 text-sm font-semibold text-[#8e2318] hover:bg-[#fdf1ef] disabled:cursor-not-allowed disabled:border-hairline disabled:text-vault-muted/60 sm:w-auto" disabled={busy}>Reject</button>
-                    </form>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <div className="border-t border-hairline px-4 py-1.5">
-          <Disclosure summary="What a credit note changes"><p className="max-w-3xl pb-2">For returns, damaged or expired goods, schemes and discounts. The bill keeps its original amount, and collections are not increased. {rule}</p></Disclosure>
-        </div>
-      </section>
-    </WithRail>
+    </div>
   );
 }

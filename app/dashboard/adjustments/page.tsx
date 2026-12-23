@@ -28,7 +28,7 @@ export default async function AdjustmentsPage() {
       {/* v0.28.0: the counts and totals are on the list itself (its heading and
           its filter), so the three summary boxes that repeated them are gone. */}
       <Page>
-        <PageHeader title="Credit notes" sub={<>A credit note lowers what a shop owes on one bill. It is <strong className="font-semibold text-vault-ink">not a payment</strong>, and nothing changes until it is approved.</>} />
+        <PageHeader title="Credit notes" sub={<>Lowers what a shop owes on one bill. It is <strong className="font-semibold text-vault-ink">not a payment</strong>.</>} />
         <AdjustmentsPanel
           rows={view}
           meUsername={username}

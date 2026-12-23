@@ -60,6 +60,9 @@ await step("registration", async () => {
 
 await step("settings", async () => {
   await go(p, "/dashboard/settings");
+  // Each setting is one row; its form opens with "Edit".
+  const edit = (row) => p.locator("main summary", { hasText: row }).first().click();
+  await edit("Business");
   const name = p.locator('input[name="name"]'), form = p.locator("form", { has: name }), save = form.getByRole("button", { name: "Save", exact: true });
   rec("settings: Save waits for a change", await save.isDisabled());
   await name.fill("QA Stores " + uid);
@@ -68,6 +71,7 @@ await step("settings", async () => {
   await p.reload({ waitUntil: "networkidle" });
   rec("settings: the business name is kept after a reload", (await name.inputValue()) === "QA Stores " + uid);
   const hours = p.locator("form", { has: p.getByRole("button", { name: "Save contact hours" }) });
+  await edit("Contact hours");
   await hours.getByLabel("From").selectOption("10");
   await hours.getByLabel("Until").selectOption("20");
   const [r] = await Promise.all([p.waitForResponse((x) => x.request().method() !== "GET" && x.url().includes("/api/")), hours.getByRole("button", { name: "Save contact hours" }).click()]);

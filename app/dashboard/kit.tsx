@@ -14,7 +14,8 @@
 //   Disclosure  secondary explanation, collapsed (v0.27.0)
 //   SectionLabel a small heading inside a card (v0.27.0)
 //   Page / WithRail  the page frame and its optional side rail (v0.28.0)
-//   SettingRow   one settings group: explanation left, controls right (v0.28.0)
+//   SettingRow   one setting: its name, its value now, and "Edit"
+//   Section      a heading and a list at full width, without a box
 // Server-safe: no hooks, no client state.
 //
 // v0.27.0 — UI/UX refresh: white cards with one soft shadow, tiles with an
@@ -70,19 +71,39 @@ export function WithRail({ children, rail, className = "" }: { children: ReactNo
   );
 }
 
-/** One settings group: what it is on the left, its controls on the right. */
-export function SettingRow({ id, title, chip, about, children }: { id: string; title: ReactNode; chip?: ReactNode; about?: ReactNode; children: ReactNode }) {
+/** One setting: its name, what it is now, and one word to change it. The
+ *  form (or the explanation) opens under the row, so the page is a short list
+ *  of answers. The id sits inside, so a link to #id opens the row by itself. */
+export function SettingRow({ id, title, value, chip, action = "Edit", children }: { id: string; title: ReactNode; value?: ReactNode; chip?: ReactNode; action?: string; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-h`} className="grid scroll-mt-4 gap-x-8 gap-y-3 px-5 py-5 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-      <div className="min-w-0">
-        <h2 id={`${id}-h`} className="text-[0.95rem] font-semibold text-vault-ink">{title}</h2>
-        {chip && <div className="mt-1.5">{chip}</div>}
-        {about && <p className="mt-2 text-[0.8rem] leading-relaxed text-vault-muted">{about}</p>}
-      </div>
-      <div className="min-w-0 max-w-2xl">{children}</div>
+    <details className="group border-b border-hairline last:border-b-0">
+      <summary className="grid min-h-[4.25rem] cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold md:grid-cols-[14rem_minmax(0,1fr)_auto] [&::-webkit-details-marker]:hidden">
+        <span className="text-[0.98rem] font-semibold">{title}</span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[0.98rem] max-md:row-start-2">{chip}{value && <span className="min-w-0 [overflow-wrap:anywhere]">{value}</span>}</span>
+        <span className="inline-flex min-h-11 items-center gap-1 text-[0.92rem] font-semibold text-vault-gold max-md:row-span-2"><span className="group-open:hidden">{action}</span><span className="hidden group-open:inline">Close</span><span aria-hidden="true" className="transition-transform group-open:rotate-90">›</span></span>
+      </summary>
+      <div id={id} className="max-w-2xl scroll-mt-24 pb-6 md:ml-[15rem]">{children}</div>
+    </details>
+  );
+}
+
+/** A part of a page: a heading with a coloured dot, then the list at full
+ *  width. No box: the lines of the list are enough. */
+const DOT: Record<Tone, string> = { ok: "bg-vault-gold", warn: "bg-[#f0b429]", stop: "bg-[#e07a6b]", info: "bg-[#6b93d6]", muted: "bg-[#a9b2ad]" };
+export function Section({ id, title, count, tone = "muted", actions, children, className = "" }: { id: string; title: ReactNode; count?: number; tone?: Tone; actions?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section id={id} aria-labelledby={`${id}-h`} className={`min-w-0 scroll-mt-4 ${className}`}>
+      <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-hairline pb-1.5">
+        <h2 id={`${id}-h`} className="flex items-center gap-2.5 text-[1.1rem] font-bold"><span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${DOT[tone]}`} />{title}{count !== undefined && <span className="text-[0.95rem] font-normal tabular-nums text-vault-muted">{count}</span>}</h2>
+        {actions}
+      </header>
+      {children}
     </section>
   );
 }
+
+/** Figures in one row that always fills the width, however many there are. */
+export const tilesCls = "grid grid-cols-2 gap-3 [&>:last-child:nth-child(odd)]:col-span-2 lg:[&>:last-child:nth-child(odd)]:col-auto lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none";
 
 export function PageHeader({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
   return (

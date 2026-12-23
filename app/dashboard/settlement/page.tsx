@@ -1,4 +1,4 @@
-import { ActionLink, Chip, Disclosure, Page, PageHeader, StatTile, tableCls, thCls, tdCls, moneyCls, type Tone } from "../kit";
+import { ActionLink, Avatar, Chip, Disclosure, moneyCls, Page, PageHeader, secondaryBtn, Section, StatTile, tableCls, tdCls, thCls, tilesCls, type Tone } from "../kit";
 import { verifiedReceived } from "@/lib/money";
 import CashAssignment from "../../CashAssignment";
 import AllocationReview from "../../AllocationReview";
@@ -194,9 +194,9 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
       <caption className="sr-only">Payments: retailer and bill, how it was received, date, amount and state</caption>
       <thead className="hidden sm:table-header-group">
         <tr>
-          <th scope="col" className={`${thCls} !pl-4`}>Retailer and bill</th>
-          <th scope="col" className={`${thCls} hidden min-[1500px]:table-cell`}>How</th>
-          <th scope="col" className={`${thCls} hidden w-32 min-[1500px]:table-cell`}>Date</th>
+          <th scope="col" className={`${thCls} !pl-0`}>Retailer and bill</th>
+          <th scope="col" className={`${thCls} hidden lg:table-cell`}>How</th>
+          <th scope="col" className={`${thCls} hidden w-36 md:table-cell`}>Date</th>
           <th scope="col" className={`${thCls} w-28 !text-right`}>Amount</th>
           <th scope="col" className={`${thCls} w-32`}>State</th>
           {owner && <th scope="col" className={`${thCls} w-24`}><span className="sr-only">Action</span></th>}
@@ -212,19 +212,20 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
           const mayReview = owner && p.source !== "HISTORICAL_ALLOCATION" && (p.reversed ? !fake && p.reviewed_amount == null : p.matched === 1 && p.invoice_id !== null);
           const cell = "max-sm:block max-sm:border-0 max-sm:px-0 max-sm:py-0 sm:align-middle";
           return (
-            <tr key={p.id} className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:border-b max-sm:border-hairline max-sm:px-4 max-sm:py-2.5">
-              <td className={`${tdCls} ${cell} max-sm:col-start-1 sm:!pl-4`}>
-                <span className="block font-medium [overflow-wrap:anywhere]">{shop ?? "—"}</span>
-                <span className="block text-xs text-vault-muted">{bill?.number ?? (allocated > 0 ? "Split across bills" : "Unreferenced cash")}{p.paid_at && <span className="min-[1500px]:hidden"> · {formatDateBD(p.paid_at.slice(0, 10))}</span>}</span>
-                <span className="hidden text-xs text-vault-muted [overflow-wrap:anywhere] sm:max-[1499px]:block">{sourceLabel(p.source)}{p.reference ? ` · ${p.reference.replace(/^CASH · /, "")}` : ""}{p.reversed && p.reviewed_amount != null ? ` · owner reviewed, ${formatTaka(p.reviewed_amount)} reapplied` : ""}{allocated > 0 && p.invoice_id === null ? ` · ${formatTaka(allocated)} allocated, ${formatTaka(p.amount - allocated)} not` : ""}{p.assignment_reason ? ` · assigned by ${p.assigned_by}: ${p.assignment_reason}` : ""}</span>
+            <tr key={p.id} className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:border-b max-sm:border-hairline max-sm:py-3.5">
+              <td className={`${tdCls} ${cell} max-sm:col-start-1 sm:!pl-0`}>
+                <span className="flex items-center gap-3"><Avatar name={shop ?? "—"} /><span className="min-w-0">
+                <span className="block text-[0.98rem] font-semibold [overflow-wrap:anywhere]">{shop ?? "—"}</span>
+                <span className="block text-xs text-vault-muted">{bill?.number ?? (allocated > 0 ? "Split across bills" : "Unreferenced cash")}{p.paid_at && <span className="md:hidden"> · {formatDateBD(p.paid_at.slice(0, 10))}</span>}</span>
+                </span></span>
               </td>
-              <td className={`${tdCls} ${cell} max-sm:col-start-1 text-xs text-vault-muted sm:max-[1499px]:hidden`}>
+              <td className={`${tdCls} ${cell} max-sm:col-start-1 text-xs text-vault-muted sm:max-lg:hidden max-sm:pl-[3.25rem]`}>
                 <span className="[overflow-wrap:anywhere]">{sourceLabel(p.source)}{p.reference ? ` · ${p.reference.replace(/^CASH · /, "")}` : ""}</span>
                 {p.assignment_reason && <span className="block [overflow-wrap:anywhere]">Assigned by {p.assigned_by}: {p.assignment_reason}</span>}
                 {allocated > 0 && p.invoice_id === null && <span className="block">{formatTaka(allocated)} allocated · {formatTaka(p.amount - allocated)} unallocated</span>}
                 {p.reversed && p.reviewed_amount != null && <span className="block">Owner reviewed · {formatTaka(p.reviewed_amount)} reapplied</span>}
               </td>
-              <td className={`${tdCls} hidden whitespace-nowrap align-middle text-vault-muted min-[1500px]:table-cell`}>{p.paid_at ? <>{formatDateBD(p.paid_at.slice(0, 10))}</> : "—"}</td>
+              <td className={`${tdCls} hidden whitespace-nowrap align-middle text-vault-muted md:table-cell`}>{p.paid_at ? <>{formatDateBD(p.paid_at.slice(0, 10))}</> : "—"}</td>
               <td className={`${tdCls} ${cell} ${moneyCls} font-semibold max-sm:col-start-2 max-sm:row-start-1`}>{formatTaka(p.amount)}</td>
               <td className={`${tdCls} ${cell} max-sm:col-start-2 max-sm:row-start-2 max-sm:text-right`}>{fake ? <Chip tone="warn">Simulated</Chip> : <Chip tone={STATE_TONE[st]}>{st}</Chip>}</td>
               {owner && <td className={`${tdCls} ${cell} !py-1 max-sm:col-span-2 max-sm:text-right`}>
@@ -309,19 +310,19 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
           added to confirmed money.
           v0.28.0: then the owner's order of work: check cash, put confirmed
           cash on a bill, look at bKash, and the record of everything last. */}
-      <PageHeader title="Payments" sub={bkashText} />
+      <PageHeader title="Payments" sub={bkashText} actions={<a href="#record" className={pendingCash.length + unassigned.length ? secondaryBtn : "hidden"}>Write down cash</a>} />
       {pendingCash.length + unassigned.length + bkashWaiting === 0 ? (
         <p className="mb-4 mt-3 text-sm">Received in {month}: <b className="font-mono font-semibold tabular-nums">{formatTaka(monthVerified.amount)}</b> <span className="text-vault-muted">· nothing waiting to be confirmed</span></p>
       ) : <>
       {/* Only figures that ask for something; the month's total always shows. */}
-      <div className="mb-5 mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className={`mb-7 mt-5 ${tilesCls}`}>
         {pendingCash.length > 0 && <StatTile label="Cash to confirm" value={formatTaka(pendingCash.reduce((t, p) => t + p.amount, 0))} hint={`${pendingCash.length} reported, not counted`} tone="warn" href="#verify" />}
         {unassigned.length > 0 && <StatTile label="Cash not on a bill yet" value={formatTaka(unassigned.reduce((t, p) => t + remainderOf(p), 0))} hint={`${unassigned.length} confirmed — choose the bill`} tone="warn" href="#cash-review" />}
         {bkashWaiting > 0 && <StatTile label="bKash not finished" value={bkashWaiting} hint="Started, not confirmed or counted" tone="warn" href={me.role === "admin" ? "#bkash" : undefined} />}
         <StatTile label={`Received in ${month}`} value={formatTaka(monthVerified.amount)} hint={`${monthVerified.count} payment${monthVerified.count === 1 ? "" : "s"} confirmed`} tone={monthVerified.amount ? "ok" : undefined} />
       </div></>}
 
-      <div className={pendingCash.length + unassigned.length === 0 && !params?.cash ? "grid grid-cols-[minmax(0,1fr)] items-start gap-6 min-[1100px]:grid-cols-[400px_minmax(0,1fr)]" : ""}>
+      <div>
       <SettlementBlocks
         openInvoices={openInvoices}
         isAdmin={me.role === "admin"}
@@ -338,7 +339,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
         finder={finder}
       />
 
-      <div id="settlement-full" className={`grid min-w-0 gap-5 ${pendingCash.length + unassigned.length === 0 && !params?.cash ? "" : "mt-6"}`}>
+      <div id="settlement-full" className="mt-9 grid min-w-0 gap-9">
         {/* bKash RECONCILIATION (v0.12.0, §16 item 16) — owner
             only. Verified bKash money that could not be applied to
             its invoice waits here: apply it once room has opened,
@@ -396,32 +397,29 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
           </div></section>}
 
         {onRecord.length > 0 && (
-          <section aria-labelledby="on-record-h" className={panel}>
-            <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-hairline px-4 py-2">
-              <h2 id="on-record-h" className="text-[0.95rem] font-semibold">All payments ({real.length})</h2>
-              {/* One state per payment (v0.11.16) — recorded, confirmed,
-                  matched or settled — with what each one means. */}
+          <Section id="on-record" tone="ok" title="All payments" count={real.length} actions={
+              /* One state per payment (v0.11.16) — recorded, confirmed,
+                 matched or settled — with what each one means. */
               <Disclosure summary="What each state means" className="max-w-3xl">
                 <p className="pb-2">Recorded — written down, counts for nothing yet. Confirmed — the owner confirmed the cash. Only assigned cash reduces an invoice.
                 Matched — verified and linked to an invoice, it counts. Settled — the payment closed the invoice, nothing more is owed. Reversed — taken back, it no longer counts.</p>
-              </Disclosure>
-            </header>
+              </Disclosure>}>
             {rows(onRecord.slice(0, PAYMENTS_FIRST))}
             {onRecord.length > PAYMENTS_FIRST && (
               <details className="group">
-                <summary className="flex min-h-11 cursor-pointer list-none items-center px-4 text-sm font-semibold text-vault-gold hover:text-vault-goldsoft [&::-webkit-details-marker]:hidden">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center text-sm font-semibold text-vault-gold hover:text-vault-goldsoft [&::-webkit-details-marker]:hidden">
                   <span className="group-open:hidden">Show {onRecord.length - PAYMENTS_FIRST} older payments</span><span className="hidden group-open:inline">Hide older payments</span>
                 </summary>
                 <div className="border-t border-hairline">{rows(onRecord.slice(PAYMENTS_FIRST))}</div>
               </details>
             )}
             {(latestMatched || real.length > PAYMENTS_LIMIT) && (
-              <footer className="border-t border-hairline px-4 py-2.5 text-xs text-vault-muted">
+              <footer className="py-3 text-xs text-vault-muted">
                 {latestMatched ? ` Latest verified: ${formatTaka(latestMatched.amount)} on ${latestMatchedInvoice ? latestMatchedInvoice.number : "Unreferenced cash"}.` : null}
                 {real.length > PAYMENTS_LIMIT && <> Showing the latest {PAYMENTS_LIMIT} of {real.length} payments. <a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href="/api/export/ledger">Export the ledger</a> for every invoice&apos;s verified and pending totals.</>}
               </footer>
             )}
-          </section>
+          </Section>
         )}
 
         {/* SIMULATED TEST PAYMENTS (v0.12.0, §16 item 14) — kept
