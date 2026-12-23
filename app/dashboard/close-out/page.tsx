@@ -152,7 +152,7 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
             <p className="mt-3 text-xs text-vault-muted">All of it is in the total — held money is shown, never hidden.</p>
           </Card>
         </>}>
-          <section aria-label="Close-out figures" className="min-w-0 overflow-x-auto rounded-xl border border-hairline bg-surface shadow-card">
+          <section aria-label="Close-out figures" className="min-w-0 overflow-x-auto rounded-2xl border border-hairline bg-surface">
             <table className={tableCls}>
               <caption className="sr-only">{t.closeOutTitle}: {D(from)} to {D(to)}</caption>
               <thead className="sr-only"><tr><th scope="col">Figure</th><th scope="col">Amount</th></tr></thead>

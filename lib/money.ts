@@ -145,7 +145,7 @@ export async function verifiedReceived(tenant: number, fromISO: string, toISO: s
  *  (nothing collectible); a shop with collectible overdue money reads
  *  Overdue even if another bill is held, and a fully held shop never
  *  reads Overdue just because the held bill is past its due date. */
-export function shopStatusLabel(p: MoneyPosition): { text: string; tone: "red" | "amber" | "green" | "grey" } {
+export function shopStatusLabel(p: MoneyPosition): { text: string; tone: "red" | "amber" | "blue" | "grey" } {
   if (p.owed <= 0) return { text: "Nothing owed", tone: "grey" };
   if (p.collectible <= 0 && p.disputed > 0 && p.on_hold <= 0) return { text: "Disputed", tone: "red" };
   if (p.collectible <= 0 && (p.on_hold > 0 || p.disputed > 0)) return { text: "On hold", tone: "amber" };
@@ -153,7 +153,7 @@ export function shopStatusLabel(p: MoneyPosition): { text: string; tone: "red" |
   if (p.disputed > 0) return { text: "Disputed", tone: "red" };
   if (p.on_hold > 0) return { text: "On hold", tone: "amber" };
   if (p.reported > 0) return { text: "Cash to verify", tone: "amber" };
-  if (p.committed > 0) return { text: "Committed", tone: "green" };
+  if (p.committed > 0) return { text: "Committed", tone: "blue" };
   if (p.proposals > 0) return { text: "Proposal sent", tone: "grey" };
   if (p.collectible > 0) return { text: "Not yet due", tone: "grey" };
   return { text: "Nothing owed", tone: "grey" };

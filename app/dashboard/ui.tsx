@@ -7,6 +7,7 @@ import { getMePayload } from "@/lib/auth";
 import { countAssignedToYou, isSampleScopeWorkspace } from "@/lib/db";
 import { sidebarCounts } from "./counts";
 import StaffBar from "../StaffBar";
+import { frameCls } from "./kit";
 
 // v0.16.0, P2 batch, audit J-P2-02: the card class lives in the
 // shared atoms module now (lib/ui.ts) so the retailer/login/admin
@@ -85,22 +86,25 @@ export async function TopBar({ section, hideTitle = false }: { section: string; 
       {/* v0.25.0: sample data is a full-width banner, never a small badge —
           nobody should mistake invented shops for real money. */}
       {demoData && (
-        <p role="note" className="border-b border-[#ecd894] max-[900px]:order-1 bg-[#fdf6e2] px-5 py-1.5 text-[0.8rem] text-[#5c4200] min-[901px]:px-7">
+        <p role="note" className="border-b border-[#ecd894] bg-[#fdf6e2] px-5 py-1.5 text-center text-[0.8rem] text-[#5c4200]">
           <b className="font-semibold">Sample data.</b> These shops and payments are not real.
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-surface px-4 py-1.5 max-[900px]:bg-accent-deep max-[900px]:text-white max-[900px]:[&_.truncate]:text-white/80 max-[900px]:[&_b]:text-white sm:px-5 min-[901px]:px-7">
+      {/* One row on a wide screen: the pages of this part on the left, the
+          person on the right. Phones: a green bar, then the pages. */}
+      <div className="border-b border-hairline">
+      <div className={`${frameCls} flex flex-wrap items-center justify-between gap-x-4 max-[900px]:bg-accent-deep max-[900px]:px-4 max-[900px]:py-1.5 max-[900px]:text-white max-[900px]:[&_.truncate]:text-white/80 max-[900px]:[&_b]:text-white min-[901px]:min-h-14 min-[901px]:flex-nowrap min-[901px]:px-8`}>
         {/* Every dashboard page exposes one h1; the overview renders its own. */}
         {section !== "overview" && !hideTitle && <h1 className="sr-only">{section.charAt(0).toUpperCase() + section.slice(1)}</h1>}
         {/* v0.28.0: where you are, in the bar's own empty space — it used to
             take a third header row above the tabs. */}
         <a href="/dashboard" aria-label="DueMate, Today" className="grid h-11 w-9 shrink-0 place-items-center focus-visible:outline-accent-sun min-[901px]:hidden"><span aria-hidden="true" className="grid h-9 w-9 place-items-center rounded-lg bg-accent-sun text-lg font-extrabold text-accent-deep">D</span></a>
-        <SectionName />
-        <div className="flex min-w-0 max-w-full flex-1 sm:flex-none items-center justify-between gap-x-3 gap-y-1 sm:flex-wrap">
+        {served ? <div className="min-w-0 flex-1 max-[900px]:order-last max-[900px]:-mx-4 max-[900px]:-mb-1.5 max-[900px]:mt-1.5 max-[900px]:flex-none max-[900px]:basis-[calc(100%+2rem)] max-[900px]:text-vault-ink"><SectionTabs role={String(me.role ?? "")} /></div> : <SectionName />}
+        <div className="flex min-w-0 max-w-full items-center max-[900px]:flex-1 min-[901px]:shrink-0 justify-between gap-x-3 gap-y-1">
           {/* "Assigned to you (N)" (audit J-P1-12): always shown — zero is an
               answer, and a staff member otherwise never learns they own a case. */}
           {me.loggedIn && (
-            <a href="/dashboard/disputes?filter=assigned" title="Open human-review cases and disputes assigned to you" className={`${assigned > 0 ? "inline-flex" : "hidden sm:inline-flex"} min-h-8 shrink-0 items-center rounded-full px-3 text-xs font-semibold ${assigned > 0 ? "bg-vault-gold text-white hover:bg-vault-goldsoft" : "border border-hairline bg-paper text-vault-ink/80 hover:text-vault-ink"}`}>
+            <a href="/dashboard/disputes?filter=assigned" title="Open human-review cases and disputes assigned to you" className={`${assigned > 0 ? "inline-flex" : "hidden min-[1500px]:inline-flex"} min-h-8 shrink-0 items-center rounded-full px-3 text-xs font-semibold ${assigned > 0 ? "bg-vault-gold text-white hover:bg-vault-goldsoft" : "border border-hairline bg-paper text-vault-ink/80 hover:text-vault-ink"}`}>
               Assigned to you ({assigned})
             </a>
           )}
@@ -113,7 +117,7 @@ export async function TopBar({ section, hideTitle = false }: { section: string; 
           <div className="order-first min-w-0 flex-1 sm:order-none sm:w-auto sm:flex-none"><StaffBar initialMe={me} /></div>
         </div>
       </div>
-      {served ? <div className="max-[900px]:order-2"><SectionTabs role={String(me.role ?? "")} /></div> : null}
+      </div>
     </div>
   );
 }

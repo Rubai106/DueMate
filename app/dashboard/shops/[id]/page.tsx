@@ -164,8 +164,15 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
           )}
         </div>
 
+        {next.length > 0 && (
+          <section aria-labelledby="next-h" className="mt-5 rounded-2xl bg-accent-deep px-5 py-4 text-white">
+            <h2 id="next-h" className="text-[0.92rem] font-medium text-accent-sun">Next step</h2>
+            <ul className="mt-0.5 grid min-w-0">{next.map((n) => <li key={n.text}><a className="inline-flex min-h-11 items-center gap-2 text-[1.08rem] font-semibold hover:text-accent-sun focus-visible:outline-accent-sun" href={n.href}>{n.text} <span aria-hidden="true">→</span></a></li>)}</ul>
+          </section>
+        )}
+
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <StatTile label="Owed" strong value={formatTaka(m.owed)} hint={`${m.open_invoices} unpaid bill${m.open_invoices === 1 ? "" : "s"}`} />
+          <StatTile label="Owed" value={formatTaka(m.owed)} hint={`${m.open_invoices} unpaid bill${m.open_invoices === 1 ? "" : "s"}`} />
           <StatTile label="Late" value={formatTaka(m.overdue)} tone={m.overdue > 0 ? "warn" : undefined} hint={m.disputed > 0 ? `${formatTaka(m.disputed)} disputed` : `${m.overdue_invoices} late bill${m.overdue_invoices === 1 ? "" : "s"}`} />
           {m.reported + pendingBkashTotal > 0 && <StatTile label="Waiting to be confirmed" value={formatTaka(m.reported + pendingBkashTotal)} tone="info"
             hint={[m.reported > 0 ? `${formatTaka(m.reported)} cash reported` : "", pendingBkashTotal > 0 ? `${formatTaka(pendingBkashTotal)} bKash in progress` : ""].filter(Boolean).join(" · ")} />}
@@ -203,13 +210,6 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
               )}
             </Card>
           </>}>
-          {next.length > 0 && (
-            <section aria-labelledby="next-h" className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl border border-[#bfdccd] bg-accent-soft px-4 py-2">
-              <h2 id="next-h" className="text-[0.95rem] font-semibold">Next step</h2>
-              <ul className="grid min-w-0 text-sm">{next.map((n) => <li key={n.text}><a className="inline-flex min-h-9 items-center font-medium text-vault-gold hover:text-vault-goldsoft" href={n.href}>{n.text} →</a></li>)}</ul>
-            </section>
-          )}
-
           <Card id="invoices" title="Invoices" className="overflow-hidden" chip={<Chip tone={m.open_invoices ? "warn" : "ok"}>{m.open_invoices} unpaid</Chip>}>
             {p.invoices.length === 0 ? <p className="text-sm text-vault-muted">No invoices yet.</p> : (
               <div className="-mx-4 -my-3">

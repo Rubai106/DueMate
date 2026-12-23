@@ -1,11 +1,20 @@
 # Changelog
 
+## Unreleased — The next job is worked out for you
+
+- **Today starts with one job.** DueMate picks it from the records (cash to check, then the longest overdue shop it is allowed to ask) and gives it one button. The rest follow in order. It never suggests a shop with a dispute, a promise still to come, cash being checked, or a request not to be contacted; `tests/next-shops.test.ts` holds this together with "Who to contact".
+- **What is owed, in one bar:** late, not due yet, has a problem. The parts add up to the total. Reported cash and promises stay apart.
+- **One meaning for each colour** on every page: green go or received, yellow late or waiting for you, blue an agreed date, red a problem. The words always say it too.
+- **Calmer pages:** white background, one header row, roomier lists, one main button per list, the next step at the top of each shop.
+- **Fewer taps:** "They paid all of it" fills the full amount when writing down cash. The person still presses Record and the owner still confirms.
+- The shop's three answers are tinted: right, wrong, when. No money rule, permission or database change.
+
 ## Unreleased — New look
 
 - **Every page redesigned**, from the home page and sign-in to the owner's, SR's and shop's screens. The look comes from the khata: deep green, one yellow, ruled pages with the red margin line, and a stamp for confirmed money.
 - **Home page:** what is said at the counter with the answer beside it, the day as a route with four stops, one bill followed on a khata page, and a piece of the product for each person.
 - **Phones:** the menu is a bar at the bottom, within reach of the thumb, and the top is one slim bar instead of two rows.
-- **Easier to scan:** the main figure on Today and on a shop stands out, figures are bigger, and lists show each shop's first letter. The letters have one colour, so they never look like a rating.
+- **Easier to scan:** the main figure on Today and on a shop stands out, figures are bigger, and lists show each shop's first letter. The colour behind a letter comes from the name only and is never a rating.
 - Money rules, permissions and wording of the records are unchanged. No database change.
 
 ## Unreleased — Ready for a distributor

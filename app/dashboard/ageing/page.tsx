@@ -122,7 +122,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
           {dateError && <p role="alert" className="mt-3 rounded-lg border border-[#f0c1ba] bg-[#fdf1ef] px-3 py-2 text-sm text-[#7c1f15]">{dateError}</p>}
         </Card>
 
-        <section className="mt-5 min-w-0 rounded-xl border border-hairline bg-surface shadow-card" aria-labelledby="buckets-h">
+        <section className="mt-5 min-w-0 rounded-2xl border border-hairline bg-surface" aria-labelledby="buckets-h">
           <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-hairline px-4 py-2">
             <h2 id="buckets-h" className="text-[0.95rem] font-semibold">How late is the money?</h2>
             <Disclosure summary="What is counted where" className="max-w-3xl">
@@ -174,7 +174,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
           </div>
         </section>
 
-        <section className="mt-5 min-w-0 rounded-xl border border-hairline bg-surface shadow-card" aria-labelledby="bills-h">
+        <section className="mt-5 min-w-0 rounded-2xl border border-hairline bg-surface" aria-labelledby="bills-h">
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-2">
             <h2 id="bills-h" className="text-[0.95rem] font-semibold">{bucket ? AGEING_BUCKETS.find((b) => b.key === bucket)!.label : "All unpaid bills"} ({list.total})</h2>
             <div className="-mx-1 flex flex-wrap items-center gap-1">
@@ -239,7 +239,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
           )}
         </section>
 
-        <section id="history" className="mt-5 min-w-0 scroll-mt-4 rounded-xl border border-hairline bg-surface shadow-card" aria-labelledby="history-h">
+        <section id="history" className="mt-5 min-w-0 scroll-mt-4 rounded-2xl border border-hairline bg-surface" aria-labelledby="history-h">
           <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-hairline px-4 py-2">
             <h2 id="history-h" className="text-[0.95rem] font-semibold">Day by day</h2>
             <Disclosure summary="How days are saved" className="max-w-3xl"><p className="pb-2">Today&apos;s snapshot refreshes on every owner/accountant visit so it reconciles with the live ledger; past days never change. Missed days stay gaps — never fabricated.</p></Disclosure>

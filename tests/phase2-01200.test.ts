@@ -268,7 +268,9 @@ test("item 11: dashboard shows the money strip, a conditional first step + demo 
   // mixed into outstanding-to-chase.
   // v0.25.0: Today shows the money position, each figure defined in a line
   // (lib/money.ts), and what needs action (lib/today.ts).
-  for (const label of ["Owed by retailers", "Can be collected", "Overdue", "Disputed", "On hold for review", "Received in", "Reported, not verified", "Confirmed commitments", "Proposals awaiting retailers"]) {
+  // Now one total split into three parts that add up to it, then what came
+  // in, with reported cash and promises kept apart from received money.
+  for (const label of ["Owed to you", "Late", "Not due yet", "Has a problem", "Received in", "Reported, not checked", "Promised, not paid", "How this is counted", "Reported cash and promises are not money yet"]) {
     assert.match(dash, new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), `dashboard must show "${label}"`);
   }
   assert.doesNotMatch(dash, /Promise-kept/, "decorative promise-kept % must be gone");

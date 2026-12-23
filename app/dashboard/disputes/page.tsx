@@ -130,7 +130,7 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
 
   // v0.28.0: one list per group (open, human review, decided); a case opens in
   // place, so the page shows every case before any form.
-  const card = "rounded-xl border border-hairline bg-surface shadow-card";
+  const card = "rounded-2xl border border-hairline bg-surface";
   const head = "flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-hairline px-4 py-3";
   const h2 = "text-[0.95rem] font-semibold text-vault-ink";
   const note = "text-xs text-vault-muted";

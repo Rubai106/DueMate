@@ -354,7 +354,7 @@ try {
     const pos = await q1("SELECT collectible FROM invoice_financial_state WHERE id=$1", [I(3)]);
     record("4 dispute", "the bill is held: nothing on it may be asked for", Number(pos.collectible) === 0);
     await ow.p.goto(base + "/dashboard", { waitUntil: "networkidle" });
-    await ow.p.getByText("Money position").click();
+    await ow.p.getByText("Money position").waitFor({ state: "attached" });
     const t = await ow.p.locator("main").innerText();
     record("4 dispute", "Today shows ৳2,500 disputed and ৳12,500 on hold", t.includes("৳2,500") && t.includes("৳12,500"));
     await r.ctx.close();

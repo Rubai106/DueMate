@@ -59,7 +59,7 @@ export default async function ImpactPage({ searchParams }: { searchParams: SP })
           {report?.demoExcluded && <Notice tone="info">{report.demoNote}</Notice>}
 
           {report?.metrics ? (
-            <section aria-label="Impact metrics" className="min-w-0 rounded-xl border border-hairline bg-surface shadow-card">
+            <section aria-label="Impact metrics" className="min-w-0 rounded-2xl border border-hairline bg-surface">
               <table className={tableCls}>
                 <caption className="px-4 py-3 text-left text-[0.95rem] font-semibold">{formatDateBD(report.from)} to {formatDateBD(report.to)}</caption>
                 <thead><tr>

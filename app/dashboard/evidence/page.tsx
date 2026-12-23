@@ -82,7 +82,7 @@ export default async function EvidencePage({ searchParams }: { searchParams: SP 
   );
   const th = (label: string, cls = "") => <th scope="col" className={`${thCls} ${cls}`}>{label}</th>;
   const money = (v: number, cls = ""): ReactNode => <td className={`${tdCls} ${moneyCls} ${cls}`}>{formatTaka(v)}</td>;
-  const panel = "min-w-0 rounded-xl border border-hairline bg-surface shadow-card";
+  const panel = "min-w-0 rounded-2xl border border-hairline bg-surface";
 
   return (
     <>

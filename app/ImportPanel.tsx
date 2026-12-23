@@ -211,7 +211,7 @@ export default function ImportPanel() {
  // the full width, because checking rows needs a table. `peer` lets the two
  // form cards beside it reflow (app/dashboard/add-records/page.tsx).
  return (
- <section aria-labelledby="import-h" data-wide={reviewing || notImported.length > 0} className="peer min-w-0 scroll-mt-4 rounded-xl border border-hairline bg-surface shadow-card md:col-span-6 xl:col-span-2 data-[wide=true]:xl:col-span-6">
+ <section aria-labelledby="import-h" data-wide={reviewing || notImported.length > 0} className="peer min-w-0 scroll-mt-4 rounded-2xl border border-hairline bg-surface md:col-span-6 xl:col-span-2 data-[wide=true]:xl:col-span-6">
  <h2 id="import-h" className="border-b border-hairline px-4 py-3 text-[0.95rem] font-semibold">Import a list or khata photo</h2>
  <div className="p-4">
  <p className="text-sm">Photograph the khata or upload a CSV / spreadsheet. Nothing is saved until you confirm.</p>

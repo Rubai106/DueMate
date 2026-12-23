@@ -32,6 +32,7 @@ export const runtime = "nodejs";
 // Order, groups, rank and every status rule are unchanged.
 const PAGE_SIZE = 50;
 const GROUPS: WorkGroup[] = ["now", "waiting", "blocked"];
+const DOT: Record<WorkGroup, string> = { now: "bg-vault-gold", waiting: "bg-[#6b93d6]", blocked: "bg-[#e07a6b]" };
 
 type Status = { text: string; tone: Tone; group: WorkGroup };
 
@@ -172,8 +173,8 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
       <Page>
         <PageHeader title="Who to contact" sub={`${plural(orderedAll.length, "unpaid bill")}, most overdue first`} />
         <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile label="Follow up now" value={n("now")} hint={formatTaka(sum(nowRows))} />
-          <StatTile label="Waiting" value={n("waiting")} hint="Nothing to ask yet" />
+          <StatTile label="Follow up now" value={n("now")} hint={formatTaka(sum(nowRows))} tone={n("now") ? "ok" : undefined} />
+          <StatTile label="Waiting" value={n("waiting")} hint="Nothing to ask yet" tone={n("waiting") ? "info" : undefined} />
           <StatTile label="Do not ask" value={n("blocked")} hint="Disputed, held or opted out" tone={n("blocked") ? "stop" : undefined} />
           {/* v0.28.0: this tile replaces a notice that said the same thing below it. */}
           <StatTile label="Money to check first" value={checks.cashN + checks.notesN} hint={check ? `${check}. Those bills wait.` : "Nothing to verify"}
@@ -199,26 +200,26 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
           </p>
         )}
         {total === 0 ? (
-          <div className="mt-3 rounded-xl border border-hairline bg-surface px-5 py-8 text-sm shadow-card">
+          <div className="mt-3 rounded-2xl border border-hairline bg-surface px-5 py-8 text-sm">
             {find || dueOnly ? <p>Nothing matches. <a className="font-semibold text-vault-gold" href="/dashboard/queue">Show all</a></p>
               : <><p className="font-semibold">Nothing to follow up.</p><p className="mt-1 text-vault-muted">Unpaid bills appear here in order.</p>
                 <a href="/dashboard/add-records" className={`mt-3 ${primaryBtn}`}>Add retailers or invoices</a></>}
           </div>
         ) : (
-          <div className="mt-3 grid gap-5">
-            {groupsShown.map(({ g, list }) => (
-              <section key={g} aria-labelledby={`group-${g}`} className="overflow-hidden rounded-xl border border-hairline bg-surface shadow-card">
-                <h2 id={`group-${g}`} className="flex items-baseline gap-2 px-4 py-3 text-[0.95rem] font-semibold">
-                  {GROUP_LABEL[g]}<span className="text-xs font-normal tabular-nums text-vault-muted">{list.length < n(g) ? `${list.length} of ${n(g)} shown` : n(g)}</span>
+          <div className="mt-6 grid gap-8">
+            {groupsShown.map(({ g, list }, first) => (
+              <section key={g} aria-labelledby={`group-${g}`} className="min-w-0">
+                <h2 id={`group-${g}`} className="flex items-center gap-2.5 border-b border-hairline pb-2.5 text-[1.1rem] font-bold">
+                  <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${DOT[g]}`} />{GROUP_LABEL[g]}<span className="text-[0.95rem] font-normal tabular-nums text-vault-muted">{list.length < n(g) ? `${list.length} of ${n(g)} shown` : n(g)}</span>
                 </h2>
                 {/* Phones: each row becomes a stacked block; the headings go. */}
-                <table className={`${tableCls} block border-t border-hairline md:table md:table-fixed`}>
+                <table className={`${tableCls} block md:table md:table-fixed`}>
                   <colgroup className="hidden md:table-column-group">
-                    <col className="w-12" /><col /><col className="w-24 xl:w-28" /><col className="w-40 xl:w-[15rem]" /><col className="hidden w-[24%] xl:table-column" /><col className="w-24 xl:w-28" /><col className="w-[8.5rem]" />
+                    <col className="w-11" /><col /><col className="w-24" /><col className="w-44 xl:w-[15rem]" /><col className="hidden w-[16%] xl:table-column" /><col className="w-24 xl:w-28" /><col className="w-[8.5rem]" />
                   </colgroup>
-                  <thead className="hidden md:table-header-group">
+                  <thead className={first === 0 ? "hidden md:table-header-group" : "hidden md:table-header-group md:[&_th]:h-0 md:[&_th]:overflow-hidden md:[&_th]:border-0 md:[&_th]:!py-0 md:[&_th]:text-[0px] md:[&_th]:leading-[0]"}>
                     <tr>
-                      <th scope="col" className={`${thCls} pl-4`}><span title="Position in the whole list">#</span></th><th scope="col" className={`${thCls} md:w-[26%]`}>Retailer and bill</th><th scope="col" className={thCls}>Overdue</th>
+                      <th scope="col" className={`${thCls} pl-4`}><span title="Position in the whole list">#</span></th><th scope="col" className={thCls}>Retailer and bill</th><th scope="col" className={thCls}>Overdue</th>
                       <th scope="col" className={thCls}>Contact</th><th scope="col" className={`${thCls} hidden xl:table-cell`}>History</th>
                       <th scope="col" className={`${thCls} text-right`}>Amount</th><th scope="col" className={`${thCls} pr-4 text-right`}>Action</th>
                     </tr>
@@ -229,25 +230,29 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
                       const c = contactMap.get(i.shop_id);
                       const reachBlocked = r.group === "blocked" ? null : c && !c.insideHours ? "Outside contact hours" : null;
                       const h = historyOf(r);
-                      const wideCell = `${tdCls} md:align-middle group-last:border-b-0`, cell = `${wideCell} max-md:block max-md:border-0 max-md:p-0`;
+                      const wideCell = `${tdCls} md:align-middle`, cell = `${wideCell} max-md:block max-md:border-0 max-md:p-0`;
                       return (
-                        <tr key={i.id} className="group relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 items-start gap-y-1.5 border-b border-hairline px-4 py-3 last:border-b-0 hover:bg-[#fafcfb] md:table-row md:border-0 md:p-0">
+                        <tr key={i.id} className="group relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 items-start gap-y-1.5 border-b border-hairline py-4 hover:bg-[#fafcfb] md:table-row md:border-0 md:p-0">
                           <td className={`${wideCell} hidden pl-4 text-xs text-vault-muted md:table-cell`}>{r.rank}</td>
                           <td className={cell} id={`bill-${i.id}`}>
-                            <a href={`/dashboard/shops/${i.shop_id}`} className="font-semibold text-vault-ink hover:text-vault-goldsoft">{r.shopName}</a>
-                            <span className="block text-xs text-vault-muted"><span className="md:hidden">{r.rank}. </span>{i.number}<span className="md:hidden"> · {dueText(r.days)}</span></span>
+                            <span className="flex items-center gap-3"><Avatar name={r.shopName} /><span className="min-w-0">
+                            <a href={`/dashboard/shops/${i.shop_id}`} className="text-[0.98rem] font-semibold text-vault-ink hover:text-vault-goldsoft">{r.shopName}</a>
+                            <span className="block text-[0.82rem] text-vault-muted"><span className="md:hidden">{r.rank}. </span>{i.number}<span className="md:hidden"> · {dueText(r.days)}</span></span>
                             {(h.past || h.last) && <span className="block text-xs text-vault-muted max-md:hidden xl:hidden">{[h.past, h.last].filter(Boolean).join(" · ")}</span>}
+                            </span></span>
                           </td>
                           <td className={`${wideCell} hidden md:table-cell`}>
-                            <span aria-hidden="true" className={r.days > 0 ? "font-medium" : "text-vault-muted"}>{r.days > 0 ? plural(r.days, "day") : dueText(r.days).replace(/^d/, "D")}</span>
+                            <span aria-hidden="true" className={r.days > 0 ? "font-semibold text-[#8a5200]" : "text-vault-muted"}>{r.days > 0 ? plural(r.days, "day") : dueText(r.days).replace(/^d/, "D")}</span>
                             <span className="sr-only">{dueText(r.days)}</span>
                           </td>
                           <td className={`${cell} max-md:col-start-1 max-md:self-center`}>{statusCell(r)}</td>
                           <td className={`${wideCell} hidden text-xs text-vault-muted xl:table-cell`}>{h.past || (h.last ? "" : "—")}{h.last && <span className="block">{h.last}</span>}</td>
                           <td className={`${cell} ${moneyCls} font-semibold max-md:col-start-2 max-md:row-start-1`}>{formatTaka(r.remaining)}</td>
                           <td className={`${cell} pr-4 text-right max-md:col-start-2 max-md:row-start-2`}>
-                            {/* v0.28.0: repeated on every row, so it is a secondary button. */}
-                            {r.group === "now" && !reachBlocked
+                            {/* The first shop has the page's one filled button; the others repeat it lighter. */}
+                            {r.group === "now" && !reachBlocked && r.rank === 1
+                              ? <a href={`/dashboard/follow-up/${i.id}`} aria-describedby={`bill-${i.id}`} className={primaryBtn}>Follow up</a>
+                              : r.group === "now" && !reachBlocked
                               ? <a href={`/dashboard/follow-up/${i.id}`} aria-describedby={`bill-${i.id}`} className={secondaryBtn}>Follow up</a>
                               : <a href={`/dashboard/follow-up/${i.id}`} aria-describedby={`bill-${i.id}`} className={secondaryBtn} title={reachBlocked ?? r.st.text}>{reachBlocked ? "View · not now" : "View"}</a>}
                           </td>

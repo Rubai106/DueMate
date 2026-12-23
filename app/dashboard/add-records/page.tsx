@@ -12,7 +12,7 @@ export const runtime = "nodejs";
 // smart record import that belongs with them — nothing else.
 // v0.28.0: three equal task cards. The import card grows to the full width
 // while its rows are being checked (data-wide in ImportPanel).
-const task = "min-w-0 rounded-xl border border-hairline bg-surface shadow-card md:col-span-3 xl:col-span-2 peer-data-[wide=true]:xl:col-span-3";
+const task = "min-w-0 rounded-2xl border border-hairline bg-surface md:col-span-3 xl:col-span-2 peer-data-[wide=true]:xl:col-span-3";
 const taskTitle = "border-b border-hairline px-4 py-3 text-[0.95rem] font-semibold";
 
 export default async function AddRecordsPage({ searchParams }: { searchParams?: Promise<{ shopId?: string }> }) {
