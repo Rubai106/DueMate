@@ -8,7 +8,7 @@ import { formatTaka } from "@/lib/format";
 import { isLive } from "@/lib/ai-call/labels";
 import FollowUpWorkflow from "../../../FollowUpWorkflow";
 import { AiCallPanel } from "../../../AiCalls";
-import { aiCallBlock, aiCallsForInvoice, aiCallsOn, spokenNames, stationConnected } from "@/lib/ai-call/calls";
+import { aiCallBlock, aiCallsForInvoice, aiCallsOn, spokenNames, stationState } from "@/lib/ai-call/calls";
 import { Page, PageHeader } from "../../kit";
 import { TopBar } from "../../ui";
 import { dashboardSession } from "../../tenant";
@@ -99,7 +99,7 @@ export default async function FollowUpPage({ params, searchParams }: { params: P
             </section>
           </aside>
           <div className="min-w-0 xl:col-start-1 xl:row-start-1">
-            {ai && <AiCallPanel invoiceId={invoiceId} first={ai[0]} names={ai[1]} notNow={ai[2]} blocked={ai[2] && ai[3]} station={stationConnected()} today={todayISO} />}
+            {ai && <AiCallPanel invoiceId={invoiceId} first={ai[0]} names={ai[1]} notNow={ai[2]} blocked={ai[2] && ai[3]} station={stationState()} today={todayISO} />}
             {/* While the AI is calling, nobody should ring the same person by hand. */}
             {!(ai?.[0][0] && isLive(ai[0][0].status)) && <FollowUpWorkflow
               mode={mode === "visit" ? "visit" : mode === "inbound" ? "inbound" : "call"}

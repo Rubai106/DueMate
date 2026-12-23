@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
-import { aiCallsForInvoice, aiCallsForToday, aiCallsOn, scheduleAiCall, stationConnected } from "@/lib/ai-call/calls";
+import { aiCallsForInvoice, aiCallsForToday, aiCallsOn, scheduleAiCall, stationState } from "@/lib/ai-call/calls";
 
 export const runtime = "nodejs";
 
@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   const invoiceId = Number(new URL(req.url).searchParams.get("invoiceId") ?? 0);
   if (!Number.isInteger(invoiceId) || invoiceId < 0 || invoiceId > 2147483647) return NextResponse.json({ error: "Choose a bill." }, { status: 400 });
   const calls = invoiceId ? await aiCallsForInvoice(user.distributorId, invoiceId) : await aiCallsForToday(user.distributorId);
-  return NextResponse.json({ calls, station: stationConnected() }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ calls, station: stationState() }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(req: Request) {

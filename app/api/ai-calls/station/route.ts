@@ -13,7 +13,7 @@ export async function POST(req: Request) {
   if (text.length > 100_000) return NextResponse.json({ error: "Too large." }, { status: 413 });
   let body: Record<string, unknown>;
   try { body = JSON.parse(text); } catch { return NextResponse.json({ error: "Malformed report." }, { status: 400 }); }
-  if (body?.action === "claim") return NextResponse.json({ call: await claimAiCall() });
+  if (body?.action === "claim") return NextResponse.json({ call: await claimAiCall(body.waits === "phone" || body.waits === "caller" ? body.waits : null) });
   if (body?.action !== "report") return NextResponse.json({ error: "Malformed report." }, { status: 400 });
   const out = await reportAiCall(body);
   return NextResponse.json(out, { status: out.status });

@@ -2,7 +2,7 @@ import { getWorkspace, getPool } from "@/lib/db";
 import { trialDaysLeft, workspaceStatus } from "@/lib/workspace";
 import OnboardingChecklist from "./OnboardingChecklist";
 import { AiCallsToday } from "../AiCalls";
-import { aiCallsForToday, aiCallsOn, stationConnected } from "@/lib/ai-call/calls";
+import { aiCallsForToday, aiCallsOn, stationState } from "@/lib/ai-call/calls";
 import { dhakaTodayISO, formatDateBD } from "@/lib/dates";
 import { dashboardSession } from "./tenant";
 import { onboardingProgress } from "@/lib/intelligence-db";
@@ -58,7 +58,7 @@ export default async function Today() {
     distributorId > 0 ? getWorkspace(distributorId) : null,
     distributorId > 0 ? onboardingProgress(distributorId) : null,
   ]);
-  const aiCalls = await aiCallsOn(distributorId) ? await aiCallsForToday(distributorId) : [];
+  const aiOn = await aiCallsOn(distributorId), aiCalls = aiOn ? await aiCallsForToday(distributorId) : [];
   const m = totalPosition(byShop.values());
   // One filled button on the page: setup until there is money to follow up.
   const owing = m.owed > 0;
@@ -112,7 +112,7 @@ export default async function Today() {
           <StatTile label="Commitments due" value={fig(dueToday.length)} hint={dueToday.length ? `${formatTaka(dueToday.reduce((t, r) => t + Number(r.amount), 0))} due today or earlier` : "None due today"} href="/dashboard/promises#confirmed" />
         </div>
 
-        {aiCalls.length > 0 && <AiCallsToday first={aiCalls} station={stationConnected()} today={todayISO} />}
+        {aiOn && <AiCallsToday first={aiCalls} station={stationState()} today={todayISO} />}
 
         <Card id="needs-action" className="mt-5 overflow-hidden" title="Needs action" chip={mine.length ? undefined : aiCalls.length ? undefined : <Chip tone="ok">All clear</Chip>}>
           {mine.length === 0 ? <Empty>{aiCalls.length ? "Nothing else is waiting for you." : "Nothing is waiting for you."}</Empty> : (

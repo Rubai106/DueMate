@@ -9,7 +9,7 @@ import { addDaysISO } from "@/lib/date-input";
 import { formatDateBD } from "@/lib/dates";
 import { formatTaka, parseTakaInput } from "@/lib/format";
 import { ghostBtn, goldBtn, inputCls } from "@/lib/ui";
-import { isLive, OUTCOME_LABEL, PROTECTIVE, STATUS_LABEL, type AiCallView } from "@/lib/ai-call/labels";
+import { isLive, OUTCOME_LABEL, PROTECTIVE, STATUS_LABEL, type AiCallView, type StationState } from "@/lib/ai-call/labels";
 import { Card, Chip, Disclosure, Notice, type Tone } from "./dashboard/kit";
 import DateInput from "./DateInput";
 
@@ -23,24 +23,28 @@ async function post(url: string, body: object): Promise<{ ok: boolean; error?: s
   } catch { return { ok: false, error: "No answer from the server. Press again: the same request is never carried out twice." }; }
 }
 
-/** Fresh state every two seconds while a call is waiting or in progress. */
-function useCalls(first: AiCallView[], firstStation: boolean, query: string) {
+/** Fresh state every two seconds while a call is waiting or in progress. Every
+ *  half minute, and on returning to the tab, otherwise: a call started
+ *  elsewhere also appears. `whole`: also refresh the page around it then. */
+function useCalls(first: AiCallView[], firstStation: StationState, query: string, whole = false) {
   const [calls, setCalls] = useState(first), [station, setStation] = useState(firstStation), [stale, setStale] = useState(false);
   const router = useRouter(), live = calls.some((c) => isLive(c.status));
   useEffect(() => { setCalls(first); }, [first]);
   useEffect(() => {
-    if (!live) return;
-    let on = true;
-    const t = setInterval(async () => {
+    let on = true, missed = 0;
+    const poll = async () => {
+      if (document.hidden) return;
       try {
         const r = await fetch("/api/ai-calls" + query, { cache: "no-store" }); if (!r.ok) throw new Error();
         const b = await r.json(); if (!on) return;
-        setCalls(b.calls); setStation(b.station); setStale(false);
-        if (!b.calls.some((c: AiCallView) => isLive(c.status))) router.refresh();
-      } catch { if (on) setStale(true); }
-    }, 2000);
-    return () => { on = false; clearInterval(t); };
-  }, [live, query, router]);
+        setCalls(b.calls); setStation(b.station); setStale(false); missed = 0;
+        const now = b.calls.some((c: AiCallView) => isLive(c.status));
+        if (now !== live && (live || whole)) router.refresh();
+      } catch { if (on && ++missed > 1) setStale(true); }
+    };
+    const t = setInterval(poll, live ? 2000 : 30000); document.addEventListener("visibilitychange", poll);
+    return () => { on = false; clearInterval(t); document.removeEventListener("visibilitychange", poll); };
+  }, [live, query, router, whole]);
   return { calls, station, stale };
 }
 
@@ -60,8 +64,10 @@ function Conversation({ c, open }: { c: AiCallView; open?: boolean }) {
   );
 }
 
+const WAITS: Record<StationState, string | null> = { ready: null, off: "The calling computer is not running.", phone: "The test phone is not connected. Open Linphone on it.", caller: "The calling computer is not ready. Look at its window." };
+const Stale = () => <p role="status" className="mb-2 text-xs text-[#7a5500]">Connection lost. Showing the last known state.</p>;
 const STEPS = ["scheduled", "calling", "ringing", "connected"];
-function Live({ c, station, stale, showShop }: { c: AiCallView; station: boolean; stale: boolean; showShop?: boolean }) {
+function Live({ c, station, showShop }: { c: AiCallView; station: StationState; showShop?: boolean }) {
   const [error, setError] = useState(""), [asked, setAsked] = useState(false);
   const at = STEPS.indexOf(c.status), cancelling = asked || c.cancelling;
   return (
@@ -70,9 +76,8 @@ function Live({ c, station, stale, showShop }: { c: AiCallView; station: boolean
       <ol className="mt-2 grid grid-cols-4 gap-2 text-xs" aria-hidden="true">
         {STEPS.map((s, i) => <li key={s} className={`border-t-2 pt-1.5 ${i <= at ? "border-vault-gold font-semibold" : "border-hairline text-vault-muted"}`}>{STATUS_LABEL[s]}</li>)}
       </ol>
-      <p role="status" className="mt-2">{cancelling ? "Hanging up…" : c.status === "scheduled" ? `Scheduled for ${when(c.scheduledFor)}.` : c.status === "connected" ? "Connected. The AI is speaking with them now." : `${STATUS_LABEL[c.status]}…`}</p>
-      {c.status === "scheduled" && !station && <div className="mt-2"><Notice>The calling computer is not running. If it is still off 15 minutes after the time, no call is made.</Notice></div>}
-      {stale && <p className="mt-1 text-xs text-[#7a5500]">Connection lost. Showing the last known state.</p>}
+      <p role="status" className="mt-2">{cancelling ? "Hanging up…" : c.status === "scheduled" ? `Scheduled for ${when(c.scheduledFor)}.` : c.status === "connected" ? "Connected. The AI is speaking with them now." : `${STATUS_LABEL[c.status]}…`}{c.status !== "scheduled" && !cancelling && " Do not call them yourself now."}</p>
+      {c.status === "scheduled" && WAITS[station] && <div className="mt-2"><Notice>{WAITS[station]} The call starts when it is ready. After 15 minutes of waiting, no call is made.</Notice></div>}
       {c.lines.length > 0 && <Conversation c={c} open />}
       {error && <p role="alert" className="mt-2 text-[#7c1f15]">{error}</p>}
       <button type="button" disabled={cancelling} className={ghostBtn + btn + " mt-3"} onClick={async () => { setAsked(true); setError(""); const r = await post(`/api/ai-calls/${c.id}`, { decision: "cancel" }); if (!r.ok) { setAsked(false); setError(r.error!); } }}>
@@ -82,13 +87,15 @@ function Live({ c, station, stale, showShop }: { c: AiCallView; station: boolean
 }
 
 type Need = "amount" | "date" | null;
-interface Next { text: ReactNode; button: string | null; need?: Need; dateLabel?: string; done: ReactNode; link?: { href: string; text: string }; tone: Tone }
+interface Next { text: ReactNode; button: string | null; need?: Need; dateLabel?: string; done: ReactNode; link?: { href: string; text: string }; tone: Tone; dismiss?: boolean }
 const link = (href: string, text: string) => <a href={href} className="font-semibold text-vault-gold hover:text-vault-goldsoft">{text} →</a>;
 /** One result, one obvious next step. */
 function nextStep(c: AiCallView): Next {
   const page = `/dashboard/follow-up/${c.invoiceId}`;
   const again = (text: string): Next => ({ text, button: "Save", need: "date", dateLabel: "Try again on", done: "Saved. It comes back on that day.", tone: "muted" });
-  if (c.status === "failed" && !c.applied) return again(c.note || "The call broke off. Nothing was recorded.");
+  if (c.status === "cancelled" && !c.outcome) return again(`${c.note || "The call was cut off."} Nothing was recorded.`);
+  if (c.status === "failed" && !c.outcome) return again(c.note || "The call broke off. Nothing was recorded.");
+  if (c.status === "unreachable") return { tone: "warn", dismiss: true, text: "The test phone did not ring. Check that Linphone is open and connected, then call again.", button: "Call again", done: link(page + "#ai-call", "Schedule the call again") };
   switch (c.outcome) {
     case "proposal": return { tone: "info", text: <>They offered <b>{formatTaka(c.amount ?? 0)}</b> on <b>{formatDateBD(c.date ?? "")}</b>, and said yes when the AI read it back.{c.changed && " The balance has changed since this call, so these terms can no longer be approved."}</>,
       button: c.changed ? null : "Approve proposal", done: <>Approved. It is not a commitment until the retailer confirms it on their own link. {link(page, "Send the bill link")}</> };
@@ -118,7 +125,7 @@ function Result({ c, today, showShop, onDone }: { c: AiCallView; today: string; 
     const r = await post(`/api/ai-calls/${c.id}`, { decision, ...(n.need === "date" && { date }), ...(taka && { amount: taka }) });
     setBusy(false);
     if (!r.ok) { setError(r.error!); return; }
-    setDone(decision === "dismiss" ? "Dismissed. Nothing was recorded." : n.done);
+    setDone(decision === "dismiss" && !n.dismiss ? "Dismissed. Nothing was recorded." : n.done);
     if (onDone) onDone(); else router.refresh();
   };
   return (
@@ -136,8 +143,8 @@ function Result({ c, today, showShop, onDone }: { c: AiCallView; today: string; 
           {error && <p role="alert" className="mt-2 text-[#7c1f15]">{error}</p>}
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
             {n.link && <a href={n.link.href} className={goldBtn + btn}>{n.link.text}</a>}
-            {n.button && <button type="button" disabled={busy} onClick={() => act("apply")} className={(n.link ? ghostBtn : goldBtn) + btn}>{busy ? "Saving…" : n.button}</button>}
-            {!(PROTECTIVE as readonly string[]).includes(c.outcome ?? "") && <button type="button" disabled={busy} onClick={() => act("dismiss")} className="min-h-11 text-sm font-semibold text-vault-muted hover:text-vault-ink">Dismiss</button>}
+            {n.button && <button type="button" disabled={busy} onClick={() => act(n.dismiss ? "dismiss" : "apply")} className={(n.link ? ghostBtn : goldBtn) + btn}>{busy ? "Saving…" : n.button}</button>}
+            {!n.dismiss && !(PROTECTIVE as readonly string[]).includes(c.outcome ?? "") && <button type="button" disabled={busy} onClick={() => act("dismiss")} className="min-h-11 text-sm font-semibold text-vault-muted hover:text-vault-ink">Dismiss</button>}
           </div>
           <Conversation c={c} />
         </>
@@ -148,7 +155,7 @@ function Result({ c, today, showShop, onDone }: { c: AiCallView; today: string; 
 
 /** Follow-up page. `blocked`: why no AI call can be made on this bill. */
 export function AiCallPanel({ invoiceId, first, station: s0, names, blocked, notNow, today }: {
-  invoiceId: number; first: AiCallView[]; station: boolean; names: { distributor: string; shop: string }; blocked: string | null; notNow: string | null; today: string;
+  invoiceId: number; first: AiCallView[]; station: StationState; names: { distributor: string; shop: string }; blocked: string | null; notNow: string | null; today: string;
 }) {
   const { calls, station, stale } = useCalls(first, s0, `?invoiceId=${invoiceId}`), router = useRouter();
   const [open, setOpen] = useState(false), [later, setLater] = useState(!!notNow), [busy, setBusy] = useState(false), [error, setError] = useState("");
@@ -167,13 +174,14 @@ export function AiCallPanel({ invoiceId, first, station: s0, names, blocked, not
   }
   return (
     <Card id="ai-call" title="AI call" className="mb-4" chip={<Chip tone="info">Test phone only</Chip>}>
-      {live ? <Live c={last} station={station} stale={stale} /> : review ? <Result key={last.id} c={last} today={today} /> : (
+      {stale && <Stale />}
+      {live ? <Live c={last} station={station} /> : review ? <Result key={last.id} c={last} today={today} /> : (
         <div className="text-sm">
           {last && <p className="mb-3 text-vault-muted">Last AI call, {when(last.scheduledFor)}: {last.outcome ? OUTCOME_LABEL[last.outcome].toLowerCase() : STATUS_LABEL[last.status].toLowerCase()}{last.review === "dismissed" ? " (dismissed)" : ""}.{last.status === "cancelled" && last.note ? ` ${last.note}` : ""}</p>}
           {blocked ? <p>No AI call now. {blocked}</p> : !open ? (
             <>
               <p className="max-w-2xl text-vault-muted">An AI assistant calls in Bangla, says it is an AI, and asks how much they can pay and when. You approve the result.</p>
-              <button type="button" className={goldBtn + btn + " mt-3"} onClick={() => setOpen(true)}>Schedule AI call</button>
+              <button type="button" className={goldBtn + btn + " mt-3"} onClick={() => edit(() => { setLater(!!notNow); setDate(notNow ? addDaysISO(today, 1) : today); setOpen(true); })}>Schedule AI call</button>
             </>
           ) : (
             <form onSubmit={save} className="grid gap-4">
@@ -194,7 +202,7 @@ export function AiCallPanel({ invoiceId, first, station: s0, names, blocked, not
                   <label key={k} className="font-medium">{label}<input required lang="bn" maxLength={60} value={who[k]} onChange={(e) => edit(() => setWho({ ...who, [k]: e.target.value }))} className={inputCls + btn + " mt-1"} /></label>)}
               </div>
               <p className="text-xs text-vault-muted">This is how the AI will say the names. It rings the test phone connected to the calling computer, never the retailer&apos;s own number. Google Chrome turns the speech into text.</p>
-              {!station && <Notice>The calling computer is not running. Start it before the call is due.</Notice>}
+              {WAITS[station] && <Notice>{WAITS[station]} It must be ready before the call is due.</Notice>}
               {error && <p role="alert" className="text-[#7c1f15]">{error}</p>}
               <div className="flex flex-wrap gap-3">
                 <button type="submit" disabled={busy} className={goldBtn + btn}>{busy ? "Saving…" : later ? "Schedule AI call" : "Call now"}</button>
@@ -208,9 +216,14 @@ export function AiCallPanel({ invoiceId, first, station: s0, names, blocked, not
   );
 }
 
+/** A planned call that never happened, so it does not vanish in silence. */
+const NotPlaced = ({ c }: { c: AiCallView }) => (
+  <p className="text-sm"><a href={`/dashboard/follow-up/${c.invoiceId}#ai-call`} className="font-semibold hover:text-vault-goldsoft">{c.shop}</a> <span className="text-vault-muted">· {c.number} · {when(c.scheduledFor)}</span><br />This AI call did not take place. {c.note}</p>
+);
+
 /** Today: results waiting for a person, and calls in progress. */
-export function AiCallsToday({ first, station: s0, today }: { first: AiCallView[]; station: boolean; today: string }) {
-  const { calls, station, stale } = useCalls(first, s0, "");
+export function AiCallsToday({ first, station: s0, today }: { first: AiCallView[]; station: StationState; today: string }) {
+  const { calls, station, stale } = useCalls(first, s0, "", true);
   // A handled result stays until the page is opened again: it holds the next link.
   const [handled, setHandled] = useState<AiCallView[]>([]), isHandled = (c: AiCallView) => handled.some((h) => h.id === c.id);
   const all = [...handled, ...calls.filter((c) => !isHandled(c))].sort((a, b) => a.id - b.id);
@@ -218,8 +231,9 @@ export function AiCallsToday({ first, station: s0, today }: { first: AiCallView[
   const waiting = all.filter((c) => c.review === "open" && !isHandled(c)).length;
   return (
     <Card id="ai-calls" title="AI calls" className="mt-5" chip={waiting ? <Chip tone="warn">{waiting} to review</Chip> : undefined}>
+      {stale && <Stale />}
       <ul className="-my-3 divide-y divide-hairline">
-        {all.map((c) => <li key={c.id} className="py-4">{c.review === "open" ? <Result c={c} today={today} showShop onDone={() => setHandled((h) => [...h, c])} /> : <Live c={c} station={station} stale={stale} showShop />}</li>)}
+        {all.map((c) => <li key={c.id} className="py-4">{c.review === "open" ? <Result c={c} today={today} showShop onDone={() => setHandled((h) => [...h, c])} /> : isLive(c.status) ? <Live c={c} station={station} showShop /> : <NotPlaced c={c} />}</li>)}
       </ul>
     </Card>
   );

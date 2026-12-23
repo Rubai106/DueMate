@@ -1,6 +1,9 @@
 // Words for AI calls, shared by the server and the screens (no database here).
 export type CallOutcome = "proposal" | "payment_reported" | "dispute" | "callback_requested" | "human_requested"
   | "contact_declined" | "wrong_person" | "unclear" | "no_response" | "hung_up";
+/** The calling computer: ready, not running, or running but waiting for the
+ *  test phone or for its own caller window. */
+export type StationState = "ready" | "off" | "phone" | "caller";
 /** The retailer's own protections: they take effect at once. */
 export const PROTECTIVE = ["contact_declined", "dispute", "human_requested"] as const;
 export interface Line { who: "ai" | "retailer"; text: string; silent?: boolean; alternatives?: string[] }

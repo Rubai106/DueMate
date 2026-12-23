@@ -8,3 +8,27 @@ services:
       - "0.0.0.0:5060:5060/udp"
       - "0.0.0.0:10000-10019:10000-10019/udp"
       - "127.0.0.1:8088:8088/tcp"
+    healthcheck:
+      test: ["CMD-SHELL", "asterisk -rx 'core waitfullybooted' | grep -q 'fully booted' && nc -z 127.0.0.1 8088"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  # Only for `npm run demo`: a private database with invented shops.
+  demo-db:
+    profiles: [demo]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: demo
+      POSTGRES_DB: duemate_ai_demo
+    ports:
+      - "127.0.0.1:55433:5432/tcp"
+    volumes:
+      - demo-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U demo -d duemate_ai_demo"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+volumes:
+  demo-db:

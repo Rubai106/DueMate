@@ -1,12 +1,13 @@
 <!doctype html><meta charset="utf-8"><title>DueMate AI caller</title><script src="/jssip.js"></script><p>AI caller. Leave this window open.</p><button>on</button>
 <script>
 /* global JsSIP, lab */
-let ua, session, ctx, out, far, gone;
+let ua, session, ctx, out, far, gone = Promise.race([]);
 window.connect = (password) => new Promise((ok, no) => {
   ctx = new AudioContext(); out = ctx.createMediaStreamDestination();
   ua = new JsSIP.UA({ sockets: [new JsSIP.WebSocketInterface("ws://127.0.0.1:8088/ws")], uri: "sip:agent@127.0.0.1", password, register: false, session_timers: false });
-  ua.on("connected", () => ok()); ua.on("disconnected", (e) => no(new Error("calling server unreachable: " + (e?.reason ?? "")))); ua.start();
+  ua.on("connected", () => ok()); setTimeout(() => no(new Error("calling server unreachable")), 30000); ua.start(); // JsSIP tries again by itself
 });
+window.ready = () => !!ua?.isConnected() && ctx.state === "running";
 window.place = (id, target) => {
   far = null; let end; gone = new Promise((k) => { end = k; });
   session = ua.call(`sip:${target}@127.0.0.1`, { mediaStream: out.stream, pcConfig: { iceServers: [] }, eventHandlers: {
@@ -27,21 +28,30 @@ window.say = async (url) => {
   await Promise.race([new Promise((k) => { s.onended = k; }), gone]); try { s.stop(); } catch {}
 };
 // One turn of listening. Returns { heard: [best, ...other guesses], speechEndedAt } or { error }.
+// partial: the words may be cut off ("হ্যাঁ, কিন্তু…"), so they are never an answer.
 window.listen = ({ silenceMs = 7000, settleMs = 900, maxMs = 20000 } = {}) => new Promise((done) => {
   const r = new webkitSpeechRecognition(); r.lang = "bn-BD"; r.continuous = true; r.interimResults = true; r.maxAlternatives = 5;
-  let guesses = [], last = 0, timer, error = null, final = false;
-  const stopIn = (ms) => { clearTimeout(timer); timer = setTimeout(() => r.stop(), ms); };
-  const hard = setTimeout(() => r.stop(), maxMs), dead = setTimeout(() => finish(), maxMs + 5000);
-  const finish = () => { clearTimeout(timer); clearTimeout(hard); clearTimeout(dead); done(error && !guesses.length ? { error } : { heard: guesses, speechEndedAt: last || null }); };
+  let guesses = [], last = 0, timer, error = null, final = true, cut = false;
+  const stopIn = (ms, early) => { clearTimeout(timer); timer = setTimeout(() => { cut ||= !!early; r.stop(); }, ms); };
+  const hard = setTimeout(() => { cut = true; r.stop(); }, maxMs), dead = setTimeout(() => { error = "the recogniser did not answer"; r.abort(); finish(); }, maxMs + 5000);
+  const finish = () => { clearTimeout(timer); clearTimeout(hard); clearTimeout(dead); done(error && !guesses.length ? { error } : { heard: guesses, speechEndedAt: last || null, partial: !!guesses.length && (cut || !final || !!error) }); };
   r.onresult = (v) => {
     const all = [...v.results]; final = all.every((x) => x.isFinal);
     guesses = [...new Set([0, 1, 2, 3, 4].map((k) => all.map((x) => (x[k] ?? x[0]).transcript.trim()).join(" ")))].filter(Boolean);
-    last = Date.now(); stopIn(final ? settleMs : 2000);
+    last = Date.now(); stopIn(final ? settleMs : Math.max(settleMs, 2000));
   };
+  r.onspeechstart = () => { if (!last) stopIn(silenceMs, true); };
   r.onerror = (e) => { if (!["no-speech", "aborted"].includes(e.error)) error = e.error; };
-  r.onend = finish; gone.then(() => r.abort());
+  r.onend = finish; gone.then(() => { r.stop(); setTimeout(() => r.abort(), 1500); }); // stop() still returns words said just before hanging up
   if (!far || far.readyState !== "live") { error = "no-audio"; return finish(); }
-  try { r.start(far); stopIn(silenceMs); } catch (e) { error = String(e); finish(); }
+  try { r.start(far); stopIn(silenceMs, true); } catch (e) { error = String(e); finish(); }
 });
+// Before any call: the voice speaks into the recogniser, inside this window.
+window.selfTest = async (url) => {
+  const buf = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer()), to = ctx.createMediaStreamDestination(), s = ctx.createBufferSource(); s.buffer = buf; s.connect(to);
+  far = to.stream.getAudioTracks()[0]; const el = new Audio(); el.muted = true; el.srcObject = to.stream; el.play().catch(() => {});
+  const heard = window.listen({ silenceMs: 10000, settleMs: 500 }); setTimeout(() => s.start(), 700);
+  try { return await heard; } finally { far.stop(); far = null; }
+};
 window.hangup = () => { try { session.terminate(); } catch {} };
 </script>

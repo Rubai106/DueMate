@@ -13,6 +13,7 @@ export function telephoneAudio(wav) {
 export class SimPhone extends EventEmitter {
   constructor({ host, user, password }) { super(); Object.assign(this, { host, user, password }); this.answer = "accept"; this.buf = ""; this.cseq = 1; this.regId = id(); this.tag = id(); }
   async start() {
+    this.tried = false; this.buf = "";
     this.tcp = net.connect(5060, this.host); await new Promise((k, no) => { this.tcp.once("connect", k); this.tcp.once("error", no); });
     this.tcp.on("data", (d) => this.#data(d.toString("latin1"))); this.tcp.on("error", () => {});
     this.rtp = dgram.createSocket("udp4"); await new Promise((k) => this.rtp.bind(0, k)); this.rtp.on("message", (m) => this.#audio(m));

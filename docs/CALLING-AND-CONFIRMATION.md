@@ -85,7 +85,7 @@ Not in a release; not on the live site. The card **AI call** appears on the foll
 4. The card shows Scheduled, Calling, Ringing, Connected and the words as they are heard. Staff can hang up.
 5. The result appears on **Today** and on the follow-up page with one next step.
 
-**What stops a call:** no permission, an opt-out, no usable number, contact hours, the weekly limit, a planned follow-up date, a dispute or hold, unverified cash or credit notes, nothing owed, a proposal or commitment already on the bill, an AI result nobody has reviewed, or two AI calls to the retailer that day.
+**What stops a call:** no permission, an opt-out, no usable number, contact hours, the weekly limit, a planned follow-up date, a dispute or hold, unverified cash or credit notes, nothing owed, a proposal or commitment already on the bill, an AI result nobody has reviewed, or two AI calls to the retailer that day. A call that could not reach the test phone does not count.
 
 | Result | Takes effect | Next step |
 |---|---|---|
@@ -95,6 +95,7 @@ Not in a release; not on the live site. The card **AI call** appears on the foll
 | Asked for a person | **At once**: the bill is paused | See the case |
 | Contact declined | **At once**: no more contact | Acknowledge |
 | Callback requested, no answer, busy, hung up, unclear | When staff choose a day | Try again on that day |
+| Not reachable | Nothing is recorded | Open Linphone, then call again |
 | Wrong person | When staff record it | Check the number |
 
 Three take effect at once because the AI has just told the retailer so. Everything is saved through the same rules as a follow-up typed by staff (`lib/follow-up.ts`).
@@ -103,6 +104,8 @@ Three take effect at once because the AI has just told the retailer so. Everythi
 
 **Who decides:** the calling computer reports only what it heard. DueMate replays that through fixed rules (`lib/ai-call/dialogue.mjs`) and works out the result. No AI model decides anything. Staff cannot edit the amount or date; if it is wrong they dismiss it.
 
-**When something breaks:** a call that may have been dialled is never dialled again. If the calling computer stops responding, the call becomes Failed with "the result is unknown". If it is off at the planned time, the call is cancelled after 15 minutes. An unanswered call does not use up the weekly limit.
+**The phone is checked first.** The calling computer asks for a call only when the test phone answers it. Until then the call stays Scheduled, and the card says what is missing. After 15 minutes it is cancelled with the reason, and Today shows that for three days or until the shop is planned again.
+
+**When something breaks:** a call that may have been dialled is never dialled again. If the calling computer stops responding, the call becomes Failed with "the result is unknown". An unanswered call does not use up the weekly limit.
 
 **Privacy:** no sound is kept. The text is erased after 90 days, which happens when someone next opens an AI call screen or the calling computer checks in. Google Chrome turns speech into text, so **the call audio goes to Google**.

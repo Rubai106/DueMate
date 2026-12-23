@@ -1,12 +1,9 @@
 // One-time setup: passwords, this PC's address, the free Bangla voice and the
 // browser bundle of JsSIP. Everything lands in .runtime/ (never committed).
-import fs from "node:fs"; import dgram from "node:dgram"; import path from "node:path"; import { randomBytes, createHash } from "node:crypto"; import { spawnSync } from "node:child_process"; import { build } from "esbuild";
-import { ROOT, RUN } from "./paths.mjs";
+import fs from "node:fs"; import path from "node:path"; import { randomBytes, createHash } from "node:crypto"; import { spawnSync } from "node:child_process"; import { build } from "esbuild";
+import { ROOT, RUN } from "./paths.mjs"; import { lanAddress } from "./address.mjs";
 fs.mkdirSync(path.join(RUN, "voice"), { recursive: true });
-// The address this PC uses to reach the network. Nothing is sent: a UDP
-// "connect" only picks the network card, so virtual cards are never chosen.
-const route = () => new Promise((ok) => { const s = dgram.createSocket("udp4"); s.on("error", () => ok(null)); s.connect(9, "192.0.2.1", () => { ok(s.address().address); s.close(); }); });
-const lan = process.env.LAN_IP || await route();
+const lan = await lanAddress();
 if (!lan) throw new Error("No local network address found. Connect to Wi-Fi, or set LAN_IP.");
 const file = path.join(RUN, "asterisk.env");
 const old = fs.existsSync(file) ? Object.fromEntries(fs.readFileSync(file, "utf8").trim().split("\n").map((l) => l.split("="))) : {};

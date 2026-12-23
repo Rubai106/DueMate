@@ -70,7 +70,7 @@ test("a normal call: scheduled, dialled, proposal, approved, then only the retai
   assert.equal((await station({ action: "report", id: c.id, lease: c.lease, status: "ringing" })).b.cancel, false);
   await station({ action: "report", id: c.id, lease: c.lease, status: "connected", turns: promise().slice(0, 1) });
   let v = (await http("", "GET", undefined, { cookie: staff.cookie, query: `?invoiceId=${invoice}` })).b;
-  assert.equal(v.calls[0].status, "connected"); assert.equal(v.station, true); assert.equal(v.calls[0].lines.at(-2).text, "হ্যাঁ, আমি মালিক");
+  assert.equal(v.calls[0].status, "connected"); assert.equal(v.station, "ready"); assert.equal(v.calls[0].lines.at(-2).text, "হ্যাঁ, আমি মালিক");
   assert.equal((await end(c, promise())).s, 200);
   let r = await row(c.id);
   assert.deepEqual([r.status, r.outcome, r.outcome_amount, r.day, r.review], ["completed", "proposal", 5000, friday, "open"]);
@@ -207,6 +207,53 @@ test("unanswered calls: nothing invented, limit not used up, at most two a day",
   }
   assert.equal((await one("SELECT count(*)::int n FROM contact_events WHERE shop_id=$1 AND outcome IN ('allowed','reported')", [shop])).n, 0);
   assert.match((await schedule(invoice)).b.error, /already called 2 times/);
+});
+
+test("a phone that was not connected uses up neither the day's calls nor the weekly limit", async () => {
+  const { invoice } = await bill();
+  for (let k = 0; k < 3; k++) {
+    const c = await dial(invoice);
+    await station({ action: "report", id: c.id, lease: c.lease, end: "Not reachable" });
+    assert.equal((await row(c.id)).status, "unreachable"); assert.equal((await review(c.id, { decision: "dismiss" })).s, 200);
+  }
+});
+
+test("while the phone is away nothing is claimed, the screen says why, and the call starts when it returns", async () => {
+  const { invoice } = await bill(), s = await schedule(invoice);
+  assert.equal((await station({ action: "claim", waits: "phone" })).b.call, null);
+  let v = (await http("", "GET", undefined, { cookie: staff.cookie, query: `?invoiceId=${invoice}` })).b;
+  assert.equal(v.station, "phone"); assert.equal(v.calls[0].status, "scheduled"); assert.equal((await row(s.b.id)).dialled_at, null);
+  assert.equal((await station({ action: "claim" })).b.call.id, s.b.id);
+  assert.equal((await row(s.b.id)).status_note, null);
+  await station({ action: "report", id: s.b.id, lease: (await row(s.b.id)).lease, end: "Not reachable" }); await review(s.b.id, { decision: "dismiss" });
+  // Never came back: cancelled with the true reason, and Today says so once.
+  const t = await schedule(invoice); await station({ action: "claim", waits: "phone" });
+  await pool.query("UPDATE ai_calls SET scheduled_for=now()-interval '20 minutes' WHERE id=$1", [t.b.id]);
+  await station({ action: "claim", waits: "phone" });
+  const r = await row(t.b.id); assert.deepEqual([r.status, r.dialled_at, r.review], ["cancelled", null, null]); assert.match(r.status_note, /phone was not connected/);
+  const onToday = async () => (await http("", "GET", undefined, { cookie: staff.cookie })).b.calls.filter((c: { id: number }) => c.id === t.b.id).length;
+  assert.equal(await onToday(), 1);
+  await pool.query("UPDATE ai_calls SET ended_at=now()-interval '1 day' WHERE id=$1", [t.b.id]); assert.equal(await onToday(), 1, "an evening call is still there in the morning");
+  const u = await schedule(invoice); assert.equal(await onToday(), 0, "gone once it is planned again");
+  await review(u.b.id, { decision: "cancel" });
+  assert.equal((await http("", "GET", undefined, { cookie: staff.cookie })).b.calls.filter((c: { id: number }) => c.id === u.b.id).length, 0, "staff's own cancel is not news");
+});
+
+test("answered and hung up between two reports: a real call, not a station failure", async () => {
+  const { invoice } = await bill(), c = await dial(invoice);
+  assert.equal((await end(c, [], { status: "connected" })).s, 200);
+  const r = await row(c.id); assert.deepEqual([r.status, r.outcome, r.review], ["completed", "hung_up", "open"]); assert.ok(r.connected_at);
+});
+
+test("a call cut off by closing the calling computer comes to Today; a dispute on a bill already paused can be closed", async () => {
+  const a = await bill(), c = await dial(a.invoice);
+  await station({ action: "report", id: c.id, lease: c.lease, status: "connected", end: "Cancelled", turns: promise().slice(0, 2), note: "The calling computer was closed before the call ended." });
+  let r = await row(c.id); assert.deepEqual([r.status, r.outcome, r.review], ["cancelled", null, "open"]);
+  const b = await bill(), d = await dial(b.invoice);
+  await pool.query("UPDATE invoices SET status='DISPUTED' WHERE id=$1", [b.invoice]);
+  await end(d, say("হ্যাঁ, আমি মালিক", "বিলটা ভুল আছে"));
+  r = await row(d.id); assert.deepEqual([r.outcome, r.protected_at, r.review], ["dispute", null, "open"]);
+  assert.equal((await review(d.id, { decision: "apply" })).s, 200); assert.equal((await row(d.id)).review, "dismissed");
 });
 
 test("a late station does not call at a surprising hour", async () => {

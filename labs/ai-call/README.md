@@ -17,25 +17,56 @@ At the chosen time this PC rings a phone, an AI voice speaks Bangla, listens, re
 
 No account, card or paid service is used.
 
-## Run it
+## Show it: one command
 
-Needs Docker Desktop, Google Chrome, Node 22+ and Python 3.9+.
+Needs Docker Desktop, Google Chrome, Node 22+ and Python 3.9+. Once, run `npm ci` in the repository and `npm install` here. Then:
 
 ```
-npm install
-npm run setup          # prints the Linphone settings
-docker compose up -d --build
-npm start              # then open http://127.0.0.1:4010
+npm run demo
 ```
 
-In Linphone choose **Use a SIP account / third-party SIP account** and enter:
+It starts the calling server, a private sample database with six invented shops, and DueMate. It checks that the voice can be heard, then prints the address, the sign-in and one line that stays up to date: **READY**, or **NOT READY** with the reason. About one minute, or three after a code change. **Ctrl+C** hangs up, reports the call and stops everything.
+
+| Option | Use |
+|---|---|
+| `-- --any-hour` | Call outside 09:00 to 20:00. Sample data only |
+| `-- --keep` | Keep the shops and calls from last time |
+| `-- --no-browser` | Do not open the sign-in page |
+
+It never uses your `.env` files: every setting named in them is emptied for this run.
+
+**The phone.** In Linphone choose **Use a SIP account / third-party SIP account**:
 
 - Username: `phone`
 - Password: `PHONE_PASSWORD` from `.runtime/asterisk.env`
-- Domain: the address printed by setup
+- Domain: this PC's address, printed by the command
 - Transport: **TCP**
 
-The phone must be on the same Wi-Fi as the PC, with Linphone open.
+**Before an audience**
+
+1. Use your own hotspot or router with internet. Many public networks stop devices from reaching each other, and speech recognition needs the internet.
+2. On a new network the PC's address changes. The command says so; change the domain in Linphone.
+3. Keep Linphone open on the screen. Turn off auto-lock and battery saving for it, and keep the phone charging.
+4. Wait for READY before pressing **Call now**.
+5. Answer after the AI has finished speaking. It does not listen while it speaks.
+6. Each sample shop can be used once or twice. Start again for fresh ones.
+7. Have the recording ready (below).
+
+## A recording as a backup
+
+```
+npm run demo:recording
+```
+
+It films one complete call through DueMate and saves `.runtime/recording/`. The call goes through the real calling server, but the "retailer" is a simulated phone with a computer voice, and the film says so all the way through. Settings are the same as for `test:duemate`.
+
+## Run it alone, without DueMate
+
+```
+npm run setup
+docker compose up -d --build --wait
+npm start              # then open http://127.0.0.1:4010
+```
 
 ## Connect it to DueMate
 
@@ -64,6 +95,7 @@ The station only sends requests out, so it needs no open port. It gets the two s
 - If speech recognition fails, the call is marked Failed. Nothing is invented.
 - No call audio is saved. The text of each call is in `.runtime/calls/`; delete it when finished.
 - The calling server has no route to any phone network, so it cannot cost money or reach a real retailer.
+- The phone is checked before a call is taken from DueMate, never after. A call that was taken is never repeated.
 - As a station, every call passes DueMate's permission, contact-hour and weekly-limit checks just before dialling. On its own (`npm start`) there are no such checks. Do not use either with real retailers.
 
 ## Tests
@@ -79,6 +111,7 @@ npm run test:duemate   # the whole loop through DueMate; settings at the top of 
 
 ## Results (23 December 2026)
 
-- 22 of 22 rule tests, the control-page test and 13 of 13 real calls to the simulated phone passed.
-- One live call to a real phone running Linphone completed: 83 seconds, one missed first answer, ending in a read-back and a "জি".
-- Not tested: many different speakers, regional accents, a noisy shop, iPhone, or Linphone closed in the background.
+- Rule tests: 47 of 47. Simulated calls through the real calling server: 15 of 15. Checks of whole calls through DueMate: 14 of 14.
+- Three live calls to one person's phone running Linphone, two of them through DueMate. Each ended with the right amount and day, read back and confirmed. In two, the first answer had to be repeated.
+- One live call failed because the phone had just lost its connection. That is why the phone is now checked first.
+- Not tested: other speakers, regional accents, a noisy shop, iPhone, or Linphone in the background.

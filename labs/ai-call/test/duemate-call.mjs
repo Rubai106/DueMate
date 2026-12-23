@@ -4,7 +4,7 @@
 //   DATABASE_URL=postgres://.../x_demo BASE=http://127.0.0.1:3480 AI_CALL_STATION_SECRET=... node test/duemate-call.mjs [scene]
 // Only a disposable database whose name ends in _demo. Pictures: .runtime/shots
 import fs from "node:fs"; import path from "node:path"; import { randomBytes, scryptSync } from "node:crypto"; import { createRequire } from "node:module"; import { chromium } from "playwright-core";
-import { startLab, loadEnv } from "../src/server.mjs"; import { startStation } from "../src/station.mjs"; import { RUN } from "../src/paths.mjs"; import { SimPhone, telephoneAudio } from "./sim-phone.mjs";
+import { startLab, loadEnv } from "../src/server.mjs"; import { startStation } from "../src/station.mjs"; import { RUN } from "../src/paths.mjs"; import { SimPhone, telephoneAudio } from "./sim-phone.mjs"; import { startFilm } from "./record.mjs";
 const pg = createRequire(new URL("../../../package.json", import.meta.url))("pg");
 const url = process.env.DATABASE_URL ?? "", base = process.env.BASE ?? "http://127.0.0.1:3480", secret = process.env.AI_CALL_STATION_SECRET, only = process.argv[2];
 if (!/_demo$/.test(new URL(url).pathname) || !["127.0.0.1", "localhost"].includes(new URL(url).hostname)) throw new Error("refusing: use a local disposable database whose name ends in _demo");
@@ -18,8 +18,8 @@ const tag = randomBytes(3).toString("hex"), salt = randomBytes(16), pw = "pw-" +
 const D = (await q("INSERT INTO distributors(name,status,approved_at) VALUES('করিম ট্রেডার্স','approved',now()) RETURNING id")).id;
 await db.query("INSERT INTO users(username,password_hash,role,distributor_id,password_changed_at) VALUES($1,$2,'admin',$3,now())", ["call-" + tag, salt.toString("hex") + ":" + scryptSync(pw, salt, 64).toString("hex"), D]);
 let n = 0;
-async function bill(name) {
-  const shop = (await q("INSERT INTO shops(name,phone,weekly_cap,distributor_id) VALUES($1,$2,900000,$3) RETURNING id", [name, "0171" + String(Date.now() % 1e6).padStart(6, "0") + n++, D])).id;
+async function bill(name, number) {
+  const shop = (await q("INSERT INTO shops(name,phone,weekly_cap,distributor_id) VALUES($1,$2,900000,$3) RETURNING id", [name, number ?? "0171" + String(Date.now() % 1e6).padStart(6, "0") + n++, D])).id;
   await db.query("INSERT INTO shop_permissions(shop_id,calls_allowed,channel,scope,consent_version,consent_granted_at,captured_by,captured_at) VALUES($1,true,'retailer-link','ai-calls','1',now(),'retailer',now())", [shop]);
   return { shop, id: (await q("INSERT INTO invoices(shop_id,distributor_id,number,amount,due_date) VALUES($1,$2,$3,15000,current_date-6) RETURNING id", [shop, D, `INV-${1040 + n}`])).id };
 }
@@ -76,9 +76,28 @@ await scene("no answer", async () => {
   const b = await bill("কামাল স্টোর"); await answer("ignore"); await callFrom(b, "কামাল স্টোর"); const r = await ended(b); check("no answer is reported as that", r.status === "no_answer" && r.outcome === null, r.status);
   await panel.getByRole("button", { name: "Save" }).click(); await p.getByText("Follow-up planned for").first().waitFor(); check("trying again is planned", true); await shot(p, "no-answer-1280");
 });
+await scene("phone away", async () => {
+  const b = await bill("মতিন স্টোর"); phone.stop(); await new Promise((k) => setTimeout(k, 3000)); await answer("accept", ["হ্যাঁ, আমি মালিক।", "শুক্রবার পাঁচ হাজার টাকা দেব।", "হ্যাঁ, ঠিক আছে।"]);
+  await callFrom(b, "মতিন স্টোর"); await panel.getByText("The test phone is not connected").waitFor(); await shot(p, "phone-away-1280");
+  await new Promise((k) => setTimeout(k, 5000)); check("nothing is dialled while the phone is away", (await q("SELECT dialled_at d FROM ai_calls WHERE invoice_id=$1", [b.id])).d === null);
+  await phone.start(); const r = await ended(b); check("the call starts by itself when the phone is back", r.outcome === "proposal" && r.outcome_amount === 5000, JSON.stringify([r.status, r.outcome, r.status_note]));
+});
 await scene("hang up", async () => {
   const b = await bill("বেলাল স্টোর"); await answer("ignore"); await callFrom(b, "বেলাল স্টোর"); await panel.getByText("Ringing…").waitFor({ timeout: 30000 }); await panel.getByRole("button", { name: "Hang up" }).click();
   const r = await ended(b); check("staff can hang up", r.status === "cancelled" && r.review === null, r.status);
+});
+if (only === "recording") await scene("recording", async () => {
+  const b = await bill("রহিম স্টোর", "01700000000"); // nobody's number in a film
+  const rest = (s) => new Promise((k) => setTimeout(k, s * 1000)), film = await startFilm(engine.page); await p.setViewportSize({ width: 1280, height: 720 });
+  try {
+    await answer("accept", ["হ্যাঁ, আমি মালিক।", "শুক্রবার পাঁচ হাজার টাকা দেব।", "হ্যাঁ, ঠিক আছে।"]); await p.goto(`${base}/dashboard/follow-up/${b.id}`, { waitUntil: "networkidle" }); film.show(p); await rest(3);
+    await panel.scrollIntoViewIfNeeded(); await panel.getByRole("button", { name: "Schedule AI call" }).click(); await panel.getByLabel("Shop name, in Bangla").scrollIntoViewIfNeeded(); await rest(3); await panel.getByRole("button", { name: "Call now" }).click();
+    await panel.evaluate((e) => e.scrollIntoView({ block: "start" })); await panel.getByText("Connected. The AI is speaking").waitFor({ timeout: 40000 });
+    const r = await ended(b); check("the filmed call made a proposal", r.outcome === "proposal" && r.outcome_amount === 5000); await panel.getByRole("button", { name: "Approve proposal" }).waitFor(); await rest(4);
+    await panel.getByRole("button", { name: "Approve proposal" }).click(); await p.getByRole("button", { name: "Make the retailer's review link" }).waitFor(); await rest(3); await p.getByRole("button", { name: "Make the retailer's review link" }).click();
+    const link = new URL(await p.getByLabel("Retailer review link").inputValue()), t = await open(390); await t.setViewportSize({ width: 390, height: 720 }); await t.goto(base + link.pathname + link.search, { waitUntil: "networkidle" }); film.show(t); await rest(3);
+    await t.getByRole("button", { name: /Open your bills/ }).click(); await t.waitForURL(/\/retailer$/); await t.waitForLoadState("networkidle"); await rest(3); const yes = t.getByRole("button", { name: /Yes, I confirm|হ্যাঁ, নিশ্চিত করছি/ }); await yes.scrollIntoViewIfNeeded(); await rest(4); await yes.click(); await t.getByText(/DMC?-|রেফারেন্স|Reference/i).first().waitFor(); await rest(4);
+  } finally { console.log("Saved", await film.stop()); }
 });
 check("no browser errors", p.bad.length === 0, p.bad.slice(0, 3).join(" | "));
 console.log(`${pass} passed, ${fail} failed`); await station.stop(); phone.stop(); await web.close(); await lab.stop(); await db.end(); process.exit(fail ? 1 : 0);

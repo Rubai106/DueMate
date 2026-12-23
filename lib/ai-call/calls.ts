@@ -25,7 +25,7 @@ import { MAX_PROMISE_DAYS_AHEAD } from "../rules.ts";
 import { callingGate } from "../workspace.ts";
 import { billWords, MAX_SPOKEN } from "./bangla.mjs";
 import { Dialogue } from "./dialogue.mjs";
-import { PROTECTIVE, type AiCallView, type CallOutcome, type Line } from "./labels.ts";
+import { PROTECTIVE, type AiCallView, type CallOutcome, type Line, type StationState } from "./labels.ts";
 
 const LEASE_SECONDS = 60;
 const LATE_MINUTES = 15;
@@ -48,8 +48,8 @@ export function stationAllowed(header: string | null): boolean {
 export const aiCallsOn = async (tenant: number) => tenant > 0 && secret() !== null && await isSampleScopeWorkspace(tenant);
 
 // Pages and routes are separate modules in Next.js; globalThis is shared.
-const seen = globalThis as { duemateStationSeen?: number };
-export const stationConnected = () => Date.now() - (seen.duemateStationSeen ?? 0) < 20_000;
+const seen = globalThis as { duemateStationSeen?: number; duemateStationWaits?: "phone" | "caller" | null };
+export const stationState = (): StationState => (Date.now() - (seen.duemateStationSeen ?? 0) >= 20_000 ? "off" : seen.duemateStationWaits ?? "ready");
 
 // --- May this bill be called? -------------------------------------------------
 /** Every reason an AI call may not be placed at `at`, or null. The same check
@@ -65,7 +65,7 @@ export async function aiCallBlock(tenant: number, c: FollowUpCase, at: Date, exc
   const x = (await getPool().query(`SELECT
       EXISTS(SELECT 1 FROM promises WHERE invoice_id=$1 AND status='LOCKED' AND promised_date >= $4::date) AS promised,
       EXISTS(SELECT 1 FROM ai_calls WHERE shop_id=$2 AND id<>$3 AND review='open') AS unreviewed,
-      (SELECT count(*)::int FROM ai_calls WHERE shop_id=$2 AND id<>$3
+      (SELECT count(*)::int FROM ai_calls WHERE shop_id=$2 AND id<>$3 AND status<>'unreachable'
          AND (dialled_at AT TIME ZONE 'Asia/Dhaka')::date = $4::date) AS dials`,
     [c.invoice.id, c.shop.id, exceptCall, dhakaDateOf(at)])).rows[0];
   if (x.promised) return "The retailer already has a confirmed commitment on this bill.";
@@ -117,7 +117,7 @@ export async function scheduleAiCall(tenant: number, actor: number, raw: unknown
 export async function cancelAiCall(tenant: number, id: number): Promise<Out> {
   const r = (await getPool().query(`UPDATE ai_calls SET
       cancel_requested = true, status = CASE WHEN status='scheduled' THEN 'cancelled' ELSE status END,
-      ended_at = CASE WHEN status='scheduled' THEN now() END,
+      ended_at = CASE WHEN status='scheduled' THEN now() END, status_note = CASE WHEN status='scheduled' THEN NULL ELSE status_note END,
       events = CASE WHEN status='scheduled' THEN events || jsonb_build_object('at',now(),'status','cancelled') ELSE events END
     WHERE id=$1 AND distributor_id=$2 AND status IN ('scheduled','calling','ringing','connected') RETURNING status`, [id, tenant])).rows[0];
   if (r) return { status: 200, state: r.status };
@@ -138,15 +138,22 @@ export async function sweepAiCalls(): Promise<void> {
   await getPool().query(`UPDATE ai_calls SET status='failed', status_note='The calling station stopped responding, so the result is unknown. Nothing was recorded.',
       ended_at=now(), review='open', events = events || jsonb_build_object('at',now(),'status','failed')
     WHERE status IN ('calling','ringing','connected') AND lease_until < now()`);
-  await getPool().query(`UPDATE ai_calls SET status='cancelled', status_note='The calling station was not running at that time, so no call was made.',
+  await getPool().query(`UPDATE ai_calls SET status='cancelled', status_note=coalesce(status_note, 'The calling computer was not running or was busy with another call at that time, so no call was made.'),
       ended_at=now(), events = events || jsonb_build_object('at',now(),'status','cancelled')
     WHERE status='scheduled' AND scheduled_for < now() - make_interval(mins => $1)`, [LATE_MINUTES]);
   await getPool().query("UPDATE ai_calls SET transcript=NULL, outcome_words=NULL WHERE (transcript IS NOT NULL OR outcome_words IS NOT NULL) AND ended_at < now() - make_interval(days => $1)", [TRANSCRIPT_DAYS]);
 }
 
-export async function claimAiCall(): Promise<Row | null> {
-  seen.duemateStationSeen = Date.now();
+/** `waits`: the station is running but could not place a call now. Then nothing
+ *  is claimed, so a call is never used up on a phone that is not there. */
+export async function claimAiCall(waits: "phone" | "caller" | null = null): Promise<Row | null> {
+  seen.duemateStationSeen = Date.now(); seen.duemateStationWaits = waits;
   await sweepAiCalls();
+  if (waits) { // the true reason, should the 15 minutes run out
+    await getPool().query("UPDATE ai_calls SET status_note=$1 WHERE status='scheduled' AND scheduled_for <= now() AND status_note IS DISTINCT FROM $1",
+      [waits === "phone" ? "The test phone was not connected at that time, so no call was made." : "The calling computer was not ready at that time, so no call was made."]);
+    return null;
+  }
   for (;;) {
     const lease = randomUUID();
     const row: Row | undefined = (await getPool().query(`UPDATE ai_calls SET status='calling', lease=$1, lease_until=now() + make_interval(secs => $2)
@@ -231,7 +238,7 @@ export async function reportAiCall(raw: unknown): Promise<Out> {
         connected_at = CASE WHEN $4 THEN coalesce(connected_at, now()) ELSE connected_at END, transcript=$5,
         outcome=coalesce(outcome,$6), outcome_amount=CASE WHEN outcome IS NULL THEN $7::int ELSE outcome_amount END,
         outcome_date=CASE WHEN outcome IS NULL THEN $8::date ELSE outcome_date END, outcome_words=coalesce(outcome_words,$9),
-        review=CASE WHEN $2='cancelled' AND $6::text IS NULL THEN NULL ELSE 'open' END,
+        review=CASE WHEN $2='cancelled' AND $6::text IS NULL AND (cancel_requested OR NOT $4) THEN NULL ELSE 'open' END,
         events = events || jsonb_build_object('at',now(),'status',$2::text) WHERE id=$1`,
       [row.id, end, typeof b.note === "string" ? b.note.slice(0, 300) : null, talked, talked ? JSON.stringify(r.lines) : null, o.outcome, o.amount, o.date, o.words?.slice(0, 300) ?? null]);
     return true;
@@ -278,7 +285,15 @@ export async function reviewAiCall(tenant: number, actor: number, id: number, ra
     await getPool().query(close(state), [id, actor]);
     return { status: 200, state };
   }
-  const base = { invoiceId: row.invoice_id, version: row.balance_version, key: row.review_key, channel: "phone", note: `AI call ${id}` };
+  // Their dispute or request could not be applied during the call. If the bill
+  // is no longer open, collection has already stopped and the card may close.
+  let version = row.balance_version;
+  if (row.outcome === "dispute" || row.outcome === "human_requested") {
+    const inv = (await getPool().query("SELECT status, balance_version FROM invoices WHERE id=$1", [row.invoice_id])).rows[0];
+    if (inv.status !== "OPEN") { await getPool().query(close("dismissed"), [id, actor]); return { status: 200, state: "dismissed" }; }
+    version = inv.balance_version;
+  }
+  const base = { invoiceId: row.invoice_id, version, key: row.review_key, channel: "phone", note: `AI call ${id}` };
   const o = row.outcome as CallOutcome | null;
   const body = o === "proposal" ? { ...base, result: "accepted", identity: "verified", amount: row.outcome_amount, proposedDate: row.outcome_day }
     : o === "payment_reported" ? { ...base, result: "payment_reported", identity: "verified", amount: row.outcome_amount ?? b.amount }
@@ -309,9 +324,13 @@ export async function aiCallsForInvoice(tenant: number, invoiceId: number): Prom
   await sweepAiCalls();
   return (await getPool().query(`${VIEW} AND a.invoice_id=$2 ORDER BY a.id DESC LIMIT 5`, [tenant, invoiceId])).rows.map(view);
 }
-/** For Today: calls in progress, then results waiting for a person. */
+/** For Today: results waiting for a person, calls in progress, and planned
+ *  calls that did not take place in the last three days and were not planned again. */
 export async function aiCallsForToday(tenant: number): Promise<AiCallView[]> {
   await sweepAiCalls();
-  return (await getPool().query(`${VIEW} AND (a.review='open' OR a.status IN ('scheduled','calling','ringing','connected'))
+  return (await getPool().query(`${VIEW} AND (a.review='open' OR a.status IN ('scheduled','calling','ringing','connected')
+      OR (a.status='cancelled' AND NOT a.cancel_requested AND a.connected_at IS NULL AND i.status='OPEN'
+          AND a.ended_at > now() - interval '3 days'
+          AND NOT EXISTS (SELECT 1 FROM ai_calls l WHERE l.shop_id=a.shop_id AND l.id>a.id)))
     ORDER BY (a.review='open') DESC NULLS LAST, a.scheduled_for, a.id LIMIT 30`, [tenant])).rows.map(view);
 }

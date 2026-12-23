@@ -5,11 +5,11 @@ const env = loadEnv(), only = process.argv[2], lab = await startLab({ port: 4011
 const bill = { ...sampleBill(), today: "2026-12-22", latestDate: "2027-01-10" };
 const phone = new SimPhone({ host: env.LAN_IP, user: "sim", password: env.SIM_PASSWORD }); await phone.start();
 let pass = 0, fail = 0;
-async function scene(name, { answer = "accept", lines = [], hangAfter, cancelAt }, check) {
+async function scene(name, { answer = "accept", lines = [], hangAfter, hangRightAfter, cancelAt }, check) {
   if (only && !name.includes(only)) return;
   const clips = []; for (const l of lines) clips.push(l === null ? null : telephoneAudio(fs.readFileSync(await engine.voice.say(l, 5, 1.0))));
   phone.answer = answer; let i = 0; phone.removeAllListeners("turn");
-  phone.on("turn", () => { if (hangAfter === i) return phone.hangup(); const c = clips[i++]; if (c) setTimeout(() => phone.play(c), 500); });
+  phone.on("turn", () => { if (hangAfter === i) return phone.hangup(); const c = clips[i++]; if (c) setTimeout(() => { phone.play(c); if (hangRightAfter === i - 1) setTimeout(() => phone.hangup(), c.length / 8 + 500); }, 500); });
   const c = engine.schedule({ target: "sim", bill, key: name }); engine.schedule({ target: "sim", bill, key: name }); // asked twice, must call once
   if (cancelAt) { const t = setInterval(() => { if (c.status === cancelAt) { clearInterval(t); engine.cancel(c.id); } }, 50); }
   await Promise.race([engine.until(c), new Promise((_, no) => setTimeout(() => no(new Error("call never finished")), 110000))]).catch((e) => { c.error = e.message; });
@@ -27,10 +27,20 @@ await scene("paid claim", { lines: ["হ্যাঁ, আমি মালিক�
 await scene("dispute", { lines: ["হ্যাঁ, আমি মালিক।", "বিলটা ভুল আছে, এত টাকা হবে না।"] }, (c) => assert.equal(c.outcome.outcome, "dispute"));
 await scene("silence", { lines: [null, null, null, null] }, (c) => assert.equal(c.outcome.outcome, "no_response"));
 await scene("hang up midway", { lines: ["হ্যাঁ, আমি মালিক।"], hangAfter: 1 }, (c) => { assert.equal(c.outcome.outcome, "hung_up"); assert.equal(c.endedBy, "retailer"); assert.equal(c.outcome.amount, null); });
+await scene("last words", { lines: ["হ্যাঁ, আমি মালিক।", "আমাকে আর ফোন করবেন না।"], hangRightAfter: 1 }, (c) => { assert.equal(c.outcome.outcome, "contact_declined"); assert.equal(c.endedBy, "retailer"); });
 await scene("busy", { answer: "busy" }, (c) => { assert.equal(c.status, "Busy"); assert.equal(c.outcome, null); });
 await scene("declined", { answer: "decline" }, (c) => { assert.equal(c.status, "Declined"); assert.equal(c.outcome, null); });
 await scene("no answer", { answer: "ignore" }, (c) => { assert.equal(c.status, "No answer"); assert.equal(c.outcome, null); });
 await scene("cancelled while ringing", { answer: "ignore", cancelAt: "Ringing" }, (c) => assert.equal(c.status, "Cancelled"));
+assert.equal(await engine.ready("sim"), null);
 phone.stop(); await new Promise((k) => setTimeout(k, 1500));
+assert.equal(await engine.ready("sim"), "phone"); console.log("PASS the check sees that the phone left");
 await scene("not reachable", {}, (c) => assert.equal(c.status, "Not reachable"));
+// The caller window closes: the running call fails honestly, and the next check repairs it.
+await phone.start(); phone.answer = "ignore";
+if (!only) {
+  const c = engine.schedule({ target: "sim", bill, key: "window" }); while (c.status !== "Ringing") await new Promise((k) => setTimeout(k, 50));
+  await engine.page.close(); await engine.until(c); assert.equal(c.status, "Failed"); assert.match(c.error, /window closed/); let w; for (let k = 0; k < 70 && (w = await engine.ready("sim")) !== null; k++) await new Promise((r) => setTimeout(r, 1000));
+  assert.equal(w, null); console.log("PASS a closed caller window fails the call and is opened again"); await scene("promise again", { lines: ["হ্যাঁ, আমি মালিক।", "শুক্রবার পাঁচ হাজার টাকা দেব।", "হ্যাঁ, ঠিক আছে।"] }, (x) => assert.equal(x.outcome.outcome, "proposal"));
+}
 console.log(`${pass} passed, ${fail} failed`); await lab.stop(); process.exit(fail ? 1 : 0);
