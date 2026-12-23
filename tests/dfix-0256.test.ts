@@ -113,7 +113,7 @@ test("D7: dispute amounts frozen, remaining shown separately", () => {
 
 test("D8: Money waiting text refreshes after confirm/reject/record", () => {
   const blocks = read("app/SettlementBlocks.tsx");
-  assert.match(blocks, /Cash waiting for owner confirmation \(\{visiblePending\.length\}\)/);
+  assert.match(blocks, /Cash to confirm \(\{visiblePending\.length\}\)/);
   assert.equal((blocks.match(/setCashMsg\(null\); setOfflineMsg\(null\)/g) ?? []).length, 2,
     "confirm and reject both clear the stale waiting messages");
   assert.match(blocks, /setConfirmMsg\(null\)/);

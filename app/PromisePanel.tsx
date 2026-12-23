@@ -343,7 +343,7 @@ export default function PromisePanel({
  <div className="grid gap-4">
  {lockedPromises.length > 0 && (
  <label className={fieldCls + " max-w-xl"}>
- Commitment
+ Which promise?
  <span className="sr-only"> — delivery and closing below act on this one</span>
  <select id="commitment-pick" className={inputCls + " mt-1"} value={selPromiseId} onChange={(e) => window.dispatchEvent(new CustomEvent("duemate:pick-commitment", { detail: Number(e.target.value) }))}>
  {lockedPromises.map((p) => (
@@ -445,7 +445,7 @@ export default function PromisePanel({
  </div>)}
 
  {lockedPromises.length === 0 ? (
- <p className="text-sm text-vault-muted">No confirmed commitments to update.</p>
+ <p className="text-sm text-vault-muted">No agreed promise to update.</p>
  ) : (<>
  {/* v0.28.0: the dates, then closing (the common action), then the
      delivery form behind one tap — it used to be 700px always open. */}
@@ -463,10 +463,10 @@ export default function PromisePanel({
  </div>
 
  {prom?.expired ? (
- <p className="border-t border-hairline pt-4 text-sm">The date passed unpaid. If our delivery was late, record it here: the date moves, and the commitment comes back when its new date is still ahead.</p>
+ <p className="border-t border-hairline pt-4 text-sm">The date passed unpaid. If our delivery was late, record it here: the date moves, and the promise comes back when its new date is still ahead.</p>
  ) : (
  <div className={blockCls + " border-t border-hairline pt-4"}>
- <h3 className={blockTitle}>Close this commitment</h3>
+ <h3 className={blockTitle}>Did they pay?</h3>
  <div className="mt-2 flex gap-2">
  <button type="button" onClick={() => closeOut("KEPT")} disabled={closeTooEarly || missing > 0 || closing !== null} className={`${goldBtn} min-h-11 flex-1 whitespace-nowrap !px-3`}>
  {closing === "KEPT" ? "Saving…" : "Kept — issue receipt"}

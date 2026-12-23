@@ -173,9 +173,10 @@ try {
     await p.getByRole("link", { name: "Follow up →" }).first().click();
     await p.waitForURL(/\/dashboard\/follow-up\/\d+/);
     const brief = await p.locator("section[aria-label='Before you contact them']").innerText();
-    record("2 phone", "the brief shows phone, permission, the bill, last commitment and last follow-up", /Call permission/.test(brief) && /retailer said yes/.test(brief) && /৳12,000/.test(brief) && /Last commitment/.test(brief) && /Last follow-up/.test(brief));
+    record("2 phone", "the brief shows phone, permission, the bill, last commitment and last follow-up", /Call permission/.test(brief) && /retailer said yes/.test(brief) && /৳12,000/.test(brief) && /Last promise/.test(brief) && /Last follow-up/.test(brief));
     const tel = await p.locator("a[href^='tel:']").first().getAttribute("href");
     record("2 phone", "Call retailer opens the phone's dialler with +880 — and DueMate claims nothing about the call", /^tel:\+8801\d{9}$/.test(tel ?? "") && /cannot see whether the call connects/.test(await p.locator("main").innerText()), { tel });
+    await p.getByText("Conversation guide").click();
     const guide = await p.locator("details").filter({ hasText: "Conversation guide" }).innerText();
     const opening = guide.split(/if it is someone else/i)[0];
     record("2 phone", "the guide opens without disclosing the bill (Bangla + English)", /আসসালামু আলাইকুম/.test(opening) && /Am I speaking with the owner/.test(opening) && !/৳/.test(opening));
@@ -338,6 +339,7 @@ try {
     const pos = await q1("SELECT collectible FROM invoice_financial_state WHERE id=$1", [I(3)]);
     record("4 dispute", "the bill is held: nothing on it may be asked for", Number(pos.collectible) === 0);
     await ow.p.goto(base + "/dashboard", { waitUntil: "networkidle" });
+    await ow.p.getByText("Money position").click();
     const t = await ow.p.locator("main").innerText();
     record("4 dispute", "Today shows ৳2,500 disputed and ৳12,500 on hold", t.includes("৳2,500") && t.includes("৳12,500"));
     await r.ctx.close();
@@ -411,12 +413,12 @@ try {
   {
     const ow = await page(1280); await signIn(ow.p, owner);
     await ow.p.goto(base + `/dashboard/shops/${shopA}`, { waitUntil: "networkidle" });
-    await ow.p.getByRole("button", { name: "Record a commitment" }).click();
+    await ow.p.getByRole("button", { name: "Add something we will do" }).click();
     await ow.p.locator("select[name=kind]").selectOption("corrected_invoice");
     await ow.p.locator("input[name=dueDate]").fill(plus(2));
     await ow.p.locator("input[name=description]").fill("Send the corrected bill for J-1");
     await ow.p.locator("select[name=assignedTo]").selectOption(String(acct.id));
-    await ow.p.getByRole("button", { name: "Save commitment" }).click();
+    await ow.p.getByRole("button", { name: "Save", exact: true }).click();
     await ow.p.getByText("Send the corrected bill for J-1").first().waitFor();
     const dc = await q1("SELECT * FROM distributor_commitments WHERE shop_id=$1 ORDER BY id DESC LIMIT 1", [shopA]);
     record("6 two-way", "the owner records what we promised, assigned to the accountant, visible to the retailer", dc?.assigned_to === acct.id && dc.status === "open" && dc.visible_to_retailer === true);

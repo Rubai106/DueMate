@@ -17,7 +17,7 @@ const en: Help = {
       { q: "Confirm cash your SR collected", steps: ["Open Money, then Payments.", "Count the cash. Compare it with the amount reported, and with what the shop says.", "If it matches, confirm it. The balance goes down and a receipt is made.", "If it does not, reject it with a reason and record the right amount."] },
       { q: "Record bKash you received", steps: ["Check the payment in your own bKash statement.", "Open Money, then Payments. Note the bKash transaction number on the bill.", "Record the amount the same way as cash, then confirm it. For now bKash is totalled together with cash."] },
       { q: "Give a shop its statement", steps: ["Open the shop from Retailers.", "Press Statement, choose English or Bangla, then Print or save as PDF."] },
-      { q: "Check the day’s totals", steps: ["Open Money, then Close-out & export.", "Choose the day and compare the total with the cash in your hand.", "Download the file and keep it."] },
+      { q: "Check the day’s totals", steps: ["Open Money, then Daily totals & export.", "Choose the day and compare the total with the cash in your hand.", "Download the file and keep it."] },
     ] },
     { id: "team", title: "Staff and SR", items: [
       { q: "SR: record a visit", steps: ["Sign in on your phone. You see only your own shops.", "Open the shop and press Record visit.", "Choose what happened and save."] },
@@ -52,7 +52,7 @@ const bn: Help = {
       { q: "এসআরের তোলা নগদ নিশ্চিত করা", steps: ["Money খুলে Payments চাপুন।", "টাকা গুনুন। এসআর যা লিখেছেন আর দোকানদার যা বলছেন, মিলিয়ে দেখুন।", "মিললে নিশ্চিত করুন। বাকি কমবে, রসিদ তৈরি হবে।", "না মিললে কারণ লিখে বাতিল করুন, তারপর সঠিক টাকা লিখুন।"] },
       { q: "বিকাশে পাওয়া টাকা লেখা", steps: ["আগে নিজের বিকাশ স্টেটমেন্টে টাকাটা দেখে নিন।", "Money খুলে Payments থেকে বিলে বিকাশের ট্রানজেকশন নম্বর লিখে রাখুন।", "টাকার অঙ্ক নগদের মতো করেই লিখে নিশ্চিত করুন। আপাতত বিকাশ নগদের সঙ্গে একসাথে যোগ হয়।"] },
       { q: "দোকানকে হিসাবের কাগজ দেওয়া", steps: ["Retailers থেকে দোকানটি খুলুন।", "Statement চাপুন, বাংলা বা ইংরেজি বেছে নিন, তারপর ছাপান বা PDF রাখুন।"] },
-      { q: "দিনের মোট মেলানো", steps: ["Money খুলে Close-out & export চাপুন।", "তারিখ বেছে হাতের নগদের সঙ্গে মোট মিলিয়ে নিন।", "ফাইল নামিয়ে রেখে দিন।"] },
+      { q: "দিনের মোট মেলানো", steps: ["Money খুলে Daily totals & export চাপুন।", "তারিখ বেছে হাতের নগদের সঙ্গে মোট মিলিয়ে নিন।", "ফাইল নামিয়ে রেখে দিন।"] },
     ] },
     { id: "team", title: "কর্মী ও এসআর", items: [
       { q: "এসআর: ভিজিট লেখা", steps: ["ফোনে সাইন ইন করুন। শুধু নিজের দোকান দেখবেন।", "দোকান খুলে Record visit চাপুন।", "কী হলো বেছে নিয়ে সেভ করুন।"] },

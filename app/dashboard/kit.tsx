@@ -62,9 +62,9 @@ export function Page({ children, className = "" }: { children: ReactNode; classN
 /** Main column plus a side rail that drops below it on narrower screens. */
 export function WithRail({ children, rail, className = "" }: { children: ReactNode; rail: ReactNode; className?: string }) {
   return (
-    <div className={`grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px] ${className}`}>
+    <div className={`grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px] xl:[&:has(>aside:empty)]:grid-cols-[minmax(0,1fr)] ${className}`}>
       <div className="grid min-w-0 gap-5">{children}</div>
-      <aside className="grid min-w-0 gap-5 md:grid-cols-2 xl:grid-cols-1">{rail}</aside>
+      <aside className="grid min-w-0 gap-5 empty:hidden md:grid-cols-2 xl:grid-cols-1">{rail}</aside>
     </div>
   );
 }

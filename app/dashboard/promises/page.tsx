@@ -123,14 +123,14 @@ export default async function PromisesPage() {
     <>
       <TopBar section="commitments" hideTitle />
       <Page>
-        <PageHeader title="Commitments" sub="What retailers agreed to pay, and what we agreed to do. A commitment is never a payment." />
-        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile label="Waiting for the retailer" value={awaiting.length} hint="Proposals, not agreed yet" href="#proposals" tone={awaiting.length ? "info" : undefined} />
-          <StatTile label="Confirmed commitments" value={lockedPromises.length} hint="Agreed — not money yet" href="#confirmed" />
-          <StatTile label="Missed" value={brokenPromises.length} hint="Back in Follow-up" href="#missed" tone={brokenPromises.length ? "stop" : undefined} />
-          <StatTile label="What we promised" value={ourOpen.length} hint="Our open tasks" href="#ours" tone={ourOpen.some((c) => c.overdue) ? "warn" : undefined} />
-        </div>
-        <Disclosure className="my-3" summary="How commitments and the weekly limit work">
+        <PageHeader title="Promises to pay" sub="Dates shops agreed to pay. A promise is not a payment." />
+        {awaiting.length + brokenPromises.length + ourOpen.length > 0 && <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {awaiting.length > 0 && <StatTile label="Waiting for the shop's yes" value={awaiting.length} hint="Not agreed yet" href="#proposals" tone="info" />}
+          <StatTile label="Agreed" value={lockedPromises.length} hint="Not paid yet" href="#confirmed" />
+          {brokenPromises.length > 0 && <StatTile label="Date passed" value={brokenPromises.length} hint="Not paid — back in Follow-up" href="#missed" tone="stop" />}
+          {ourOpen.length > 0 && <StatTile label="What we promised" value={ourOpen.length} hint="Our open tasks" href="#ours" tone={ourOpen.some((c) => c.overdue) ? "warn" : undefined} />}
+        </div>}
+        <Disclosure className="my-3" summary="How promises and the weekly limit work">
           <p className="max-w-3xl">
             Discussion → <b>proposal</b> (staff record it after talking with the retailer, in Follow-up) → <b>the retailer answers</b> on their own link, or staff record the answer in person with the retailer present (staff-attested) → <b>confirmed commitment</b> → kept or missed.
             A commitment is never a payment: a bill goes down only when money is verified.
@@ -141,21 +141,21 @@ export default async function PromisesPage() {
         </Disclosure>
 
         <WithRail rail={<>
-          <Card id="deliveries" title="Update a commitment">
+          {lockedPromises.length + latePromises.length > 0 && <Card id="deliveries" title="Update a promise">
             <PromisePanel lockOptions={[]} lockedPromises={[...lockedPromises, ...latePromises]} showPropose={false} />
-          </Card>
+          </Card>}
 
-          <Card id="ours" title={`What we promised retailers · ${ourOpen.length} open`} chip={ourOpen.some((c) => c.overdue) ? <Chip tone="warn">Some are late</Chip> : undefined}>
-            {ourOpen.length === 0 ? <p className="text-sm text-vault-muted">None open. Record one on a retailer&apos;s profile (for example: send a corrected bill, collect returns).</p> : (
+          {ourOpen.length > 0 && <Card id="ours" title={`What we promised retailers · ${ourOpen.length} open`} chip={ourOpen.some((c) => c.overdue) ? <Chip tone="warn">Some are late</Chip> : undefined}>
+            {(
               <ul className="-my-1 divide-y divide-hairline text-sm">{ourOpen.map((c) => (
                 <li key={c.id} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2.5">
                   <span className="min-w-0 flex-1 basis-64"><a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href={`/dashboard/shops/${c.shop_id}#agreements`}>{c.shop_name}</a>
                     <span className="block">{DISTRIBUTOR_COMMITMENT_KINDS[c.kind as keyof typeof DISTRIBUTOR_COMMITMENT_KINDS] ?? c.kind} — {c.description}</span></span>
                   <span className="text-xs text-vault-muted">{c.assigned_name ? displayUsername(c.assigned_name) : "Nobody assigned"} · <span className={c.overdue ? "font-semibold text-[#a1261b]" : ""}>{c.overdue ? `Late — was due ${formatDateBD(c.due_date)}` : `Due ${formatDateBD(c.due_date)}`}</span></span></li>))}</ul>
             )}
-          </Card>
+          </Card>}
 
-          <Card id="receipts" title={<>Receipt history · {receipts.length} kept commitment{receipts.length === 1 ? "" : "s"}</>}
+          {receipts.length + evidence.length > 0 && <Card id="receipts" title={<>Kept promises · {receipts.length} receipt{receipts.length === 1 ? "" : "s"}</>}
             footer={<>Voluntary · positive only · no score. Anyone with the code can check a receipt, without signing in.</>}>
             {receipts.length === 0 ? <p className="text-sm text-vault-muted">No kept commitments yet.</p> : (
               <ul className="-my-1 divide-y divide-hairline text-sm">
@@ -172,21 +172,21 @@ export default async function PromisesPage() {
                 <ul className="divide-y divide-hairline">{evidence.map((e) => <li key={e.code} className="flex flex-wrap items-center gap-x-2 py-1">{e.invoice_number} · {e.kind} · {formatTaka(e.amount)} · {e.provenance} · {e.environment} <a className="inline-flex min-h-9 items-center font-mono font-semibold text-vault-gold hover:text-vault-goldsoft" href={`/receipts/verify?code=${e.code}`}>{e.code}</a></li>)}</ul>
               </Disclosure>
             )}
-          </Card>
+          </Card>}
         </>}>
-          <Card id="proposals" title={`Waiting for the retailer’s answer · ${awaiting.length}`} chip={awaiting.length ? <Chip tone="info">Not agreed yet</Chip> : undefined}
+          {awaiting.length > 0 && <Card id="proposals" title={`Waiting for the shop’s yes · ${awaiting.length}`} chip={awaiting.length ? <Chip tone="info">Not agreed yet</Chip> : undefined}
             footer={awaiting.length ? <>The retailer answers on their link (send it from Follow-up), or in person with staff recording it.</> : undefined}>
             <ProposalList rows={awaiting.map((p) => ({ id: p.id, shopId: p.shop_id, shopName: p.shop_name, invoiceNumber: p.invoice_number, amount: Number(p.amount),
               date: p.promised_date, proposedBy: p.proposed_by, retailerSaidYes: p.retailer_said_yes, channel: p.channel, recordedBy: p.recorded_by_name, createdAt: new Date(p.created_at).toISOString() }))} />
-          </Card>
+          </Card>}
 
-          <Card id="confirmed" title={`Confirmed commitments · ${lockedPromises.length}`} chip={lockedPromises.length ? <Chip tone="ok">Agreed</Chip> : undefined}>
+          <Card id="confirmed" title={`Agreed dates · ${lockedPromises.length}`}>
             <ConfirmedCommitments rows={lockedPromises} />
           </Card>
 
           {brokenPromises.length > 0 && (
-            <Card id="missed" title={`Missed · ${brokenPromises.length}`} chip={<Chip tone="stop">Not paid as agreed</Chip>}
-              footer={<>New terms can be proposed in Follow-up. If our delivery was late, record it under Update a commitment.{brokenPromises.length > missed.length ? ` First ${missed.length} shown.` : ""}</>}>
+            <Card id="missed" title={`Date passed · ${brokenPromises.length}`} chip={<Chip tone="stop">Not paid as agreed</Chip>}
+              footer={<>New terms can be proposed in Follow-up. If our delivery was late, record it under Update a promise.{brokenPromises.length > missed.length ? ` First ${missed.length} shown.` : ""}</>}>
               <div className="-mx-4 -my-3">
                 <table className={tableCls}>
                   <caption className="sr-only">Missed commitments</caption>

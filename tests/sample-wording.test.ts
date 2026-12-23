@@ -12,7 +12,7 @@ import { displayUsername } from "../lib/ui.ts";
 const read = (p: string) => readFileSync(path.join(process.cwd(), p), "utf8");
 
 test("visible surfaces carry sample wording, not demo wording", () => {
-  assert.match(read("app/dashboard/ui.tsx"), /Sample data — seeded shops · Sandbox payments/);
+  assert.match(read("app/dashboard/ui.tsx"), /Sample data\.<\/b> These shops and payments are not real/);
   assert.match(read("lib/nav.ts"), /label: "Practice"/);
   assert.doesNotMatch(read("lib/nav.ts"), /Practice \(demo\)/);
   const login = read("app/login/page.tsx");

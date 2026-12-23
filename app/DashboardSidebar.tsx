@@ -32,9 +32,9 @@ export interface SidebarFoot {
 // including bills not due yet and held/disputed bills (listed last
 // there, never chased) — so opening a dispute does not drop the
 // count; `disputes` is invoices needing a person, so it reads
-// "human review", not a bare "open" that looks like open commitments.
+// "to sort out", not a bare "open" that looks like open commitments.
 const countText = (key: keyof SidebarCounts, n: number) =>
-  key === "shops" ? `${n} owing` : key === "due" ? `${n} bills` : `${n} human review`;
+  key === "shops" ? `${n} owing` : key === "due" ? `${n} bills` : `${n} to sort out`;
 const countTitle = (key: keyof SidebarCounts) =>
   key === "shops" ? "retailers with money still owed"
   : key === "due" ? "bills in Follow-up — every bill with money still owed, including bills not due yet and held or disputed bills (listed last, never chased), not only bills due today"
@@ -72,13 +72,13 @@ export default function DashboardSidebar({
                 <a
                   href={g.href}
                   aria-current={isActive ? "page" : undefined}
-                  className={`flex min-h-12 flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-lg text-[0.68rem] font-medium tracking-tight transition-colors sm:text-xs min-[901px]:min-h-11 min-[901px]:flex-row min-[901px]:justify-start min-[901px]:gap-2.5 min-[901px]:px-3 min-[901px]:text-[0.92rem] min-[901px]:tracking-normal ${
+                  className={`flex min-h-12 flex-col items-center justify-center gap-0.5 whitespace-nowrap py-1 text-center min-[901px]:py-0 min-[901px]:text-left rounded-lg text-[0.68rem] font-medium tracking-tight transition-colors sm:text-xs min-[901px]:min-h-11 min-[901px]:flex-row min-[901px]:justify-start min-[901px]:gap-2.5 min-[901px]:px-3 min-[901px]:text-[0.92rem] min-[901px]:tracking-normal ${
                     isActive ? "bg-accent-soft font-semibold text-accent-deep" : "text-vault-ink/80 hover:bg-[#eef3f0] hover:text-vault-ink"
                   }`}
                 >
                   <Icon name={GROUP_ICON[g.key] ?? "file"} className={`h-[18px] w-[18px] ${isActive ? "text-vault-gold" : "text-vault-muted"}`} />
                   <span className="flex min-w-0 flex-col leading-tight min-[901px]:flex-1 min-[901px]:py-1.5">
-                    <span>{g.label}</span>
+                    <span>{g.label} <span lang="bn" className="block text-[0.72rem] font-normal text-vault-muted min-[901px]:ml-1 min-[901px]:inline min-[901px]:text-[0.8rem]">{g.bn}</span></span>
                     {count !== null && count > 0 && (
                       <span title={countTitle(g.countKey!)} className="mt-0.5 hidden text-[0.7rem] font-medium tabular-nums text-vault-muted min-[901px]:block">
                         {countText(g.countKey!, count)}
@@ -96,7 +96,7 @@ export default function DashboardSidebar({
           <div className="rounded-xl border border-hairline bg-surface px-3.5 py-3 shadow-card">
             <p className="break-words text-sm font-semibold leading-snug text-vault-ink">{foot.workspaceName}</p>
             <p className="mt-0.5 text-xs text-vault-muted">{foot.statusLine}</p>
-            {role === "admin" && foot.nextStep && (
+            {role === "admin" && foot.nextStep && pathname !== "/dashboard" && (
               <a href={foot.nextStep.href} className="mt-2.5 block text-xs font-semibold text-vault-gold hover:text-vault-goldsoft">
                 <span className="mb-1.5 block h-1 overflow-hidden rounded-full bg-accent-soft" aria-hidden="true"><span className="block h-full rounded-full bg-vault-gold" style={{ width: `${Math.round((foot.doneCount / Math.max(1, foot.totalSteps)) * 100)}%` }} /></span>
                 Setup {foot.doneCount} of {foot.totalSteps} · Next: {foot.nextStep.label} →

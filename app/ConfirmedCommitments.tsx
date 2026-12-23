@@ -47,7 +47,7 @@ export default function ConfirmedCommitments({ rows }: { rows: ConfirmedRow[] })
     };
   }, []);
   if (rows.length === 0) {
-    return <p className="text-sm text-vault-muted">None open. A commitment appears here after the retailer answers a proposal (their link, or staff-attested in person).</p>;
+    return <p className="text-sm text-vault-muted">No shop has agreed a date yet. Open Follow-up, talk with the shop and save the date they choose. It appears here when they say yes.</p>;
   }
   const today = dhakaTodayISO();
   function pick(id: number) {

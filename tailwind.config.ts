@@ -4,6 +4,8 @@ export default {
   content: ["./app/**/*.{ts,tsx}", "./lib/**/*.{ts,tsx}"],
   theme: {
     extend: {
+      // Small text was 12px: hard to read on a cheap phone in daylight.
+      fontSize: { xs: ["0.8125rem", { lineHeight: "1.15rem" }] },
       colors: {
         // v0.27.0 — light neutral palette: soft grey-green page, white
         // cards, dark ink, one restrained teal-green accent (contrast is

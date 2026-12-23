@@ -21,13 +21,13 @@ test("D3: sidebar badges say what they count", () => {
   assert.doesNotMatch(sidebar, /`\$\{n\} due`/);
   assert.match(sidebar, /including bills not due yet and held or disputed bills/);
   // Agreements counts invoices needing a person, not open commitments.
-  assert.match(sidebar, /`\$\{n\} human review`/);
+  assert.match(sidebar, /`\$\{n\} to sort out`/);
   assert.match(sidebar, /not open commitments/);
   // TopBar: assigned count plus a human-review count that includes
   // unassigned cases, so (0) never hides waiting cases.
   const ui = read("app/dashboard/ui.tsx");
   assert.match(ui, /sidebarCounts\(me\.distributorId\)\)\.disputes/);
-  assert.match(ui, /Human review \(\{humanReview\}\)/);
+  assert.match(ui, /To sort out \(\{humanReview\}\)/);
   assert.match(ui, /including cases not assigned to anyone yet/);
   // Invoice creation refreshes the route (layout/badges included).
   const forms = read("app/AddForms.tsx");

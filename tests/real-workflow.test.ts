@@ -513,7 +513,7 @@ test("5: dashboard shows the pending list with an owner-only Confirm, and staff 
   assert.match(pageSrc, /pendingCash=\{pendingCash\}/, "and passed to the blocks once");
   assert.match(pageSrc, /trxNotes=\{await listBkashTrxNotes\(distributorId\)\}/, "noted transaction numbers are loaded server-side, tenant-scoped (v0.11.16)");
   const settlementSrc = readFileSync(path.join(process.cwd(), "app", "SettlementBlocks.tsx"), "utf8");
-  assert.match(settlementSrc, /Cash waiting for owner confirmation/, "pending-cash section exists");
+  assert.match(settlementSrc, /Cash to confirm \(/, "pending-cash section exists");
   assert.match(settlementSrc, /Confirm — count it as paid/, "owner Confirm button exists");
   assert.match(settlementSrc, /Recorded — waiting for owner confirmation/, "staff see the wait, no button");
   assert.match(settlementSrc, /The owner must confirm it before/, "cash copy says plainly the owner must confirm");

@@ -38,7 +38,7 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
   const sp = await searchParams;
   const t = intelligenceStrings("en");
   const { distributorId, role } = await dashboardSession();
-  if (!canViewOfficeReports(role)) return (<><TopBar section="close-out" hideTitle /><Page><PageHeader title={t.closeOutTitle} sub="Only the owner or an accountant can open Close-out & export." /></Page></>);
+  if (!canViewOfficeReports(role)) return (<><TopBar section="close-out" hideTitle /><Page><PageHeader title={t.closeOutTitle} sub="Only the owner or an accountant can open Daily totals & export." /></Page></>);
   const today = dhakaToday();
   // v0.26.0: a period the owner asked for is either used exactly or
   // refused — never silently swapped for "the last 30 days" with the

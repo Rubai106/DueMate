@@ -123,7 +123,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
     ? <span className="block text-xs text-vault-muted">moved from {formatDateBD(origDue.get(i.id)!)} because the delivery was late</span> : null;
   const evidence = (n: string) => `/dashboard/evidence?invoice=${encodeURIComponent(n)}`;
   const jumps: [string, string, number | null][] = [["invoices", "Invoices", p.invoices.length], ["payments", "Payments", rec.payments.length + rec.bkashAttempts.length + rec.unallocated.length],
-    ["agreements", "Agreements", rec.proposals.length + rec.commitments.length + ours.length], ["disputes", "Disputes", rec.disputes.length], ["follow-ups", "Activity", rec.followUps.length], ["contact", "Contact", null]];
+    ["agreements", "Promises", rec.proposals.length + rec.commitments.length + ours.length], ["disputes", "Disputes", rec.disputes.length], ["follow-ups", "Activity", rec.followUps.length], ["contact", "Contact", null]];
   return (
     <>
       <TopBar section="retailers" hideTitle />
@@ -139,10 +139,10 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
           </span>}
           actions={<>
             <ActionLink primary href={urgent ? `/dashboard/follow-up/${urgent.id}` : "#"} blocked={followBlocked}>Follow up</ActionLink>
-            <ActionLink href={urgent ? `/dashboard/follow-up/${urgent.id}?mode=visit` : "#"} blocked={followBlocked}>Record a visit</ActionLink>
-            <a className={secondaryBtn} href={`/dashboard/add-records?shopId=${p.shop.id}`}>Add invoice</a>
             <a className={secondaryBtn} href={`/dashboard/settlement?shopId=${p.shop.id}${urgent ? `&invoiceId=${urgent.id}` : ""}#record`}>Record cash</a>
+            <a className={secondaryBtn} href={`/dashboard/add-records?shopId=${p.shop.id}`}>Add invoice</a>
             <a className={secondaryBtn} href={`/statement/${p.shop.id}`}>Statement</a>
+            <ActionLink href={urgent ? `/dashboard/follow-up/${urgent.id}?mode=visit` : "#"} blocked={followBlocked}>Record a visit</ActionLink>
           </>} />
 
         <div className="mt-4 grid gap-2 empty:hidden">
@@ -166,10 +166,10 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
 
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
           <StatTile label="Owed" value={formatTaka(m.owed)} hint={`${m.open_invoices} unpaid bill${m.open_invoices === 1 ? "" : "s"}`} />
-          <StatTile label="Overdue" value={formatTaka(m.overdue)} tone={m.overdue > 0 ? "warn" : undefined} hint={m.disputed > 0 ? `${formatTaka(m.disputed)} disputed` : `${m.overdue_invoices} late bill${m.overdue_invoices === 1 ? "" : "s"}`} />
-          <StatTile label="Pending — not counted" value={formatTaka(m.reported + pendingBkashTotal)} tone={m.reported + pendingBkashTotal > 0 ? "info" : undefined}
-            hint={[m.reported > 0 ? `${formatTaka(m.reported)} cash reported` : "", pendingBkashTotal > 0 ? `${formatTaka(pendingBkashTotal)} bKash in progress` : ""].filter(Boolean).join(" · ") || "Nothing waiting"} />
-          <StatTile label="Unallocated cash" value={formatTaka(unallocatedTotal)} hint={unallocatedTotal > 0 ? "Confirmed, not on a bill yet" : "None"} href={rec.unallocated[0] ? `/dashboard/settlement?cash=${rec.unallocated[0].id}` : undefined} tone={unallocatedTotal > 0 ? "warn" : undefined} />
+          <StatTile label="Late" value={formatTaka(m.overdue)} tone={m.overdue > 0 ? "warn" : undefined} hint={m.disputed > 0 ? `${formatTaka(m.disputed)} disputed` : `${m.overdue_invoices} late bill${m.overdue_invoices === 1 ? "" : "s"}`} />
+          {m.reported + pendingBkashTotal > 0 && <StatTile label="Waiting to be confirmed" value={formatTaka(m.reported + pendingBkashTotal)} tone="info"
+            hint={[m.reported > 0 ? `${formatTaka(m.reported)} cash reported` : "", pendingBkashTotal > 0 ? `${formatTaka(pendingBkashTotal)} bKash in progress` : ""].filter(Boolean).join(" · ")} />}
+          {unallocatedTotal > 0 && <StatTile label="Cash not on a bill yet" value={formatTaka(unallocatedTotal)} hint="Confirmed — choose the bill" href={rec.unallocated[0] ? `/dashboard/settlement?cash=${rec.unallocated[0].id}` : undefined} tone="warn" />}
         </div>
 
         {/* v0.27.0: jump links to the sections below (same page, same order). */}
@@ -269,18 +269,18 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
             </Card>
           )}
 
-          <Card id="agreements" title="Agreements">
+          <Card id="agreements" title="Promises to pay">
             <div className="grid gap-5">
-              {rec.proposals.length + rec.commitments.length === 0 && <p className="text-sm text-vault-muted">No proposals or confirmed commitments yet.</p>}
+              {rec.proposals.length + rec.commitments.length === 0 && <p className="text-sm text-vault-muted">No promise to pay yet.</p>}
               {rec.proposals.length > 0 && (
-                <Group title="Proposals — the retailer answers">
+                <Group title="Waiting for the shop’s yes">
                   {rec.proposals.slice(0, 10).map((x) => (
                     <Line key={x.id} amount={x.amount} what={<>by {formatDateBD(x.date)} · {x.invoice}</>} date={`${x.by}, ${x.channel.replace("_", " ")}`}
                       end={<Chip tone={x.status === "awaiting_retailer" ? "info" : x.status === "confirmed" ? "ok" : "muted"}>{PROPOSAL_STATE[x.status] ?? x.status}{x.decidedVia === "retailer-in-person" ? " (in person)" : x.decidedVia === "retailer-link" ? " (their link)" : ""}</Chip>} />))}
                 </Group>
               )}
               {rec.commitments.length > 0 && (
-                <Group title="Confirmed commitments — original terms">
+                <Group title="Agreed dates">
                   {rec.commitments.slice(0, 10).map((x) => (
                     <Line key={x.id} amount={x.amount} what={<>by {formatDateBD(x.date)}</>} date={x.invoice}
                       end={<Chip tone={x.status === "LOCKED" && x.date < todayISO ? "warn" : x.status === "KEPT" ? "ok" : x.status === "BROKEN" ? "stop" : x.status === "REVIEW" ? "info" : "muted"}>

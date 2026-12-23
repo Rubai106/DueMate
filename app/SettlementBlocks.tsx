@@ -284,13 +284,16 @@ export default function SettlementBlocks({
  // v0.28.0: two columns — checking cash (the owner's first job) and whatever
  // the page passes next to it on the left, one tabbed "record" card on the
  // right. Before, all four panels were open at once with a reject form per row.
+ // With nothing to check, the form is the page: no empty boxes beside it.
+ const showVerify = visiblePending.length > 0 || Boolean(confirmMsg);
+ const hasLeft = showVerify || Boolean(before) || Boolean(after);
  return (
- <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
- <div className="grid min-w-0 gap-5">
+ <div className={`grid grid-cols-[minmax(0,1fr)] items-start gap-5 ${hasLeft ? "xl:grid-cols-[minmax(0,1fr)_400px]" : "max-w-2xl"}`}>
+ {hasLeft && <div className="grid min-w-0 gap-5">
  {before}
- <section id="verify" aria-labelledby="verify-h" className={`${blockCls} scroll-mt-4`}>
+ {showVerify && <section id="verify" aria-labelledby="verify-h" className={`${blockCls} scroll-mt-4`}>
  <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3">
- <h2 id="verify-h" className={blockTitle}>Cash waiting for owner confirmation ({visiblePending.length})</h2>
+ <h2 id="verify-h" className={blockTitle}>Cash to confirm ({visiblePending.length})</h2>
  {visiblePending.length > 0 && <Chip tone="warn">Not counted yet</Chip>}
  </header>
  <div aria-live="polite">
@@ -371,12 +374,12 @@ export default function SettlementBlocks({
  </button>
  </div>
  )}
- </section>
+ </section>}
  {after}
- </div>
+ </div>}
 
  <section id="record" aria-labelledby="record-h" className={`${blockCls} scroll-mt-4`}>
- <header className="border-b border-hairline px-4 py-3"><h2 id="record-h" className={blockTitle}>Record cash or a bKash number</h2></header>
+ <header className="border-b border-hairline px-4 py-3"><h2 id="record-h" className={blockTitle}>Write down money you received <span lang="bn" className="font-normal text-vault-muted">টাকা পেয়েছি</span></h2></header>
  <div className="px-4 py-4">
  <div role="group" aria-label="What to record" className="grid grid-cols-3 gap-1 rounded-lg bg-[#eef1ef] p-1">
  {TASKS.map(([k, name]) => (
@@ -393,9 +396,9 @@ export default function SettlementBlocks({
  {task === "bill" && hasInvoices && (
  <form className="mt-4 grid gap-4" onSubmit={(e) => { e.preventDefault(); void cashRecord(); }}>
  <p className="text-sm leading-relaxed text-vault-muted">
- Recorded cash is <b className="font-semibold text-vault-ink">reported</b>, not paid. The owner must confirm it before the bill counts it.
+ The owner must confirm it before the bill goes down.
  </p>
- <BillPicker label="Invoice — Cash" bills={openInvoices} value={cashSelId}
+ <BillPicker label="Which bill?" bills={openInvoices} value={cashSelId}
  onPick={(id) => { sessionStorage.removeItem(commandSlot("invoice")); setCashInvId(id); setCashMsg(null); }} />
  <label className={fieldLabel}>
  Cash amount in taka

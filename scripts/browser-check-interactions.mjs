@@ -306,7 +306,7 @@ for (const { width, height, label } of [
     // --- Record cash, then owner-confirm it, in Settlement ---
     await step(`record + confirm cash via UI ${label}`, async () => {
       await page.goto(base + "/dashboard/settlement", { waitUntil: "networkidle" });
-      const invoiceSelect = page.getByLabel("Invoice — Cash");
+      const invoiceSelect = page.getByLabel("Which bill?");
       await invoiceSelect.waitFor();
       const invoiceId = await invoiceSelect.evaluate((sel, number) => {
         const opt = [...sel.options].find((o) => o.textContent.includes(number));

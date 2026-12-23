@@ -239,8 +239,8 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
   const allocation = (
     <section key="allocation" id="cash-review" aria-label="Cash allocation" className={`${panel} scroll-mt-4 break-words text-sm`}>
       <header className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 ${unassigned.length > 0 || params?.cash ? "border-b border-hairline" : ""}`}>
-        <h2 className="text-[0.95rem] font-semibold">Confirmed cash awaiting allocation ({unassigned.length})</h2>
-        {unassigned.length > 0 ? <Chip tone="warn">Unallocated — reduces no bill</Chip> : <span className="text-vault-muted">No confirmed cash waiting for an invoice.</span>}
+        <h2 className="text-[0.95rem] font-semibold">Confirmed cash — which bill is it for? ({unassigned.length})</h2>
+        {unassigned.length > 0 ? <Chip tone="warn">Not on a bill yet</Chip> : <span className="text-vault-muted">No confirmed cash waiting for an invoice.</span>}
       </header>
       {unassigned.length > 0 && <>
         <ul className="divide-y divide-hairline">
@@ -309,12 +309,16 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
           v0.28.0: then the owner's order of work: check cash, put confirmed
           cash on a bill, look at bKash, and the record of everything last. */}
       <PageHeader title="Payments" sub={bkashText} />
+      {pendingCash.length + unassigned.length + bkashWaiting === 0 ? (
+        <p className="mb-4 mt-3 text-sm">Received in {month}: <b className="font-mono font-semibold tabular-nums">{formatTaka(monthVerified.amount)}</b> <span className="text-vault-muted">· nothing waiting to be confirmed</span></p>
+      ) : <>
+      {/* Only figures that ask for something; the month's total always shows. */}
       <div className="mb-5 mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Cash to verify" value={formatTaka(pendingCash.reduce((t, p) => t + p.amount, 0))} hint={`${pendingCash.length} reported, not counted`} tone={pendingCash.length ? "warn" : undefined} href="#verify" />
-        <StatTile label="Unallocated cash" value={formatTaka(unassigned.reduce((t, p) => t + remainderOf(p), 0))} hint={`${unassigned.length} confirmed, not on a bill`} tone={unassigned.length ? "warn" : undefined} href="#cash-review" />
-        <StatTile label="bKash in progress" value={bkashWaiting} hint="Started, not confirmed or counted" tone={bkashWaiting ? "warn" : undefined} href={me.role === "admin" ? "#bkash" : undefined} />
-        <StatTile label={`Verified in ${month}`} value={formatTaka(monthVerified.amount)} hint={`${monthVerified.count} payment${monthVerified.count === 1 ? "" : "s"} counted`} tone={monthVerified.amount ? "ok" : undefined} />
-      </div>
+        {pendingCash.length > 0 && <StatTile label="Cash to confirm" value={formatTaka(pendingCash.reduce((t, p) => t + p.amount, 0))} hint={`${pendingCash.length} reported, not counted`} tone="warn" href="#verify" />}
+        {unassigned.length > 0 && <StatTile label="Cash not on a bill yet" value={formatTaka(unassigned.reduce((t, p) => t + remainderOf(p), 0))} hint={`${unassigned.length} confirmed — choose the bill`} tone="warn" href="#cash-review" />}
+        {bkashWaiting > 0 && <StatTile label="bKash not finished" value={bkashWaiting} hint="Started, not confirmed or counted" tone="warn" href={me.role === "admin" ? "#bkash" : undefined} />}
+        <StatTile label={`Received in ${month}`} value={formatTaka(monthVerified.amount)} hint={`${monthVerified.count} payment${monthVerified.count === 1 ? "" : "s"} confirmed`} tone={monthVerified.amount ? "ok" : undefined} />
+      </div></>}
 
       <SettlementBlocks
         openInvoices={openInvoices}
@@ -328,7 +332,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
         initialInvoiceId={wantInvoice?.id ?? 0}
         initialShopId={wantShopId || (wantInvoice?.shop_id ?? 0)}
         before={params?.cash ? allocation : null}
-        after={params?.cash ? null : allocation}
+        after={params?.cash || unassigned.length === 0 ? null : allocation}
         finder={finder}
       />
 
@@ -339,11 +343,11 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
             or close it with a note saying how the money was handled
             (refunded offline, written off). Staff see nothing here;
             the route enforces the same owner-only rule. */}
-        {me.role === "admin" && (
-          <section id="bkash" aria-labelledby="bkash-h" className={`${panel} scroll-mt-4 ${bkashOpen > 0 ? "" : "flex flex-wrap items-center justify-between"}`}>
-            <header className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 ${bkashOpen > 0 ? "border-b border-hairline" : ""}`}>
+        {me.role === "admin" && bkashOpen > 0 && (
+          <section id="bkash" aria-labelledby="bkash-h" className={`${panel} scroll-mt-4`}>
+            <header className={`flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3`}>
               <h2 id="bkash-h" className="text-[0.95rem] font-semibold">bKash reconciliation ({bkashAttemptsToRecheck.length + openReconciliations.length})</h2>
-              {bkashOpen > 0 && <Chip tone="warn">Needs a check</Chip>}
+              <Chip tone="warn">Needs a check</Chip>
             </header>
             <div className="px-4 py-3">
               <BkashReconciliationPanel
@@ -392,7 +396,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
         {onRecord.length > 0 && (
           <section aria-labelledby="on-record-h" className={panel}>
             <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-hairline px-4 py-2">
-              <h2 id="on-record-h" className="text-[0.95rem] font-semibold">Payments on record ({real.length})</h2>
+              <h2 id="on-record-h" className="text-[0.95rem] font-semibold">All payments ({real.length})</h2>
               {/* One state per payment (v0.11.16) — recorded, confirmed,
                   matched or settled — with what each one means. */}
               <Disclosure summary="What each state means" className="max-w-3xl">

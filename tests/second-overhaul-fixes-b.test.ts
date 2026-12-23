@@ -125,7 +125,7 @@ test("10: profile money rail drops zero rows and repeated definitions", () => {
   // v0.26.0: the money rail became four fixed tiles (owed, overdue,
   // pending — not counted, unallocated cash); no per-row definitions.
   assert.match(profile, /<StatTile label="Owed"/);
-  assert.match(profile, /<StatTile label="Pending — not counted"/);
+  assert.match(profile, /<StatTile label="Waiting to be confirmed"/);
   assert.doesNotMatch(profile, /<dt title=\{help\}>\{label\}<span/);
   // invoices before the rail on mobile
   // v0.28.0: the shared WithRail frame renders the rail after the main column.
