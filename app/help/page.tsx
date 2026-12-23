@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { HELP } from "@/lib/help-copy";
 import { supportContact } from "@/lib/support";
-import Wordmark from "../Wordmark";
+import SiteHeader from "../SiteHeader";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Help — DueMate", description: "Short steps for owners, staff, SRs and shopkeepers." };
@@ -13,18 +13,13 @@ export default async function HelpPage({ searchParams }: { searchParams: Promise
   const toc = [...t.sections.map((s) => [s.id, s.title]), ["contact", t.contact]];
   return (
     <div lang={lang} className="min-h-screen bg-surface font-body text-ink">
-      <header className="border-b border-hairline">
-        <div className="mx-auto flex h-16 max-w-[1080px] items-center justify-between px-5 sm:px-8">
-          <Wordmark size="md" />
-          <nav aria-label="Help" className="flex gap-5"><a href={t.otherHref} className={LINK}>{t.other}</a><a href="/login" className={LINK}>{lang === "bn" ? "সাইন ইন" : "Sign in"}</a></nav>
-        </div>
-      </header>
+      <SiteHeader label="Help" links={[[t.otherHref, t.other, lang === "bn" ? "en" : "bn"], ["/login", lang === "bn" ? "সাইন ইন" : "Sign in"]]} />
       <div className="mx-auto grid max-w-[1080px] gap-x-16 px-5 pb-24 pt-10 sm:px-8 lg:grid-cols-[13rem_minmax(0,1fr)]">
         <nav aria-label={t.contents} className="mb-8 lg:sticky lg:top-8 lg:mb-0 lg:self-start">
           <ul className="flex flex-wrap gap-x-5 lg:block">{toc.map(([id, title]) => <li key={id}><a href={`#${id}`} className={LINK}>{title}</a></li>)}</ul>
         </nav>
         <main className="min-w-0 max-w-[44rem]">
-          <h1 className="text-[2rem] font-extrabold leading-tight tracking-[-0.02em] sm:text-[2.3rem]">{t.title}</h1>
+          <h1 className="text-[2.2rem] font-extrabold leading-tight tracking-[-0.03em] sm:text-[2.9rem]">{t.title}</h1>
           <p className="mt-2 text-muted">{t.sub}</p>
           {t.sections.map((s) => (
             <section key={s.id} id={s.id} className="mt-9 scroll-mt-6">

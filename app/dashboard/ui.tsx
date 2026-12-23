@@ -81,21 +81,22 @@ export async function TopBar({ section, hideTitle = false }: { section: string; 
       : 0;
   const demoData = served && me.loggedIn && me.distributorId !== undefined && await isSampleScopeWorkspace(me.distributorId);
   return (
-    <>
+    <div className="flex flex-col">
       {/* v0.25.0: sample data is a full-width banner, never a small badge —
           nobody should mistake invented shops for real money. */}
       {demoData && (
-        <p role="note" className="border-b border-[#ecd894] bg-[#fdf6e2] px-5 py-1.5 text-[0.8rem] text-[#5c4200] min-[901px]:px-7">
+        <p role="note" className="border-b border-[#ecd894] max-[900px]:order-1 bg-[#fdf6e2] px-5 py-1.5 text-[0.8rem] text-[#5c4200] min-[901px]:px-7">
           <b className="font-semibold">Sample data.</b> These shops and payments are not real.
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-surface px-4 py-1.5 sm:px-5 min-[901px]:px-7">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-surface px-4 py-1.5 max-[900px]:bg-accent-deep max-[900px]:text-white max-[900px]:[&_.truncate]:text-white/80 max-[900px]:[&_b]:text-white sm:px-5 min-[901px]:px-7">
         {/* Every dashboard page exposes one h1; the overview renders its own. */}
         {section !== "overview" && !hideTitle && <h1 className="sr-only">{section.charAt(0).toUpperCase() + section.slice(1)}</h1>}
         {/* v0.28.0: where you are, in the bar's own empty space — it used to
             take a third header row above the tabs. */}
+        <a href="/dashboard" aria-label="DueMate, Today" className="grid h-11 w-9 shrink-0 place-items-center focus-visible:outline-accent-sun min-[901px]:hidden"><span aria-hidden="true" className="grid h-9 w-9 place-items-center rounded-lg bg-accent-sun text-lg font-extrabold text-accent-deep">D</span></a>
         <SectionName />
-        <div className="flex w-full min-w-0 max-w-full items-center justify-between gap-x-3 gap-y-1 sm:w-auto sm:flex-wrap">
+        <div className="flex min-w-0 max-w-full flex-1 sm:flex-none items-center justify-between gap-x-3 gap-y-1 sm:flex-wrap">
           {/* "Assigned to you (N)" (audit J-P1-12): always shown — zero is an
               answer, and a staff member otherwise never learns they own a case. */}
           {me.loggedIn && (
@@ -112,8 +113,8 @@ export async function TopBar({ section, hideTitle = false }: { section: string; 
           <div className="order-first min-w-0 flex-1 sm:order-none sm:w-auto sm:flex-none"><StaffBar initialMe={me} /></div>
         </div>
       </div>
-      {served ? <SectionTabs role={String(me.role ?? "")} /> : null}
-    </>
+      {served ? <div className="max-[900px]:order-2"><SectionTabs role={String(me.role ?? "")} /></div> : null}
+    </div>
   );
 }
 

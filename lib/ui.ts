@@ -17,7 +17,7 @@
 // background). The default outline is removed by focus:outline-none,
 // so focus must not rely on the border alone.
 export const inputCls =
-  "w-full min-w-0 rounded-lg bg-vault-navy3 border border-hairline px-3 py-2 text-sm text-vault-ink placeholder:text-vault-muted/60 focus:outline-none focus:border-vault-gold focus-visible:ring-2 focus-visible:ring-vault-gold focus-visible:ring-offset-2 focus-visible:ring-offset-[#f4f6f5]";
+  "w-full min-w-0 rounded-lg bg-vault-navy3 border border-hairline px-3.5 py-2.5 text-[0.95rem] text-vault-ink placeholder:text-vault-muted/60 focus:outline-none focus:border-vault-gold focus-visible:ring-2 focus-visible:ring-vault-gold focus-visible:ring-offset-2 focus-visible:ring-offset-[#f4f6f5]";
 
 export const goldBtn =
   "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-vault-gold px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-vault-goldsoft disabled:cursor-not-allowed disabled:bg-black/[0.06] disabled:text-vault-muted/60";

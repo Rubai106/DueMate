@@ -11,9 +11,7 @@ import { todayActions } from "@/lib/today";
 import { TopBar } from "./ui";
 import { formatTaka } from "@/lib/format";
 import { contactStatusForShops } from "@/lib/contact-status";
-import { Card, Chip, Empty, Icon, Page, PageHeader, StatTile, moneyCls, tableCls, thCls } from "./kit";
-
-import type { IconName } from "./icons";
+import { Avatar, Card, Chip, Empty, Page, PageHeader, StatTile, moneyCls, tableCls, thCls } from "./kit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -38,10 +36,10 @@ const rowLink = "hover:bg-[#f7f9f8] focus-visible:outline-none focus-visible:rin
 const row = "border-b border-hairline last:border-b-0 hover:bg-[#f7f9f8] [&>td]:align-middle";
 const nameLink = "flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded font-semibold hover:text-vault-goldsoft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold";
 
-const JOBS: { href: string; icon: IconName; en: string; bn: string }[] = [
-  { href: "/dashboard/queue", icon: "followup", en: "Ask for dues", bn: "বাকি টাকা চান" },
-  { href: "/dashboard/settlement#record", icon: "money", en: "Write down cash", bn: "টাকা পেয়েছি, লিখি" },
-  { href: "/dashboard/add-records", icon: "file", en: "Add a shop or bill", bn: "দোকান বা বিল যোগ" },
+const JOBS: { href: string; en: string; bn: string }[] = [
+  { href: "/dashboard/queue", en: "Ask for dues", bn: "বাকি টাকা চান" },
+  { href: "/dashboard/settlement#record", en: "Write down cash", bn: "টাকা পেয়েছি, লিখি" },
+  { href: "/dashboard/add-records", en: "Add a shop or bill", bn: "দোকান বা বিল যোগ" },
 ];
 
 /** One figure of the money strip: label left / amount right on phones, stacked from md. */
@@ -120,16 +118,16 @@ export default async function Today() {
           {JOBS.map((j, k) => {
             const main = k === (owing ? 0 : 2) && (owing || !showChecklist);
             return (
-              <a key={j.href} href={j.href} className={`flex min-h-16 items-center gap-3 rounded-xl border px-4 py-3 shadow-card transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold focus-visible:ring-offset-2 ${main ? "border-vault-gold bg-vault-gold text-white hover:bg-vault-goldsoft" : "border-hairline bg-surface text-vault-ink hover:border-vault-gold"}`}>
-                <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg ${main ? "bg-white/15" : "bg-accent-soft text-accent"}`}><Icon name={j.icon} className="h-5 w-5" /></span>
-                <span className="min-w-0"><span className="block text-base font-semibold leading-tight">{j.en}</span><span lang="bn" className={`block text-sm ${main ? "text-white/90" : "text-vault-muted"}`}>{j.bn}</span></span>
+              <a key={j.href} href={j.href} className={`flex min-h-[4.5rem] items-center justify-between gap-3 rounded-xl border px-5 py-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold focus-visible:ring-offset-2 ${main ? "border-vault-gold bg-vault-gold text-white hover:bg-vault-goldsoft" : "border-hairline bg-surface text-vault-ink hover:border-vault-gold"}`}>
+                <span className="min-w-0"><span className="block text-[1.1rem] font-bold leading-tight tracking-[-0.01em]">{j.en}</span><span lang="bn" className={`mt-0.5 block text-[0.95rem] ${main ? "text-white/90" : "text-vault-muted"}`}>{j.bn}</span></span>
+                <span aria-hidden="true" className={`text-xl ${main ? "text-accent-sun" : "text-vault-gold"}`}>→</span>
               </a>
             );
           })}
         </nav>
 
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <StatTile label="Owed to you" value={fig(formatTaka(m.owed))} hint={`${shopsOwing} retailer${shopsOwing === 1 ? " owes" : "s owe"} money`} href="/dashboard/retailers" />
+          <StatTile label="Owed to you" strong value={fig(formatTaka(m.owed))} hint={`${shopsOwing} retailer${shopsOwing === 1 ? " owes" : "s owe"} money`} href="/dashboard/retailers" />
           <StatTile label="Late" value={fig(formatTaka(m.overdue))} tone={m.overdue > 0 ? "warn" : undefined} hint={`${m.overdue_invoices} late bill${m.overdue_invoices === 1 ? "" : "s"}`} href="/dashboard/queue" />
           <StatTile label={`Received in ${monthLabel}`} value={fig(formatTaka(received.amount))} tone={received.amount > 0 ? "ok" : undefined} hint={`${received.count} confirmed payment${received.count === 1 ? "" : "s"}`} href="/dashboard/settlement" />
           <StatTile label="Promised by today" value={fig(dueToday.length)} hint={dueToday.length ? `${formatTaka(dueToday.reduce((t, r) => t + Number(r.amount), 0))} promised, not paid yet` : "Nothing promised"} href="/dashboard/promises#confirmed" />
@@ -167,7 +165,7 @@ export default async function Today() {
                       return (
                         <tr key={id} className={row}>
                           <td className="px-3 py-1 pl-4">
-                            <a href={`/dashboard/shops/${id}`} className={nameLink}>{nameOf.get(id) ?? `Retailer ${id}`}
+                            <a href={`/dashboard/shops/${id}`} className={nameLink}><span className="max-sm:hidden"><Avatar size="sm" name={nameOf.get(id) ?? `Retailer ${id}`} /></span>{nameOf.get(id) ?? `Retailer ${id}`}
                               {c?.phoneState === "invalid" && <Chip tone="warn">Invalid phone</Chip>}
                               {p.disputed > 0 && <Chip tone="stop">Dispute — bill paused</Chip>}
                             </a>
@@ -191,7 +189,7 @@ export default async function Today() {
                   <tbody>
                     {dueCommitments.rows.map((r) => (
                       <tr key={r.id} className={row}>
-                        <td className="px-3 py-1 pl-4"><a className={nameLink} href={`/dashboard/shops/${r.shop_id}`}>{r.name}</a></td>
+                        <td className="px-3 py-1 pl-4"><a className={nameLink} href={`/dashboard/shops/${r.shop_id}`}><span className="max-sm:hidden"><Avatar size="sm" name={String(r.name)} /></span>{r.name}</a></td>
                         <td className="hidden whitespace-nowrap px-3 text-vault-muted sm:table-cell">{r.number}</td>
                         <td className="whitespace-nowrap px-3">{String(r.d) < todayISO ? <Chip tone="stop">Missed {formatDateBD(String(r.d))}</Chip> : String(r.d) === todayISO ? <Chip tone="warn">Due today</Chip> : formatDateBD(String(r.d))}</td>
                         <td className={`whitespace-nowrap px-3 pr-4 ${moneyCls}`}>{formatTaka(Number(r.amount))}</td>

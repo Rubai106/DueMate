@@ -33,10 +33,10 @@ export default async function AdminPage() {
 
   const frame = (body: React.ReactNode) => (
     <div className="min-h-screen bg-vault-navy font-vaultbody text-vault-ink antialiased">
-      <header className="border-b border-hairline bg-surface">
+      <header className="bg-accent-deep text-white">
         <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-5 min-[901px]:px-7">
-          <Wordmark size="md" href="/dashboard" />
-          <a href="/dashboard" className="inline-flex min-h-11 items-center text-sm font-semibold text-vault-muted hover:text-vault-ink">← Back to the dashboard</a>
+          <Wordmark size="md" href="/dashboard" dark />
+          <a href="/dashboard" className="inline-flex min-h-11 items-center text-sm font-semibold text-white/85 hover:text-white">← Back to the dashboard</a>
         </div>
       </header>
       <main><Page>{body}</Page></main>

@@ -5,7 +5,7 @@ import { matchesQuery } from "@/lib/search-filter";
 import { copyText } from "../lib/clipboard.ts";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { ghostBtn, goldBtn, inputCls } from "@/lib/ui";
-import { Card, Disclosure } from "./dashboard/kit";
+import { Avatar, Card, Disclosure } from "./dashboard/kit";
 import { formatTaka, parseTakaInput, takaDigits } from "@/lib/format";
 import { OUTCOME_LABEL } from "./RoutesPanel";
 import DateInput from "./DateInput";
@@ -246,6 +246,7 @@ export default function SrWorkspace() {
                     <li key={s.id}>
                       <button type="button" className={`flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-[#fafcfb] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vault-gold ${on ? "bg-accent-soft/60" : ""}`}
                         aria-expanded={wide ? undefined : on} aria-current={wide && on ? "true" : undefined} onClick={() => pick(s.id)}>
+                        <Avatar name={s.name} />
                         <span className="min-w-0 flex-1">
                           <span className="block font-semibold leading-snug [overflow-wrap:anywhere]">{s.name}</span>
                           <span className="block text-xs text-vault-muted">{s.maxLate > 0 ? late(s.maxLate) : next ? `Due ${formatDateBD(next)}` : "On hold"}{s.invoices.length > 1 ? ` · ${s.invoices.length} bills` : ""}</span>

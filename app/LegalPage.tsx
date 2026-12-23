@@ -1,5 +1,5 @@
 import { Children, cloneElement, isValidElement, type ReactElement } from "react";
-import Wordmark from "@/app/Wordmark";
+import SiteHeader from "@/app/SiteHeader";
 // Shared shell for /privacy and /terms (v0.21.2, final audit B1). Plain,
 // readable text pages in the site's colours — no decoration.
 // v0.28.0: a contents rail on wide screens (a folded list on phones), built
@@ -27,22 +27,14 @@ export default function LegalPage({
   const other = title === "Privacy" ? ["/terms", "Terms"] : ["/privacy", "Privacy"];
   return (
     <div className="min-h-screen bg-surface font-body text-ink">
-      <header className="border-b border-hairline">
-        <div className="mx-auto flex h-16 max-w-[1080px] items-center justify-between px-5 sm:px-8">
-          <Wordmark size="md" />
-          <nav aria-label="Legal" className="flex gap-5 text-sm font-medium">
-            <a href={other[0]} className="inline-flex min-h-11 items-center text-muted hover:text-accent">{other[1]}</a>
-            <a href="/login" className="inline-flex min-h-11 items-center text-muted hover:text-accent">Sign in</a>
-          </nav>
-        </div>
-      </header>
+      <SiteHeader label="Legal" links={[[other[0], other[1]], ["/login", "Sign in"]]} />
       <div className="mx-auto grid max-w-[1080px] gap-x-16 px-5 pb-24 pt-10 sm:px-8 lg:grid-cols-[13rem_minmax(0,1fr)]">
         <nav aria-label="On this page" className="hidden lg:sticky lg:top-8 lg:block lg:self-start">
           <p className="text-sm font-semibold">On this page</p>
           <ul className="mt-2 border-l border-hairline pl-4">{links}</ul>
         </nav>
         <main className="min-w-0 max-w-[44rem] text-[0.98rem] leading-[1.7] text-[#33403a] [&_b]:text-ink [&_h2]:mt-10 [&_h2]:scroll-mt-6 [&_h2]:text-[1.2rem] [&_h2]:font-bold [&_h2]:text-ink [&_li]:mt-2 [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:marker:text-[#9db0a6]">
-          <h1 className="text-[2rem] font-extrabold leading-tight tracking-[-0.02em] text-ink sm:text-[2.3rem]">{title}</h1>
+          <h1 className="text-[2.2rem] font-extrabold leading-tight tracking-[-0.03em] text-ink sm:text-[2.9rem]">{title}</h1>
           <p className="!mt-2 text-sm text-muted">
             Version {version} · last updated {updated}. Written to match what the software does today.
             A lawyer has not reviewed it yet.

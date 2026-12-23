@@ -8,7 +8,7 @@ import { dhakaTodayISO, formatDateBD } from "@/lib/dates";
 import { prioritise } from "@/lib/rules";
 import { orderWorklist, GROUP_LABEL, ORDER_RULE, type WorkGroup } from "@/lib/worklist";
 import { contactStatusForShops } from "@/lib/contact-status";
-import { Chip, Disclosure, Notice, Page, PageHeader, StatTile, moneyCls, primaryBtn, secondaryBtn, tableCls, tdCls, thCls, type Tone } from "../kit";
+import { Avatar, Chip, Disclosure, Notice, Page, PageHeader, StatTile, moneyCls, primaryBtn, secondaryBtn, tableCls, tdCls, thCls, type Tone } from "../kit";
 import { policyStatesForInvoices } from "@/lib/intelligence-db";
 import { TopBar } from "../ui";
 import { dashboardDistributorId } from "../tenant";
@@ -218,7 +218,7 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
                   </colgroup>
                   <thead className="hidden md:table-header-group">
                     <tr>
-                      <th scope="col" className={`${thCls} pl-4`}><span title="Position in the whole list">#</span></th><th scope="col" className={thCls}>Retailer and bill</th><th scope="col" className={thCls}>Overdue</th>
+                      <th scope="col" className={`${thCls} pl-4`}><span title="Position in the whole list">#</span></th><th scope="col" className={`${thCls} md:w-[26%]`}>Retailer and bill</th><th scope="col" className={thCls}>Overdue</th>
                       <th scope="col" className={thCls}>Contact</th><th scope="col" className={`${thCls} hidden xl:table-cell`}>History</th>
                       <th scope="col" className={`${thCls} text-right`}>Amount</th><th scope="col" className={`${thCls} pr-4 text-right`}>Action</th>
                     </tr>

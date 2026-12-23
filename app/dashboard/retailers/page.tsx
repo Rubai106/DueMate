@@ -7,7 +7,7 @@ import { inputCls, ghostBtn } from "@/lib/ui";
 import { TopBar } from "../ui";
 import { dashboardDistributorId } from "../tenant";
 import { contactStatusForShops } from "@/lib/contact-status";
-import { Chip, Page, PageHeader, moneyCls, primaryBtn, tableCls, tdCls, thCls, type Tone } from "../kit";
+import { Avatar, Chip, Page, PageHeader, moneyCls, primaryBtn, tableCls, tdCls, thCls, type Tone } from "../kit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -114,7 +114,7 @@ export default async function RetailersPage({ searchParams }: { searchParams?: P
           </div>
         ) : (
           <div className="mt-5 overflow-hidden rounded-xl border border-hairline bg-surface shadow-card">
-            <div className="grid gap-3 border-b border-hairline p-4 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] xl:items-center">
+            <div className="grid gap-3 border-b border-hairline p-4">
               <form method="get" action="/dashboard/retailers" role="search" className="flex min-w-0 max-w-xl items-end gap-2">
                 <label className="min-w-0 flex-1 text-sm">
                   <span className="sr-only">Find a retailer</span>
@@ -123,12 +123,12 @@ export default async function RetailersPage({ searchParams }: { searchParams?: P
                 <input type="hidden" className="hidden" name="show" value={show} />
                 <button type="submit" className={ghostBtn + " min-h-11"}>Search</button>
               </form>
-              <nav aria-label="Show" className="-mx-1 flex min-w-0 flex-wrap items-center gap-1.5 text-sm xl:justify-end">
+              <nav aria-label="Show" className="-mx-1 flex min-w-0 flex-wrap items-center gap-1 text-sm">
                 {SHOW.map(([k, label]) => {
                   const on = !query && show === k;
                   return (
                     <a key={k} href={"/dashboard/retailers?" + new URLSearchParams({ show: k, page: "1" })} aria-current={on ? "true" : undefined}
-                      className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold ${on ? "bg-accent-soft font-semibold text-vault-gold" : "text-vault-muted hover:bg-paper hover:text-vault-ink"}`}>
+                      className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 sm:px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold ${on ? "bg-accent-soft font-semibold text-vault-gold" : "text-vault-muted hover:bg-paper hover:text-vault-ink"}`}>
                       {label}<span className="text-xs tabular-nums">{counts[k]}</span></a>
                   );
                 })}
@@ -145,7 +145,7 @@ export default async function RetailersPage({ searchParams }: { searchParams?: P
                   {items.map(({ s, ...r }) => (
                     <li key={r.id}>
                       <a href={`/dashboard/shops/${s.id}`} className="grid gap-1 px-4 py-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vault-gold">
-                        <span className="flex items-start justify-between gap-3"><span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{r.name}</span><span className={`shrink-0 font-semibold ${moneyCls}`}>{formatTaka(r.p.owed)}</span></span>
+                        <span className="flex items-start justify-between gap-3"><span className="flex min-w-0 items-center gap-2.5 font-semibold"><Avatar size="sm" name={s.name} /><span className="min-w-0 [overflow-wrap:anywhere]">{r.name}</span></span><span className={`shrink-0 font-semibold ${moneyCls}`}>{formatTaka(r.p.owed)}</span></span>
                         <span className="flex items-start justify-between gap-3 text-xs text-vault-muted"><span>{r.next ?? "No date"}</span><span className="shrink-0 text-right">{r.p.overdue > 0 && r.p.overdue !== r.p.owed ? `${formatTaka(r.p.overdue)} overdue` : r.status}</span></span>
                         {(r.optedOut || cs(r.id)?.phoneState === "invalid") && <span className="flex flex-wrap gap-1.5">{r.optedOut}{cs(r.id)?.phoneState === "invalid" && r.phone}</span>}
                       </a>
@@ -167,9 +167,9 @@ export default async function RetailersPage({ searchParams }: { searchParams?: P
                   </thead>
                   <tbody>
                     {items.map(({ s, ...r }) => (
-                      <tr key={r.id} className="[&:last-child>td]:border-b-0 hover:bg-[#f7f9f8] [&>td]:py-0.5 [&>td]:align-middle">
+                      <tr key={r.id} className="[&:last-child>td]:border-b-0 hover:bg-[#f7f9f8] [&>td]:py-1.5 [&>td]:align-middle">
                         <td className={`${tdCls} pl-4`}>
-                          <span className="flex flex-wrap items-center gap-x-2">
+                          <span className="flex flex-wrap items-center gap-x-2.5"><Avatar size="sm" name={s.name} />
                             <a href={`/dashboard/shops/${s.id}`} className="inline-flex min-h-10 items-center rounded font-semibold hover:text-vault-goldsoft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold">{r.name}</a>{r.optedOut}
                           </span>
                         </td>

@@ -46,5 +46,5 @@ export default function SectionTabs({ role }: { role: string }) {
 /** The current destination's name, for the header bar. */
 export function SectionName() {
   const active = activeFor(usePathname() ?? "");
-  return <span className="hidden min-w-0 flex-1 truncate text-sm font-semibold text-vault-ink sm:block">{active?.group.label ?? ""}</span>;
+  return <span className="hidden min-w-0 flex-1 truncate text-sm font-semibold min-[901px]:text-vault-ink sm:block">{active?.group.label ?? ""}</span>;
 }

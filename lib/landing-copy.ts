@@ -13,6 +13,7 @@ export interface LandingCopy {
   steps: { title: string; sub: string; owed: string; sample: string; items: { title: string; chip: string; tone: Tone; lead: string; text: string; owed: string }[] };
   receipt: { label: string; word: string; check: string };
   roles: { title: string; items: { who: string; points: string[] }[] };
+  pieces: { waiting: string; confirm: string; rows: [string, string, string?][]; shop: string; cash: string; visit: string; receipt: string; left: string; stamp: string };
   start: { title: string; items: Pair[] };
   plans: { title: string; sub: string; month: string; trial: { name: string; price: string; points: string[] }; items: { name: string; price: string; points: string[] }[]; note: string };
   trust: { title: string; items: Pair[] };
@@ -64,6 +65,7 @@ const en: LandingCopy = {
     { who: "SR", points: ["Only their own route, made for a phone", "Record a visit or cash in a few taps", "No more end-of-day memory work"] },
     { who: "Retailer", points: ["Bangla or English, on any phone", "Confirm, dispute or choose a date", "Verified receipts for every payment"] },
   ] },
+  pieces: { waiting: "Cash waiting for you", confirm: "It arrived", rows: [["Bhai Bhai Store", "৳8,200"], ["Rahman Traders", "৳12,500"], ["Mayer Doa Store", "৳3,?50", "Not clear in the photo. Check this row."]], shop: "New Market Store", cash: "Cash received", visit: "Record visit", receipt: "Receipt · New Market Store", left: "৳5,000 still owed", stamp: "Verified" },
   start: { title: "Start in four steps", items: [
     ["Create your workspace", "Business name, your name, mobile number, password."],
     ["Bring in your dues", "Upload a sheet or photograph a page. You check every row before it is saved."],
@@ -143,6 +145,7 @@ const bn: LandingCopy = {
     { who: "এসআর", points: ["শুধু নিজের রুট, ফোনের জন্য তৈরি", "কয়েক চাপে ভিজিট বা নগদ লেখা", "দিন শেষে মনে করে লেখার ঝামেলা নেই"] },
     { who: "দোকানদার", points: ["বাংলা বা ইংরেজি, যেকোনো ফোনে", "নিশ্চিত করুন, আপত্তি জানান বা তারিখ দিন", "প্রতিটি টাকার যাচাই করা রসিদ"] },
   ] },
+  pieces: { waiting: "আপনার যাচাই বাকি", confirm: "টাকা পেয়েছি", rows: [["ভাই ভাই স্টোর", "৳8,200"], ["রহমান ট্রেডার্স", "৳12,500"], ["মায়ের দোয়া স্টোর", "৳3,?50", "ছবিতে স্পষ্ট নয়। সারিটি মিলিয়ে নিন।"]], shop: "নিউ মার্কেট স্টোর", cash: "নগদ পেয়েছি", visit: "ভিজিট লিখুন", receipt: "রসিদ · নিউ মার্কেট স্টোর", left: "৳5,000 এখনও বাকি", stamp: "যাচাই হয়েছে" },
   start: { title: "চার ধাপে শুরু", items: [
     ["ওয়ার্কস্পেস খুলুন", "ব্যবসার নাম, আপনার নাম, মোবাইল নম্বর, পাসওয়ার্ড।"],
     ["বাকির হিসাব আনুন", "শিট আপলোড করুন বা পাতার ছবি তুলুন। সেভ হওয়ার আগে প্রতিটি সারি আপনি দেখে নেবেন।"],
