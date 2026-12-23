@@ -57,7 +57,7 @@ const PAYMENTS_LIMIT = 300;
 // open under them, in the same table layout.
 const PAYMENTS_FIRST = 12;
 const STATE_TONE: Record<string, Tone> = { Recorded: "warn", Confirmed: "info", Matched: "ok", Settled: "ok", Reversed: "stop" };
-const panel = "min-w-0 rounded-xl border border-hairline bg-surface shadow-card";
+const panel = "min-w-0 rounded-2xl border border-hairline bg-surface";
 const pageLink = "inline-flex min-h-11 items-center px-1 text-sm font-semibold text-vault-gold hover:text-vault-goldsoft";
 export default async function SettlementPage({ searchParams }: { searchParams?: Promise<{ q?: string; cash?:string; offset?:string; bill?:string; shopId?:string; invoiceId?:string }> }) {
   const pickerQuery = ((await searchParams)?.q ?? "").trim().toLowerCase().slice(0, 80);
@@ -194,9 +194,9 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
       <caption className="sr-only">Payments: retailer and bill, how it was received, date, amount and state</caption>
       <thead className="hidden sm:table-header-group">
         <tr>
-          <th scope="col" className={`${thCls} w-[32%] !pl-4`}>Retailer and bill</th>
-          <th scope="col" className={thCls}>How</th>
-          <th scope="col" className={`${thCls} hidden w-32 lg:table-cell`}>Date</th>
+          <th scope="col" className={`${thCls} !pl-4`}>Retailer and bill</th>
+          <th scope="col" className={`${thCls} hidden min-[1500px]:table-cell`}>How</th>
+          <th scope="col" className={`${thCls} hidden w-32 min-[1500px]:table-cell`}>Date</th>
           <th scope="col" className={`${thCls} w-28 !text-right`}>Amount</th>
           <th scope="col" className={`${thCls} w-32`}>State</th>
           {owner && <th scope="col" className={`${thCls} w-24`}><span className="sr-only">Action</span></th>}
@@ -215,15 +215,16 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
             <tr key={p.id} className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:border-b max-sm:border-hairline max-sm:px-4 max-sm:py-2.5">
               <td className={`${tdCls} ${cell} max-sm:col-start-1 sm:!pl-4`}>
                 <span className="block font-medium [overflow-wrap:anywhere]">{shop ?? "—"}</span>
-                <span className="block text-xs text-vault-muted">{bill?.number ?? (allocated > 0 ? "Split across bills" : "Unreferenced cash")}{p.paid_at && <span className="lg:hidden"> · {formatDateBD(p.paid_at.slice(0, 10))}</span>}</span>
+                <span className="block text-xs text-vault-muted">{bill?.number ?? (allocated > 0 ? "Split across bills" : "Unreferenced cash")}{p.paid_at && <span className="min-[1500px]:hidden"> · {formatDateBD(p.paid_at.slice(0, 10))}</span>}</span>
+                <span className="hidden text-xs text-vault-muted [overflow-wrap:anywhere] sm:max-[1499px]:block">{sourceLabel(p.source)}{p.reference ? ` · ${p.reference.replace(/^CASH · /, "")}` : ""}{p.reversed && p.reviewed_amount != null ? ` · owner reviewed, ${formatTaka(p.reviewed_amount)} reapplied` : ""}{allocated > 0 && p.invoice_id === null ? ` · ${formatTaka(allocated)} allocated, ${formatTaka(p.amount - allocated)} not` : ""}{p.assignment_reason ? ` · assigned by ${p.assigned_by}: ${p.assignment_reason}` : ""}</span>
               </td>
-              <td className={`${tdCls} ${cell} max-sm:col-start-1 text-xs text-vault-muted`}>
+              <td className={`${tdCls} ${cell} max-sm:col-start-1 text-xs text-vault-muted sm:max-[1499px]:hidden`}>
                 <span className="[overflow-wrap:anywhere]">{sourceLabel(p.source)}{p.reference ? ` · ${p.reference.replace(/^CASH · /, "")}` : ""}</span>
                 {p.assignment_reason && <span className="block [overflow-wrap:anywhere]">Assigned by {p.assigned_by}: {p.assignment_reason}</span>}
                 {allocated > 0 && p.invoice_id === null && <span className="block">{formatTaka(allocated)} allocated · {formatTaka(p.amount - allocated)} unallocated</span>}
                 {p.reversed && p.reviewed_amount != null && <span className="block">Owner reviewed · {formatTaka(p.reviewed_amount)} reapplied</span>}
               </td>
-              <td className={`${tdCls} hidden whitespace-nowrap align-middle text-vault-muted lg:table-cell`}>{p.paid_at ? <>{formatDateBD(p.paid_at.slice(0, 10))}</> : "—"}</td>
+              <td className={`${tdCls} hidden whitespace-nowrap align-middle text-vault-muted min-[1500px]:table-cell`}>{p.paid_at ? <>{formatDateBD(p.paid_at.slice(0, 10))}</> : "—"}</td>
               <td className={`${tdCls} ${cell} ${moneyCls} font-semibold max-sm:col-start-2 max-sm:row-start-1`}>{formatTaka(p.amount)}</td>
               <td className={`${tdCls} ${cell} max-sm:col-start-2 max-sm:row-start-2 max-sm:text-right`}>{fake ? <Chip tone="warn">Simulated</Chip> : <Chip tone={STATE_TONE[st]}>{st}</Chip>}</td>
               {owner && <td className={`${tdCls} ${cell} !py-1 max-sm:col-span-2 max-sm:text-right`}>
@@ -320,6 +321,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
         <StatTile label={`Received in ${month}`} value={formatTaka(monthVerified.amount)} hint={`${monthVerified.count} payment${monthVerified.count === 1 ? "" : "s"} confirmed`} tone={monthVerified.amount ? "ok" : undefined} />
       </div></>}
 
+      <div className={pendingCash.length + unassigned.length === 0 && !params?.cash ? "grid grid-cols-[minmax(0,1fr)] items-start gap-6 min-[1100px]:grid-cols-[400px_minmax(0,1fr)]" : ""}>
       <SettlementBlocks
         openInvoices={openInvoices}
         isAdmin={me.role === "admin"}
@@ -336,7 +338,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
         finder={finder}
       />
 
-      <div id="settlement-full" className="mt-5 grid gap-5">
+      <div id="settlement-full" className={`grid min-w-0 gap-5 ${pendingCash.length + unassigned.length === 0 && !params?.cash ? "" : "mt-6"}`}>
         {/* bKash RECONCILIATION (v0.12.0, §16 item 16) — owner
             only. Verified bKash money that could not be applied to
             its invoice waits here: apply it once room has opened,
@@ -435,6 +437,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
             {rows(simulated)}
           </section>
         )}
+      </div>
       </div>
       </Page>
     </>

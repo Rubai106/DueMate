@@ -14,14 +14,14 @@ export default function SectionTabs({ role }: { role: string }) {
     const on = bar.current?.querySelector<HTMLElement>("[aria-current=page]");
     if (bar.current && on) bar.current.scrollLeft = on.offsetLeft - bar.current.offsetLeft - 48;
   }, [pathname]);
-  if (!active) return <div className="border-b border-hairline" />;
+  if (!active) return null;
   const pages = pagesFor(active.group, role);
   // One page in this destination: the page's own heading says where you are.
-  if (pages.length < 2) return <div className="border-b border-hairline" />;
+  if (pages.length < 2) return <SectionName />;
   return (
-    <div className="border-b border-hairline bg-surface px-4 sm:px-5 min-[901px]:px-7">
+    <div className="max-[900px]:border-b max-[900px]:bg-surface max-[900px]:border-hairline max-[900px]:px-4">
       {(
-        <nav ref={bar} aria-label={`${active.group.label} pages`} className="-mb-px flex gap-1 overflow-x-auto min-[901px]:-ml-3">
+        <nav ref={bar} aria-label={`${active.group.label} pages`} className="-mb-px flex gap-1 overflow-x-auto min-[901px]:-ml-2.5 min-[901px]:[scrollbar-width:none]">
           {pages.map((p) => {
             const on = p.href === active.page.href;
             return (
@@ -29,7 +29,7 @@ export default function SectionTabs({ role }: { role: string }) {
                 key={p.href}
                 href={p.href}
                 aria-current={on ? "page" : undefined}
-                className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 px-3 text-sm ${
+                className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 px-2.5 text-[0.92rem] min-[901px]:min-h-14 ${
                   on ? "border-vault-gold font-semibold text-vault-gold" : "border-transparent font-medium text-vault-muted hover:text-vault-ink"
                 }`}
               >
@@ -46,5 +46,5 @@ export default function SectionTabs({ role }: { role: string }) {
 /** The current destination's name, for the header bar. */
 export function SectionName() {
   const active = activeFor(usePathname() ?? "");
-  return <span className="hidden min-w-0 flex-1 truncate text-sm font-semibold min-[901px]:text-vault-ink sm:block">{active?.group.label ?? ""}</span>;
+  return <span className="hidden min-w-0 flex-1 truncate text-[0.92rem] font-semibold min-[901px]:block min-[901px]:text-vault-ink">{active?.group.label ?? ""}</span>;
 }

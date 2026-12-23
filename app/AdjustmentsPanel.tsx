@@ -213,7 +213,7 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
         </Card>
       ) : <Card title="Who approves credit notes"><p className="text-sm text-vault-muted">{rule}</p></Card>}
     </>}>
-      <section className="min-w-0 rounded-xl border border-hairline bg-surface shadow-card" aria-labelledby="notes-list">
+      <section className="min-w-0 rounded-2xl border border-hairline bg-surface" aria-labelledby="notes-list">
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-2.5">
           <h2 id="notes-list" className="text-[0.95rem] font-semibold">Credit notes — {filterLabel} ({shown.length} · {formatTaka(shown.reduce((sum, a) => sum + a.amount, 0))})</h2>
           <label className="flex items-center gap-2 text-sm font-medium">Show

@@ -44,7 +44,7 @@ const MARK: Record<Tone, string> = {
 
 export function Chip({ tone = "muted", children, title }: { tone?: Tone; children: ReactNode; title?: string }) {
   return (
-    <span title={title} className={`inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold leading-5 ring-1 ring-inset ${CHIP[tone]}`}>
+    <span title={title} className={`inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold leading-5 ring-1 ring-inset ${CHIP[tone]}`}>
       <span aria-hidden="true" className={`shrink-0 ${MARK[tone]}`} />
       <span className="truncate">{children}</span>
     </span>
@@ -53,10 +53,11 @@ export function Chip({ tone = "muted", children, title }: { tone?: Tone; childre
 
 /** The page frame: one width rule for the whole dashboard (v0.28.0). Pages
  *  used to pick 760, 920, 1000, 1100 or 1200px and float in the middle of a
- *  wide screen. Now the frame starts on the header's left edge and fills the working area up to 1720px, and each
- *  page limits its own forms and paragraphs instead of the whole page. */
+ *  wide screen. Now the frame starts on the header's left edge and stays a comfortable 1240px wide, so rows
+ *  can be read across on a large monitor. The header bar uses the same frame. */
+export const frameCls = "mx-auto w-full max-w-[1240px]";
 export function Page({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`w-full max-w-[1720px] px-4 pb-16 pt-5 sm:px-5 min-[901px]:px-7 ${className}`}>{children}</div>;
+  return <div className={`${frameCls} px-4 pb-16 pt-6 sm:px-5 min-[901px]:px-8 min-[901px]:pt-9 ${className}`}>{children}</div>;
 }
 
 /** Main column plus a side rail that drops below it on narrower screens. */
@@ -87,7 +88,7 @@ export function PageHeader({ title, sub, actions }: { title: ReactNode; sub?: Re
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-[1.6rem] font-extrabold leading-tight tracking-[-0.025em] sm:text-[1.9rem]">{title}</h1>
+        <h1 className="text-[1.65rem] font-bold leading-tight tracking-[-0.03em] sm:text-[2rem]">{title}</h1>
         {sub && <p className="mt-1 text-[0.95rem] text-vault-muted">{sub}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -95,19 +96,24 @@ export function PageHeader({ title, sub, actions }: { title: ReactNode; sub?: Re
   );
 }
 
-const FIGURE: Record<Tone, string> = { ok: "text-[#0a6646]", warn: "text-[#8a5200]", stop: "text-[#a1261b]", info: "text-[#24466b]", muted: "text-vault-ink" };
+const FIGURE: Record<Tone, [box: string, value: string]> = {
+  ok: ["border-[#cfe8da] bg-[#eef8f2]", "text-[#0a6646]"], warn: ["border-[#f0dfae] bg-[#fff8e4]", "text-[#8a5200]"],
+  stop: ["border-[#f3cfc9] bg-[#fdf3f1]", "text-[#a1261b]"], info: ["border-[#cfdcef] bg-[#f1f6fd]", "text-[#24466b]"], muted: ["border-hairline bg-surface", "text-vault-ink"],
+};
 
-/** One figure: the number first, then what it is. The state colours the number;
- *  the hint says the same in words. */
+/** One figure: the number first, then what it is. Each colour means one thing
+ *  everywhere: green received, yellow late or waiting for you, blue an agreed
+ *  date, red a problem. The words say the same. */
 export function StatTile({ label, value, hint, href, tone, strong }: { label: string; value: ReactNode; hint?: ReactNode; href?: string; tone?: Tone; /** The page's one leading figure, on deep green. */ strong?: boolean }) {
+  const [box, ink] = FIGURE[tone ?? "muted"];
   const body = (
     <>
-      <span className={`block text-sm font-semibold ${strong ? "text-white" : "text-vault-ink"}`}>{label}</span>
-      <span className={`mt-1 block font-mono text-[clamp(1.3rem,6vw,1.9rem)] font-extrabold leading-tight tracking-[-0.03em] tabular-nums ${strong ? "text-accent-sun" : FIGURE[tone ?? "muted"]}`}>{value}</span>
-      {hint && <span className={`mt-auto block pt-1.5 text-xs ${strong ? "text-white/80" : "text-vault-muted"}`}>{hint}</span>}
+      <span className={`order-2 mt-1 block text-[0.95rem] font-semibold ${strong ? "text-white" : "text-vault-ink"}`}>{label}</span>
+      <span className={`order-1 block font-mono text-[clamp(1.35rem,6vw,1.9rem)] font-bold leading-tight tracking-[-0.03em] tabular-nums ${strong ? "text-accent-sun" : ink}`}>{value}</span>
+      {hint && <span className={`order-3 mt-0.5 block text-[0.82rem] ${strong ? "text-white/80" : "text-vault-muted"}`}>{hint}</span>}
     </>
   );
-  const cls = `flex h-full min-h-[108px] flex-col rounded-xl border px-4 py-3.5 ${strong ? "border-accent-deep bg-accent-deep text-white" : "border-hairline bg-surface"}`;
+  const cls = `flex h-full flex-col rounded-2xl border px-4 py-4 sm:px-5 ${strong ? "border-accent-deep bg-accent-deep text-white" : box}`;
   return href
     ? <a href={href} className={`${cls} transition-colors hover:border-vault-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold focus-visible:ring-offset-2`}>{body}</a>
     : <div className={cls}>{body}</div>;
@@ -117,11 +123,11 @@ export function Card({ title, chip, actions, children, id, className = "", foote
   title?: ReactNode; chip?: ReactNode; actions?: ReactNode; children: ReactNode; id?: string; className?: string; footer?: ReactNode;
 }) {
   return (
-    <section id={id} aria-labelledby={id && title ? `${id}-h` : undefined} aria-label={!id && typeof title === "string" ? title : undefined} className={`scroll-mt-4 rounded-xl border border-hairline bg-surface shadow-card ${className}`}>
+    <section id={id} aria-labelledby={id && title ? `${id}-h` : undefined} aria-label={!id && typeof title === "string" ? title : undefined} className={`scroll-mt-4 rounded-2xl border border-hairline bg-surface ${className}`}>
       {(title || chip || actions) && (
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3.5">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {title && <h2 id={id ? `${id}-h` : undefined} className="text-[1.02rem] font-bold tracking-[-0.01em] text-vault-ink">{title}</h2>}
+            {title && <h2 id={id ? `${id}-h` : undefined} className="text-[1.05rem] font-bold tracking-[-0.01em] text-vault-ink">{title}</h2>}
             {chip}
           </div>
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -144,7 +150,7 @@ export function Notice({ tone = "warn", children, action }: { tone?: Tone; child
   );
 }
 
-const BTN = "inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold";
+const BTN = "inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-[0.92rem] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold";
 export const primaryBtn = `${BTN} bg-vault-gold text-white hover:bg-vault-goldsoft`;
 export const secondaryBtn = `${BTN} border border-hairline bg-surface text-vault-ink hover:border-vault-gold`;
 
@@ -174,12 +180,15 @@ export function Facts({ rows }: { rows: [ReactNode, ReactNode][] }) {
   );
 }
 
-/** A shop's first letter, so a long list can be scanned by eye. One colour on
- *  purpose: a coloured letter would look like a rating of the shop. Drawn with
- *  CSS, so screen readers and copied text skip it. */
+/** A shop's first letter, so a long list can be scanned by eye. The tint
+ *  comes from the name, so a shop keeps it on every page. It is never green,
+ *  yellow or red: those mean something, and a letter must not look like a
+ *  rating. Drawn with CSS, so screen readers and copied text skip it. */
+const TINT = ["bg-[#e2e4fb] text-[#3d4596]", "bg-[#d9eff2] text-[#0d5966]", "bg-[#ebe5fa] text-[#553b93]", "bg-[#f6e4ef] text-[#86305f]", "bg-[#dcebfa] text-[#1f5680]"];
 export function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md" | "lg" }) {
   const first = name.trim().match(/^[^\p{L}\p{N}]*([\p{L}\p{N}]\p{M}*)/u)?.[1]?.toUpperCase() ?? "•";
-  return <span aria-hidden="true" data-initial={first} className={`inline-grid shrink-0 place-items-center rounded-lg bg-accent-soft font-bold text-accent-panel before:content-[attr(data-initial)] ${size === "lg" ? "h-12 w-12 text-xl" : size === "sm" ? "h-8 w-8 text-xs" : "h-10 w-10 text-sm"}`} />;
+  const tint = TINT[[...name].reduce((n, c) => (n * 31 + c.codePointAt(0)!) >>> 0, 7) % TINT.length];
+  return <span aria-hidden="true" data-initial={first} className={`inline-grid shrink-0 place-items-center rounded-full font-bold before:content-[attr(data-initial)] ${tint} ${size === "lg" ? "h-12 w-12 text-xl" : size === "sm" ? "h-8 w-8 text-xs" : "h-10 w-10 text-sm"}`} />;
 }
 
 export function Empty({ children }: { children: ReactNode }) {
@@ -214,8 +223,8 @@ export function SectionLabel({ children, count, as: Tag = "h3" }: { children: Re
 /** Shared table classes: header row, cells, money cells (right-aligned,
  *  tabular figures so amounts line up). */
 export const tableCls = "w-full border-collapse text-sm";
-export const thCls = "border-b border-hairline bg-[#f7f9f8] px-3 py-2 text-left text-xs font-semibold text-vault-muted";
-export const tdCls = "border-b border-hairline px-3 py-2.5 align-top";
+export const thCls = "border-b border-hairline px-3 py-2.5 text-left text-xs font-semibold text-vault-muted";
+export const tdCls = "border-b border-hairline px-3 py-3 align-top";
 export const moneyCls = "text-right font-mono tabular-nums";
 
 export { Icon };

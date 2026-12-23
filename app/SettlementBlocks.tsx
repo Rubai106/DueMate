@@ -52,7 +52,7 @@ export interface TrxNoteItem {
 // v0.27.0: the shared card surface and a real section title (sentence
 // case, ink) instead of a tiny grey mono label.
 const blockCls =
- "min-w-0 rounded-xl border border-hairline bg-surface text-left shadow-card";
+ "min-w-0 rounded-2xl border border-hairline bg-surface text-left";
 const blockTitle =
  "text-[0.95rem] font-semibold text-vault-ink";
 
@@ -411,6 +411,13 @@ export default function SettlementBlocks({
  onChange={(e) => {if(cashAmount!=="")sessionStorage.removeItem(commandSlot("invoice"));setCashAmount(takaDigits(e.target.value))}}
  />
  </label>
+ {/* The usual case in one tap. The person still checks it and presses Record. */}
+ {cashSel && cashSel.remaining > 0 && cashAmount !== String(cashSel.remaining) && (
+ <button type="button" onClick={() => { if (cashAmount !== "") sessionStorage.removeItem(commandSlot("invoice")); setCashAmount(String(cashSel.remaining)); }}
+ className="-mt-1 inline-flex min-h-11 w-fit items-center rounded-full bg-accent-soft px-4 text-sm font-semibold text-accent-panel hover:bg-[#d3eddf] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold">
+ They paid all of it: {formatTaka(cashSel.remaining)}
+ </button>
+ )}
  {cashOverBalance && cashSel && (
  <p role="alert" className="text-sm text-[#b3261e]">
  That is more than the {formatTaka(cashSel.remaining)} still owed on {cashSel.number}. Record {formatTaka(cashSel.remaining)} or less here, and the extra under “Cash, no bill”.

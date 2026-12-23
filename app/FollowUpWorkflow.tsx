@@ -40,7 +40,7 @@ const DISPUTE_TYPES: [string, string][] = [
 ];
 const telHref = (p: string) => "tel:" + (/^01\d{9}$/.test(p) ? "+880" + p.slice(1) : p);
 const STEPS = ["Contact", "Record", "Proposal", "Retailer answers"];
-const panel = "rounded-xl border border-hairline bg-surface shadow-card";
+const panel = "rounded-2xl border border-hairline bg-surface";
 const field = "block text-sm font-medium";
 const hintCls = "mt-1 block text-xs font-normal text-vault-muted";
 

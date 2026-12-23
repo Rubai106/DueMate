@@ -101,7 +101,7 @@ export default async function PracticePage() {
               No bill can be practised on right now. Held, disputed and settled bills are not listed for practice — pick this up again once a bill is open and clear.
             </p>
           ) : <LiveCall shops={practiceShops} practice={!demo} />}
-          <details className="rounded-xl border border-hairline bg-surface shadow-card">
+          <details className="rounded-2xl border border-hairline bg-surface">
             <summary className="min-h-11 cursor-pointer px-4 py-3 text-sm font-semibold">Sample script — fixed wording, for training</summary>
             <div className="border-t border-hairline p-4"><CallPanel shops={practiceShops} /></div>
           </details>

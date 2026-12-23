@@ -95,7 +95,7 @@ export default async function SettingsPage() {
           </Card>}
           <Card id="help" title="Need help?"><p className="text-sm">Step-by-step answers for you, your team and your retailers.</p><a className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-vault-gold hover:text-vault-goldsoft" href="/help">Open help →</a></Card>
         </>}>
-          <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface shadow-card">
+          <div className="divide-y divide-hairline rounded-2xl border border-hairline bg-surface">
             <SettingRow id="business" title="Business details" chip={<Chip tone={status === "suspended" ? "stop" : status === "trial" ? "warn" : "ok"}>{statusText}</Chip>}
               about={status === "trial" ? "Records are open during the trial; online payments and AI unlock after approval." : ws?.owner_mobile ? `Owner mobile ${ws.owner_mobile}${ws.owner_mobile_verified_at ? " (verified)" : ""}` : "Retailers see this name on their bills."}>
               <BusinessDetails name={ws?.name ?? ""} ownerName={ws?.owner_name ?? ""} />

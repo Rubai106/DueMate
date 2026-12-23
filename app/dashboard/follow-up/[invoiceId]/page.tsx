@@ -90,7 +90,7 @@ export default async function FollowUpPage({ params, searchParams }: { params: P
                 </ul>
               </section>
             )}
-            <section aria-label="Before you contact them" className="rounded-xl border border-hairline bg-surface shadow-card">
+            <section aria-label="Before you contact them" className="rounded-2xl border border-hairline bg-surface">
               <h2 className="border-b border-hairline px-4 py-3 text-[0.95rem] font-semibold">Before you contact them</h2>
               <dl className="grid grid-cols-[8.25rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 px-4 py-3 text-sm">
                 {brief.map(([k, v]) => <div key={k} className="contents"><dt className="text-vault-muted">{k}</dt><dd className="min-w-0 break-words">{v}</dd></div>)}

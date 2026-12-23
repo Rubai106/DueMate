@@ -237,7 +237,7 @@ export default function SrWorkspace() {
         {listed.map((g) => {
           const part = more[g.key] || find ? g.list : g.list.slice(0, PAGE);
           return (
-            <section key={g.key} aria-labelledby={`sr-${g.key}`} className="mt-4 overflow-hidden rounded-xl border border-hairline bg-surface shadow-card">
+            <section key={g.key} aria-labelledby={`sr-${g.key}`} className="mt-4 overflow-hidden rounded-2xl border border-hairline bg-surface">
               <h2 id={`sr-${g.key}`} className="flex items-baseline gap-2 border-b border-hairline bg-[#f7f9f8] px-4 py-2.5 text-sm font-semibold">{g.label}<span className="text-xs font-normal tabular-nums text-vault-muted">{g.list.length}</span></h2>
               <ul className="divide-y divide-hairline">
                 {part.map((s) => {
