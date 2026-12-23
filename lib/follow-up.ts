@@ -1,3 +1,4 @@
+import type { PoolClient } from "pg";
 import { isUsableBDPhone } from "./phones.ts";
 import { getPool, withTx, openDispute, setPermission, DISPUTE_CATEGORIES, type DisputeCategory, type VisitOutcome } from "./db.ts";
 import { validatePromiseDate } from "./rules.ts";
@@ -58,7 +59,13 @@ export function visitOutcomeForResult(result: string): VisitOutcome {
 // through the modern payload with channel + verified identity.
 const LEGACY_RESULTS = ["missed","callback","help","stop"];
 
-export async function saveReview(tenant:number, actor:number, raw:unknown) {
+/** Set by lib/ai-call/calls.ts only, never from a request body. The call
+ *  passed the contact policy when it was dialled and was counted then, so the
+ *  policy is read as of that moment and the contact is not counted twice.
+ *  onSaved runs in the same transaction: the call and its result agree. */
+export interface AiCallSource { who:string; at:Date; onSaved:(c:PoolClient, proposalId:number|null)=>Promise<void> }
+
+export async function saveReview(tenant:number, actor:number, raw:unknown, ai?:AiCallSource) {
   const b = raw as Record<string,unknown> | null;
   const bad = (error:string,status=400)=>({error,status});
   const modern = typeof b?.channel === "string";
@@ -151,12 +158,12 @@ export async function saveReview(tenant:number, actor:number, raw:unknown) {
     if (initiatedBy==="us" && !protective) {
       const policy = await evaluateCollectionPolicy({
         distributorId: tenant, shopId: shop.id, invoiceId,
-        actor: "staff:"+actor, channel: "phone_call", record: false, client: c, ignoreAwaitingReview: true,
+        actor: "staff:"+actor, channel: "phone_call", record: false, client: c, ignoreAwaitingReview: true, now: ai?.at,
       });
       if (!policy.allowed)
         return bad(`Contact policy: ${policy.reason} Try again: ${policy.reconsider}. If the retailer contacted you, record it under “They contacted us”.`,403);
     }
-const who="staff:"+actor;
+    const who=ai?.who ?? "staff:"+actor;
     let proposalId:number|null=null;
     if(result==="proposed" || result==="accepted"){
       const p=await recordProposal(tenant,actor,{invoiceId,amount:amount!,date:proposedDate!,proposedBy:"retailer",
@@ -177,7 +184,7 @@ const who="staff:"+actor;
     }
     if(result==="help"){
       await c.query("UPDATE invoices SET status='RETAILER_HOLD' WHERE id=$1",[invoiceId]);
-      await c.query("INSERT INTO escalations(invoice_id,summary) VALUES($1,'Staff reported a request for human help. Collection paused.')",[invoiceId]);
+      await c.query("INSERT INTO escalations(invoice_id,summary) VALUES($1,$2)",[invoiceId,(ai ? "The retailer asked an AI call for a person." : "Staff reported a request for human help.")+" Collection paused."]);
     }
     // A shop visit recorded here is a field visit too (2026-12-21
     // E2E: visit saved on the bill but Routes showed none, because
@@ -198,9 +205,10 @@ const who="staff:"+actor;
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
       [invoiceId,tenant,actor,key,version,result,category,detail,date,channel,identity,amount,proposalId,note,initiatedBy]);
     // Count the reported attempt conservatively, even a missed call.
-    await recordContact(tenant,shop.id,Number(invoiceId),"follow_up",who,"reported",
-      "staff report: "+result+(initiatedBy==="retailer" ? "; retailer-initiated as recorded by staff — not independently verified" : ""),c);
-    if(result==="stop") await recordContact(tenant,shop.id,Number(invoiceId),"contact_withdrawn",who,"withdrawn","staff report",c);
+    await recordContact(tenant,shop.id,Number(invoiceId),"follow_up",who,ai ? "noted" : "reported",
+      (ai ? "AI call: " : "staff report: ")+result+(initiatedBy==="retailer" ? "; retailer-initiated as recorded by staff — not independently verified" : ""),c);
+    if(result==="stop") await recordContact(tenant,shop.id,Number(invoiceId),"contact_withdrawn",who,"withdrawn",ai ? "AI call" : "staff report",c);
+    await ai?.onSaved(c,proposalId);
     return {status:201,duplicate:false,proposalId,initiatedBy,retailerInitiatedUnverified:initiatedBy==="retailer"};
   });
 }

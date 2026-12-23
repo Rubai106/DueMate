@@ -1,0 +1,22 @@
+{
+  "name": "duemate-call-lab",
+  "private": true,
+  "type": "module",
+  "description": "Proof that DueMate can place a real automated Bangla call at no cost. Not part of the product.",
+  "scripts": {
+    "setup": "node src/setup.mjs",
+    "start": "node src/server.mjs",
+    "station": "node src/station.mjs",
+    "demo": "node src/demo.mjs",
+    "demo:recording": "node test/duemate-call.mjs recording",
+    "test": "node --test test/unit.test.mjs",
+    "test:page": "node test/control-page.mjs",
+    "test:call": "node test/simulated-call.mjs",
+    "test:duemate": "node test/duemate-call.mjs"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "jssip": "3.15.1",
+    "playwright-core": "1.57.0"
+  }
+}

@@ -291,6 +291,7 @@ export async function exportWorkspace(d: number) {
     contact_assignments: `SELECT ca.* FROM contact_assignments ca JOIN shops s ON s.id=ca.shop_id WHERE s.distributor_id=$1 ORDER BY ca.id`,
     contact_corrections: `SELECT cc.* FROM contact_corrections cc JOIN shops s ON s.id=cc.shop_id WHERE s.distributor_id=$1 ORDER BY cc.id`,
     calls: `SELECT c.id,c.invoice_id,c.shop_id,c.twilio_sid,c.status,c.outcome,c.duration,c.history,c.no_input,c.source,c.created_at FROM calls c JOIN shops s ON s.id=c.shop_id WHERE s.distributor_id=$1 ORDER BY c.id`,
+    ai_calls: `SELECT id,shop_id,invoice_id,scheduled_by,scheduled_for,status,status_note,events,brief,dialled_at,connected_at,ended_at,transcript,outcome,outcome_amount,outcome_date,outcome_words,protected_at,review,reviewed_by,reviewed_at,created_at FROM ai_calls WHERE distributor_id=$1 ORDER BY id`,
     contact_events: `SELECT * FROM contact_events WHERE distributor_id=$1 ORDER BY id`,
     ai_decision_traces: `SELECT t.* FROM ai_decision_traces t LEFT JOIN invoices i ON i.id=t.invoice_id LEFT JOIN shops s ON s.id=i.shop_id WHERE t.distributor_id=$1 OR s.distributor_id=$1 ORDER BY t.id`,
     provider_usage_events: `SELECT id,distributor_id,provider,model,feature,request_type,success,input_tokens,output_tokens,audio_seconds,rate_card_id,status,finalized_at,created_at FROM provider_usage_events WHERE distributor_id=$1 ORDER BY id`,

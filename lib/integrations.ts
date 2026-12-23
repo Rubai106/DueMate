@@ -131,7 +131,8 @@ export async function integrationStatus(query: Query | null, env: NodeJS.Process
   out.push({ key: "telephony", name: "Phone calls", required: false, state: truthy(env.DUEMATE_ALLOW_REAL_DISPATCH) ? "error" : "disabled",
     detail: truthy(env.DUEMATE_ALLOW_REAL_DISPATCH)
       ? "DUEMATE_ALLOW_REAL_DISPATCH is on. Automated calling is not part of the supported product."
-      : "DueMate places no calls. “Call retailer” opens the staff member's own phone dialler.",
+      : "DueMate places no calls. “Call retailer” opens the staff member's own phone dialler."
+        + (env.AI_CALL_STATION_SECRET ? " In sample workspaces, AI calls ring a registered test phone, never a retailer." : ""),
     fix: truthy(env.DUEMATE_ALLOW_REAL_DISPATCH) ? "Unset DUEMATE_ALLOW_REAL_DISPATCH." : undefined });
 
   // Partner API keys (this workspace).

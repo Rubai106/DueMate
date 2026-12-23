@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — AI call, sample workspaces only (branch `feat/ai-call-proof`)
+
+- **Schedule AI call** on the follow-up page: an automated Bangla call to a registered test phone, followed live, with the result on Today for staff to approve. No paid service. Off unless `AI_CALL_STATION_SECRET` is set. See [Calling](CALLING-AND-CONFIRMATION.md#ai-call-sample-workspaces-only). Migration `0043_ai_calls` adds one table.
+- **Amounts in the call reader:** tens are no longer dropped ("একশো পঞ্চাশ" was read as 100) and lakhs are understood.
+- **One start command:** `npm run demo` in `labs/ai-call` starts everything with fresh sample shops and says READY or what is missing.
+- **The phone is checked before dialling.** A call waits for the phone instead of being used up, and the screen says why.
+- **Stricter listening:** only a plain yes confirms the amount and day; more ways of saying "do not call" are understood; what was refused, "next week" and ranges are asked again; words said just before hanging up still count.
+
 ## v0.28.0 — Product readiness: one design, real calendars, and money rules that hold (22 Dec)
 
 Audit report, before/after pictures and the full list of findings: [evidence/final-product-audit](../evidence/final-product-audit/README.md). Migrations `0041_promise_money_links` and `0042_consent_evidence_and_visit_keys` are additive.

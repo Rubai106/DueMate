@@ -8,7 +8,7 @@ One Node 22 process and one PostgreSQL 16 database. Sessions live in the databas
 npm ci                                  # needs access to cdn.sheetjs.com (see below)
 cp .env.example .env                    # fill in DATABASE_URL and the two secrets
 docker compose up -d                    # optional: a local PostgreSQL 16
-npm run migrate                         # applies migrations 0001–0042
+npm run migrate                         # applies migrations 0001–0043
 DUEMATE_ADMIN_PASSWORD=… npm run seed   # first owner: user "admin", must change the password
 npm run doctor                          # checks the setup; fix anything it marks
 npm run build && npm start              # http://localhost:3000
