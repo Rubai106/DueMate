@@ -233,7 +233,7 @@ export async function reportAiCall(raw: unknown): Promise<Out> {
         outcome_date=CASE WHEN outcome IS NULL THEN $8::date ELSE outcome_date END, outcome_words=coalesce(outcome_words,$9),
         review=CASE WHEN $2='cancelled' AND $6::text IS NULL THEN NULL ELSE 'open' END,
         events = events || jsonb_build_object('at',now(),'status',$2::text) WHERE id=$1`,
-      [row.id, end, typeof b.note === "string" ? b.note.slice(0, 300) : null, talked, JSON.stringify(r.lines), o.outcome, o.amount, o.date, o.words?.slice(0, 300) ?? null]);
+      [row.id, end, typeof b.note === "string" ? b.note.slice(0, 300) : null, talked, talked ? JSON.stringify(r.lines) : null, o.outcome, o.amount, o.date, o.words?.slice(0, 300) ?? null]);
     return true;
   });
   // A phone nobody picked up does not use up the retailer's weekly limit.

@@ -202,7 +202,7 @@ test("unanswered calls: nothing invented, limit not used up, at most two a day",
     const c = await dial(invoice);
     await station({ action: "report", id: c.id, lease: c.lease, status: "ringing" });
     await station({ action: "report", id: c.id, lease: c.lease, end: said });
-    const r = await row(c.id); assert.deepEqual([r.status, r.outcome, r.connected_at, r.review], [status, null, null, "open"]);
+    const r = await row(c.id); assert.deepEqual([r.status, r.outcome, r.connected_at, r.review, r.transcript], [status, null, null, "open", null], "no words are shown for a call nobody heard");
     assert.equal((await review(c.id, { decision: "dismiss" })).s, 200);
   }
   assert.equal((await one("SELECT count(*)::int n FROM contact_events WHERE shop_id=$1 AND outcome IN ('allowed','reported')", [shop])).n, 0);
