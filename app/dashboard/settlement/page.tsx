@@ -8,7 +8,7 @@ import {historicalCases} from "@/lib/historical-review";
 import { dashboardSession } from "../tenant";
 import { ghostBtn, inputCls } from "@/lib/ui";
 import {
-  listShops, listInvoices, listPayments,
+  listShops, listInvoices, listPayments, isSampleScopeWorkspace,
   listPendingCashPayments, listBkashTrxNotes, listOpenPaymentReconciliations,
   listBkashAttemptsNeedingVerification,
 } from "@/lib/db";
@@ -138,6 +138,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
   // bKash sandbox vs live (v0.11.16): sandbox is the default unless
   // BKASH_SANDBOX is exactly "false" — the page must say so plainly.
   const isBkashSandbox = bkashSandbox();
+  const sample = await isSampleScopeWorkspace(distributorId);
   // Whether each invoice is settled, for the one-state-per-payment
   // mapping below (a payment on a settled invoice reads "Settled").
   const invoiceSettled = new Map(
@@ -157,7 +158,8 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
     unassigned.length === 0 && reviews.length === 0 &&
     openReconciliations.length === 0 && bkashAttemptsToRecheck.length === 0;
 
-  const bkashText = isBkashSandbox ? "bKash: Sandbox — test payments only, no real money moves" : "bKash: Live — real payments";
+  // Test payments exist only on sample data; a real business has none to be warned about.
+  const bkashText = !isBkashSandbox ? "bKash: connected — real payments" : sample ? "bKash: test payments only, no real money moves" : "Record cash and bKash here. Money counts after the owner confirms it.";
   if (isEmpty) return (
     <>
       <TopBar section="settlement" hideTitle />
@@ -322,6 +324,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
         trxNotes={await listBkashTrxNotes(distributorId)}
         shops={shops.map((s) => ({ id: s.id, name: s.name }))}
         bkashSandbox={isBkashSandbox}
+        sampleData={sample}
         initialInvoiceId={wantInvoice?.id ?? 0}
         initialShopId={wantShopId || (wantInvoice?.shop_id ?? 0)}
         before={params?.cash ? allocation : null}

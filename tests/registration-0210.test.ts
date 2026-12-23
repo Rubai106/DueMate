@@ -510,7 +510,10 @@ test("onboarding dismiss: owner only, recorded on the workspace", async () => {
 });
 
 test("grandfathered distributors and existing logins are untouched", async () => {
-  for (const id of [1, 2]) {
+  // Workspace 2 is gone on a clean install (lib/admin-bootstrap.mjs), so an
+  // older business is one inserted the way they were before statuses existed.
+  const older = Number((await db.getPool().query("INSERT INTO distributors(name) VALUES('Older business') RETURNING id")).rows[0].id);
+  for (const id of [1, older]) {
     const ws = await db.getWorkspace(id);
     assert.equal(ws?.status, "approved");
     assert.equal((await workspace.callingGate(id)).ok, true);

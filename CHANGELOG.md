@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — Ready for a distributor
+
+- **New home page and Help page**, in English and Bangla: what DueMate does in a day, for whom, planned prices, common questions and four steps to start. Nobody is charged today, and the page says so.
+- **Forgotten passwords.** The owner makes a new-password link for a team member; DueMate support makes one for an owner after calling them back. It works once, for 24 hours, and ends every old session. Migration `0044_password_reset_links` adds one table.
+- **Statement for a shop:** unpaid bills and confirmed payments on one page, in English or Bangla, to print or save as PDF. Money that is only reported is listed apart and not taken off.
+- **Import keeps mobile numbers.** A sheet may have a mobile number column; new shops used to arrive without a number and could not be called or sent a link. The template has the column too.
+- **A clean install is clean.** The first account gets its own business instead of a sample one, and `npm run bootstrap` replaces a seed command that refused to run on a real database.
+- **When a page fails**, people see a plain message in English and Bangla with a button to try again.
+- **Plainer settings:** a business owner no longer sees server settings or test-payment notices that do not concern them. "Automatic calls: Not connected" says what is true, and [Connecting automatic calls](docs/CALLING-PROVIDER.md) lists what is missing.
+- New browser check on a clean install: `scripts/new-business-check.mjs`, also in CI.
+
 ## Unreleased — Reported is not received
 
 - **The shop sees reported cash.** When an SR or staff member reports cash, the shop's bill says so, says the distributor has not confirmed it yet, and that the balance falls only after that. If the amount is wrong, the shop can say so from the same bill.

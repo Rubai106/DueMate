@@ -9,6 +9,7 @@ import { ROLE_LABEL, isRole } from "@/lib/roles";
 import { Card, Chip, SectionLabel } from "../dashboard/kit";
 import { FormMessage } from "../login/AuthShell";
 import PasswordInput from "../login/PasswordInput";
+import ResetLink from "./ResetLink";
 
 export interface AdminUser {
   id: number;
@@ -32,6 +33,15 @@ export default function AdminPanel({ initialUsers, me, title = "Members" }: { in
   const [busy, setBusy] = useState(false);
 
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
+  const [reset, setReset] = useState<{ id: number; path?: string; error?: string } | null>(null);
+
+  async function makeResetLink(user: AdminUser) {
+    setRowBusy(user.id);
+    const res = await fetch(`/api/users/${user.id}/reset-link`, { method: "POST", headers: csrfHeaders() }).catch(() => null);
+    const data = res ? await res.json().catch(() => ({})) : { error: "Could not reach the server — check your connection and try again" };
+    setRowBusy(null);
+    setReset(res?.ok ? { id: user.id, path: data.path } : { id: user.id, error: data.error ?? "Could not make the link" });
+  }
 
   async function refresh() {
     const res = await fetch("/api/users").catch(() => null);
@@ -109,6 +119,7 @@ export default function AdminPanel({ initialUsers, me, title = "Members" }: { in
           <div className="flex items-center gap-3">
             {u.active && !u.passwordChanged && <Chip tone="warn">Must change password</Chip>}
             {/* The server refuses disabling your own account, so no button is offered. */}
+            {!self && u.active && !confirming && <button type="button" onClick={() => makeResetLink(u)} disabled={rowBusy === u.id} aria-label={`Reset the password of ${displayUsername(u.username)}`} className={`${ghostBtn} min-h-11`}>Reset password</button>}
             {!self && (
               <button type="button" onClick={() => toggleActive(u)} disabled={soleAdmin} aria-label={`${u.active ? (confirming ? "Confirm disable" : "Disable") : "Enable"} ${displayUsername(u.username)}`}
                 aria-busy={rowBusy === u.id} className={`${ghostBtn} min-h-11 ${confirming ? "border-[#b3261e] text-[#8e2318]" : ""}`}>
@@ -118,6 +129,7 @@ export default function AdminPanel({ initialUsers, me, title = "Members" }: { in
             {confirming && <button type="button" onClick={() => setConfirmingId(null)} className={`${ghostBtn} min-h-11`}>Cancel</button>}
           </div>
         </div>
+        {reset?.id === u.id && <div className="mt-3">{reset.path ? <ResetLink path={reset.path} who={displayUsername(u.username)} /> : <FormMessage msg={`✕ ${reset.error}`} />}</div>}
         {soleAdmin && <p className="mt-1.5 text-xs leading-relaxed text-vault-muted">This is the only active admin, so it cannot be disabled — add another owner first.</p>}
         {confirming && !soleAdmin && <p role="status" className="mt-1.5 text-xs leading-relaxed text-[#7a5500]">Disabling signs this account out everywhere. Their records stay. You can enable it again later.</p>}
       </li>

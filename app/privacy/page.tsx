@@ -40,7 +40,7 @@ export default function PrivacyPage() {
         <li>No credit score is computed about a retailer, and nothing is sold or shared for advertising.</li>
         <li>A retailer&apos;s weekly limit is shown as a number to the workspace owner only, on the shop profile. Other staff never see the figure — they see only whether a proposal fits within it.</li>
         <li>Khata photos are read on our own server (Tesseract) and the file is deleted straight after reading; only the rows you confirm are saved.</li>
-        <li>DueMate does not phone retailers and sends no SMS. An automated AI call exists only as a demonstration: sample data, ringing the operator&apos;s own test phone. A retailer&apos;s call permission covers calls from people, not automated calls.</li>
+        <li>DueMate does not phone retailers and sends no SMS. Automatic AI calls are not available to any business. They are tested only with sample data, ringing the operator&apos;s own test phone. A retailer&apos;s call permission covers calls from people, not automated calls.</li>
       </ul>
 
       <h2>Outside services</h2>
@@ -48,7 +48,7 @@ export default function PrivacyPage() {
         <li><b>Hosting:</b> this service and its database run on servers in Singapore, outside Bangladesh (Render and Neon).</li>
         <li><b>Groq (United States):</b> only when a workspace that has been approved uses the optional voice or AI-assisted negotiation. Spoken audio is sent for transcription and conversation text for a reply. Groq&apos;s own logs may be kept for up to 30 days under its terms.</li>
         <li><b>Google text-to-speech:</b> when a spoken reply is played, the reply text is sent to Google to make the audio.</li>
-        <li><b>Google speech recognition (AI call demonstration only):</b> during a demonstration call, what the person says is sent by the Chrome browser to Google to be turned into text. DueMate keeps the text for up to 90 days and no sound; if the person disputes the bill, their words stay with that dispute. We found no published statement of how long Google keeps that audio, so it is not used with real retailers.</li>
+        <li><b>Google speech recognition (AI call tests only):</b> during a test call, what the person says is sent by the Chrome browser to Google to be turned into text. DueMate keeps the text for up to 90 days and no sound; if the person disputes the bill, their words stay with that dispute. We found no published statement of how long Google keeps that audio, so it is not used with real retailers.</li>
         <li><b>bKash:</b> when a retailer chooses to pay with bKash (approved workspaces only), the amount and invoice reference go to bKash, and DueMate records the payment only after bKash&apos;s own status check confirms it. On the public sample workspace bKash runs in <b>sandbox</b> mode with sample data only — no real money moves, and sandbox payments cannot run in an operational workspace (nor live payments in the sample one).</li>
         <li><b>Partner API and webhooks (only if the workspace owner enables them):</b> a partner system the owner authorises can read that workspace&apos;s invoices (invoice id and number, shop id, amount, currency, due date, status), and webhook notifications the owner registers receive the same ids-and-amounts payload when an invoice is created. No shop name, phone number or other contact detail is sent. Webhooks can never create, settle or change a ledger entry.</li>
         <li>Typed negotiation turns that DueMate understands on its own (an amount and date, yes, stop, a dispute, asking for a person) are not sent to any AI provider.</li>
@@ -78,7 +78,7 @@ export default function PrivacyPage() {
       <h2>Questions and corrections</h2>
       <p>
         Retailers: ask the distributor who sent your link; they control their ledger. Distributors: contact the DueMate
-        team member who approved your workspace. During the pilot there is no separate data-protection officer.
+        team member who approved your workspace. There is no separate data-protection officer.
       </p>
 
       {/* A short Bangla summary for shopkeepers. The heading sits inside the

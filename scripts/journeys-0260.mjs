@@ -110,7 +110,7 @@ try {
     const ch = await q1("SELECT count(*)::int AS n FROM workspace_changes WHERE distributor_id=$1 AND field='name'", [D1]);
     record("1 setup", "business details are edited in Settings and the change is kept on record", ch.n === 1);
     const settingsText = await p.locator("main").innerText();
-    record("1 setup", "Settings shows honest integration states (no fake connection)", /Not configured|Configured, untested|Sandbox/.test(settingsText) && /DueMate places no calls/.test(settingsText));
+    record("1 setup", "Settings shows honest integration states (no fake connection)", /Not connected|Connected, not tested|Test mode/.test(settingsText) && /Automatic calls\s*Not connected/.test(settingsText) && /DueMate does not phone your retailers/.test(settingsText));
     await shot(p, "j1-settings-1280");
     const s1 = await api(p, "/api/shops", "POST", { name: `Rahman Store ${tag}`, phone: "01711" + String(Date.now()).slice(-6), weeklyCap: 60000 });
     const s2 = await api(p, "/api/shops", "POST", { name: `করিম ট্রেডার্স ${tag}`, phone: "01811" + String(Date.now()).slice(-6), weeklyCap: 60000 });
@@ -621,11 +621,11 @@ try {
     // 6 + 13 — Settings: contact hours and AI status; Practice agrees.
     await ow.p.goto(base + `/dashboard/settings`, { waitUntil: "networkidle" });
     t = await ow.p.locator("main").innerText();
-    const aiSettings = /AI assistance \(Groq\)\s*(Not configured|Configured, untested|Authentication failed|Needs attention|Active)/.exec(t)?.[1];
+    const aiSettings = /AI assistance\s*(Not connected|Connected, not tested|Authentication failed|Needs attention|Active)/.exec(t)?.[1];
     record("9 defects", "6: Settings shows the contact hours the server enforces", /Contact hours:/.test(t) && /(Open|Closed) now/.test(t));
     await ow.p.goto(base + `/dashboard/practice`, { waitUntil: "networkidle" });
     t = await ow.p.locator("main").innerText();
-    const aiPractice = /AI assistance:\s*(Not configured|Configured, untested|Authentication failed|Needs attention|Active)/.exec(t)?.[1];
+    const aiPractice = /AI assistance:\s*(Not connected|Connected, not tested|Authentication failed|Needs attention|Active)/.exec(t)?.[1];
     record("9 defects", "13: Settings and Practice show the same AI state", !!aiSettings && aiSettings === aiPractice, { aiSettings, aiPractice });
     // 6 — the owner's window governs links: set 09:00–19:00 and check the server agrees with the clock.
     const set = await api(ow.p, "/api/workspace/contact-rules", "POST", { openHour: 9, closeHour: 19 });

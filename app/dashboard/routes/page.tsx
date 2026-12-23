@@ -71,7 +71,7 @@ export default async function RoutesPage() {
             </ul>
           </>)}
         </Card>
-        {srs.length === 0 && <p className="mt-3 text-sm text-vault-muted">No SR accounts yet. Invite one from Admin → Invite staff with the role “SR (field)”.</p>}
+        {srs.length === 0 && <p className="mt-3 text-sm text-vault-muted">No SR accounts yet. Invite one from Settings → Team with the role “SR (field)”.</p>}
         <RoutesPanel
           isOwner={role === "admin"}
           canReview={canReviewFieldVisits(role)}

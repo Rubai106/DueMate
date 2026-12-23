@@ -193,7 +193,7 @@ test("hero receipt is the real seed receipt on demo data, and null on real data"
 });
 
 test("landing carries the proposition, the who-pays line, and no payout wording", () => {
-  const src = readSrc("app/page.tsx") + readSrc("app/Landing.tsx");
+  const src = readSrc("app/page.tsx") + readSrc("app/Landing.tsx") + readSrc("lib/landing-copy.ts");
   assert.ok(
     src.includes("Check the bill, agree a date, and track each payment."),
     "the hero states the proposition in one sentence"

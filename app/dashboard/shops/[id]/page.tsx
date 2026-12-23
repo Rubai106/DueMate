@@ -142,6 +142,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
             <ActionLink href={urgent ? `/dashboard/follow-up/${urgent.id}?mode=visit` : "#"} blocked={followBlocked}>Record a visit</ActionLink>
             <a className={secondaryBtn} href={`/dashboard/add-records?shopId=${p.shop.id}`}>Add invoice</a>
             <a className={secondaryBtn} href={`/dashboard/settlement?shopId=${p.shop.id}${urgent ? `&invoiceId=${urgent.id}` : ""}#record`}>Record cash</a>
+            <a className={secondaryBtn} href={`/statement/${p.shop.id}`}>Statement</a>
           </>} />
 
         <div className="mt-4 grid gap-2 empty:hidden">

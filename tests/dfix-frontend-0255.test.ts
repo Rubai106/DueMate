@@ -64,7 +64,7 @@ test("D4: practice stop/dispute is acknowledged and the transcript stays", () =>
 test("D5: weekly limit copy says owner-only everywhere", () => {
   assert.match(read("app/privacy/page.tsx"), /shown as a number to the workspace owner only/);
   assert.match(read("app/dashboard/promises/page.tsx"), /limit figure itself is owner-only/);
-  for (const f of ["app/privacy/page.tsx", "app/dashboard/promises/page.tsx", "app/Landing.tsx"]) {
+  for (const f of ["app/privacy/page.tsx", "app/dashboard/promises/page.tsx", "lib/landing-copy.ts"]) {
     assert.doesNotMatch(read(f), /never shown to the distributor|never the limit|Staff never see the figure/, f);
   }
 });

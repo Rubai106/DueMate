@@ -50,6 +50,8 @@ export interface ImportConfirmRowInput {
   number: string;
   amount: number;
   dueDate: string;
+  /** Used only when the row creates a new shop. */
+  phone?: string;
   uncertain?: boolean;
 }
 
@@ -76,6 +78,7 @@ const ROW_FIELDS = new Set([
   "number",
   "amount",
   "dueDate",
+  "phone",
   "uncertain",
   "confidence",
 ]);
@@ -161,6 +164,8 @@ export function validateImportRows(value: unknown): ImportConfirmRowInput[] {
       required: false,
     });
 
+    const phone = row.phone === undefined ? "" : validateBoundedString(row.phone, `${label} mobile number`, 30, { required: false }).trim();
+
     if (row.uncertain !== undefined && typeof row.uncertain !== "boolean") {
       fail(`${label} uncertain flag must be true or false`);
     }
@@ -181,6 +186,7 @@ export function validateImportRows(value: unknown): ImportConfirmRowInput[] {
       number,
       amount: row.amount,
       dueDate,
+      ...(phone ? { phone } : {}),
       ...(row.uncertain === undefined ? {} : { uncertain: row.uncertain }),
     };
   });

@@ -69,6 +69,7 @@ export default function SettlementBlocks({
  trxNotes = [],
  shops = [],
  bkashSandbox = true,
+ sampleData = false,
  initialInvoiceId = 0,
  initialShopId = 0,
  before,
@@ -84,6 +85,8 @@ export default function SettlementBlocks({
  /** bKash sandbox vs live, from the server (v0.11.16): sandbox is the
   *  default — the bKash block must say so plainly. */
  bkashSandbox?: boolean;
+ /** Test payments exist only on sample data. */
+ sampleData?: boolean;
  initialInvoiceId?: number;
  initialShopId?: number;
  /** Server-rendered cards placed above / below the cash list, and the bill
@@ -474,15 +477,11 @@ export default function SettlementBlocks({
  {task === "bkash" && hasInvoices && (
  <form className="mt-4 grid gap-4" onSubmit={(e) => { e.preventDefault(); void trxNoteSave(); }}>
  <p className="text-sm leading-relaxed text-vault-muted">
- The number the retailer shows you after paying on their bills link. This is a note only: it
+ The number the retailer shows you after paying you by bKash. This is a note only: it
  never marks anything paid — the owner checks it against the bKash statement.
  </p>
  {/* bKash sandbox vs live, unmistakable (v0.11.16). */}
- <p className="text-xs font-semibold text-[#6b4a00]">
- {bkashSandbox
- ? "bKash: Sandbox — test payments only, no real money moves."
- : "bKash: Live — real payments."}
- </p>
+ {sampleData && bkashSandbox && <p className="text-xs font-semibold text-[#6b4a00]">bKash: test payments only, no real money moves.</p>}
  <BillPicker label="Invoice — bKash note" bills={openInvoices} value={trxSelId} onPick={(id) => { setTrxInvId(id); setTrxMsg(null); }} />
  <label className={fieldLabel}>
  bKash transaction number

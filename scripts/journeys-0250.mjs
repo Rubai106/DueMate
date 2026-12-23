@@ -105,7 +105,7 @@ try {
     const ch = await q1("SELECT count(*)::int AS n FROM workspace_changes WHERE distributor_id=$1 AND field='name'", [D1]);
     record("1 setup", "business details are edited in Settings and the change is kept on record", ch.n === 1);
     const settingsText = await p.locator("main").innerText();
-    record("1 setup", "Settings shows honest integration states (no fake connection)", /Not configured|Configured, untested|Sandbox/.test(settingsText) && /DueMate places no calls/.test(settingsText));
+    record("1 setup", "Settings shows honest integration states (no fake connection)", /Not connected|Connected, not tested|Test mode/.test(settingsText) && /Automatic calls\s*Not connected/.test(settingsText) && /DueMate does not phone your retailers/.test(settingsText));
     await shot(p, "j1-settings-1280");
     const s1 = await api(p, "/api/shops", "POST", { name: `Rahman Store ${tag}`, phone: "01711" + String(Date.now()).slice(-6), weeklyCap: 60000 });
     const s2 = await api(p, "/api/shops", "POST", { name: `করিম ট্রেডার্স ${tag}`, phone: "01811" + String(Date.now()).slice(-6), weeklyCap: 60000 });

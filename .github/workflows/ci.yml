@@ -228,6 +228,21 @@ jobs:
         run: node scripts/reported-cash-check.mjs
       - name: Ledger audit over everything the journeys wrote
         run: npm run audit:ledger -- --strict
+      - name: A new customer's first day, on a clean install
+        env:
+          DATABASE_URL: postgres://duemate:duemate@127.0.0.1:5432/duemate_newbiz
+          DUEMATE_DEMO_DATASET: ""
+          DUEMATE_TEST_CONTACT_TIME: ""
+          DUEMATE_ADMIN_PASSWORD: ci-first-run-pass
+          ADMIN_PASSWORD: ci-first-run-pass
+          CALL_HOURS_START: "00:00"
+          CALL_HOURS_END: "00:00"
+          BASE: http://127.0.0.1:3460
+        run: |
+          PGPASSWORD=duemate psql -h 127.0.0.1 -U duemate -d duemate_j_demo -c 'CREATE DATABASE duemate_newbiz'
+          PORT=3460 nohup node server/start.mjs > server2.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf $BASE/api/health/ready && break; sleep 2; done
+          node scripts/new-business-check.mjs || { cat server2.log; exit 1; }
       - name: Server log on failure
         if: failure()
         run: cat server.log || true

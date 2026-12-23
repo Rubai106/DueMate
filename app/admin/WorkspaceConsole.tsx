@@ -1,4 +1,5 @@
 "use client";
+import ResetLink from "./ResetLink";
 import { formatCount } from "@/lib/format";
 import { useState } from "react";
 import { ghostBtn, goldBtn, inputCls } from "@/lib/ui";
@@ -75,7 +76,8 @@ export default function WorkspaceConsole({
   const [busyId, setBusyId] = useState<number | null>(null);
   // v0.21.1: approval records HOW the owner was verified (no OTP exists);
   // releasing a squatted number records why. Both open an inline form.
-  const [formFor, setFormFor] = useState<{ id: number; kind: "approve" | "release_mobile" } | null>(null);
+  const [formFor, setFormFor] = useState<{ id: number; kind: "approve" | "release_mobile" | "owner_reset" } | null>(null);
+  const [resetFor, setResetFor] = useState<{ id: number; path: string; who: string } | null>(null);
   const [method, setMethod] = useState<"phone_callback" | "in_person" | "trade_document">("phone_callback");
   const [note, setNote] = useState("");
   // Plan administration: catalogue, per-workspace assignment,
@@ -179,6 +181,17 @@ export default function WorkspaceConsole({
     }
   }
 
+  // An owner who is locked out: support checks who they are, then sends a link.
+  async function ownerReset(ws: PlatformWorkspace) {
+    setBusyId(ws.id); setMsg(null);
+    const res = await fetch(`/api/platform/workspaces/${ws.id}/owner-reset`, { method: "POST", headers: { ...csrfHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ note }) }).catch(() => null);
+    const data = res ? await res.json().catch(() => ({})) : {};
+    setBusyId(null);
+    if (!res?.ok) { setMsg(`✕ ${data.error ?? "Could not make the link"}`, `ws-${ws.id}`); return; }
+    setFormFor(null);
+    setResetFor({ id: ws.id, path: data.path, who: ws.ownerName || ws.ownerMobile || ws.name });
+  }
+
   async function act(ws: PlatformWorkspace, action: "approve" | "suspend" | "unsuspend" | "release_mobile") {
     if ((action === "approve" || action === "release_mobile") && formFor?.id !== ws.id) {
       setFormFor({ id: ws.id, kind: action });
@@ -267,6 +280,7 @@ export default function WorkspaceConsole({
                   <div className="flex flex-wrap gap-2 lg:w-[13.5rem] lg:justify-end xl:w-[21.5rem]">
                     {ws.status === "trial" && formFor?.id !== ws.id && <button type="button" onClick={() => act(ws, "approve")} disabled={busy} className={btn}>Approve</button>}
                     {!own && !ws.approvedAt && !ws.ownerContactVerified && ws.ownerMobile && formFor?.id !== ws.id && <button type="button" onClick={() => act(ws, "release_mobile")} disabled={busy} className={btn}>Release number</button>}
+                    {!own && ws.ownerMobile && formFor?.id !== ws.id && <button type="button" onClick={() => { setFormFor({ id: ws.id, kind: "owner_reset" }); setNote(""); setMsg(null); setResetFor(null); setConfirmingId(null); }} disabled={busy} className={btn}>Reset owner password</button>}
                     {ws.status === "suspended"
                       ? <button type="button" onClick={() => act(ws, "unsuspend")} disabled={busy} className={btn}>Unsuspend</button>
                       : !own && <button type="button" onClick={() => act(ws, "suspend")} disabled={busy} className={`${btn} ${confirming ? "border-[#b3261e] text-[#8e2318]" : ""}`}>{confirming ? "Confirm suspend" : "Suspend"}</button>}
@@ -275,7 +289,7 @@ export default function WorkspaceConsole({
                 </div>
                 {confirming && <p role="status" className="mt-2 text-sm text-[#7a5500]">Suspending signs every user of {ws.name} out and blocks sign-in until you unsuspend. The records are kept.</p>}
                 {formFor?.id === ws.id && (
-                  <form className="mt-4 grid max-w-2xl gap-4 rounded-lg bg-paper p-4" onSubmit={(e) => { e.preventDefault(); if (!busy) void act(ws, formFor.kind); }}>
+                  <form className="mt-4 grid max-w-2xl gap-4 rounded-lg bg-paper p-4" onSubmit={(e) => { e.preventDefault(); if (busy) return; if (formFor.kind === "owner_reset") void ownerReset(ws); else void act(ws, formFor.kind); }}>
                     {formFor.kind === "approve" ? (
                       <>
                         <p className="text-sm">Record how you confirmed that {ws.ownerName || "the owner"} runs this business and holds {ws.ownerMobile || "this number"}. Signup never verified the number.</p>
@@ -287,18 +301,21 @@ export default function WorkspaceConsole({
                           </select>
                         </label>
                       </>
+                    ) : formFor.kind === "owner_reset" ? (
+                      <p className="text-sm">Whoever opens this link controls {ws.name}. Call {ws.ownerMobile} back first and speak to {ws.ownerName || "the owner"}.</p>
                     ) : (
                       <p className="text-sm text-[#7a5500]">Releasing moves this workspace&apos;s sign-in name aside and suspends it, so the real holder of {ws.ownerMobile} can register. Nothing is deleted.</p>
                     )}
-                    <label className={lbl}>{formFor.kind === "approve" ? "Note (what you checked)" : "Reason (who contested it, how you checked)"}
-                      <input value={note} onChange={(e) => setNote(e.target.value)} minLength={5} maxLength={500} required className={inputCls + gap} />
+                    <label className={lbl}>{formFor.kind === "owner_reset" ? "How you checked it is the owner" : formFor.kind === "approve" ? "Note (what you checked)" : "Reason (who contested it, how you checked)"}
+                      <input value={note} onChange={(e) => setNote(e.target.value)} minLength={5} maxLength={formFor.kind === "owner_reset" ? 300 : 500} required className={inputCls + gap} />
                     </label>
                     <div className="flex flex-wrap gap-2">
-                      <button type="submit" disabled={busy || note.trim().length < 5} className={`${goldBtn} min-h-11`}>{busy ? "Saving…" : formFor.kind === "approve" ? "Record and approve" : "Release number"}</button>
+                      <button type="submit" disabled={busy || note.trim().length < 5} className={`${goldBtn} min-h-11`}>{busy ? "Saving…" : formFor.kind === "owner_reset" ? "Make the link" : formFor.kind === "approve" ? "Record and approve" : "Release number"}</button>
                       <button type="button" onClick={() => setFormFor(null)} className={btn}>Cancel</button>
                     </div>
                   </form>
                 )}
+                {resetFor?.id === ws.id && <div className="mt-4 max-w-2xl"><ResetLink path={resetFor.path} who={resetFor.who} /></div>}
                 {message(`ws-${ws.id}`)}
               </li>
             );

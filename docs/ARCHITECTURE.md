@@ -13,7 +13,7 @@ Next.js server pages    app/dashboard/**/page.tsx ← read-only, tenant from app
 domain modules  lib/*.ts   (financial rules, all writes in transactions)
    │  pg, parameterised SQL
    ▼
-PostgreSQL 16   migrations/ (0001–0043), views, guard and audit triggers
+PostgreSQL 16   migrations/ (0001–0044), views, guard and audit triggers
 ```
 
 ## Layers and responsibilities

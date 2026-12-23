@@ -52,7 +52,7 @@ export default async function ImpactPage({ searchParams }: { searchParams: SP })
             </form>
             {dateError && <p role="alert" className="mt-3 rounded-lg border border-[#f0c1ba] bg-[#fdf1ef] px-3 py-2 text-sm text-[#7c1f15]">{dateError}</p>}
             <Disclosure summary="How to read these figures" className="mt-2">
-              <p className="max-w-3xl">Computed from this workspace&apos;s own records for the chosen period (Dhaka dates, both days included). Sample and synthetic data are excluded. No improvement percentage is claimed without a valid comparison period. Figures marked “as of today” in their definition are current, not for the period.</p>
+              <p className="max-w-3xl">Computed from this workspace&apos;s own records for the chosen period (Dhaka dates, both days included). Sample data is excluded. No improvement percentage is claimed without a valid comparison period. Figures marked “as of today” in their definition are current, not for the period.</p>
             </Disclosure>
           </Card>
 
@@ -72,7 +72,7 @@ export default async function ImpactPage({ searchParams }: { searchParams: SP })
                   {definitions.map((def) => {
                     const m = report.metrics!.find((x) => x.definition.key === def.key);
                     const value = !m || m.value === null
-                      ? def.unit === "days" ? "Unknown (no recorded resolution time)" : "Not measured (no denominator records)"
+                      ? def.unit === "days" ? "Unknown (no recorded resolution time)" : "Nothing to measure yet"
                       : def.unit === "percent" ? `${m.value}%` : def.unit === "taka" ? formatTaka(m.value) : def.unit === "days" ? `${m.value} day${m.value === 1 ? "" : "s"}` : String(m.value);
                     const known = m && m.value !== null;
                     return (

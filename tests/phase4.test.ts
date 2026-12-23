@@ -586,7 +586,7 @@ test("4-15: dashboard gate — no session and must-change sessions both redirect
   // entry buttons go to /login. The hero button says "Sign in" (there
   // is no signup flow — staff accounts are created by the
   // distributor's admin, and the page says so next to the buttons).
-  const landing = ["page.tsx", "Landing.tsx"].map((f) => readFileSync(path.join(process.cwd(), "app", f), "utf8")).join("");
+  const landing = ["app/page.tsx", "app/Landing.tsx", "lib/landing-copy.ts"].map((f) => readFileSync(path.join(process.cwd(), f), "utf8")).join("");
   assert.doesNotMatch(landing, /redirect\("\/login"\)/, "the landing page never bounces to /login");
   assert.doesNotMatch(
     landing,
@@ -601,8 +601,8 @@ test("4-15: dashboard gate — no session and must-change sessions both redirect
     /Check the bill, agree a date, and track each payment\./,
     "the landing hero states the proposition in one sentence"
   );
-  assert.match(landing, /href="\/login"[^>]*>\s*Sign in/, "Sign in goes to /login");
-  assert.match(landing, /href="\/login"[^>]*>\s*Sign in/, "the closing button goes to /login");
+  assert.match(landing, /href="\/login"[^>]*>\{t\.nav\.signIn\}/, "Sign in goes to /login");
+  assert.match(landing, /signIn: "Sign in"/, "and it is called Sign in");
   assert.match(landing, /Retailers use their controls free/, "the page says retailers use a private link");
   assert.doesNotMatch(landing, /href="#pricing"/, "no Pricing nav link — the pricing line is a statement, not a destination");
   assert.match(landing, /© 2026 DueMate/, "the footer carries a copyright line");

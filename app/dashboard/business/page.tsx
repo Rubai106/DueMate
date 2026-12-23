@@ -105,4 +105,4 @@ export default async function BusinessPage({ searchParams }: { searchParams: Pro
 
 const USAGE_LABEL: Record<string, string> = { shops: "Retailers", invoices: "Invoices", staff: "Team accounts", ai: "AI requests this month" };
 // The unpriced plan is named "Approved (pricing not set)": do not say it twice.
-const planLine = (name: string, price?: string) => `${name.replace(/ \(pricing not set\)$/, "")} · ${price}`;
+const planLine = (name: string, price?: string) => `${name.replace(/ \(pricing not set\)$/, "")} · ${price === "Pricing not yet set" ? "no charge today" : price}`;
