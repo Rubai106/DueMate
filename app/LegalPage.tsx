@@ -44,8 +44,8 @@ export default function LegalPage({
         <main className="min-w-0 max-w-[44rem] text-[0.98rem] leading-[1.7] text-[#33403a] [&_b]:text-ink [&_h2]:mt-10 [&_h2]:scroll-mt-6 [&_h2]:text-[1.2rem] [&_h2]:font-bold [&_h2]:text-ink [&_li]:mt-2 [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:marker:text-[#9db0a6]">
           <h1 className="text-[2rem] font-extrabold leading-tight tracking-[-0.02em] text-ink sm:text-[2.3rem]">{title}</h1>
           <p className="!mt-2 text-sm text-muted">
-            Version {version} · last updated {updated}. Pilot-stage document, written to match what the software
-            does today; it has not yet been reviewed by a lawyer.
+            Version {version} · last updated {updated}. Written to match what the software does today.
+            A lawyer has not reviewed it yet.
           </p>
           <details className="mt-5 rounded-lg border border-hairline px-4 lg:hidden">
             <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-ink">On this page</summary>

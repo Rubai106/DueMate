@@ -31,6 +31,7 @@ const nextConfig = {
       { source: "/:path*", headers: common },
       { source: "/retailer/:path*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
       { source: "/retailer", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+      { source: "/reset", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
       { source: "/invite", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
     ];
   },

@@ -147,6 +147,6 @@ export async function integrationStatus(query: Query | null, env: NodeJS.Process
 }
 
 export const STATE_LABEL: Record<IntegrationState, string> = {
-  ok: "OK", not_configured: "Not configured", configured_untested: "Configured, untested", sandbox: "Sandbox",
+  ok: "OK", not_configured: "Not connected", configured_untested: "Connected, not tested", sandbox: "Test mode",
   active: "Active", disabled: "Disabled", error: "Needs attention", auth_failed: "Authentication failed",
 };

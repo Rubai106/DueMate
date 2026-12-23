@@ -1,6 +1,6 @@
 # DueMate · Team SCREWERS · FinSphere
 
-**Current build: v0.28.0**, migrations through 0043. All data is made up. No distributor, retailer or non-resident Bangladeshi (NRB) has reviewed the product yet.
+**Current build: v0.28.0**, migrations through 0044. All data is made up. No distributor, retailer or non-resident Bangladeshi (NRB) has reviewed the product yet.
 
 **Reported is not received.** When a sales representative (SR) reports cash, the shop sees the same entry. The balance does not move until the owner confirms it. If the shop disagrees, the bill is paused and both accounts stand side by side. The parts exist elsewhere; we have not seen all of them together in one local product ([comparison](../RESEARCH/COMPETITOR-AND-PRIOR-ART.md#side-by-side)).
 

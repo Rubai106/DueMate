@@ -30,7 +30,7 @@ import pg from "pg";
 import { createHash, randomUUID, randomBytes } from "node:crypto";
 import { parseDeliveryRule, cashOutcome, isoWeekKey, checkPromiseLock, shiftDueDate, applyDeliveryRule, validatePromiseDate, promiseOptions, instalmentPlanDates, type DeliveryRule } from "./rules.ts";
 import { consentKind, NO_CONTACT_SQL } from "./consent.ts";
-import { canonicaliseBDPhone } from "./phones.ts";
+import { canonicaliseBDPhone, isUsableBDPhone } from "./phones.ts";
 import { dhakaTodayISO, isPromiseExpired } from "./dates.ts";
 import { isRealCalendarDate } from "./importRows.ts";
 import {
@@ -627,6 +627,7 @@ export async function createInvoice(
 }
 
 export interface ImportConfirmInput {
+  phone?: string;
   shopName: string;
   number: string;
   amount: number;
@@ -838,14 +839,22 @@ export async function confirmImportAtomic(
     }
     let createdCount = 0;
     const warnings: string[] = [];
+    // A new shop gets the number written beside it. Two different numbers for
+    // one shop is a guess nobody should make, so it is left empty and said.
+    const phonesByName = new Map<string, Set<string>>();
+    for (const r of validRows) {
+      const phone = canonicaliseBDPhone(r.phone ?? ""), k = norm(r.shopName);
+      if (isUsableBDPhone(phone)) phonesByName.set(k, (phonesByName.get(k) ?? new Set()).add(phone));
+    }
     const createdIds: number[] = [];
     const createdInvoices: NonNullable<ImportConfirmResult["createdInvoices"]> = [];
     for (const r of valid) {
       let shopId = shopByName.get(norm(r.shopName));
       if (!shopId) {
-        shopId = await createShopTx(client, r.shopName, "", 50000, distributorId);
+        const phones = [...(phonesByName.get(norm(r.shopName)) ?? [])], phone = phones.length === 1 ? phones[0] : "";
+        shopId = await createShopTx(client, r.shopName, phone, 50000, distributorId);
         shopByName.set(norm(r.shopName), shopId);
-        warnings.push(`Shop “${r.shopName}” was created with no phone — calls + WhatsApp off.`);
+        if (!phone) warnings.push(`Shop “${r.shopName}” was created with no phone${phones.length > 1 ? " because the file has two different numbers for it" : ""} — calls + WhatsApp off.`);
       }
       const invoiceId = await createInvoiceTx(client, shopId, r.number, r.amount, r.dueDate);
       outcomes[r.idx].invoiceId = invoiceId;

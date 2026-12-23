@@ -15,7 +15,9 @@ It validates every setting by name, connects to the database and counts unapplie
 | `DATABASE_URL` | PostgreSQL 16 connection string | The app cannot start |
 | `RETAILER_LINK_SECRET` | Signs retailers' one-time bill links (`openssl rand -hex 32`) | Production refuses to start; locally, links stop working on restart |
 | `RECEIPT_HMAC_SECRET` | Signs receipts anyone can verify; must differ from the link secret | Same |
-| `DUEMATE_ADMIN_PASSWORD` | First owner account (`admin`), used once by `npm run seed` | No owner account is created |
+| `DUEMATE_ADMIN_PASSWORD` | First owner account (`admin`), used once by `npm run bootstrap` (the server also runs it at start) | No owner account is created |
+| `DUEMATE_BUSINESS_NAME` | Optional: the name of the first account's own business, read once on an empty database | "My business"; change it in Settings |
+| `DUEMATE_SUPPORT_CONTACT` | Optional: phone number or email shown to customers on the home page and Help | No contact is shown |
 | `NEXT_PUBLIC_APP_URL` | Production only: the public `https://` address used in links | Production warns; a non-https value refuses to start |
 | `DUEMATE_TRUSTED_PROXY_HOPS` | Production only: proxies in front of the app, for login rate limiting | Production warns |
 
@@ -33,9 +35,9 @@ Nothing optional is needed for retailers, invoices, follow-up or payment verific
 
 | State | Meaning |
 |---|---|
-| Not configured | Not set up; the feature is off |
-| Configured, untested | Credentials are set, but there is no record of it working yet |
-| Sandbox | Test mode; no real money |
+| Not connected | Not set up; the feature is off |
+| Connected, not tested | Credentials are set, but there is no record of it working yet |
+| Test mode | Test payments; no real money |
 | Active | There is recorded evidence it worked (a successful AI request in the last 30 days, or a verified live bKash payment) |
 | Disabled | Deliberately off |
 | Needs attention | Misconfigured, or its last request failed (the reason is named: rate limit, provider error, timeout, network) |

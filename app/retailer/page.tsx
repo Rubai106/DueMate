@@ -1,7 +1,7 @@
 import { decisionTextWithoutOutcome } from "@/lib/dispute-labels";
 import { getSessionUser } from "@/lib/auth";
 import CapacityLink from "./CapacityLink";
-import { getDistributorNameForShop,recentEvidence } from "@/lib/db";
+import { getDistributorNameForShop,isDemoScopeForInvoice,recentEvidence } from "@/lib/db";
 import { AgreementActions } from "./AgreementActions";
 import { capacityScope } from "@/lib/capacity";
 import Link from "next/link";
@@ -122,6 +122,9 @@ export default async function RetailerPage({
   const scope = await capacityScope(shop.id);
   // v0.25.0: one total at the top — what is still owed after verified
   // payments and approved credit notes, on bills that are not settled.
+  // Test-mode bKash works only on sample data and real bKash only outside it
+  // (lib/bkash-create.ts), so the button appears only where a payment can start.
+  const canPayBkash = bkashConfigured() && invoices.length > 0 && (await isDemoScopeForInvoice(invoices[0].id)) === bkashSandbox();
   const owedTotal = invoices.filter((i) => i.status !== "SETTLED").reduce((a, i) => a + Math.max(0, Number(i.accounting_remainder ?? i.amount)), 0);
   const openCount = invoices.filter((i) => i.status !== "SETTLED" && Number(i.accounting_remainder ?? i.amount) > 0).length;
   const invoiceCards = await Promise.all(
@@ -207,7 +210,7 @@ export default async function RetailerPage({
               node: <DisputeForm invoiceId={inv.id} invoiceNumber={inv.number} remaining={remaining} t={t} /> }] : []),
             ...(["OPEN","RETAILER_HOLD","DELIVERY_REVIEW"].includes(inv.status) ? [{ key: "plan", label: lang==="bn" ? "কবে দিতে পারব জানাই / সাহায্য চাই" : "Say when I can pay, or ask for help", short: lang==="bn" ? "কবে দিতে পারব" : "Say when I can pay",
               node: <AgreementActions bill={inv.number} remaining={remaining} invoiceId={inv.id} version={inv.balance_version!} bn={lang==="bn"} held={inv.status!=="OPEN"}/> }] : []),
-            ...(inv.status === "OPEN" && bkashConfigured() ? [{ key: "bkash", label: lang==="bn" ? "bKash-এ পরিশোধ করি" : "Pay with bKash", minor: true,
+            ...(inv.status === "OPEN" && canPayBkash ? [{ key: "bkash", label: lang==="bn" ? "bKash-এ পরিশোধ করি" : "Pay with bKash", minor: true,
               node: <PayWithBkash invoiceId={inv.id} amount={inv.amount} remaining={remaining} sandbox={bkashSandbox()} t={t} /> }] : []),
           ]} />
         </div>

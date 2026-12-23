@@ -146,7 +146,7 @@ export default function LoginPage() {
     <>New distributor?{" "}<a href="/register" className="font-semibold text-vault-gold hover:text-vault-goldsoft">Create your workspace</a></>,
     <>
       {me.usersExist === false && (
-        <div className="mb-5"><Notice tone="warn">No administrator exists yet — nobody can sign in. The deployer must set <b>DUEMATE_ADMIN_PASSWORD</b> and re-run the seed to create the first admin account.</Notice></div>
+        <div className="mb-5"><Notice tone="warn">No administrator exists yet — nobody can sign in. Whoever runs this server must set <b>DUEMATE_ADMIN_PASSWORD</b> and start it again to create the first account.</Notice></div>
       )}
       <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); if (!busy) void login(); }}>
         <label className="block text-sm font-medium text-ink">
@@ -155,6 +155,11 @@ export default function LoginPage() {
         </label>
         <PasswordInput label="Password" autoComplete="current-password" value={password} onChange={setPassword} />
         <FormMessage msg={msg} />
+        <details className="group -mt-1 text-sm">
+          <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-vault-gold hover:text-vault-goldsoft">Forgot your password?</summary>
+          <p className="leading-relaxed text-muted"><b className="font-semibold text-ink">Team member:</b> ask the business owner. They open Team, press Reset password and send you a link.</p>
+          <p className="mt-1.5 leading-relaxed text-muted"><b className="font-semibold text-ink">Business owner:</b>{" "}<a href="/help#contact" className="font-semibold text-vault-gold hover:text-vault-goldsoft">contact DueMate support</a>. We check it is you, then send a link.</p>
+        </details>
         <button type="submit" disabled={busy || !username || !password} className={`${goldBtn} min-h-12 w-full`}>{busy ? "Signing in…" : "Sign in"}</button>
       </form>
       {demo?.available && (

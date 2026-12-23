@@ -12,7 +12,7 @@
 
 **For judges:** [technical proof](docs/JUDGE-TECHNICAL-PROOF.md) · [impact and ethics](docs/IMPACT-AND-ETHICS.md) · [business and second country](docs/BUSINESS-MODEL.md) · [growing to 1,000 distributors](docs/SCALING.md) · [compared with others](RESEARCH/COMPETITOR-AND-PRIOR-ART.md#side-by-side) · [one-page summary](CONGRESS/one-page-summary.md)
 
-Current release: v0.28.0, migrations 0001–0043. Changes: [CHANGELOG.md](CHANGELOG.md).
+Current release: v0.28.0, migrations 0001–0044. Changes: [CHANGELOG.md](CHANGELOG.md).
 
 [![CI](https://github.com/Rubai106/DueMate/actions/workflows/ci.yml/badge.svg)](https://github.com/Rubai106/DueMate/actions/workflows/ci.yml)
 
@@ -63,7 +63,7 @@ Prerequisites: **Node.js 22+** and **PostgreSQL 16**.
 ```bash
 npm ci
 cp .env.example .env     # required: DATABASE_URL, RETAILER_LINK_SECRET, RECEIPT_HMAC_SECRET, DUEMATE_ADMIN_PASSWORD
-npm run migrate && npm run seed
+npm run bootstrap        # creates the tables and the first account
 npm run doctor           # checks configuration; never prints a secret
 npm run build && npm start   # http://localhost:3000, sign in as "admin"
 ```
@@ -73,7 +73,7 @@ npm run build && npm start   # http://localhost:3000, sign in as "admin"
 ## Tech stack
 
 - Next.js 15 (App Router), React 19, TypeScript and Tailwind CSS, as a modular monolith. Financial rules live in `lib/`, routes in `app/`.
-- PostgreSQL 16 via `pg`, with versioned additive migrations in `migrations/` (0001–0043).
+- PostgreSQL 16 via `pg`, with versioned additive migrations in `migrations/` (0001–0044).
 - Optional Groq for speech-to-text and the practice conversation; Tesseract for khata photo OCR.
 - The landing coin uses vendored three.js r149 (`public/three.min.js`), served locally, never a CDN.
 - Docker; a Render Blueprint (`render.yaml`); health at `/api/health/ready`.

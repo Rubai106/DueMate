@@ -87,7 +87,7 @@ export async function startBkashCheckout(
     return {
       ok: false,
       status: 503,
-      error: "bKash is not configured — set the BKASH_* variables in .env (see DEPLOY.md).",
+      error: "bKash payment is not connected, so no payment was started. Please pay your distributor directly.",
     };
   }
 
@@ -97,7 +97,7 @@ export async function startBkashCheckout(
   // retailer in an operational workspace is told to pay directly
   // instead of seeing a generic failure.
   const demoScope = await isDemoScopeForInvoice(invoiceId);
-  if (bkashSandbox() && !demoScope) return {ok:false,status:403,error:"Sandbox bKash test payments only run in the sample workspace — this shop's workspace is operational, so no test payment was created. Please pay the distributor directly."};
+  if (bkashSandbox() && !demoScope) return {ok:false,status:403,error:"bKash payment is not connected for this business, so no payment was started. Please pay your distributor directly."};
   if (!bkashSandbox() && demoScope) return {ok:false,status:403,error:"Live bKash payments cannot run in the sample workspace — no payment was created."};
 
   // Atomic re-check + reserve: a concurrent create that landed between

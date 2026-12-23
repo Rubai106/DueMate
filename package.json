@@ -34,6 +34,7 @@
     "build": "next build",
     "dev": "next dev",
     "migrate": "node --env-file-if-exists=.env scripts/migrate.mjs",
+    "bootstrap": "node --env-file-if-exists=.env scripts/bootstrap.mjs",
     "seed": "node --env-file-if-exists=.env prisma/seed.mjs",
     "start": "next start",
     "test": "node --import ./tests/no-provider-env.mjs --test tests/*.test.ts",

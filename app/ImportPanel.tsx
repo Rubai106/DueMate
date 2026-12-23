@@ -47,9 +47,9 @@ export default function ImportPanel() {
  setRows(parsed.length ? parsed : null);
  return parsed;
  }
- function remap(key: ImportColumn, col: number) {
+ function remap(key: ImportColumn | "phone", col: number) {
  if (!raw || !map) return;
- const next = { ...map, [key]: col };
+ const next = { ...map, [key]: key === "phone" && col < 0 ? undefined : col };
  setMap(next);
  const parsed = tag(sheetRowsToDraftRows(raw, next));
  setRows(parsed.length ? parsed : null);
@@ -111,7 +111,7 @@ export default function ImportPanel() {
  }
  const rows = loadSheet(aoa, "csv", file.name);
  setBusy("");
- if (rows.length === 0) setMsg("No rows in that CSV. Use the template: shop name, invoice number, amount, due date.");
+ if (rows.length === 0) setMsg("No rows in that CSV. Use the template: shop name, invoice number, amount, due date, mobile number.");
  }
 
  // Spreadsheet import (.xlsx / .xls): first sheet only, same columns and
@@ -130,7 +130,7 @@ export default function ImportPanel() {
  const aoa = workbookToAoa(XLSX, new Uint8Array(await file.arrayBuffer()));
  const rows = loadSheet(aoa, "xlsx", file.name);
  setBusy("");
- if (rows.length === 0) setMsg("No rows in that sheet (first sheet is read). Use the template: shop name, invoice number, amount, due date.");
+ if (rows.length === 0) setMsg("No rows in that sheet (first sheet is read). Use the template: shop name, invoice number, amount, due date, mobile number.");
  } catch (e) {
  setBusy("");
  setMsg(e instanceof ImportGuardError ? e.message : "Could not read that spreadsheet. Try a .xlsx or .xls file with one header row.");
@@ -174,7 +174,7 @@ export default function ImportPanel() {
  method: "POST",
  headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({
- rows: rows.map(({ shopName, number, amount, dueDate, uncertain }) => ({ shopName, number, amount, dueDate, uncertain })),
+ rows: rows.map(({ shopName, number, amount, dueDate, phone, uncertain }) => ({ shopName, number, amount, dueDate, ...(phone ? { phone } : {}), uncertain })),
  sourceKind: source.kind,
  sourceName: source.name,
  }),
@@ -192,7 +192,7 @@ export default function ImportPanel() {
  setMsg(
  `Saved ${data.created} invoice${data.created === 1 ? "" : "s"}` +
  (notImported ? `; ${notImported} row${notImported === 1 ? " was" : "s were"} not imported — see the list below.` : ".") +
- (warnings.length ? ` ${warnings.length} new shop${warnings.length === 1 ? "" : "s"} created without a phone number.` : "")
+ (warnings.length ? ` ${warnings.length} new shop${warnings.length === 1 ? "" : "s"} created without a mobile number. Add it on the shop page before you call or send a link.` : "")
  );
  setResult({ batchId: data.batchId, created: data.created, outcomes: data.outcomes ?? [] });
  setRows(null);
@@ -234,7 +234,7 @@ export default function ImportPanel() {
  {!reviewing && !result && (
  <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-t border-hairline pt-4 text-xs text-vault-muted">
  <dt className="font-semibold text-vault-ink">Files</dt><dd>Photo, CSV, or the first sheet of .xlsx/.xls. Up to {Math.round(IMPORT_LIMITS.maxFileBytes / (1024 * 1024))} MB, 10,000 rows.</dd>
- <dt className="font-semibold text-vault-ink">Columns</dt><dd>Shop / customer, invoice / bill / memo no, amount / total, due date. Matched by heading; you can change the match.</dd>
+ <dt className="font-semibold text-vault-ink">Columns</dt><dd>Shop / customer, invoice / bill / memo no, amount / total, due date, and the shop&rsquo;s mobile number if you have it. Matched by heading; you can change the match.</dd>
  <dt className="font-semibold text-vault-ink">Dates</dt><dd>Write the due date (yyyy-mm-dd); dd/mm/yyyy is also read.</dd>
  </dl>
  )}
@@ -247,7 +247,7 @@ export default function ImportPanel() {
  <span className="text-vault-muted [overflow-wrap:anywhere]"> · {source.name || source.kind}</span>
  </p>
  {map && raw && (
- <fieldset className="mt-4 grid max-w-4xl grid-cols-2 gap-3 min-[700px]:grid-cols-4">
+ <fieldset className="mt-4 grid max-w-4xl grid-cols-2 gap-3 min-[700px]:grid-cols-5">
  <legend className="mb-1 text-xs text-vault-muted">Which column is which{map.headerRow >= 0 ? " (matched from the heading row)" : " (no heading row found — classic order assumed)"}</legend>
  {(["shopName", "number", "amount", "dueDate"] as ImportColumn[]).map((key) => (
  <label key={key} className="grid gap-1 text-sm font-medium">
@@ -257,6 +257,13 @@ export default function ImportPanel() {
  </select>
  </label>
  ))}
+ <label className="grid gap-1 text-sm font-medium">
+ Mobile number
+ <select value={map.phone ?? -1} onChange={(e) => remap("phone", Number(e.target.value))} className={inputCls + " font-normal"}>
+ <option value={-1}>Not in this file</option>
+ {columnLabels(raw, map).map((label, i) => <option key={i} value={i}>{label}</option>)}
+ </select>
+ </label>
  </fieldset>
  )}
  {rows.some((r) => r.flagged) && (
@@ -306,7 +313,7 @@ export default function ImportPanel() {
  const due = isISODate(r.dueDate) ? formatDateBD(r.dueDate) : r.dueDate;
  return (
  <tr key={i} className="[&>td]:py-1 [&>td]:align-middle">
- <td className={tdCls}>{r.shopName}<span className="block text-xs text-vault-muted sm:hidden">{r.number} · {due}</span></td>
+ <td className={tdCls}>{r.shopName}<span className="block text-xs text-vault-muted sm:hidden">{r.number} · {due}</span>{map?.phone !== undefined && <span className={`block text-xs tabular-nums ${r.phone ? "text-vault-muted" : "text-[#6b4a00]"}`}>{r.phone ?? "No valid mobile number"}</span>}</td>
  <td className={tdCls + " hidden sm:table-cell"}>{r.number}</td>
  <td className={tdCls + " hidden whitespace-nowrap sm:table-cell"}>{due}</td>
  <td className={`${tdCls} whitespace-nowrap ${moneyCls}`}>{formatTaka(Number(r.amount) || 0)}</td>

@@ -341,7 +341,7 @@ test("item 15: dead tower deleted, live coin loads vendored three.js once, pause
   assert.match(landing, /IntersectionObserver/, "rendering pauses when the coin is offscreen");
   const page = src("app/Landing.tsx");
   assert.match(page, /<LandingClient/, "the recoloured coin renders in the hero (design apply)");
-  assert.match(page, /Synthetic sample · commitment receipt/);
+  assert.match(page, /t\.receipt\.label/);
 });
 
 // --- Item 16: bKash reconciliation UI ------------------------------------

@@ -6,6 +6,7 @@
 // /api/import/confirm).
 
 import { validatePromiseDate } from "./rules.ts";
+import { canonicaliseBDPhone, isUsableBDPhone } from "./phones.ts";
 
 /** True when a yyyy-mm-dd string is a real calendar date — the same
  *  round-trip check lib/rules.ts validatePromiseDate uses (regex +
@@ -27,6 +28,7 @@ export function isRealCalendarDate(iso: string): boolean {
 }
 
 export interface DraftRow {
+  phone?: string;
   shopName: string;
   number: string;
   amount: number;
@@ -218,6 +220,8 @@ export interface ColumnMap {
   amount: number;
   dueDate: number;
   headerRow: number; // -1 when no header row was found
+  /** The shop's mobile number. Optional: absent when the file has no such column. */
+  phone?: number;
 }
 export const DEFAULT_COLUMN_MAP: ColumnMap = { shopName: 0, number: 1, amount: 2, dueDate: 3, headerRow: -1 };
 
@@ -231,6 +235,16 @@ const HEADER_ALIASES: Record<ImportColumn, string[]> = {
   dueDate: ["due", "due date", "due on", "payment due", "payment date", "last date", "due_date", "পরিশোধের তারিখ",
     "শেষ তারিখ", "তারিখ"],
 };
+
+const PHONE_HEADERS = ["phone", "phone no", "phone number", "mobile", "mobile no", "mobile number", "contact", "contact no", "contact number", "cell", "মোবাইল", "মোবাইল নম্বর", "ফোন", "ফোন নম্বর"];
+
+/** A shop's number as a sheet holds it: Bangla digits, spaces, +880, or the
+ *  leading 0 that Excel drops. "" when it is not a Bangladeshi mobile. */
+export function parsePhoneCell(value: unknown): string {
+  const raw = cellToString(value).replace(/[০-৯]/g, (d) => String(d.charCodeAt(0) - 0x09e6)).replace(/\.0$/, "").replace(/[\s\-()]/g, "");
+  const phone = canonicaliseBDPhone(/^1[3-9]\d{8}$/.test(raw) ? "0" + raw : raw);
+  return isUsableBDPhone(phone) ? phone : "";
+}
 
 function normHeader(cell: string): string {
   return cell.toLowerCase().replace(/[_:]+/g, " ").replace(/\s+/g, " ").trim();
@@ -249,7 +263,8 @@ export function detectColumnMap(rawRows: unknown[][]): ColumnMap {
       if (idx >= 0) map[key] = idx;
     }
     if (Object.keys(map).length >= 3) {
-      const used = new Set(Object.values(map));
+      const phone = cells.findIndex((c, i) => PHONE_HEADERS.includes(c) && !Object.values(map).includes(i));
+      const used = new Set([...Object.values(map), phone]);
       const free = [0, 1, 2, 3, 4, 5].filter((i) => !used.has(i));
       return {
         shopName: map.shopName ?? free.shift()!,
@@ -257,6 +272,7 @@ export function detectColumnMap(rawRows: unknown[][]): ColumnMap {
         amount: map.amount ?? free.shift()!,
         dueDate: map.dueDate ?? free.shift()!,
         headerRow: r,
+        ...(phone >= 0 ? { phone } : {}),
       };
     }
   }
@@ -285,6 +301,7 @@ export function sheetRowsToDraftRows(rawRows: unknown[][], mapIn?: ColumnMap): D
     const amount = parseAmountCell(raw[map.amount]);
     const dueDate = parseDueDateCell(raw[map.dueDate]);
     const confidence = rowConfidence(shopName, number, amount, dueDate);
+    const phone = map.phone === undefined ? "" : parsePhoneCell(raw[map.phone]);
     const incomplete = !shopName || !number || !amount || !dueDate;
     rows.push({
       shopName,
@@ -294,6 +311,7 @@ export function sheetRowsToDraftRows(rawRows: unknown[][], mapIn?: ColumnMap): D
       confidence,
       uncertain: incomplete || confidence < IMPORT_CONFIDENCE_UNCERTAIN_BELOW,
       raw: cols.join(", "),
+      ...(phone ? { phone } : {}),
     });
   });
   return rows;
@@ -301,4 +319,4 @@ export function sheetRowsToDraftRows(rawRows: unknown[][], mapIn?: ColumnMap): D
 
 /** The standard template (header only — no sample rows that could be
  *  imported by mistake). Opens in Excel; dates as yyyy-mm-dd or dd/mm/yyyy. */
-export const IMPORT_TEMPLATE_CSV = "shop_name,invoice_number,amount_bdt,due_date\r\n";
+export const IMPORT_TEMPLATE_CSV = "shop_name,invoice_number,amount_bdt,due_date,mobile_number\r\n";

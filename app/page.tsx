@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { getDemoHeroReceipt } from "@/lib/db";
+import { supportContact } from "@/lib/support";
 import Landing, { type HeroReceipt } from "./Landing";
 
 export const metadata: Metadata = {
-  title: "DueMate — Unpaid invoices become promises retailers set themselves",
+  title: "DueMate — Know who owes you, and what has really been paid",
   description:
-    "Check the bill, agree a date, and track each payment.",
+    "Credit and collections for distributors in Bangladesh. Check the bill, agree a date, and track each payment.",
 };
 
 // v0.12.1, post-§16 owner-approved batch (audit J-P2-01): the hero
@@ -17,7 +18,8 @@ export const metadata: Metadata = {
 // public landing). A failed read renders no artefact, never a crash.
 export const dynamic = "force-dynamic";
 
-export default async function LandingPage() {
+export default async function LandingPage({ searchParams }: { searchParams?: Promise<{ lang?: string }> }) {
+  const lang = (await searchParams)?.lang === "bn" ? "bn" as const : "en" as const;
   let heroReceipt: HeroReceipt | null = null;
   try {
     const r = await getDemoHeroReceipt();
@@ -26,5 +28,5 @@ export default async function LandingPage() {
   } catch {
     heroReceipt = null;
   }
-  return <Landing heroReceipt={heroReceipt} />;
+  return <Landing heroReceipt={heroReceipt} lang={lang} support={supportContact()} />;
 }

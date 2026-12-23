@@ -18,7 +18,7 @@ export default function TermsPage() {
       <h2>The service</h2>
       <p>
         DueMate helps a distributor and its retailers agree what is owed, record what a retailer commits to pay, and
-        keep that separate from money actually received. It is pilot software provided as is. It does not guarantee
+        keep that separate from money actually received. It is provided as is. It does not guarantee
         that any debt will be collected.
       </p>
 
@@ -28,7 +28,7 @@ export default function TermsPage() {
         <li>AI-assisted negotiation and bKash payment links stay locked until the DueMate team approves the workspace after confirming who runs it.</li>
         <li>AI use is capped by plan: the trial plan allows {TRIAL_MAX_AI_REQUESTS_PER_MONTH} AI provider requests per Dhaka calendar month (each chat, speech-to-text or text-to-speech request counts as one), and an approved workspace is capped by its plan. The AI is a staff practice aid; it never decides amounts, commitments, disputes or payments.</li>
         <li>bKash on the public sample workspace is sandbox-only with sample data — no real money moves there. Real bKash payments need a merchant arrangement and an approved workspace.</li>
-        <li>Pricing has not been set. Nobody is charged during the pilot; any price will be agreed in writing before it applies.</li>
+        <li>The home page shows planned prices. Nobody is charged now; any price will be agreed in writing before it applies.</li>
         <li>The DueMate team may suspend a workspace that breaks these terms. Suspension signs its users out; the records are kept.</li>
       </ul>
 

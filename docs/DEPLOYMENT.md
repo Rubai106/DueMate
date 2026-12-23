@@ -8,8 +8,8 @@ One Node 22 process and one PostgreSQL 16 database. Sessions and money live in t
 npm ci                                  # needs access to cdn.sheetjs.com (see below)
 cp .env.example .env                    # fill in DATABASE_URL and the two secrets
 docker compose up -d                    # optional: a local PostgreSQL 16
-npm run migrate                         # applies migrations 0001–0043
-DUEMATE_ADMIN_PASSWORD=… npm run seed   # first owner: user "admin", must change the password
+npm run bootstrap                       # applies migrations 0001–0044 and creates the first account
+                                        # ("admin", from DUEMATE_ADMIN_PASSWORD; it must change the password)
 npm run doctor                          # checks the setup; fix anything it marks
 npm run build && npm start              # http://localhost:3000
 ```
@@ -23,6 +23,15 @@ npm run build && npm start              # http://localhost:3000
 3. Deploy. Migrations run at start (or run `npm run migrate`). The server refuses to start on an unsafe configuration and names the variable.
 4. Check `/api/health/ready`. It should return 200 with `"pendingMigrations": 0` and the version. `/api/health` is the liveness check. Run `npm run doctor` on the host.
 5. Sign in as `admin`, change the password, and follow the four setup steps on Today.
+6. Set `DUEMATE_SUPPORT_CONTACT` to the phone number or email your customers should use. The home page and Help show it.
+
+**Handing it to a distributor.** They press **Create your workspace** on the home page. You call the number back, then approve them in the Platform console (`/admin`). `node scripts/new-business-check.mjs` walks this whole path on a disposable local database.
+
+**Forgotten passwords.** The owner resets their team in Settings → Team. You reset an owner from the Workspaces list after calling them back. If you forget your own, run `node scripts/admin-reset-link.mjs` on the server.
+
+## Upgrading from v0.28.0 to the next release
+
+Take a backup, then deploy. Migration `0044_password_reset_links` runs on boot and adds one table. No setting has to change; `DUEMATE_SUPPORT_CONTACT` is optional.
 
 **SheetJS.** `package.json` pins the spreadsheet parser to the official SheetJS CDN tarball (0.20.3, integrity-pinned) because the npm-registry `xlsx` is frozen at a vulnerable version. The install host must reach `cdn.sheetjs.com`. (The sandbox used to build v0.24.0 and v0.25.0 could not reach it. Its local runs used registry `xlsx@0.18.5` as a stand-in without changing the committed manifests, so the one test that pins 0.20.3 fails there. CI installs 0.20.3.)
 

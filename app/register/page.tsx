@@ -118,9 +118,10 @@ function TrialFacts() {
       <dl className="mt-5 divide-y divide-hairline border-y border-hairline text-sm">
         {([
           ["Included", "Up to 20 shops and up to 100 invoices"],
-          ["Cost", "No card, and nobody is charged. Proposed test price later: ৳750 to ৳3,500 a month"],
-          ["After approval", "bKash links unlock and the trial limits lift. We confirm your number with you first"],
-          ["Bangla AI", "The conversation is practice-only training, not a live negotiator"],
+          ["Cost", "Nothing, and no card. Planned price later: ৳750 to ৳3,500 a month, only if you agree in writing"],
+          ["After approval", "The trial limits lift, and bKash links can be connected. We confirm your number with you first"],
+          ["Your data", "Only your business sees it. Download it at any time"],
+          ["Bangla AI", "A practice-only conversation for training your staff. It never talks to a retailer"],
         ] as const).map(([k, v]) => (
           <div key={k} className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-3 py-3"><dt className="font-semibold">{k}</dt><dd className="leading-relaxed text-muted">{v}</dd></div>
         ))}

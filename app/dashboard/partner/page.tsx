@@ -56,7 +56,7 @@ export default async function PartnerPage() {
           </Card>
 
           <Card id="deliveries" title="Recent deliveries" chip={backlog.failed ? <Chip tone="stop">{backlog.failed} failed</Chip> : backlog.pending ? <Chip tone="warn">{backlog.pending} waiting</Chip> : undefined}
-            footer="Retries run on the scheduled tick ping; on the free host they wait while the instance sleeps.">
+            footer="A failed delivery is tried again automatically. It can take some time.">
             {deliveries.length > 0 ? (
               <Table head={["Event", "When", "Attempts", "Answer", ""]} rows={(deliveries as any[]).map((d) => [d.event_type, day(d.created_at), d.attempts, d.response_status ? `HTTP ${d.response_status}` : "—", <Chip key="s" tone={(DELIVERY[d.status] ?? "muted") as Tone}>{d.status}</Chip>])} />
             ) : <p className="text-sm">No deliveries yet.</p>}
