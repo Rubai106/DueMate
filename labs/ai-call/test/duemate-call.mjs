@@ -41,7 +41,7 @@ const panel = p.locator("#ai-call");
 async function callFrom(b, name) {
   await p.goto(`${base}/dashboard/follow-up/${b.id}`, { waitUntil: "networkidle" });
   await panel.getByRole("button", { name: "Schedule AI call" }).click();
-  await panel.getByLabel("Shop name, in Bangla").fill(name); if (!(await panel.getByLabel(/Your business name/).inputValue())) await panel.getByLabel(/Your business name/).fill("করিম ট্রেডার্স");
+  await panel.getByLabel(/Shop name/).fill(name); if (!(await panel.getByLabel(/Your business name/).inputValue())) await panel.getByLabel(/Your business name/).fill("করিম ট্রেডার্স");
   await shot(p, `form-${b.id}`); await panel.getByRole("button", { name: "Call now" }).dblclick();
 }
 const ended = async (b) => { for (let k = 0; k < 220; k++) { const r = await q("SELECT *, outcome_date::text AS day FROM ai_calls WHERE invoice_id=$1 ORDER BY id DESC LIMIT 1", [b.id]); if (r?.ended_at) return r; await new Promise((x) => setTimeout(x, 500)); } throw new Error("the call never ended"); };
@@ -69,7 +69,7 @@ await scene("opt-out", async () => {
   await panel.getByRole("button", { name: "Got it" }).waitFor(); await shot(p, "opt-out-1280");
 });
 await scene("dispute", async () => {
-  const b = await bill("জামাল স্টোর"); await answer("accept", ["হ্যাঁ, আমি মালিক।", "বিলটা ভুল আছে, এত টাকা হবে না।"]); await callFrom(b, "জামাল স্টোর"); const r = await ended(b);
+  const b = await bill("জামাল স্টোর"); await answer("accept", ["হ্যাঁ, আমি মালিক।", "বিলটা ভুল আছে, এত টাকা হবে না।"]); await callFrom(b, "Jamal Store"); const r = await ended(b);
   check("a dispute pauses the bill", r.outcome === "dispute" && (await q("SELECT status s FROM invoices WHERE id=$1", [b.id])).s === "DISPUTED", r.outcome); await panel.getByRole("link", { name: "Review the dispute" }).waitFor(); await shot(p, "dispute-1280");
   const d = await q("SELECT category, reason, reference FROM disputes WHERE invoice_id=$1", [b.id]); check("the case has the kind and their words", d?.category === "WRONG_AMOUNT" && d.reason.includes(r.outcome_words), JSON.stringify(d));
   await p.goto(base + "/dashboard/disputes"); check("the case is on Problems with bills", (await p.locator("main").innerText()).includes("জামাল স্টোর")); await shot(p, "dispute-case-1280"); await p.goto(base + "/dashboard/calls"); await shot(p, "dispute-history-1280");
@@ -93,7 +93,7 @@ if (only === "recording") await scene("recording", async () => {
   const rest = (s) => new Promise((k) => setTimeout(k, s * 1000)), film = await startFilm(engine.page); await p.setViewportSize({ width: 1280, height: 720 });
   try {
     await answer("accept", ["হ্যাঁ, আমি মালিক।", "শুক্রবার পাঁচ হাজার টাকা দেব।", "হ্যাঁ, ঠিক আছে।"]); await p.goto(`${base}/dashboard/follow-up/${b.id}`, { waitUntil: "networkidle" }); film.show(p); await rest(3);
-    await panel.scrollIntoViewIfNeeded(); await panel.getByRole("button", { name: "Schedule AI call" }).click(); await panel.getByLabel("Shop name, in Bangla").scrollIntoViewIfNeeded(); await rest(3); await panel.getByRole("button", { name: "Call now" }).click();
+    await panel.scrollIntoViewIfNeeded(); await panel.getByRole("button", { name: "Schedule AI call" }).click(); await panel.getByLabel(/Shop name/).scrollIntoViewIfNeeded(); await rest(3); await panel.getByRole("button", { name: "Call now" }).click();
     await panel.evaluate((e) => e.scrollIntoView({ block: "start" })); await panel.getByText("Connected. The AI is speaking").waitFor({ timeout: 40000 });
     const r = await ended(b); check("the filmed call made a proposal", r.outcome === "proposal" && r.outcome_amount === 5000); await panel.getByRole("button", { name: "Approve proposal" }).waitFor(); await rest(4);
     await panel.getByRole("button", { name: "Approve proposal" }).click(); await p.getByRole("button", { name: "Make the retailer's review link" }).waitFor(); await rest(3); await p.getByRole("button", { name: "Make the retailer's review link" }).click();

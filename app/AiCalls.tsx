@@ -8,6 +8,7 @@ import { csrfHeaders } from "@/lib/csrf-client";
 import { addDaysISO } from "@/lib/date-input";
 import { formatDateBD } from "@/lib/dates";
 import { formatTaka, parseTakaInput } from "@/lib/format";
+import { banglaName } from "@/lib/ai-call/names.mjs";
 import type { ContactWindow } from "@/lib/contact-window";
 import { ghostBtn, goldBtn, inputCls } from "@/lib/ui";
 import { isLive, OUTCOME_LABEL, PROTECTIVE, STATUS_LABEL, type AiCallView, type StationState } from "@/lib/ai-call/labels";
@@ -216,10 +217,11 @@ export function AiCallPanel({ invoiceId, first, station: s0, names, blocked, exp
                 </div>}
               </fieldset>
               <div className="grid gap-3 sm:grid-cols-2">
-                {([["distributor", "Your business name, in Bangla"], ["shop", "Shop name, in Bangla"]] as const).map(([k, label]) =>
-                  <label key={k} className="font-medium">{label}<input required lang="bn" maxLength={60} value={who[k]} onChange={(e) => edit(() => setWho({ ...who, [k]: e.target.value }))} className={inputCls + btn + " mt-1"} /></label>)}
+                {([["distributor", "Your business name"], ["shop", "Shop name"]] as const).map(([k, label]) =>
+                  <label key={k} className="font-medium">{label}<input required maxLength={60} value={who[k]} onChange={(e) => edit(() => setWho({ ...who, [k]: e.target.value }))} className={inputCls + btn + " mt-1"} />
+                    {/[A-Za-z0-9]/.test(who[k]) && <span className="mt-1 block text-sm font-normal text-vault-muted">The AI will say: <b lang="bn" className="font-semibold text-vault-ink">{banglaName(who[k]) || "nothing yet"}</b></span>}</label>)}
               </div>
-              <p className="text-xs text-vault-muted">This is how the AI will say the names. It rings the test phone connected to the calling computer, never the retailer&apos;s own number. Google Chrome turns the speech into text.</p>
+              <p className="text-xs text-vault-muted">English or Bangla both work. Change a name if it sounds wrong. It rings the test phone connected to the calling computer, never the retailer&apos;s own number. Google Chrome turns the speech into text.</p>
               {WAITS[station] && <Notice>{WAITS[station]} It must be ready before the call is due.</Notice>}
               {error && <p role="alert" className="text-[#7c1f15]">{error}</p>}
               <div className="flex flex-wrap gap-3">
