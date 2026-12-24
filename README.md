@@ -83,6 +83,6 @@ Every pull request to `main` runs lint, types, migrations on an empty database, 
 
 ## Status and limits
 
-Current release: v0.28.0. There is **no real-customer pilot** and no independent security assessment yet. bKash is sandbox only. The staff dashboard is primarily English, and its Bangla has not been reviewed outside the team. Staff call from their own phones; the AI call works only as a demonstration, on sample data, to our own test phone ([how it works](labs/ai-call/README.md)). Full list: [known limitations](docs/KNOWN-LIMITATIONS.md).
+Current release: v0.28.0. There is **no real-customer pilot** and no independent security assessment yet. bKash is sandbox only. The staff dashboard is primarily English, and its Bangla has not been reviewed outside the team. Staff call from their own phones; the AI call works only as a demonstration, on sample data, to our own test phone ([how it works](labs/ai-call/README.md), [watch a recording](https://duemate-5gbr.onrender.com/docs#ai-call)). Full list: [known limitations](docs/KNOWN-LIMITATIONS.md).
 
 Private project. No license is granted; all rights are reserved.
