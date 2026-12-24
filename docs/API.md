@@ -104,6 +104,7 @@ Generated from `app/api/**/route.ts` (v0.26.0).
 | `/api/import/batches` | GET | Staff session (owner, accountant, staff; SR refused) |
 | `/api/import/confirm` | POST | Staff session (owner, accountant, staff; SR refused) |
 | `/api/import/ocr` | POST | Staff session (owner, accountant, staff; SR refused) |
+| `/api/import/khata` | POST | Staff session (owner, accountant, staff; SR refused), approved workspace, `GROQ_API_KEY` set. Multipart `photo` (JPG/PNG/WebP, ≤ 3 MB). Returns the rows it read; saves nothing. 422 page too long, 429 more than 40 pages in a day for one business, 503 free plan used up, 502 no answer |
 | `/api/import/template` | GET | Staff session (owner, accountant, staff; SR refused) |
 | `/api/invites/accept` | GET,POST | Invite token |
 | `/api/invites` | GET,POST,DELETE | Owner (admin) session |

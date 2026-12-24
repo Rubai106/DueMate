@@ -21,7 +21,7 @@ Money always says how certain it is:
 ## First day (owner)
 
 1. **Settings:** check the business name retailers will see.
-2. **Retailers → Add or import:** type retailers and their unpaid invoices, or import a CSV/Excel file or a khata photo. Bangla or English column names work. You review every row before it counts, and the same file is never imported twice.
+2. **Retailers → Add or import:** type retailers and their unpaid invoices, or import a CSV/Excel file or a khata photo. Bangla or English column names work. For a handwritten khata page press **Read with AI**: date, shop, Baki, Paid, Balance, the total and the notes come out as rows beside the photo. Rows that do not add up are marked. You say when the bills are due. What the page says was paid waits for the owner to confirm. You review every row before it counts, and the same file is never imported twice.
 3. **Settings → Team (optional):** add an accountant, staff or SRs. Each role sees only what it needs.
 4. **Follow-up:** contact your first retailer.
 

@@ -14,6 +14,8 @@ import { isISODate } from "@/lib/date-input";
 import { Disclosure, Icon, moneyCls, tableCls, tdCls, thCls } from "./dashboard/kit";
 import DateInput from "./DateInput";
 import { csrfHeaders } from "@/lib/csrf-client";
+import KhataReview, { type KhataLeft, type KhataSaveRow } from "./KhataReview";
+import type { KhataPage } from "@/lib/khata";
 
 
 // A row flagged when it was read stays in the editable list even after it
@@ -25,7 +27,20 @@ const cell = "block min-w-0 text-xs font-medium text-vault-muted", control = " m
 
 const ACCEPT = "image/*,.csv,.xlsx,.xls";
 
-export default function ImportPanel() {
+/** The picture as it is shown and sent: upright, at most 1800 px, and drawn
+ *  again, so the place and phone details inside a camera file stay behind. */
+async function drawn(from: Blob, quarterTurns = 0): Promise<Blob> {
+ const bmp = await createImageBitmap(from, { imageOrientation: "from-image" });
+ const k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k), side = quarterTurns % 2 === 1;
+ const c = document.createElement("canvas");
+ c.width = side ? h : w; c.height = side ? w : h;
+ const g = c.getContext("2d")!;
+ g.translate(c.width / 2, c.height / 2); g.rotate((quarterTurns * Math.PI) / 2); g.drawImage(bmp, -w / 2, -h / 2, w, h);
+ bmp.close();
+ return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("no picture"))), "image/jpeg", 0.86));
+}
+
+export default function ImportPanel({ shops = [], ai = false, today = "" }: { shops?: string[]; /** May the AI read photos here? */ ai?: boolean; today?: string }) {
  const router = useRouter();
  const file = useRef<HTMLInputElement>(null);
  const [rows, setRows] = useState<Row[] | null>(null);
@@ -36,7 +51,34 @@ export default function ImportPanel() {
  const [raw, setRaw] = useState<unknown[][] | null>(null);
  const [map, setMap] = useState<ColumnMap | null>(null);
  const [source, setSource] = useState<{ kind: "csv" | "xlsx" | "photo" | "manual"; name: string }>({ kind: "manual", name: "" });
- type Outcome = { row: number; shopName: string; number: string; amount: number | null; dueDate: string; outcome: string; reason: string };
+ // A photo is looked at first: where it goes is said before it is sent.
+ const [photo, setPhoto] = useState<{ file: File; blob: Blob; url: string } | null>(null);
+ const [page, setPage] = useState<KhataPage | null>(null);
+ const [khata, setKhata] = useState<{ rows: KhataSaveRow[]; left: KhataLeft } | null>(null);
+ const url = photo?.url;
+ useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+ async function showPhoto(file: File, from: Blob = file, turns = 0) {
+ setMsg(null); setResult(null); setKhata(null); setBusy("photo");
+ try {
+ const blob = await drawn(from, turns);
+ setRows(null); setRaw(null); setMap(null); setPage(null);
+ setPhoto({ file, blob, url: URL.createObjectURL(blob) });
+ } catch { setMsg("This browser cannot open that picture. Save it as JPG or PNG, or take a new photo. Nothing was saved."); } finally { setBusy(""); }
+ }
+ async function readPhoto() {
+ if (!photo) return;
+ setBusy("ai"); setMsg(null);
+ const fd = new FormData();
+ fd.append("photo", photo.blob, "khata.jpg");
+ const res = await fetch("/api/import/khata", { headers: csrfHeaders(), method: "POST", body: fd }).catch(() => null);
+ const data = await res?.json().catch(() => null) as { page?: KhataPage; error?: string } | null;
+ setBusy("");
+ if (!res?.ok || !data?.page) return setMsg(data?.error ?? "Could not reach the server. Check the connection and try again. Nothing was saved.");
+ if (data.page.rows.length === 0) return setMsg("The AI found no bills on this photo. Try a sharper photo of the whole page, taken from straight above.");
+ setSource({ kind: "photo", name: photo.file.name });
+ setPage(data.page);
+ }
+ type Outcome = { row: number; shopName: string; number: string; amount: number | null; dueDate: string; outcome: string; reason: string; invoiceId?: number; cashReported?: number };
  const [result, setResult] = useState<{ batchId?: number; created: number; outcomes: Outcome[] } | null>(null);
 
  function loadSheet(aoa: unknown[][], kind: "csv" | "xlsx", name: string) {
@@ -60,7 +102,7 @@ export default function ImportPanel() {
 
  async function runOcr(file: File) {
  setBusy("ocr");
- setMsg(null);
+ setMsg(null); setKhata(null);
  const fd = new FormData();
  fd.append("photo", file);
  let res: Response;
@@ -77,6 +119,7 @@ export default function ImportPanel() {
  setMsg(data.error ?? "Could not read that photo. Nothing was saved.");
  return;
  }
+ if (data.rows.length > 0) setPhoto(null);
  setRows(tag(data.rows));
  setRaw(null);
  setMap(null);
@@ -142,8 +185,10 @@ export default function ImportPanel() {
  function handleFile(file: File) {
  // The page shows one form at a time: bring this one forward.
  window.dispatchEvent(new Event("duemate:add-many"));
+ if (/\.xlsx?$|\.csv$/i.test(file.name)) { setPhoto(null); setPage(null); setKhata(null); }
  if (/\.xlsx?$/i.test(file.name)) runXlsx(file);
  else if (/\.csv$/i.test(file.name) || file.type === "text/csv") runCsv(file);
+ else if (ai) showPhoto(file);
  else runOcr(file);
  }
 
@@ -191,8 +236,10 @@ export default function ImportPanel() {
  );
  }
 
- async function confirm() {
- if (!rows) return;
+ function confirm() {
+ if (rows) send(rows.map(({ shopName, number, amount, dueDate, phone, uncertain }) => ({ shopName, number, amount, dueDate, ...(phone ? { phone } : {}), uncertain })));
+ }
+ async function send(body: object[], fromKhata?: { rows: KhataSaveRow[]; left: KhataLeft }) {
  setBusy("save");
  setMsg(null);
  // v0.12.0, §16 items 17 + 18: a failed batch saves nothing — say
@@ -204,7 +251,7 @@ export default function ImportPanel() {
  method: "POST",
  headers: { ...csrfHeaders(), "Content-Type": "application/json" },
  body: JSON.stringify({
- rows: rows.map(({ shopName, number, amount, dueDate, phone, uncertain }) => ({ shopName, number, amount, dueDate, ...(phone ? { phone } : {}), uncertain })),
+ rows: body,
  sourceKind: source.kind,
  sourceName: source.name,
  }),
@@ -227,17 +274,18 @@ export default function ImportPanel() {
  setResult({ batchId: data.batchId, created: data.created, outcomes: data.outcomes ?? [] });
  setRows(null);
  setRaw(null);
+ setPage(null); setPhoto(null); setKhata(fromKhata ?? null);
  router.refresh();
  } else {
  setMsg(data.error ?? "Save failed — nothing was saved.");
  }
  }
 
- const reviewing = Boolean(rows && rows.length > 0);
+ const reviewing = Boolean((rows && rows.length > 0) || photo);
  const notImported = result?.outcomes.filter((o) => o.outcome !== "created") ?? [];
- function discard() { setRows(null); setRaw(null); setMap(null); setResult(null); setMsg(null); }
+ function discard() { setRows(null); setRaw(null); setMap(null); setResult(null); setMsg(null); setPhoto(null); setPage(null); setKhata(null); }
 
- const reading = busy === "ocr" ? "Reading the photo…" : busy === "csv" ? "Reading CSV…" : busy === "xlsx" ? "Reading spreadsheet…" : null;
+ const reading = busy === "photo" ? "Opening the photo…" : busy === "ai" ? "Reading the page…" : busy === "ocr" ? "Reading the photo…" : busy === "csv" ? "Reading CSV…" : busy === "xlsx" ? "Reading spreadsheet…" : null;
  return (
  <section aria-labelledby="import-h">
  <h2 id="import-h" className="text-[1.25rem] font-bold tracking-[-0.01em]">Import a list or khata photo</h2>
@@ -265,6 +313,22 @@ export default function ImportPanel() {
  <PhotoToRows />
  </div>
  )}
+ {photo && !page && (
+ <div className="mt-5 grid gap-5 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+ <img src={photo.url} alt="The photo you chose" className="mx-auto max-h-[26rem] w-full rounded-xl border border-hairline bg-[#f3f7f5] object-contain" />
+ <div className="min-w-0 self-center">
+ <h3 className="text-[1.15rem] font-bold">Is the page sharp and upright?</h3>
+ <p className="mt-1 max-w-xl text-vault-muted">The AI reads handwriting in Bangla or English: the dates, shops, baki, paid and balance, the total and the notes. You check it all before anything is saved.</p>
+ <div className="mt-4 flex flex-wrap gap-2">
+ <button type="button" onClick={readPhoto} disabled={busy !== ""} aria-busy={busy === "ai"} className={goldBtn + " min-h-11 max-sm:w-full"}>{busy === "ai" ? "Reading the page…" : "Read with AI"}</button>
+ <button type="button" onClick={() => showPhoto(photo.file, photo.blob, 1)} disabled={busy !== ""} className={ghostBtn + " min-h-11 max-sm:flex-1"}>Turn the photo</button>
+ </div>
+ <p className="mt-4 max-w-xl text-sm text-vault-muted">To be read, the photo is sent to Groq in the United States. DueMate does not keep the photo. <a href="/privacy" className="font-semibold text-vault-gold hover:text-vault-goldsoft">Privacy</a></p>
+ <button type="button" onClick={() => runOcr(new File([photo.blob], photo.file.name, { type: "image/jpeg" }))} disabled={busy !== ""} className="mt-1 min-h-11 text-left text-sm font-semibold text-vault-gold hover:text-vault-goldsoft">Read it on our own server instead (printed text only)</button>
+ </div>
+ </div>
+ )}
+ {photo && page && <KhataReview key={photo.url} page={page} photo={photo.url} shops={shops} today={today} busy={busy !== ""} onSave={(body, left) => send(body, { rows: body, left })} />}
  {!reviewing && !result && (
  <Disclosure summary="What the file needs" className="mt-4 max-w-2xl">
  <p><b className="font-semibold text-vault-ink">Files.</b> A photo, a CSV, or the first sheet of .xlsx/.xls. Up to 10,000 rows.</p>
@@ -381,6 +445,7 @@ export default function ImportPanel() {
  {result.batchId ? ` Recorded as import batch #${result.batchId}.` : ""}
  </p>
  )}
+ {result && khata && <KhataNext outcomes={result.outcomes} rows={khata.rows} left={khata.left} />}
  {result && notImported.length > 0 && (
  <div className="mt-4">
  <div className="flex flex-wrap items-center justify-between gap-2">
@@ -401,6 +466,26 @@ export default function ImportPanel() {
  </div>
  )}
  </div>
+ </section>
+ );
+}
+
+/** After a khata page is saved: what still needs a person. */
+function KhataNext({ outcomes, rows, left }: { outcomes: { outcome: string; invoiceId?: number; cashReported?: number; shopName: string }[]; rows: KhataSaveRow[]; left: KhataLeft }) {
+ const cash = outcomes.reduce((a, o) => a + (o.cashReported ?? 0), 0), noted = outcomes.map((o, i) => ({ ...o, note: rows[i]?.note })).filter((o) => o.invoiceId && o.note);
+ const known = outcomes.flatMap((o, i) => (o.outcome === "already_exists" && rows[i]?.paid ? [{ shop: o.shopName, paid: rows[i].paid! }] : []));
+ const link = "inline-flex min-h-11 items-center font-semibold text-vault-gold hover:text-vault-goldsoft";
+ if (!cash && !known.length && !noted.length && !left.payments.length && !left.notes.length) return null;
+ return (
+ <section aria-label="What is left to do" className="mt-4">
+ <h3 className="font-semibold">Next, from this page</h3>
+ <ul className="mt-2 divide-y divide-hairline rounded-xl border border-hairline">
+ {cash > 0 && <li className="flex flex-wrap items-center justify-between gap-x-4 px-4 py-1.5"><span className="py-1.5"><b className="font-semibold">{formatTaka(cash)} was written as paid.</b> The owner confirms it, then the bills go down.</span><a href="/dashboard/settlement" className={link}>Check the cash →</a></li>}
+ {known.map((k, i) => <li key={`k${i}`} className="flex flex-wrap items-center justify-between gap-x-4 px-4 py-1.5"><span className="min-w-0 flex-1 basis-60 py-1.5"><b className="font-semibold">{formatTaka(k.paid)} from {k.shop} was not saved.</b> The bill was already here. Is this payment in Payments yet?</span><a href="/dashboard/settlement" className={link}>Look in Payments →</a></li>)}
+ {left.payments.map((p, i) => <li key={i} className="flex flex-wrap items-center justify-between gap-x-4 px-4 py-1.5"><span className="py-1.5"><b className="font-semibold">{formatTaka(p.amount)} from {p.shop || "a shop"}</b>{isISODate(p.date) ? `, ${formatDateBD(p.date)}` : ""}: not saved yet.</span><a href="/dashboard/settlement" className={link}>Write it down in Payments →</a></li>)}
+ {noted.map((o) => <li key={o.invoiceId} className="flex flex-wrap items-center justify-between gap-x-4 px-4 py-1.5"><span className="min-w-0 py-1.5 [overflow-wrap:anywhere]"><b className="font-semibold">{o.shopName}:</b> {o.note}</span><a href={`/dashboard/follow-up/${o.invoiceId}`} className={link}>Follow up →</a></li>)}
+ {left.notes.map((n, i) => <li key={`n${i}`} className="px-4 py-3 [overflow-wrap:anywhere]"><span className="text-vault-muted">Not kept, no bill was chosen:</span> {n}</li>)}
+ </ul>
  </section>
  );
 }

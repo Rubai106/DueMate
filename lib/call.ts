@@ -19,6 +19,7 @@ import {
 import { practiceConsentGate } from "./consent.ts";
 import { canAskPayment, validatePromiseAmount, validatePromiseDate, addDaysISO } from "./rules.ts";
 import { dhakaTodayISO } from "./dates.ts";
+import { editDistance } from "./edit-distance.ts";
 import { groqChatWithUsage, GROQ_CHAT_MODEL , groqErrorKind, groqFailureMessage, GROQ_AUTH_FIX } from "./groq.ts";
 import { recordUsage, recordTrace } from "./intelligence-db.ts";
 import { scrubProviderIdentifiers } from "./intelligence.ts";
@@ -633,19 +634,6 @@ export function speechTokens(text: string): string[] {
     .toLowerCase()
     .split(/[^\p{L}\p{M}\p{N}]+/u)
     .filter((t) => t.length > 0);
-}
-
-function editDistance(a: string, b: string): number {
-  if (Math.abs(a.length - b.length) > 2) return 3;
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const cur = [i];
-    for (let j = 1; j <= b.length; j++) {
-      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    }
-    prev = cur;
-  }
-  return prev[b.length];
 }
 
 /** Token equals a vocabulary word exactly, by skeleton, or by a

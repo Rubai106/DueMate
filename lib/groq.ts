@@ -28,6 +28,8 @@ export type GroqErrorKind = "auth" | "rate_limit" | "server" | "network" | "time
 export class GroqError extends Error {
   kind: GroqErrorKind;
   status: number | null;
+  /** Seconds until Groq says it will answer again (a 429 only). */
+  retryAfter: number | null = null;
   constructor(kind: GroqErrorKind, status: number | null, message: string) {
     super(message);
     this.name = "GroqError";
@@ -105,6 +107,49 @@ export async function groqChatWithUsage(
   const text = data?.choices?.[0]?.message?.content;
   if (typeof text !== "string") throw new GroqError("bad_response", res.status, "groq chat: unexpected response");
   return { text, inputTokens: data?.usage?.prompt_tokens ?? null, outputTokens: data?.usage?.completion_tokens ?? null, model: CHAT_MODEL };
+}
+
+// The one model on the free plan that reads pictures (checked against the
+// account's own model list on 2026-12-25). Groq replaces models often, so the
+// name can be changed without a release.
+export const groqVisionModel = () => process.env.GROQ_VISION_MODEL?.trim() || "qwen/qwen3.8-27b";
+export const GROQ_VISION_TIMEOUT_MS = 45_000;
+
+/** How long a 429 asks us to wait, in seconds: the header, else the "try
+ *  again in 1m2.5s" in the message. null when it does not say. */
+export function retryAfterSeconds(header: string | null, message: string): number | null {
+  if (header && Number(header) > 0) return Number(header);
+  const m = /try again in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)(ms|s))?/i.exec(message);
+  const s = m ? Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + (m[4] === "ms" ? Number(m[3]) / 1000 : Number(m[3] ?? 0)) : 0;
+  return s > 0 ? s : null;
+}
+
+/** Ask the model to read one picture. `cut` is true when the answer ran into
+ *  the length limit, so a caller never takes half a page for a whole one. A
+ *  short "slow down" is waited out once; anything longer is an error. */
+export async function groqReadImage(o: { system: string; user: string; image: Buffer; mime: string; maxTokens: number; timeoutMs?: number; maxWaitSeconds?: number }
+): Promise<{ text: string; cut: boolean; inputTokens: number | null; outputTokens: number | null; model: string }> {
+  const model = groqVisionModel();
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`${base()}/openai/v1/chat/completions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey()}`, "Content-Type": "application/json", "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36" },
+      body: JSON.stringify({ model, temperature: 0, max_completion_tokens: o.maxTokens, reasoning_effort: "none", messages: [
+        { role: "system", content: o.system },
+        { role: "user", content: [{ type: "text", text: o.user }, { type: "image_url", image_url: { url: `data:${o.mime};base64,${o.image.toString("base64")}` } }] },
+      ] }),
+      signal: AbortSignal.timeout(o.timeoutMs ?? GROQ_VISION_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      const e = new GroqError(classifyGroqStatus(res.status), res.status, `groq vision ${res.status}`);
+      if (res.status === 429) e.retryAfter = retryAfterSeconds(res.headers.get("retry-after"), await res.text().catch(() => ""));
+      if (attempt === 0 && e.retryAfter !== null && e.retryAfter <= (o.maxWaitSeconds ?? 20)) { await new Promise((r) => setTimeout(r, e.retryAfter! * 1000 + 250)); continue; }
+      throw e;
+    }
+    const data = await res.json().catch(() => null), choice = data?.choices?.[0], text = choice?.message?.content;
+    if (typeof text !== "string") throw new GroqError("bad_response", res.status, "groq vision: unexpected response");
+    return { text, cut: choice.finish_reason === "length", inputTokens: data?.usage?.prompt_tokens ?? null, outputTokens: data?.usage?.completion_tokens ?? null, model };
+  }
 }
 
 export interface GroqTranscription {

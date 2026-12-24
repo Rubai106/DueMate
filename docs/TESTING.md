@@ -250,3 +250,18 @@ Updated pins: tests that asserted old behaviour now assert the stricter rules. S
   - The disputes page was 31–38% slower. It rendered every open dispute with its full history, plus a 6.7 MB policy panel. Paging and bounding fixed it.
   - Ageing was 21% slower for persona C. The SQL was not the cause; an unconditional session-user lookup was, and it is now opt-in.
 - Not measured: a hosted database over the network. Many businesses at once: [SCALING.md](SCALING.md#what-was-measured).
+
+## Reading khata photos (2026-12-25)
+
+`tests/khata-reading.test.ts` covers the rules and `tests/khata-photo-route.test.ts` the route and saving, against a stand-in for the AI service.
+
+The real model (`qwen/qwen3.8-27b` on Groq's free plan) was also tried by hand. One photographed page (5 rows, total, 2 notes): every table value right; one note was spelled "kottha" for "kotha". The other pages were made up in handwriting fonts:
+
+| Page | Result |
+|---|---|
+| 28 rows, 9 payments | all values right |
+| 14 rows, 5 wrong sums | all 5 wrong sums copied as written; 1 other digit misread, and marked by the row check |
+| Bangla, 4 rows | table right; the total misread by a digit, and marked; the note misread in one of two tries |
+| One shop's page, 4 rows | right, goods kept as notes |
+
+Asked row by row, the same model quietly "corrected" wrong sums. That is why it is asked column by column, Balance first. This is a small check, not an accuracy figure for real shops' handwriting.

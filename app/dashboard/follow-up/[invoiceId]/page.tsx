@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getWorkspace, isDisposableDemo } from "@/lib/db";
+import { getPool, getWorkspace, isDisposableDemo } from "@/lib/db";
 import { loadFollowUpCase } from "@/lib/follow-up-case";
 import { contactStatusForShops } from "@/lib/contact-status";
 import { outcomeLabel } from "@/lib/follow-up";
@@ -46,11 +46,14 @@ export default async function FollowUpPage({ params, searchParams }: { params: P
   const todayISO = dhakaTodayISO();
   if (!Number.isSafeInteger(invoiceId) || invoiceId <= 0 || session.distributorId < 0) notFound();
   const demo = await isDisposableDemo();
-  const [c, workspace] = await Promise.all([
+  const [c, workspace, khata] = await Promise.all([
     loadFollowUpCase(session.distributorId, invoiceId, todayISO, demo),
     getWorkspace(session.distributorId),
+    // What the khata page said about this bill, when it came from a photo.
+    getPool().query("SELECT e.details->>'note' AS note FROM invoice_events e JOIN invoices i ON i.id=e.invoice_id JOIN shops s ON s.id=i.shop_id WHERE e.invoice_id=$1 AND s.distributor_id=$2 AND e.kind='copied from khata' AND e.details->>'note' IS NOT NULL ORDER BY e.id LIMIT 1", [invoiceId, session.distributorId]),
   ]);
   if (!c) notFound();
+  const khataNote = khata.rows[0]?.note ? String(khata.rows[0].note) : null;
   // An AI call may be impossible now but fine tomorrow at 11:00 (contact hours).
   const aiOn = await aiCallsOn(session.distributorId), owner = session.role === "admin";
   // Cash waits for the owner: then the call asks about that cash, not about money.
@@ -83,6 +86,7 @@ export default async function FollowUpPage({ params, searchParams }: { params: P
     ...(c.shopOwed > c.invoice.remaining ? [["All bills", <>{formatTaka(c.shopOwed)} owed in total</>]] as [string, React.ReactNode][] : []),
     ...(promised ? [] : [["Last promise", "None"]] as [string, React.ReactNode][]),
     ...(last ? [] : [["Last follow-up", "None recorded"]] as [string, React.ReactNode][]),
+    ...(khataNote ? [["Written in the khata", <>{khataNote} <span className="font-normal text-vault-muted">(only a note, nothing is agreed yet)</span></>]] as [string, React.ReactNode][] : []),
   ];
   // Start on the first way that is allowed: call, else visit, else only what
   // the shop itself starts (nobody asks for money on a paused bill).

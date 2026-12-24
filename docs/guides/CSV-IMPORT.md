@@ -2,7 +2,7 @@
 
 ![Import result with batch number](../screenshots/import-batch-1280.png)
 
-**Where:** *Add Records → import*. Accepts a CSV file or the first sheet of an `.xlsx`/`.xls` file. A khata photo goes through the same review step.
+**Where:** *Add Records → import*. Accepts a CSV file or the first sheet of an `.xlsx`/`.xls` file. A khata photo has its own review screen: the photo beside the rows, with each row's sum and the page total checked. Money written as paid is saved as reported cash for the owner to confirm; a note stays a note.
 
 **Template:** *Download the template* gives `shop_name,invoice_number,amount_bdt,due_date`. You don't have to use it: columns are matched by their headings, in English or Bangla (shop/customer/দোকানের নাম, invoice/bill/memo no/মেমো নং, amount/total/টাকা, due date/বকেয়ার তারিখ…), in any order. Check the match shown above the rows, and change it if a column was guessed wrong.
 

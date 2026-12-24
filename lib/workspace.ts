@@ -53,7 +53,7 @@ export const TRIAL_MAX_AI_REQUESTS_PER_MONTH = TRIAL_MAX_CALLS_PER_MONTH;
 /** The terms/privacy consent version recorded at signup. Bump when
  *  the signup copy's terms change; old rows keep the version the
  *  owner actually agreed to. */
-export const SIGNUP_CONSENT_VERSION = "2026-12-23";
+export const SIGNUP_CONSENT_VERSION = "2026-12-25";
 // History: version "1" (v0.21.0) was recorded before any terms or privacy
 // text was published (final audit B1). "2026-12-12" is the first version
 // with published /terms and /privacy pages. "2026-12-21" adds partner
@@ -130,6 +130,27 @@ export async function callingGate(distributorId: number): Promise<WorkspaceGate>
     );
   }
   return OK;
+}
+
+/** May this workspace have khata photos read by the AI? Same approval and plan
+ *  feature as the other AI (it spends the same free allowance). A refusal
+ *  never stops an import: the photo can still be read on our own server. */
+export async function khataReaderGate(distributorId: number): Promise<WorkspaceGate> {
+  if (!(process.env.GROQ_API_KEY ?? "").trim()) return { ok: false, status: 409, error: "Reading handwriting with AI is not set up on this server." };
+  const ep = await effectivePlan(distributorId);
+  if (ep.status === "suspended") return refused("This workspace is suspended, so photos cannot be read. Contact DueMate support.");
+  if (ep.status === "trial") return refused("Reading handwriting with AI opens after your workspace is approved.");
+  if (ep.plan.features.ai_negotiation === false) return refused(`Reading handwriting with AI is not included in this workspace's plan (${ep.plan.name}).`);
+  return OK;
+}
+
+/** One free plan serves every workspace, so one business may use a part of the
+ *  day's pages, not all of them. */
+export const KHATA_PAGES_PER_DAY = 40;
+export async function khataPagesLeftToday(distributorId: number): Promise<number> {
+  const r = await getPool().query(`SELECT count(*) AS n FROM provider_usage_events WHERE distributor_id=$1 AND feature='khata_photo' AND status <> 'released'
+    AND created_at >= (date_trunc('day', now() AT TIME ZONE 'Asia/Dhaka') AT TIME ZONE 'Asia/Dhaka')`, [distributorId]);
+  return Math.max(0, KHATA_PAGES_PER_DAY - Number(r.rows[0].n));
 }
 
 /** THE monthly AI limit definition — the only one. max_ai_per_month
