@@ -13,118 +13,57 @@
         {
           "users": 1,
           "seconds": 12,
-          "pagesOpened": 13,
-          "pageP50ms": 295,
-          "pageP95ms": 744,
-          "pageMaxMs": 744,
+          "pagesOpened": 14,
+          "pageP50ms": 305,
+          "pageP95ms": 724,
+          "pageMaxMs": 724,
           "cashReports": 2,
-          "cashP95ms": 60
+          "cashP95ms": 59
         },
         {
           "users": 10,
           "seconds": 12,
-          "pagesOpened": 49,
-          "pageP50ms": 1903,
-          "pageP95ms": 2141,
-          "pageMaxMs": 2182,
-          "cashReports": 8,
-          "cashP95ms": 1944
+          "pagesOpened": 59,
+          "pageP50ms": 1501,
+          "pageP95ms": 1730,
+          "pageMaxMs": 1759,
+          "cashReports": 10,
+          "cashP95ms": 1637
         },
         {
           "users": 25,
           "seconds": 12,
-          "pagesOpened": 43,
-          "pageP50ms": 7361,
-          "pageP95ms": 7614,
-          "pageMaxMs": 7629,
-          "cashReports": 8,
-          "cashP95ms": 7155
+          "pagesOpened": 81,
+          "pageP50ms": 3131,
+          "pageP95ms": 5375,
+          "pageMaxMs": 6119,
+          "cashReports": 12,
+          "cashP95ms": 3030
         },
         {
           "users": 50,
           "seconds": 12,
-          "pagesOpened": 42,
-          "pageP50ms": 18754,
-          "pageP95ms": 19232,
-          "pageMaxMs": 19236,
-          "cashReports": 8,
-          "cashP95ms": 17524
+          "pagesOpened": 79,
+          "pageP50ms": 6448,
+          "pageP95ms": 12130,
+          "pageMaxMs": 12173,
+          "cashReports": 16,
+          "cashP95ms": 5905
         }
       ],
       "largestBusiness": {
         "shops": 2500,
         "bills": 10000,
         "oneUserMedianMs": {
-          "/dashboard": 2226,
-          "/dashboard/queue": 6183,
-          "/dashboard/settlement": 1035,
-          "/dashboard/retailers": 2177,
+          "/dashboard": 1787,
+          "/dashboard/queue": 4066,
+          "/dashboard/settlement": 943,
+          "/dashboard/retailers": 1846,
           "/dashboard/promises": 910
         }
       },
-      "cashReportsAccepted": 26,
-      "cashReportsSaved": 26,
-      "balancesMoved": false,
-      "pagesShowingAnotherBusiness": 0,
-      "errors": 0,
-      "errorSamples": []
-    },
-    {
-      "levels": [
-        {
-          "users": 1,
-          "seconds": 12,
-          "pagesOpened": 13,
-          "pageP50ms": 302,
-          "pageP95ms": 669,
-          "pageMaxMs": 669,
-          "cashReports": 2,
-          "cashP95ms": 56
-        },
-        {
-          "users": 10,
-          "seconds": 12,
-          "pagesOpened": 39,
-          "pageP50ms": 2527,
-          "pageP95ms": 4090,
-          "pageMaxMs": 4110,
-          "cashReports": 6,
-          "cashP95ms": 3303
-        },
-        {
-          "users": 25,
-          "seconds": 12,
-          "pagesOpened": 42,
-          "pageP50ms": 6393,
-          "pageP95ms": 6624,
-          "pageMaxMs": 6637,
-          "cashReports": 8,
-          "cashP95ms": 6284
-        },
-        {
-          "users": 50,
-          "seconds": 12,
-          "pagesOpened": 50,
-          "pageP50ms": 13555,
-          "pageP95ms": 14099,
-          "pageMaxMs": 14100,
-          "cashReports": 8,
-          "cashP95ms": 10814
-        }
-      ],
-      "largestBusiness": {
-        "shops": 2500,
-        "bills": 10000,
-        "oneUserMedianMs": {
-          "/dashboard": 2170,
-          "/dashboard/queue": 5748,
-          "/dashboard/settlement": 1052,
-          "/dashboard/retailers": 2101,
-          "/dashboard/promises": 978
-        }
-      },
-      "cashReportsAccepted": 24,
-      "cashReportsSaved": 24,
+      "cashReportsAccepted": 40,
+      "cashReportsSaved": 40,
       "balancesMoved": false,
       "pagesShowingAnotherBusiness": 0,
       "errors": 0,
@@ -136,56 +75,117 @@
           "users": 1,
           "seconds": 12,
           "pagesOpened": 14,
-          "pageP50ms": 321,
-          "pageP95ms": 703,
-          "pageMaxMs": 703,
+          "pageP50ms": 299,
+          "pageP95ms": 500,
+          "pageMaxMs": 500,
           "cashReports": 2,
-          "cashP95ms": 55
+          "cashP95ms": 60
         },
         {
           "users": 10,
           "seconds": 12,
-          "pagesOpened": 49,
-          "pageP50ms": 1892,
-          "pageP95ms": 2104,
-          "pageMaxMs": 2187,
-          "cashReports": 8,
-          "cashP95ms": 1844
+          "pagesOpened": 61,
+          "pageP50ms": 1450,
+          "pageP95ms": 1698,
+          "pageMaxMs": 1772,
+          "cashReports": 12,
+          "cashP95ms": 1522
         },
         {
           "users": 25,
           "seconds": 12,
-          "pagesOpened": 63,
-          "pageP50ms": 3624,
-          "pageP95ms": 4194,
-          "pageMaxMs": 4226,
+          "pagesOpened": 79,
+          "pageP50ms": 3300,
+          "pageP95ms": 6428,
+          "pageMaxMs": 6436,
           "cashReports": 12,
-          "cashP95ms": 3645
+          "cashP95ms": 3035
         },
         {
           "users": 50,
           "seconds": 12,
-          "pagesOpened": 83,
-          "pageP50ms": 10918,
-          "pageP95ms": 20229,
-          "pageMaxMs": 20250,
+          "pagesOpened": 78,
+          "pageP50ms": 6240,
+          "pageP95ms": 11730,
+          "pageMaxMs": 11754,
           "cashReports": 16,
-          "cashP95ms": 6867
+          "cashP95ms": 5836
         }
       ],
       "largestBusiness": {
         "shops": 2500,
         "bills": 10000,
         "oneUserMedianMs": {
-          "/dashboard": 1856,
-          "/dashboard/queue": 4650,
-          "/dashboard/settlement": 1013,
-          "/dashboard/retailers": 1961,
-          "/dashboard/promises": 941
+          "/dashboard": 1758,
+          "/dashboard/queue": 4098,
+          "/dashboard/settlement": 963,
+          "/dashboard/retailers": 1876,
+          "/dashboard/promises": 894
         }
       },
-      "cashReportsAccepted": 38,
-      "cashReportsSaved": 38,
+      "cashReportsAccepted": 42,
+      "cashReportsSaved": 42,
+      "balancesMoved": false,
+      "pagesShowingAnotherBusiness": 0,
+      "errors": 0,
+      "errorSamples": []
+    },
+    {
+      "levels": [
+        {
+          "users": 1,
+          "seconds": 12,
+          "pagesOpened": 14,
+          "pageP50ms": 300,
+          "pageP95ms": 524,
+          "pageMaxMs": 524,
+          "cashReports": 2,
+          "cashP95ms": 48
+        },
+        {
+          "users": 10,
+          "seconds": 12,
+          "pagesOpened": 59,
+          "pageP50ms": 1542,
+          "pageP95ms": 1930,
+          "pageMaxMs": 1954,
+          "cashReports": 10,
+          "cashP95ms": 1833
+        },
+        {
+          "users": 25,
+          "seconds": 12,
+          "pagesOpened": 86,
+          "pageP50ms": 3215,
+          "pageP95ms": 3619,
+          "pageMaxMs": 3627,
+          "cashReports": 16,
+          "cashP95ms": 3086
+        },
+        {
+          "users": 50,
+          "seconds": 12,
+          "pagesOpened": 89,
+          "pageP50ms": 6729,
+          "pageP95ms": 12678,
+          "pageMaxMs": 12722,
+          "cashReports": 16,
+          "cashP95ms": 5849
+        }
+      ],
+      "largestBusiness": {
+        "shops": 2500,
+        "bills": 10000,
+        "oneUserMedianMs": {
+          "/dashboard": 1826,
+          "/dashboard/queue": 3982,
+          "/dashboard/settlement": 970,
+          "/dashboard/retailers": 1846,
+          "/dashboard/promises": 906
+        }
+      },
+      "cashReportsAccepted": 44,
+      "cashReportsSaved": 44,
       "balancesMoved": false,
       "pagesShowingAnotherBusiness": 0,
       "errors": 0,

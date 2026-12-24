@@ -15,7 +15,7 @@
 
 Found and fixed: a React hydration error (#418) seen on some cold starts came from the home page. Its sections reached the browser in separate pieces, and one arriving late made React rebuild the page. With pieces delayed at random it failed in 7 of 50 loads; sent as one component it failed in 0 of 240. The other 15 pages tested the same way had none in 360 loads.
 
-Not run: any real payment, call or message to a retailer. Load was tested on 24 December: [SCALING.md](SCALING.md#what-was-measured).
+Not run: any real payment, call or message to a retailer. Load was tested on 25 December: [SCALING.md](SCALING.md#what-was-measured).
 
 **Fixed contact hour.** `DUEMATE_TEST_CONTACT_TIME=12:00`, set for both the server and `journeys-0260.mjs`, fixes the hour the contact rule sees. It is ignored unless the database is local and its name ends in `_demo`.
 

@@ -1,6 +1,6 @@
 # Growing from 1 to 1,000 distributors
 
-24 December 2026. DueMate runs one program and one database. That is enough to start. This page says what breaks next, and which parts are measured.
+25 December 2026. DueMate runs one program and one database. That is enough to start. This page says what breaks next, and which parts are measured.
 
 ## What was measured
 
@@ -8,25 +8,27 @@
 
 | Owners at once | Typical page, before | Typical page, now | Slowest 5% begin at, now |
 |---:|---:|---:|---:|
-| 1 | 0.30 s | **0.20 s** | 0.35 s |
-| 10 | 1.90 s | **0.77 s** | 1.09 s |
-| 25 | 6.39 s | **1.99 s** | 2.82 s |
-| 50 | 13.6 s | **3.58 s** | 7.71 s |
+| 1 | 0.30 s | **0.18 s** | 0.27 s |
+| 10 | 1.50 s | **0.55 s** | 0.87 s |
+| 25 | 3.22 s | **1.45 s** | 1.84 s |
+| 50 | 6.45 s | **2.90 s** | 4.44 s |
 
 One owner with 2,500 shops and 10,000 bills:
 
 | Page | Before | Now |
 |---|---:|---:|
-| Today | 2.2 s | 1.2 s |
-| Who to contact | 5.7 s | 0.9 s |
+| Today | 1.8 s | 1.2 s |
+| Who to contact | 4.1 s | 0.9 s |
 | Payments | 1.0 s | 0.6 s |
-| Retailers | 2.1 s | 1.3 s |
+| Retailers | 1.8 s | 1.3 s |
 
-- **Correct under load:** no errors, no page showed another business, all 278 accepted cash reports were saved once, no balance moved, and a separate ledger check afterwards found nothing.
-- **Still slow when very busy:** about two seconds with 25 owners at once, and more than three with 50.
+Right after a business imports its bills, before the database has counted them, the totals on Today and Retailers took 7.7 seconds for 1,000 bills. They now take 0.15. For 4,000 bills the old query was stopped after a minute; it now takes 0.7 seconds.
+
+- **Correct under load:** no errors, no page showed another business, all 369 accepted cash reports were saved once, no balance moved, and a separate ledger check afterwards found nothing.
+- **Still slow when very busy:** about a second and a half with 25 owners at once, and three with 50.
 - **What made it faster:** the program built a new date and number formatter for every bill on every page. It now keeps one of each. The database worked out each bill's payments one bill at a time. It now reads a business's bills in one pass. Tests compare [every column of every kind of bill](../tests/bill-states.test.ts) and [the written dates and amounts](../tests/shared-formatters.test.ts) with the old way.
 
-Each version ran three times, in turn, and the tables show the middle value. A row of the first table is a 12-second run; a row of the second is the middle of five openings. Single runs varied a lot: with 50 owners the old version took 11 to 19 seconds and the new one 3.5 to 4.2. Raw results: [before](evidence/load-many-workspaces-before.json), [now](evidence/load-many-workspaces.json). To repeat it, run [the script](../scripts/load-many-workspaces.mjs) on a local `_demo` database.
+Each version ran three times, in turn, and the tables show the middle value. A row of the first table is a 12-second run; a row of the second is the middle of five openings. The three runs of a version were close to each other. When the same PC was busy with other work, both versions were slower, the old one far more. Raw results: [before](evidence/load-many-workspaces-before.json), [now](evidence/load-many-workspaces.json). To repeat it, run [the script](../scripts/load-many-workspaces.mjs) on a local `_demo` database.
 
 ## What breaks, and what to change
 
