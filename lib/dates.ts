@@ -2,30 +2,25 @@
 // Pure functions only (no node:* imports): safe to import from client
 // components. Dates in the UI were mostly ISO (2026-12-19); the review
 // asked for consistent Bangladeshi display instead.
+// Every formatter here is made once and reused: a list of bills formats
+// thousands of dates, and making the formatter is the slow part.
+const both = (o: Intl.DateTimeFormatOptions) => ({ en: new Intl.DateTimeFormat("en-GB", { ...o, timeZone: "UTC" }), bn: new Intl.DateTimeFormat("bn-BD", { ...o, timeZone: "UTC" }) });
+const SHORT = both({ day: "numeric", month: "short", year: "numeric" });
+const LONG = both({ weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const DHAKA_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka", year: "numeric", month: "2-digit", day: "2-digit" });
 export function formatDateBD(iso: string, lang: "en" | "bn" = "en"): string {
   const d = new Date(`${iso}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return iso;
   // v0.27.2: the Bangla retailer view gets Bangla month names too —
   // it used to keep English months inside Bangla sentences.
-  return d.toLocaleDateString(lang === "bn" ? "bn-BD" : "en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  return SHORT[lang === "bn" ? "bn" : "en"].format(d);
 }
 
 /** "Saturday, 12 December 2026" — for headings and confirmations. */
 export function formatDateLongBD(iso: string, lang: "en" | "bn" = "en"): string {
   const d = new Date(`${iso}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString(lang === "bn" ? "bn-BD" : "en-GB", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  return LONG[lang === "bn" ? "bn" : "en"].format(d);
 }
 
 /** Today as an ISO yyyy-mm-dd date on the Asia/Dhaka calendar
@@ -34,12 +29,7 @@ export function formatDateLongBD(iso: string, lang: "en" | "bn" = "en"): string 
  *  date is still the previous day, which shifted promises and due
  *  dates by a day. `now` is injectable so tests can pin the clock. */
 export function dhakaTodayISO(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Dhaka",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+  return DHAKA_DAY.format(now);
 }
 
 /** v0.28.0 (F16): the Asia/Dhaka calendar date of a timestamp. Cutting the

@@ -1,6 +1,6 @@
 # Growing from 1 to 1,000 distributors
 
-23 December 2026. DueMate runs one program and one database. That is enough to start. This page says what breaks next, and which parts are measured.
+25 December 2026. DueMate runs one program and one database. That is enough to start. This page says what breaks next, and which parts are measured.
 
 ## What was measured
 
@@ -8,25 +8,27 @@
 
 | Owners at once | Typical page, before | Typical page, now | Slowest 5% begin at, now |
 |---:|---:|---:|---:|
-| 1 | 0.40 s | **0.24 s** | 0.49 s |
-| 10 | 1.50 s | **1.15 s** | 1.46 s |
-| 25 | 4.64 s | **2.97 s** | 4.49 s |
-| 50 | 9.44 s | **7.61 s** | 8.29 s |
+| 1 | 0.30 s | **0.18 s** | 0.27 s |
+| 10 | 1.50 s | **0.55 s** | 0.87 s |
+| 25 | 3.22 s | **1.45 s** | 1.84 s |
+| 50 | 6.45 s | **2.90 s** | 4.44 s |
 
 One owner with 2,500 shops and 10,000 bills:
 
 | Page | Before | Now |
 |---|---:|---:|
-| Today | 3.1 s | 1.5 s |
-| Who to contact | 5.6 s | 3.8 s |
-| Payments | 2.5 s | 0.9 s |
-| Retailers | 3.3 s | 1.7 s |
+| Today | 1.8 s | 1.2 s |
+| Who to contact | 4.1 s | 0.9 s |
+| Payments | 1.0 s | 0.6 s |
+| Retailers | 1.8 s | 1.3 s |
 
-- **Correct under load:** no errors, no page showed another business, all 46 accepted cash reports were saved once, no balance moved, and a separate ledger check afterwards found nothing.
-- **Too slow under load:** at 10 owners at once a typical page takes more than a second. At 25 and above it is not comfortable to use.
-- **What made it faster:** the small counts in the menu read every bill several times for each page. They now read them once. The results are [compared with the old method](../tests/menu-counts.test.ts).
+Right after a business imports its bills, before the database has counted them, the totals on Today and Retailers took 7.7 seconds for 1,000 bills. They now take 0.15. For 4,000 bills the old query was stopped after a minute; it now takes 0.7 seconds.
 
-The first table is one 12-second run for each row; the second is the middle of five openings. Small differences mean nothing. Raw results: [before](evidence/load-many-workspaces-before.json), [now](evidence/load-many-workspaces.json). To repeat it, run [the script](../scripts/load-many-workspaces.mjs) on a local `_demo` database.
+- **Correct under load:** no errors, no page showed another business, all 369 accepted cash reports were saved once, no balance moved, and a separate ledger check afterwards found nothing.
+- **Still slow when very busy:** about a second and a half with 25 owners at once, and three with 50.
+- **What made it faster:** the program built a new date and number formatter for every bill on every page. It now keeps one of each. The database worked out each bill's payments one bill at a time. It now reads a business's bills in one pass. Tests compare [every column of every kind of bill](../tests/bill-states.test.ts) and [the written dates and amounts](../tests/shared-formatters.test.ts) with the old way.
+
+Each version ran three times, in turn, and the tables show the middle value. A row of the first table is a 12-second run; a row of the second is the middle of five openings. The three runs of a version were close to each other. When the same PC was busy with other work, both versions were slower, the old one far more. Raw results: [before](evidence/load-many-workspaces-before.json), [now](evidence/load-many-workspaces.json). To repeat it, run [the script](../scripts/load-many-workspaces.mjs) on a local `_demo` database.
 
 ## What breaks, and what to change
 
@@ -35,7 +37,7 @@ The first row is how our free host works today. The second rests on the test abo
 | Distributors | What breaks first | Change |
 |---:|---|---|
 | **1** | The free host sleeps after about 15 minutes | One paid server that stays on |
-| **10** | A very large business waits seconds for a page | Sort and page the contact list in the database |
+| **10** | A very large business waits about a second for a page | Sort and page the contact list in the database |
 | **100** | One program cannot serve everyone at a busy hour | Several copies of the program, a larger database, and a limit on total connections (10 for each copy today) |
 | **1,000** | One database does all the work | Keep running totals for each bill, updated with the payment; read-only copies for reports; a separate worker for messages to partner systems |
 

@@ -62,11 +62,14 @@ export function windowLabel(w: ContactWindow): string {
   return `${fmtMin(w.openMin)}–${fmtMin(w.closeMin)}`;
 }
 
+// Made once: building a formatter costs far more than using it, and this
+// runs for every bill of a list.
+const DHAKA_CLOCK = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit", hour12: false,
+});
 /** Minutes after midnight in Asia/Dhaka (UTC+6, no DST). */
 export function dhakaMinutesOf(now: Date): number {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit", hour12: false,
-  }).formatToParts(now);
+  const parts = DHAKA_CLOCK.formatToParts(now);
   const h = Number(parts.find((p) => p.type === "hour")?.value ?? 0) % 24;
   const m = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
   return h * 60 + m;

@@ -1,17 +1,15 @@
 // What "Who to contact" reads: unpaid bills only, however long the workspace's
 // history is. Read only, one workspace at a time.
 import { getPool, type InvoiceRow, type PromiseRow } from "./db.ts";
+import { billStates } from "./bill-states.ts";
 
 /** The rows listInvoices() gives, without bills that are finished. A bill
- *  stored as SETTLED can still be open for review (the view then says
- *  HISTORICAL_REVIEW), so those with a historical case are looked at too. */
+ *  stored as SETTLED can still be open for review; its status then says
+ *  HISTORICAL_REVIEW, so it is kept. */
 export async function unsettledInvoices(distributorId: number): Promise<InvoiceRow[]> {
   const { rows } = await getPool().query(
     `SELECT f.*, EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = f.id AND e.status = 'OPEN') AS human_help
-       FROM (SELECT i.id FROM invoices i JOIN shops s ON s.id = i.shop_id
-              WHERE i.distributor_id = $1 AND s.distributor_id = $1
-                AND (i.status <> 'SETTLED' OR EXISTS (SELECT 1 FROM historical_cases h WHERE h.invoice_id = i.id))) mine
-      CROSS JOIN LATERAL (SELECT v.* FROM invoice_financial_state v WHERE v.id = mine.id) f
+       FROM ${billStates()} f
       WHERE f.status <> 'SETTLED' AND f.accounting_remainder > 0
       ORDER BY f.due_date, f.id`, [distributorId]);
   return rows;

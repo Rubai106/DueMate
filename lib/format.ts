@@ -6,13 +6,14 @@
 // an accident: it matches Bangladeshi convention for taka figures.
 // Every amount renders identically before/after this consolidation —
 // zero behaviour change.
+const GROUPED = new Intl.NumberFormat("en-IN"); // made once, used thousands of times a page
 export function formatTaka(n: number): string {
-  return "৳" + Math.round(Number.isFinite(n) ? n : 0).toLocaleString("en-IN");
+  return "৳" + GROUPED.format(Math.round(Number.isFinite(n) ? n : 0));
 }
 
 /** A plain count in the same digit grouping, without the taka sign. */
 export function formatCount(n: number): string {
-  return Math.round(Number.isFinite(n) ? n : 0).toLocaleString("en-IN");
+  return GROUPED.format(Math.round(Number.isFinite(n) ? n : 0));
 }
 
 /** What an amount box keeps while someone types: Western or Bangla digits.

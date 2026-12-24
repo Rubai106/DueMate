@@ -37,7 +37,7 @@ These are stated plainly so nobody has to discover them in production.
 - **CI** runs on pull requests to `main` and on pushes to `main`, `release/**` and `final/**`; see the badge in the README. Dated local results are in [TESTING.md](TESTING.md).
 - **SheetJS in the build sandbox.** The sandbox could not reach `cdn.sheetjs.com`, so local runs used registry `xlsx@0.18.5` as a stand-in. Committed manifests still pin 0.20.3, and the one test that checks that pin fails locally for that reason.
 - **ESLint reports 0 errors and about 450 warnings,** mostly `any` types and unused variables in older code. Warnings do not fail CI.
-- **Slow with many people at once.** On one PC a typical page took 1.1 seconds with 10 owners working at once and 7.6 seconds with 50 ([SCALING.md](SCALING.md)). The free live site is weaker.
+- **Slow with many people at once.** On one PC a typical page took 0.5 seconds with 10 owners working at once, 1.5 seconds with 25 and 2.9 seconds with 50 ([SCALING.md](SCALING.md)). The free live site is weaker.
 - **Older performance figures** come from one 2-core sandbox with local PostgreSQL. Network latency to a hosted database is not included.
 - **Older migrations** 0001–0003, 0024, 0025 and 0027–0029 have `down()` functions that drop data. Never run them against real data ([DATABASE.md](DATABASE.md)).
 - **Pre-v0.24 follow-up entries** labelled "proposal" were only notes. They are now shown as "Terms discussed (entry before v0.24 — not a proposal)", not converted.

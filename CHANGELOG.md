@@ -2,6 +2,7 @@
 
 ## Unreleased — Ask the shop about the cash
 
+- **Pages open faster when many owners work at once.** With 25 owners at once on one PC, a typical page took 1.5 seconds instead of 3.2. Today and Retailers no longer stall right after a big import. No figure, rule or permission changed: tests compare every bill with the old way ([how it was measured](docs/SCALING.md#what-was-measured)).
 - **An AI call can check cash instead of asking for it.** Beside cash that waits for confirmation, the owner can have the AI ask the shop whether the amount is right. A yes is shown beside the entry and confirms nothing. Another amount is read back first; then the whole bill is paused and the owner sees both amounts and the difference.
 - Only the owner can start, stop or close such a call. It asks for no money and no date, and every contact rule applies.
 - **A voice check for real people** (`npm run voices` in `labs/ai-call`): each person says six short things in their own words, and the page counts what DueMate understood, would ask again, or got wrong. Only the first try counts.
