@@ -562,7 +562,7 @@ export async function policyStatesForInvoices(
   const permBy = new Map(perms.map((r: any) => [r.shop_id, !!r.withdrawn]));
   const holdBy = new Map(holds.map((r: any) => [r.id, r]));
   const attBy = new Map(attempts.map((r: any) => [r.shop_id, r]));
-  const quiet = quietWindow(settings);
+  const quiet = quietWindow(settings), minutes = contactMinutes(now); // one clock for the whole list
   for (const item of items) {
     const hold = holdBy.get(item.invoiceId);
     const att = attBy.get(item.shopId);
@@ -571,7 +571,7 @@ export async function policyStatesForInvoices(
         intent: "normal",
         openDispute: !!hold?.disputed, historicalReview: !!hold?.historical,
         withdrawn: !!permBy.get(item.shopId), humanHelp: !!hold?.human,
-        dhakaHour: Math.floor(contactMinutes(now) / 60), dhakaMinutes: contactMinutes(now),
+        dhakaHour: Math.floor(minutes / 60), dhakaMinutes: minutes,
         quietStartMinutes: quiet.start, quietEndMinutes: quiet.end,
         attempts7d: n(att?.attempts_7d),
         // Queue rows are call follow-ups: daily caps + frequency

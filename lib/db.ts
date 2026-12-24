@@ -28,6 +28,7 @@
 
 import pg from "pg";
 import { createHash, randomUUID, randomBytes } from "node:crypto";
+import { billStates } from "./bill-states.ts";
 import { parseDeliveryRule, cashOutcome, isoWeekKey, checkPromiseLock, shiftDueDate, applyDeliveryRule, validatePromiseDate, promiseOptions, instalmentPlanDates, type DeliveryRule } from "./rules.ts";
 import { consentKind, NO_CONTACT_SQL } from "./consent.ts";
 import { canonicaliseBDPhone, isUsableBDPhone } from "./phones.ts";
@@ -495,8 +496,7 @@ export async function listInvoices(distributorId?: number): Promise<InvoiceRow[]
     return q<InvoiceRow>(`SELECT i.*, ${human} FROM invoice_financial_state i ORDER BY i.due_date`);
   }
   return q<InvoiceRow>(
-    `SELECT i.*, ${human} FROM invoice_financial_state i JOIN shops s ON s.id = i.shop_id
-     WHERE s.distributor_id = $1 AND i.id IN (SELECT id FROM invoices WHERE distributor_id = $1) ORDER BY i.due_date`,
+    `SELECT i.*, ${human} FROM ${billStates()} i ORDER BY i.due_date, i.id`,
     [distributorId]
   );
 }
