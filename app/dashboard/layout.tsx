@@ -7,6 +7,8 @@ import { onboardingProgress } from "@/lib/intelligence-db";
 import { trialDaysLeft, workspaceStatus } from "@/lib/workspace";
 import type { SidebarFoot } from "../DashboardSidebar";
 import DashboardSidebar from "../DashboardSidebar";
+import SoftNav from "./SoftNav";
+import Toasts from "./Toasts";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -74,6 +76,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <div className="min-h-screen bg-surface font-vaultbody text-vault-ink antialiased min-[901px]:grid min-[901px]:grid-cols-[240px_minmax(0,1fr)]">
       <div className="bg-accent-deep"><DashboardSidebar counts={counts} foot={foot} role={String(me.role ?? "staff")} /></div>
       <main className="min-w-0 max-[900px]:pb-24">{children}</main>
+      <SoftNav /><Toasts />
     </div>
   );
 }

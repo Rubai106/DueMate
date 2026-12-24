@@ -206,3 +206,73 @@ table[data-numeric="true"] td:not(:first-child) {
     display: none;
   }
 }
+
+/* Movement with a job: a page arriving, a bar growing to its value, a panel
+   sliding in, the thin line that says the next page is on its way. Nothing
+   loops, and all of it is off for people who ask for less movement. */
+.nav-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 3px;
+  z-index: 60;
+  pointer-events: none;
+  background: #f7c93e;
+  transform: scaleX(0);
+  transform-origin: left;
+  opacity: 0;
+}
+.nav-progress[data-going] {
+  opacity: 1;
+  transform: scaleX(0.85);
+  transition: transform 4s cubic-bezier(0.1, 0.7, 0.1, 1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bar {
+    transform-origin: bottom;
+    animation: grow-y 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+    transition: opacity 0.15s;
+  }
+  .bar-x {
+    transform-origin: left;
+    animation: grow-x 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .toast {
+    animation: rise 0.25s ease both;
+  }
+  dialog.sheet-pop[open] {
+    animation: pop-in 0.16s ease both;
+  }
+  dialog.sheet-side[open] {
+    animation: slide-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+@keyframes grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+@keyframes slide-in {
+  from {
+    transform: translateX(40px);
+    opacity: 0.4;
+  }
+}
+@media (max-width: 639px) {
+  @keyframes slide-in {
+    from {
+      transform: translateY(40px);
+      opacity: 0.4;
+    }
+  }
+}

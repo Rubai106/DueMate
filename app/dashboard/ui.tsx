@@ -8,6 +8,7 @@ import { countAssignedToYou, isSampleScopeWorkspace } from "@/lib/db";
 import { sidebarCounts } from "./counts";
 import StaffBar from "../StaffBar";
 import { frameCls } from "./kit";
+import Finder from "./Finder";
 
 // v0.16.0, P2 batch, audit J-P2-02: the card class lives in the
 // shared atoms module now (lib/ui.ts) so the retailer/login/admin
@@ -113,6 +114,7 @@ export async function TopBar({ section, hideTitle = false }: { section: string; 
               To sort out ({humanReview})
             </a>
           )}
+          {served && <Finder role={String(me.role ?? "staff")} />}
           {/* Phones: one row — the name shortens, a zero counter is left out. */}
           <div className="order-first min-w-0 flex-1 sm:order-none sm:w-auto sm:flex-none"><StaffBar initialMe={me} /></div>
         </div>
