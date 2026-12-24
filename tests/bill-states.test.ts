@@ -53,3 +53,35 @@ test("one pass equals the ledger view, column by column, for every kind of bill"
   const owed = (await q(`SELECT sum(CASE WHEN status='SETTLED' THEN 0 ELSE greatest(accounting_remainder,0) END)::int AS n FROM (${VIEW}) x`, [1]))[0].n;
   assert.equal([...all.values()].reduce((t, p) => t + p.owed, 0), owed);
 });
+
+// Right after a big import the database still believes the business is tiny.
+// Joining bills to their added-up money then read all of it again for every
+// bill: 4,000 new bills took half a minute. Rows are counted here, not
+// seconds, so a busy computer cannot fail this test.
+test("a business that has just imported many bills is read without going over them again and again", async () => {
+  const { unsettledInvoices } = await import("../lib/worklist-db.ts");
+  const BILLS = 1500, SHOPS = 150;
+  const business = async (name: string, phones: string, bills: number) => {
+    const id = Number((await q("INSERT INTO distributors(name) VALUES($1) RETURNING id", [name]))[0].id);
+    await q("INSERT INTO shops(distributor_id,name,phone,weekly_cap) SELECT $1, $2||n, $3||lpad(n::text,5,'0'), 50000 FROM generate_series(0,$4::int-1) n", [id, name, phones, SHOPS]);
+    await q(`WITH s AS (SELECT id, row_number() OVER (ORDER BY id) - 1 AS k FROM shops WHERE distributor_id=$1)
+      INSERT INTO invoices(distributor_id,shop_id,number,amount,due_date) SELECT $1, s.id, 'IM-'||n, 1000+n, '2027-01-01' FROM generate_series(1,$2::int) n JOIN s ON s.k = n % $3::int`, [id, bills, SHOPS]);
+    return id;
+  };
+  await business("Settled in", "017110", BILLS);
+  for (const t of ["distributors", "shops", "invoices", "payments"]) await q(`ANALYZE ${t}`);
+  const fresh = await business("Just imported", "017120", BILLS);
+
+  type Node = { "Actual Rows": number; "Actual Loops": number; "Rows Removed by Filter"?: number; "Rows Removed by Join Filter"?: number; Plans?: Node[] };
+  const rowsRead = (n: Node): number => (n["Actual Rows"] + (n["Rows Removed by Filter"] ?? 0) + (n["Rows Removed by Join Filter"] ?? 0)) * n["Actual Loops"] + (n.Plans ?? []).reduce((t, p) => t + rowsRead(p), 0);
+  const asked: [string, unknown[]][] = [], real = pool.query;
+  pool.query = ((sql: string, args: unknown[]) => { asked.push([sql, args]); return real.call(pool, sql, args); }) as typeof pool.query;
+  try {
+    assert.equal((await db.listInvoices(fresh)).length, BILLS); assert.equal((await unsettledInvoices(fresh)).length, BILLS); assert.equal((await moneyByShop(fresh, "2027-01-10")).size, SHOPS);
+  } finally { pool.query = real; }
+  assert.equal(asked.length, 3);
+  for (const [sql, args] of asked) {
+    const plan = (await q(`EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) ${sql}`, args))[0]["QUERY PLAN"][0].Plan as Node, rows = Math.round(rowsRead(plan));
+    assert.ok(rows < BILLS * 100, `${rows} rows read for ${BILLS} bills: ${sql.slice(0, 60)}`);
+  }
+});
