@@ -58,7 +58,8 @@ test("P1-1 server shift answer carries everything the immediate update needs", a
   const list = read("app/ConfirmedCommitments.tsx");
   assert.match(list, /addEventListener\("duemate:delivery-shift"/);
   assert.match(list, /applyDeliveryShift\(row, overrides\[row\.id\]\)/);
-  assert.match(read("app/dashboard/promises/page.tsx"), /<ConfirmedCommitments rows=\{lockedPromises\} \/>/);
+  assert.match(read("app/dashboard/promises/page.tsx"), /<PromiseBoard today=\{todayISO\} agreed=\{lockedPromises\}/);
+  assert.match(read("app/PromiseBoard.tsx"), /<ConfirmedCommitments rows=\{A\} \/>/);
 });
 
 test("P1-2 reviewer assignment persists and a partly-right decision saves with its credit note", async () => {
@@ -125,7 +126,7 @@ test("P3-8 recent invoices are newest first by creation, whatever their due date
   const c = await db.createInvoice(shop, "E2E272-RECENT-C", 1000, plus(15));
   const rows = await db.listRecentInvoices(D1, 3);
   assert.deepEqual(rows.map((r) => r.id), [c, b, a], "newest created first");
-  assert.match(read("app/dashboard/evidence/page.tsx"), /listRecentInvoices\(distributorId, 6\)/);
+  assert.match(read("app/dashboard/evidence/page.tsx"), /listRecentInvoices\(distributorId, 12\)/);
 });
 
 test("P3-7 Bangla dates carry Bangla month names; English unchanged", () => {

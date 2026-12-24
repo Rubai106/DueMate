@@ -1,11 +1,12 @@
 import { aiAssistanceStatus, STATE_LABEL } from "@/lib/integrations";
-import { Card, Chip, Page, PageHeader, WithRail } from "../kit";
+import { callingGate } from "@/lib/workspace";
+import { Chip, Disclosure, Page, PageHeader } from "../kit";
 import { listShops, listInvoices, getPermissionRecords, openDisputeReasons, invoicePaidTotals, netFace, isSampleScopeWorkspace , getPool } from "@/lib/db";
 import { practiceConsentGate } from "@/lib/consent";
 import LiveCall from "../../LiveCall";
 import CallPanel from "../../CallPanel";
 import { TopBar } from "../ui";
-import { dashboardDistributorId } from "../tenant";
+import { dashboardSession } from "../tenant";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -16,7 +17,7 @@ export const runtime = "nodejs";
 // a phone, and on real data nothing here creates a commitment (the
 // server refuses — app/api/call/respond/route.ts).
 export default async function PracticePage() {
-  const distributorId = await dashboardDistributorId();
+  const { distributorId, role } = await dashboardSession();
   const [shops, invoices, perms, reasons, paid, demo] = await Promise.all([
     listShops(distributorId), listInvoices(distributorId), getPermissionRecords(distributorId),
     openDisputeReasons(distributorId), invoicePaidTotals(distributorId), isSampleScopeWorkspace(distributorId),
@@ -70,42 +71,36 @@ export default async function PracticePage() {
   // v0.26.0: the same AI status Settings shows (lib/integrations.ts
   // aiAssistanceStatus), so the two pages can never disagree.
   const ai = await aiAssistanceStatus((sql, p) => getPool().query(sql, p as unknown[]), process.env, distributorId);
-  const sampleNote = demo ? "On this sample workspace, practice agreements are saved as sample records."
-    : "On your real records it changes nothing — no commitment, no dispute, no permission change, no pause. To follow up with a real retailer, use Who to contact.";
+  // The conversation route refuses a workspace that is on trial, suspended or
+  // without this feature; the page says so before Start is pressed.
+  const gate = await callingGate(distributorId);
+  const on = ai.state === "active" || ai.state === "configured_untested";
   return (
     <>
       <TopBar section="practice" hideTitle />
       <Page>
-        <PageHeader title="Practise a conversation" sub={<><b className="font-semibold text-vault-ink">Practice — browser only, not a phone call.</b> {sampleNote}</>} />
-        <WithRail className="mt-5" rail={<>
-          <Card title="AI status" actions={<a className="text-sm font-semibold text-vault-gold hover:text-vault-goldsoft" href="/dashboard/settings#ai">Settings →</a>}>
-            <p className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-medium">AI assistance:</span>
-              <Chip tone={ai.state === "active" ? "ok" : ai.state === "configured_untested" ? "warn" : ai.state === "not_configured" ? "muted" : "stop"}>{STATE_LABEL[ai.state]}</Chip>
-            </p>
-            <p className="mt-1.5 text-sm text-vault-muted">{ai.state === "active" ? "Typed and spoken practice are available."
-              : ai.state === "configured_untested" ? "The first practice turn will show whether it works."
-              : ai.state === "not_configured" ? "The sample script works without AI."
-              : ai.fix ?? ai.detail}</p>
-          </Card>
-          <Card title="How practice works">
-            <ul className="grid list-disc gap-1.5 pl-4 text-sm text-vault-muted marker:text-hairline">
-              <li>You play the retailer: type what they might say, or speak if audio is on.</li>
-              <li>Amounts, dates, refusals and disputes are decided by fixed rules, not by the AI.</li>
-              <li>Speech and text go to the AI provider only when you press a button here.</li>
-            </ul>
-          </Card>
-        </>}>
+        <PageHeader title="Practise a conversation" sub={<><b className="font-semibold text-vault-ink">Practice — browser only, not a phone call.</b> You play the shop. Nothing is saved to a real record.</>} />
+        <div className="mt-6">
           {practiceShops.length === 0 ? (
-            <p className="rounded-xl border border-hairline bg-surface px-4 py-4 text-sm text-vault-muted shadow-card">
-              No bill can be practised on right now. Held, disputed and settled bills are not listed for practice — pick this up again once a bill is open and clear.
-            </p>
-          ) : <LiveCall shops={practiceShops} practice={!demo} />}
-          <details className="rounded-2xl border border-hairline bg-surface">
-            <summary className="min-h-11 cursor-pointer px-4 py-3 text-sm font-semibold">Sample script — fixed wording, for training</summary>
-            <div className="border-t border-hairline p-4"><CallPanel shops={practiceShops} /></div>
-          </details>
-        </WithRail>
+            <div className="rounded-2xl bg-[#f3f7f5] px-5 py-6"><p className="font-semibold">No bill can be practised on right now.</p><p className="mt-1 text-[0.95rem] text-vault-muted">Practice needs one open bill. Paid bills, and bills with a problem, are not listed.</p></div>
+          ) : <LiveCall shops={practiceShops} practice closed={gate.ok ? null : gate.error} ai={
+            <div key="ai" className="px-1">
+              <p className="flex flex-wrap items-center gap-2 text-[0.95rem]"><span className="font-bold">AI assistance:</span>
+                <Chip tone={ai.state === "active" ? "ok" : ai.state === "configured_untested" ? "warn" : ai.state === "not_configured" ? "muted" : "stop"}>{STATE_LABEL[ai.state]}</Chip></p>
+              <p className="mt-1 text-[0.92rem] text-vault-muted">{ai.state === "active" ? "Typed and spoken practice are available."
+                : ai.state === "configured_untested" ? "The first practice turn will show whether it works."
+                : ai.state === "not_configured" ? "Fixed rules answer clear replies, such as the ones suggested. Free talk and voice need the AI."
+                : ai.fix ?? ai.detail}</p>
+              {!on && role === "admin" && <a className="inline-flex min-h-11 items-center text-[0.95rem] font-semibold text-vault-gold hover:text-vault-goldsoft" href="/dashboard/settings#ai">Open AI settings →</a>}
+              <Disclosure summary="How practice works">
+                <p>Amounts, dates, refusals and problems are decided by fixed rules, not by the AI. Words go to the AI provider only when you press a button here.</p>
+              </Disclosure>
+            </div>} />}
+          {practiceShops.length > 0 && <details id="script" className="group mt-8 rounded-2xl border border-hairline bg-surface">
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold [&::-webkit-details-marker]:hidden"><span>Sample script <span className="font-normal text-vault-muted">— fixed wording, for training</span></span><span aria-hidden="true" className="text-vault-gold transition-transform group-open:rotate-90">›</span></summary>
+            <div className="border-t border-hairline p-5"><CallPanel shops={practiceShops} /></div>
+          </details>}
+        </div>
       </Page>
     </>
   );

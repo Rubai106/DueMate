@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { formatDateBD } from "@/lib/dates";
+import { dhakaDateOf, dhakaTodayISO, formatDateBD } from "@/lib/dates";
 import { matchesQuery } from "@/lib/search-filter";
 import { copyText } from "../lib/clipboard.ts";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { ghostBtn, goldBtn, inputCls } from "@/lib/ui";
-import { Avatar, Card, Disclosure } from "./dashboard/kit";
+import { Card, Disclosure, StatTile } from "./dashboard/kit";
 import { formatTaka, parseTakaInput, takaDigits } from "@/lib/format";
 import { OUTCOME_LABEL } from "./RoutesPanel";
 import DateInput from "./DateInput";
@@ -15,7 +15,7 @@ import DateInput from "./DateInput";
 // late the oldest bill is, with a search and a filter; on a phone the shop
 // opens in place, on a wide screen it opens beside the list.
 interface Inv { id: number; number: string; shop_id: number; shop_name: string; due_date: string; days_overdue: number; amount: number; allocated_total: number; credited_total: number; status: string; pending_declarations: number; human_help?: boolean }
-interface Visit { id: number; shop_name: string; outcome: string; created_at: string; reviewed_at: string | null }
+interface Visit { id: number; shop_id: number; shop_name: string; outcome: string; created_at: string; reviewed_at: string | null }
 
 type Shop = { id: number; name: string; invoices: Inv[]; owed: number; maxLate: number };
 // The shop order inside a group is unchanged: longest overdue first, then
@@ -40,11 +40,19 @@ const SAVED: Record<string, string | undefined> = {
   proposed_date: "Saved as a note. The office must send it to the retailer to confirm.",
   disputed: "Saved as a note. The bill is not paused.", return_claimed: "Saved as a note. The bill is not paused.", wrong_shop: "Saved as a note. The bill is not paused.",
 };
+/** The answers heard most, one tap each; the full list stays under them. */
+const COMMON: [string, string, string][] = [["not_available", "Shop closed", "দোকান বন্ধ"], ["discussed", "Only talked", "শুধু কথা হয়েছে"], ["proposed_date", "Gave a date", "তারিখ দিয়েছেন"], ["refused", "Refused", "দিতে চাননি"]];
+// Yellow late (deeper when very late), red do not collect; the words say it too.
+const FILL = { late30: "bg-[#b97a10]", late: "bg-[#e0a21b]", notdue: "bg-[#b7c3bd]", hold: "bg-[#d9604f]" };
+const EDGE = { late30: "border-l-[#b97a10]", late: "border-l-[#e0a21b]", notdue: "border-l-transparent", hold: "border-l-[#d9604f]" };
 type GroupKey = (typeof GROUPS)[number]["key"];
 const held = (i: Inv) => i.status !== "OPEN" || i.human_help === true;
 const groupOf = (s: Shop): GroupKey => (s.invoices.every(held) ? "hold" : s.maxLate > 30 ? "late30" : s.maxLate > 0 ? "late" : "notdue");
 const late = (d: number) => `${d} day${d === 1 ? "" : "s"} late`;
 const remaining = (i: Inv) => Number(i.amount) - Number(i.allocated_total) - Number(i.credited_total);
+/** What an SR may ask for now, and the cash already with the owner to check. */
+const toCollect = (s: Shop) => s.invoices.reduce((n, i) => (held(i) ? n : n + remaining(i)), 0);
+const waiting = (s: Shop) => s.invoices.reduce((n, i) => n + Number(i.pending_declarations), 0);
 const PAGE = 15;
 
 async function post(url: string, body: unknown) {
@@ -138,8 +146,15 @@ export default function SrWorkspace() {
   // A wide screen always shows a shop, so the space beside the list is used.
   const current = shops.find((s) => s.id === open) ?? (wide ? listed[0]?.list[0] : undefined);
   const pick = (id: number) => { setOpen(!wide && open === id ? null : id); reset(); setLink(null); setMsg(null); };
-  const start = (s: Shop, m: "visit" | "cash") => { setOpen(s.id); setMode(mode === m ? null : m); setMsg(null); setLink(null); };
+  const start = (s: Shop, m: "visit" | "cash") => { setOpen(s.id); setMode(mode === m ? null : m); setMsg(null); setLink(null);
+    // One bill that can be paid: there is nothing to choose.
+    const payable = s.invoices.filter((i) => i.status === "OPEN"); setF({ ...f, amount: "", invoiceId: m === "cash" && payable.length === 1 ? String(payable[0].id) : "" }); };
   const label = "block text-sm font-medium";
+
+  const today = dhakaTodayISO(), visited = new Set(data.visits.filter((v) => dhakaDateOf(v.created_at) === today).map((v) => v.shop_id));
+  const visitsToday = data.visits.filter((v) => dhakaDateOf(v.created_at) === today).length;
+  const lateShops = shops.filter((s) => ["late30", "late"].includes(groupOf(s))).length, cash = shops.reduce((n, s) => n + waiting(s), 0);
+  const paying = current?.invoices.find((i) => String(i.id) === f.invoiceId), unreported = paying ? Math.max(0, remaining(paying) - Number(paying.pending_declarations)) : 0;
 
   const detail = (s: Shop) => (
     <div className="grid gap-4">
@@ -154,10 +169,10 @@ export default function SrWorkspace() {
           </li>
         ))}
       </ul>
-      <div className="grid gap-2 sm:grid-cols-3">
-        <button type="button" aria-pressed={mode === "visit"} className={(mode === "visit" ? "!border-vault-gold !bg-accent-soft " : "") + ghostBtn + " min-h-11"} onClick={() => start(s, "visit")}>Record visit<span lang="bn" className="ml-1.5 font-normal">দেখা করেছি</span></button>
-        <button type="button" aria-pressed={mode === "cash"} className={(mode === "cash" ? "!border-vault-gold !bg-accent-soft " : "") + ghostBtn + " min-h-11"} onClick={() => start(s, "cash")}>Cash received<span lang="bn" className="ml-1.5 font-normal">টাকা পেয়েছি</span></button>
-        <button type="button" className={ghostBtn + " min-h-11"} disabled={busy} onClick={() => { setOpen(s.id); void makeLink(s.id); }}>Bills link for the retailer<span lang="bn" className="ml-1.5 font-normal">বিলের লিংক</span></button>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1.3fr_1fr_1fr]">
+        <button type="button" aria-pressed={mode === "cash"} disabled={!s.invoices.some((i) => i.status === "OPEN")} className={(mode === "cash" ? "!border-vault-gold !bg-accent-soft " : "") + (mode ? ghostBtn : goldBtn) + " min-h-14 max-sm:col-span-2"} onClick={() => start(s, "cash")}>Cash received<span lang="bn" className="ml-1.5 font-normal">টাকা পেয়েছি</span></button>
+        <button type="button" aria-pressed={mode === "visit"} className={(mode === "visit" ? "!border-vault-gold !bg-accent-soft " : "") + ghostBtn + " min-h-14"} onClick={() => start(s, "visit")}>Record visit<span lang="bn" className="block font-normal">দেখা করেছি</span></button>
+        <button type="button" aria-label="Bills link for the retailer" className={ghostBtn + " min-h-14"} disabled={busy} onClick={() => { setOpen(s.id); void makeLink(s.id); }}>Bills link<span lang="bn" className="block font-normal">বিলের লিংক</span></button>
       </div>
       {link && (
         <div className="max-w-xl text-sm">
@@ -168,6 +183,10 @@ export default function SrWorkspace() {
       )}
       {mode === "visit" && (
         <form className="grid max-w-xl gap-3" onSubmit={(e) => { e.preventDefault(); void saveVisit(s.id); }}>
+          <div role="group" aria-label="Common answers" className="grid grid-cols-2 gap-2">
+            {COMMON.map(([k, en, bn]) => <button key={k} type="button" aria-pressed={f.outcome === k} onClick={() => setF({ ...f, outcome: k })}
+              className={`min-h-16 rounded-xl border px-3 text-left text-[0.95rem] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold ${f.outcome === k ? "border-vault-gold bg-accent-soft text-vault-gold" : "border-hairline hover:border-vault-gold"}`}>{en}<span lang="bn" className="block text-sm font-normal">{bn}</span></button>)}
+          </div>
           <label className={label}>What happened
             <select className={inputCls + " mt-1"} required value={f.outcome} onChange={(e) => setF({ ...f, outcome: e.target.value })}>
               <option value="">Choose · বেছে নিন</option>
@@ -196,13 +215,15 @@ export default function SrWorkspace() {
         <form className="grid max-w-xl gap-3" onSubmit={(e) => { e.preventDefault(); void saveCash(); }}>
           <label className={label}>Invoice
             <select className={inputCls + " mt-1"} required value={f.invoiceId} onChange={(e) => setF({ ...f, invoiceId: e.target.value })}>
-              <option value="">Choose</option>{s.invoices.filter((i) => i.status === "OPEN").map((i) => <option key={i.id} value={i.id}>{i.number}</option>)}
+              <option value="">Choose</option>{s.invoices.filter((i) => i.status === "OPEN").map((i) => <option key={i.id} value={i.id}>{i.number} · {formatTaka(remaining(i))}</option>)}
             </select>
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className={label}>Amount received (৳) · কত টাকা পেলেন<input className={inputCls + " mt-1"} inputMode="numeric" required value={f.amount} onChange={(e) => setF({ ...f, amount: takaDigits(e.target.value) })} /></label>
             <label className={label}>Receipt / slip number (optional)<input className={inputCls + " mt-1"} maxLength={80} value={f.receipt} onChange={(e) => setF({ ...f, receipt: e.target.value })} /></label>
           </div>
+          {unreported > 0 && <button type="button" onClick={() => setF({ ...f, amount: String(unreported) })} className="min-h-11 justify-self-start rounded-full border border-hairline px-4 text-sm font-semibold hover:border-vault-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold">All of it, {formatTaka(unreported)}</button>}
+          {paying && !!parseTakaInput(f.amount) && <p className="text-sm font-medium text-[#6b4a00]">{formatTaka(parseTakaInput(f.amount)!)} will wait for the owner. The bill stays {formatTaka(remaining(paying))} until then.</p>}
           <p className="text-xs text-vault-muted">The bill changes only after the owner confirms this cash. The retailer sees the amount you enter.<span lang="bn" className="block">আমাদের মালিক টাকা পেয়েছেন বলে নিশ্চিত করলে তবেই বাকি কমবে। আপনি যে অঙ্ক লিখবেন, দোকানদার তা দেখতে পাবেন।</span></p>
           <button className={goldBtn + " min-h-11 sm:justify-self-start"} disabled={busy} type="submit">{busy ? "Saving…" : "Report cash"}</button>
         </form>
@@ -212,23 +233,31 @@ export default function SrWorkspace() {
   );
   const visitList = (
     <ul className="divide-y divide-hairline text-sm text-vault-ink">
-      {data.visits.map((v) => <li key={v.id} className="py-2"><span className="font-medium">{v.shop_name}</span><span className="block text-xs text-vault-muted">{OUTCOME_LABEL[v.outcome] ?? v.outcome} · {v.reviewed_at ? "reviewed" : "waiting for review"}</span></li>)}
+      {data.visits.map((v) => <li key={v.id} className="py-2"><span className="font-medium">{v.shop_name}</span><span className="block text-xs text-vault-muted">{OUTCOME_LABEL[v.outcome] ?? v.outcome} · {formatDateBD(dhakaDateOf(v.created_at))} · {v.reviewed_at ? "reviewed" : "waiting for review"}</span></li>)}
     </ul>
   );
   // The shop just saved may have left the list (nothing owed): keep the result.
   const orphanMsg = msg && !current;
 
-  return (
-    <div className="mt-4 grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]">
+  return (<>
+    <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-[1.4fr_1fr_1fr]">
+      <div className="max-lg:col-span-2"><StatTile strong label="To collect" value={formatTaka(shops.reduce((n, s) => n + toCollect(s), 0))} hint={`${shops.length} shop${shops.length === 1 ? "" : "s"}, ${lateShops} late`} /></div>
+      <StatTile label="With the owner to check" value={formatTaka(cash)} hint={cash ? "Cash you or others reported" : "No reported cash waiting"} tone={cash ? "warn" : undefined} />
+      <StatTile label="Your visits today" value={visitsToday} hint={`${visited.size} shop${visited.size === 1 ? "" : "s"}`} />
+    </div>
+    <div className="mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]">
       <div className="min-w-0">
         <label className="block text-sm font-medium">Find a shop or bill<input type="search" className={inputCls + " mt-1"} value={find} onChange={(e) => setFind(e.target.value)} /></label>
-        <div role="group" aria-label="Show" className="mt-3 flex flex-wrap gap-2">
+        <div aria-hidden="true" className="mt-4 flex h-3 gap-0.5 overflow-hidden rounded-full">
+          {GROUPS.map((g) => ({ k: g.key, n: inGroup(g.key).length })).filter((g) => g.n > 0).map((g) => <span key={g.k} className={`min-w-1.5 ${FILL[g.k]} ${only === "all" || only === g.k ? "" : "opacity-30"}`} style={{ flexGrow: g.n, flexBasis: 0 }} />)}
+        </div>
+        <div role="group" aria-label="Show" className="mt-2 flex flex-wrap gap-2">
           {[{ key: "all" as const, label: "All" }, ...GROUPS].map((g) => {
             const count = g.key === "all" ? found.length : inGroup(g.key).length;
             if (g.key !== "all" && count === 0 && only !== g.key) return null;
             const short = { all: "All", late30: "Over 30 days", late: "1–30 days", notdue: "Not late", hold: "Do not collect" }[g.key];
             return <button key={g.key} type="button" aria-pressed={only === g.key} onClick={() => setOnly(g.key)}
-              className={`min-h-11 rounded-full border px-3.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold ${only === g.key ? "border-vault-gold bg-accent-soft text-vault-gold" : "border-hairline bg-surface text-vault-muted hover:text-vault-ink"}`}>{short} <span className="tabular-nums">{count}</span></button>;
+              className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-3.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold ${only === g.key ? "border-vault-gold bg-accent-soft text-vault-gold" : "border-hairline bg-surface text-vault-muted hover:text-vault-ink"}`}>{g.key !== "all" && <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${FILL[g.key]}`} />}{short} <span className="tabular-nums">{count}</span></button>;
           })}
         </div>
         {(data.total ?? 0) > data.invoices.length && <p className="mt-3 text-xs text-vault-muted">The {data.invoices.length} longest overdue of {data.total} bills are listed.</p>}
@@ -244,12 +273,12 @@ export default function SrWorkspace() {
                   const on = current?.id === s.id, next = s.invoices.filter((i) => !held(i)).map((i) => String(i.due_date).slice(0, 10)).sort()[0];
                   return (
                     <li key={s.id}>
-                      <button type="button" className={`flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-[#fafcfb] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vault-gold ${on ? "bg-accent-soft/60" : ""}`}
+                      <button type="button" className={`flex min-h-[60px] w-full items-center gap-3 border-l-4 py-2 pl-3 pr-4 text-left hover:bg-[#fafcfb] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vault-gold ${EDGE[g.key]} ${on ? "bg-accent-soft/60" : ""}`}
                         aria-expanded={wide ? undefined : on} aria-current={wide && on ? "true" : undefined} onClick={() => pick(s.id)}>
-                        <Avatar name={s.name} />
                         <span className="min-w-0 flex-1">
                           <span className="block font-semibold leading-snug [overflow-wrap:anywhere]">{s.name}</span>
-                          <span className="block text-xs text-vault-muted">{s.maxLate > 0 ? late(s.maxLate) : next ? `Due ${formatDateBD(next)}` : "On hold"}{s.invoices.length > 1 ? ` · ${s.invoices.length} bills` : ""}</span>
+                          <span className="block text-[0.82rem] text-vault-muted"><span className={g.key === "hold" ? "font-semibold text-[#8e2318]" : s.maxLate > 0 ? "font-semibold text-[#8a5200]" : ""}>{g.key === "hold" ? "Do not collect" : s.maxLate > 0 ? late(s.maxLate) : next ? `Due ${formatDateBD(next)}` : "On hold"}</span>{s.invoices.length > 1 ? ` · ${s.invoices.length} bills` : ""}{visited.has(s.id) ? " · Visited today" : ""}</span>
+                          {waiting(s) > 0 && <span className="block text-[0.82rem] text-[#6b4a00]">{formatTaka(waiting(s))} with the owner to check</span>}
                         </span>
                         <span className="font-mono text-[0.95rem] font-semibold tabular-nums">{formatTaka(s.owed)}</span>
                         <span aria-hidden="true" className={`text-vault-muted transition-transform ${on && !wide ? "rotate-90" : ""}`}>›</span>
@@ -273,5 +302,5 @@ export default function SrWorkspace() {
         </Card>}
       </div>
     </div>
-  );
+  </>);
 }

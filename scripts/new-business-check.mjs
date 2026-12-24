@@ -94,8 +94,9 @@ try {
 
   // 7. An SR joins from an invite and gets a route.
   await go(o, "/dashboard/team");
+  await o.getByRole("button", { name: "Invite someone" }).click();
   const inviteForm = o.locator("form", { has: o.getByRole("button", { name: "Create invite link" }) });
-  await inviteForm.locator("input").first().fill(SR); await inviteForm.locator("select").selectOption("sr");
+  await inviteForm.locator("input").first().fill(SR); await inviteForm.getByRole("radio", { name: /SR/ }).check();
   await posted(o, "/api/invites", () => o.getByRole("button", { name: "Create invite link" }).click());
   const invite = await o.locator("#invite-link").inputValue(); await shot(o, "06-team");
   const s = await open(360);

@@ -1,9 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { dhakaTodayISO, formatDateBD } from "@/lib/dates";
-import { formatTaka } from "@/lib/format";
 import { applyDeliveryShift, type DeliveryShiftDetail } from "@/lib/delivery-shift";
-import { Avatar, Chip, moneyCls, tableCls, tdCls, thCls } from "./dashboard/kit";
+import { PromiseRow, PromiseTable, rowBtn } from "./PromiseTable";
 
 // v0.27.2 (P1) — the confirmed-commitments list as a client component
 // for one reason: when PromisePanel records a late delivery, the
@@ -13,10 +12,10 @@ import { Avatar, Chip, moneyCls, tableCls, tdCls, thCls } from "./dashboard/kit"
 // with the server's own shift answer; this list applies it at once
 // and drops the override once refreshed props catch up.
 //
-// v0.28.0 — a table, and each row's "Update" chooses that commitment in
-// PromisePanel (deliveries and closing), so nobody hunts for it in a select.
+// "Update" chooses that commitment in PromisePanel (deliveries and closing).
 export interface ConfirmedRow {
   id: number;
+  shopId?: number;
   shopName: string;
   invoiceNumber: string;
   amount: number;
@@ -29,7 +28,11 @@ export interface ConfirmedRow {
   deliveryHasEvidence: boolean;
 }
 
+// The first ones are drawn; the rest open under them. Every one is in the
+// PromisePanel list either way.
+const FIRST = 50;
 export default function ConfirmedCommitments({ rows }: { rows: ConfirmedRow[] }) {
+  const [all, setAll] = useState(false);
   const [overrides, setOverrides] = useState<Record<number, DeliveryShiftDetail>>({});
   const [picked, setPicked] = useState<number | null>(null);
   useEffect(() => {
@@ -55,47 +58,22 @@ export default function ConfirmedCommitments({ rows }: { rows: ConfirmedRow[] })
   }
   return (
     <div>
-      <table className={tableCls}>
-        <caption className="sr-only">Confirmed commitments</caption>
-        <thead><tr>
-          <th scope="col" className={thCls + " pl-0"}>Retailer</th>
-          <th scope="col" className={thCls + " hidden sm:table-cell"}>Bill</th>
-          <th scope="col" className={thCls + " text-right"}>Promised</th>
-          <th scope="col" className={thCls + " hidden sm:table-cell"}>Promised for</th>
-          <th scope="col" className={thCls + " hidden text-right sm:table-cell"}>Still owed</th>
-          <th scope="col" className={thCls + " pr-0"}><span className="sr-only">Action</span></th>
-        </tr></thead>
-        <tbody>
-          {rows.map((row) => {
-            const p = applyDeliveryShift(row, overrides[row.id]);
-            const on = picked === p.id;
-            const moved = p.originalPromisedDate && p.originalPromisedDate !== p.promisedDate
-              ? <span className="mt-0.5 block text-xs text-vault-muted">moved from {formatDateBD(p.originalPromisedDate)} because the delivery was late</span> : null;
-            return (
-              <tr key={p.id} className={`${on ? "bg-accent-soft/40" : ""}`}>
-                <td className={tdCls + " pl-0 align-middle"}>
-                  <span className="flex items-center gap-3"><span className="max-sm:hidden"><Avatar name={p.shopName} /></span><span className="min-w-0">
-                  <span className="block text-[0.98rem] font-semibold">{p.shopName}</span>
-                  <span className="block text-xs text-vault-muted sm:hidden">{p.invoiceNumber}</span><span className="block text-xs text-vault-muted sm:hidden">{formatTaka(p.outstanding)} still owed</span>
-                  {p.deliveryId !== null && (p.deliveryHasEvidence
-                    ? <span className="block text-xs text-vault-muted">Delivery evidence: {p.deliveryEvidenceText || "Photo evidence"}{p.deliveryHasPhoto && <a href={`/api/deliveries/${p.deliveryId}/photo`} className="ml-2 font-semibold text-vault-gold hover:text-vault-goldsoft">View photo →</a>}</span>
-                    : <span className="block text-xs font-semibold text-[#7a5500]">No evidence recorded for this delivery</span>)}
-                  </span></span>
-                </td>
-                <td className={tdCls + " hidden whitespace-nowrap align-middle text-vault-muted sm:table-cell"}>{p.invoiceNumber}</td>
-                <td className={`${tdCls} ${moneyCls} align-middle font-semibold`}>{formatTaka(p.amount)}
-                  <span className="block font-vaultbody text-xs font-normal text-vault-muted sm:hidden"><span className="whitespace-nowrap">by {formatDateBD(p.promisedDate)}</span>{moved}</span></td>
-                <td className={tdCls + " hidden align-middle sm:table-cell"}>
-                  <span className="inline-flex flex-wrap items-center gap-2 whitespace-nowrap">{formatDateBD(p.promisedDate)}{p.promisedDate === today && <Chip tone="warn">Today</Chip>}</span>{moved}</td>
-                <td className={`${tdCls} ${moneyCls} hidden align-middle text-vault-muted sm:table-cell`}>{formatTaka(p.outstanding)}</td>
-                <td className={tdCls + " w-px pr-0 text-right align-middle"}>
-                  <button type="button" aria-pressed={on} onClick={() => pick(p.id)} aria-label={`Update ${p.shopName} ${p.invoiceNumber}`}
-                    className="min-h-11 rounded-lg border border-hairline bg-surface px-3.5 text-sm font-semibold hover:border-vault-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold">Update</button></td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <PromiseTable caption="Confirmed commitments">
+        {(all ? rows : rows.slice(0, FIRST)).map((row) => {
+          const p = applyDeliveryShift(row, overrides[row.id]);
+          const on = picked === p.id;
+          return (
+            <PromiseRow key={p.id} p={p} today={today} kind="agreed" on={on} notes={<>
+              {p.originalPromisedDate && p.originalPromisedDate !== p.promisedDate && <span className="block text-[0.85rem] text-vault-muted">moved from {formatDateBD(p.originalPromisedDate)} because the delivery was late</span>}
+              {p.deliveryId !== null && (p.deliveryHasEvidence
+                ? <span className="block text-[0.85rem] text-vault-muted">Delivery evidence: {p.deliveryEvidenceText || "Photo evidence"}{p.deliveryHasPhoto && <a href={`/api/deliveries/${p.deliveryId}/photo`} className="ml-2 font-semibold text-vault-gold hover:text-vault-goldsoft">View photo →</a>}</span>
+                : <span className="block text-[0.85rem] font-semibold text-[#7a5500]">No evidence recorded for this delivery</span>)}</>}>
+              <button type="button" aria-pressed={on} onClick={() => pick(p.id)} aria-label={`Update ${p.shopName} ${p.invoiceNumber}`} className={rowBtn}>Update</button>
+            </PromiseRow>
+          );
+        })}
+      </PromiseTable>
+      {rows.length > FIRST && <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="min-h-11 text-sm font-semibold text-vault-gold hover:text-vault-goldsoft">{all ? "Show fewer" : `Show all ${rows.length}`}</button>}
     </div>
   );
 }

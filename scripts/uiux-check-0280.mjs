@@ -110,6 +110,7 @@ await step("team", async () => {
   await go(p, "/dashboard/team");
   const invite = async (number) => {
     const card = p.locator("#invitations");
+    if (!(await p.locator("#invite").isVisible())) await p.getByRole("button", { name: "Invite someone" }).click(); // the form opens over the page
     await card.getByLabel("Mobile number").fill(number);
     await card.getByRole("button", { name: "Create invite link" }).click();
     await p.waitForFunction((n) => document.querySelector("#invitations")?.textContent?.includes(`Invite created for ${n}`), number);
@@ -127,8 +128,9 @@ await step("team", async () => {
   rec("invite: a used link offers no form", (await guest.p.getByRole("button", { name: "Join the workspace" }).count()) === 0);
 
   const link2 = await invite(revoked);
+  await p.locator("#invite").getByRole("button", { name: "Close" }).click();
   await p.locator("#invitations li", { hasText: revoked }).getByRole("button", { name: /Revoke/ }).click();
-  await p.locator("#invitations").getByText(/revoked/).waitFor();
+  await p.locator("#invitations").getByText(/revoked/).first().waitFor();
   const late = await open();
   await go(late.p, new URL(link2).pathname + new URL(link2).search);
   rec("invite: a revoked link offers no form", (await late.p.getByRole("button", { name: "Join the workspace" }).count()) === 0);

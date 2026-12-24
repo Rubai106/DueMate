@@ -82,23 +82,11 @@ export default async function AdminPage() {
     invoices: Number(w.invoice_count),
     users: Number(w.user_count),
   }));
-  const count = (s: string) => workspaces.filter((w) => w.status === s).length;
-  const trials = count("trial"), suspended = count("suspended");
-
   // v0.28.0: the console used to be one 4,000px centred column with the
   // operator's own staff on top. Workspaces come first, as one row each; the
   // forms used once a month are folded; the operator's own team sits last.
   return frame(<>
     <PageHeader title="Platform console" sub="Every workspace, the plans they can be given, and what AI use costs." />
-    <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-hairline bg-hairline shadow-card lg:grid-cols-4">
-      {([["Workspaces", workspaces.length, ""], ["On trial", trials, trials ? "waiting for approval" : ""], ["Suspended", suspended, ""],
-        ["AI requests without a price", aiCost.unpricedEvents, `of ${aiCost.totalEvents} measured`]] as const).map(([k, v, note]) => (
-        <div key={k} className="bg-surface px-4 py-3">
-          <dt className="text-xs font-medium text-vault-muted">{k}</dt>
-          <dd className="mt-0.5 text-[1.3rem] font-semibold leading-tight tabular-nums">{v}{note && <span className="ml-1.5 text-xs font-normal text-vault-muted">{note}</span>}</dd>
-        </div>
-      ))}
-    </dl>
     <div className="mt-5 grid gap-5">
       <WorkspaceConsole
         ownDistributorId={session.distributorId}

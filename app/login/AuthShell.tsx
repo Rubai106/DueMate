@@ -4,7 +4,9 @@
 import type { ReactNode } from "react";
 import Wordmark from "@/app/Wordmark";
 
-export default function AuthShell({ title, sub, children, aside }: { title: ReactNode; sub?: ReactNode; children: ReactNode; aside: ReactNode }) {
+export { default as MoneyStates } from "./MoneyStates";
+
+export default function AuthShell({ title, sub, children, aside, formOnly = false }: { title: ReactNode; sub?: ReactNode; children: ReactNode; aside: ReactNode; /** People come here every day: on a phone, the form and nothing else. */ formOnly?: boolean }) {
   return (
     <main className="grid min-h-screen bg-surface font-body text-ink lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <div className="flex flex-col px-5 py-6 sm:px-10 lg:min-h-screen">
@@ -15,29 +17,10 @@ export default function AuthShell({ title, sub, children, aside }: { title: Reac
           <div className="mt-7">{children}</div>
         </div>
       </div>
-      <aside className="flex items-center bg-accent-deep px-5 py-12 text-white sm:px-10 lg:px-16">
+      <aside className={`${formOnly ? "hidden lg:flex" : "flex"} items-center bg-accent-deep px-5 py-12 text-white sm:px-10 lg:px-16`}>
         <div className="mx-auto w-full max-w-[26rem] lg:mx-0">{aside}</div>
       </aside>
     </main>
-  );
-}
-
-/** Why the ledger can be trusted, in four rows. */
-export function MoneyStates() {
-  return (
-    <>
-      <h2 className="text-[1.9rem] font-extrabold leading-tight tracking-[-0.025em]">A promise is not a payment.</h2>
-      <p className="mt-2 text-base leading-relaxed text-white/80">DueMate keeps four states apart. Only the last one lowers what a retailer owes.</p>
-      <ol className="khata mt-7 overflow-hidden rounded-lg text-ink [--margin:3rem]">
-        {[["Proposed", "Waiting for the retailer"], ["Confirmed", "The retailer agreed — still not money"], ["Reported cash", "Waiting for the owner to verify"], ["Verified", "The balance goes down"]].map(([k, v], i) => (
-          <li key={k} className="khata-row flex min-h-[4.25rem] items-center gap-6 py-2.5 pr-4 last:border-0">
-            <span aria-hidden="true" className="w-12 shrink-0 text-center text-sm font-semibold text-muted">{i + 1}</span>
-            <span className="min-w-0 flex-1"><b className="block font-bold leading-snug">{k}</b><span className="block text-sm text-muted">{v}</span></span>
-            {i === 3 && <span lang="bn" aria-hidden="true" className="stamp shrink-0 text-accent">জমা</span>}
-          </li>
-        ))}
-      </ol>
-    </>
   );
 }
 

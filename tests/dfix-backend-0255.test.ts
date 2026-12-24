@@ -107,7 +107,7 @@ test("D7: ROI negative inputs clamped + reported; impact reversed period rejecte
   const page = read("app/dashboard/impact/page.tsx");
   assert.match(page, /dateError/);
   assert.match(page, /swap the dates/);
-  const business = read("app/dashboard/business/page.tsx");
+  const business = read("app/dashboard/business/Calculator.tsx"); // the sum runs in the browser as the sliders move
   assert.match(business, /invalidInputs/);
   assert.match(business, /cannot be negative/);
 });

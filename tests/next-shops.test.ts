@@ -69,7 +69,7 @@ for (const [why, stop] of reasons) test(`not suggested while ${why}`, async () =
 
 test("Who to contact still uses the same rules and order", () => {
   const read = (p: string) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
-  const queue = read("app/dashboard/queue/page.tsx"), next = read("lib/next-shops.ts");
+  const queue = read("app/dashboard/queue/page.tsx") + read("lib/worklist-db.ts"), next = read("lib/next-shops.ts");
   for (const rule of ["status='awaiting_retailer'", "created_at >= now() - interval '14 days'", "now() - interval '2 hours'", "status='created'", "/frequency|cooldown/", "orderWorklist(", "pending_declarations", "pending_adjustments", "optedOut", "LOCKED"]) {
     const loose = (t: string) => t.replace(/\b[a-z]\.(?=[a-z_]+)(?!test)/g, "");
     assert.ok(loose(queue).includes(rule), "queue: " + rule);

@@ -109,8 +109,9 @@ export async function TopBar({ section, hideTitle = false }: { section: string; 
               Assigned to you ({assigned})
             </a>
           )}
+          {/* Narrow phones: left out, so the person's name stays readable; Today lists it. */}
           {me.loggedIn && humanReview > 0 && (
-            <a href="/dashboard/disputes?filter=human" title="Invoices needing a person — open dispute or human review, including cases not assigned to anyone yet" className="inline-flex min-h-8 shrink-0 items-center rounded-full bg-[#fbe5e2] px-3 text-xs font-semibold text-[#8e2318] ring-1 ring-inset ring-[#f0c1ba] hover:bg-[#f8d7d2]">
+            <a href="/dashboard/disputes?filter=human" title="Invoices needing a person — open dispute or human review, including cases not assigned to anyone yet" className="inline-flex min-h-8 shrink-0 items-center rounded-full bg-[#fbe5e2] max-[430px]:hidden px-3 text-xs font-semibold text-[#8e2318] ring-1 ring-inset ring-[#f0c1ba] hover:bg-[#f8d7d2]">
               To sort out ({humanReview})
             </a>
           )}

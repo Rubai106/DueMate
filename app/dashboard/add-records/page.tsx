@@ -1,6 +1,7 @@
 import { listShops } from "@/lib/db";
 import { AddShopForm, AddInvoiceForm } from "../../AddForms";
 import ImportPanel from "../../ImportPanel";
+import AddChoice from "./AddChoice";
 import { TopBar } from "../ui";
 import { Disclosure, Page, PageHeader } from "../kit";
 import { dashboardDistributorId } from "../tenant";
@@ -8,12 +9,9 @@ import { dashboardDistributorId } from "../tenant";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-// Add Records (v0.11.11): this page shows only the record forms and the
-// smart record import that belongs with them — nothing else.
-// v0.28.0: three equal task cards. The import card grows to the full width
-// while its rows are being checked (data-wide in ImportPanel).
-const task = "min-w-0 rounded-2xl border border-hairline bg-surface md:col-span-3 xl:col-span-2 peer-data-[wide=true]:xl:col-span-3";
-const taskTitle = "border-b border-hairline px-4 py-3 text-[0.95rem] font-semibold";
+// Add or import: one choice first, then one form. A business with no shops
+// starts on the import, because a whole list is quicker than typing.
+const heading = "text-[1.25rem] font-bold tracking-[-0.01em]";
 
 export default async function AddRecordsPage({ searchParams }: { searchParams?: Promise<{ shopId?: string }> }) {
   // v0.11.16, tenant isolation (review P0): the invoice form's shop
@@ -32,21 +30,18 @@ export default async function AddRecordsPage({ searchParams }: { searchParams?: 
     <>
       <TopBar section="add records" hideTitle />
       <Page>
-        <PageHeader title="Add retailers and invoices" sub="Import a whole list, or type one in." />
-        {/* Import first (v0.11.16, review item 8): it is the first step for a
-            new distributor; the manual forms follow. */}
-        <div className="mt-5 grid grid-cols-1 items-stretch gap-5 md:grid-cols-6">
-          <ImportPanel />
-          <section aria-labelledby="add-shop-h" className={task}>
-            <h2 id="add-shop-h" className={taskTitle}>Add a shop</h2>
-            <div className="p-4"><AddShopForm /></div>
-          </section>
-          <section aria-labelledby="add-invoice-h" className={task}>
-            <h2 id="add-invoice-h" className={taskTitle}>Add an invoice</h2>
-            <div className="p-4"><AddInvoiceForm shops={shops.map((s) => ({ id: s.id, name: s.name, phone: s.phone }))} initialShopId={initialShopId} /></div>
-          </section>
-        </div>
-        <Disclosure summary="What happens next" className="mt-5 max-w-2xl">
+        <PageHeader title="Add retailers and invoices" sub="What are you adding?" />
+        <AddChoice start={shops.length > 0 ? "bill" : "many"}
+          many={<ImportPanel />}
+          shop={<section aria-labelledby="add-shop-h">
+            <h2 id="add-shop-h" className={heading}>Add a shop</h2>
+            <div className="mt-4"><AddShopForm /></div>
+          </section>}
+          bill={<section aria-labelledby="add-invoice-h">
+            <h2 id="add-invoice-h" className={heading}>Add an invoice</h2>
+            <div className="mt-4"><AddInvoiceForm shops={shops.map((s) => ({ id: s.id, name: s.name, phone: s.phone }))} initialShopId={initialShopId} /></div>
+          </section>} />
+        <Disclosure summary="What happens next" className="mt-8 border-t border-hairline pt-4">
           <ol className="list-decimal space-y-1 pl-5">
             <li>Import rows that are uncertain are held for your review — never guessed.</li>
             <li>Invoices appear in <a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href="/dashboard/queue">Follow-up</a>, ranked by amount and how late they are.</li>

@@ -6,7 +6,7 @@ import { useState } from "react";
 import { inputCls, goldBtn, ghostBtn, displayUsername } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { ROLE_LABEL, isRole } from "@/lib/roles";
-import { Card, Chip, SectionLabel } from "../dashboard/kit";
+import { Avatar, Card, Chip, SectionLabel } from "../dashboard/kit";
 import { FormMessage } from "../login/AuthShell";
 import PasswordInput from "../login/PasswordInput";
 import ResetLink from "./ResetLink";
@@ -112,11 +112,14 @@ export default function AdminPanel({ initialUsers, me, title = "Members" }: { in
     return (
       <li key={u.id} className="py-3">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold [overflow-wrap:anywhere]">{displayUsername(u.username)}</p>
-            <p className="mt-0.5 text-[0.8rem] text-vault-muted">{isRole(u.role) ? ROLE_LABEL[u.role] : u.role}</p>
+          <div className="flex min-w-0 items-center gap-3">
+            <Avatar name={displayUsername(u.username)} />
+            <div className="min-w-0">
+              <p className="font-semibold [overflow-wrap:anywhere]">{displayUsername(u.username)}{self && <span className="ml-1.5 text-sm font-normal text-vault-muted">you</span>}</p>
+              <p className="text-[0.85rem] text-vault-muted">{isRole(u.role) ? ROLE_LABEL[u.role] : u.role}</p>
+            </div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             {u.active && !u.passwordChanged && <Chip tone="warn">Must change password</Chip>}
             {/* The server refuses disabling your own account, so no button is offered. */}
             {!self && u.active && !confirming && <button type="button" onClick={() => makeResetLink(u)} disabled={rowBusy === u.id} aria-label={`Reset the password of ${displayUsername(u.username)}`} className={`${ghostBtn} min-h-11`}>Reset password</button>}
@@ -130,7 +133,7 @@ export default function AdminPanel({ initialUsers, me, title = "Members" }: { in
           </div>
         </div>
         {reset?.id === u.id && <div className="mt-3">{reset.path ? <ResetLink path={reset.path} who={displayUsername(u.username)} /> : <FormMessage msg={`✕ ${reset.error}`} />}</div>}
-        {soleAdmin && <p className="mt-1.5 text-xs leading-relaxed text-vault-muted">This is the only active admin, so it cannot be disabled — add another owner first.</p>}
+        {soleAdmin && <p className="mt-1.5 text-xs leading-relaxed text-vault-muted sm:pl-[3.25rem]">This is the only active admin, so it cannot be disabled — add another owner first.</p>}
         {confirming && !soleAdmin && <p role="status" className="mt-1.5 text-xs leading-relaxed text-[#7a5500]">Disabling signs this account out everywhere. Their records stay. You can enable it again later.</p>}
       </li>
     );
@@ -142,7 +145,7 @@ export default function AdminPanel({ initialUsers, me, title = "Members" }: { in
       {mine.length > 0 && <><SectionLabel>Your account</SectionLabel><ul className="mb-3">{mine.map(row)}</ul></>}
       <div className={mine.length ? "border-t border-hairline pt-4" : ""}>
         <SectionLabel count={active.length}>Active</SectionLabel>
-        {active.length ? <ul className="divide-y divide-hairline">{active.map(row)}</ul> : <p className="py-3 text-sm text-vault-muted">Nobody else yet. Send an invitation to add your first team member.</p>}
+        {active.length ? <ul className="divide-y divide-hairline">{active.map(row)}</ul> : <p className="py-3 text-sm text-vault-muted">Nobody else yet. Choose Invite someone to add your first team member.</p>}
       </div>
       {disabled.length > 0 && <div className="mt-2 border-t border-hairline pt-4"><SectionLabel count={disabled.length}>Disabled</SectionLabel><ul className="divide-y divide-hairline">{disabled.map(row)}</ul></div>}
       <div className={msg ? "mb-3 mt-2" : ""}><FormMessage msg={msg} /></div>
@@ -175,13 +178,10 @@ export default function AdminPanel({ initialUsers, me, title = "Members" }: { in
 }
 
 /** The same four roles, in the same words, wherever one is chosen. */
-export function RoleOptions() {
-  return (
-    <>
-      <option value="staff">Staff — follow-up, disputes, cash</option>
-      <option value="accountant">Accountant — imports, credit notes, exports</option>
-      <option value="sr">SR (field) — only the shops on their routes</option>
-      <option value="admin">Owner — everything, including this team</option>
-    </>
-  );
+export const ROLE_CHOICES = [
+  ["staff", "Follow-up, disputes, cash"], ["accountant", "Imports, credit notes, exports"],
+  ["sr", "Only the shops on their routes"], ["admin", "Everything, including this team"],
+] as const;
+function RoleOptions() {
+  return <>{ROLE_CHOICES.map(([value, what]) => <option key={value} value={value}>{ROLE_LABEL[value]} — {what[0].toLowerCase() + what.slice(1)}</option>)}</>;
 }

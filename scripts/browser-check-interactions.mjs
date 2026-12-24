@@ -247,6 +247,7 @@ for (const { width, height, label } of [
     // --- Create shop via the Add Records UI form ---
     await step(`create shop via UI ${label}`, async () => {
       await page.goto(base + "/dashboard/add-records", { waitUntil: "networkidle" });
+      await page.getByRole("button", { name: /^New shop/ }).click();
       const form = page.locator("form", { has: page.getByRole("button", { name: "Add shop", exact: true }) });
       const resp = await submitAndWait(page, {
         urlPart: "/api/shops",
@@ -275,6 +276,7 @@ for (const { width, height, label } of [
       if (!page.url().includes("/dashboard/add-records")) {
         await page.goto(base + "/dashboard/add-records", { waitUntil: "networkidle" });
       }
+      await page.getByRole("button", { name: /^One bill/ }).click();
       const form = page.locator("form", { has: page.getByRole("button", { name: "Add invoice", exact: true }) });
       const resp = await submitAndWait(page, {
         urlPart: "/api/invoices",

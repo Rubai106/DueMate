@@ -8,6 +8,7 @@ import { csrfHeaders } from "@/lib/csrf-client";
 import { addDaysISO } from "@/lib/date-input";
 import { formatDateBD } from "@/lib/dates";
 import { formatTaka, parseTakaInput } from "@/lib/format";
+import type { ContactWindow } from "@/lib/contact-window";
 import { ghostBtn, goldBtn, inputCls } from "@/lib/ui";
 import { isLive, OUTCOME_LABEL, PROTECTIVE, STATUS_LABEL, type AiCallView, type StationState } from "@/lib/ai-call/labels";
 import { Card, Chip, Disclosure, Notice, type Tone } from "./dashboard/kit";
@@ -153,9 +154,20 @@ function Result({ c, today, showShop, onDone }: { c: AiCallView; today: string; 
   );
 }
 
+/** The next hours worth offering: 11 am and 5 pm inside the contact hours. The
+ *  server checks the chosen time again, now and just before dialling. */
+function nextTimes(today: string, hours?: ContactWindow) {
+  const [open, close] = hours ? [hours.openMin, hours.closeMin] : [540, 1200], soon = Date.now() + 15 * 60_000;
+  const allowed = (m: number) => open === close || (open < close ? m >= open && m < close : m >= open || m < close);
+  return [0, 1, 2].flatMap((d) => [["11:00", "11 am", 660], ["17:00", "5 pm", 1020]].map(([time, say, min]) => ({ date: addDaysISO(today, d), time: String(time), min: Number(min),
+    label: `${d === 0 ? "Today" : d === 1 ? "Tomorrow" : new Date(addDaysISO(today, d) + "T00:00:00Z").toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "long" })} ${say}` })))
+    .filter((t) => allowed(t.min) && Date.parse(`${t.date}T${t.time}:00+06:00`) > soon).slice(0, 4);
+}
+const allCalls = <a href="/dashboard/calls?kind=ai" className="inline-flex min-h-11 items-center font-semibold text-vault-gold hover:text-vault-goldsoft">All calls →</a>;
+
 /** Follow-up page. `blocked`: why no AI call can be made on this bill. */
-export function AiCallPanel({ invoiceId, first, station: s0, names, blocked, notNow, today }: {
-  invoiceId: number; first: AiCallView[]; station: StationState; names: { distributor: string; shop: string }; blocked: string | null; notNow: string | null; today: string;
+export function AiCallPanel({ invoiceId, first, station: s0, names, blocked, notNow, today, hours }: {
+  invoiceId: number; first: AiCallView[]; station: StationState; names: { distributor: string; shop: string }; blocked: string | null; notNow: string | null; today: string; hours?: ContactWindow;
 }) {
   const { calls, station, stale } = useCalls(first, s0, `?invoiceId=${invoiceId}`), router = useRouter();
   const [open, setOpen] = useState(false), [later, setLater] = useState(!!notNow), [busy, setBusy] = useState(false), [error, setError] = useState("");
@@ -173,7 +185,7 @@ export function AiCallPanel({ invoiceId, first, station: s0, names, blocked, not
     key.current = ""; setOpen(false); router.refresh();
   }
   return (
-    <Card id="ai-call" title="AI call" className="mb-4" chip={<Chip tone="info">Test phone only</Chip>}>
+    <Card id="ai-call" title="AI call" className="mb-4" chip={<Chip tone="info">Test phone only</Chip>} actions={allCalls}>
       {stale && <Stale />}
       {live ? <Live c={last} station={station} /> : review ? <Result key={last.id} c={last} today={today} /> : (
         <div className="text-sm">
@@ -192,7 +204,11 @@ export function AiCallPanel({ invoiceId, first, station: s0, names, blocked, not
                   <label className="inline-flex min-h-11 items-center gap-2"><input type="radio" name="when" className="accent-vault-gold" checked={later} onChange={() => edit(() => setLater(true))} />Later</label>
                 </div>
                 {notNow && <p className={hint}>Not now. {notNow}</p>}
-                {later && <div className="mt-2 grid max-w-md gap-3 sm:grid-cols-2">
+                <div role="group" aria-label="Quick times" className="mt-2 flex flex-wrap gap-2">
+                  {nextTimes(today, hours).map((t) => { const on = later && date === t.date && time === t.time; return <button key={t.label} type="button" aria-pressed={on} onClick={() => edit(() => { setLater(true); setDate(t.date); setTime(t.time); })}
+                    className={`min-h-11 rounded-full border px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold ${on ? "border-vault-gold bg-accent-soft text-vault-gold" : "border-hairline hover:border-vault-gold"}`}>{t.label}</button>; })}
+                </div>
+                {later && <div className="mt-3 grid max-w-md gap-3 sm:grid-cols-2">
                   <label className="font-medium">Day<DateInput value={date} onChange={(v) => edit(() => setDate(v))} min={today} max={addDaysISO(today, 6)} ariaLabel="Day of the call" className={inputCls + btn + " mt-1"} /></label>
                   <label className="font-medium">Time<input type="time" required value={time} onChange={(e) => edit(() => setTime(e.target.value))} className={inputCls + btn + " mt-1"} /></label>
                 </div>}
@@ -230,7 +246,7 @@ export function AiCallsToday({ first, station: s0, today }: { first: AiCallView[
   if (!all.length) return null;
   const waiting = all.filter((c) => c.review === "open" && !isHandled(c)).length;
   return (
-    <Card id="ai-calls" title="AI calls" className="mt-5" chip={waiting ? <Chip tone="warn">{waiting} to review</Chip> : undefined}>
+    <Card id="ai-calls" title="AI calls" className="mt-5" chip={waiting ? <Chip tone="warn">{waiting} to review</Chip> : undefined} actions={allCalls}>
       {stale && <Stale />}
       <ul className="-my-3 divide-y divide-hairline">
         {all.map((c) => <li key={c.id} className="py-4">{c.review === "open" ? <Result c={c} today={today} showShop onDone={() => setHandled((h) => [...h, c])} /> : isLive(c.status) ? <Live c={c} station={station} showShop /> : <NotPlaced c={c} />}</li>)}

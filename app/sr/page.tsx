@@ -23,8 +23,7 @@ export default async function SrPage() {
       {/* v0.28.0: the same page frame as the dashboard, so a wide screen is used. */}
       <main>
         <Page>
-          <PageHeader title="Your shops today" sub="Only the shops on your routes. What you record is checked by the owner." />
-          <p className="mt-1 text-sm font-medium text-[#6b4a00]">Cash you report does not reduce the bill until the owner confirms it.</p>
+          <PageHeader title="Your shops today" sub="The shops on your routes. Cash you report does not reduce the bill until the owner confirms it." />
           <SrWorkspace />
         </Page>
       </main>

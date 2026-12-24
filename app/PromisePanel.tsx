@@ -26,7 +26,8 @@ export interface LockedPromise {
  outstanding?: number;
  originalPromisedDate?: string | null;
  deliveryLateDays: number;
- /** v0.28.0 (F8): verified money behind this promise, and its amount. */
+ /** v0.28.0 (F8): verified money behind this promise, and its amount.
+  *  Left out while the promise cannot be closed yet; the server checks. */
  covered?: number;
  amount?: number;
  /** v0.28.0 (F9): the date passed unpaid; only a delivery can be recorded. */
@@ -137,7 +138,7 @@ export default function PromisePanel({
  const closeTooEarly = !!prom && closeDueDate > todayDhaka && (prom.outstanding ?? 1) > 0;
 
  // v0.28.0 (F8): the server refuses "kept" without verified money behind it.
- const missing = prom ? Math.max(0, (prom.amount ?? 0) - (prom.covered ?? 0)) : 0;
+ const missing = prom && prom.covered !== undefined ? Math.max(0, (prom.amount ?? 0) - prom.covered) : 0;
 
  // v0.24.0: one request key per (invoice, amount, date) in this session,
  // so a double-click or retry records the proposal once.

@@ -37,8 +37,9 @@ const SHORT_OUTCOME: Record<string, string> = { upheld: "Retailer was right", pa
 const who = (a: string) => a === "retailer" ? "Retailer" : a.startsWith("staff") ? "Staff" : a === "legacy" ? "Earlier record" : a;
 const when = (t: string) => new Date(t).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short" });
 
-export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOwner }: {
+export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOwner, daysOpen, startOpen = false }: {
   d: DisputeCaseData; reviewers: { id: number; username: string }[]; canDecide: boolean; meId: number; isOwner: boolean;
+  /** Whole days since it was reported, counted by the server. */ daysOpen?: number; /** The only open case needs no extra tap. */ startOpen?: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -57,7 +58,7 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
   // landed — in the live E2E it never appeared to stick at all.
   const [assignedTo, setAssignedTo] = useState<number | null>(d.assignedTo);
   useEffect(() => { setAssignedTo(d.assignedTo); }, [d.assignedTo]);
-  const [expanded, setExpanded] = useState(d.status === "OPEN" && d.assignedTo === meId);
+  const [expanded, setExpanded] = useState(d.status === "OPEN" && (startOpen || d.assignedTo === meId));
   const mayDecide = canDecide && open && (!assignedTo || assignedTo === meId || isOwner);
   const waHref = whatsappUrl(d.phone, disputeWhatsAppText(d.shopName, d.number));
 
@@ -110,33 +111,63 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
   const bodyId = `dispute-${d.id}-body`;
   const reviewer = assignedTo === null ? null : assignedTo === meId ? "You" : displayUsername(reviewers.find((u) => u.id === assignedTo)?.username ?? d.assignedName ?? "a reviewer");
   const label = "block text-sm font-medium";
+  const assign = (next: number | null) => {
+    const before = assignedTo;
+    setAssignedTo(next);
+    void act({ action: "assign", userId: next }, "Reviewer updated.").then((saved) => { if (!saved) setAssignedTo(before); });
+  };
+  // The part in question, never more than is still owed.
+  const inQuestion = Math.min(d.remaining, d.disputedAmount ?? d.remaining), rest = d.remaining - inQuestion;
+  const age = daysOpen === undefined ? "" : daysOpen < 1 ? "today" : `${daysOpen} day${daysOpen === 1 ? "" : "s"} ago`;
+  const track: [string, string, boolean][] = [
+    ["Reported", when(d.createdAt).split(",")[0], true],
+    ["Someone to decide", reviewer ?? (open ? "Not chosen yet" : "Not named"), Boolean(reviewer) || !open],
+    ["Evidence", d.evidence.length ? `${d.evidence.length} added` : "None yet", d.evidence.length > 0],
+    ["Decided", open ? "Waiting" : d.decision ? when(d.decision.decided_at).split(",")[0] : "Just now", !open],
+  ];
+  const next = open ? track.findIndex(([, , done]) => !done) : -1;
   return (
     <article className="text-sm" aria-label={`Dispute ${d.reference}`}>
-      <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 py-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.7fr)_9.5rem_11rem_5.5rem] `}>
-        <div className="flex min-w-0 items-center gap-3 lg:col-start-1 lg:row-start-1">
-          <Avatar name={d.shopName} /><div className="min-w-0"><h3 className="text-[0.98rem] font-semibold"><a className="text-vault-ink hover:text-vault-goldsoft" href={`/dashboard/shops/${d.shopId}`}>{d.shopName}</a></h3>
-          <p className="text-xs text-vault-muted"><span className="whitespace-nowrap">{d.reference}</span> · <span className="whitespace-nowrap">bill {d.number}</span></p></div>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 py-5 lg:grid-cols-[minmax(0,1fr)_10rem_12rem_5.5rem] lg:items-center">
+        <div className="col-span-2 flex min-w-0 gap-3.5 lg:col-span-1">
+          <Avatar name={d.shopName} />
+          <div className="min-w-0">
+            {/* The shop's own words lead: they are what has to be answered. */}
+            <p className={`text-[1.08rem] font-semibold leading-snug [overflow-wrap:anywhere] ${expanded ? "" : "line-clamp-2"}`}>“{d.reason}”</p>
+            <h3 className="mt-1 text-[0.95rem]"><a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href={`/dashboard/shops/${d.shopId}`}>{d.shopName}</a>{age && open && <span className="text-vault-muted"> · said {age}</span>}</h3>
+            <p className="text-sm text-vault-muted"><span className="whitespace-nowrap">Bill <a className="font-medium text-vault-gold" href={`/dashboard/evidence?invoice=${encodeURIComponent(d.number)}`}>{d.number}</a></span> · {d.categoryLabel} · <span className="whitespace-nowrap">{d.reference}</span></p>
+          </div>
         </div>
-        <div className="col-span-2 row-start-2 min-w-0 lg:col-span-1 lg:col-start-2 lg:row-start-1">
-          <p className="font-medium">{d.categoryLabel}</p>
-          <p className={`text-vault-muted [overflow-wrap:anywhere] ${expanded ? "" : "line-clamp-2"}`}>“{d.reason}”</p>
+        <div className="lg:text-right">
+          <p className="font-mono text-[1.1rem] font-bold tabular-nums">{formatTaka(open ? inQuestion : d.disputedAmount ?? d.remaining)}</p>
+          <p className="text-xs text-vault-muted">{d.disputedAmount ? "in question" : "the whole bill"}</p>
         </div>
-        <div className="text-right lg:col-start-3 lg:row-start-1">
-          <p className="font-mono font-semibold tabular-nums">{d.disputedAmount ? formatTaka(d.disputedAmount) : "Whole bill"}</p>
-          <p className="text-xs text-vault-muted">{formatTaka(d.remaining)} owed now</p>
-        </div>
-        <div className="row-start-3 lg:col-start-4 lg:row-start-1 lg:pl-4">
+        <div className="row-start-3 self-center lg:row-start-auto lg:pl-4">
           {open ? <Chip tone={reviewer ? "info" : "warn"}>{reviewer ? `Reviewer: ${reviewer}` : "No reviewer yet"}</Chip>
             : <Chip tone="muted">{decidedLocally && !d.decision ? "Decided just now" : d.decision ? SHORT_OUTCOME[d.decision.outcome ?? ""] ?? "Decided" : "Decided"}</Chip>}
         </div>
         <button type="button" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded(!expanded)} aria-label={`${expanded ? "Close" : open ? "Review" : "View"} ${d.reference}`}
-          className={`${ghostBtn} row-start-3 min-h-11 justify-self-end px-3 lg:col-start-5 lg:row-start-1`}>{expanded ? "Close" : open ? "Review" : "View"}</button>
+          className={`${ghostBtn} row-start-3 min-h-11 justify-self-end px-3 lg:row-start-auto`}>{expanded ? "Close" : open ? "Review" : "View"}</button>
       </div>
       {msg && <p role={msg.ok ? "status" : "alert"} className={`px-4 pb-3 font-medium ${msg.ok ? "text-accent" : "text-[#b3261e]"}`}>{msg.text}</p>}
 
-      {expanded && <div id={bodyId} className="grid gap-x-10 gap-y-5 rounded-2xl bg-[#f3f7f5] px-5 py-5 mb-4 lg:grid-cols-2">
+      {expanded && <div id={bodyId} className="mb-5 rounded-2xl border border-hairline">
+        <ol aria-label="Progress of this case" className="grid gap-y-3 border-b border-hairline px-5 py-4 sm:grid-cols-4">
+          {track.map(([name, value, done], k) => (
+            <li key={name} aria-current={k === next ? "step" : undefined} className="relative flex items-start gap-2.5 sm:block">
+              {k < 3 && <span aria-hidden="true" className={`absolute hidden h-0.5 sm:left-6 sm:right-1.5 sm:top-[0.45rem] sm:block ${done && track[k + 1][2] ? "bg-accent-deep" : "bg-hairline"}`} />}
+              <span aria-hidden="true" className={`mt-1 grid h-4 w-4 shrink-0 place-items-center rounded-full text-[0.65rem] font-bold leading-none sm:mt-0 ${done ? "bg-accent-deep text-white" : k === next ? "border-[3px] border-[#e0a21b] bg-surface" : "border-2 border-[#b7c3bd] bg-surface"}`}>{done && "✓"}</span>
+              <span className="sm:mt-2 sm:block"><b className="block font-semibold">{name}</b><span className={k === next ? "font-medium text-[#8a5200]" : "text-vault-muted"}>{value}</span></span>
+            </li>
+          ))}
+        </ol>
+        <div className="grid gap-x-10 gap-y-6 px-5 py-5 lg:grid-cols-2">
         <div className="min-w-0 space-y-4">
           <div>
+            {open && d.remaining > 0 && <div className="mb-3">
+              <div aria-hidden="true" className="flex h-4 gap-0.5 overflow-hidden rounded-full"><span className="bar-x bg-[#d9604f]" style={{ flexGrow: inQuestion }} />{rest > 0 && <span className="bar-x bg-[#b7c3bd]" style={{ flexGrow: rest }} />}</div>
+              <p className="mt-2 flex flex-wrap justify-between gap-x-6"><span><b className="font-mono tabular-nums">{formatTaka(inQuestion)}</b> in question</span>{rest > 0 && <span><b className="font-mono tabular-nums">{formatTaka(rest)}</b> not in question, but paused too</span>}</p>
+            </div>}
             {open && <p className="font-medium text-[#8e2318]">Open — whole bill paused until decided; no payment requests on any part of it</p>}
             <p className="text-vault-muted">{d.disputedAmount ? `${formatTaka(d.disputedAmount)} disputed when opened · ${formatTaka(d.remaining)} still owed now` : `Whole bill disputed · ${formatTaka(d.remaining)} still owed now`}</p>
             {open && d.reportedCash > 0 && <p className="font-medium text-[#5c4200]">{formatTaka(d.reportedCash)} cash was reported on this bill and is not checked yet. Compare it with what the retailer says.</p>}
@@ -154,19 +185,15 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
 
           {open && <div className="flex flex-wrap items-end gap-2">
             {canDecide ? <label className={label}>Reviewer<select aria-label="Assign reviewer" className={inputCls + " mt-1 sm:min-w-56"} disabled={busy} value={assignedTo ?? ""}
-              onChange={(e) => {
-                const next = e.target.value ? Number(e.target.value) : null;
-                const before = assignedTo;
-                setAssignedTo(next);
-                void act({ action: "assign", userId: next }, "Reviewer updated.").then((saved) => { if (!saved) setAssignedTo(before); });
-              }}>
+              onChange={(e) => assign(e.target.value ? Number(e.target.value) : null)}>
               <option value="">Unassigned</option>{reviewers.map((u) => <option key={u.id} value={u.id}>{displayUsername(u.username)}</option>)}
             </select></label> : null}
+            {canDecide && assignedTo === null && reviewers.some((u) => u.id === meId) && <button type="button" disabled={busy} onClick={() => assign(meId)} className={`${ghostBtn} min-h-11`}>I will decide it</button>}
             {waHref && <a href={waHref} target="_blank" rel="noreferrer" className={`${ghostBtn} inline-flex min-h-11 items-center`}>Talk to them on WhatsApp</a>}
           </div>}
 
           <div>
-            <h4 className="font-semibold">Evidence · {d.evidence.length}</h4>
+            <h4 className="text-[1.05rem] font-bold">Evidence · {d.evidence.length}</h4>
             {d.evidence.length > 0 ? <ul className="mt-1 divide-y divide-hairline">{d.evidence.map((e) => (
               <li key={e.id} className="py-1.5">{e.note || "Photo"}
                 {e.has_image && <> · <a className="font-semibold text-vault-gold" href={`/api/disputes/evidence/${e.id}`} target="_blank" rel="noreferrer">view photo</a></>}
@@ -189,10 +216,10 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
           </details>}
         </div>
 
-        {mayDecide && <form className="grid min-w-0 max-w-xl content-start gap-3 border-t border-hairline pt-4 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0" onSubmit={(e) => { e.preventDefault();
+        {mayDecide && <form className="grid min-w-0 content-start gap-3 border-t border-hairline pt-4 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0" onSubmit={(e) => { e.preventDefault();
           void act({ action: "decide", outcome, reason, adjustmentId: adj ? Number(adj) : null, correctionAmount: correction ? parseTakaInput(correction) : null }, "Decision recorded."); }}>
-          <fieldset><legend className="font-semibold">Decision</legend>
-            {OUTCOMES.map(([k, v]) => <label key={k} className="flex min-h-11 items-center gap-2 lg:min-h-9"><input className="h-4 w-4 accent-vault-gold" type="radio" name={`o-${d.id}`} checked={outcome === k} onChange={() => setOutcome(k)} />{v}</label>)}
+          <fieldset className="grid gap-2"><legend className="mb-2 text-[1.05rem] font-bold">Decision</legend>
+            {OUTCOMES.map(([k, v]) => <label key={k} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-hairline px-3.5 py-2 text-[0.95rem] transition-colors hover:border-vault-gold has-[:checked]:border-vault-gold has-[:checked]:bg-accent-soft has-[:checked]:font-semibold"><input className="h-4 w-4 shrink-0 accent-vault-gold" type="radio" name={`o-${d.id}`} checked={outcome === k} onChange={() => setOutcome(k)} />{v}</label>)}
           </fieldset>
           {/* A credit note writes money off. Missing cash was received, so it is recorded, not written off. */}
           {(outcome === "upheld" || outcome === "partly_upheld") && ["MISSING_PAYMENT", "PAYMENT_ALLOCATION"].includes(d.category) && <p role="note" className="rounded-lg border border-[#ecd894] bg-[#fdf6e2] px-3 py-2 leading-relaxed text-[#5c4200]"><b>Was the money really received?</b> Leave the correction amount empty. After this decision, go to <a className="font-semibold" href="/dashboard/settlement">Payments</a>. {d.reportedCash ? <>If the reported {formatTaka(d.reportedCash)} is right, the owner confirms it. If it is wrong, <b>reject it first</b>, then record the right amount. Never count both.</> : "Record the right amount there. The owner confirms it."}</p>}
@@ -209,10 +236,11 @@ export default function DisputeResolveCard({ d, reviewers, canDecide, meId, isOw
           <label className={label}>Reason — the retailer will see this (8–500 characters)<textarea rows={3} className={inputCls + " mt-1"} value={reason} onChange={(e) => setReason(e.target.value)} minLength={8} maxLength={500} required /></label>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <button className={goldBtn} disabled={busy || !outcome || reason.trim().length < 8}>{deciding ? "Saving…" : "Record decision"}</button>
-            <p className="min-w-0 flex-1 basis-48 text-xs text-vault-muted">Permanent, and never moves money by itself. A later dispute opens a new case; this one stays on record.</p>
+            <p className="min-w-0 flex-1 basis-48 text-xs text-vault-muted">{(!outcome || reason.trim().length < 8) && <b className="block font-semibold text-vault-ink">Choose one and write a reason first.</b>}Permanent, and never moves money by itself. A later dispute opens a new case; this one stays on record.</p>
           </div>
         </form>}
         {open && !mayDecide && <p className="text-vault-muted">{canDecide ? "Assigned to another reviewer." : "The owner or an accountant decides disputes."}{!canDecide && ` Reviewer: ${d.assignedName ? displayUsername(d.assignedName) : "none yet"}.`}</p>}
+        </div>
       </div>}
     </article>
   );

@@ -509,9 +509,9 @@ test("5: idempotent re-record returns the original payment, no duplicate", async
 test("5: dashboard shows the pending list with an owner-only Confirm, and staff see only their own wait", async () => {
   const pageSrc = readFileSync(path.join(process.cwd(), "app", "dashboard", "settlement", "page.tsx"), "utf8");
   assert.match(pageSrc, /isAdmin=\{me\.role === "admin"\}/, "owner flag comes from the session role");
-  assert.match(pageSrc, /const pendingCash = await listPendingCashPayments\(distributorId\)/, "owner pending list is loaded server-side, tenant-scoped (v0.11.16)");
+  assert.match(pageSrc, /pendingCash, openReconciliations, trxNotes, sample\] = await Promise\.all\(\[[\s\S]*?listPendingCashPayments\(distributorId\)/, "owner pending list is loaded server-side, tenant-scoped (v0.11.16)");
   assert.match(pageSrc, /pendingCash=\{pendingCash\}/, "and passed to the blocks once");
-  assert.match(pageSrc, /trxNotes=\{await listBkashTrxNotes\(distributorId\)\}/, "noted transaction numbers are loaded server-side, tenant-scoped (v0.11.16)");
+  assert.match(pageSrc, /listBkashTrxNotes\(distributorId\), isSampleScopeWorkspace[\s\S]*trxNotes=\{trxNotes\}/, "noted transaction numbers are loaded server-side, tenant-scoped (v0.11.16)");
   const settlementSrc = readFileSync(path.join(process.cwd(), "app", "SettlementBlocks.tsx"), "utf8");
   assert.match(settlementSrc, /Cash to confirm \(/, "pending-cash section exists");
   assert.match(settlementSrc, /Confirm — count it as paid/, "owner Confirm button exists");

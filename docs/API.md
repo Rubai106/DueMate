@@ -95,6 +95,7 @@ Generated from `app/api/**/route.ts` (v0.26.0).
 | `/api/escalations` | POST | Staff session (owner, accountant, staff; SR refused) |
 | `/api/export/ledger` | GET | Staff session (owner, accountant, staff; SR refused) |
 | `/api/export/workspace` | GET | Staff session (owner, accountant, staff; SR refused) |
+| `/api/find` | GET | Staff session (owner, accountant, staff; SR refused); `?q=` returns up to 8 shops and 8 bills of that workspace |
 | `/api/follow-up` | POST | Staff session (owner, accountant, staff; SR refused) |
 | `/api/health/ready` | GET | Public (readiness, no data) |
 | `/api/health` | GET | Public (liveness, no data) |

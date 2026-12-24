@@ -149,16 +149,19 @@ test("item 2: Promise Lock explainer reveals no other distributor's data", () =>
 
 test("item 2: each locked promise shows the exact promise amount, the outstanding balance, and the promised date", async () => {
   const page = src("app/dashboard/promises/page.tsx");
-  assert.match(page, /paidTotalForInvoice/, "the outstanding balance is wired from matched payments");
+  // allocated_total is the sum of matched payments (promises-view.test.ts
+  // checks it against paidTotalForInvoice).
   // v0.22.0: the face value net of approved credit notes (netFace) minus matched payments.
-  assert.match(page, /outstanding = invoice \? Math\.max\(0, netFace\(invoice\) - await paidTotalForInvoice\(invoice\.id\)\)/, "outstanding is invoice amount minus matched payments");
+  assert.match(page, /return invoice \? Math\.max\(0, netFace\(invoice\) - Number\(invoice\.allocated_total \?\? 0\)\)/, "outstanding is invoice amount minus matched payments");
   // (v0.16.0, P2 batch, audit J-P2-07: the local fmt() is now the shared
   // formatTaka() from lib/format.ts — same rendering, one formatter.)
   // v0.27.2: the confirmed list markup lives in ConfirmedCommitments
-  // (client component, so a late-delivery shift shows immediately).
-  const list = src("app/ConfirmedCommitments.tsx");
+  // (client component, so a late-delivery shift shows immediately), and its
+  // row in PromiseTable, shared by waiting, agreed and passed promises.
+  assert.match(src("app/ConfirmedCommitments.tsx"), /<PromiseRow key=\{p\.id\} p=\{p\}/);
+  const list = src("app/PromiseTable.tsx");
   assert.match(list, />Promised<\/th>[\s\S]*\{formatTaka\(p\.amount\)\}/, "the exact promise amount is shown");
-  assert.match(list, />Still owed<\/th>[\s\S]*\{formatTaka\(p\.outstanding\)\}<\/td>/, "the actual remaining balance is shown");
+  assert.match(list, />Still owed<\/th>[\s\S]*\{formatTaka\(p\.outstanding\)\}<\/span><\/>\}<\/td>/, "the actual remaining balance is shown");
   assert.match(list, />Promised for<\/th>[\s\S]*\{formatDateBD\(p\.promisedDate\)\}/, "the promised date is shown, formatted");
 });
 
@@ -370,10 +373,11 @@ test("item 5: every rendered date on the promises, settlement and verifier pages
   // Promises page: receipt date and the per-promise date.
   const promises = src("app/dashboard/promises/page.tsx");
   assert.match(promises, /\{formatDateBD\(r\.promised_date\)\}/, "the receipt date is formatted");
-  assert.match(src("app/ConfirmedCommitments.tsx"), /\{formatDateBD\(p\.promisedDate\)\}/, "each locked promise's date is formatted (v0.27.2: in ConfirmedCommitments)");
+  assert.match(src("app/PromiseTable.tsx"), /\{formatDateBD\(p\.promisedDate\)\}/, "each promise's date is formatted");
   // Settlement: payment dates, pending-cash dates, trx-note dates.
   const settlement = src("app/dashboard/settlement/page.tsx");
-  assert.match(settlement, /\{formatDateBD\(p\.paid_at\.slice\(0, 10\)\)\}/, "each payment's date is formatted");
+  assert.match(settlement, /\{formatDateBD\(p\.paid_at\.slice\(0,10\)\)\}/, "unallocated cash dates are formatted");
+  assert.match(src("app/PaymentRows.tsx"), /\{d \? dayName\(d\) : "No date"\}/, "each payment is under its formatted day");
   const blocks = src("app/SettlementBlocks.tsx");
   assert.match(blocks, /formatDateBD\(dhakaDateOf\(p\.createdAt\)\)/, "pending-cash dates are formatted");
   assert.match(blocks, /formatDateBD\(dhakaDateOf\(n\.createdAt\)\)/, "transaction-note dates are formatted");

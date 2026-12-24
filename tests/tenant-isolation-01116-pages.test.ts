@@ -55,7 +55,8 @@ const PAGES: { file: string; scoped: RegExp[] }[] = [
   },
   {
     file: "app/dashboard/queue/page.tsx",
-    scoped: [/listShops\(distributorId\)/, /listInvoices\(distributorId\)/, /listPromises\(distributorId\)/],
+    // The three reads are lib/worklist-db.ts; tests/worklist-db.test.ts checks their scope on real rows.
+    scoped: [/listShops\(distributorId\)/, /unsettledInvoices\(distributorId\)/, /promiseCounts\(distributorId\)/, /lockedPromises\(distributorId, todayISO\)/],
   },
   {
     file: "app/dashboard/add-records/page.tsx",

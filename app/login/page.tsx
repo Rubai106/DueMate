@@ -3,7 +3,7 @@
 // v0.21.3 (R4): rendered per request via layout.tsx in this folder,
 // so the CSP nonce minted in middleware matches the inline scripts
 // Next stamps (segment config is ignored in client components).
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms live in
 // the shared module now — this page used to carry its own copies in
 // the old navy/gold tokens.
@@ -38,6 +38,9 @@ export default function LoginPage() {
   // never appears on a real production deploy.
   const [demo, setDemo] = useState<{ available: boolean; username?: string } | null>(null);
   const [demoBusy, setDemoBusy] = useState(false);
+  // What was missing when Sign in was pressed, said under the box itself.
+  const [missing, setMissing] = useState<{ username?: string; password?: string }>({});
+  const form = useRef<HTMLFormElement>(null);
 
   async function refreshMe() {
     const res = await fetch("/api/auth/me").catch(() => null);
@@ -52,6 +55,11 @@ export default function LoginPage() {
   }
 
   useEffect(() => {
+    // The form is in the first HTML, so a password manager (or a quick hand)
+    // may have filled it before this code arrived. Keep what is there.
+    const typed = (kind: string) => form.current?.querySelector<HTMLInputElement>(`input[autocomplete=${kind}]`)?.value;
+    if (typed("username")) setUsername(typed("username")!);
+    if (typed("current-password")) setPassword(typed("current-password")!);
     refreshMe();
     refreshDemo();
   }, []);
@@ -70,6 +78,12 @@ export default function LoginPage() {
 
   async function login() {
     setMsg(null);
+    const gap = { username: username.trim() ? undefined : "Enter your mobile number or username.", password: password ? undefined : "Enter your password." };
+    setMissing(gap);
+    if (gap.username || gap.password) {
+      form.current?.querySelector<HTMLInputElement>(`input[autocomplete=${gap.username ? "username" : "current-password"}]`)?.focus();
+      return;
+    }
     setBusy(true);
     const res = await fetch("/api/auth/login", {
       method: "POST",
@@ -119,12 +133,10 @@ export default function LoginPage() {
   }
 
   const mustChange = Boolean(me?.loggedIn && me.mustChangePassword);
-  const frame = (title: ReactNode, sub: ReactNode, body: ReactNode) => <AuthShell title={title} sub={sub} aside={<MoneyStates />}>{body}</AuthShell>;
-
-  if (me === null) return frame("Sign in", null, <p className="text-sm text-muted">Checking who is signed in…</p>);
+  const frame = (title: ReactNode, sub: ReactNode, body: ReactNode) => <AuthShell title={title} sub={sub} aside={<MoneyStates />} formOnly>{body}</AuthShell>;
 
   if (mustChange) return frame("Choose your own password",
-    <>Signed in as{" "}<b>{displayUsername(me.username ?? "")}</b>. You are using a password someone else set, so change it to continue. Staff features stay locked until then.</>,
+    <>Signed in as{" "}<b>{displayUsername(me?.username ?? "")}</b>. You are using a password someone else set, so change it to continue. Staff features stay locked until then.</>,
     <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); if (!busy) void changePassword(); }}>
       <PasswordInput label="Current password" autoComplete="current-password" value={currentPassword} onChange={setCurrentPassword} />
       <PasswordInput label="New password" autoComplete="new-password" value={newPassword} onChange={setNewPassword} hint="At least 8 characters, and different from the current one." />
@@ -133,7 +145,7 @@ export default function LoginPage() {
       <button type="button" onClick={logout} className={`${ghostBtn} min-h-11 w-full`}>Sign out</button>
     </form>);
 
-  if (me.loggedIn) return frame("You are signed in",
+  if (me?.loggedIn) return frame("You are signed in",
     <>Signed in as{" "}<b>{displayUsername(me.username ?? "")}</b> ({isRole(me.role) ? ROLE_LABEL[me.role] : me.role}).</>,
     <div className="grid gap-3">
       <FormMessage msg={msg} />
@@ -145,28 +157,43 @@ export default function LoginPage() {
   return frame("Sign in",
     <>New distributor?{" "}<a href="/register" className="font-semibold text-vault-gold hover:text-vault-goldsoft">Create your workspace</a></>,
     <>
-      {me.usersExist === false && (
+      {me?.usersExist === false && (
         <div className="mb-5"><Notice tone="warn">No administrator exists yet — nobody can sign in. Whoever runs this server must set <b>DUEMATE_ADMIN_PASSWORD</b> and start it again to create the first account.</Notice></div>
       )}
-      <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); if (!busy) void login(); }}>
-        <label className="block text-sm font-medium text-ink">
-          Mobile number or username
-          <input className={inputCls + " mt-1.5 font-normal"} type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} />
-        </label>
-        <PasswordInput label="Password" autoComplete="current-password" value={password} onChange={setPassword} />
+      <form ref={form} noValidate className="grid gap-4" onSubmit={(e) => { e.preventDefault(); if (!busy) void login(); }}>
+        <div>
+          <label className="block text-sm font-medium text-ink">
+            Mobile number or username
+            <input className={inputCls + " mt-1.5 min-h-12 font-normal"} type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} aria-invalid={Boolean(missing.username)} aria-describedby={missing.username ? "username-missing" : undefined} onChange={(e) => { setUsername(e.target.value); setMissing({ ...missing, username: undefined }); }} />
+          </label>
+          {missing.username && <p id="username-missing" className="mt-1.5 text-sm font-medium text-[#8e2318]">{missing.username}</p>}
+        </div>
+        <PasswordInput label="Password" autoComplete="current-password" value={password} error={missing.password} onChange={(v) => { setPassword(v); setMissing({ ...missing, password: undefined }); }} />
         <FormMessage msg={msg} />
-        <details className="group -mt-1 text-sm">
-          <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-vault-gold hover:text-vault-goldsoft">Forgot your password?</summary>
-          <p className="leading-relaxed text-muted"><b className="font-semibold text-ink">Team member:</b> ask the business owner. They open Team, press Reset password and send you a link.</p>
-          <p className="mt-1.5 leading-relaxed text-muted"><b className="font-semibold text-ink">Business owner:</b>{" "}<a href="/help#contact" className="font-semibold text-vault-gold hover:text-vault-goldsoft">contact DueMate support</a>. We check it is you, then send a link.</p>
-        </details>
-        <button type="submit" disabled={busy || !username || !password} className={`${goldBtn} min-h-12 w-full`}>{busy ? "Signing in…" : "Sign in"}</button>
+        <button type="submit" disabled={busy} className={`${goldBtn} min-h-12 w-full`}>{busy ? "Signing in…" : "Sign in"}</button>
       </form>
+      <div className="mt-6 divide-y divide-hairline border-y border-hairline text-sm">
+        <details className="group">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 font-semibold text-ink hover:text-vault-gold [&::-webkit-details-marker]:hidden">Forgot your password?<Plus /></summary>
+          <p className="leading-relaxed text-muted"><b className="font-semibold text-ink">Team member:</b> ask the business owner. They open Team, press Reset password and send you a link.</p>
+          <p className="mt-1.5 pb-4 leading-relaxed text-muted"><b className="font-semibold text-ink">Business owner:</b>{" "}<a href="/help#contact" className="font-semibold text-vault-gold hover:text-vault-goldsoft">contact DueMate support</a>. We check it is you, then send a link.</p>
+        </details>
+        <details className="group">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 py-2 font-semibold text-ink hover:text-vault-gold [&::-webkit-details-marker]:hidden"><span>Are you a shopkeeper?{" "}<span lang="bn" className="font-medium text-muted">আপনি কি দোকানদার?</span></span><Plus /></summary>
+          <p className="leading-relaxed text-muted">You do not need an account. Open the link your distributor sent.</p>
+          <p lang="bn" className="mt-1 leading-relaxed text-muted">অ্যাকাউন্ট লাগবে না। পরিবেশকের পাঠানো লিংকটি খুলুন।</p>
+          <a href="/retailer" className="inline-flex min-h-11 items-center pb-2 font-semibold text-vault-gold hover:text-vault-goldsoft">I have a link to paste</a>
+        </details>
+      </div>
       {demo?.available && (
-        <div className="mt-6 border-t border-hairline pt-5">
+        <div className="mt-5">
           <button type="button" onClick={enterDemo} disabled={demoBusy || busy} className={`${ghostBtn} min-h-11 w-full`}>{demoBusy ? "Opening…" : "Explore the sample workspace"}</button>
           <p className="mt-2 text-xs text-muted">Sample shops only — invented records, no real money.</p>
         </div>
       )}
     </>);
+}
+
+function Plus() {
+  return <span aria-hidden="true" className="shrink-0 text-xl font-normal leading-none text-vault-gold transition-transform group-open:rotate-45">+</span>;
 }

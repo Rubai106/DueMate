@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ghostBtn, goldBtn, inputCls } from "@/lib/ui";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { dhakaTodayISO, formatDateBD } from "@/lib/dates";
+import { FILL } from "../dashboard/charts";
 import { Card, Chip, Facts, tableCls, tdCls, thCls, moneyCls, type Tone } from "../dashboard/kit";
 import { FormMessage } from "../login/AuthShell";
 
@@ -71,6 +72,8 @@ export default function WorkspaceConsole({
   const setMsg = (text: string | null, at = "") => setNotice(text ? { at, text } : null);
   const message = (at: string) => (notice?.at === at ? <div className="mt-3"><FormMessage msg={notice.text} /></div> : null);
   const [find, setFind] = useState("");
+  const [state, setState] = useState<"all" | PlatformWorkspace["status"]>("all");
+  const [order, setOrder] = useState<"newest" | "trial" | "shops" | "name">("newest");
   const [saving, setSaving] = useState<"plan" | "rate" | null>(null);
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -243,7 +246,15 @@ export default function WorkspaceConsole({
   const statusText = (ws: PlatformWorkspace) => ws.status === "approved" ? "Approved" : ws.status === "suspended" ? "Suspended" : ws.trialDaysLeft > 0 ? `Trial · ${ws.trialDaysLeft} day${ws.trialDaysLeft === 1 ? "" : "s"} left` : "Trial ended";
   const plural = (n: number, w: string) => `${formatCount(n)} ${w}${n === 1 ? "" : "s"}`;
   const q = find.trim().toLowerCase();
-  const shown = workspaces.filter((ws) => !q || `${ws.name} ${ws.ownerName} ${ws.ownerMobile} ${ws.status}`.toLowerCase().includes(q));
+  const count = (s: typeof state) => (s === "all" ? workspaces.length : workspaces.filter((w) => w.status === s).length);
+  // Trials first, the one that ends soonest on top: that is the operator's work list.
+  const trialEnd = (w: PlatformWorkspace) => (w.status === "trial" ? w.trialDaysLeft : Infinity);
+  const sorted = [...workspaces].sort((a, b) =>
+    (order === "name" ? a.name.localeCompare(b.name) : order === "shops" ? b.shops - a.shops : order === "trial" && trialEnd(a) !== trialEnd(b) ? trialEnd(a) - trialEnd(b) : 0)
+    || b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
+  const shown = sorted.filter((ws) => (state === "all" || ws.status === state) && (!q || `${ws.name} ${ws.ownerName} ${ws.ownerMobile} ${ws.status}`.toLowerCase().includes(q)));
+  // Use against the limits of the plan the workspace is on.
+  const planOf = (ws: PlatformWorkspace) => plans.find((p) => p.code === ws.plan?.code && p.version === ws.plan?.version);
   const btn = `${ghostBtn} min-h-11`, gap = " mt-1.5 font-normal", lbl = "block text-sm font-medium";
   // The unpriced plan is named "Approved (pricing not set)": do not say it twice.
   const planName = (n: string) => n.replace(/ \(pricing not set\)$/, "");
@@ -252,8 +263,17 @@ export default function WorkspaceConsole({
 
   return (
     <>
+      <div role="group" aria-label="Show workspaces by status" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        {([["all", "All workspaces", ""], ["trial", "On trial", "waiting for approval"], ["approved", "Approved", ""], ["suspended", "Suspended", "cannot sign in"]] as const).map(([k, label, note]) => (
+          <button key={k} type="button" aria-pressed={state === k} onClick={() => setState(k)}
+            className={`min-h-[4.75rem] rounded-xl border px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold ${state === k ? "border-accent-deep bg-accent-deep text-white" : "border-hairline bg-surface hover:border-vault-gold"}`}>
+            <span className={`block text-sm ${state === k ? "text-white/80" : "text-vault-muted"}`}>{label}</span>
+            <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-[1.5rem] font-bold leading-tight tabular-nums">{formatCount(count(k))}{note && count(k) > 0 && <span className={`text-xs font-normal ${state === k ? "text-white/80" : "text-vault-muted"}`}>{note}</span>}</span>
+          </button>
+        ))}
+      </div>
       <Card id="workspaces" title="Workspaces"
-        actions={<input type="search" aria-label="Find a workspace by name, owner, number or status" placeholder="Find a workspace" value={find} onChange={(e) => setFind(e.target.value)} className={inputCls + " sm:w-64"} />}
+        actions={<div className="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-nowrap"><select aria-label="Sort workspaces" value={order} onChange={(e) => setOrder(e.target.value as typeof order)} className={inputCls + " sm:w-44"}><option value="newest">Newest first</option><option value="trial">Trial ending first</option><option value="shops">Most shops first</option><option value="name">By name</option></select><input type="search" aria-label="Find a workspace by name, owner, number or status" placeholder="Find a workspace" value={find} onChange={(e) => setFind(e.target.value)} className={inputCls + " sm:w-64"} /></div>}
         footer="A trial workspace can keep its books. AI practice and bKash payment links unlock on approval.">
         <ul className="-my-3 divide-y divide-hairline">
           {shown.map((ws) => {
@@ -264,6 +284,11 @@ export default function WorkspaceConsole({
                   <div className="min-w-0">
                     <h3 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.95rem] font-semibold"><span className="[overflow-wrap:anywhere]">{ws.name}</span><Chip tone={STATUS[ws.status]}>{statusText(ws)}</Chip>{own && <span className="text-xs font-normal text-vault-muted">Your workspace</span>}</h3>
                     <p className="mt-1 text-[0.8rem] tabular-nums text-vault-muted">{plural(ws.shops, "shop")} · {plural(ws.invoices, "invoice")} · {plural(ws.users, "user")} · joined {formatDateBD(dhakaTodayISO(new Date(ws.createdAt)))}</p>
+                    {(() => { const max = planOf(ws)?.max_shops; return max ? (
+                      <div className="mt-2 flex max-w-xs items-center gap-2 text-[0.8rem] text-vault-muted">
+                        <span aria-hidden="true" className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-[#eef2ef]"><span className={`bar-x block h-full rounded-full ${FILL[ws.shops >= max ? "stop" : ws.shops >= max * 0.8 ? "warn" : "ok"]}`} style={{ width: `${Math.min(100, (ws.shops / max) * 100)}%` }} /></span>
+                        <span className="whitespace-nowrap tabular-nums">{formatCount(ws.shops)} of {formatCount(max)} shops</span>
+                      </div>) : null; })()}
                     {(ws.ownerName || ws.ownerMobile) && <p className="mt-0.5 text-[0.8rem] text-vault-muted">{[ws.ownerName, ws.ownerMobile].filter(Boolean).join(" · ")}{ws.ownerMobile ? (ws.ownerContactVerified ? " (verified)" : " (not verified)") : ""}</p>}
                   </div>
                   <div className="min-w-0">
@@ -321,7 +346,7 @@ export default function WorkspaceConsole({
             );
           })}
         </ul>
-        {shown.length === 0 && <p className="py-3 text-sm text-vault-muted">{workspaces.length ? `No workspace matches “${find}”.` : "No workspaces yet."}</p>}
+        {shown.length === 0 && <p className="py-3 text-sm text-vault-muted">{!workspaces.length ? "No workspaces yet." : q ? `No workspace matches “${find}”.` : "None with this status."}{workspaces.length > 0 && <button type="button" onClick={() => { setFind(""); setState("all"); }} className="ml-2 min-h-11 font-semibold text-vault-gold">Show all</button>}</p>}
       </Card>
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">

@@ -1,6 +1,8 @@
 import { getAdjustmentPolicy, listAdjustments } from "@/lib/db";
 import { TopBar } from "../ui";
-import { Page, PageHeader } from "../kit";
+import { billsOwe } from "@/lib/credit-view";
+import { Page, PageHeader, primaryBtn } from "../kit";
+import { OpenSheet } from "../SideSheet";
 import { dashboardSession } from "../tenant";
 import { canApproveAdjustment, canPrepareAdjustment } from "@/lib/roles";
 import AdjustmentsPanel, { type AdjustmentView } from "../../AdjustmentsPanel";
@@ -15,24 +17,26 @@ export const runtime = "nodejs";
 export default async function AdjustmentsPage() {
   const { distributorId, role, username } = await dashboardSession();
   const [rows, policy] = await Promise.all([listAdjustments(distributorId, { limit: 300 }), getAdjustmentPolicy(distributorId)]);
+  // What the bill owes now, for the notes that have not changed it yet.
+  const owes = await billsOwe(distributorId, rows.filter((a) => a.status === "submitted" || a.status === "draft").map((a) => a.invoice_id));
+  const canPrepare = canPrepareAdjustment(role);
   const view: AdjustmentView[] = rows.map((a) => ({
     id: a.id, reference: a.reference, category: a.category, description: a.description, quantity: a.quantity,
     amount: Number(a.amount), reason: a.reason, supportingRef: a.supporting_ref, status: a.status,
     invoiceNumber: a.invoice_number ?? "", shopName: a.shop_name ?? "", createdBy: a.created_by_name ?? "",
     decidedBy: a.decided_by_name ?? null, decisionNote: a.decision_note,
-    createdAt: String(a.created_at), decidedAt: a.decided_at ? String(a.decided_at) : null,
+    owes: owes.get(a.invoice_id) ?? null, createdAt: String(a.created_at), decidedAt: a.decided_at ? String(a.decided_at) : null,
   }));
   return (
     <>
       <TopBar section="credit notes" hideTitle />
-      {/* v0.28.0: the counts and totals are on the list itself (its heading and
-          its filter), so the three summary boxes that repeated them are gone. */}
       <Page>
-        <PageHeader title="Credit notes" sub={<>Lowers what a shop owes on one bill. It is <strong className="font-semibold text-vault-ink">not a payment</strong>.</>} />
+        <PageHeader title="Credit notes" sub={<>Lowers what a shop owes on one bill. It is <strong className="font-semibold text-vault-ink">not a payment</strong>.</>}
+          actions={canPrepare && rows.length > 0 && <OpenSheet event="duemate:new-note" className={primaryBtn}>New credit note</OpenSheet>} />
         <AdjustmentsPanel
           rows={view}
           meUsername={username}
-          canPrepare={canPrepareAdjustment(role)}
+          canPrepare={canPrepare}
           canApprove={canApproveAdjustment(role, policy.adjustment_approval)}
           isOwner={role === "admin"}
           policy={{ adjustmentApproval: policy.adjustment_approval, ownerSelfApproval: policy.owner_self_approval }}

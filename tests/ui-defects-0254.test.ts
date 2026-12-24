@@ -162,5 +162,5 @@ test("10: status wording, close-out reversed dates, no '(or null)', ROI clamp no
   assert.equal(clamped.potentialSaving, 16000);
   const normal = roi({ staff: 2, hoursPerMonth: 40, costPerHour: 200, reductionPct: 25, subscription: null, otherCost: 0 });
   assert.equal(normal.reductionClamped, false);
-  assert.match(read("app/dashboard/business/page.tsx"), /reductionClamped/);
+  assert.match(read("app/dashboard/business/Calculator.tsx"), /reductionClamped/);
 });

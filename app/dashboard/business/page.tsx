@@ -1,108 +1,70 @@
 import { dashboardSession } from "../tenant";
-import { Card, Chip, Disclosure, Facts, Notice, Page, PageHeader, WithRail, moneyCls, primaryBtn, secondaryBtn, tableCls, tdCls, thCls } from "../kit";
+import { Card, Chip, Icon, Notice, Page, PageHeader, Section, secondaryBtn } from "../kit";
+import { Meter } from "../charts";
 import { TopBar } from "../ui";
-import { currentPlan, workspaceUsage, impactReport, promisePerformance } from "@/lib/intelligence-db";
-import { entitlement, roi } from "@/lib/intelligence";
-import { effectivePlanSummaries } from "@/lib/plans";
-import { formatTaka, formatCount } from "@/lib/format";
-import { inputCls } from "@/lib/ui";
+import { currentPlan, workspaceUsage } from "@/lib/intelligence-db";
+import { entitlement } from "@/lib/intelligence";
+import { effectivePlan } from "@/lib/plans";
+import { formatCount } from "@/lib/format";
 import { isOwner } from "@/lib/roles";
+import Calculator from "./Calculator";
 export const dynamic = "force-dynamic"; export const runtime = "nodejs";
-// Business readiness: plan/entitlements, measured usage, ROI simulator
-// (assumptions labelled), impact report. No invented price or savings.
+// Settings · Plan: what is used against the real limits, a break-even
+// calculator (assumptions, labelled), and the full export. No invented price
+// or savings.
 export default async function BusinessPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams; const { distributorId, role } = await dashboardSession();
   if (!isOwner(role)) return (<><TopBar section="business" hideTitle /><Page><PageHeader title="Plan" /><div className="mt-5 max-w-2xl"><Notice tone="info">Only the owner can open Plan & business.</Notice></div></Page></>);
-  const [plan, usage, impact, promises] = await Promise.all([currentPlan(distributorId), workspaceUsage(distributorId), impactReport(distributorId), promisePerformance(distributorId)]);
-  // v0.28.0: currentPlan() has no row for a workspace nobody assigned a plan to.
-  // The plan it is on by status is still named, as the platform console does.
-  const summary = plan ? null : (await effectivePlanSummaries([distributorId])).get(distributorId) ?? null;
-  const ent = plan ? entitlement({ ...plan, features: plan.features ?? {} }, { shops: usage.shops, invoices: usage.invoices, staff: usage.staff, ai: usage.ai }, plan.trial_ends_at) : null;
-  // reductionPct: an explicit 0% assumption must stay 0 — only an
-  // absent/blank (or non-numeric) value falls back to the 25 default.
+  const [assigned, usage, now] = await Promise.all([currentPlan(distributorId), workspaceUsage(distributorId), effectivePlan(distributorId)]);
+  // An assigned plan has its own end date. Without one the limits are those of
+  // the workspace's status (the ones the server enforces), and only a trial ends.
+  const plan = assigned ?? now.plan;
+  const ent = entitlement({ ...plan, features: plan.features ?? {} }, { shops: usage.shops, invoices: usage.invoices, staff: usage.staff, ai: usage.ai }, assigned ? assigned.trial_ends_at : now.status === "trial" ? now.trialEndsAt : null);
+  // An explicit 0% must stay 0; only a missing or non-numeric value falls back.
   const reductionPct = sp.reduction !== undefined && sp.reduction !== "" && Number.isFinite(Number(sp.reduction)) ? Number(sp.reduction) : 25;
-  // The values the simulator actually runs on — the inputs below show
-  // these same numbers, so a result never sits under blank fields
-  // (design audit item 10). Parsing/defaults unchanged.
-  const simInputs = { staff: Number(sp.staff) || 2, hours: Number(sp.hours) || 40, rate: Number(sp.rate) || 200, reduction: reductionPct, price: sp.price ?? "", other: Number(sp.other) || 0 };
-  const sim = roi({ staff: simInputs.staff, hoursPerMonth: simInputs.hours, costPerHour: simInputs.rate, reductionPct, subscription: sp.price ? Number(sp.price) : null, otherCost: simInputs.other });
-  const rows = ent?.rows ?? (["shops", "invoices", "staff", "ai"] as const).map((key) => ({ key, used: usage[key], max: null, state: "" }));
-  const sampleOnly = Boolean(impact?.demoExcluded);
+  const start = { staff: String(Number(sp.staff) || 2), hours: String(Number(sp.hours) || 40), rate: String(Number(sp.rate) || 200), reduction: String(reductionPct), price: sp.price ?? "", other: String(Number(sp.other) || 0) };
+  // AI figures appear once AI has been used, or where the plan limits them.
+  const rows = ent.rows.filter((x) => x.key !== "ai" || x.used > 0 || x.max !== null);
+  const small = [usage.imports > 0 && `${formatCount(usage.imports)} file${usage.imports === 1 ? "" : "s"} imported`, usage.aiRequests > 0 && `${formatCount(usage.aiRequests)} AI requests in all`,
+    usage.audioUnknownEvents > 0 ? "AI audio time unknown" : usage.audioSeconds !== null && `${Math.round(usage.audioSeconds)} seconds of AI audio`].filter(Boolean).join(" · ");
   return (
     <>
       <TopBar section="business" hideTitle />
       <Page>
-        <PageHeader title="Plan" sub={plan ? planLine(plan.name, ent?.priceLabel) : summary ? planLine(summary.name, summary.priceLabel) : "No plan yet"} />
-        <WithRail className="mt-5" rail={<>
-          <Card id="impact" title="Measured outcomes" footer={<a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href="/dashboard/impact">Full impact framework with definitions →</a>}>
-            {sampleOnly
-              ? <p className="text-sm leading-relaxed">{impact?.demoNote}</p>
-              : <Facts rows={[
-                  ["Confirmed balances", impact?.confirmed_balances ?? 0], ["Verified received", formatTaka(Number(impact?.verified_received ?? 0))],
-                  ["Promises kept", `${promises.kept} of ${promises.total}`], ["Follow-ups blocked by policy", impact?.blocked ?? 0],
-                  ["Contact withdrawals", impact?.withdrawals ?? 0], ["Asked for a person", impact?.human_help ?? 0],
-                ]} />}
-            <p className="mt-3 text-xs leading-relaxed text-vault-muted">Outcomes, not causation. No percentage improvement is claimed without a valid comparison period; sample data is not operational performance.</p>
-          </Card>
-          <Card id="export" title="Your data">
-            <p className="text-sm text-vault-muted">Every record in this workspace, with a manifest to check that nothing is missing.</p>
-            <a className={secondaryBtn + " mt-3 w-full text-center"} href="/api/export/workspace">Download complete workspace export</a>
-          </Card>
-        </>}>
-          <Card id="usage" title="Usage" chip={ent && <Chip tone={ent.phase === "active" ? "ok" : "warn"}>{ent.phase === "active" ? "Active" : ent.phase === "grace" ? "Grace period" : "Expired — records kept"}</Chip>}
-            footer={<>{ent?.note ? `${ent.note} ` : ""}Provider cost is unknown until a rate card is configured, never shown as zero.</>}>
-            <div className="-mx-4 -my-3">
-              <table className={tableCls}>
-                <thead><tr><th scope="col" className={thCls + " pl-4"}>Used by this workspace</th><th scope="col" className={thCls + " pr-4 !text-right"}>Now</th>{ent && <><th scope="col" className={thCls + " !text-right"}>Limit</th><th scope="col" className={thCls}><span className="sr-only">State</span></th></>}</tr></thead>
-                <tbody>
-                  {rows.map((x) => (
-                    <tr key={x.key}>
-                      <td className={tdCls + " pl-4"}>{USAGE_LABEL[x.key] ?? x.key}</td>
-                      <td className={`${tdCls} ${moneyCls} pr-4 font-semibold`}>{formatCount(x.used)}</td>
-                      {ent && <>
-                        <td className={`${tdCls} ${moneyCls} text-vault-muted`}>{x.max === null ? "No limit" : formatCount(x.max)}</td>
-                        <td className={tdCls + " w-[8.5rem] text-right"}>{x.state === "reached" ? <Chip tone="stop">Limit reached</Chip> : x.state === "warning" ? <Chip tone="warn">Near the limit</Chip> : null}</td>
-                      </>}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        <PageHeader title="Plan" />
+        <section aria-label="Your plan" className="mt-5 grid gap-x-12 gap-y-6 rounded-2xl border border-hairline p-5 sm:p-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
+          <div className="lg:border-r lg:border-hairline lg:pr-8">
+            <p className="text-[1.35rem] font-bold leading-tight tracking-[-0.02em]">{plan.name.replace(/ \(pricing not set\)$/, "")}</p>
+            <p className="mt-1 text-[0.95rem] text-vault-muted">{ent.priceLabel === "Pricing not yet set" ? "No charge today" : ent.priceLabel}</p>
+            <p className="mt-3"><Chip tone={ent.phase === "active" ? "ok" : "warn"}>{ent.phase === "active" ? "Active" : ent.phase === "grace" ? "Grace period" : "Ended, records kept"}</Chip></p>
+          </div>
+          <div id="usage">
+            <h2 className="sr-only">Usage</h2>
+            <div className={`grid gap-x-10 gap-y-6 sm:grid-cols-3 ${rows.every((x) => x.max === null) ? "grid-cols-3 max-sm:gap-x-4" : ""}`}>
+              {rows.map((x) => x.max === null
+                ? <div key={x.key}><p className="font-mono text-[1.9rem] font-bold leading-tight tracking-[-0.03em] tabular-nums">{formatCount(x.used)}</p><p className="font-semibold">{USAGE_LABEL[x.key] ?? x.key}</p><p className="text-sm text-vault-muted">No limit</p></div>
+                : <div key={x.key}><Meter label={USAGE_LABEL[x.key] ?? x.key} value={x.used} max={x.max} />{x.state === "reached" ? <p className="mt-2"><Chip tone="warn">Limit reached</Chip></p> : x.state === "warning" ? <p className="mt-2"><Chip tone="warn">Near the limit</Chip></p> : null}</div>)}
             </div>
-            <dl className="-mx-4 mt-3 grid grid-cols-3 gap-4 border-t border-hairline px-4 pt-3 text-sm">
-              {([["Imports", formatCount(usage.imports)], ["AI requests, all time", formatCount(usage.aiRequests)],
-                ["AI audio", usage.audioSeconds !== null ? `${Math.round(usage.audioSeconds)}s` : usage.audioUnknownEvents > 0 ? "Unknown" : "None"]] as const).map(([k, v]) => (
-                <div key={k}><dt className="text-xs text-vault-muted">{k}</dt><dd className="mt-0.5 font-semibold tabular-nums">{v}</dd></div>
-              ))}
-            </dl>
-            {usage.audioUnknownEvents > 0 && <p className="mt-2 text-xs text-vault-muted">{usage.audioUnknownEvents} transcription{usage.audioUnknownEvents === 1 ? "" : "s"} came without a duration{usage.audioSecondsKnown !== null ? `; ${Math.round(usage.audioSecondsKnown)}s known` : ""}.</p>}
-          </Card>
+            <p className="mt-5 text-sm text-vault-muted">{small && <>{small}. </>}Your records are never deleted when a plan ends or changes.</p>
+          </div>
+        </section>
 
-          <Card id="simulator" title="Break-even calculator" chip={<Chip tone="muted">Assumptions, not results</Chip>}>
-            <div className="grid gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
-              <form method="get" action="#simulator" className="grid content-start gap-4 sm:grid-cols-2">
-                {[["staff","Collection staff"],["hours","Follow-up hours a month"],["rate","Staff cost an hour (৳)"],["reduction","Time you expect to save (%)"],["price","Subscription (৳, optional)"],["other","Other monthly cost (৳)"]].map(([n,l]) =>
-                  <label key={n} className="text-sm font-medium">{l}<input name={n} type="number" min="0" defaultValue={simInputs[n as keyof typeof simInputs]} inputMode="numeric" className={inputCls + " mt-1.5 font-normal"} /></label>)}
-                <div className="sm:col-span-2"><button className={primaryBtn} type="submit">Calculate</button></div>
-              </form>
-              <div aria-live="polite" className="self-start rounded-lg bg-paper px-4 py-3.5">
-                <p className="text-sm text-vault-muted">Break-even subscription</p>
-                <p className="mt-0.5 text-[1.6rem] font-semibold tabular-nums leading-tight">{formatTaka(sim.breakEvenSubscription)}<span className="text-sm font-normal text-vault-muted"> a month</span></p>
-                <div className="mt-3 border-t border-hairline pt-3">
-                  <Facts rows={[["Labour cost", formatTaka(sim.labour)], ["Possible saving", formatTaka(sim.potentialSaving)], ...(sim.netAtSubscription !== null ? [["Left after subscription", formatTaka(sim.netAtSubscription)] as [string, string]] : [])]} />
-                </div>
-              </div>
-            </div>
-            {sim.invalidInputs.length > 0 && <p role="alert" className="mt-4 rounded-lg border border-[#f0c1ba] bg-[#fdf1ef] px-3 py-2 text-sm text-[#7c1f15]">These inputs cannot be negative: {sim.invalidInputs.join(", ")}. They were calculated as 0 — enter 0 or more.</p>}
-            {sim.reductionClamped && <p role="note" className="mt-4 rounded-lg border border-[#ecd894] bg-[#fdf6e2] px-3 py-2 text-sm text-[#5c4200]">You entered a {reductionPct}% time reduction — calculated at {sim.effectiveReductionPct}% instead, because saved time cannot be {reductionPct > 100 ? "more than all the follow-up time there is" : "negative"}.</p>}
-            <p className="mt-4 text-xs leading-relaxed text-vault-muted">{sim.label}</p>
-            <Disclosure summary="Saving at other percentages"><Facts rows={sim.sensitivity.map((x) => [`${x.reductionPct}% less time`, formatTaka(x.potentialSaving)])} /></Disclosure>
-          </Card>
-        </WithRail>
+        <Section id="simulator" title="Is it worth it?" className="mt-10" actions={<Chip tone="muted">Your assumptions, not results</Chip>}>
+          <div className="pt-5"><Calculator start={start} /></div>
+        </Section>
+
+        <Card id="export" className="mt-10">
+          <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 py-2 sm:px-2">
+            <div className="flex min-w-0 items-start gap-3"><Icon name="download" className="mt-0.5 h-6 w-6 shrink-0 text-vault-gold" /><div>
+              <h2 className="text-[1.1rem] font-bold">Your data is yours</h2>
+              <p className="text-[0.95rem] text-vault-muted">Every record in one file, with a list to check that nothing is missing.</p></div></div>
+            <a className={secondaryBtn + " py-2 text-center max-sm:w-full"} href="/api/export/workspace">Download complete workspace export</a>
+          </div>
+        </Card>
+        <a href="/dashboard/impact" className="mt-4 inline-flex min-h-11 items-center text-[0.95rem] font-semibold text-vault-gold hover:text-vault-goldsoft">What your own records show: Impact →</a>
       </Page>
     </>
   );
 }
 
-const USAGE_LABEL: Record<string, string> = { shops: "Retailers", invoices: "Invoices", staff: "Team accounts", ai: "AI requests this month" };
-// The unpriced plan is named "Approved (pricing not set)": do not say it twice.
-const planLine = (name: string, price?: string) => `${name.replace(/ \(pricing not set\)$/, "")} · ${price === "Pricing not yet set" ? "no charge today" : price}`;
+const USAGE_LABEL: Record<string, string> = { shops: "Retailers", invoices: "Bills", staff: "Team accounts", ai: "AI requests this month" };

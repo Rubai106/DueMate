@@ -135,10 +135,10 @@ try {
     const list = await p.locator("main").innerText();
     record("1 setup", "Retailers lists both, most overdue first, with owed totals", list.indexOf(`Rahman Store ${tag}`) > -1 && list.includes("৳20,000") && list.includes("৳21,000"));
     await shot(p, "j1-retailers-1280");
-    await p.getByRole("link", { name: `Rahman Store ${tag}` }).click();
+    await p.getByRole("link", { name: `Rahman Store ${tag}`, exact: true }).click();
     await p.waitForURL(/\/dashboard\/shops\/\d+/);
     const prof = await p.locator("main").innerText();
-    record("1 setup", "the profile shows invoices, money by certainty and a next step", /Invoices\s*2 unpaid/.test(prof) && /Owed/.test(prof) && !/Waiting to be confirmed/.test(prof) && /Next step/.test(prof));
+    record("1 setup", "the profile shows invoices, money by certainty and a next step", /2 unpaid bills/.test(prof) && /Bills\s*2/.test(prof) && /Owed/.test(prof) && !/Waiting to be confirmed/.test(prof) && /Next step/.test(prof));
     await p.goto(base + "/dashboard", { waitUntil: "networkidle" });
     const todayText = await p.locator("main").innerText();
     const owed = (await q1("SELECT sum(greatest(accounting_remainder,0))::int AS n FROM invoice_financial_state f JOIN shops s ON s.id=f.shop_id WHERE s.distributor_id=$1 AND f.status<>'SETTLED'", [D1])).n;
@@ -419,6 +419,7 @@ try {
     const s = await state(id);
     record("5 payment", "concurrent verification counts once; 8,000 − 3,000 = 5,000 remaining", [c1.status, c2.status].includes(200) && ![c1.status, c2.status].includes(500) && Number(s.allocated_total) === 3000 && Number(s.accounting_remainder) === 5000, { c1: c1.status, c2: c2.status });
     await ow.p.goto(base + `/dashboard/shops/${shopA}`, { waitUntil: "networkidle" });
+    await ow.p.getByRole("tab", { name: /^Payments/ }).click();
     const prof = await ow.p.locator("main").innerText();
     record("5 payment", "the profile shows the verified payment and the new balance", /৳3,000[\s\S]{0,80}Verified/.test(prof) && prof.includes("৳17,000"), { payments: prof.slice(prof.indexOf("Payments"), prof.indexOf("Payments") + 200), has17: prof.includes("৳17,000") });
     await shot(ow.p, "j5-profile-after-payment-1280");
@@ -429,6 +430,7 @@ try {
   {
     const ow = await page(1280); await signIn(ow.p, owner);
     await ow.p.goto(base + `/dashboard/shops/${shopA}`, { waitUntil: "networkidle" });
+    await ow.p.getByRole("tab", { name: /^Promises/ }).click();
     await ow.p.getByRole("button", { name: "Add something we will do" }).click();
     await ow.p.locator("select[name=kind]").selectOption("corrected_invoice");
     await ow.p.getByLabel("Do it by").fill(plus(2).split("-").reverse().join("/")); // typed as people type it: day/month/year
@@ -561,6 +563,7 @@ try {
     const ow = await page(1280); await signIn(ow.p, owner);
     // 2 — opt-out: page, list, queue and API agree.
     await ow.p.goto(base + `/dashboard/shops/${opted}`, { waitUntil: "networkidle" });
+    await ow.p.getByRole("tab", { name: /^Contact/ }).click();
     let t = await ow.p.locator("main").innerText();
     const followDisabled = await ow.p.locator('span[role=link][aria-disabled=true]', { hasText: "Follow up" }).count();
     record("9 defects", "2: opted-out shop shows the restriction and disables Follow up / Record a visit / bill link", /Asked not to be contacted/.test(t) && followDisabled === 1 && /The link cannot be made or sent/.test(t));
@@ -569,6 +572,7 @@ try {
     await ow.p.goto(base + `/dashboard/retailers?show=nocontact`, { waitUntil: "networkidle" });
     record("9 defects", "2: Retailers lists them under Do not contact", (await ow.p.locator("main").innerText()).includes(`Opted Out Store ${tag}`));
     await ow.p.goto(base + `/dashboard/queue`, { waitUntil: "networkidle" });
+    await ow.p.getByRole("link", { name: /All unpaid bills/ }).click(); // one list is open at a time
     t = await ow.p.locator("main").innerText();
     // v0.27.0: the group headings are sentence case now (no CSS uppercase), and
     // the summary tiles above the list use the same words — so read the list
@@ -601,6 +605,7 @@ try {
     record("9 defects", "7: Payments flags the over-bill entry and does not offer a confirmation that must fail", /Larger than what the bill still owes/.test(t) && /Cannot confirm — larger than the bill/.test(t));
     // 5 + 7 — bKash pending and unallocated cash on the shop page.
     await ow.p.goto(base + `/dashboard/shops/${bk}`, { waitUntil: "networkidle" });
+    await ow.p.getByRole("tab", { name: /^Payments/ }).click();
     t = await ow.p.locator("main").innerText();
     record("9 defects", "5: the pending bKash attempt is visible, labelled not paid, and not counted", /Pending — not paid yet/.test(t) && /Started is not paid/.test(t) && /৳6,000/.test(t));
     record("9 defects", "5: the next step does not say 'nothing pending' while a bKash payment is in progress", !/This shop has a late bill/.test(t) && /bKash payment is in progress/.test(t));
@@ -608,6 +613,7 @@ try {
     await shot(ow.p, "j9-shop-bkash-1280");
     // 9 — copy link confirmation (inside contact hours; the server's window is open for journeys).
     await ow.ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+    await ow.p.getByRole("tab", { name: /^Contact/ }).click();
     await ow.p.getByRole("button", { name: "Copy link" }).click();
     await ow.p.getByText(/Copied the bill link for/).waitFor({ timeout: 10000 }).catch(() => {});
     t = await ow.p.locator("main").innerText();

@@ -278,7 +278,9 @@ test("promises page: shows the structured note, the photo link, and the no-evide
   assert.match(list, /Delivery evidence:/);
   assert.match(list, /View photo →/);
   assert.match(list, /No evidence recorded for this delivery/);
-  assert.match(page, /getDeliveryForPromise/);
+  // One query reads the latest delivery of every promise shown (promises-view.test.ts).
+  assert.match(page, /promiseFacts\(distributorId, \[\.\.\.locked, \.\.\.late\]\)/);
+  assert.match(page, /facts\.deliveries\.get\(p\.id\)/);
 });
 
 test("promise panel: the form asks for what, how many and condition — not free text", () => {
