@@ -3,6 +3,7 @@
 ## Unreleased — Every page answers
 
 - **Pictures you can press, on every page.** Money, lateness, promises and calls are bars, day strips and timelines. Pressing one opens or filters the real records behind it. A colour never stands alone: the words say it too.
+- **Names for an AI call can be in English.** They are filled in from your records and written in Bangla letters for the voice, and the form shows how the AI will say them.
 - **The AI call card is at the top of a bill's follow-up page** when a call can be planned. When it cannot, the card says why.
 - **Call history** (Follow-up): every AI call, staff call and visit in one list, with the result, the review state and, for AI calls, the written conversation. It can be filtered by day, kind and result, and exported by the owner or accountant.
 - **A dispute raised on an AI call is filed with its kind** (damaged or missing goods, wrong price, wrong total, return, duplicate bill), the shop's words and any amount they mentioned. The whole bill is paused at once. An amount heard on a call never changes the bill.

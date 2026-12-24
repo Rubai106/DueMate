@@ -20,6 +20,7 @@ const calls = await import("../lib/ai-call/calls.ts");
 const { dhakaTodayISO } = await import("../lib/dates.ts");
 const { addDaysISO } = await import("../lib/date-input.ts");
 const { billWords, amountWords, readAmount, dateWords } = await import("../lib/ai-call/bangla.mjs");
+const { banglaName } = await import("../lib/ai-call/names.mjs");
 const { decideProposalAsRetailer } = await import("../lib/commitments.ts");
 const { exportWorkspace } = await import("../lib/intelligence-db.ts");
 const today = dhakaTodayISO();
@@ -176,7 +177,7 @@ test("everything that must block a call blocks it when scheduling", async () => 
 
 test("bad input is refused", async () => {
   const { invoice } = await bill();
-  for (const m of [{ at: "nonsense" }, { at: new Date(Date.now() - 3600e3).toISOString() }, { at: new Date(Date.now() + 8 * 864e5).toISOString() }, { key: "x" }, { shopSpoken: "Rahim Store" }, { distributorSpoken: "" }, { invoiceId: "1" }, { invoiceId: 1e12 }])
+  for (const m of [{ at: "nonsense" }, { at: new Date(Date.now() - 3600e3).toISOString() }, { at: new Date(Date.now() + 8 * 864e5).toISOString() }, { key: "x" }, { shopSpoken: "12345" }, { distributorSpoken: "" }, { invoiceId: "1" }, { invoiceId: 1e12 }])
     assert.equal((await schedule(invoice, m)).s, 400, JSON.stringify(m));
   assert.equal((await http("", "POST", { invoiceId: invoice, key: randomUUID(), ...names }, { cookie: staff.cookie, noCsrf: true })).s, 403);
 });
@@ -342,6 +343,13 @@ test("conversations are erased after 90 days; the result stays", async () => {
   const { invoice } = await bill(), c = await dial(invoice); await end(c, promise());
   await pool.query("UPDATE ai_calls SET ended_at=now()-interval '91 days' WHERE id=$1", [c.id]); await calls.sweepAiCalls();
   const r = await row(c.id); assert.equal(r.transcript, null); assert.equal(r.outcome_amount, 5000);
+});
+
+test("names may be typed in English or Bangla; the voice always gets Bangla letters", async () => {
+  for (const [en, b] of [["Rahim Store", "রহিম স্টোর"], ["Karim Traders", "করিম ট্রেডার্স"], ["M/S Haque & Sons Ltd.", "মেসার্স হক অ্যান্ড সন্স লিমিটেড"], ["TEST-E2E-20261221-2108 Shop", "টেস্ট ই ২ ই শপ"], ["DueMate sample distributor", "ডিউমেট স্যাম্পল ডিস্ট্রিবিউটর"], ["রহিম Store", "রহিম স্টোর"], ["রহিম স্টোর", "রহিম স্টোর"], ["20261221", ""]]) assert.equal(banglaName(en), b, en);
+  for (const n of ["Tarek", "Zaman", "Nurul", "Shukla", "Quader", "Wahid", "Yasin", "Xyz", "O'Neil"]) assert.match(banglaName(n), /^[\u0980-\u09ff ]+$/, n);
+  const a = await bill(), r = await schedule(a.invoice, { distributorSpoken: "Karim Traders", shopSpoken: "Rahim Store" });
+  assert.equal(r.s, 201); assert.deepEqual((await one("SELECT brief FROM ai_calls WHERE invoice_id=$1", [a.invoice])).brief, { distributor: "করিম ট্রেডার্স", shop: "রহিম স্টোর" });
 });
 
 test("numbers the voice says", () => {

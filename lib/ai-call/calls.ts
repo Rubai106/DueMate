@@ -25,6 +25,7 @@ import { MAX_PROMISE_DAYS_AHEAD } from "../rules.ts";
 import { callingGate } from "../workspace.ts";
 import { billWords, MAX_SPOKEN } from "./bangla.mjs";
 import { formatTaka } from "../format.ts";
+import { banglaName } from "./names.mjs";
 import { Dialogue, readProblem } from "./dialogue.mjs";
 import { PROTECTIVE, type AiCallView, type CallOutcome, type Line, type StationState } from "./labels.ts";
 
@@ -82,12 +83,15 @@ export async function aiCallBlock(tenant: number, c: FollowUpCase, at: Date, exc
 const SPOKEN = /^(?:[\u0980-\u09ff .,-]|\u200c|\u200d){2,60}$/;
 const cleanName = (v: unknown) => (typeof v === "string" ? v.normalize("NFC").trim().replace(/\s+/g, " ") : "");
 
-/** Names used last time, or the records' own names when already in Bangla. */
+/** Bangla is kept as typed; anything with other letters is written in Bangla. */
+const spoken = (v: unknown) => { const n = cleanName(v); return SPOKEN.test(n) ? n : n.length > 60 ? "" : banglaName(n); };
+
+/** Names used last time, or the records' own names in Bangla letters. */
 export async function spokenNames(tenant: number, shopId: number, shopName: string): Promise<{ distributor: string; shop: string }> {
   const [w, last] = await Promise.all([getWorkspace(tenant), getPool().query(`SELECT
       (SELECT brief->>'distributor' FROM ai_calls WHERE distributor_id=$1 ORDER BY id DESC LIMIT 1) AS d,
       (SELECT brief->>'shop' FROM ai_calls WHERE distributor_id=$1 AND shop_id=$2 ORDER BY id DESC LIMIT 1) AS s`, [tenant, shopId])]);
-  const own = (n: string) => (SPOKEN.test(cleanName(n)) ? cleanName(n) : "");
+  const own = (n: string) => { const b = banglaName(cleanName(n)); return SPOKEN.test(b) ? b : ""; };
   return { distributor: last.rows[0].d ?? own(w?.name ?? ""), shop: last.rows[0].s ?? own(shopName) };
 }
 
@@ -99,8 +103,8 @@ export async function scheduleAiCall(tenant: number, actor: number, raw: unknown
   const now = new Date(), at = b.at === null || b.at === undefined ? now : new Date(String(b.at));
   if (!Number.isFinite(at.getTime()) || at.getTime() < now.getTime() - 60_000 || at.getTime() > now.getTime() + 7 * 864e5)
     return bad("Choose a time from now up to 7 days ahead.");
-  const brief = { distributor: cleanName(b.distributorSpoken), shop: cleanName(b.shopSpoken) };
-  if (!SPOKEN.test(brief.distributor) || !SPOKEN.test(brief.shop)) return bad("Write both names in Bangla letters, so the voice can say them.");
+  const brief = { distributor: spoken(b.distributorSpoken), shop: spoken(b.shopSpoken) };
+  if (!SPOKEN.test(brief.distributor) || !SPOKEN.test(brief.shop)) return bad("Write both names, in English or Bangla, up to 60 letters.");
   const prior = (await getPool().query("SELECT id, invoice_id FROM ai_calls WHERE distributor_id=$1 AND scheduled_by=$2 AND request_key=$3", [tenant, actor, b.key])).rows[0];
   if (prior) return prior.invoice_id === b.invoiceId ? { status: 200, id: prior.id, duplicate: true } : bad("This request was already used. Refresh.", 409);
   await sweepAiCalls();

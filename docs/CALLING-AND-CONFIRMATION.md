@@ -79,7 +79,7 @@ Off by default. The card **AI call** appears on the follow-up page only when `AI
 
 **The steps**
 
-1. Staff press **Schedule AI call**, choose now or a time up to 7 days ahead, and check how both names are said in Bangla.
+1. Staff press **Schedule AI call**, choose now or a time up to 7 days ahead, and check both names. They may be typed in English or Bangla; DueMate shows how the AI will say them.
 2. Just before dialling, the server checks everything again. If anything changed, no call is made and the card says why.
 3. The AI says it is an AI and who it calls for. It does not mention the bill until the person says they are the owner or handle the accounts.
 4. The card shows Scheduled, Calling, Ringing, Connected and the words as they are heard. Staff can hang up.
