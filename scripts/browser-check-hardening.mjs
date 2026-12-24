@@ -108,7 +108,7 @@ async function signIn(page, user, password) {
 const pages = [
   { name: "business", path: "/dashboard/business", heading: /business readiness|plan/i },
   { name: "impact", path: "/dashboard/impact", heading: /what the records actually show|impact/i },
-  { name: "evidence", path: "/dashboard/evidence", heading: /why is this amount still owed|evidence/i },
+  { name: "evidence", path: "/dashboard/evidence", heading: /history of a bill/i },
 ];
 const adminPage = { name: "admin", path: "/admin", heading: /staff accounts|plan/i };
 const partnerCandidates = process.env.PARTNER_PATH

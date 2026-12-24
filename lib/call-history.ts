@@ -56,18 +56,18 @@ export interface CallRow {
   key: string; id: number; kind: Kind; shopId: number; shop: string; invoiceId: number | null; number: string | null;
   /** When it happened; for a planned call, when it is due. */
   at: string; day: string; who: string; how: string; group: Group | null; tone: RowTone; result: string;
-  amount: number | null; date: string | null; note: string | null; review: { text: string; tone: "ok" | "warn" | "info" | "muted"; href?: string } | null;
+  amount: number | null; /** The date the shop named. */ date: string | null; /** The day we chose to try again. */ next: string | null; note: string | null; review: { text: string; tone: "ok" | "warn" | "info" | "muted"; href?: string } | null;
   lines: Line[]; seconds: number | null; planned: boolean; live: boolean;
 }
 
 // $1 = the workspace, everywhere. `happened`: a contact was really tried, so a
 // planned, cancelled or never placed call is not one.
 const EVENTS = `
-  SELECT 'f' AS src, r.id::bigint AS id, CASE WHEN r.channel='in_person' THEN 'visit' ELSE 'staff' END AS kind, i.shop_id, r.invoice_id, r.created_at AS at,
+  SELECT 'f' AS src, r.id::bigint AS id, CASE WHEN r.channel IN ('in_person','visit') THEN 'visit' ELSE 'staff' END AS kind, i.shop_id, r.invoice_id, r.created_at AS at,
     'f:' || r.result AS code, true AS happened, false AS planned, r.actor_id AS user_id,
-    CASE WHEN r.channel='in_person' AND r.initiated_by='retailer' THEN 'They came to us' WHEN r.channel='in_person' THEN 'In person'
+    CASE WHEN r.channel='in_person' AND r.initiated_by='retailer' THEN 'They came to us' WHEN r.channel='in_person' THEN 'In person' WHEN r.channel='visit' THEN 'Visit'
          WHEN r.initiated_by='retailer' THEN 'They called us' ELSE 'Phone' END AS how,
-    coalesce(r.amount, p.amount) AS amount, coalesce(p.promised_date, r.review_on)::text AS date, coalesce(nullif(r.detail,''), nullif(r.note,'')) AS note,
+    coalesce(r.amount, p.amount) AS amount, p.promised_date::text AS date, r.review_on::text AS next_on, coalesce(nullif(r.detail,''), nullif(r.note,'')) AS note,
     p.status AS proposal, NULL::text AS review, NULL::int AS seconds
   FROM follow_up_reviews r JOIN invoices i ON i.id=r.invoice_id LEFT JOIN commitment_proposals p ON p.id=r.proposal_id AND p.distributor_id=$1
   WHERE r.distributor_id=$1
@@ -76,7 +76,7 @@ const EVENTS = `
       WHERE v.distributor_id=$1 AND v.shop_id=i.shop_id AND v.invoice_id=r.invoice_id AND v.recorded_by=r.actor_id AND v.created_at=r.created_at))
   UNION ALL
   SELECT 'v', v.id, 'visit', v.shop_id, v.invoice_id, v.created_at, 'v:' || v.outcome, true, false, v.recorded_by, 'Visit',
-    v.proposed_amount, v.proposed_date::text, nullif(v.note,''), NULL, CASE WHEN v.reviewed_at IS NULL THEN 'open' ELSE 'reviewed' END, NULL
+    v.proposed_amount, v.proposed_date::text, NULL, nullif(v.note,''), NULL, CASE WHEN v.reviewed_at IS NULL THEN 'open' ELSE 'reviewed' END, NULL
   FROM field_visits v WHERE v.distributor_id=$1
   UNION ALL
   SELECT 'a', a.id, 'ai', a.shop_id, a.invoice_id,
@@ -84,7 +84,7 @@ const EVENTS = `
     'a:' || CASE WHEN a.status IN ('calling','ringing','connected') THEN 'live' WHEN a.outcome IS NOT NULL THEN a.outcome
                  WHEN a.status='cancelled' AND a.connected_at IS NOT NULL THEN 'cut' ELSE a.status END,
     a.dialled_at IS NOT NULL, a.status='scheduled', a.scheduled_by, 'Phone', a.outcome_amount,
-    coalesce(a.outcome_date, r.review_on)::text, coalesce(a.outcome_words, a.status_note), p.status, a.review,
+    a.outcome_date::text, r.review_on::text, coalesce(a.outcome_words, a.status_note), p.status, a.review,
     CASE WHEN a.connected_at IS NOT NULL AND a.ended_at IS NOT NULL THEN round(extract(epoch FROM a.ended_at - a.connected_at))::int END
   FROM ai_calls a LEFT JOIN follow_up_reviews r ON r.distributor_id=$1 AND r.invoice_id=a.invoice_id AND r.request_key=a.review_key
     LEFT JOIN commitment_proposals p ON p.id=r.proposal_id AND p.distributor_id=$1
@@ -95,7 +95,7 @@ const EVENTS = `
                  WHEN c.twilio_sid='' THEN 'not_placed' WHEN c.outcome='no_answer' OR c.status='no-answer' THEN 'no_answer' WHEN c.status='busy' THEN 'busy'
                  WHEN c.outcome='failed' OR c.status IN ('failed','canceled') THEN 'failed' WHEN c.outcome='completed' OR c.status='completed' THEN 'completed'
                  WHEN c.created_at > now() - interval '1 hour' THEN 'live' ELSE 'unknown' END,
-    c.twilio_sid<>'', false, NULL, 'Phone', NULL, NULL, NULL, NULL, NULL, nullif(c.duration,0)
+    c.twilio_sid<>'', false, NULL, 'Phone', NULL, NULL, NULL, NULL, NULL, NULL, nullif(c.duration,0)
   FROM calls c JOIN shops cs ON cs.id=c.shop_id AND cs.distributor_id=$1`;
 const FROM = `FROM (${EVENTS}) e JOIN shops s ON s.id=e.shop_id AND s.distributor_id=$1 LEFT JOIN invoices i ON i.id=e.invoice_id`;
 
@@ -122,6 +122,14 @@ export interface CallCounts { total: number; kinds: Record<"all" | Kind | "plann
 /** Tabs are counted inside the chosen result, results inside the chosen tab,
  *  so every number is the length of the list it opens. */
 export async function callCounts(tenant: number, f: CallFilter = {}): Promise<CallCounts> {
+  // Planned calls have not happened on any day, so that tab leaves the day out.
+  if (f.day) {
+    const [day, all] = await Promise.all([countIn(tenant, f), countIn(tenant, { ...f, day: undefined })]);
+    return { ...day, kinds: { ...day.kinds, planned: all.kinds.planned } };
+  }
+  return countIn(tenant, f);
+}
+async function countIn(tenant: number, f: CallFilter): Promise<CallCounts> {
   const { args, where } = base(tenant, f);
   const rows = (await getPool().query(`SELECT e.kind, e.planned, e.code, count(*)::int AS n ${FROM} ${where} GROUP BY 1,2,3`, args)).rows as { kind: Kind; planned: boolean; code: string; n: number }[];
   const inKind = (r: (typeof rows)[number], k?: CallFilter["kind"]) => !k || (k === "planned" ? r.planned : r.kind === k);
@@ -133,7 +141,7 @@ export async function callCounts(tenant: number, f: CallFilter = {}): Promise<Ca
 }
 
 type Raw = { src: Source; id: string; kind: Kind; shop_id: number; shop: string; invoice_id: number | null; number: string | null; at: Date; day: string; code: string; username: string | null;
-  how: string; amount: number | null; date: string | null; note: string | null; proposal: string | null; review: string | null; seconds: number | null; planned: boolean };
+  how: string; amount: number | null; date: string | null; next_on: string | null; note: string | null; proposal: string | null; review: string | null; seconds: number | null; planned: boolean };
 const PROPOSAL: Record<string, CallRow["review"]> = { awaiting_retailer: { text: "Waiting for the shop to confirm", tone: "info" }, confirmed: { text: "The shop confirmed", tone: "ok" },
   declined: { text: "The shop said no", tone: "muted" }, withdrawn: { text: "Withdrawn", tone: "muted" }, superseded: { text: "Replaced by new terms", tone: "muted" }, expired: { text: "Ran out unanswered", tone: "muted" } };
 function reviewOf(r: Raw): CallRow["review"] {
@@ -145,7 +153,7 @@ function reviewOf(r: Raw): CallRow["review"] {
   return null;
 }
 
-/** Newest first. `limit` above one page is for the CSV file only. */
+/** Newest first. A bigger `limit` is for the CSV file: it leaves the conversations out. */
 export async function callHistory(tenant: number, f: CallFilter = {}, page = 1, limit = CALLS_PER_PAGE): Promise<CallRow[]> {
   const { args, where } = narrowed(tenant, f), pool = getPool();
   const raw = (await pool.query(`SELECT e.*, s.name AS shop, i.number, u.username, to_char(e.at AT TIME ZONE 'Asia/Dhaka','YYYY-MM-DD') AS day
@@ -165,7 +173,7 @@ export async function callHistory(tenant: number, f: CallFilter = {}, page = 1, 
     const [group, result] = of(r.code);
     return { key: r.src + r.id, id: Number(r.id), kind: r.kind, shopId: r.shop_id, shop: r.shop, invoiceId: r.invoice_id, number: r.number, at: r.at.toISOString(), day: r.day,
       who: r.src === "a" ? "AI call" : r.src === "c" ? "Automatic call" : r.username ?? "Staff", how: r.how, group, tone: GROUPS.find((g) => g.key === group)?.tone ?? "info", result,
-      amount: r.amount === null ? null : Number(r.amount), date: r.date, note: r.note, review: reviewOf(r), lines: said.get(r.src + r.id) ?? [], seconds: r.seconds, planned: r.planned, live: r.code.endsWith(":live") };
+      amount: r.amount === null ? null : Number(r.amount), date: r.date, next: r.next_on, note: r.note, review: reviewOf(r), lines: said.get(r.src + r.id) ?? [], seconds: r.seconds, planned: r.planned, live: r.code.endsWith(":live") };
   });
 }
 

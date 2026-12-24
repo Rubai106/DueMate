@@ -45,8 +45,8 @@ function Said({ r }: { r: CallRow }) {
 }
 
 function Row({ r, today, aiOn }: { r: CallRow; today: string; aiOn: boolean }) {
-  const terms = [r.amount !== null && formatTaka(r.amount), r.date && r.group !== "none" && r.group !== "later" && `on ${formatDateBD(r.date)}`].filter(Boolean).join(" ");
-  const next = r.date && (r.group === "none" || r.group === "later") ? `Next try ${r.date === today ? "today" : formatDateBD(r.date)}` : "";
+  const terms = [r.amount !== null && formatTaka(r.amount), r.date && `on ${formatDateBD(r.date)}`].filter(Boolean).join(" ");
+  const next = r.next ? `Next try ${r.next === today ? "today" : formatDateBD(r.next)}` : "";
   const by = r.kind === "ai" ? r.who : `${displayUsername(r.who)} · ${r.how}`;
   const note = r.lines.length && r.kind === "ai" ? "" : r.note;
   return (

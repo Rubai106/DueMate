@@ -50,6 +50,11 @@ test("J-P2-03: every text input/select uses the shared input (so every input rin
       if (rel === "DateInput.tsx" && cls.startsWith("className")) continue;
       // v0.28.0: hidden inputs carry a form value and are never focusable.
       if (/^<input type="hidden"/.test(chunk)) continue;
+      // A radio drawn as a pill: the input is visually hidden, so its label must show the ring.
+      if (/^<input type="radio"/.test(chunk) && cls === "sr-only") {
+        assert.match(src.slice(Math.max(0, m.index! - 500), m.index), /has-\[:focus-visible\]:ring-2/, `${rel}: the pill around a hidden radio shows focus`);
+        continue;
+      }
       assert.match(cls, /inputCls/, `${rel} has a text input/select not using the shared inputCls (${cls.slice(0, 60)})`);
     }
   }

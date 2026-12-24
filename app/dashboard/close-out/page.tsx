@@ -5,7 +5,8 @@ import { Split, type Part } from "../charts";
 import PickLink from "../PickLink";
 import Waterfall, { type Step } from "./Waterfall";
 import { dashboardSession } from "../tenant";
-import { captureSnapshot, closeOutReport, listSnapshots } from "@/lib/intelligence-db";
+import { captureSnapshot, closeOutReport } from "@/lib/intelligence-db";
+import { firstSavedDay } from "@/lib/insights";
 import { canExport, canViewOfficeReports } from "@/lib/roles";
 import { formatTaka } from "@/lib/format";
 import { dhakaToday } from "@/lib/api-helpers";
@@ -56,7 +57,7 @@ export default async function CloseOutPage({ searchParams }: { searchParams: SP 
   // One tap per usual period. Movements are counted after the opening date, so a
   // calendar month opens on the last day of the month before it.
   const monthOpen = addDaysISO(today.slice(0, 8) + "01", -1);
-  const firstSaved = String((await listSnapshots(distributorId, 200)).at(-1)?.business_date ?? "").slice(0, 10);
+  const firstSaved = await firstSavedDay(distributorId) ?? "";
   const choices: [string, string, string][] = [
     ["Last 7 days", addDaysISO(today, -7), today], ["Last 30 days", addDaysISO(today, -30), today],
     ["This month", monthOpen, today], ["Last month", addDaysISO(monthOpen.slice(0, 8) + "01", -1), monthOpen],

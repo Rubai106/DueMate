@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — Every page answers
+
+- **Pictures you can press, on every page.** Money, lateness, promises and calls are bars, day strips and timelines. Pressing one opens or filters the real records behind it. A colour never stands alone: the words say it too.
+- **Call history** (Follow-up): every AI call, staff call and visit in one list, with the result, the review state and, for AI calls, the written conversation. It can be filtered by day, kind and result, and exported by the owner or accountant.
+- **Find box** on every dashboard page (Ctrl K): shops, bills, common jobs and pages. Moving between pages no longer reloads the site.
+- **Home page you can try:** the shop agrees, the SR reports, the owner confirms, and the balance moves only at the last step. The plan chooser follows your number of shops. The page is shorter and no longer loads a 3D library.
+- **Rebuilt:** shop profile, adding and importing, bill history, daily totals, routes, team, plan, help, receipt check, statement, the shop's own bill page and the platform console.
+- **Fixed on the server:** a promise cannot be marked broken before its date; the same cash cannot be reported twice beyond what is owed; two people cannot open the same review case; a case cannot be given to an SR, who has no dashboard; malformed ids get a clear answer instead of an error; wrong current passwords are limited.
+- No permission, contact rule or database change.
+
 ## Unreleased — Clear pages
 
 - **No more holes in the middle.** Payments, Agreements, Problems, Late bills, Credit notes and Daily totals are now one full-width column: the figures, what needs a decision, then the list.

@@ -6,7 +6,7 @@ DueMate has six places. You see only the ones your role needs.
 |---|---|---|
 | **Today** | Where the money stands, and what needs a person today | Everyone |
 | **Retailers** | Find a retailer, add retailers and invoices, import a file | Everyone |
-| **Follow-up** | Who to contact next; call or visit; record what happened; routes and field visits; practice | Everyone |
+| **Follow-up** | Who to contact next; call or visit; record what happened; call history; routes and field visits; practice | Everyone |
 | **Agreements** | Commitments (proposals, confirmed, missed, what we promised) and disputes | Everyone |
 | **Money** | Verify and record payments, credit notes, overdue ageing, close-out and export | Payments and credit notes: everyone; reports: owner and accountant |
 | **Settings** | Business details, setup steps, integrations, team, plan | Owner |
@@ -53,6 +53,10 @@ Choose **Follow up** and follow [Calling, recording and retailer confirmation](C
 4. Come back and record what happened.
 
 If terms were agreed, send the retailer's review link, or on a visit let them answer on your device.
+
+**Follow-up → Call history** lists every AI call, staff call and visit, newest first, with what the shop said and whether someone has checked it. Choose a day, a kind or a result; open an AI call to read the conversation. Owners and accountants can save the list as a CSV file. What an AI call reports is a proposal: it never changes a bill or a payment.
+
+**Find a shop or bill** is at the top of every page (or press Ctrl K). Type a shop name, a phone number or a bill number, or the name of a page.
 
 **A retailer's profile** (from Retailers, the queue, or any name) has everything about them in one place:
 - status chips and one notice per restriction (do not contact, invalid phone, outside contact hours);

@@ -167,7 +167,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
         <caption className="sr-only">Bills, unpaid first. The bar shows how much of each bill is paid.</caption>
         <thead><tr>
           <th scope="col" className={`${thCls} pl-0`}>Bill</th><th scope="col" className={thCls}>Due</th><th scope="col" className={thCls}>State</th>
-          <th scope="col" className={`${thCls} w-[30%]`}>Paid + credited</th><th scope="col" className={`${thCls} text-right`}>Bill amount</th>
+          <th scope="col" className={`${thCls} w-[30%]`}>Paid and still owed</th><th scope="col" className={`${thCls} text-right`}>Bill amount</th>
           <th scope="col" className={`${thCls} pr-0 text-right`}>Still owed</th></tr></thead>
         <tbody>{p.invoices.map((i) => (
           <tr key={i.id} className="[&:last-child>td]:border-b-0 hover:bg-[#f7f9f8] [&>td]:align-middle">

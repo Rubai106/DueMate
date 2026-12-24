@@ -24,6 +24,7 @@ export default function WorkView({ choices, show, searching, whole, children }: 
     if (whole) window.history.replaceState(null, "", c.href); else start(() => router.push(c.href, { scroll: false }));
   };
   const only = !whole || typing || on === "all" ? "" : { now: "[&_[data-group]:not([data-group=now])]:hidden", waiting: "[&_[data-group]:not([data-group=waiting])]:hidden", blocked: "[&_[data-group]:not([data-group=blocked])]:hidden" }[on];
+  const none = whole && !typing && !searching && choices.find((c) => c.key === on)?.count === 0;
   return (
     <>
       <nav aria-label="Choose a list" className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -42,6 +43,7 @@ export default function WorkView({ choices, show, searching, whole, children }: 
       {/* A list whose rows are all filtered out goes with its heading. */}
       <div aria-busy={busy} onInput={(e) => { const t = e.target as HTMLInputElement; if (whole && t.type === "search") setTyping(!!t.value.trim()); }}
         className={`transition-opacity [&_[data-group]:not(:has([data-find]:not([hidden])))]:hidden ${busy ? "opacity-50" : ""} ${only}`}>{children}</div>
+      {none && <p role="status" className="mt-6 rounded-2xl border border-hairline px-5 py-8 text-[0.95rem]">Nothing in this list. <button type="button" onClick={() => setOn("all")} className="min-h-11 font-semibold text-vault-gold hover:text-vault-goldsoft">See all unpaid bills</button></p>}
     </>
   );
 }

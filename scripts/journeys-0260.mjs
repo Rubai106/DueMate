@@ -175,7 +175,7 @@ try {
     if (!canCallNow) record("2 phone", "SKIPPED: call-only checks need 06:00–23:00 Dhaka (quiet hours now)", true, { skipped: true, hour });
     if (canCallNow) {
     await p.goto(base + `/dashboard/queue?find=J-${TAG}-1`, { waitUntil: "networkidle" });
-    record("2 phone", "the queue row says why it is listed and that it is ready to call", /overdue by 12 days/.test(await p.locator("main").innerText()) && /Ready to call/.test(await p.locator("main").innerText()));
+    record("2 phone", "the queue row says why it is listed and that it is ready to call", /\b12 days\b/.test(await p.locator("main").innerText()) && /Ready to call/.test(await p.locator("main").innerText()));
     await p.getByRole("link", { name: "Follow up", exact: true }).first().click();
     await p.waitForURL(/\/dashboard\/follow-up\/\d+/);
     const brief = await p.locator("section[aria-label='Before you contact them']").innerText();

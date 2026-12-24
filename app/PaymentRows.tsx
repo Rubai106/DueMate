@@ -1,4 +1,5 @@
 "use client";
+import { inputCls } from "@/lib/ui";
 import { useEffect, useState } from "react";
 import { dayName } from "@/lib/day-words";
 import { formatTaka } from "@/lib/format";
@@ -50,7 +51,7 @@ export default function PaymentRows({ rows, received = {}, plain = false }: { ro
               <button key={s} type="button" aria-pressed={state === s} onClick={() => setState(state === s ? "" : s)} className={chip(state === s)}>{s} <span className="font-normal tabular-nums">{inDay.filter((r) => r.state === s).length}</span></button>))}
           </div>
           {rows.length > FIRST && <input type="search" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Find a payment by shop or bill" placeholder="Shop or bill number"
-            className="min-h-11 w-full rounded-lg border border-hairline bg-surface px-3.5 text-[0.95rem] focus:border-vault-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold sm:w-56" />}
+            className={`${inputCls} min-h-11 sm:!w-56`} />}
         </div>
       )}
       {match.length === 0 && <p role="status" className="border-t border-hairline py-6 text-[0.95rem] text-vault-muted">{day && !q && !state ? "The payments of this day are further back than this list." : "No payment matches."}</p>}

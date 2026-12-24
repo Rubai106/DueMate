@@ -46,7 +46,7 @@ try {
   const v = await open(1280, 900);
   await go(v, "/"); await shot(v, "01-home-en");
   record("home page: no test wording", !WORDS.test(await v.locator("body").innerText()), (await v.locator("body").innerText()).match(WORDS));
-  await v.getByRole("link", { name: "বাংলা" }).click(); await v.waitForURL(/lang=bn/);
+  await v.getByRole("banner").getByRole("link", { name: "বাংলা" }).click(); await v.waitForURL(/lang=bn/);
   record("home page opens in Bangla", /কার কাছে কত বাকি/.test(await main(v)));
   const m = await open(360);
   for (const u of ["/", "/?lang=bn", "/help", "/help?lang=bn", "/register", "/login"]) { await go(m, u); record(`${u} fits a 360px phone`, await fits(m)); await shot(m, `02-phone${u.replace(/\W+/g, "-")}`); }

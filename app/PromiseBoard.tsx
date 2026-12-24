@@ -51,6 +51,8 @@ export default function PromiseBoard({ today, agreed, waiting, missed, missedTot
       <p className="mt-1 max-w-xl text-[0.95rem] text-vault-muted">When a shop says when it will pay, save the date in Follow-up. It appears here on its day.</p>
       <a href="/dashboard/queue" className={`${primaryBtn} mt-4`}>Open Follow-up</a>
     </section>);
+  // Older missed dates are counted but not drawn; every sum here says so.
+  const cut = missedTotal > missed.length ? `Latest ${missed.length} of ${missedTotal} shown` : "";
   const chosen = days.find((d) => d.iso === day), shownN = A.length + W.length + M.length;
   const pill = (on: boolean) => `inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 text-[0.88rem] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold ${on ? "border-accent-deep bg-accent-deep text-white" : "border-hairline bg-surface hover:border-vault-gold"}`;
   return (
@@ -85,13 +87,13 @@ export default function PromiseBoard({ today, agreed, waiting, missed, missedTot
       {(day || kind) && (
         <div role="status" className="-mb-6 -mt-5 flex flex-wrap items-center justify-between gap-x-4">
           <span className="text-[0.98rem]"><b className="font-semibold">{chosen ? dayName(chosen.iso) : day === "before" ? "Earlier" : day === "after" ? "Later" : KIND[kind as Kind][0]}</b>
-            <span className="text-vault-muted"> · {shownN === 0 ? "nothing promised" : `${shownN} promise${shownN === 1 ? "" : "s"}, ${formatTaka([...A, ...W, ...M].reduce((n, p) => n + p.amount, 0))}`}</span></span>
+            <span className="text-vault-muted"> · {shownN === 0 ? "nothing promised" : `${shownN} promise${shownN === 1 ? "" : "s"}, ${formatTaka([...A, ...W, ...M].reduce((n, p) => n + p.amount, 0))}`}{cut && M.length > 0 && ` · ${cut.toLowerCase()}`}</span></span>
           <button type="button" onClick={() => { setDay(""); setKind(""); }} className="min-h-11 text-sm font-semibold text-vault-gold hover:text-vault-goldsoft">Show everything</button>
         </div>)}
       {W.length > 0 && <Section id="proposals" tone="muted" title="Waiting for the shop’s yes" count={W.length}><ProposalList rows={W} /></Section>}
       {(A.length > 0 || (!day && !kind)) && <Section id="confirmed" tone="info" title="Agreed dates" count={A.length}><ConfirmedCommitments rows={A} /></Section>}
       {M.length > 0 && (
-        <Section id="missed" tone="stop" title="Date passed" count={day ? M.length : missedTotal} actions={!day && missedTotal > M.length ? <span className="text-[0.85rem] text-vault-muted">Latest {M.length} shown</span> : undefined}>
+        <Section id="missed" tone="stop" title="Date passed" count={day ? M.length : missedTotal} actions={cut ? <span className="text-[0.85rem] text-vault-muted">{cut}</span> : undefined}>
           <PromiseTable caption="Missed commitments">
             {M.map((p) => (
               <PromiseRow key={p.id} p={p} today={today} kind="missed" notes={p.marked ? <span className="block text-[0.85rem] text-vault-muted">Marked missed</span> : undefined}>

@@ -6,13 +6,15 @@ export interface ReceivedDay { day: string; amount: number; count: number }
 /** Verified money received on each day, both ends included. Counts exactly
  *  what verifiedReceived() in lib/money.ts counts (owner-confirmed allocations
  *  by the date the money arrived), split by day, so the days add up to its
- *  total. A day without money is there with 0. */
+ *  total. Cash put on several bills is one payment. A day without money is
+ *  there with 0. */
 export async function receivedByDay(tenant: number, fromISO: string, toISO: string): Promise<ReceivedDay[]> {
   const { rows } = await getPool().query(
     `SELECT d.day::date::text AS day, coalesce(r.amount,0)::bigint AS amount, coalesce(r.count,0)::int AS count
        FROM generate_series($2::date::timestamp, $3::date::timestamp, interval '1 day') AS d(day)
-       LEFT JOIN (SELECT a.paid_at::date AS day, sum(a.amount) AS amount, count(*) AS count
+       LEFT JOIN (SELECT a.paid_at::date AS day, sum(a.amount) AS amount, count(DISTINCT coalesce(ca.payment_id, a.id)) AS count
                     FROM allocated_payments a JOIN invoices i ON i.id = a.invoice_id
+                    LEFT JOIN cash_assignments ca ON ca.allocation_payment_id = a.id
                    WHERE i.distributor_id = $1 AND a.paid_at BETWEEN $2::date AND $3::date
                    GROUP BY a.paid_at::date) r ON r.day = d.day::date
       ORDER BY d.day`,
@@ -46,4 +48,17 @@ export async function agreedDates(tenant: number, todayISO: string, toISO: strin
     list: coming.rows.map((r) => ({ id: Number(r.id), day: String(r.day), amount: Number(r.amount), number: String(r.number), shopId: Number(r.shop_id), shopName: String(r.name) })),
     missed: { count: Number(missed.rows[0]?.count ?? 0), amount: Number(missed.rows[0]?.amount ?? 0) },
   };
+}
+
+/** What one SR noted today: every visit, not only the ones on the screen. */
+export async function visitsToday(tenant: number, userId: number, todayISO: string): Promise<{ count: number; shopIds: number[] }> {
+  const { rows } = await getPool().query(
+    `SELECT shop_id, count(*)::int AS n FROM field_visits
+      WHERE distributor_id = $1 AND recorded_by = $2 AND (created_at AT TIME ZONE 'Asia/Dhaka')::date = $3::date GROUP BY shop_id`, [tenant, userId, todayISO]);
+  return { count: rows.reduce((n, r) => n + Number(r.n), 0), shopIds: rows.map((r) => Number(r.shop_id)) };
+}
+
+/** The first day a snapshot of what is owed was kept. */
+export async function firstSavedDay(tenant: number): Promise<string | null> {
+  return (await getPool().query("SELECT min(business_date)::text AS day FROM receivables_snapshots WHERE distributor_id = $1", [tenant])).rows[0].day;
 }

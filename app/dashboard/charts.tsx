@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { formatTaka } from "@/lib/format";
+import { formatCount, formatTaka } from "@/lib/format";
+import { inputCls } from "@/lib/ui";
 import type { Tone } from "./kit";
 
 // Small charts drawn with plain elements: no library. Every one answers to
@@ -107,7 +108,7 @@ export function Meter({ label, value, max, say }: { label: string; value: number
   const part = max ? Math.min(1, value / max) : 0;
   return (
     <div>
-      <div className="flex items-baseline justify-between gap-3 text-[0.95rem]"><span className="font-medium">{label}</span><span className="font-mono tabular-nums"><b className="font-bold">{value.toLocaleString("en-IN")}</b><span className="text-vault-muted">{max ? ` of ${max.toLocaleString("en-IN")}` : say ? ` ${say}` : ""}</span></span></div>
+      <div className="flex items-baseline justify-between gap-3 text-[0.95rem]"><span className="font-medium">{label}</span><span className="font-mono tabular-nums"><b className="font-bold">{formatCount(value)}</b><span className="text-vault-muted">{max ? ` of ${formatCount(max)}` : say ? ` ${say}` : ""}</span></span></div>
       {max !== null && <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.min(value, max)} className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#e8eeeb]"><div className={`bar-x h-full rounded-full ${part >= 0.9 ? FILL.warn : FILL.ok}`} style={{ width: `${Math.max(part * 100, value > 0 ? 2 : 0)}%` }} /></div>}
     </div>
   );
@@ -126,7 +127,7 @@ export function QuickFilter({ list, label, placeholder, noun = "row" }: { list: 
   });
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <input type="search" value={text} onChange={(e) => setText(e.target.value)} aria-label={label} placeholder={placeholder ?? label} className="min-h-11 w-full rounded-lg border border-hairline bg-surface px-3.5 text-[0.95rem] focus:border-vault-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold sm:w-72" />
+      <input type="search" value={text} onChange={(e) => setText(e.target.value)} aria-label={label} placeholder={placeholder ?? label} className={`${inputCls} min-h-11 sm:!w-72`} />
       <span role="status" className="text-sm text-vault-muted">{left === null ? "" : left === 0 ? `No ${noun} matches` : `${left} ${noun}${left === 1 ? "" : "s"}`}</span>
     </div>
   );

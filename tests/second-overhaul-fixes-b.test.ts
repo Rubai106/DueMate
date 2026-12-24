@@ -86,7 +86,7 @@ test("8: named money tables have no mobile min-width clipping", () => {
   assert.match(src("app/dashboard/retailers/page.tsx"), /hidden whitespace-nowrap pr-4 min-\[1400px\]:table-cell`\}>Last contact/); // v0.28.0: shown when there is room
   // v0.28.0: phones get stacked rows with the whole amount, not a table.
   assert.match(src("app/dashboard/retailers/page.tsx"), /<ul className="[^"]*sm:hidden">[\s\S]*formatTaka\(r\.p\.owed\)[\s\S]*hidden border-t border-hairline sm:table/);
-  assert.match(src("app/dashboard/shops/[id]/page.tsx"), /<ul className="[^"]*sm:hidden">[\s\S]*formatTaka\(i\.remaining\)[\s\S]*hidden sm:table`[\s\S]*Paid \+ credited/); // v0.28.0: stacked on phones, every column from sm
+  assert.match(src("app/dashboard/shops/[id]/page.tsx"), /<ul className="[^"]*sm:hidden">[\s\S]*formatTaka\(i\.remaining\)[\s\S]*hidden sm:table`[\s\S]*Paid and still owed/); // v0.28.0: stacked on phones, every column from sm
   assert.match(src("app/dashboard/close-out/page.tsx"), /\[overflow-wrap:anywhere\]/);
 });
 

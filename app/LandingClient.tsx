@@ -3,6 +3,7 @@
 // The parts of the home page people can press: a day seen by each person, and
 // the plan for a number of shops. Without JavaScript every panel is shown and
 // the plans are a plain list (see the <noscript> style in Landing.tsx).
+import { inputCls } from "@/lib/ui";
 import { useId, useState } from "react";
 import { Chip } from "./dashboard/kit";
 import { tabKeys } from "./SampleBill";
@@ -72,7 +73,7 @@ export function PlanPicker({ t }: { t: LandingCopy["plans"] }) {
         <div>
           <label htmlFor={`${id}-n`} className="font-semibold text-ink">{t.ask}</label>
           <div className="mt-2.5 flex items-center gap-4">
-            <input id={`${id}-n`} type="text" inputMode="numeric" autoComplete="off" value={text} onChange={(e) => setText(digits(e.target.value))} className="w-20 rounded-lg border border-[#c9d3cd] bg-surface px-3 text-center text-[1.2rem] font-bold tabular-nums text-ink" />
+            <input id={`${id}-n`} type="text" inputMode="numeric" autoComplete="off" value={text} onChange={(e) => setText(digits(e.target.value))} className={`${inputCls} !w-20 text-center !text-[1.2rem] font-bold tabular-nums`} />
             <input type="range" aria-label={t.ask} aria-valuetext={`${shops} ${t.shops}`} min={0} max={STOPS.length - 1} value={stop} onChange={(e) => setText(String(STOPS[Number(e.target.value)]))} className="h-11 min-w-0 flex-1 cursor-pointer accent-[#0b7a54]" />
           </div>
         </div>

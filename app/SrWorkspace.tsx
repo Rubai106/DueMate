@@ -61,7 +61,7 @@ async function post(url: string, body: unknown) {
 }
 
 export default function SrWorkspace() {
-  const [data, setData] = useState<{ invoices: Inv[]; visits: Visit[]; total?: number; note?: string } | null>(null);
+  const [data, setData] = useState<{ invoices: Inv[]; visits: Visit[]; today: { count: number; shopIds: number[] }; total?: number; note?: string } | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const [mode, setMode] = useState<"visit" | "cash" | null>(null);
   const [f, setF] = useState({ outcome: "", invoiceId: "", amount: "", date: "", note: "", receipt: "" });
@@ -151,8 +151,8 @@ export default function SrWorkspace() {
     const payable = s.invoices.filter((i) => i.status === "OPEN"); setF({ ...f, amount: "", invoiceId: m === "cash" && payable.length === 1 ? String(payable[0].id) : "" }); };
   const label = "block text-sm font-medium";
 
-  const today = dhakaTodayISO(), visited = new Set(data.visits.filter((v) => dhakaDateOf(v.created_at) === today).map((v) => v.shop_id));
-  const visitsToday = data.visits.filter((v) => dhakaDateOf(v.created_at) === today).length;
+  const today = dhakaTodayISO(), visited = new Set(data.today.shopIds);
+  const visitsToday = data.today.count;
   const lateShops = shops.filter((s) => ["late30", "late"].includes(groupOf(s))).length, cash = shops.reduce((n, s) => n + waiting(s), 0);
   const paying = current?.invoices.find((i) => String(i.id) === f.invoiceId), unreported = paying ? Math.max(0, remaining(paying) - Number(paying.pending_declarations)) : 0;
 

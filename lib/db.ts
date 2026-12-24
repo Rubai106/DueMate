@@ -1059,6 +1059,9 @@ export async function recordCashPaymentAtomic(
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       return await withTx(async (client) => {
+        // The bill first, then the key: a retry that overlaps the first request
+        // waits here and then finds what that request saved.
+        const invoice = await qOne<InvoiceRow>("SELECT * FROM invoices WHERE id = $1 FOR UPDATE", [invoiceId], client);
         const existing = await qOne<PaymentRow>(
           "SELECT * FROM payments WHERE idempotency_key = $1",
           [idempotencyKey],
@@ -1096,7 +1099,6 @@ export async function recordCashPaymentAtomic(
             remaining: Math.max(0, invoiceAmount - (paidRow?.total ?? 0)),
           } as CashAtomicResult;
         }
-        const invoice = await qOne<InvoiceRow>("SELECT * FROM invoices WHERE id = $1 FOR UPDATE", [invoiceId], client);
         if (!invoice) {
           return { ok: false, reason: "invoice not found" } as CashAtomicResult;
         }

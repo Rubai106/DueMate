@@ -125,7 +125,7 @@ export default async function FollowUpPage({ params, searchParams }: { params: P
                   const what = <><p>{readable(b.detail)}</p>{b.action && <p className="mt-1">{b.action.href ? <a href={b.action.href} className="font-semibold">{readable(b.action.text)} →</a> : readable(b.action.text)}</p>}</>;
                   // A visit is still possible: the title is enough, the way to fix it opens.
                   return <li key={b.key}>{SOFT.includes(b.key) && c.canCollect
-                    ? <details className="group"><summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 [&::-webkit-details-marker]:hidden"><span className="font-semibold">{readable(b.title)}</span><span className="text-sm font-semibold underline underline-offset-2">What to do <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">›</span></span></summary><div className="pb-1">{what}</div></details>
+                    ? <details className="group"><summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 [&::-webkit-details-marker]:hidden"><span className="font-semibold">{readable(b.title)}</span><span className="text-sm font-semibold text-vault-gold">What to do <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">›</span></span></summary><div className="pb-1">{what}</div></details>
                     : <><p className="font-semibold">{readable(b.title)}</p>{what}</>}</li>;
                 })}
               </ul>

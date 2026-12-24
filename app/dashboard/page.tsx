@@ -123,7 +123,7 @@ export default async function Today() {
 
   const office = canViewOfficeReports(role);
   const bars = days.map((d, k) => ({ key: d.day, mark: (days.length - 1 - k) % 2 === 0, label: dayName(d.day, { day: "numeric" }), name: dayName(d.day, { weekday: "short", day: "numeric", month: "short" }), value: d.amount,
-    note: d.count ? `${d.count} payment${d.count === 1 ? "" : "s"}` : undefined, href: d.amount > 0 && office ? `/dashboard/close-out?from=${d.day}&to=${d.day}` : undefined }));
+    note: d.count ? `${d.count} payment${d.count === 1 ? "" : "s"}` : undefined, href: d.amount > 0 && office ? `/dashboard/settlement#day-${d.day}` : undefined }));
   const week = Array.from({ length: 8 }, (_, k) => {
     const iso = addDaysISO(todayISO, k);
     return { iso, weekday: k === 0 ? "Today" : dayName(iso, { weekday: "short" }), day: dayName(iso, { day: "numeric" }), name: dayName(iso, { weekday: "long", day: "numeric", month: "long" }),

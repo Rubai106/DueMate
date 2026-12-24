@@ -157,7 +157,8 @@ export async function saveReview(tenant:number, actor:number, raw:unknown, ai?:A
     if(!anyState && (state.status!=="OPEN" || state.balance_version!==version))
       return bad("Invoice changed or collection paused. Refresh before recording.",409);
     const owed=Math.max(0,Number(state.accounting_remainder));
-    if(result==="payment_reported" && amount!>owed) return bad(`That is more than the ${formatTaka(owed)} still owed on this bill.`);
+    // What a shop told the AI is kept as it was said, even when it is more than this bill.
+    if(!ai && result==="payment_reported" && amount!>owed) return bad(`That is more than the ${formatTaka(owed)} still owed on this bill.`);
     if (initiatedBy==="us" && !protective) {
       const policy = await evaluateCollectionPolicy({
         distributorId: tenant, shopId: shop.id, invoiceId,

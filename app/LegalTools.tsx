@@ -1,4 +1,5 @@
 "use client";
+import { inputCls } from "@/lib/ui";
 import { useRef, useEffect, useState } from "react";
 import { FIND_CSS, useFindMarks } from "./useFindMarks";
 import { useSectionInView } from "./useSectionInView";
@@ -32,7 +33,7 @@ export function LegalFind({ boxId }: { boxId: string }) {
   return (
     <form role="search" onSubmit={(e) => { e.preventDefault(); go(1); }} className="mt-4 print:hidden">
       <style>{FIND_CSS}</style>
-      <div className="flex gap-2"><input type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find in the full text" placeholder="Find in the full text" className={`min-h-12 w-full min-w-0 rounded-lg border border-[#c9d3cd] bg-surface px-4 text-base text-ink focus:border-accent ${ring}`} />{step(-1, "Previous place", "↑")}{step(1, "Next place", "↓")}</div>
+      <div className="flex gap-2"><input type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find in the full text" placeholder="Find in the full text" className={`${inputCls} min-h-12 !text-base`} />{step(-1, "Previous place", "↑")}{step(1, "Next place", "↓")}</div>
       <p role="status" className="!mt-1.5 min-h-6 text-sm text-muted">{!typed ? "" : count === 0 ? "These words are not in the text." : at < 0 ? `${count} place${count === 1 ? "" : "s"}. Press Enter to go to the first.` : `${at + 1} of ${count}`}</p>
     </form>
   );

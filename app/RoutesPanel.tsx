@@ -46,7 +46,9 @@ export default function RoutesPanel({ isOwner, canReview, board, routes, srs, sh
   const [reviewNotes, setReviewNotes] = useState<Record<number, string>>({});
   const match = (s: ShopV, q: string) => s.name.toLowerCase().includes(q.trim().toLowerCase());
   const here = useMemo(() => shops.filter((s) => s.routeId === (chosen?.id ?? null)), [shops, chosen]);
-  const visible = here.filter((s) => match(s, filter)).slice(0, 300);
+  // Typing looks through every shop, so one can be found without knowing its route.
+  const visible = (filter.trim() ? shops : here).filter((s) => match(s, filter)).slice(0, 300);
+  const routeName = (id: number | null) => routes.find((r) => r.id === id)?.name ?? "No route";
   // v0.28.0: refresh in place instead of reloading, so the result line, the
   // search and the scroll position stay. `round` re-mounts the SR selects, so
   // a refused change shows the saved SR again.
@@ -153,9 +155,9 @@ export default function RoutesPanel({ isOwner, canReview, board, routes, srs, sh
       </ol>
     </section>
   );
-  const route = routes.find((r) => r.id === chosen?.id), targets = routes.filter((r) => r.id !== chosen?.id);
+  const route = routes.find((r) => r.id === chosen?.id), targets = routes.filter((r) => filter.trim() || r.id !== chosen?.id);
   // The picked target may be the route on screen: fall to the first that is not.
-  const to = target !== "none" && targets.some((r) => String(r.id) === target) ? target : target === "none" && chosen?.id !== null ? "none" : targets[0] ? String(targets[0].id) : "none";
+  const to = target !== "none" && targets.some((r) => String(r.id) === target) ? target : target === "none" && (filter.trim() || chosen?.id !== null) ? "none" : targets[0] ? String(targets[0].id) : "none";
   const move = () => void act("/api/routes/assign", { routeId: to === "none" ? null : Number(to), shopIds: [...sel] }, `${sel.size} shop${sel.size === 1 ? "" : "s"} moved`, () => setSel(new Set()));
 
   return (
@@ -177,20 +179,20 @@ export default function RoutesPanel({ isOwner, canReview, board, routes, srs, sh
                 {figures}{lateLink}
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 pt-4">
-                <input type="search" aria-label="Find shop" placeholder="Find a shop here" className={inputCls + " sm:!w-64"} value={filter} onChange={(e) => setFilter(e.target.value)} />
+                <input type="search" aria-label="Find shop" placeholder="Find any shop" className={inputCls + " sm:!w-64"} value={filter} onChange={(e) => setFilter(e.target.value)} />
                 {visible.length > 0 && <button type="button" className="min-h-11 text-[0.95rem] font-semibold text-vault-gold hover:text-vault-goldsoft" onClick={() => setSel(sel.size === visible.length ? new Set() : new Set(visible.map((s) => s.id)))}>{sel.size === visible.length ? "Clear all" : `Select all ${visible.length}`}</button>}
               </div>
-              {visible.length === 0 ? <p className="px-5 py-6 text-[0.95rem] text-vault-muted">{here.length ? "No shop matches." : route ? "No shops on this route yet. Choose “No route” above and tick the shops to move here." : "Every shop has a route."}</p>
+              {visible.length === 0 ? <p className="px-5 py-6 text-[0.95rem] text-vault-muted">{filter.trim() ? "No shop matches." : route ? "No shops on this route yet. Choose “No route” above and tick the shops to move here." : "Every shop has a route."}</p>
                 : <ul className="grid gap-x-8 px-5 pb-4 pt-2 sm:grid-cols-2 lg:grid-cols-3">{visible.map((s) => (
                   <li key={s.id}><label className={`-mx-2 flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-[#f3f7f5] ${sel.has(s.id) ? "bg-[#eef8f2] font-semibold" : ""}`}>
                     <input className="h-[1.1rem] w-[1.1rem] shrink-0 accent-vault-gold" type="checkbox" aria-label={`Select ${s.name}`} checked={sel.has(s.id)} onChange={(e) => { const next = new Set(sel); if (e.target.checked) next.add(s.id); else next.delete(s.id); setSel(next); }} />
-                    <span className="min-w-0 [overflow-wrap:anywhere]">{s.name}</span></label></li>))}</ul>}
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{s.name}{filter.trim() && <span className="block text-[0.82rem] font-normal text-vault-muted">{routeName(s.routeId)}</span>}</span></label></li>))}</ul>}
               {visible.length === 300 && <p className="px-5 pb-3 text-sm text-vault-muted">Showing the first 300. Search to find another.</p>}
               {sel.size > 0 && (
                 <div className="sticky bottom-2 z-10 m-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-accent-deep px-4 py-3 text-white max-[900px]:bottom-24">
                   <label className="flex min-w-0 flex-1 items-center gap-3 text-[0.95rem] font-medium sm:flex-none">Move to
                     <select className={inputCls + " sm:w-56"} value={to} onChange={(e) => setTarget(e.target.value)}>
-                      {targets.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}{chosen.id !== null && <option value="none">No route</option>}
+                      {targets.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}{(filter.trim() || chosen.id !== null) && <option value="none">No route</option>}
                     </select></label>
                   <button type="button" className={goldBtn + " min-h-11"} disabled={busy} onClick={move}>Move {sel.size} shop{sel.size === 1 ? "" : "s"}</button>
                 </div>)}

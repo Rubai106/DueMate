@@ -1,4 +1,5 @@
 "use client";
+import { inputCls } from "@/lib/ui";
 import { useEffect, useState, type ReactNode } from "react";
 import type { HelpSection } from "@/lib/help-copy";
 
@@ -53,7 +54,7 @@ export default function HelpFinder({ sections, screens, lang }: { sections: Help
   return (
     <div className="mt-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
-        <input type="search" value={text} onChange={(e) => setText(e.target.value)} aria-label={t.find} placeholder={t.hint} className={`min-h-[3.25rem] w-full rounded-xl border border-[#c9d3cd] bg-surface px-4 text-base focus:border-accent lg:max-w-[26rem] ${ring}`} />
+        <input type="search" value={text} onChange={(e) => setText(e.target.value)} aria-label={t.find} placeholder={t.hint} className={`${inputCls} min-h-[3.25rem] !text-base lg:max-w-[26rem]`} />
         <div role="group" aria-label={t.who} className="grid grid-cols-2 gap-1 rounded-xl bg-paper p-1 sm:grid-cols-4 lg:flex-1">
           {GROUPS.map(([key, e, b, ids]) => <button key={key} type="button" aria-pressed={!q && who === key} onClick={() => { setText(""); setWho(key); setPick(`${ids[0]}-0`); keep(key); }}
             className={`min-h-11 rounded-lg px-3 text-[0.95rem] font-semibold transition-colors ${ring} ${!q && who === key ? "bg-surface text-accent shadow-card" : "text-muted hover:text-ink"}`}>{bn ? b : e}</button>)}

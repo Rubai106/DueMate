@@ -4,7 +4,7 @@
 // in CALLING_API.md; DEPLOY.md's current status is v0.16.0.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 function readDoc(p: string): string {
   return readFileSync(new URL(p, import.meta.url), "utf8");
@@ -17,11 +17,10 @@ test("README is one page and links to the changelog, with no version entries in 
   assert.ok(readme.split("\n").length <= 100, `README fits one page (got ${readme.split("\n").length} lines)`);
 });
 
-test("README records the vendored three.js version", () => {
-  const readme = readDoc("../README.md");
-  assert.match(readme, /three\.js.*r149/, "README names three.js r149");
-  assert.match(readme, /public\/three\.min\.js/, "README names the vendored file");
-  assert.match(readme, /never a CDN/, "README states it is never a CDN");
+// The 3D coin left the home page, and its vendored library left with it.
+test("no unused 3D library is shipped or described", () => {
+  assert.ok(!existsSync(new URL("../public/three.min.js", import.meta.url)), "public/three.min.js is gone");
+  assert.doesNotMatch(readDoc("../README.md"), /three\.js/, "README no longer mentions it");
 });
 
 test("CHANGELOG holds the full version history, newest first", () => {

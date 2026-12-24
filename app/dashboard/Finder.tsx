@@ -1,4 +1,5 @@
 "use client";
+import { inputCls } from "@/lib/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { navFor } from "@/lib/nav";
@@ -61,9 +62,8 @@ export default function Finder({ role }: { role: string }) {
         className="sheet-pop m-auto mt-[8vh] w-[min(38rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border-0 bg-surface p-0 text-left text-vault-ink shadow-pop backdrop:bg-[#0a2e22]/45 max-sm:mt-3">
         <div className="flex items-center gap-3 border-b border-hairline px-4">
           <Icon name="search" className="h-5 w-5 text-vault-muted" />
-          <input ref={input} type="search" value={text} onChange={(e) => setText(e.target.value)} role="combobox" aria-expanded="true" aria-controls="find-list" aria-activedescendant={items.length ? "find-" + pick : undefined} aria-label="Find a shop, a bill or a page" placeholder="Shop name, phone, bill number or page" autoComplete="off"
-            onKeyDown={(e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setAt((pick + (e.key === "ArrowDown" ? 1 : -1) + items.length) % Math.max(1, items.length)); } else if (e.key === "Enter") { e.preventDefault(); if (busy) hurry.current = true; else go(items[pick]); } }}
-            className="min-h-14 min-w-0 flex-1 bg-transparent text-[1.05rem] outline-none focus-visible:outline-none" />
+          <input ref={input} type="search" className={`${inputCls} my-2 min-h-11 flex-1`} value={text} onChange={(e) => setText(e.target.value)} role="combobox" aria-expanded="true" aria-controls="find-list" aria-activedescendant={items.length ? "find-" + pick : undefined} aria-label="Find a shop, a bill or a page" placeholder="Shop name, phone, bill number or page" autoComplete="off"
+            onKeyDown={(e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setAt((pick + (e.key === "ArrowDown" ? 1 : -1) + items.length) % Math.max(1, items.length)); } else if (e.key === "Enter") { e.preventDefault(); if (busy) hurry.current = true; else go(items[pick]); } }} />
           <button type="button" onClick={() => box.current?.close()} className="min-h-11 px-1 text-sm font-semibold text-vault-muted hover:text-vault-ink">Close</button>
         </div>
         <ul id="find-list" role="listbox" aria-label="Results" className="max-h-[60vh] overflow-y-auto p-2">

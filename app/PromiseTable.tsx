@@ -42,7 +42,7 @@ export function PromiseRow({ p, today, kind, on = false, notes, children }: {
       </td>
       <td className={`${tdCls} ${cell} ${moneyCls} text-[1.02rem] font-semibold max-sm:col-start-2 max-sm:row-start-1`}>{formatTaka(p.amount)}
         {p.outstanding !== null && <span className="block whitespace-nowrap font-vaultbody text-[0.82rem] font-normal text-vault-muted lg:hidden">of {formatTaka(p.outstanding)}</span>}</td>
-      <td className={`${tdCls} ${cell} max-lg:hidden`}>{p.outstanding !== null && <>
+      <td className={`${tdCls} ${cell} max-lg:!hidden`}>{p.outstanding !== null && <>
         <span aria-hidden="true" className="mb-1 block h-1.5 overflow-hidden rounded-full bg-[#e8eeeb]"><span className={`bar-x block h-full rounded-full ${FILL[kind === "agreed" ? "info" : kind === "missed" ? "stop" : "muted"]}`} style={{ width: `${part}%` }} /></span>
         <span className="tabular-nums text-vault-muted">{formatTaka(p.outstanding)}</span></>}</td>
       <td className={`${tdCls} ${cell} pr-0 text-right max-sm:col-start-2 max-sm:row-start-2 max-sm:self-center`}><span className="inline-flex flex-wrap justify-end gap-2">{children}</span></td>

@@ -65,6 +65,8 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
     return "?" + u.toString();
   };
   const pages = Math.max(1, Math.ceil(list.total / 50));
+  // The status narrows the list only; the totals above it cover every status.
+  const totalsFiltered = Boolean(sp.q || sp.route || sp.sr || sp.from || sp.to);
   const filtered = Boolean(sp.q || sp.route || sp.sr || sp.status || sp.from || sp.to);
   const COLS = ["outstanding", "verified_paid", "disputed", "held", "in_review", "pending_cash", "pending_credits"] as const;
   const COL_LABEL: Record<(typeof COLS)[number], string> = {
@@ -109,7 +111,7 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
 
 
         <section className="mt-6 min-w-0" aria-labelledby="buckets-h">
-          <h2 id="buckets-h" className="border-b border-hairline pb-2.5 text-[1.1rem] font-bold">How late is the money?{filtered && <span className="ml-2 text-sm font-normal text-vault-muted">with your filters</span>}</h2>
+          <h2 id="buckets-h" className="border-b border-hairline pb-2.5 text-[1.1rem] font-bold">How late is the money?{totalsFiltered && <span className="ml-2 text-sm font-normal text-vault-muted">with your filters</span>}</h2>
           {total.invoices === 0 ? (
             <div className="py-8">
               <p className="max-w-xl text-[0.95rem] text-vault-muted">{filtered ? "No unpaid bill matches these filters." : "No unpaid bills. When a shop buys on credit, its bill shows here by how late it is."}</p>

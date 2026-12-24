@@ -64,6 +64,20 @@ test("calls by staff, visits and AI calls are each listed once, in plain words",
   assert.deepEqual((await callsPerDay(w.id, today)).at(-1), { day: today, ai: 2, staff: 1, visit: 1 });
 });
 
+test("the day we chose to try again is never shown as something the shop said", async () => {
+  const w = await workspace();
+  await heard(w, await bill(w.id), { result: "missed", identity: "not_verified", date: tomorrow });
+  const [row] = await callHistory(w.id);
+  assert.equal(row.date, null); assert.equal(row.next, tomorrow);
+});
+
+test("planned calls are counted the same when one day is chosen, because their tab leaves the day out", async () => {
+  const w = await workspace();
+  await ai(w, await bill(w.id), { status: "scheduled", scheduled_for: new Date(Date.now() + 864e5) });
+  assert.equal((await callCounts(w.id, { day: today })).kinds.planned, 1);
+  assert.equal((await callHistory(w.id, { kind: "planned" })).length, 1);
+});
+
 test("another workspace's conversations never appear, in a list, a count or a chart", async () => {
   const mine = await workspace(), other = await workspace(), b = await bill(other.id);
   await heard(other, b, { result: "discussed" }); await visit(other, b); await ai(other, b, { ...done, outcome: "unclear", review: "open", transcript: "[]" });
@@ -96,7 +110,7 @@ test("every count is the length of the list it opens", async () => {
     const n = await callCounts(w.id, f), of = async (x: object) => (await callHistory(w.id, { ...f, ...x })).length;
     assert.equal(await of({}), n.total, JSON.stringify(f));
     assert.equal(await of({ kind: undefined }), n.kinds.all);
-    for (const kind of ["ai", "staff", "visit", "planned"] as const) assert.equal(await of({ kind }), n.kinds[kind], `${JSON.stringify(f)} ${kind}`);
+    for (const kind of ["ai", "staff", "visit", "planned"] as const) assert.equal(await of({ kind, ...(kind === "planned" && { day: undefined }) }), n.kinds[kind], `${JSON.stringify(f)} ${kind}`); // the Planned tab opens without the day
     for (const g of GROUPS) assert.equal(await of({ result: g.key }), n.results[g.key], `${JSON.stringify(f)} ${g.key}`);
   }
   assert.equal((await callCounts(w.id, { q: "100%" })).kinds.visit, 3, "a percent sign is only a character");
