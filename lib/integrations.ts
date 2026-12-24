@@ -123,7 +123,7 @@ export async function integrationStatus(query: Query | null, env: NodeJS.Process
   out.push({ key: "bkash", name: "bKash payments — optional", required: false,
     state: bk === 0 && !sandbox ? "not_configured" : bk > 0 && bk < 4 ? "error" : sandbox ? "sandbox" : bkLive ? "active" : "configured_untested",
     detail: bk === 0 && !sandbox ? "Off. Retailers pay cash or bKash directly; staff record it and the owner verifies it."
-      : bk > 0 && bk < 4 ? "Half-configured — some bKash values are missing." : sandbox ? (bk === 0 ? "Sandbox — bKash public test credentials, test payments only, no real money moves." : "Sandbox — test payments only, no real money moves.")
+      : bk > 0 && bk < 4 ? "Half-configured — some bKash values are missing." : sandbox ? (bk === 0 ? "Sandbox — bKash public test credentials, test payments only." : "Sandbox — test payments only.")
       : bkLive ? "Live — verified bKash payments recorded." : "Live credentials set; no verified live payment yet.",
     fix: bk > 0 && bk < 4 ? "Set all of BKASH_USERNAME, BKASH_PASSWORD, BKASH_APP_KEY, BKASH_APP_SECRET, or none." : !sandbox && bk === 4 && !bkLive ? "Test one small live payment end to end before relying on it." : undefined });
 
@@ -132,7 +132,7 @@ export async function integrationStatus(query: Query | null, env: NodeJS.Process
     detail: truthy(env.DUEMATE_ALLOW_REAL_DISPATCH)
       ? "DUEMATE_ALLOW_REAL_DISPATCH is on. Automated calling is not part of the supported product."
       : "DueMate places no calls. “Call retailer” opens the staff member's own phone dialler."
-        + (env.AI_CALL_STATION_SECRET ? " In sample workspaces, AI calls ring a registered test phone, never a retailer." : ""),
+        + (env.AI_CALL_STATION_SECRET ? " AI calls ring a registered test phone, never a retailer." : ""),
     fix: truthy(env.DUEMATE_ALLOW_REAL_DISPATCH) ? "Unset DUEMATE_ALLOW_REAL_DISPATCH." : undefined });
 
   // Partner API keys (this workspace).

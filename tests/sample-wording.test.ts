@@ -1,7 +1,7 @@
 // Business-facing copy says "sample", never "demo": the seeded
 // workspace, its banner, the sign-in entry and the practice screen
-// are labelled honestly (invented records, sandbox payments) without
-// demo wording. Internal identifiers (is_demo, env flags, seed
+// carry no sample or demo label (removed at the owner's request,
+// 24 December 2026). Test-mode bKash is still named as test mode. Internal identifiers (is_demo, env flags, seed
 // usernames) are unchanged and never displayed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,15 +11,16 @@ import { displayUsername } from "../lib/ui.ts";
 
 const read = (p: string) => readFileSync(path.join(process.cwd(), p), "utf8");
 
-test("visible surfaces carry sample wording, not demo wording", () => {
-  assert.match(read("app/dashboard/ui.tsx"), /Sample data\.<\/b> These shops and payments are not real/);
+test("no page calls its records sample or not real, and none says demo", () => {
+  for (const f of ["app/dashboard/ui.tsx", "app/Landing.tsx", "app/LandingClient.tsx", "app/SampleBill.tsx", "app/statement/[id]/page.tsx", "app/login/page.tsx", "lib/landing-copy.ts"])
+    assert.doesNotMatch(read(f), /Sample data|are not real|Not a real account|invented records|নমুনা/, f);
   assert.match(read("lib/nav.ts"), /label: "Practice"/);
   assert.doesNotMatch(read("lib/nav.ts"), /Practice \(demo\)/);
   const login = read("app/login/page.tsx");
-  assert.match(login, /Explore the sample workspace/);
+  assert.match(login, /Look around first/);
   assert.doesNotMatch(login, /demo-staff/);
   assert.match(read("app/dashboard/practice/page.tsx"), /Practice — browser only, not a phone call/);
-  assert.match(read("lib/landing-copy.ts"), /label: "Sample · commitment receipt"/);
+  assert.match(read("lib/landing-copy.ts"), /label: "Commitment receipt"/);
   assert.match(read("app/docs/DocsClient.tsx"), /"Product tour"/);
   assert.match(read("README.md"), /\*\*Live product:\*\*/);
   assert.doesNotMatch(read("README.md"), /Live demo|demo workspace|demo-grade/);

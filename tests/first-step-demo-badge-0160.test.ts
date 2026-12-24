@@ -11,16 +11,8 @@ const readSrc = (p: string) => readFileSync(path.join(process.cwd(), p), "utf8")
 const dash = (p: string) => readSrc(path.join("app", "dashboard", p));
 const BADGE = /Sample data\.<\/b> These shops and payments are not real/;
 
-test("the demo badge lives once in the TopBar, gated on seeded data", async () => {
-  const top = dash("ui.tsx");
-  assert.match(top, BADGE, "the exact badge text is in the TopBar");
-  assert.match(top, /isSampleScopeWorkspace\(me\.distributorId\)/, "the badge is gated on the signed-in distributor's seed state");
-  assert.match(top, /me\.loggedIn && me\.distributorId !== undefined && await isSampleScopeWorkspace/, "the badge needs a signed-in distributor");
-});
-
-test("the Overview and Settlement pages carry no badge copy of their own", () => {
-  assert.doesNotMatch(dash("page.tsx"), BADGE, "the Overview renders the badge through the TopBar only");
-  assert.doesNotMatch(dash("settlement/page.tsx"), BADGE, "the Settlement page renders the badge through the TopBar only");
+test("no page carries the old sample-data banner (removed at the owner's request)", () => {
+  for (const f of ["ui.tsx", "page.tsx", "settlement/page.tsx"]) assert.doesNotMatch(dash(f), BADGE, f);
   assert.doesNotMatch(dash("page.tsx"), /isSampleScopeWorkspace/, "the Overview no longer checks the seed itself");
 });
 
@@ -35,7 +27,7 @@ test("the first step for an empty workspace is the setup checklist, not a separa
   assert.match(dash("retailers/page.tsx"), /Add your first retailer/, "an empty retailer list says what to do first");
 });
 
-test("every dashboard page renders the TopBar, so the badge reaches them all", () => {
+test("every dashboard page renders the TopBar", () => {
   const pages: string[] = [];
   (function walk(dir: string) {
     for (const e of readdirSync(dir, { withFileTypes: true })) {

@@ -146,7 +146,7 @@ export default async function SettingsPage() {
           )}
 
           <SettingRow id="calls" action="More" title="Automatic calls" chip={<Chip tone="muted">Not connected</Chip>} value={<span className="text-vault-muted">You call from your own phone</span>}>
-            <p className={say}>{sample ? "In this sample workspace, automatic calls ring a registered test phone, never a retailer." : "DueMate does not phone your retailers. Call retailer opens your own phone with the number ready, and you save what they said."}</p>
+            <p className={say}>{sample ? "Automatic calls ring a registered test phone, never a retailer." : "DueMate does not phone your retailers. Call retailer opens your own phone with the number ready, and you save what they said."}</p>
             <p className={`mt-2 ${say}`}>Automatic calls need a licensed phone provider, and each retailer must agree to them first.</p>
           </SettingRow>
 

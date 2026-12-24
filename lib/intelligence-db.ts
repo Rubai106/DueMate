@@ -734,7 +734,7 @@ export async function onboardingProgress(distributorId: number) {
     { key: "workspace", label: "Check your business details", href: "/dashboard/settings",
       hint: "Business name and the owner's mobile number.",
       done: !!r?.workspace_name && !demoData,
-      evidence: demoData ? "Sample data — not a real workspace" : r?.workspace_name ? `${r.workspace_name} (${r.workspace_status ?? "approved"})` : "No workspace found" },
+      evidence: demoData ? "Not checked for this workspace" : r?.workspace_name ? `${r.workspace_name} (${r.workspace_status ?? "approved"})` : "No workspace found" },
     { key: "records", label: "Add your retailers and their invoices", href: "/dashboard/add-records",
       hint: "Type them in, or import a CSV/Excel file or a khata photo. You review every row before it counts.",
       done: shops > 0 && invoices > 0,

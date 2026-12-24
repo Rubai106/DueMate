@@ -397,7 +397,7 @@ export default function LiveCall({ shops, companion=false, practice=false, close
  {!shop.permission && !shop.disputed && (
  // A sample grant outside its scope needs the gate's own reason: the
  // hint would mislabel it staff-only.
- <div className="mt-3"><NoPermission shop={shop} reason={shop.consentReason && shop.consentLabel.startsWith("Sample") ? shop.consentReason : undefined} /></div>
+ <div className="mt-3"><NoPermission shop={shop} reason={shop.consentReason && shop.consentLabel.startsWith("Practice only") ? shop.consentReason : undefined} /></div>
  )}</>}
  <details className="group mt-3 border-t border-hairline pt-1" open={!shop || undefined}>
  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-[0.95rem] font-semibold text-vault-gold [&::-webkit-details-marker]:hidden">Choose another bill<span aria-hidden="true" className="transition-transform group-open:rotate-90">›</span></summary>

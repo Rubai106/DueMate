@@ -26,7 +26,7 @@ const dash = (p: string) => readSrc(path.join(process.cwd(), "app", "dashboard",
 
 // --- Item 1: demo flow — call queue ------------------------------------
 
-// (1a) The scripted call is demoted to a collapsed "Sample script"
+// (1a) The scripted call is demoted to a collapsed "Example script"
 // section — it is NOT beside the live AI demo in the main path — and
 // the real browser AI conversation (LiveCall) is the one expanded,
 // primary demo interaction.
@@ -36,7 +36,7 @@ const dash = (p: string) => readSrc(path.join(process.cwd(), "app", "dashboard",
 // call worker UI was removed (dispatch is off and not a supported feature).
 test("v0.11.16-1a: scripted call is a collapsed sample; the live AI demo is the primary interaction", () => {
   const q = dash("practice/page.tsx");
-  assert.match(q, /Sample script/, "the scripted call is labelled a sample script");
+  assert.match(q, /Example script/, "the scripted call is labelled an example script");
   assert.doesNotMatch(q, /<details[^>]*open/, "the sample script is collapsed, not open, by default");
   const detailsAt = q.indexOf("<details");
   const liveAt = q.indexOf("<LiveCall");
@@ -159,17 +159,6 @@ test("v0.11.16-4b: Today has no footer block", () => {
   assert.doesNotMatch(o, /real database build · seeded demo shops/, "the seeded-demo caption is gone with the footer");
 });
 
-test("v0.11.16-4c: Overview carries the demo-data indicator, word for word", () => {
-  // (v0.16.0, P2 batch, audit J-P2-10: the badge lives once in the
-  // shared TopBar now — the Overview renders it through the TopBar,
-  // gated on seeded data, with no copy of its own.)
-  const top = readSrc(path.join(process.cwd(), "app", "dashboard", "ui.tsx"));
-  assert.match(top, /Sample data\.<\/b> These shops and payments are not real/, "the exact demo-data indicator is in the TopBar");
-  assert.match(top, /isSampleScopeWorkspace\(me\.distributorId\)/, "the TopBar badge is gated on seeded data");
-  const o = dash("page.tsx");
-  assert.doesNotMatch(o, /Sample data\.<\/b> These shops and payments are not real/, "the Overview carries no badge copy of its own");
-});
-
 test("v0.11.16-4d: pilot panel is gone from the Overview — the honest empty state lives in the submission summary", () => {
   const o = dash("page.tsx");
   // v0.15.0, Batch 4, audit J-P1-01: the pilot card is OUT of the
@@ -224,7 +213,7 @@ test("v0.11.16-6b: each shop shows its consent provenance — never a staff gran
   const p = app("PolicyPanel.tsx");
   assert.match(p,/p\.verdict/,"the panel displays the recorded decision");
   assert.match(readFileSync(path.join(process.cwd(),"lib","consent.ts"),"utf8"), /Verified retailer consent/, "a retailer-channel grant is labelled verified consent");
-  assert.match(readFileSync(path.join(process.cwd(),"lib","consent.ts"),"utf8"), /Sample shop — practice only, not real consent/, "the demo seed is labelled a fixture, not consent");
+  assert.match(readFileSync(path.join(process.cwd(),"lib","consent.ts"),"utf8"), /Practice only — not call permission/, "the demo seed is labelled a fixture, not consent");
   assert.match(p, /Withdrawn /, "a withdrawn grant shows when it was withdrawn");
   assert.doesNotMatch(p, /scope \$\{p\.scope\}/, "internal scope wording is not shown to staff");
   assert.match(p, /channelLabel\(p\.channel\)/, "the grant channel is shown in plain words");

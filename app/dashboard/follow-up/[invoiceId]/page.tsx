@@ -24,7 +24,7 @@ export const runtime = "nodejs";
 const CONSENT_TEXT: Record<string, string> = {
   retailer: "Allowed — the retailer said yes on their bill link",
   attested: "Allowed — the retailer agreed in person or on a call they started (recorded by staff)",
-  demo: "Sample data — practice only",
+  demo: "For practice only",
   withdrawn: "Withdrawn — the retailer asked not to be contacted",
 "switched-off": "Off — switched off by staff",
   never: "Not given yet",

@@ -61,7 +61,7 @@ const DISPUTE_OUTCOME: Record<string, string> = { upheld: "Retailer was right", 
 const readable = (t: string) => t.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (d) => formatDateBD(d));
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", year: "numeric" });
 // The record keeps codes for the audit; the timeline says them in words.
-const plain = (t: string) => readable(t).replace(/^via seed-demo.*$/, "Sample permission, for practice only").replace(/\bstaff:/g, "").replace(/ · version \S+/, "").replace(/\bretailer[- ]link\b/g, "bill link").replace(/ · ai-calls\b/, "").replace(" · No blocking policy condition.", "");
+const plain = (t: string) => readable(t).replace(/^via seed-demo.*$/, "For practice only").replace(/\bstaff:/g, "").replace(/ · version \S+/, "").replace(/\bretailer[- ]link\b/g, "bill link").replace(/ · ai-calls\b/, "").replace(" · No blocking policy condition.", "");
 const PROMISE_EVENT: Record<string, [string, Tone]> = { "Commitment locked": ["Promise agreed", "info"], "Commitment kept": ["Promise kept", "ok"], "Commitment broken": ["Promise missed", "stop"], "Commitment expired": ["Promise missed", "stop"], "Commitment cancelled": ["Promise cancelled", "muted"] };
 const sentence = (t: string) => { const w = t.replace(/^Contact · /, "").replace(/\bretailer link\b/, "bill link"); return w.charAt(0).toUpperCase() + w.slice(1); };
 const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit" });
@@ -93,7 +93,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
   const permission = retailerWithdrew ? "withdrawn" : ["retailer", "attested", "demo"].includes(kind) ? "allowed" : "none";
   const callsLabel = kind === "retailer" ? "Allowed by the retailer"
     : kind === "attested" ? "Allowed — recorded by staff"
-    : kind === "demo" ? "Sample data — practice only"
+    : kind === "demo" ? "For practice only"
     : retailerWithdrew ? "Retailer asked not to be contacted"
     : c.channel === "contact-change" ? "Not given for the new number"
     : c.withdrawn ? "Switched off by staff"

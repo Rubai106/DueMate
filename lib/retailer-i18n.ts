@@ -410,7 +410,7 @@ const BN_ERRORS: Array<[RegExp, string]> = [
   // text contains "links", which the generic link-expired pattern
   // below used to claim — misdiagnosing it as an expired link.
   [/sandbox bKash test payments only run in the sample workspace/i, "এই দোকানে পরীক্ষামূলক বিকাশ পরিশোধ চালু নেই। অনুগ্রহ করে সরাসরি পরিবেশককে টাকা দিন।"],
-  [/live bKash payments cannot run in the sample workspace/i, "এই নমুনা হিসাবে আসল বিকাশ পরিশোধ করা যায় না। কোনো টাকা কাটা হয়নি।"],
+  [/live bKash payments cannot run in the sample workspace/i, "এই হিসাবে আসল বিকাশ পরিশোধ করা যায় না। কোনো টাকা কাটা হয়নি।"],
   [/online payment links unlock|online payment is not available/i, "এই দোকানে এখন অনলাইনে টাকা দেওয়া যাচ্ছে না। অনুগ্রহ করে সরাসরি পরিবেশককে টাকা দিন।"],
   [/workspace is suspended|suspended/i, "এই পরিবেশকের হিসাব এখন বন্ধ আছে। অনুগ্রহ করে সরাসরি পরিবেশকের সঙ্গে যোগাযোগ করুন।"],
   [/historical payment/i, "পুরোনো একটি পরিশোধ যাচাই হচ্ছে। এখন কিছু করতে হবে না — যাচাই শেষে আবার দেখুন।"],
@@ -440,7 +440,7 @@ const BN_ERRORS: Array<[RegExp, string]> = [
 const EN_ERRORS: Array<[RegExp, string]> = [
   [/press Confirm to send/i, "Review the dispute and press Confirm — nothing is sent before that."],
   [/sandbox bKash test payments only run in the sample workspace/i, "Test bKash payments are not available for this shop. Please pay your distributor directly."],
-  [/live bKash payments cannot run in the sample workspace/i, "Real bKash payments cannot run in this sample account. No money was taken."],
+  [/live bKash payments cannot run in the sample workspace/i, "Real bKash payments cannot run in this account. No money was taken."],
   [/online payment links unlock|online payment is not available/i, "Online payment is not available for this shop right now. Please pay your distributor directly."],
   [/category must be one of/i, "Choose what is wrong with this bill."],
   [/allowed \(boolean\) is required/i, "Your call permission could not be saved. Reload the page and try again."],

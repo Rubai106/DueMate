@@ -76,7 +76,7 @@ test("consent label is plain language, not internal seed wording", () => {
     calls_allowed: 1, channel: "seed-demo", scope: "ai-calls",
     consent_version: "demo-1", consent_granted_at: "2026-12-01T00:00:00Z",
   });
-  assert.equal(v, "Sample shop — practice only, not real consent");
+  assert.equal(v, "Practice only — not call permission");
   assert.doesNotMatch(v, /seed/i);
 });
 

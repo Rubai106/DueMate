@@ -40,5 +40,5 @@ test("Impact shows every measure once, and no figure for sample data", () => {
   const src = read("app/dashboard/impact/page.tsx"), keys = [...read("lib/impact.ts").matchAll(/^ {4}key: "(\w+)"/gm)].map((m) => m[1]);
   assert.equal(keys.length, 12);
   for (const k of keys) assert.ok(src.includes(`"${k}"`), k);
-  assert.match(src, /Sample data is not measured/);
+  assert.match(src, /Not measured yet/);
 });

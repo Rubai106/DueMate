@@ -224,6 +224,6 @@ test("privacy note is on the retailer page, the demo screen, and the README; log
   assert.ok(readSrc("app/LiveCall.tsx").includes("Groq (US)"), "demo call screen states where voice goes");
   assert.ok(readSrc("README.md").includes("Groq (US)"), "README states where voice goes");
   const login = readSrc("app/login/page.tsx");
-  assert.ok(login.includes("Explore the sample workspace"), "login page offers the sample entry");
+  assert.ok(login.includes("Look around first"), "login page offers the sample entry");
   assert.ok(!login.includes("demo-staff-d1"), "the seed username is never printed on the entry");
 });

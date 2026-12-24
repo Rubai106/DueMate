@@ -161,7 +161,7 @@ export default async function VerifyReceiptPage({
       <figure className={`min-w-0 ${result ? "max-lg:hidden" : ""}`}>
         <div aria-hidden="true">
           <div className="rounded-xl border border-hairline bg-surface p-5 shadow-card sm:p-7">
-            <p className="flex items-center justify-between text-sm"><b>DueMate</b><span className="rounded border border-[#c9d3cd] px-2 py-0.5 font-semibold text-muted">Example · নমুনা</span></p>
+            <p className="flex items-center justify-between text-sm"><b>DueMate</b><span className="rounded border border-[#c9d3cd] px-2 py-0.5 font-semibold text-muted">Example</span></p>
             <p className="mt-5 text-sm text-muted">Amount · টাকার পরিমাণ</p><span className="mt-1 block h-7 w-32 rounded bg-hairline" />
             <div className="mt-5 grid gap-3 border-t border-dashed border-[#c9d3cd] pt-4 text-sm text-muted"><p className="flex items-center justify-between">Bill · বিল<span className="h-3 w-16 rounded bg-hairline" /></p><p className="flex items-center justify-between">Date · তারিখ<span className="h-3 w-24 rounded bg-hairline" /></p></div>
             <p className="mt-5 text-sm font-semibold text-accent">The code is here ↓ <span lang="bn">কোড এখানে</span></p>

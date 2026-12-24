@@ -241,7 +241,7 @@ test("item 8: LiveCall ends the demo on a STOP action and offers a typed reply (
 
 test("item 13: the canned CallPanel script is labelled training material only and fakes no outcome (source pin)", () => {
   const panel = src("app/CallPanel.tsx");
-  assert.match(panel, /Training material only/, "CallPanel must be labelled training material only");
+  assert.match(panel, /Training only/, "CallPanel must be labelled training only");
   assert.doesNotMatch(panel, /Balance confirmed · promise: Friday/, "the fake 'promise locked' ending must be gone");
   assert.match(panel, /no promise was locked and no call was made/, "the sample must say plainly that nothing was locked or dialled");
   const practice = src("app/dashboard/practice/page.tsx");

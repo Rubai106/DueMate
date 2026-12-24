@@ -20,7 +20,6 @@ export interface LandingCopy {
   nav: { how: string; features: string; plans: string; faq: string; signIn: string; start: string; short: string; other: string; otherHref: string };
   hero: { kicker: string; title: string; sub: string; start: string; have: string; note: string; talk: string };
   facts: { text: string; more: string; href: string }[];
-  sampleWord: string;
   sample: SampleCopy;
   problems: { title: string; items: { said: string; answer: string; screen: ScreenCopy }[] };
   day: { title: string; sub: string; items: { when: string; who: string; text: string; points: string[]; screen: ScreenCopy }[] };
@@ -48,7 +47,6 @@ const en: LandingCopy = {
     { text: "30 days free, no card", more: "Up to 20 shops", href: "#plans" },
     { text: "Receipts anyone can check", more: "Type the code, no sign-in", href: "/receipts/verify" },
   ],
-  sampleWord: "Sample data",
   sample: {
     title: "A promise is not a payment.", sub: "Try it: the balance moves only when the owner confirms the cash.",
     crumb: "New Market Store · INV-218", label: "One bill, seen by three people", owed: "Still owed", view: "Whose screen",
@@ -82,7 +80,7 @@ const en: LandingCopy = {
     { when: "Evening", who: "Owner", text: "Counts the cash and confirms it. Only then does the balance go down.", points: ["See what is owed, late, disputed and truly received", "Check the day’s totals and download the records", "Print a statement for any shop"],
       screen: { title: "Cash today", rows: [{ name: "New Market Store", amount: "৳10,000", note: "You counted it at 7:10 pm", chip: "Received", tone: "ok" }, { name: "Rahman Traders", amount: "৳4,500", note: "Written down by the SR", chip: "Waiting for you", tone: "warn" }] } },
   ] },
-  receipt: { label: "Sample · commitment receipt", word: "Receipt", check: "Check this receipt — anyone can verify it" },
+  receipt: { label: "Commitment receipt", word: "Receipt", check: "Check this receipt — anyone can verify it" },
   start: { title: "Start in four steps", items: [
     ["Create your workspace", "Business name, your name, mobile number, password."],
     ["Bring in your dues", "Upload a sheet or photograph a page. You check every row before it is saved."],
@@ -118,7 +116,7 @@ const en: LandingCopy = {
     ["What if my sheet is over the trial limit?", "The import is refused whole, so nothing is half-saved. Upload fewer shops, or ask us to approve you."],
   ] },
   close: { title: "Start with the khata you already keep.", sub: "Nothing is shared with a retailer until you send it." },
-  foot: { groups: ["Product", "Help", "Check", "Account"], try: "Try the sample bill", questions: "Questions", help: "Help", receipt: "Check a receipt", privacy: "Privacy", terms: "Terms", limit: "DueMate keeps records. It does not hold or move your money." },
+  foot: { groups: ["Product", "Help", "Check", "Account"], try: "Try it", questions: "Questions", help: "Help", receipt: "Check a receipt", privacy: "Privacy", terms: "Terms", limit: "DueMate keeps records. It does not hold or move your money." },
 };
 
 const bn: LandingCopy = {
@@ -136,7 +134,6 @@ const bn: LandingCopy = {
     { text: "30 দিন ফ্রি, কার্ড ছাড়া", more: "20টি দোকান পর্যন্ত", href: "#plans" },
     { text: "রসিদ যে কেউ যাচাই করতে পারেন", more: "কোড লিখুন, সাইন ইন লাগে না", href: "/receipts/verify" },
   ],
-  sampleWord: "নমুনা তথ্য",
   sample: {
     title: "কথা দেওয়া মানে টাকা পাওয়া নয়।", sub: "চেপে দেখুন: মালিক নগদ নিশ্চিত করলে তবেই বাকি কমে।",
     crumb: "নিউ মার্কেট স্টোর · INV-218", label: "একটি বিল, তিনজনের চোখে", owed: "এখনও বাকি", view: "কার স্ক্রিন",
@@ -170,7 +167,7 @@ const bn: LandingCopy = {
     { when: "সন্ধ্যা", who: "মালিক", text: "নগদ গুনে নিশ্চিত করেন। তখনই বাকি কমে।", points: ["কত বাকি, কত পার, কত আপত্তি, কত সত্যি এসেছে", "দিনের মোট মিলিয়ে রেকর্ড নামান", "যেকোনো দোকানের হিসাব ছাপিয়ে দিন"],
       screen: { title: "আজকের নগদ", rows: [{ name: "নিউ মার্কেট স্টোর", amount: "৳10,000", note: "সন্ধ্যা 7:10-এ গুনেছেন", chip: "পাওয়া গেছে", tone: "ok" }, { name: "রহমান ট্রেডার্স", amount: "৳4,500", note: "এসআর লিখেছেন", chip: "আপনার যাচাই বাকি", tone: "warn" }] } },
   ] },
-  receipt: { label: "নমুনা · কথা দেওয়ার রসিদ", word: "রসিদ", check: "রসিদটি যাচাই করুন — যে কেউ পারেন" },
+  receipt: { label: "কথা দেওয়ার রসিদ", word: "রসিদ", check: "রসিদটি যাচাই করুন — যে কেউ পারেন" },
   start: { title: "চার ধাপে শুরু", items: [
     ["ওয়ার্কস্পেস খুলুন", "ব্যবসার নাম, আপনার নাম, মোবাইল নম্বর, পাসওয়ার্ড।"],
     ["বাকির হিসাব আনুন", "শিট আপলোড করুন বা পাতার ছবি তুলুন। সেভ হওয়ার আগে প্রতিটি সারি আপনি দেখে নেবেন।"],
@@ -206,7 +203,7 @@ const bn: LandingCopy = {
     ["শিটে ট্রায়ালের সীমার বেশি দোকান থাকলে?", "পুরোটাই ফেরত যায়, অর্ধেক সেভ হয় না। কম দোকান দিন, অথবা অনুমোদন চেয়ে নিন।"],
   ] },
   close: { title: "যে খাতা এখন রাখেন, সেটা দিয়েই শুরু করুন।", sub: "আপনি না পাঠালে দোকানদার কিছুই দেখেন না।" },
-  foot: { groups: ["DueMate", "সাহায্য", "যাচাই", "অ্যাকাউন্ট"], try: "নমুনা বিল দেখুন", questions: "প্রশ্ন", help: "সাহায্য", receipt: "রসিদ যাচাই", privacy: "গোপনীয়তা", terms: "শর্ত", limit: "DueMate হিসাব রাখে। আপনার টাকা ধরে রাখে না, পাঠায়ও না।" },
+  foot: { groups: ["DueMate", "সাহায্য", "যাচাই", "অ্যাকাউন্ট"], try: "চেপে দেখুন", questions: "প্রশ্ন", help: "সাহায্য", receipt: "রসিদ যাচাই", privacy: "গোপনীয়তা", terms: "শর্ত", limit: "DueMate হিসাব রাখে। আপনার টাকা ধরে রাখে না, পাঠায়ও না।" },
 };
 
 export const LANDING: Record<"en" | "bn", LandingCopy> = { en, bn };

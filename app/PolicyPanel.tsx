@@ -163,7 +163,7 @@ export default function PolicyPanel({
  channel === "retailer-phone" ? "by phone" :
  channel === "retailer-in-person" ? "in person" :
  channel === "staff-toggle" ? "staff toggle" :
- channel === "seed-demo" ? "sample data" : channel;
+ channel === "seed-demo" ? "practice only" : channel;
 
  // Why calls are blocked for consent, from the provenance already on
  // the row — so the switch below is never mistaken for the unblock.
@@ -173,7 +173,7 @@ export default function PolicyPanel({
  if (!p) return "never-granted";
  if (p.verdict === "Verified retailer consent" ||
      p.verdict === "Staff-attested retailer consent" ||
-     p.verdict.startsWith("Sample shop")) return null;
+     p.verdict.startsWith("Practice only")) return null;
  if (p.withdrawnAt)
    return p.channel === "contact-change" ? "never-granted" : p.channel.startsWith("retailer") ? "withdrawn" : "switched-off";
  if (p.verdict.startsWith("Incomplete")) return "incomplete";
