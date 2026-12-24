@@ -174,9 +174,10 @@ export async function sweepAiCalls(): Promise<void> {
       ended_at=now(), events = events || jsonb_build_object('at',now(),'status','cancelled')
     WHERE status='scheduled' AND scheduled_for < now() - make_interval(mins => $1)`, [LATE_MINUTES]);
   // "Yes, I gave it" has done its work once the owner has decided that cash.
+  // Cash rejected before the shop answered is different: the two disagree.
   await getPool().query(`UPDATE ai_calls a SET review='applied', reviewed_at=now() FROM payments p
     WHERE a.review='open' AND a.outcome='payment_reported' AND a.brief->>'kind'='cash' AND p.id=(a.brief->>'paymentId')::int
-      AND (p.matched OR EXISTS (SELECT 1 FROM allocation_reversals r WHERE r.payment_id=p.id))`);
+      AND (p.matched OR EXISTS (SELECT 1 FROM allocation_reversals r WHERE r.payment_id=p.id AND r.created_at > a.ended_at))`);
   await getPool().query("UPDATE ai_calls SET transcript=NULL, outcome_words=NULL WHERE (transcript IS NOT NULL OR outcome_words IS NOT NULL) AND ended_at < now() - make_interval(days => $1)", [TRANSCRIPT_DAYS]);
 }
 
@@ -335,9 +336,9 @@ export async function reviewAiCall(tenant: number, actor: number, id: number, ra
   if (!["apply", "dismiss"].includes(b.decision)) return bad("Choose what to do.");
   const row: Row | undefined = (await getPool().query("SELECT *, outcome_date::text AS outcome_day FROM ai_calls WHERE id=$1 AND distributor_id=$2", [id, tenant])).rows[0];
   if (!row) return bad("Call not found.", 404);
-  if (row.review !== "open") return row.review === null ? bad("There is nothing to review on this call.", 409) : { status: 200, duplicate: true, state: row.review };
   const cash = row.brief.kind === "cash";
   if (cash && !owner) return bad(OWNER_ONLY, 403);
+  if (row.review !== "open") return row.review === null ? bad("There is nothing to review on this call.", 409) : { status: 200, duplicate: true, state: row.review };
   const close = (state: string) => `UPDATE ai_calls SET review='${state}', reviewed_by=$2, reviewed_at=now() WHERE id=$1 AND review='open'`;
   const protective = (PROTECTIVE as readonly string[]).includes(row.outcome);
   // A request that could not be applied may not be waved away.
@@ -381,12 +382,13 @@ export async function reviewAiCall(tenant: number, actor: number, id: number, ra
 // --- Reading -----------------------------------------------------------------------
 const VIEW = `SELECT a.id, a.invoice_id, a.shop_id, s.name AS shop, i.number, a.scheduled_for, a.status, a.status_note, a.events, a.transcript, a.outcome,
    a.outcome_amount, a.outcome_date::text AS outcome_day, a.outcome_words, a.protected_at, a.review, a.dialled_at, a.connected_at, a.ended_at, a.cancel_requested, a.brief,
-   i.balance_version <> a.balance_version AS changed
+   i.balance_version <> a.balance_version AS changed, i.status='OPEN' AS bill_open,
+   (SELECT CASE WHEN p.matched THEN 'confirmed' WHEN EXISTS (SELECT 1 FROM allocation_reversals r WHERE r.payment_id=p.id) THEN 'rejected' END FROM payments p WHERE p.id=(a.brief->>'paymentId')::int) AS decided
   FROM ai_calls a JOIN shops s ON s.id=a.shop_id JOIN invoices i ON i.id=a.invoice_id WHERE a.distributor_id=$1`;
 const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
 const view = (r: Row): AiCallView => ({ id: r.id, invoiceId: r.invoice_id, shopId: r.shop_id, shop: r.shop, number: r.number, scheduledFor: iso(r.scheduled_for)!,
   status: r.status, note: r.status_note, events: r.events, lines: r.transcript ?? [], outcome: r.outcome, amount: r.outcome_amount, date: r.outcome_day, words: r.outcome_words, problem: r.outcome === "dispute" && r.outcome_words ? DISPUTE_CATEGORY_LABEL[noteFor(r, r.outcome_words, null, r.brief.said ?? null).category] : null,
-  cash: r.brief.kind === "cash" ? Number(r.brief.cash) : null, said: r.brief.said ?? null, cashWrong: r.brief.kind === "cash" && r.outcome === "dispute" && noteFor(r, r.outcome_words, null, r.brief.said ?? null).category === "MISSING_PAYMENT",
+  cash: r.brief.kind === "cash" ? Number(r.brief.cash) : null, said: r.brief.said ?? null, cashWrong: r.brief.kind === "cash" && r.outcome === "dispute" && noteFor(r, r.outcome_words, null, r.brief.said ?? null).category === "MISSING_PAYMENT", decided: r.decided ?? null, billOpen: r.bill_open,
   applied: !!r.protected_at, review: r.review, answered: !!r.connected_at, cancelling: r.cancel_requested, changed: r.changed === true,
   seconds: r.connected_at && r.ended_at ? Math.round((+new Date(r.ended_at) - +new Date(r.connected_at)) / 1000) : null });
 

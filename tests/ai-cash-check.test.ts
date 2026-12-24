@@ -37,7 +37,7 @@ async function session(name: string, role: string, dist = 1) {
 }
 const other = Number((await pool.query("INSERT INTO distributors(name) VALUES('Other Traders') RETURNING id")).rows[0].id);
 await pool.query("UPDATE distributors SET status='approved'");
-const owner = await session("cc-owner", "admin"), sr = await session("cc-sr", "sr"), stranger = await session("cc-other", "admin", other);
+const owner = await session("cc-owner", "admin"), sr = await session("cc-sr", "sr"), staff = await session("cc-staff", "staff"), accountant = await session("cc-acc", "accountant"), stranger = await session("cc-other", "admin", other);
 let seq = 0;
 async function reported(amount = 8000, permission = true) {
   seq++;
@@ -114,8 +114,10 @@ test("an amount that was not read back counts for nothing", async () => {
 
 test("only the owner may ask, stop or put away a cash check", async () => {
   const b = await reported();
+  for (const x of [staff, accountant]) assert.match((await ask(b, x.cookie)).b.error, /Only the owner/);
   assert.equal((await ask(b, sr.cookie)).s, 403); assert.equal((await ask(b, stranger.cookie)).s, 404);
   const s = await ask(b); assert.equal(s.s, 201);
+  for (const x of [staff, accountant]) for (const decision of ["cancel", "apply", "dismiss"]) assert.match((await review(s.b.id, { decision }, x.cookie)).b.error, /Only the owner/, decision);
   assert.equal((await review(s.b.id, { decision: "cancel" }, sr.cookie)).s, 403, "an SR cannot stop the check of their own entry");
   assert.equal((await review(s.b.id, { decision: "cancel" }, stranger.cookie)).s, 404);
   const c = (await station({ action: "claim" })).b.call; await end(c, [me, "না, আমি দশ হাজার দিয়েছি", "হ্যাঁ"]);
@@ -151,4 +153,35 @@ test("once the owner has decided the cash, the shop's yes no longer waits for re
   const b = await reported(), c = await dial(b); await end(c, [me, "হ্যাঁ"]); assert.equal((await row(c.id)).review, "open");
   await db.confirmCashPaymentAtomic(b.payment, 1); await calls.sweepAiCalls();
   assert.equal((await row(c.id)).review, "applied");
+});
+
+test("another problem than the cash is shown as that problem, with their words", async () => {
+  const b = await reported(), c = await dial(b); await end(c, [me, "মাল নষ্ট ছিল"]);
+  const p = (await pending(b))!; assert.deepEqual([p.check!.said, p.check!.disputed], [null, false]); assert.match(p.dispute!.reason, /মাল নষ্ট ছিল/);
+  assert.equal((await calls.aiCallsForInvoice(1, b.invoice))[0]!.cashWrong, false);
+  const d = await reported(); await end(await dial(d), [me, "না, আমি দশ হাজার দিয়েছি", "হ্যাঁ"]); assert.equal((await pending(d))!.check!.disputed, true);
+});
+
+test("cash decided while they were speaking: the owner is still told what the shop said", async () => {
+  const a = await reported(), c1 = await dial(a); assert.equal((await db.rejectPendingCash(1, owner.id, a.payment, "Not received")).status, 200);
+  await end(c1, [me, "হ্যাঁ, দিয়েছি"]); await calls.sweepAiCalls();
+  assert.equal((await row(c1.id)).review, "open", "rejected, yet the shop says it gave it"); assert.equal((await calls.aiCallsForToday(1)).find((x) => x.id === c1.id)!.decided, "rejected");
+  const b = await reported(20000), c2 = await dial(b); await db.confirmCashPaymentAtomic(b.payment, 1); assert.equal((await money(b))[0], "SETTLED");
+  await end(c2, [me, "না, আমি দশ হাজার দিয়েছি", "হ্যাঁ"]);
+  const v = (await calls.aiCallsForToday(1)).find((x) => x.id === c2.id)!; assert.deepEqual([v.outcome, v.applied, v.billOpen, v.decided, v.said], ["dispute", false, false, "confirmed", 10000]);
+  assert.equal((await review(c2.id, { decision: "apply" })).s, 200); assert.equal((await money(b))[0], "SETTLED");
+});
+
+test("a later cancelled call does not hide the answer the shop gave", async () => {
+  const b = await reported(), c = await dial(b); await end(c, [me, "হ্যাঁ, দিয়েছি"]); await review(c.id, { decision: "apply" });
+  const s = await ask(b); assert.equal(s.s, 201, JSON.stringify(s.b)); assert.equal((await pending(b))!.check!.status, "scheduled");
+  await review(s.b.id, { decision: "cancel" }); assert.equal((await pending(b))!.check!.said, 8000);
+  const d = await reported(), t = await ask(d); await review(t.b.id, { decision: "cancel" }); assert.equal((await pending(d))!.check, null, "nobody was called");
+});
+
+test("permission withdrawn during the call: what they disputed is still filed, and the opt-out stays", async () => {
+  const b = await reported(), c = await dial(b); await db.setPermission(b.shop, false, { capturedBy: "retailer", channel: "retailer-link" });
+  await end(c, [me, "না, আমি দশ হাজার দিয়েছি", "হ্যাঁ"]);
+  assert.ok((await row(c.id)).protected_at); assert.equal((await money(b))[0], "DISPUTED");
+  assert.equal((await one("SELECT calls_allowed FROM shop_permissions WHERE shop_id=$1", [b.shop])).calls_allowed, false);
 });

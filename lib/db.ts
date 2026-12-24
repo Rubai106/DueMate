@@ -1313,14 +1313,18 @@ export interface PendingCashRow {
   /** The retailer's own words while this bill is disputed. The cash cannot
    *  be confirmed until that case is decided, so both accounts are shown. */
   dispute?: { reason: string; amount: number | null; byRetailer: boolean } | null;
-  /** The last AI call that asked the shop about this entry. `said`: what the
+  /** The AI call that asked the shop about this entry: one in progress, else
+   *  the last that got an answer, else the last. `said`: what the
    *  shop says it gave (0: nothing, null: no clear amount). It is their word
    *  and changes nothing: only the owner confirms cash. */
   check?: CashCheck | null;
 }
-export interface CashCheck { status: string; outcome: string | null; said: number | null; at: string }
-const CASH_CHECK = `(SELECT json_build_object('status',a.status,'outcome',a.outcome,'said',(a.brief->>'said')::int,'at',coalesce(a.ended_at,a.scheduled_for))
-                   FROM ai_calls a WHERE a.invoice_id=p.invoice_id AND a.brief->>'kind'='cash' AND (a.brief->>'paymentId')::int=p.id ORDER BY a.id DESC LIMIT 1)`;
+export interface CashCheck { status: string; outcome: string | null; said: number | null; at: string; /** the open dispute on this bill is about this cash */ disputed: boolean }
+const CASH_CHECK = `(SELECT json_build_object('status',a.status,'outcome',a.outcome,'said',(a.brief->>'said')::int,'at',coalesce(a.ended_at,a.scheduled_for),
+                     'disputed',EXISTS (SELECT 1 FROM disputes x WHERE x.invoice_id=a.invoice_id AND x.status='OPEN' AND x.category='MISSING_PAYMENT' AND x.opened_by LIKE '%ai-call:'||a.id))
+                   FROM ai_calls a WHERE a.invoice_id=p.invoice_id AND a.brief->>'kind'='cash' AND (a.brief->>'paymentId')::int=p.id
+                     AND NOT (a.status='cancelled' AND a.outcome IS NULL)
+                   ORDER BY a.status IN ('scheduled','calling','ringing','connected') DESC, (a.outcome IN ('payment_reported','dispute')) IS TRUE DESC, a.id DESC LIMIT 1)`;
 
 /** Cash the staff recorded but the owner has not confirmed yet
  *  (v0.11.7): unmatched CASH payments, newest first. `recorded_by`

@@ -13,6 +13,8 @@ export interface AiCallView {
   /** Set on a call that checks a cash entry: the entry, and what the shop says
    *  it gave (0: nothing, null: no clear amount). */
   cash: number | null; said: number | null; cashWrong: boolean;
+  /** What the owner did with that cash meanwhile, and whether the bill is still open. */
+  decided: "confirmed" | "rejected" | null; billOpen: boolean;
   applied: boolean; review: "open" | "applied" | "dismissed" | null; answered: boolean; cancelling: boolean; changed: boolean; seconds: number | null;
 }
 export const STATUS_LABEL: Record<string, string> = { scheduled: "Scheduled", calling: "Calling", ringing: "Ringing", connected: "Connected", completed: "Completed",

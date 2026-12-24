@@ -99,8 +99,11 @@ const about = (c: AiCallView) => <>{c.problem && <b>{c.problem}. </b>}They said:
 function cashStep(c: AiCallView): Next | null {
   const page = `/dashboard/follow-up/${c.invoiceId}`, how = "Their words on the call, not a confirmation.";
   if (["human_requested", "contact_declined", "wrong_person"].includes(c.outcome ?? "") || c.status === "unreachable" || (c.outcome === "dispute" && !c.cashWrong)) return null;
-  if (c.outcome === "payment_reported") return { tone: "info", single: true, text: <><BothSides className="max-w-xl" wrote={c.cash!} said={c.said} how={how} /><span className="mt-2 block">Count the cash yourself, then confirm it.</span></>,
-    button: "Got it", done: link("/dashboard/settlement#verify", "Confirm the cash"), link: { href: "/dashboard/settlement#verify", text: "Go to this cash" } };
+  if (c.outcome === "payment_reported") return { tone: "info", single: true, text: <><BothSides className="max-w-xl" wrote={c.cash!} said={c.said} how={how} /><span className="mt-2 block">{c.decided === "rejected" ? "You rejected this cash, but the shop says it gave it. Ask whoever wrote it down." : "Count the cash yourself, then confirm it."}</span></>,
+    button: "Got it", ...(c.decided ? { done: "Done." } : { done: link("/dashboard/settlement#verify", "Confirm the cash"), link: { href: "/dashboard/settlement#verify", text: "Go to this cash" } }) };
+  // The bill was settled or paused while they were speaking: no dispute can be opened on it.
+  if (c.outcome === "dispute" && !c.applied && !c.billOpen) return { tone: "stop", text: <><BothSides className="max-w-xl" wrote={c.cash!} said={c.said} how={how} /><span className="mt-2 block">They said: <q lang="bn">{c.words}</q> {c.decided === "confirmed" ? "You had already confirmed this cash and the bill is closed, so no dispute was opened. Check the money again with whoever brought it." : "This bill was already paused, so no new dispute was opened."}</span></>,
+    button: "Got it", done: "Done.", link: { href: "/dashboard/settlement", text: "See payments" } };
   if (c.outcome === "dispute") return { tone: "stop", text: <><BothSides className="max-w-xl" wrote={c.cash!} said={c.said} how={how} /><span className="mt-2 block">They said: <q lang="bn">{c.words}</q>{c.applied && " The whole bill is paused until you decide."}</span></>,
     button: c.applied ? "Got it" : "Open dispute", done: "Done.", link: c.applied ? { href: "/dashboard/disputes", text: "Review the dispute" } : undefined };
   const why = c.outcome === "callback_requested" ? "They asked for a call at another time." : c.outcome === "no_response" ? "Someone answered but nothing was heard." : c.outcome === "hung_up" ? "They hung up before the answer was clear."
@@ -219,6 +222,7 @@ export function AiCallPanel({ invoiceId, first, station: s0, names, blocked, exp
             </>
           ) : (
             <form onSubmit={save} className="grid gap-4">
+              {cash && <p>The AI will ask: did you give <b>{formatTaka(cash.amount)}</b> in cash? <span className="text-vault-muted">Written down by {cash.by}, {formatDateBD(cash.day)}.</span></p>}
               <fieldset>
                 <legend className="font-medium">When</legend>
                 <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1">

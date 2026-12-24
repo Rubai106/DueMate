@@ -39,7 +39,7 @@ export interface PendingCashItem {
  invoiceRemaining?: number | null;
  dispute?: { reason: string; amount: number | null; byRetailer: boolean } | null;
  /** The last AI call that asked the shop about this entry. */
- check?: { status: string; outcome: string | null; said: number | null; at: string } | null;
+ check?: { status: string; outcome: string | null; said: number | null; at: string; disputed: boolean } | null;
 }
 
 /** A bKash transaction number staff wrote down after the retailer
@@ -61,6 +61,8 @@ const blockCls =
 const blockTitle =
  "text-[0.95rem] font-semibold text-vault-ink";
 
+const LAST_CHECK: Record<string, string> = { dispute: "On a call, the shop said something is wrong.", unclear: "The last call brought no clear answer.", hung_up: "They hung up before a clear answer.", callback_requested: "They asked for a call at another time.",
+ no_response: "Someone answered but nobody spoke.", wrong_person: "The wrong person answered.", no_answer: "Nobody answered the last call.", busy: "The line was busy.", declined: "The last call was rejected.", unreachable: "The last call did not reach the phone.", failed: "The last call broke off." };
 const askHref = (p: PendingCashItem) => `/dashboard/follow-up/${p.invoiceId}?cash=${p.id}#ai-call`;
 const PENDING_FIRST = 8;
 const PICK_LIMIT = 50;
@@ -345,9 +347,9 @@ export default function SettlementBlocks({
  ) : <span className="w-full sm:w-auto"><Chip tone="warn">Recorded — waiting for owner confirmation</Chip></span>}
  </div>
  {p.check && isLive(p.check.status) ? <p className="mt-2 text-sm text-[#234a86]"><a href={askHref(p)} className="font-semibold">An AI call is asking the shop about this cash →</a></p>
- : p.check && (p.check.said !== null || (p.dispute && p.check.outcome === "dispute")) ? <BothSides className="mt-3 max-w-xl" wrote={p.amount} by={p.recordedBy.startsWith("CASH · ") ? undefined : p.recordedBy || undefined} said={p.check.said} how={`AI call, ${formatDateBD(dhakaDateOf(p.check.at))}.${p.dispute ? " The bill is paused until you decide." : ""}`} />
- : canAsk && p.invoiceId !== null && !p.dispute && !tooBig && <p className="mt-2 text-sm text-vault-muted">{p.check && "The last call brought no clear answer. "}<a href={askHref(p)} aria-describedby={`cash-${p.id}`} className="inline-flex min-h-11 items-center font-semibold text-vault-gold hover:text-vault-goldsoft">{p.check ? "Ask the shop again" : "Not sure? Ask the shop by AI call"} →</a></p>}
- {p.dispute && !(p.check && !isLive(p.check.status) && p.check.outcome === "dispute") && (
+ : p.check && (p.check.said !== null || p.check.disputed) ? <BothSides className="mt-3 max-w-xl" wrote={p.amount} by={p.recordedBy.startsWith("CASH · ") ? undefined : p.recordedBy || undefined} said={p.check.said} how={`AI call, ${formatDateBD(dhakaDateOf(p.check.at))}.${p.check.disputed ? " The bill is paused until you decide." : ""}`} />
+ : canAsk && p.invoiceId !== null && !p.dispute && !tooBig && <p className="mt-2 text-sm text-vault-muted">{p.check && `${LAST_CHECK[p.check.outcome ?? p.check.status] ?? "The last call brought no answer."} `}<a href={askHref(p)} aria-describedby={`cash-${p.id}`} className="inline-flex min-h-11 items-center font-semibold text-vault-gold hover:text-vault-goldsoft">{p.check ? "Ask the shop again" : "Not sure? Ask the shop by AI call"} →</a></p>}
+ {p.dispute && !p.check?.disputed && (
  <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 rounded-lg border border-[#ecd894] bg-[#fdf6e2] px-3 py-2 text-sm text-[#5c4200]">
  <dt className="font-semibold">{p.dispute.byRetailer ? "Retailer says" : "Dispute note"}</dt><dd className="[overflow-wrap:anywhere]">{p.dispute.amount ? `${formatTaka(p.dispute.amount)} disputed: ` : ""}“{p.dispute.reason}”</dd>
  <dt className="font-semibold">Reported</dt><dd>{formatTaka(p.amount)} by {p.recordedBy || "staff"}</dd>
