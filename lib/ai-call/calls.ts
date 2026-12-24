@@ -15,7 +15,7 @@
 // retailer's number, so a result must never enter a real business's records.
 import { randomUUID, timingSafeEqual, createHash } from "node:crypto";
 import type { PoolClient } from "pg";
-import { getPool, withTx, isDisposableDemo, isSampleScopeWorkspace, getWorkspace, DISPUTE_CATEGORIES } from "../db.ts";
+import { getPool, withTx, isDisposableDemo, isSampleScopeWorkspace, getWorkspace, DISPUTE_CATEGORIES, DISPUTE_CATEGORY_LABEL, type DisputeCategory } from "../db.ts";
 import { addDaysISO } from "../date-input.ts";
 import { dhakaDateOf, dhakaTodayISO } from "../dates.ts";
 import { loadFollowUpCase, type FollowUpCase } from "../follow-up-case.ts";
@@ -24,7 +24,8 @@ import { evaluateCollectionPolicy, markContactEventOutcome } from "../intelligen
 import { MAX_PROMISE_DAYS_AHEAD } from "../rules.ts";
 import { callingGate } from "../workspace.ts";
 import { billWords, MAX_SPOKEN } from "./bangla.mjs";
-import { Dialogue } from "./dialogue.mjs";
+import { formatTaka } from "../format.ts";
+import { Dialogue, readProblem } from "./dialogue.mjs";
 import { PROTECTIVE, type AiCallView, type CallOutcome, type Line, type StationState } from "./labels.ts";
 
 const LEASE_SECONDS = 60;
@@ -248,17 +249,25 @@ export async function reportAiCall(raw: unknown): Promise<Out> {
   return { status: 200, cancel: true, duplicate: !wrote };
 }
 
+/** The dispute as it is filed: what kind, their words, and an amount they said.
+ *  The amount is a note for the person who decides. It never changes the bill:
+ *  "500" may be what is missing or what they think they owe. */
+export function disputeNote(words: string | null, amount: number | null): { category: DisputeCategory; detail: string } {
+  const said = amount ? ` Amount they mentioned: ${formatTaka(amount)}.` : "";
+  return { category: readProblem(words) as DisputeCategory, detail: `AI call: “${(words ?? "").slice(0, 285 - said.length)}”${said}` };
+}
+
 /** Stop, dispute or "a person, please": applied at once, through saveReview,
  *  exactly once (review_key). If it cannot be applied the card on Today says
  *  so and staff do it. */
 async function protect(row: Row, r: ReturnType<typeof replay>) {
   const version = (await getPool().query("SELECT balance_version FROM invoices WHERE id=$1", [row.invoice_id])).rows[0]?.balance_version;
   const result = r.outcome === "contact_declined" ? "stop" : r.outcome === "human_requested" ? "help" : "dispute";
-  const words = `AI call: “${r.words ?? ""}”`.slice(0, 300);
+  const note = disputeNote(r.words, r.amount);
   const saved: Out = await saveReview(row.distributor_id, row.scheduled_by, { invoiceId: row.invoice_id, version, key: row.review_key, result, channel: "phone",
-    identity: result === "dispute" ? "verified" : "not_verified", category: "OTHER", detail: words, note: `AI call ${row.id}` },
+    identity: result === "dispute" ? "verified" : "not_verified", ...note, note: `AI call ${row.id}` },
   { who: `ai-call:${row.id}`, at: await justBefore(row), onSaved: async (c: PoolClient) => {
-    await c.query("UPDATE ai_calls SET protected_at=now(), outcome=$2, outcome_words=$3 WHERE id=$1 AND protected_at IS NULL", [row.id, r.outcome, r.words?.slice(0, 300) ?? null]);
+    await c.query("UPDATE ai_calls SET protected_at=now(), outcome=$2, outcome_words=$3, outcome_amount=$4 WHERE id=$1 AND protected_at IS NULL", [row.id, r.outcome, r.words?.slice(0, 300) ?? null, r.amount]);
   } }).catch((e) => ({ status: 500, error: (e as Error).message }));
   if (saved.status >= 300) console.error("ai-call: could not apply a retailer's request", row.id, saved.error);
 }
@@ -297,7 +306,7 @@ export async function reviewAiCall(tenant: number, actor: number, id: number, ra
   const o = row.outcome as CallOutcome | null;
   const body = o === "proposal" ? { ...base, result: "accepted", identity: "verified", amount: row.outcome_amount, proposedDate: row.outcome_day }
     : o === "payment_reported" ? { ...base, result: "payment_reported", identity: "verified", amount: row.outcome_amount ?? b.amount }
-    : o === "dispute" ? { ...base, result: "dispute", identity: "verified", category: DISPUTE_CATEGORIES.includes(b.category) ? b.category : "OTHER", detail: `AI call: “${row.outcome_words ?? ""}”`.slice(0, 300) }
+    : o === "dispute" ? { ...base, result: "dispute", identity: "verified", ...disputeNote(row.outcome_words, row.outcome_amount), ...(DISPUTE_CATEGORIES.includes(b.category) ? { category: b.category } : {}) }
     : o === "contact_declined" ? { ...base, result: "stop", identity: "not_verified" }
     : o === "human_requested" ? { ...base, result: "help", identity: "not_verified" }
     : o === "wrong_person" ? { ...base, result: "identity_failed", identity: "wrong_party" }
@@ -316,7 +325,7 @@ const VIEW = `SELECT a.id, a.invoice_id, a.shop_id, s.name AS shop, i.number, a.
   FROM ai_calls a JOIN shops s ON s.id=a.shop_id JOIN invoices i ON i.id=a.invoice_id WHERE a.distributor_id=$1`;
 const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
 const view = (r: Row): AiCallView => ({ id: r.id, invoiceId: r.invoice_id, shopId: r.shop_id, shop: r.shop, number: r.number, scheduledFor: iso(r.scheduled_for)!,
-  status: r.status, note: r.status_note, events: r.events, lines: r.transcript ?? [], outcome: r.outcome, amount: r.outcome_amount, date: r.outcome_day, words: r.outcome_words,
+  status: r.status, note: r.status_note, events: r.events, lines: r.transcript ?? [], outcome: r.outcome, amount: r.outcome_amount, date: r.outcome_day, words: r.outcome_words, problem: r.outcome === "dispute" && r.outcome_words ? DISPUTE_CATEGORY_LABEL[readProblem(r.outcome_words) as DisputeCategory] : null,
   applied: !!r.protected_at, review: r.review, answered: !!r.connected_at, cancelling: r.cancel_requested, changed: r.changed === true,
   seconds: r.connected_at && r.ended_at ? Math.round((+new Date(r.ended_at) - +new Date(r.connected_at)) / 1000) : null });
 

@@ -90,6 +90,8 @@ function Live({ c, station, showShop }: { c: AiCallView; station: StationState; 
 type Need = "amount" | "date" | null;
 interface Next { text: ReactNode; button: string | null; need?: Need; dateLabel?: string; done: ReactNode; link?: { href: string; text: string }; tone: Tone; dismiss?: boolean }
 const link = (href: string, text: string) => <a href={href} className="font-semibold text-vault-gold hover:text-vault-goldsoft">{text} →</a>;
+/** What a dispute is about: the kind, their words, an amount they said. */
+const about = (c: AiCallView) => <>{c.problem && <b>{c.problem}. </b>}They said: <q lang="bn">{c.words}</q>{c.amount !== null && <> Amount they mentioned: {formatTaka(c.amount)}.</>}</>;
 /** One result, one obvious next step. */
 function nextStep(c: AiCallView): Next {
   const page = `/dashboard/follow-up/${c.invoiceId}`;
@@ -102,7 +104,7 @@ function nextStep(c: AiCallView): Next {
       button: c.changed ? null : "Approve proposal", done: <>Approved. It is not a commitment until the retailer confirms it on their own link. {link(page, "Send the bill link")}</> };
     case "payment_reported": return { tone: "warn", need: c.amount ? null : "amount", text: <>They say they already paid{c.amount ? <> <b>{formatTaka(c.amount)}</b></> : ", but the amount was not clear"}. Nothing is counted until the owner verifies it.{c.changed && " The balance has changed since this call. Check whether that was this payment."}</>,
       button: c.changed ? null : "Record as reported", done: <>Recorded as a report. {link("/dashboard/settlement#verify", "Verify payment")}</> };
-    case "dispute": return { tone: "stop", text: c.applied ? <>The whole bill is paused. They said: <q lang="bn">{c.words}</q></> : <>They said: <q lang="bn">{c.words}</q></>, button: c.applied ? "Got it" : "Open dispute", done: "Done.", link: c.applied ? { href: "/dashboard/disputes", text: "Review the dispute" } : undefined };
+    case "dispute": return { tone: "stop", text: c.applied ? <>The whole bill is paused. {about(c)}</> : about(c), button: c.applied ? "Got it" : "Open dispute", done: "Done.", link: c.applied ? { href: "/dashboard/disputes", text: "Review the dispute" } : undefined };
     case "human_requested": return { tone: "stop", text: c.applied ? "Collection on this bill is paused until a person has spoken with them." : "They want to speak with a person.", button: c.applied ? "Got it" : "Pause this bill", done: "Done.", link: c.applied ? { href: "/dashboard/disputes", text: "See the case" } : undefined };
     case "contact_declined": return { tone: "stop", text: c.applied ? "They asked not to be called. This retailer will not be contacted again unless they allow it." : "They asked not to be called.", button: c.applied ? "Got it" : "Stop contact", done: "Done." };
     case "callback_requested": return { tone: "warn", text: "They asked for a call at another time.", button: "Set callback", need: "date", dateLabel: "Call back on", done: "Callback set. It comes back on that day." };

@@ -59,7 +59,7 @@ function Row({ r, today, aiOn }: { r: CallRow; today: string; aiOn: boolean }) {
       <div className="flex min-w-0 gap-2.5">
         <span aria-hidden="true" className={`mt-[0.45rem] h-2.5 w-2.5 shrink-0 rounded-full ${DOT[r.tone]}`} />
         <div className="min-w-0 flex-1 text-[0.95rem]">
-          <p>{r.result}{terms && <> <b className="font-semibold">{terms}</b></>}</p>
+          <p>{r.result}{terms && <> <b className="font-semibold">{r.tone === "stop" ? `(mentioned ${terms})` : terms}</b></>}</p>
           {(next || note || r.seconds !== null) && <p className="text-[0.85rem] text-vault-muted [overflow-wrap:anywhere]">{[next, r.seconds !== null && `Talked for ${length(r.seconds)}`, note].filter(Boolean).join(" · ")}</p>}
           {r.lines.length > 0 && <Said r={r} />}
         </div>
@@ -97,7 +97,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
       <TopBar section="calls" hideTitle />
       <Page>
         <PageHeader title="Call history" sub="Every call and visit, and what the shop answered"
-          actions={canExport(role) && everything.total > 0 ? <a className={secondaryBtn} href={"/api/export/calls" + url({}).slice("/dashboard/calls".length)} download>Export CSV</a> : undefined} />
+          actions={<>{canExport(role) && everything.total > 0 && <a className={secondaryBtn} href={"/api/export/calls" + url({}).slice("/dashboard/calls".length)} download>Export CSV</a>}{aiOn && <a className={primaryBtn} href="/dashboard/queue">Plan an AI call</a>}</>} />
         {rows.some((r) => r.live) && aiOn && <FollowLive />}
         {everything.total === 0 ? (
           <div className="mt-6 rounded-2xl border border-hairline px-5 py-10 text-center">

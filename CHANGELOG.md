@@ -4,6 +4,7 @@
 
 - **Pictures you can press, on every page.** Money, lateness, promises and calls are bars, day strips and timelines. Pressing one opens or filters the real records behind it. A colour never stands alone: the words say it too.
 - **Call history** (Follow-up): every AI call, staff call and visit in one list, with the result, the review state and, for AI calls, the written conversation. It can be filtered by day, kind and result, and exported by the owner or accountant.
+- **A dispute raised on an AI call is filed with its kind** (damaged or missing goods, wrong price, wrong total, return, duplicate bill), the shop's words and any amount they mentioned. The whole bill is paused at once. An amount heard on a call never changes the bill.
 - **Find box** on every dashboard page (Ctrl K): shops, bills, common jobs and pages. Moving between pages no longer reloads the site.
 - **Home page you can try:** the shop agrees, the SR reports, the owner confirms, and the balance moves only at the last step. The plan chooser follows your number of shops. The page is shorter and no longer loads a 3D library.
 - **Rebuilt:** shop profile, adding and importing, bill history, daily totals, routes, team, plan, help, receipt check, statement, the shop's own bill page and the platform console.
