@@ -131,8 +131,8 @@ export default async function FollowUpPage({ params, searchParams }: { params: P
               </ul>
             </section>
           )}
-          {ai && <div className={`min-w-0 empty:hidden [&>*]:!mb-0 ${review ? "order-1" : ai[0][0] && isLive(ai[0][0].status) ? "" : "order-4"}`}>
-            <AiCallPanel invoiceId={invoiceId} first={ai[0]} names={ai[1]} notNow={ai[2]} blocked={ai[2] && ai[3]} station={stationState()} today={todayISO} />
+          {ai && <div className={`min-w-0 empty:hidden [&>*]:!mb-0 ${review ? "order-1" : (ai[0][0] && isLive(ai[0][0].status)) || !(ai[2] && ai[3]) ? "" : "order-4"}`}>
+            <AiCallPanel invoiceId={invoiceId} first={ai[0]} names={ai[1]} notNow={ai[2]} blocked={ai[2] && ai[3]} explained={c.blocks.length > 0} station={stationState()} today={todayISO} />
             {offer && <p className="mt-2 text-sm text-vault-muted">After you approve, the shop still has to agree. This is not a payment.</p>}
           </div>}
           {/* While the AI is calling, nobody should ring the same person by hand. */}
