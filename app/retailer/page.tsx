@@ -21,6 +21,7 @@ import { disputeDetails } from "@/lib/disputes";
 import { shopWorkspace } from "@/lib/db";
 import RetailerLanguageToggle from "./RetailerLanguageToggle";
 import BillChoices from "./BillChoices";
+import BillPicture from "./BillPicture";
 // v0.16.0, P2 batch, audit J-P2-02: shared Vault atoms — this page
 // used to carry the old navy/gold card + button classes inline.
 import { inputCls, ghostBtn, cardCls } from "@/lib/ui";
@@ -127,8 +128,14 @@ export default async function RetailerPage({
   const canPayBkash = bkashConfigured() && invoices.length > 0 && (await isDemoScopeForInvoice(invoices[0].id)) === bkashSandbox();
   const owedTotal = invoices.filter((i) => i.status !== "SETTLED").reduce((a, i) => a + Math.max(0, Number(i.accounting_remainder ?? i.amount)), 0);
   const openCount = invoices.filter((i) => i.status !== "SETTLED" && Number(i.accounting_remainder ?? i.amount) > 0).length;
+  const picture = invoices.map((i) => {
+    const owed = i.status === "SETTLED" ? 0 : Math.max(0, Number(i.accounting_remainder ?? i.amount));
+    return { id: i.id, number: i.number, owed, waiting: Math.min(owed, Number(i.pending_declarations ?? 0)), paid: Number(i.allocated_total ?? 0), credit: Number(i.credited_total ?? 0) };
+  });
+  // Bills that still need something come first; paid ones after them.
+  const ordered = [...invoices].sort((a, b) => Number(a.status === "SETTLED") - Number(b.status === "SETTLED"));
   const invoiceCards = await Promise.all(
-    invoices.map(async (inv) => {
+    ordered.map(async (inv) => {
       const confirmations = inv.confirmation ? [inv.confirmation] : [];
       const dispute = inv.status === "DISPUTED" ? inv.dispute_reason : null;
       // What was agreed when a dispute was resolved (smooth dispute
@@ -137,7 +144,7 @@ export default async function RetailerPage({
       const remaining = Number(inv.accounting_remainder ?? inv.amount);
       const reported = Number(inv.pending_declarations ?? 0);
       return (
-        <div key={inv.id} className="rounded-xl border border-hairline bg-vault-panel p-4 shadow-card sm:p-5">
+        <div key={inv.id} id={`bill-${inv.id}`} className="scroll-mt-4 rounded-xl border border-hairline bg-vault-panel p-4 shadow-card sm:p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h3 className="text-base font-bold [overflow-wrap:anywhere]">{inv.number}</h3>
@@ -236,10 +243,10 @@ export default async function RetailerPage({
             <p className="mt-1 text-sm text-vault-muted"><b className="font-semibold text-vault-ink">{shop.name}</b> · {distributor}</p>
           </div>
           {!number && invoices.length > 0 && (
-            <section aria-label={lang==="bn" ? "মোট বাকি" : "Total owed"} className="rounded-xl bg-accent-deep px-5 py-6 text-white">
-              <p className="text-sm text-white/85">{lang==="bn" ? "মোট বাকি" : "Total still owed"}</p>
+            <section aria-label={lang==="bn" ? "মোট বাকি" : "Total owed"} className="rounded-xl border border-hairline bg-vault-panel p-4 shadow-card sm:p-5">
+              <p className="text-sm text-vault-muted">{lang==="bn" ? "মোট বাকি" : "Total still owed"} · {lang==="bn" ? `${openCount}টি বিল` : `${openCount} unpaid bill${openCount === 1 ? "" : "s"}`}</p>
               <p className="font-display text-[2.75rem] font-black leading-tight tabular-nums">{formatTaka(owedTotal)}</p>
-              <p className="mt-0.5 text-sm text-white/85">{lang==="bn" ? `${openCount}টি বিল · শুধু যাচাই করা পরিশোধ বাদ দেওয়া হয়েছে` : `${openCount} unpaid bill${openCount === 1 ? "" : "s"} · only verified payments are deducted`}</p>
+              <BillPicture bills={picture} bn={lang==="bn"} />
             </section>
           )}
           <RetailerAgreements bn={lang==="bn"} proposals={retailerProposals} commitments={retailerCommitments} disputes={retailerDisputes} />

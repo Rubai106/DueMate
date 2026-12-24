@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { requireStaffUser } from "@/lib/auth";
 import { getImportBatch } from "@/lib/db";
@@ -10,7 +11,7 @@ export const runtime = "nodejs";
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
-  const id = Number((await params).id);
+  const id = positiveInt((await params).id) ?? 0;
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "batch id is required" }, { status: 400 });
   const batch = await getImportBatch(session.distributorId, id);
   if (!batch) return NextResponse.json({ error: "import batch not found" }, { status: 404 });

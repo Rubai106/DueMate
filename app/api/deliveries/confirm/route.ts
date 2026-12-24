@@ -7,7 +7,7 @@ import { requireStaffUser } from "@/lib/auth";
 import { validateEvidenceNote, formatEvidenceNote } from "@/lib/delivery-evidence";
 import { requireCsrf } from "@/lib/csrf";
 import { bookkeepingGate } from "@/lib/workspace";
-import { dhakaToday } from "@/lib/api-helpers";
+import { dhakaToday, positiveInt } from "@/lib/api-helpers";
 
 export const runtime = "nodejs";
 
@@ -49,7 +49,7 @@ export async function POST(req: Request) {
   const bkGate = await bookkeepingGate(session.distributorId);
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
-  const promiseId = Number(body?.promiseId);
+  const promiseId = positiveInt(body?.promiseId) ?? 0;
   const deliveryDate = String(body?.deliveryDate ?? "").trim();
   const expectedDeliveryDate = String(body?.expectedDeliveryDate ?? "").trim();
   const products = String(body?.products ?? "").trim();

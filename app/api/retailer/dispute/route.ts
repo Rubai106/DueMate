@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { parseTakaInput } from "@/lib/format";
 import { retailerInvoices, openDispute, DISPUTE_CATEGORIES, type DisputeCategory } from "@/lib/db";
@@ -27,7 +28,7 @@ export async function POST(req: Request) {
   const bkGate = bkWs ? await bookkeepingGate(bkWs.distributor_id) : { ok: false, status: 404, error: "shop not found" };
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
-  const invoiceId = Number(body?.invoiceId);
+  const invoiceId = positiveInt(body?.invoiceId) ?? 0;
   const reason = String(body?.reason ?? "").trim();
   // v0.26.0 — no silent defaults for a financial dispute. The category
   // must be chosen (no "OTHER"/"WRONG_CHARGE" fallback), the retailer

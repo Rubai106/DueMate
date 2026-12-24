@@ -139,10 +139,9 @@ test("v0.11.11-17: Latest matched is a single template string", () => {
 
 // (1) The coin fades out fully past the hero, and anchor jumps scroll
 // smoothly instead of landing dim and then fading in.
-test("design apply: hero coin sits in flow, pauses offscreen; smooth anchor jumps", () => {
-  const client = app("LandingClient.tsx");
-  assert.match(client, /h-\[140px\] w-\[140px\]/, "the coin is an in-flow 140px canvas, not a fixed overlay");
-  assert.match(client, /IntersectionObserver/, "rendering pauses when the coin is offscreen");
+test("design apply: nothing floats over the hero; smooth anchor jumps", () => {
+  const client = app("LandingClient.tsx") + app("SampleBill.tsx");
+  assert.doesNotMatch(client, /<canvas|\bfixed\b/, "no canvas or fixed overlay in the hero");
   assert.doesNotMatch(client, /1 - y \/ 700/, "no scroll-fade overlay math remains");
   assert.match(app("globals.css"), /scroll-behavior: smooth/, "anchor jumps scroll smoothly");
 });

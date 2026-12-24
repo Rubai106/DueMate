@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { tenantInvoice } from "@/lib/db";
 import { parseTakaInput } from "@/lib/format";
 import { NextResponse } from "next/server";
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
   const bkGate = await bookkeepingGate(session.distributorId);
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
-  const invoiceId = Number(body?.invoiceId);
+  const invoiceId = positiveInt(body?.invoiceId) ?? 0;
   const reason = String(body?.reason ?? "").trim();
   const category = String(body?.category ?? "OTHER").toUpperCase();
   if (!invoiceId || !reason) {

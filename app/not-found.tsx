@@ -18,7 +18,7 @@ export default function NotFound() {
       <main aria-label="Page not found" className="mx-auto w-full max-w-[40rem] flex-1 px-5 pb-20 pt-10 sm:pt-16">
         <h1 className="text-[2rem] font-extrabold leading-tight tracking-[-0.02em]">Page not found <span lang="bn" className="block text-[1.35rem] font-bold text-muted">পাতাটি পাওয়া যায়নি</span></h1>
         <p className="mt-3 leading-relaxed text-muted">The page may have moved, or the link may have expired.</p>
-        <h2 className="mt-8 text-[1.1rem] font-bold">What were you looking for? <span lang="bn" className="font-semibold text-muted">কী খুঁজছিলেন?</span></h2>
+        <h2 className="mt-8 text-[1.1rem] font-bold">What were you looking for? <span lang="bn" className="font-semibold text-muted max-sm:block">কী খুঁজছিলেন?</span></h2>
         <div className="mt-3 divide-y divide-hairline border-y border-hairline">
           <Choice title="My shop’s bills" bn="আমার দোকানের বিল">
             <p className="text-sm leading-relaxed text-muted">A bill link works once and lasts 24 hours. If yours is older, ask your distributor for a new one. <span lang="bn">লিংক একবারই খোলে, 24 ঘণ্টা চলে। পুরনো হলে পরিবেশকের কাছে নতুন লিংক চান।</span></p>

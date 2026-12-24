@@ -164,7 +164,7 @@ export default function LoginPage() {
         <div>
           <label className="block text-sm font-medium text-ink">
             Mobile number or username
-            <input className={inputCls + " mt-1.5 min-h-12 font-normal"} type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} aria-invalid={Boolean(missing.username)} aria-describedby={missing.username ? "username-missing" : undefined} onChange={(e) => { setUsername(e.target.value); setMissing({ ...missing, username: undefined }); }} />
+            <input className={`${inputCls} mt-1.5 min-h-12 font-normal ${missing.username ? "!border-[#c0392b]" : ""}`} type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} aria-invalid={Boolean(missing.username)} aria-describedby={missing.username ? "username-missing" : undefined} onChange={(e) => { setUsername(e.target.value); setMissing({ ...missing, username: undefined }); }} />
           </label>
           {missing.username && <p id="username-missing" className="mt-1.5 text-sm font-medium text-[#8e2318]">{missing.username}</p>}
         </div>

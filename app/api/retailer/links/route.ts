@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { listShops } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
@@ -30,7 +31,7 @@ export async function POST(req: Request) {
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
   const body = await req.json().catch(() => null);
-  const shopId = Number(body?.shopId);
+  const shopId = positiveInt(body?.shopId) ?? 0;
   if (!shopId) {
     return NextResponse.json({ error: "Choose the shop to make a link for." }, { status: 400 });
   }

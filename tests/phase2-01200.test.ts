@@ -329,20 +329,20 @@ test("item 14: simulated payments never headline or join real totals (source pin
 
 // --- Item 15: coin tower -------------------------------------------------
 
-test("item 15: dead tower deleted, live coin loads vendored three.js once, pauses when hidden/offscreen, static fallback (source pin)", () => {
+test("item 15: dead tower and coin deleted, the hero loads no 3D script (source pin)", () => {
   assert.throws(
     () => readFileSync(path.join(process.cwd(), "app/CoinTower.tsx")),
     /ENOENT/,
     "app/CoinTower.tsx must be deleted"
   );
-  const landing = src("app/LandingClient.tsx");
-  assert.doesNotMatch(landing, /cdnjs|cdn/, "no CDN three.js load anywhere");
-  assert.match(landing, /THREE_LOCAL = "\/three\.min\.js"/, "three.js loads once from the vendored local file");
-  assert.match(landing, /setTimeout\(\(\) => \{\s*script\.remove\(\);\s*fail\(\);/, "the script load has a timeout that shows the fallback");
-  assert.match(landing, /document\.hidden/, "rendering pauses when the tab is hidden");
-  assert.match(landing, /IntersectionObserver/, "rendering pauses when the coin is offscreen");
+  // The hero is now a sample bill people can press; the spinning coin and its
+  // script are gone.
+  const landing = src("app/Landing.tsx") + src("app/LandingClient.tsx") + src("app/SampleBill.tsx");
+  assert.doesNotMatch(landing, /cdnjs|cdn|three\.min|<canvas|createElement\("script"\)/, "no 3D script on the home page");
   const page = src("app/Landing.tsx");
-  assert.match(page, /<LandingClient/, "the recoloured coin renders in the hero (design apply)");
+  assert.match(page, /<SampleBill/, "the hero shows the sample bill");
+  // The rule the sample teaches: only the last step, the owner, lowers the balance.
+  assert.match(src("app/SampleBill.tsx"), /step === 3 \? BILL - CASH : BILL/);
   assert.match(page, /t\.receipt\.label/);
 });
 

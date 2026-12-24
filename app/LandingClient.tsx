@@ -17,7 +17,7 @@ export function Screen({ s, word }: { s: ScreenCopy; word: string }) {
       <p className="flex items-center justify-between gap-3 border-b border-hairline bg-paper px-4 py-2.5 text-sm sm:px-5"><b className="font-bold">{s.title}</b><span className="shrink-0 text-muted">{word}</span></p>
       <ul className="divide-y divide-hairline">
         {s.rows.map((r) => (
-          <li key={r.name} className="flex min-h-[4.25rem] items-center justify-between gap-3 px-4 py-2.5 sm:px-5">
+          <li key={r.name} className="flex min-h-[3.75rem] items-center justify-between gap-3 px-4 py-2 sm:px-5">
             <span className="min-w-0 font-semibold leading-snug">{r.name}{r.note && <span className="block text-sm font-normal text-muted">{r.note}</span>}</span>
             <span className="shrink-0 text-right"><b className="block font-bold tabular-nums">{r.amount}</b>{r.chip && <span className="mt-1 block"><Chip tone={r.tone}>{r.chip}</Chip></span>}</span>
           </li>
@@ -30,7 +30,7 @@ export function Screen({ s, word }: { s: ScreenCopy; word: string }) {
 export function DayTabs({ t, word }: { t: LandingCopy["day"]; word: string }) {
   const [on, setOn] = useState(0), id = useId();
   return (
-    <div className="mt-8">
+    <div className="mt-5 min-[901px]:mt-8">
       <div role="tablist" aria-label={t.title} className="js-only grid grid-cols-2 gap-2 min-[901px]:grid-cols-4" onKeyDown={tabKeys(id, on, t.items.length, setOn)}>
         {t.items.map((d, i) => (
           <button key={d.who} id={`${id}-${i}`} type="button" role="tab" aria-selected={on === i} aria-controls={`${id}-p${i}`} tabIndex={on === i ? 0 : -1} onClick={() => setOn(i)}
@@ -41,10 +41,10 @@ export function DayTabs({ t, word }: { t: LandingCopy["day"]; word: string }) {
       </div>
       {t.items.map((d, i) => (
         <div key={d.who} role="tabpanel" id={`${id}-p${i}`} aria-labelledby={`${id}-${i}`} hidden={on !== i} className="js-panel">
-          <div className="grid items-start gap-x-14 gap-y-6 pt-7 min-[901px]:grid-cols-2 min-[901px]:pt-9">
+          <div className="grid items-start gap-x-14 gap-y-6 pt-6 min-[901px]:grid-cols-2 min-[901px]:pt-9">
             <div>
               <h3 className="max-w-[26ch] text-[1.4rem] font-bold leading-snug tracking-[-0.02em] text-ink"><span className="sr-only">{d.who}: </span>{d.text}</h3>
-              <ul className="mt-4 grid gap-2.5 text-[1.02rem]">{d.points.map((p) => <li key={p} className="flex gap-3"><span aria-hidden="true" className="font-bold text-accent">✓</span>{p}</li>)}</ul>
+              <ul className="mt-3 grid gap-2 text-[1.02rem] min-[901px]:mt-4 min-[901px]:gap-2.5">{d.points.map((p) => <li key={p} className="flex gap-3"><span aria-hidden="true" className="font-bold text-accent">✓</span>{p}</li>)}</ul>
             </div>
             <Screen s={d.screen} word={word} />
           </div>
@@ -67,8 +67,8 @@ export function PlanPicker({ t }: { t: LandingCopy["plans"] }) {
   const say = !shops ? "" : pick === -1 ? t.tooMany : pick === 0 ? t.trialFits
     : t.planFits.replace("{plan}", t.items[pick].name).replace("{price}", formatTaka(PLANS[pick].fee)).replace("{each}", formatTaka(Math.round(PLANS[pick].fee / shops)));
   return (
-    <div className="mt-7">
-      <div className="js-only grid gap-x-10 gap-y-4 rounded-xl bg-paper p-5 sm:p-6 min-[901px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] min-[901px]:items-center">
+    <div className="mt-5 min-[901px]:mt-7">
+      <div className="js-only grid gap-x-10 gap-y-3 rounded-xl bg-paper p-4 sm:p-6 min-[901px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] min-[901px]:items-center">
         <div>
           <label htmlFor={`${id}-n`} className="font-semibold text-ink">{t.ask}</label>
           <div className="mt-2.5 flex items-center gap-4">
@@ -78,16 +78,16 @@ export function PlanPicker({ t }: { t: LandingCopy["plans"] }) {
         </div>
         <p aria-live="polite" className="min-h-[4.5rem] text-[1.05rem] leading-normal text-ink min-[901px]:min-h-0">{say}</p>
       </div>
-      <ul className="mt-4 grid gap-3 min-[901px]:grid-cols-4">
+      <ul className="mt-3 grid gap-2 min-[901px]:mt-4 min-[901px]:grid-cols-4 min-[901px]:gap-3">
         {t.items.map((p, i) => {
           const on = i === pick;
           return (
             <li key={p.name}>
               <button type="button" aria-pressed={on} onClick={() => setText(String(PLANS[i].max))}
-                className={`grid h-full w-full grid-cols-[minmax(0,1fr)_auto] gap-x-4 rounded-xl border p-4 text-left transition-colors min-[901px]:flex min-[901px]:flex-col min-[901px]:p-6 ${on ? "border-accent bg-accent text-white" : "border-hairline bg-surface hover:border-accent"}`}>
+                className={`grid h-full w-full grid-cols-[minmax(0,1fr)_auto] gap-x-4 rounded-xl border px-4 py-3 text-left transition-colors min-[901px]:flex min-[901px]:flex-col min-[901px]:p-6 ${on ? "border-accent bg-accent text-white" : "border-hairline bg-surface hover:border-accent"}`}>
                 <span className={`flex min-h-6 items-center justify-between gap-3 text-[1.1rem] font-bold min-[901px]:w-full ${on ? "" : "text-ink"}`}>{p.name}{on && <span className="rounded-md bg-accent-sun px-2 py-0.5 text-xs font-bold text-accent-deep">{t.fits}</span>}</span>
-                <span className={`max-[900px]:row-span-2 max-[900px]:text-right ${on ? "" : "text-ink"}`}><b className="text-[1.7rem] font-extrabold leading-tight tracking-[-0.03em] tabular-nums min-[901px]:text-[2.3rem]">{formatTaka(PLANS[i].fee)}</b>{i > 0 && <span className={`block text-sm min-[901px]:ml-1.5 min-[901px]:inline ${on ? "text-white/85" : "text-muted"}`}>{t.month}</span>}</span>
-                <span className="mt-1 text-[0.95rem] leading-relaxed min-[901px]:mt-3">{p.points.map((x) => <span key={x} className="block">{x}</span>)}</span>
+                <span className={`max-[900px]:text-right ${on ? "" : "text-ink"}`}><b className="text-[1.7rem] font-extrabold leading-tight tracking-[-0.03em] tabular-nums min-[901px]:text-[2.3rem]">{formatTaka(PLANS[i].fee)}</b>{i > 0 && <span className={`ml-1.5 text-sm ${on ? "text-white/85" : "text-muted"}`}>{t.month}</span>}</span>
+                <span className="mt-0.5 text-sm leading-relaxed max-[900px]:col-span-2 min-[901px]:mt-3 min-[901px]:text-[0.95rem]">{p.points.map((x, k) => <span key={x} className="min-[901px]:block">{k > 0 && <span className="min-[901px]:hidden"> · </span>}{x}</span>)}</span>
               </button>
             </li>
           );

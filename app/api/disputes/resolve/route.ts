@@ -1,3 +1,4 @@
+import { positiveInt, optionalId } from "@/lib/api-helpers";
 import { tenantInvoice } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { getPool, resolveDispute } from "@/lib/db";
@@ -23,7 +24,7 @@ export async function POST(req: Request) {
   const bkGate = await bookkeepingGate(session.distributorId);
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
-  const invoiceId = Number(body?.invoiceId);
+  const invoiceId = positiveInt(body?.invoiceId) ?? 0;
   if (!invoiceId) return NextResponse.json({ error: "Choose the invoice first." }, { status: 400 });
   const invoice = await tenantInvoice(invoiceId,session.distributorId);
   if (!invoice) return NextResponse.json({ error: "invoice not found" }, { status: 404 });
@@ -56,7 +57,7 @@ export async function POST(req: Request) {
   // remains only for a DISPUTED invoice with no open dispute row
   // (nothing to decide), so such an invoice is never stuck.
   if (open) {
-    const r = await decideDispute(session.distributorId, session, Number(open.id), { outcome: typeof body?.outcome === "string" ? body.outcome : "", reason: note ?? "", adjustmentId: body.adjustmentId ? Number(body.adjustmentId) : null, correctionAmount: body.correctionAmount === undefined || body.correctionAmount === null || body.correctionAmount === "" ? null : Number(body.correctionAmount) });
+    const r = await decideDispute(session.distributorId, session, Number(open.id), { outcome: typeof body?.outcome === "string" ? body.outcome : "", reason: note ?? "", adjustmentId: optionalId(body.adjustmentId), correctionAmount: body.correctionAmount === undefined || body.correctionAmount === null || body.correctionAmount === "" ? null : Number(body.correctionAmount) });
     return NextResponse.json(r.status === 200 ? { invoiceId, status: r.invoiceStatus, outcome: r.outcome } : r, { status: r.status });
   }
   const status=await resolveDispute(invoiceId,note,undefined,{actor:session.id,tenant:session.distributorId});

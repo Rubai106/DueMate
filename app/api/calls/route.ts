@@ -1,6 +1,7 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { requireStaffUser } from "@/lib/auth";
-import { listCallsForInvoice, listInvoices } from "@/lib/db";
+import { listCallsForInvoice, tenantInvoice } from "@/lib/db";
 
 export const runtime = "nodejs";
 
@@ -14,9 +15,9 @@ export const runtime = "nodejs";
 export async function GET(req: Request) {
   const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
-  const invoiceId = Number(new URL(req.url).searchParams.get("invoiceId"));
+  const invoiceId = positiveInt(new URL(req.url).searchParams.get("invoiceId")) ?? 0;
   if (!invoiceId) return NextResponse.json({ error: "Choose the invoice first." }, { status: 400 });
-  if (!(await listInvoices(session.distributorId)).some((i) => i.id === invoiceId)) {
+  if (!(await tenantInvoice(invoiceId, session.distributorId))) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   }
   const calls = (await listCallsForInvoice(invoiceId)).map((c) => ({

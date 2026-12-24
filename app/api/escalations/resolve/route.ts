@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
@@ -18,7 +19,7 @@ export async function POST(req: Request) {
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
   const body = await req.json().catch(() => null);
-  const escalationId = Number(body?.escalationId);
+  const escalationId = positiveInt(body?.escalationId) ?? 0;
   if (!Number.isSafeInteger(escalationId) || escalationId <= 0) {
     return NextResponse.json({ error: "escalationId is required" }, { status: 400 });
   }

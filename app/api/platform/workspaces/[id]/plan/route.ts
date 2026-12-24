@@ -1,3 +1,4 @@
+import { positiveInt, optionalId } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { getWorkspace } from "@/lib/db";
 import { requirePlatformAdminUser } from "@/lib/auth";
@@ -31,7 +32,7 @@ function publicEffective(ep: EffectivePlan) {
 }
 
 async function workspaceIdOf(params: Promise<{ id: string }>): Promise<number | null> {
-  const id = Number((await params).id);
+  const id = positiveInt((await params).id) ?? 0;
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
@@ -63,7 +64,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   try {
     const ep = await assignPlan({
       distributorId: workspaceId,
-      planId: body?.planId ? Number(body.planId) : undefined,
+      planId: optionalId(body?.planId) ?? undefined,
       planCode: body?.planCode ? String(body.planCode) : undefined,
       actor: `platform:${session.username}`,
       reason: String(body?.reason ?? ""),

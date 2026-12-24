@@ -89,7 +89,7 @@ for (const w of widths) {
   record(`landing overflow ${w}px`, m.scroll <= m.client && m.offenders.length === 0, { ...m, errors });
   if (w === 390 || w === 1440) await page.screenshot({ path: path.join(out, "screens", `landing-${w}.png`), fullPage: true });
   if (w === 1280) {
-    for (const id of ["how", "features", "trust", "status", "trial"]) {
+    for (const id of ["sample", "how", "features", "trust", "plans"]) {
       record(`landing section #${id} present`, (await page.locator(`#${id}`).count()) === 1);
     }
     // Keyboard: first Tab lands on a visible focus ring.

@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { getUserById, setUserActive, disableUserIfNotSoleAdmin, deleteSessionsForUser, toPublicUser, getWorkspace } from "@/lib/db";
 import { requireAdminUser } from "@/lib/auth";
@@ -20,7 +21,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
   const { id } = await params;
-  const userId = Number(id);
+  const userId = positiveInt(id) ?? 0;
   if (!userId) {
     return NextResponse.json({ error: "user id is required" }, { status: 400 });
   }

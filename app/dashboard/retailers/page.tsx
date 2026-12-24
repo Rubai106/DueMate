@@ -198,7 +198,7 @@ export default async function RetailersPage({ searchParams }: { searchParams?: P
                     <tr>
                       <th scope="col" className={`${thCls} pl-0`}>Retailer</th>
                       <th scope="col" className={`${thCls} text-right`}>Owed</th>
-                      <th scope="col" className={`${thCls} hidden w-[24%] pl-4 min-[1100px]:table-cell`}>Against the largest here</th>
+                      <th scope="col" className={`${thCls} hidden w-[24%] pl-4 min-[1100px]:table-cell`}>How much, side by side</th>
                       <th scope="col" className={thCls}>Next date</th>
                       <th scope="col" className={`${thCls} hidden whitespace-nowrap pr-4 min-[1400px]:table-cell`}>Last contact</th>
                       <th scope="col" className={`${thCls} pr-0`}><span className="sr-only">Actions</span></th>

@@ -1,3 +1,4 @@
+import { positiveInt, optionalId } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
@@ -11,8 +12,10 @@ export async function GET(req: Request) {
   const staff = await requireStaffUser(req);
   if (staff instanceof Response) return staff;
   const u = new URL(req.url).searchParams;
+  const shopId = u.get("shopId") ? positiveInt(u.get("shopId")) : undefined;
+  if (shopId === null) return NextResponse.json({ error: "Choose the shop." }, { status: 400 });
   return NextResponse.json({ commitments: await listDistributorCommitments(staff.distributorId, {
-    shopId: Number(u.get("shopId")) || undefined, open: u.get("open") === "1", assignedTo: u.get("mine") === "1" ? staff.id : undefined }) });
+    shopId, open: u.get("open") === "1", assignedTo: u.get("mine") === "1" ? staff.id : undefined }) });
 }
 
 export async function POST(req: Request) {
@@ -25,9 +28,9 @@ export async function POST(req: Request) {
   const b = await req.json().catch(() => null);
   if (!b) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   const r = await createDistributorCommitment(staff.distributorId, staff.id, {
-    shopId: Number(b.shopId), invoiceId: b.invoiceId ? Number(b.invoiceId) : null, disputeId: b.disputeId ? Number(b.disputeId) : null,
+    shopId: positiveInt(b.shopId) ?? 0, invoiceId: optionalId(b.invoiceId), disputeId: optionalId(b.disputeId),
     kind: String(b.kind ?? ""), description: String(b.description ?? ""), dueDate: String(b.dueDate ?? ""),
-    assignedTo: b.assignedTo ? Number(b.assignedTo) : null, visibleToRetailer: b.visibleToRetailer !== false,
+    assignedTo: optionalId(b.assignedTo), visibleToRetailer: b.visibleToRetailer !== false,
     key: typeof b.key === "string" ? b.key : undefined });
   return NextResponse.json(r, { status: r.status });
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { deleteOtherSessionsForUser, getUserById, setUserPassword } from "@/lib/db";
+import { deleteOtherSessionsForUser, getUserById, LOGIN_LOCK_MINUTES, reserveLoginAttempt, resetLoginFailures, setUserPassword } from "@/lib/db";
 import { getSessionUser, hashPassword, sessionKeyForRequest, verifyPassword } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
 
@@ -51,12 +51,17 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  if (!verifyPassword(currentPassword, user.password_hash)) {
-    return NextResponse.json(
-      { error: "current password is incorrect" },
-      { status: 401 }
-    );
+  // Guesses at an unlocked browser are limited like sign-in, on a counter
+  // of their own: failing here must not lock the person out of signing in.
+  const counter = "change:" + user.id;
+  const attempt = await reserveLoginAttempt(counter);
+  const right = !attempt.refused && verifyPassword(currentPassword, user.password_hash);
+  if (!right) {
+    return attempt.refused || attempt.last
+      ? NextResponse.json({ error: `too many wrong passwords — try again in ${LOGIN_LOCK_MINUTES} minutes` }, { status: 429 })
+      : NextResponse.json({ error: "current password is incorrect" }, { status: 401 });
   }
+  await resetLoginFailures(counter);
   await setUserPassword(user.id, hashPassword(newPassword), new Date().toISOString());
   // v0.21.2 (final audit B11): every other session of this user ends now;
   // the session that changed the password stays signed in.

@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { rejectPendingCash } from "@/lib/db";
 import { requireAdminUser } from "@/lib/auth";
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
   const bkGate = await bookkeepingGate(session.distributorId);
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
-  const paymentId = Number(body?.paymentId);
+  const paymentId = positiveInt(body?.paymentId) ?? 0;
   const reason = String(body?.reason ?? "").trim();
   if (!Number.isSafeInteger(paymentId) || paymentId <= 0) {
     return NextResponse.json({ error: "Choose the pending cash to reject." }, { status: 400 });

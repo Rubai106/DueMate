@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { adjustmentHistory, decideAdjustment, submitAdjustment, withdrawAdjustment } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
@@ -15,7 +16,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function GET(req: Request, { params }: Ctx) {
   const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
-  const id = Number((await params).id);
+  const id = positiveInt((await params).id) ?? 0;
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "credit note id is required" }, { status: 400 });
   return NextResponse.json({ events: await adjustmentHistory(session.distributorId, id) });
 }
@@ -27,7 +28,7 @@ export async function POST(req: Request, { params }: Ctx) {
   if (csrf) return csrf;
   const bkGate = await bookkeepingGate(session.distributorId);
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
-  const id = Number((await params).id);
+  const id = positiveInt((await params).id) ?? 0;
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "credit note id is required" }, { status: 400 });
   const body = await req.json().catch(() => null);
   const action = String(body?.action ?? "");

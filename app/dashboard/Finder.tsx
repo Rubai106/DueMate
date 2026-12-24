@@ -54,8 +54,8 @@ export default function Finder({ role }: { role: string }) {
   useEffect(() => { document.getElementById("find-" + pick)?.scrollIntoView({ block: "nearest" }); }, [pick]);
   return (
     <>
-      <button type="button" onClick={open} aria-keyshortcuts="Control+K" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-hairline bg-surface px-3 text-[0.92rem] text-vault-muted transition-colors hover:border-vault-gold hover:text-vault-ink max-[900px]:border-white/25 max-[900px]:bg-white/10 max-[900px]:text-white min-[1180px]:w-56">
-        <Icon name="search" className="h-[18px] w-[18px]" /><span className="max-[1179px]:sr-only">Find a shop or bill</span><kbd className="ml-auto rounded border border-hairline px-1.5 font-vault text-[0.72rem] max-[1179px]:hidden">Ctrl K</kbd>
+      <button type="button" onClick={open} aria-keyshortcuts="Control+K" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-hairline bg-surface px-3 text-[0.92rem] text-vault-muted transition-colors hover:border-vault-gold hover:text-vault-ink max-[900px]:border-white/25 max-[900px]:bg-white/10 max-[900px]:text-white min-[1400px]:w-56">
+        <Icon name="search" className="h-[18px] w-[18px]" /><span className="max-[1179px]:sr-only">Find a shop or bill</span><kbd className="ml-auto rounded border border-hairline px-1.5 font-vault text-[0.72rem] max-[1399px]:hidden">Ctrl K</kbd>
       </button>
       <dialog ref={box} aria-label="Find a shop, a bill or a page" onClick={(e) => { if (e.target === box.current) box.current?.close(); }}
         className="sheet-pop m-auto mt-[8vh] w-[min(38rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border-0 bg-surface p-0 text-left text-vault-ink shadow-pop backdrop:bg-[#0a2e22]/45 max-sm:mt-3">

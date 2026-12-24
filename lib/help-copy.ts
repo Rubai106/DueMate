@@ -1,10 +1,10 @@
 // The help page, English and Bangla. Each answer is the shortest set of
 // steps that works, with the words that are on the screen.
 export interface HelpSection { id: string; title: string; items: { q: string; steps: string[] }[] }
-type Help = { title: string; sub: string; other: string; otherHref: string; contents: string; contact: string; contactText: string; noContact: string; sections: HelpSection[] };
+type Help = { title: string; other: string; otherHref: string; contact: string; contactText: string; noContact: string; sections: HelpSection[] };
 
 const en: Help = {
-  title: "Help", sub: "Short steps for each job.", other: "বাংলা", otherHref: "/help?lang=bn", contents: "On this page",
+  title: "What do you need to do?", other: "বাংলা", otherHref: "/help?lang=bn",
   contact: "Contact support", contactText: "Tell us your business name and what happened. Never send your password.", noContact: "Contact the person who set up DueMate for your business. Never send anyone your password.",
   sections: [
     { id: "start", title: "Owner: getting started", items: [
@@ -33,13 +33,13 @@ const en: Help = {
     ] },
     { id: "password", title: "Passwords", items: [
       { q: "A team member forgot their password", steps: ["The owner opens Settings, then Team.", "Press Reset password next to the name and copy the link.", "Send it only to that person. It works once, for 24 hours."] },
-      { q: "The owner forgot their password", steps: ["Contact support, below. We call you back on your number to check it is you.", "You then get a link to choose a new password."] },
+      { q: "The owner forgot their password", steps: ["Contact support, at the end of this page. We call you back on your number to check it is you.", "You then get a link to choose a new password."] },
     ] },
   ],
 };
 
 const bn: Help = {
-  title: "সাহায্য", sub: "প্রতিটি কাজের ছোট ছোট ধাপ।", other: "English", otherHref: "/help?lang=en", contents: "এই পাতায়",
+  title: "আপনি কী করতে চান?", other: "English", otherHref: "/help?lang=en",
   contact: "সাপোর্টে যোগাযোগ", contactText: "আপনার ব্যবসার নাম আর কী হয়েছে জানান। পাসওয়ার্ড কখনও পাঠাবেন না।", noContact: "যিনি আপনার ব্যবসায় DueMate চালু করে দিয়েছেন, তাঁর সঙ্গে যোগাযোগ করুন। কাউকে পাসওয়ার্ড পাঠাবেন না।",
   sections: [
     { id: "start", title: "মালিক: শুরু করা", items: [
@@ -73,3 +73,12 @@ const bn: Help = {
   ],
 };
 export const HELP: Record<"en" | "bn", Help> = { en, bn };
+
+/** The screen each answer is about, by section and position, where one address
+ *  opens it. Shopkeepers come in by their own link, so they have none. */
+export const HELP_SCREENS: Record<string, (string | null)[]> = {
+  start: ["/dashboard/add-records", "/dashboard/add-records", "/dashboard/team", "/dashboard/retailers"],
+  money: ["/dashboard/settlement", "/dashboard/settlement", "/dashboard/retailers", "/dashboard/close-out"],
+  team: ["/sr", "/sr", "/dashboard/queue", null],
+  password: ["/dashboard/team", null],
+};

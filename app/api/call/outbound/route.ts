@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { requireStaffUser } from "@/lib/auth";
 import { requestPhoneCall } from "@/lib/phone";
@@ -26,6 +27,6 @@ export async function POST(req: Request) {
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
   const body = await req.json().catch(() => null);
-  const result = await requestPhoneCall(Number(body?.invoiceId), req, body?.mode, "manual", session.distributorId, { actor: `staff:${session.username}` });
+  const result = await requestPhoneCall(positiveInt(body?.invoiceId) ?? 0, req, body?.mode, "manual", session.distributorId, { actor: `staff:${session.username}` });
   return NextResponse.json(result.body, { status: result.status });
 }

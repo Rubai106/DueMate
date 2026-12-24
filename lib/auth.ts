@@ -123,15 +123,16 @@ export function sessionKeyForRequest(req: Request): string | null {
 /** The logged-in user, or null. Safe for pages and /api/auth/me. */
 export async function getSessionUser(req: Request): Promise<SessionUser | null> {
   const s = await resolveSession(req);
-  if (!s) return null;
-  return {
-    id: s.user.id,
-    username: s.user.username,
-    role: s.user.role,
-    distributorId: s.user.distributor_id ?? 1,
-    isPlatformAdmin: s.user.is_platform_admin === 1,
-  };
+  return s && sessionUser(s.user);
 }
+
+const sessionUser = (user: UserRow): SessionUser => ({
+  id: user.id,
+  username: user.username,
+  role: user.role,
+  distributorId: user.distributor_id ?? 1,
+  isPlatformAdmin: user.is_platform_admin === 1,
+});
 
 /** Like requireStaff, but returns the resolved session user when the
  *  guard passes, so a route can scope its reads to the user's
@@ -139,18 +140,16 @@ export async function getSessionUser(req: Request): Promise<SessionUser | null> 
  *  401/403 Response when the guard fails — the route returns it
  *  directly, exactly like requireStaff's result. */
 export async function requireStaffUser(req: Request): Promise<SessionUser | Response> {
-  const err = await requireStaff(req);
-  if (err) return err;
-  return (await getSessionUser(req))!;
+  const s = await resolveSession(req);
+  return staffRefusal(req, s) ?? sessionUser(s!.user);
 }
 
 /** Like requireAdmin, but returns the resolved session user when the
  *  guard passes (the admin is scoped to their distributor like any
  *  staff account — see SessionUser). */
 export async function requireAdminUser(req: Request): Promise<SessionUser | Response> {
-  const err = await requireAdmin(req);
-  if (err) return err;
-  return (await getSessionUser(req))!;
+  const s = await resolveSession(req);
+  return adminRefusal(s) ?? sessionUser(s!.user);
 }
 
 /** The /api/auth/me payload (also served by /api/auth/status).
@@ -197,7 +196,10 @@ function jsonError(error: string, status: number): Response {
  *  ("password change required") on every staff route until they change
  *  it — the change-password and me endpoints do not use this guard. */
 export async function requireStaff(req: Request): Promise<Response | null> {
-  const s = await resolveSession(req);
+  return staffRefusal(req, await resolveSession(req));
+}
+
+function staffRefusal(req: Request, s: ResolvedSession | null): Response | null {
   if (!s) {
     return jsonError("sign in required — staff sign in at /login", 401);
   }
@@ -221,7 +223,10 @@ export async function requireStaff(req: Request): Promise<Response | null> {
  *  signed in, 403 when signed in as staff (or when a password change is
  *  still pending). */
 export async function requireAdmin(req: Request): Promise<Response | null> {
-  const s = await resolveSession(req);
+  return adminRefusal(await resolveSession(req));
+}
+
+function adminRefusal(s: ResolvedSession | null): Response | null {
   if (!s) {
     return jsonError("sign in required — staff sign in at /login", 401);
   }
@@ -243,19 +248,14 @@ export async function requireAdmin(req: Request): Promise<Response | null> {
  *  (workspace list, approve, suspend) never come with a self-serve
  *  signup. */
 export async function requirePlatformAdmin(req: Request): Promise<Response | null> {
-  const err = await requireAdmin(req);
-  if (err) return err;
-  const s = await resolveSession(req);
-  if (!s || s.user.is_platform_admin !== 1) {
-    return jsonError("platform admin required", 403);
-  }
-  return null;
+  const user = await requirePlatformAdminUser(req);
+  return user instanceof Response ? user : null;
 }
 
 /** Like requirePlatformAdmin, but returns the resolved session user
  *  when the guard passes. */
 export async function requirePlatformAdminUser(req: Request): Promise<SessionUser | Response> {
-  const err = await requirePlatformAdmin(req);
-  if (err) return err;
-  return (await getSessionUser(req))!;
+  const user = await requireAdminUser(req);
+  if (user instanceof Response) return user;
+  return user.isPlatformAdmin ? user : jsonError("platform admin required", 403);
 }

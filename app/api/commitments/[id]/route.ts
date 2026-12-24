@@ -1,3 +1,4 @@
+import { positiveInt, optionalId } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
@@ -15,11 +16,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (csrf) return csrf;
   const gate = await bookkeepingGate(staff.distributorId);
   if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
-  const id = Number((await params).id);
+  const id = positiveInt((await params).id) ?? 0;
   const b = await req.json().catch(() => null);
   if (!Number.isSafeInteger(id) || id <= 0 || !["done", "cancel", "assign", "reschedule"].includes(b?.action))
     return NextResponse.json({ error: "Choose an action." }, { status: 400 });
   const r = await updateDistributorCommitment(staff.distributorId, staff.id, id, {
-    action: b.action, note: b.note, assignedTo: b.assignedTo === undefined ? undefined : (b.assignedTo ? Number(b.assignedTo) : null), dueDate: b.dueDate });
+    action: b.action, note: b.note, assignedTo: b.assignedTo === undefined ? undefined : optionalId(b.assignedTo), dueDate: b.dueDate });
   return NextResponse.json(r, { status: r.status });
 }

@@ -186,6 +186,15 @@ export const DISTRIBUTOR_COMMITMENT_KINDS = {
 } as const;
 export type DistributorCommitmentKind = keyof typeof DISTRIBUTOR_COMMITMENT_KINDS;
 
+/** Work can go to an active colleague who uses the dashboard; an SR signs in
+ *  to /sr and would never see it. */
+export const NOT_ON_DASHBOARD = "Choose someone who works on the dashboard. An SR uses the field page and would not see this.";
+async function assigneeRefusal(c: PoolClient, tenant: number, userId: number): Promise<Result | null> {
+  const user = (await c.query("SELECT role FROM users WHERE id=$1 AND distributor_id=$2 AND active::int=1", [userId, tenant])).rows[0];
+  if (!user) return { status: 404, error: "That person is not in your workspace." };
+  return user.role === "sr" ? { status: 400, error: NOT_ON_DASHBOARD } : null;
+}
+
 export async function createDistributorCommitment(tenant: number, actor: number, b: {
   shopId: number; invoiceId?: number | null; disputeId?: number | null; kind: string; description: string;
   dueDate: string; assignedTo?: number | null; visibleToRetailer?: boolean; key?: string;
@@ -208,8 +217,8 @@ export async function createDistributorCommitment(tenant: number, actor: number,
       return { status: 404, error: "That invoice is not this shop's." };
     if (b.disputeId && !(await c.query("SELECT 1 FROM disputes d JOIN invoices i ON i.id=d.invoice_id WHERE d.id=$1 AND i.shop_id=$2", [b.disputeId, b.shopId])).rowCount)
       return { status: 404, error: "That dispute is not this shop's." };
-    if (b.assignedTo && !(await c.query("SELECT 1 FROM users WHERE id=$1 AND distributor_id=$2 AND active::int=1", [b.assignedTo, tenant])).rowCount)
-      return { status: 404, error: "That person is not in your workspace." };
+    const no = b.assignedTo && await assigneeRefusal(c, tenant, b.assignedTo);
+    if (no) return no;
     const row = (await c.query(
       `INSERT INTO distributor_commitments(distributor_id, shop_id, invoice_id, dispute_id, kind, description, due_date, assigned_to,
          visible_to_retailer, created_by, request_key) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
@@ -238,8 +247,8 @@ export async function updateDistributorCommitment(tenant: number, actor: number,
       return { status: 200, state: b.action === "done" ? "done" : "cancelled" };
     }
     if (b.action === "assign") {
-      if (b.assignedTo && !(await c.query("SELECT 1 FROM users WHERE id=$1 AND distributor_id=$2 AND active::int=1", [b.assignedTo, tenant])).rowCount)
-        return { status: 404, error: "That person is not in your workspace." };
+      const no = b.assignedTo && await assigneeRefusal(c, tenant, b.assignedTo);
+      if (no) return no;
       await c.query("UPDATE distributor_commitments SET assigned_to=$2 WHERE id=$1", [id, b.assignedTo ?? null]);
       await c.query("INSERT INTO distributor_commitment_events(commitment_id, actor_id, event, detail) VALUES ($1,$2,'assigned',$3)",
         [id, actor, String(b.assignedTo ?? "nobody")]);

@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { tenantInvoice, tenantPromise } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { listPromises, listInvoices, getDeliveryById, applyDeliveryShift } from "@/lib/db";
@@ -35,8 +36,8 @@ export async function POST(req: Request) {
   const bkGate = await bookkeepingGate(session.distributorId);
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
-  const promiseId = Number(body?.promiseId);
-  const deliveryId = Number(body?.deliveryId);
+  const promiseId = positiveInt(body?.promiseId) ?? 0;
+  const deliveryId = positiveInt(body?.deliveryId) ?? 0;
   if (body && Object.prototype.hasOwnProperty.call(body, "days")) {
     return NextResponse.json(
       { error: "days is no longer accepted — lateness is derived from the delivery record (pass deliveryId)" },

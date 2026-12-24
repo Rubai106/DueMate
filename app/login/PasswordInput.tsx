@@ -18,7 +18,7 @@ export default function PasswordInput({ label, value, onChange, autoComplete, hi
     <div>
       <label htmlFor={id} className="block text-sm font-medium text-ink">{label}</label>
       <div className="relative mt-1.5">
-        <input id={id} className={inputCls + " min-h-12 pr-16"} type={shown ? "text" : "password"} autoComplete={autoComplete} autoCapitalize="none" spellCheck={false}
+        <input id={id} className={`${inputCls} min-h-12 pr-16 ${error ? "!border-[#c0392b]" : ""}`} type={shown ? "text" : "password"} autoComplete={autoComplete} autoCapitalize="none" spellCheck={false}
           value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} aria-invalid={Boolean(error)} aria-describedby={hint || error ? `${id}-h` : undefined} />
         <button type="button" onClick={() => setShown((s) => !s)} aria-pressed={shown} aria-label="Show password"
           className="absolute inset-y-0 right-0 min-h-11 rounded-r-lg px-3.5 text-sm font-semibold text-accent hover:text-accent-panel focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vault-gold">

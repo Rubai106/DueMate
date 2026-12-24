@@ -10,6 +10,10 @@ export function routeErrorResponse(e: unknown): Response {
   throw e;
 }
 
+/** An id the request may leave out: null when absent, and -1 (which names
+ *  no row, so the answer is "not found") when it is not an id. */
+export const optionalId = (v: unknown): number | null => (v ? positiveInt(v) ?? -1 : null);
+
 export function positiveInt(v: unknown): number | null {
   const n = Number(v);
   return Number.isInteger(n) && n > 0 && n <= 2147483647 ? n : null;

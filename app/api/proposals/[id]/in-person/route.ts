@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NO_CONTACT_SQL } from "@/lib/consent";
 import { NextResponse } from "next/server";
 import { requireStaffUser } from "@/lib/auth";
@@ -25,7 +26,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (staff instanceof Response) return staff;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
-  const id = Number((await params).id);
+  const id = positiveInt((await params).id) ?? 0;
   const body = await req.json().catch(() => null);
   const decision = body?.decision;
   if (!Number.isSafeInteger(id) || id <= 0 || (decision !== "confirm" && decision !== "decline"))

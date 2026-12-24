@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { tenantInvoice } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { listInvoices, recordBkashTrxNote } from "@/lib/db";
@@ -27,7 +28,7 @@ export async function POST(req: Request) {
   const bkGate = await bookkeepingGate(sessionUser.distributorId);
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
-  const invoiceId = Number(body?.invoiceId);
+  const invoiceId = positiveInt(body?.invoiceId) ?? 0;
   const trxNumber = typeof body?.trxNumber === "string" ? body.trxNumber.trim() : "";
   if (!invoiceId || !trxNumber) {
     return NextResponse.json({ error: "Choose the invoice and enter the bKash transaction number." }, { status: 400 });
