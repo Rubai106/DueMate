@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 // lib/tts-audio.ts, app/api/import/ocr and migrations.
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy" updated="23 December 2026" version={SIGNUP_CONSENT_VERSION} short={<DataPicker />}>
+    <LegalPage title="Privacy" updated="25 December 2026" version={SIGNUP_CONSENT_VERSION} short={<DataPicker />}>
       <p><a href="#bn" lang="bn" className="inline-flex min-h-11 items-center font-semibold text-accent">দোকানদারের জন্য বাংলায় সংক্ষেপে</a></p>
       <p>
         DueMate is a receivables workspace used by a distributor (the &ldquo;workspace&rdquo;), its staff, and the
@@ -40,14 +40,14 @@ export default function PrivacyPage() {
       <ul>
         <li>No credit score is computed about a retailer, and nothing is sold or shared for advertising.</li>
         <li>A retailer&apos;s weekly limit is shown as a number to the workspace owner only, on the shop profile. Other staff never see the figure — they see only whether a proposal fits within it.</li>
-        <li>Khata photos are read on our own server (Tesseract) and the file is deleted straight after reading; only the rows you confirm are saved.</li>
+        <li>DueMate does not keep khata photos. After reading, only the rows and notes you confirm are saved. A photo is sent to an AI service only when staff press &ldquo;Read with AI&rdquo; (see &ldquo;Outside services&rdquo;); otherwise it is read on our own server (Tesseract) and the file is deleted straight after reading.</li>
         <li>DueMate does not phone retailers and sends no SMS. Automatic AI calls are not available to any business. They are tested only with sample data, ringing the operator&apos;s own test phone. A retailer&apos;s call permission covers calls from people, not automated calls.</li>
       </ul>
 
       <h2>Outside services</h2>
       <ul>
         <li><b>Hosting:</b> this service and its database run on servers in Singapore, outside Bangladesh (Render and Neon).</li>
-        <li><b>Groq (United States):</b> only when a workspace that has been approved uses the optional voice or AI-assisted negotiation. Spoken audio is sent for transcription and conversation text for a reply. Groq&apos;s own logs may be kept for up to 30 days under its terms.</li>
+        <li><b>Groq (United States):</b> only when a workspace that has been approved uses the optional voice or AI-assisted negotiation. Spoken audio is sent for transcription and conversation text for a reply. When staff press &ldquo;Read with AI&rdquo; on a khata photo, that photo is sent too, with everything written on the page, such as shop names, amounts and any phone numbers; cover what should not be sent. Groq&apos;s own logs may be kept for up to 30 days under its terms.</li>
         <li><b>Google text-to-speech:</b> when a spoken reply is played, the reply text is sent to Google to make the audio.</li>
         <li><b>Google speech recognition (AI call tests only):</b> during a test call, what the person says is sent by the Chrome browser to Google to be turned into text. DueMate keeps the text for up to 90 days and no sound; if the person disputes the bill, their words stay with that dispute. We found no published statement of how long Google keeps that audio, so it is not used with real retailers.</li>
         <li><b>bKash:</b> when a retailer chooses to pay with bKash (approved workspaces only), the amount and invoice reference go to bKash, and DueMate records the payment only after bKash&apos;s own status check confirms it. On the public sample workspace bKash runs in <b>sandbox</b> mode with sample data only — no real money moves, and sandbox payments cannot run in an operational workspace (nor live payments in the sample one).</li>
@@ -90,7 +90,7 @@ export default function PrivacyPage() {
           <li><b>কী রাখা হয়:</b> দোকানের নাম, ফোন নম্বর, বিল, টাকা দেওয়ার হিসাব, আর আপনি এখানে যা জানান।</li>
           <li><b>কে দেখে:</b> যে পরিবেশক আপনাকে লিংক পাঠিয়েছেন, তিনি ও তাঁর কর্মীরা। অন্য পরিবেশক আপনার বিল দেখতে পান না। আপনার সাপ্তাহিক সীমার অঙ্ক পরিবেশকের দিকে শুধু ব্যবসার মালিক দেখেন, তাঁর কর্মীরা নয়।</li>
           <li><b>কোথায় থাকে:</b> বাংলাদেশের বাইরে, সিঙ্গাপুরের সার্ভারে।</li>
-          <li><b>বাইরের সেবা:</b> মুখে বা লিখে কথোপকথন করলে সেই আওয়াজ বা লেখা যুক্তরাষ্ট্রের Groq-এ যেতে পারে। উত্তর পড়ে শোনালে সেই লেখা Google-এ যায়। বিকাশে দিলে টাকার অঙ্ক ও বিলের নম্বর বিকাশে যায়।</li>
+          <li><b>বাইরের সেবা:</b> মুখে বা লিখে কথোপকথন করলে সেই আওয়াজ বা লেখা যুক্তরাষ্ট্রের Groq-এ যেতে পারে। পরিবেশকের কর্মী খাতার ছবি AI দিয়ে পড়ালে সেই ছবিও, লেখা নাম ও টাকার অঙ্কসহ, Groq-এ যায়। উত্তর পড়ে শোনালে সেই লেখা Google-এ যায়। বিকাশে দিলে টাকার অঙ্ক ও বিলের নম্বর বিকাশে যায়।</li>
           <li><b>কত দিন:</b> কথোপকথনের লেখা {CALL_RETENTION_DAYS.toLocaleString("bn-BD")} দিন পরে মুছে যায়। চাইলে আপনি আগেই মুছতে পারেন। বিল ও টাকার হিসাব থেকে যায়। আপত্তির সঙ্গে লেখা কথাও থেকে যায়।</li>
           <li><b>ফোন বন্ধ করতে:</b> আপনার বিলের পাতায় ফোনের অনুমতি তুলে নিন।</li>
           <li><b>হিসাব ভুল হলে:</b> বিলের পাতা থেকে আপত্তি জানান। সিদ্ধান্ত না হওয়া পর্যন্ত ওই বিলের টাকা চাওয়া বন্ধ থাকে।</li>

@@ -637,6 +637,10 @@ export interface ImportConfirmInput {
   amount: number;
   dueDate: string;
   uncertain?: boolean;
+  paid?: number;
+  khataDate?: string;
+  khataBalance?: number;
+  note?: string;
 }
 
 export interface ImportConfirmResult {
@@ -684,6 +688,8 @@ export interface ImportRowOutcome {
   outcome: "created" | "already_exists" | "invalid";
   reason: string;
   invoiceId?: number;
+  /** Written as already paid in the khata: reported cash, waiting for the owner. */
+  cashReported?: number;
 }
 
 export interface ImportBatchInfo {
@@ -703,6 +709,7 @@ export function importContentHash(rows: ImportConfirmInput[]): string {
     r.number.trim().toUpperCase(),
     r.amount,
     r.dueDate,
+    ...(r.paid ? [r.paid] : []),
   ]);
   return createHash("sha256").update(JSON.stringify(canon)).digest("hex");
 }
@@ -766,7 +773,7 @@ export async function confirmImportAtomic(
       }
     }
     const shopRows = (await client.query("SELECT id, name FROM shops WHERE distributor_id = $1", [distributorId])).rows as { id: number; name: string }[];
-    const norm = (n: string) => n.trim().replace(/\s+/g, " ").toLowerCase();
+    const norm = (n: string) => n.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
     // v0.23.5: duplicate shop names are ambiguous — a name matching two
     // shops must not silently land on whichever row the map kept last.
     const shopIdsByName = new Map<string, number[]>();
@@ -802,8 +809,9 @@ export async function confirmImportAtomic(
       else if (!Number.isInteger(amount) || amount <= 0 || amount > IMPORT_CONFIRM_LIMITS.maxAmount) reason = "amount must be a whole number of taka above 0";
       else if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) reason = "due date must be a real date in yyyy-mm-dd form";
       else if (!isRealCalendarDate(dueDate)) reason = `due date "${dueDate}" is not a real calendar date`;
+      else if ((r.paid ?? 0) > amount) reason = `paid ${formatTaka(r.paid!)} is more than the bill of ${formatTaka(amount)}`;
       else if (seenInBatch.has(number)) reason = `invoice ${number} appears twice in this file (first on row ${seenInBatch.get(number)}) — only the first is imported`;
-      else if (existing.has(number)) { outcome = "already_exists"; reason = `invoice ${number} already exists — skipped, never overwritten`; }
+      else if (existing.has(number)) { outcome = "already_exists"; reason = `invoice ${number} already exists — skipped, never overwritten${r.paid ? `. The page says ${formatTaka(r.paid)} was paid; that was not recorded` : ""}`; }
       else outcome = "created";
       // Only a row that will be (or already is) in the ledger claims its number
       // for the rest of the file; an invalid row does not block a later valid one.
@@ -820,7 +828,7 @@ export async function confirmImportAtomic(
         outcome,
         reason,
       });
-      if (outcome === "created") valid.push({ shopName, number, amount, dueDate, idx: i });
+      if (outcome === "created") valid.push({ ...r, shopName, number, amount, dueDate, idx: i });
     });
     if (limits) {
       const label = limits.label ?? "Trial limit reached";
@@ -843,6 +851,7 @@ export async function confirmImportAtomic(
     }
     let createdCount = 0;
     const warnings: string[] = [];
+    const by = batch && valid.some((r) => r.paid || r.khataDate || r.note) ? (await qOne<{ username: string }>("SELECT username FROM users WHERE id = $1", [batch.createdBy], client))?.username ?? null : null;
     // A new shop gets the number written beside it. Two different numbers for
     // one shop is a guess nobody should make, so it is left empty and said.
     const phonesByName = new Map<string, Set<string>>();
@@ -863,6 +872,16 @@ export async function confirmImportAtomic(
       const invoiceId = await createInvoiceTx(client, shopId, r.number, r.amount, r.dueDate);
       outcomes[r.idx].invoiceId = invoiceId;
       createdIds.push(invoiceId);
+      // From a khata photo. "Paid" on the page is a claim, so it is reported
+      // cash like any other: the bill falls only when the owner confirms it.
+      // The note stays a note: not a promise, not a problem, until a person
+      // records one.
+      if (r.paid && by) {
+        await recordPaymentTx(client, invoiceId, r.paid, "CASH", `CASH · recorded by ${by}`, false, undefined, null, `khata:${invoiceId}`);
+        outcomes[r.idx].cashReported = r.paid;
+      }
+      if (by && (r.khataDate || r.note)) await client.query("INSERT INTO invoice_events(invoice_id,actor,kind,details) VALUES($1,$2,'copied from khata',$3)",
+        [invoiceId, String(batch!.createdBy), JSON.stringify({ date: r.khataDate ?? null, baki: r.amount, paid: r.paid ?? null, balance: r.khataBalance ?? null, note: r.note ?? null })]);
       createdInvoices.push({ id: invoiceId, number: r.number, shop_id: shopId, amount: r.amount, due_date: r.dueDate, status: "OPEN" });
       createdCount++;
     }

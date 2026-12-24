@@ -42,10 +42,10 @@ export async function aiAssistanceStatus(query: Query | null, env: NodeJS.Proces
       // landed, so a successful retry clears an earlier failure.
       const r = (await query(`SELECT max(coalesce(finalized_at, created_at)) FILTER (WHERE success) AS ok,
                                      max(coalesce(finalized_at, created_at)) FILTER (WHERE NOT success) AS fail,
-                                     (SELECT error_kind FROM provider_usage_events f WHERE f.provider='groq' AND f.status='finalized' AND NOT f.success
+                                     (SELECT error_kind FROM provider_usage_events f WHERE f.provider='groq' AND f.status='finalized' AND NOT f.success AND f.feature <> 'khata_photo'
                                         AND ($1::int IS NULL OR f.distributor_id=$1)
                                       ORDER BY coalesce(f.finalized_at, f.created_at) DESC LIMIT 1) AS kind
-        FROM provider_usage_events WHERE provider='groq' AND status='finalized'
+        FROM provider_usage_events WHERE provider='groq' AND status='finalized' AND feature <> 'khata_photo'
           AND coalesce(finalized_at, created_at) > now() - interval '30 days'
           AND ($1::int IS NULL OR distributor_id=$1)`, [tenant])).rows[0];
       ok = r?.ok ? new Date(String(r.ok)).toISOString() : null;
@@ -57,7 +57,7 @@ export async function aiAssistanceStatus(query: Query | null, env: NodeJS.Proces
   const base = { key: "ai", name: "AI assistance (Groq) — optional", required: false, lastOk: ok, lastFail: fail, failKind: failedLast ? failKind : null };
   if (!keySet) return { ...base, state: "not_configured", usable: false,
     detail: "Off. Everything works without it; only Practice and speech-to-text need it.",
-    fix: "Optional: set GROQ_API_KEY (free key at console.groq.com). Text and audio go to Groq only when staff use Practice or speech input." };
+    fix: "Optional: set GROQ_API_KEY (free key at console.groq.com). Text, audio and khata photos go to Groq only when staff use Practice, speech input or “Read with AI”." };
   if (failedLast && failKind === "auth") return { ...base, state: "auth_failed", usable: false,
     detail: `Groq authentication failed on ${dhakaDateOf(fail)}.`, fix: groqFailureMessage("auth") };
   if (failedLast) return { ...base, state: "error", usable: false,

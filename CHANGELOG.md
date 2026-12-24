@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Read a handwritten khata page
+
+- **A photo of a khata page becomes bills.** Press "Read with AI" and the date, shop, Baki, Paid, Balance, total and notes appear beside the photo, in Bangla or English. Nothing is saved until a person confirms.
+- **Mistakes on the page show.** The AI only copies. Plain code checks each row (Baki less Paid gives Balance) and the page total, and marks what does not add up.
+- **"Paid" on the page is a claim.** It is saved as reported cash and the bill falls only when the owner confirms it. A note such as "Friday te dibe" stays a note: no promise and no dispute is made from it.
+- **No stray marks around shop names**, with the AI or with the server's own reader. Part of a name no longer picks a shop, which could put a bill on the wrong one. A name close to one in your list, or the same name in the other script, is asked about.
+- The photo goes to Groq (United States) only when staff press the button. DueMate does not keep it. The privacy page says so.
+- No database change.
+
 ## Unreleased — Ask the shop about the cash
 
 - **Pages open faster when many owners work at once.** With 25 owners at once on one PC, a typical page took 1.5 seconds instead of 3.2. Today and Retailers no longer stall right after a big import. No figure, rule or permission changed: tests compare every bill with the old way ([how it was measured](docs/SCALING.md#what-was-measured)).

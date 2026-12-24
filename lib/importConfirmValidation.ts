@@ -53,6 +53,13 @@ export interface ImportConfirmRowInput {
   /** Used only when the row creates a new shop. */
   phone?: string;
   uncertain?: boolean;
+  /** Khata photo only. What the page says was already paid: recorded as cash
+   *  that waits for the owner, never as received money. */
+  paid?: number;
+  /** Khata photo only: kept with the bill as what the page said. */
+  khataDate?: string;
+  khataBalance?: number;
+  note?: string;
 }
 
 export interface ValidatedImportConfirmRequest {
@@ -82,6 +89,7 @@ const ROW_FIELDS = new Set([
   "uncertain",
   "confidence",
 ]);
+const KHATA_FIELDS = ["paid", "khataDate", "khataBalance", "note"];
 const SOURCE_KINDS = new Set<string>(["csv", "xlsx", "photo", "manual"]);
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
@@ -124,7 +132,13 @@ function validateBoundedString(
   return value;
 }
 
-export function validateImportRows(value: unknown): ImportConfirmRowInput[] {
+const wholeTaka = (v: unknown, label: string): number => {
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v > IMPORT_CONFIRM_LIMITS.maxAmount) fail(`${label} must be a whole number of taka`);
+  return v;
+};
+
+export function validateImportRows(value: unknown, khata = true): ImportConfirmRowInput[] {
+  const allowed = khata ? new Set([...ROW_FIELDS, ...KHATA_FIELDS]) : ROW_FIELDS;
   if (!Array.isArray(value)) fail("rows must be a list");
   if (value.length === 0) fail("rows are required");
   if (value.length > IMPORT_CONFIRM_LIMITS.maxRows) {
@@ -138,7 +152,7 @@ export function validateImportRows(value: unknown): ImportConfirmRowInput[] {
   return value.map((row, index) => {
     const label = `Row ${index + 1}`;
     if (!isPlainObject(row)) fail(`${label} must be an object`);
-    assertOnlyFields(row, ROW_FIELDS, label);
+    assertOnlyFields(row, allowed, label);
 
     // Empty shop/invoice/date values are domain-invalid rows, not
     // structural abuse: confirmImportAtomic reports them per row and
@@ -181,7 +195,13 @@ export function validateImportRows(value: unknown): ImportConfirmRowInput[] {
       fail(`${label} confidence must be a number from 0 to 100`);
     }
 
+    const paid = row.paid === undefined ? 0 : wholeTaka(row.paid, `${label} paid`);
+    const khataBalance = row.khataBalance === undefined ? undefined : wholeTaka(row.khataBalance, `${label} balance`);
+    const khataDate = row.khataDate === undefined ? "" : validateBoundedString(row.khataDate, `${label} khata date`, 10, { required: false });
+    const note = row.note === undefined ? "" : validateBoundedString(row.note, `${label} note`, 700, { required: false }).trim();
+
     return {
+      ...(paid ? { paid } : {}), ...(khataDate ? { khataDate } : {}), ...(khataBalance === undefined ? {} : { khataBalance }), ...(note ? { note } : {}),
       shopName,
       number,
       amount: row.amount,
@@ -196,7 +216,7 @@ export function validateImportConfirmBody(value: unknown): ValidatedImportConfir
   if (!isPlainObject(value)) fail("Import request must be a JSON object");
   assertOnlyFields(value, TOP_LEVEL_FIELDS, "Import request");
 
-  const rows = validateImportRows(value.rows);
+  const rows = validateImportRows(value.rows, value.sourceKind === "photo");
 
   let sourceKind: ImportSourceKind = "manual";
   if (value.sourceKind !== undefined) {

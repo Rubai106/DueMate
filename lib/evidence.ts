@@ -32,7 +32,7 @@
 // the tenant-scoped query layer that feeds this builder.
 
 import { formatTaka } from "./format.ts";
-import { dhakaDateOf } from "./dates.ts";
+import { dhakaDateOf, formatDateBD } from "./dates.ts";
 
 export interface EvidenceInvoice {
   id: number;
@@ -483,6 +483,14 @@ export function buildInvoiceEvidence(
   }
 
   for (const e of records.invoiceEvents) {
+    if (e.kind === "copied from khata") {
+      const d = e.details ?? {}, t = (x: unknown) => (typeof x === "number" ? formatTaka(x) : "nothing");
+      push({
+        key: `event-${e.id}`, at: when(e.effectiveAt), kind: "invoice_event", source: "invoice_events", title: "Copied from a khata photo", amount: null, effect: "none",
+        detail: `The page said: ${typeof d.date === "string" ? formatDateBD(d.date) : "no date"}, baki ${t(d.baki)}, paid ${t(d.paid)}, balance ${t(d.balance)}.${typeof d.note === "string" && d.note ? ` Note: ${d.note}.` : ""} A person checked it before it was saved. It changes no balance by itself.`,
+      });
+      continue;
+    }
     const reason =
       e.details && typeof e.details.reason === "string" && e.details.reason
         ? ` Reason recorded: ${e.details.reason}`
