@@ -276,3 +276,118 @@ table[data-numeric="true"] td:not(:first-child) {
     }
   }
 }
+
+/* Six parts, six colours (app/dashboard/Part.tsx). --hue is for text and
+   filled icons on white (5:1 or better), --wash for the top of a page, --lit
+   for icons on the dark menu. They say which part you are in, nothing else. */
+:root {
+  --hue: #0b7a54;
+  --wash: #eaf6f0;
+  --lit: #6fd3a8;
+}
+[data-part="today"] {
+  --hue: #8a5200;
+  --wash: #fff4d2;
+  --lit: #f7c93e;
+}
+[data-part="retailers"] {
+  --hue: #7a3a96;
+  --wash: #f5eafa;
+  --lit: #dcaef0;
+}
+[data-part="follow-up"] {
+  --hue: #0b6877;
+  --wash: #def3f6;
+  --lit: #76d3e0;
+}
+[data-part="agreements"] {
+  --hue: #2b59a8;
+  --wash: #e5eefb;
+  --lit: #9cc0f7;
+}
+[data-part="money"] {
+  --hue: #0b7a54;
+  --wash: #e0f5ea;
+  --lit: #6fd3a8;
+}
+[data-part="settings"] {
+  --hue: #46566b;
+  --wash: #e9eef4;
+  --lit: #c0cddb;
+}
+.part-page {
+  background: linear-gradient(var(--wash), transparent 17rem) no-repeat;
+}
+.part-icon {
+  background: var(--hue);
+  color: #fff;
+}
+[data-part="today"] .part-icon {
+  background: #f7c93e;
+  color: #0a2e22;
+}
+/* A shop's own letter stands there instead. */
+.part-icon:has(+ * h1 [data-initial]) {
+  display: none;
+}
+/* A section of the home page whose colour runs to both edges of the window. */
+.band {
+  background: var(--band);
+  box-shadow: 0 0 0 100vmax var(--band);
+  clip-path: inset(0 -100vmax);
+}
+.menu-icon {
+  color: var(--hue);
+}
+@media (min-width: 901px) {
+  .menu-icon {
+    color: var(--lit);
+    background: rgb(255 255 255 / 0.07);
+  }
+  .menu-icon.is-on {
+    color: #0a2e22;
+    background: var(--lit);
+  }
+}
+/* Boxes stand on the wash; :where keeps any colour a box sets for itself. */
+:where(.part-page .rounded-2xl.border) {
+  background-color: #fff;
+  box-shadow: 0 1px 2px rgb(10 46 34 / 0.04), 0 10px 24px -18px rgb(10 46 34 / 0.25);
+}
+/* What can be pressed answers the hand: it lifts under the pointer and gives
+   way when pressed. Rows take the colour of the part. */
+:where(.part-page) tbody tr:hover,
+:where(.part-page) ul.divide-y > li:hover {
+  background-color: color-mix(in srgb, var(--wash) 55%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lift,
+  .part-page a.rounded-2xl,
+  .part-page a.rounded-xl,
+  .part-page button.rounded-2xl {
+    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s, background-color 0.16s;
+  }
+  .part-page :is(a, button):is(.rounded-lg, .rounded-full, .rounded-xl, .rounded-2xl):active {
+    transform: scale(0.97);
+  }
+  .menu-icon {
+    transition: transform 0.16s ease, background-color 0.16s;
+  }
+  a:hover > .menu-icon {
+    transform: scale(1.1);
+  }
+  @media (hover: hover) {
+    .lift:hover,
+    .part-page a.rounded-2xl:hover,
+    .part-page a.rounded-xl:hover,
+    .part-page button.rounded-2xl:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 14px 28px -16px rgb(10 46 34 / 0.4);
+    }
+  }
+}
+@media print {
+  .part-page {
+    background: none;
+  }
+}

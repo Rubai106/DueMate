@@ -55,9 +55,9 @@ export default function HelpFinder({ sections, screens, lang }: { sections: Help
     <div className="mt-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
         <input type="search" value={text} onChange={(e) => setText(e.target.value)} aria-label={t.find} placeholder={t.hint} className={`${inputCls} min-h-[3.25rem] !text-base lg:max-w-[26rem]`} />
-        <div role="group" aria-label={t.who} className="grid grid-cols-2 gap-1 rounded-xl bg-paper p-1 sm:grid-cols-4 lg:flex-1">
+        <div role="group" aria-label={t.who} className="grid grid-cols-2 gap-1 rounded-xl bg-white/70 p-1 sm:grid-cols-4 lg:flex-1">
           {GROUPS.map(([key, e, b, ids]) => <button key={key} type="button" aria-pressed={!q && who === key} onClick={() => { setText(""); setWho(key); setPick(`${ids[0]}-0`); keep(key); }}
-            className={`min-h-11 rounded-lg px-3 text-[0.95rem] font-semibold transition-colors ${ring} ${!q && who === key ? "bg-surface text-accent shadow-card" : "text-muted hover:text-ink"}`}>{bn ? b : e}</button>)}
+            className={`min-h-11 rounded-lg px-3 text-[0.95rem] font-semibold transition-colors ${ring} ${!q && who === key ? "bg-[#0b6877] text-white shadow-card" : "text-muted hover:text-ink"}`}>{bn ? b : e}</button>)}
         </div>
       </div>
       <p role="status" className={q ? "mt-4 text-sm text-muted" : "sr-only"}>{q ? (shown.length ? (bn ? `${shown.length}${t.many}` : `${shown.length} ${shown.length === 1 ? t.one : t.many}`) : t.none) : ""}</p>
@@ -78,7 +78,7 @@ export default function HelpFinder({ sections, screens, lang }: { sections: Help
             );
           })}
         </ul>
-        {beside && <section id="help-answer" aria-live="polite" className="sticky top-6 hidden min-h-[24rem] rounded-xl border border-hairline p-8 lg:block"><h2 className="mb-6 text-[1.45rem] font-bold leading-snug tracking-[-0.02em]">{beside.q}</h2>{answer(beside)}</section>}
+        {beside && <section id="help-answer" aria-live="polite" className="sticky top-6 hidden min-h-[24rem] rounded-xl border border-hairline bg-surface p-8 shadow-card lg:block"><h2 className="mb-6 text-[1.45rem] font-bold leading-snug tracking-[-0.02em]">{beside.q}</h2>{answer(beside)}</section>}
       </div>
     </div>
   );

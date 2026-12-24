@@ -28,24 +28,27 @@ export function Screen({ s, word }: { s: ScreenCopy; word: string }) {
   );
 }
 
+/** Each person in the day keeps one colour. */
+const WHO = ["retailers", "follow-up", "agreements", "money"];
+
 export function DayTabs({ t, word }: { t: LandingCopy["day"]; word: string }) {
   const [on, setOn] = useState(0), id = useId();
   return (
     <div className="mt-5 min-[901px]:mt-8">
       <div role="tablist" aria-label={t.title} className="js-only grid grid-cols-2 gap-2 min-[901px]:grid-cols-4" onKeyDown={tabKeys(id, on, t.items.length, setOn)}>
         {t.items.map((d, i) => (
-          <button key={d.who} id={`${id}-${i}`} type="button" role="tab" aria-selected={on === i} aria-controls={`${id}-p${i}`} tabIndex={on === i ? 0 : -1} onClick={() => setOn(i)}
-            className={`min-h-16 rounded-lg border px-4 py-2.5 text-left leading-tight transition-colors ${on === i ? "border-accent-deep bg-accent-deep text-white" : "border-hairline bg-surface text-ink hover:border-accent"}`}>
-            <span className={`block text-sm ${on === i ? "text-white/80" : "text-muted"}`}>{d.when}</span><b className="mt-0.5 block text-[1.1rem] font-bold">{d.who}</b>
+          <button key={d.who} id={`${id}-${i}`} data-part={WHO[i]} type="button" role="tab" aria-selected={on === i} aria-controls={`${id}-p${i}`} tabIndex={on === i ? 0 : -1} onClick={() => setOn(i)}
+            className={`min-h-16 rounded-lg border px-4 py-2.5 text-left leading-tight transition-colors ${on === i ? "border-[var(--hue)] bg-[var(--hue)] text-white" : "border-hairline bg-surface text-ink hover:border-[var(--hue)] hover:text-[var(--hue)]"}`}>
+            <span className={`block text-sm ${on === i ? "text-white/90" : "text-muted"}`}>{d.when}</span><b className="mt-0.5 block text-[1.1rem] font-bold">{d.who}</b>
           </button>
         ))}
       </div>
       {t.items.map((d, i) => (
-        <div key={d.who} role="tabpanel" id={`${id}-p${i}`} aria-labelledby={`${id}-${i}`} hidden={on !== i} className="js-panel">
+        <div key={d.who} data-part={WHO[i]} role="tabpanel" id={`${id}-p${i}`} aria-labelledby={`${id}-${i}`} hidden={on !== i} className="js-panel">
           <div className="grid items-start gap-x-14 gap-y-6 pt-6 min-[901px]:grid-cols-2 min-[901px]:pt-9">
             <div>
               <h3 className="max-w-[26ch] text-[1.4rem] font-bold leading-snug tracking-[-0.02em] text-ink"><span className="sr-only">{d.who}: </span>{d.text}</h3>
-              <ul className="mt-3 grid gap-2 text-[1.02rem] min-[901px]:mt-4 min-[901px]:gap-2.5">{d.points.map((p) => <li key={p} className="flex gap-3"><span aria-hidden="true" className="font-bold text-accent">✓</span>{p}</li>)}</ul>
+              <ul className="mt-3 grid gap-2 text-[1.02rem] min-[901px]:mt-4 min-[901px]:gap-2.5">{d.points.map((p) => <li key={p} className="flex gap-3"><span aria-hidden="true" className="font-bold text-[var(--hue)]">✓</span>{p}</li>)}</ul>
             </div>
             <Screen s={d.screen} word={word} />
           </div>

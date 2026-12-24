@@ -19,7 +19,7 @@ export default function SectionTabs({ role }: { role: string }) {
   // One page in this destination: the page's own heading says where you are.
   if (pages.length < 2) return <SectionName />;
   return (
-    <div className="max-[900px]:border-b max-[900px]:bg-surface max-[900px]:border-hairline max-[900px]:px-4">
+    <div data-part={active.group.key} className="max-[900px]:border-b max-[900px]:bg-surface max-[900px]:border-hairline max-[900px]:px-4">
       {(
         <nav ref={bar} aria-label={`${active.group.label} pages`} className="-mb-px flex gap-1 overflow-x-auto min-[901px]:-ml-2.5 min-[901px]:[scrollbar-width:none]">
           {pages.map((p) => {
@@ -30,7 +30,7 @@ export default function SectionTabs({ role }: { role: string }) {
                 href={p.href}
                 aria-current={on ? "page" : undefined}
                 className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 px-2.5 text-[0.92rem] min-[901px]:min-h-14 min-[901px]:max-[1399px]:px-2 ${
-                  on ? "border-vault-gold font-semibold text-vault-gold" : "border-transparent font-medium text-vault-muted hover:text-vault-ink"
+                  on ? "border-[var(--hue)] font-semibold text-[var(--hue)]" : "border-transparent font-medium text-vault-muted hover:text-vault-ink"
                 }`}
               >
                 {p.label}
