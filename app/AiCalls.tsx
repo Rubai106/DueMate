@@ -168,15 +168,15 @@ function nextTimes(today: string, hours?: ContactWindow) {
 const allCalls = <a href="/dashboard/calls?kind=ai" className="inline-flex min-h-11 items-center font-semibold text-vault-gold hover:text-vault-goldsoft">All calls →</a>;
 
 /** Follow-up page. `blocked`: why no AI call can be made on this bill. */
-export function AiCallPanel({ invoiceId, first, station: s0, names, blocked, notNow, today, hours }: {
-  invoiceId: number; first: AiCallView[]; station: StationState; names: { distributor: string; shop: string }; blocked: string | null; notNow: string | null; today: string; hours?: ContactWindow;
+export function AiCallPanel({ invoiceId, first, station: s0, names, blocked, explained = false, notNow, today, hours }: {
+  invoiceId: number; first: AiCallView[]; station: StationState; names: { distributor: string; shop: string }; blocked: string | null; explained?: boolean; notNow: string | null; today: string; hours?: ContactWindow;
 }) {
   const { calls, station, stale } = useCalls(first, s0, `?invoiceId=${invoiceId}`), router = useRouter();
   const [open, setOpen] = useState(false), [later, setLater] = useState(!!notNow), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [date, setDate] = useState(notNow ? addDaysISO(today, 1) : today), [time, setTime] = useState("11:00"), [who, setWho] = useState(names);
   const key = useRef("");
   const last = calls[0], live = last && isLive(last.status), review = last?.review === "open";
-  if (!last && blocked) return null; // the restriction box beside it already says why
+  if (!last && blocked && explained) return null; // the restriction box beside it already says why
   const edit = (f: () => void) => { key.current = ""; setError(""); f(); };
   async function save(e: React.FormEvent) {
     e.preventDefault(); if (busy) return;
