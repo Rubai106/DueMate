@@ -489,7 +489,7 @@ export default function SettlementBlocks({
  {task === "bkash" && hasInvoices && (
  <form className="mt-4 grid items-start gap-x-4 gap-y-3 lg:grid-cols-[minmax(0,2.3fr)_minmax(0,1fr)_auto]" onSubmit={(e) => { e.preventDefault(); void trxNoteSave(); }}>
  {/* bKash sandbox vs live, unmistakable (v0.11.16). */}
- {sampleData && bkashSandbox && <p className="lg:col-span-full text-xs font-semibold text-[#6b4a00]">bKash: test payments only, no real money moves.</p>}
+ {sampleData && bkashSandbox && <p className="lg:col-span-full text-xs font-semibold text-[#6b4a00]">bKash is in test mode.</p>}
  <BillPicker label="Invoice — bKash note" bills={openInvoices} value={trxSelId} onPick={(id) => { setTrxInvId(id); setTrxMsg(null); }} />
  <label className={fieldLabel}>
  bKash transaction number

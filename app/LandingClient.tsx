@@ -12,10 +12,10 @@ import type { LandingCopy, ScreenCopy } from "@/lib/landing-copy";
 
 /** A piece of the product, drawn in HTML so it stays sharp. It shows a state
  *  and holds no buttons, so nothing in it looks pressable and is not. */
-export function Screen({ s, word }: { s: ScreenCopy; word: string }) {
+export function Screen({ s }: { s: ScreenCopy }) {
   return (
     <div lang={s.lang} className="overflow-hidden rounded-xl border border-hairline bg-surface text-ink">
-      <p className="flex items-center justify-between gap-3 border-b border-hairline bg-paper px-4 py-2.5 text-sm sm:px-5"><b className="font-bold">{s.title}</b><span className="shrink-0 text-muted">{word}</span></p>
+      <p className="flex items-center justify-between gap-3 border-b border-hairline bg-paper px-4 py-2.5 text-sm sm:px-5"><b className="font-bold">{s.title}</b></p>
       <ul className="divide-y divide-hairline">
         {s.rows.map((r) => (
           <li key={r.name} className="flex min-h-[3.75rem] items-center justify-between gap-3 px-4 py-2 sm:px-5">
@@ -31,7 +31,7 @@ export function Screen({ s, word }: { s: ScreenCopy; word: string }) {
 /** Each person in the day keeps one colour. */
 const WHO = ["retailers", "follow-up", "agreements", "money"];
 
-export function DayTabs({ t, word }: { t: LandingCopy["day"]; word: string }) {
+export function DayTabs({ t }: { t: LandingCopy["day"] }) {
   const [on, setOn] = useState(0), id = useId();
   return (
     <div className="mt-5 min-[901px]:mt-8">
@@ -50,7 +50,7 @@ export function DayTabs({ t, word }: { t: LandingCopy["day"]; word: string }) {
               <h3 className="max-w-[26ch] text-[1.4rem] font-bold leading-snug tracking-[-0.02em] text-ink"><span className="sr-only">{d.who}: </span>{d.text}</h3>
               <ul className="mt-3 grid gap-2 text-[1.02rem] min-[901px]:mt-4 min-[901px]:gap-2.5">{d.points.map((p) => <li key={p} className="flex gap-3"><span aria-hidden="true" className="font-bold text-[var(--hue)]">✓</span>{p}</li>)}</ul>
             </div>
-            <Screen s={d.screen} word={word} />
+            <Screen s={d.screen} />
           </div>
         </div>
       ))}

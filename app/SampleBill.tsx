@@ -40,13 +40,13 @@ export function tabKeys(id: string, on: number, count: number, choose: (n: numbe
 
 /** One bill to walk through on the home page. Nothing here is saved or sent:
  *  three buttons in order, and three people looking at the same record. */
-export default function SampleBill({ t, word }: { t: SampleCopy; word: string }) {
+export default function SampleBill({ t }: { t: SampleCopy }) {
   const [step, setStep] = useState(0), [who, setWho] = useState(0), id = useId();
   const mine = step === who, done = step === 3;
   return (
     <figure id="sample" className="min-w-0 scroll-mt-20 text-ink">
       <div className="overflow-hidden rounded-xl bg-surface">
-        <div className="flex items-center justify-between gap-3 border-b border-hairline px-4 py-3 text-sm sm:px-6"><b className="font-bold">{t.crumb}</b><span className="shrink-0 text-muted">{word}</span></div>
+        <div className="flex items-center justify-between gap-3 border-b border-hairline px-4 py-3 text-sm sm:px-6"><b className="font-bold">{t.crumb}</b></div>
 
         <div role="tablist" aria-label={t.view} className="js-only grid grid-cols-3 border-b border-hairline bg-paper" onKeyDown={tabKeys(id, who, 3, setWho)}>
           {t.who.map((w, i) => (

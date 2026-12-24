@@ -69,7 +69,7 @@ export default function LoginPage() {
     setDemoBusy(true);
     const res = await fetch("/api/auth/demo", { headers: csrfHeaders(), method: "POST" }).catch(() => null);
     if (!res || !res.ok) {
-      setMsg("✕ The sample workspace is not available on this deployment.");
+      setMsg("✕ This is not available right now.");
       setDemoBusy(false);
       return;
     }
@@ -187,8 +187,8 @@ export default function LoginPage() {
       </div>
       {demo?.available && (
         <div className="mt-5">
-          <button type="button" onClick={enterDemo} disabled={demoBusy || busy} className={`${ghostBtn} min-h-11 w-full`}>{demoBusy ? "Opening…" : "Explore the sample workspace"}</button>
-          <p className="mt-2 text-xs text-muted">Sample shops only — invented records, no real money.</p>
+          <button type="button" onClick={enterDemo} disabled={demoBusy || busy} className={`${ghostBtn} min-h-11 w-full`}>{demoBusy ? "Opening…" : "Look around first"}</button>
+          <p className="mt-2 text-xs text-muted">See every screen before you create a workspace.</p>
         </div>
       )}
     </>);

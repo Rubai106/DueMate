@@ -16,7 +16,7 @@ export default function MoneyStates() {
       <p className="mt-2 text-base leading-relaxed text-white/80">Press each state. Only the last one lowers what a retailer owes.</p>
       <div className="mt-6 overflow-hidden rounded-lg bg-surface text-ink">
         <div className="px-5 pb-4 pt-4">
-          <p className="flex justify-between gap-3 text-sm text-muted"><span>A ৳15,000 bill, still owed</span><span>Sample</span></p>
+          <p className="flex justify-between gap-3 text-sm text-muted"><span>A ৳15,000 bill, still owed</span></p>
           <p aria-live="polite" className={`text-[2.3rem] font-extrabold leading-tight tracking-[-0.04em] tabular-nums ${step === 3 ? "text-accent" : ""}`}>{formatTaka(stillOwed(step))}</p>
           <div className="mt-2"><BillPicture step={step} part={t.part[step]} rest={t.rest} /></div>
         </div>

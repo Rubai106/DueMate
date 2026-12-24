@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { dashboardSession } from "@/app/dashboard/tenant";
-import { getWorkspace, isSampleScopeWorkspace } from "@/lib/db";
+import { getWorkspace } from "@/lib/db";
 import { shopProfile, shopRecords } from "@/lib/shop-profile";
 import { moneyByShop, EMPTY_POSITION } from "@/lib/money";
 import { dhakaDateOf, dhakaTodayISO, formatDateBD } from "@/lib/dates";
@@ -23,12 +23,12 @@ const T = {
     bills: "Unpaid bills", bill: "Bill", amount: "Amount", settled: "Bill fully paid", none: "No unpaid bills.", more: "On bills not listed here",
     payments: "Payments confirmed in the last 90 days", how: "How", noPay: "No confirmed payments in this period.",
     waiting: "Reported, not confirmed yet. Not taken off the total", unmatched: "Received and confirmed, not yet matched to a bill. Not taken off the total", CASH: "Cash or direct", BKASH: "bKash link", other_: "Other",
-    foot: "If anything here is wrong, tell your distributor before you pay. This statement is not a receipt.", sample: "Sample data. Not a real account.", sign: "Distributor", signShop: "Shop" },
+    foot: "If anything here is wrong, tell your distributor before you pay. This statement is not a receipt.", sign: "Distributor", signShop: "Shop" },
   bn: { back: "দোকানের পাতায় ফিরুন", backShort: "ফিরুন", other: "English", print: "ছাপান বা PDF রাখুন", printShort: "ছাপান", title: "হিসাব বিবরণী", for: "দোকান", from: "ডিস্ট্রিবিউটর", date: "তারিখ", total: "মোট এখনও বাকি",
     bills: "বাকি থাকা বিল", bill: "বিল", amount: "টাকা", settled: "বিল পুরো পরিশোধ", none: "কোনো বিল বাকি নেই।", more: "এখানে নেই এমন বিলে",
     payments: "গত ৯০ দিনে নিশ্চিত হওয়া টাকা", how: "কীভাবে", noPay: "এই সময়ে নিশ্চিত হওয়া কোনো টাকা নেই।",
     waiting: "জানানো হয়েছে, এখনও নিশ্চিত হয়নি। মোট থেকে বাদ দেওয়া হয়নি", unmatched: "টাকা পাওয়া গেছে, এখনও কোনো বিলে বসানো হয়নি। মোট থেকে বাদ দেওয়া হয়নি", CASH: "নগদ বা সরাসরি", BKASH: "বিকাশ লিংক", other_: "অন্যান্য",
-    foot: "কিছু ভুল থাকলে টাকা দেওয়ার আগে ডিস্ট্রিবিউটরকে জানান। এই কাগজ রসিদ নয়।", sample: "নমুনা তথ্য। আসল হিসাব নয়।", sign: "ডিস্ট্রিবিউটর", signShop: "দোকান" },
+    foot: "কিছু ভুল থাকলে টাকা দেওয়ার আগে ডিস্ট্রিবিউটরকে জানান। এই কাগজ রসিদ নয়।", sign: "ডিস্ট্রিবিউটর", signShop: "দোকান" },
 } as const;
 
 export default async function StatementPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ lang?: string }> }) {
@@ -37,7 +37,7 @@ export default async function StatementPage({ params, searchParams }: { params: 
   const id = Number((await params).id), lang = (await searchParams).lang === "bn" ? "bn" : "en", t = T[lang];
   if (!Number.isSafeInteger(id) || id <= 0) notFound();
   const today = dhakaTodayISO();
-  const [p, ws, sample] = await Promise.all([shopProfile(distributorId, id, role), getWorkspace(distributorId), isSampleScopeWorkspace(distributorId)]);
+  const [p, ws] = await Promise.all([shopProfile(distributorId, id, role), getWorkspace(distributorId)]);
   if (!p) notFound();
   const [rec, money] = await Promise.all([shopRecords(distributorId, id), moneyByShop(distributorId, today, [id])]);
   const owed = (money.get(id) ?? EMPTY_POSITION).owed;
@@ -63,7 +63,6 @@ export default async function StatementPage({ params, searchParams }: { params: 
         <PrintButton label={t.print} short={t.printShort} />
       </div></div>
       <main className="mx-auto max-w-[52rem] bg-white px-4 py-7 text-[0.95rem] sm:my-8 sm:rounded-xl sm:border sm:border-hairline sm:px-9 print:m-0 print:max-w-none print:border-0 print:p-0">
-        {sample && <p className="mb-4 rounded-md bg-[#fdf6e2] px-3 py-2 text-sm font-semibold text-[#5c4200]">{t.sample}</p>}
         <h1 className="text-[1.6rem] font-extrabold leading-tight">{t.title}</h1>
         <dl className="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-3">
           {([[t.from, ws?.name ?? "", ws?.owner_mobile ?? ""], [t.for, p.shop.name, p.shop.phone ?? ""], [t.date, day(today), ""]] as const).map(([k, v, sub]) => (

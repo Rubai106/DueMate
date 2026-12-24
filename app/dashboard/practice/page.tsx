@@ -97,7 +97,7 @@ export default async function PracticePage() {
               </Disclosure>
             </div>} />}
           {practiceShops.length > 0 && <details id="script" className="group mt-8 rounded-2xl border border-hairline bg-surface">
-            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold [&::-webkit-details-marker]:hidden"><span>Sample script <span className="font-normal text-vault-muted">— fixed wording, for training</span></span><span aria-hidden="true" className="text-vault-gold transition-transform group-open:rotate-90">›</span></summary>
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold [&::-webkit-details-marker]:hidden"><span>Example script <span className="font-normal text-vault-muted">— fixed wording, for training</span></span><span aria-hidden="true" className="text-vault-gold transition-transform group-open:rotate-90">›</span></summary>
             <div className="border-t border-hairline p-5"><CallPanel shops={practiceShops} /></div>
           </details>}
         </div>

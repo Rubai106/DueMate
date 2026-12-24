@@ -224,20 +224,13 @@ test("item 3: each payment reads as exactly one of recorded / confirmed / matche
   assert.doesNotMatch(page, /matched" : "unmatched"|p\.matched \? "matched" : "unmatched"/, "the old matched/unmatched pill is gone");
 });
 
-test("item 3: settlement shows the sandbox status and the demo-data indicator", () => {
-  // (v0.16.0, P2 batch, audit J-P2-10: the badge no longer sits on
-  // this page — it lives once in the shared TopBar, shown only on
-  // seeded demo data. The sandbox labelling below is unchanged.)
-  const top = src("app/dashboard/ui.tsx");
-  assert.match(top, /Sample data\.<\/b> These shops and payments are not real/, "the exact demo-data indicator is in the TopBar");
-  assert.match(top, /isSampleScopeWorkspace\(me\.distributorId\)/, "the TopBar badge is gated on seeded data");
+test("item 3: settlement shows the sandbox status", () => {
   const page = src("app/dashboard/settlement/page.tsx");
-  assert.doesNotMatch(page, /Sample data\.<\/b> These shops and payments are not real/, "the Settlement page carries no badge copy of its own");
-  assert.match(page, /sample \? "bKash: test payments only, no real money moves"/, "test bKash is unmistakable where it can be used: on sample data");
+  assert.match(page, /sample \? "bKash is in test mode"/, "test bKash is unmistakable where it can be used: on sample data");
   assert.match(page, /bKash: connected — real payments/, "live bKash is labelled the other way");
   const blocks = src("app/SettlementBlocks.tsx");
   assert.match(blocks, /bkashSandbox/, "the sandbox flag reaches SettlementBlocks");
-  assert.match(blocks, /bKash: test payments only, no real money moves/, "the bKash block states that payments are tests");
+  assert.match(blocks, /bKash is in test mode/, "the bKash block states that payments are tests");
 });
 
 test("item 3: the four payment states follow from the stored rows (behaviour)", async () => {

@@ -156,7 +156,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
     openReconciliations.length === 0 && bkashAttemptsToRecheck.length === 0;
 
   // Test payments exist only on sample data; a real business has none to be warned about.
-  const bkashText = !isBkashSandbox ? "bKash: connected — real payments" : sample ? "bKash: test payments only, no real money moves" : "Record cash and bKash here. Money counts after the owner confirms it.";
+  const bkashText = !isBkashSandbox ? "bKash: connected — real payments" : sample ? "bKash is in test mode" : "Record cash and bKash here. Money counts after the owner confirms it.";
   if (isEmpty) return (
     <>
       <TopBar section="settlement" hideTitle />

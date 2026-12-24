@@ -124,7 +124,7 @@ export function NoPermission({ shop, reason }: { shop: CallShop; reason?: string
  {/* TRAINING MATERIAL ONLY: fixed scripted preview. No live dispute
      controls here — practice must never mutate a real record; real
      disputes are worked from Agreements · Disputes. */}
- <Chip tone="warn">Training material only — scripted sample, not a real call</Chip>
+ <Chip tone="warn">Training only — a script, not a phone call</Chip>
  <div className="mt-4 grid gap-3 sm:grid-cols-[14rem_minmax(0,1fr)]">
  <label className="block text-sm font-medium">Find a shop or bill
  <input type="search" className={inputCls + " mt-1"} value={find} onChange={(e) => setFind(e.target.value)} />
@@ -199,7 +199,7 @@ export function NoPermission({ shop, reason }: { shop: CallShop; reason?: string
  </div>
  ))}
  {step >= script.length - 1 && (
- <p className="text-sm text-[#7a5500]">Sample ends here — no promise was locked and no call was made.</p>
+ <p className="text-sm text-[#7a5500]">The script ends here — no promise was locked and no call was made.</p>
  )}
  </div>
  )}

@@ -113,7 +113,7 @@ export function consentVerdict(record:ConsentRecord|null|undefined):string {
   switch(consentKind(record)) {
     case "retailer": return "Verified retailer consent";
     case "attested": return "Staff-attested retailer consent";
-    case "demo": return "Sample shop — practice only, not real consent";
+    case "demo": return "Practice only — not call permission";
     case "unverified": return "Incomplete or staff-only grant — calls blocked";
     default: return "No permission — calls blocked";
   }
@@ -183,9 +183,9 @@ export function practiceConsentGate(
       : kind === "attested"
         ? "Staff-attested retailer consent is on record — practice may start."
         : kind === "demo" && opts.demoWorkspace
-          ? "Sample-shop grant — practice may start in this sample workspace. It is not real consent."
+          ? "This permission is for practice only. It does not allow a phone call."
           : kind === "demo"
-            ? "Sample-shop grant only — practice with this shop is blocked outside the sample workspace, because a sample grant is not real consent. The retailer must grant permission (their link, by phone, or in person) before this shop can be used."
+            ? "This permission is for practice only, so nothing can start here. The retailer must grant permission (their link, by phone, or in person) before this shop can be used."
             : blockedState === "withdrawn"
               ? `Consent was withdrawn${withdrawnDay ? ` on ${withdrawnDay}` : ""} — practice is blocked until the retailer grants permission again (their link, by phone, or in person). A staff switch alone does not unblock it.`
               : blockedState === "switched-off"

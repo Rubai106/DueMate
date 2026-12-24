@@ -85,7 +85,7 @@ export default async function ImpactPage({ searchParams }: { searchParams: SP })
       <Page>
         <PageHeader title="Impact" sub="What the records actually show. Outcomes, not proof of causation." />
         {sample ? (
-          <p role="note" className="mt-5 rounded-xl bg-[#f3f7f5] px-4 py-3.5 text-[0.95rem]"><b className="font-semibold">Sample data is not measured.</b> In your own workspace these are answered from your real records. Open a line to see how it is counted.</p>
+          <p role="note" className="mt-5 rounded-xl bg-[#f3f7f5] px-4 py-3.5 text-[0.95rem]"><b className="font-semibold">Not measured yet.</b> These are answered from daily work with your shops. Open a line to see how it is counted.</p>
         ) : nothing ? (
           <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-[#f3f7f5] px-4 py-4"><p className="text-[0.95rem]"><b className="font-semibold">Nothing yet for these dates.</b> The marks fill in as you add bills and confirm payments.</p><a href="/dashboard/add-records" className={primaryBtn}>Add shops and bills</a></div>
         ) : null}

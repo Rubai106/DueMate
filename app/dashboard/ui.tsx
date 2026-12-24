@@ -4,7 +4,7 @@
 import SectionTabs, { SectionName } from "./SectionTabs";
 import { cookies } from "next/headers";
 import { getMePayload } from "@/lib/auth";
-import { countAssignedToYou, isSampleScopeWorkspace } from "@/lib/db";
+import { countAssignedToYou } from "@/lib/db";
 import { sidebarCounts } from "./counts";
 import StaffBar from "../StaffBar";
 import { frameCls } from "./kit";
@@ -81,16 +81,8 @@ export async function TopBar({ section, hideTitle = false }: { section: string; 
     served && me.distributorId !== undefined
       ? (await sidebarCounts(me.distributorId)).disputes
       : 0;
-  const demoData = served && me.loggedIn && me.distributorId !== undefined && await isSampleScopeWorkspace(me.distributorId);
   return (
     <div className="flex flex-col">
-      {/* v0.25.0: sample data is a full-width banner, never a small badge —
-          nobody should mistake invented shops for real money. */}
-      {demoData && (
-        <p role="note" className="border-b border-[#ecd894] bg-[#fdf6e2] px-5 py-1.5 text-center text-[0.8rem] text-[#5c4200]">
-          <b className="font-semibold">Sample data.</b> These shops and payments are not real.
-        </p>
-      )}
       {/* One row on a wide screen: the pages of this part on the left, the
           person on the right. Phones: a green bar, then the pages. */}
       <div className="border-b border-hairline">

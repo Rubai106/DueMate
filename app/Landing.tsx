@@ -61,7 +61,7 @@ export default function Landing({ heroReceipt, lang = "en", support = null }: { 
               <p className="mt-5 max-w-[33rem] text-[0.95rem] leading-relaxed text-white/75 max-[599px]:hidden">{t.hero.note}</p>
               {support && <p className="mt-2"><a href={support.href} className="inline-flex min-h-11 items-center font-semibold text-accent-sun focus-visible:outline-accent-sun">{t.hero.talk}: {support.text}</a></p>}
             </div>
-            <SampleBill t={t.sample} word={t.sampleWord} />
+            <SampleBill t={t.sample} />
           </div>
           <div className={WRAP}><ul className="grid grid-cols-2 gap-x-5 border-t border-white/15 pb-5 pt-3 min-[901px]:grid-cols-4 min-[901px]:pb-8 min-[901px]:pt-5">
             {t.facts.map((f) => (
@@ -79,7 +79,7 @@ export default function Landing({ heroReceipt, lang = "en", support = null }: { 
                 <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-5 py-3 min-[901px]:min-h-[4.5rem] min-[901px]:py-4 text-[clamp(1.2rem,2.4vw,1.65rem)] font-bold leading-snug tracking-[-0.02em] text-ink hover:text-accent [&::-webkit-details-marker]:hidden [&:lang(bn)]:tracking-normal">{p.said}<Plus /></summary>
                 <div className="grid items-start gap-x-14 gap-y-4 pb-6 min-[901px]:grid-cols-2 min-[901px]:pb-8">
                   <p className="max-w-[34rem] text-[1.05rem] leading-[1.65]">{p.answer}</p>
-                  <Screen s={p.screen} word={t.sampleWord} />
+                  <Screen s={p.screen} />
                 </div>
               </details>
             ))}
@@ -89,7 +89,7 @@ export default function Landing({ heroReceipt, lang = "en", support = null }: { 
         <section className={`${WRAP} band [--band:#e8f6f0] scroll-mt-16 mt-11 pb-11 pt-11 min-[901px]:pt-24 min-[901px]:mt-24 min-[901px]:pb-24`} id="how" aria-labelledby="how-heading">
           <h2 id="how-heading" className={H2}>{t.day.title}</h2>
           <p className="mt-2 text-[1.08rem]">{t.day.sub}</p>
-          <DayTabs t={t.day} word={t.sampleWord} />
+          <DayTabs t={t.day} />
         </section>
 
         <section className={`${WRAP} scroll-mt-16 pt-11 min-[901px]:pt-24`} id="plans" aria-labelledby="plans-heading">

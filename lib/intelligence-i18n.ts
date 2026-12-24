@@ -70,7 +70,7 @@ const en: IntelligenceStrings = {
   downloadJson: "Download JSON",
   onboardingTitle: "Getting started",
   onboardingIntro:
-    "Each step is checked against real records in this workspace. Nothing is marked done by hand, and sample data is labelled, never counted as your progress.",
+    "Each step is checked against real records in this workspace. Nothing is marked done by hand.",
   stepDone: "Done",
   stepTodo: "To do",
   warningsTitle: "Warnings",
@@ -105,7 +105,7 @@ const bn: IntelligenceStrings = {
   downloadJson: "JSON ডাউনলোড",
   onboardingTitle: "শুরু করা",
   onboardingIntro:
-    "প্রতিটি ধাপ এই ওয়ার্কস্পেসের আসল রেকর্ড দিয়ে যাচাই করা হয়। হাতে করে কিছু সম্পন্ন দেখানো হয় না, আর নমুনা তথ্য চিহ্নিত থাকে — আপনার অগ্রগতি হিসেবে গণনা হয় না।",
+    "প্রতিটি ধাপ এই ওয়ার্কস্পেসের আসল রেকর্ড দিয়ে যাচাই করা হয়। হাতে করে কিছু সম্পন্ন দেখানো হয় না।",
   stepDone: "সম্পন্ন",
   stepTodo: "বাকি",
   warningsTitle: "অনুপস্থিত সেটিং ও সতর্কতা",
