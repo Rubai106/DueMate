@@ -5,6 +5,7 @@ import { formatDateBD } from "@/lib/dates";
 import { formatTaka } from "@/lib/format";
 import { LANDING } from "@/lib/landing-copy";
 import { DayTabs, PlanPicker, Screen } from "./LandingClient";
+import { Icon, type IconName } from "./dashboard/icons";
 import SampleBill from "./SampleBill";
 import Wordmark from "./Wordmark";
 
@@ -85,7 +86,7 @@ export default function Landing({ heroReceipt, lang = "en", support = null }: { 
           </div>
         </section>
 
-        <section className={`${WRAP} scroll-mt-16 pt-11 min-[901px]:pt-24`} id="how" aria-labelledby="how-heading">
+        <section className={`${WRAP} band [--band:#e8f6f0] scroll-mt-16 mt-11 pb-11 pt-11 min-[901px]:pt-24 min-[901px]:mt-24 min-[901px]:pb-24`} id="how" aria-labelledby="how-heading">
           <h2 id="how-heading" className={H2}>{t.day.title}</h2>
           <p className="mt-2 text-[1.08rem]">{t.day.sub}</p>
           <DayTabs t={t.day} word={t.sampleWord} />
@@ -99,17 +100,17 @@ export default function Landing({ heroReceipt, lang = "en", support = null }: { 
           <a href="/register" className={`${CTA} mt-5 bg-accent text-white hover:bg-accent-panel`}>{t.hero.start}</a>
         </section>
 
-        <section className={`${WRAP} pt-11 min-[901px]:pt-24`} id="trust" aria-labelledby="trust-heading">
+        <section className={`${WRAP} band [--band:#fff6dc] scroll-mt-16 mt-11 pb-11 pt-11 min-[901px]:pt-24 min-[901px]:mt-24 min-[901px]:pb-24`} id="trust" aria-labelledby="trust-heading">
           <h2 id="trust-heading" className={H2}>{t.trust.title}</h2>
-          <dl className="mt-5 grid min-[901px]:mt-7 gap-x-14 border-b border-hairline sm:grid-cols-2">
-            {t.trust.items.map(([k, v]) => (
-              <div key={k} className="border-t border-hairline py-3.5 sm:py-6"><dt className="text-[1.2rem] font-bold tracking-[-0.01em] text-ink">{k}</dt><dd className="mt-1 leading-[1.6] sm:mt-1.5">{v}</dd></div>
+          <dl className="mt-5 grid gap-3 sm:grid-cols-2 sm:gap-4 min-[901px]:mt-7">
+            {t.trust.items.map(([k, v], i) => (
+              <div key={k} data-part={TRUST[i][0]} className="relative rounded-xl bg-surface py-4 pl-[4.5rem] pr-4 sm:py-6 sm:pl-[5.25rem] sm:pr-6"><dt className="text-[1.2rem] font-bold tracking-[-0.01em] text-ink"><span aria-hidden="true" className="absolute left-4 top-4 grid h-10 w-10 place-items-center rounded-lg bg-[var(--hue)] text-white sm:left-6 sm:top-6"><Icon name={TRUST[i][1]} /></span>{k}</dt><dd className="mt-1 leading-[1.6] sm:mt-1.5">{v}</dd></div>
             ))}
           </dl>
           {/* A real record of the sample workspace, read at request time. On any
               other database it is absent, never faked (v0.12.1, audit J-P2-01). */}
           {heroReceipt && (
-            <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl bg-paper px-5 py-4">
+            <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl bg-surface px-5 py-4">
               <div className="min-w-0 flex-1 basis-[18rem]">
                 <p className="text-xs font-semibold text-accent">{t.receipt.label}</p>
                 <p className="mt-0.5 text-[0.95rem] text-ink">
@@ -183,6 +184,8 @@ function Plus() {
   return <span aria-hidden="true" className="shrink-0 text-2xl font-normal leading-none text-accent transition-transform group-open:rotate-45">+</span>;
 }
 
+/** A colour and a picture for each of the four points. */
+const TRUST: [string, IconName][] = [["agreements", "file"], ["retailers", "agreements"], ["money", "money"], ["follow-up", "followup"]];
 const WRAP = "mx-auto w-full max-w-[1200px] px-5 sm:px-8";
 const NAV = "inline-flex min-h-11 items-center whitespace-nowrap text-[0.95rem] font-medium text-white/85 hover:text-white focus-visible:outline-accent-sun";
 const FOOT = "inline-flex min-h-11 items-center text-[0.95rem] text-white/80 hover:text-white focus-visible:outline-accent-sun";

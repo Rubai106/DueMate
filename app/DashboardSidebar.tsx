@@ -1,12 +1,8 @@
 "use client";
 import { usePathname } from "next/navigation";
 import { navFor, activeFor } from "@/lib/nav";
-import { Icon, type IconName } from "./dashboard/icons";
-
-// v0.27.0: one icon per destination, always next to its label.
-const GROUP_ICON: Record<string, IconName> = {
-  today: "today", retailers: "retailers", "follow-up": "followup", agreements: "agreements", money: "money", settings: "settings",
-};
+import { Icon } from "./dashboard/icons";
+import { PART_ICON } from "./dashboard/Part";
 
 // v0.25.0 — six destinations (lib/nav.ts), filtered by role. Related pages
 // live as tabs inside their destination (SectionTabs), so the sidebar stays
@@ -75,7 +71,7 @@ export default function DashboardSidebar({
                     isActive ? "bg-accent-soft font-semibold text-accent-deep min-[901px]:bg-white/[0.12] min-[901px]:text-white" : "text-vault-ink/80 hover:text-vault-ink min-[901px]:text-white/80 min-[901px]:hover:bg-white/[0.07] min-[901px]:hover:text-white"
                   }`}
                 >
-                  <Icon name={GROUP_ICON[g.key] ?? "file"} className={`h-5 w-5 ${isActive ? "text-vault-gold min-[901px]:text-accent-sun" : "text-vault-muted min-[901px]:text-white/65"}`} />
+                  <span data-part={g.key} aria-hidden="true" className={`menu-icon grid h-6 w-8 shrink-0 place-items-center rounded-lg min-[901px]:h-8 min-[901px]:w-8 ${isActive ? "is-on" : ""}`}><Icon name={PART_ICON[g.key] ?? "file"} className="h-5 w-5 min-[901px]:h-[18px] min-[901px]:w-[18px]" /></span>
                   <span className="flex min-w-0 flex-col leading-tight min-[901px]:flex-1 min-[901px]:py-1.5">
                     <span>{g.label} <span lang="bn" className="block text-[0.72rem] font-normal text-vault-muted min-[901px]:ml-1 min-[901px]:inline min-[901px]:text-[0.82rem] min-[901px]:text-white/65">{g.bn}</span></span>
                     {count !== null && count > 0 && (

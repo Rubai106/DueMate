@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Help — DueMate", description: "Sho
 export default async function HelpPage({ searchParams }: { searchParams: Promise<{ lang?: string }> }) {
   const lang = (await searchParams).lang === "bn" ? "bn" : "en", t = HELP[lang], support = supportContact();
   return (
-    <div lang={lang} className="min-h-screen bg-surface font-body text-ink">
+    <div lang={lang} className="min-h-screen bg-[linear-gradient(#def3f6,#fff_26rem)] bg-no-repeat font-body text-ink">
       <SiteHeader label="Help" links={[[t.otherHref, t.other, lang === "bn" ? "en" : "bn"], ["/login", lang === "bn" ? "সাইন ইন" : "Sign in"]]} />
       <main className="mx-auto max-w-[1080px] px-5 pb-24 pt-10 sm:px-8">
         <h1 className="text-[2.2rem] font-extrabold leading-tight tracking-[-0.03em] sm:text-[2.9rem]">{t.title}</h1>

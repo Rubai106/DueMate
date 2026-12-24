@@ -23,6 +23,7 @@
 // on colour alone), and table/row classes shared by every list.
 import type { ReactNode } from "react";
 import { Icon } from "./icons";
+import { PartFrame, PartIcon } from "./Part";
 
 export type Tone = "ok" | "warn" | "stop" | "info" | "muted";
 
@@ -58,7 +59,7 @@ export function Chip({ tone = "muted", children, title }: { tone?: Tone; childre
  *  can be read across on a large monitor. The header bar uses the same frame. */
 export const frameCls = "mx-auto w-full max-w-[1240px]";
 export function Page({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`${frameCls} px-4 pb-16 pt-6 sm:px-5 min-[901px]:px-8 min-[901px]:pt-9 ${className}`}>{children}</div>;
+  return <PartFrame className={`${frameCls} px-4 pb-16 pt-6 sm:px-5 min-[901px]:px-8 min-[901px]:pt-9 ${className}`}>{children}</PartFrame>;
 }
 
 /** Main column plus a side rail that drops below it on narrower screens. */
@@ -89,7 +90,7 @@ export function SettingRow({ id, title, value, chip, action = "Edit", children }
 
 /** A part of a page: a heading with a coloured dot, then the list at full
  *  width. No box: the lines of the list are enough. */
-const DOT: Record<Tone, string> = { ok: "bg-vault-gold", warn: "bg-[#f0b429]", stop: "bg-[#e07a6b]", info: "bg-[#6b93d6]", muted: "bg-[#a9b2ad]" };
+const DOT: Record<Tone, string> = { ok: "bg-vault-gold", warn: "bg-[#f0b429]", stop: "bg-[#e07a6b]", info: "bg-[#6b93d6]", muted: "bg-[var(--hue)]" };
 export function Section({ id, title, count, tone = "muted", actions, children, className = "" }: { id: string; title: ReactNode; count?: number; tone?: Tone; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section id={id} aria-labelledby={`${id}-h`} className={`min-w-0 scroll-mt-4 ${className}`}>
@@ -107,11 +108,11 @@ export const tilesCls = "grid grid-cols-2 gap-3 [&>:last-child:nth-child(odd)]:c
 
 export function PageHeader({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div className="min-w-0">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-3.5"><PartIcon /><div className="min-w-0">
         <h1 className="text-[1.65rem] font-bold leading-tight tracking-[-0.03em] sm:text-[2rem]">{title}</h1>
         {sub && <p className="mt-1 text-[0.95rem] text-vault-muted">{sub}</p>}
-      </div>
+      </div></div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );

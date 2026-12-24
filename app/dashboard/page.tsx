@@ -28,10 +28,10 @@ export const runtime = "nodejs";
 // the coming week. Every line and every bar is a count of real rows
 // (lib/money.ts, lib/today.ts, lib/insights.ts).
 const cardLink = "text-sm font-semibold text-vault-gold hover:text-vault-goldsoft";
-const JOBS: { href: string; icon: IconName; en: string; bn: string }[] = [
-  { href: "/dashboard/queue", icon: "phone", en: "Ask for dues", bn: "বাকি টাকা চান" },
-  { href: "/dashboard/settlement#record", icon: "money", en: "Write down cash", bn: "টাকা পেয়েছি, লিখি" },
-  { href: "/dashboard/add-records", icon: "shop", en: "Add a shop or bill", bn: "দোকান বা বিল যোগ" },
+const JOBS: { href: string; icon: IconName; en: string; bn: string; look: string }[] = [
+  { href: "/dashboard/queue", icon: "phone", en: "Ask for dues", bn: "বাকি টাকা চান", look: "bg-[#0b6877]" },
+  { href: "/dashboard/settlement#record", icon: "money", en: "Write down cash", bn: "টাকা পেয়েছি, লিখি", look: "bg-[#0b7a54]" },
+  { href: "/dashboard/add-records", icon: "shop", en: "Add a shop or bill", bn: "দোকান বা বিল যোগ", look: "bg-[#7a3a96]" },
 ];
 
 // What each kind of job looks like. One colour, one meaning: green ask,
@@ -48,11 +48,14 @@ const late = (d: number) => (d > 0 ? `${d} day${d === 1 ? "" : "s"} late` : "due
 const dayName = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { ...o, timeZone: "UTC" });
 
 /** Money that is not part of the owed bar: colour key, words, amount. */
-function besides(href: string, dot: string, label: string, amount: number) {
+const BESIDE = { ok: ["border-[#cfe8da] bg-[#eef8f2]", "text-[#0a6646]"], warn: ["border-[#f0dfae] bg-[#fff8e4]", "text-[#8a5200]"], info: ["border-[#cfdcef] bg-[#f1f6fd]", "text-[#24466b]"] } as const;
+function besides(href: string, tone: keyof typeof BESIDE, icon: IconName, label: string, amount: number) {
+  const [box, ink] = BESIDE[tone];
   return (
-    <li className="border-hairline max-sm:border-t sm:border-l sm:pl-5 sm:first:border-l-0 sm:first:pl-0"><a href={href} className="group flex min-h-12 items-center justify-between gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold sm:block">
-      <span className="flex items-center gap-2 text-[0.92rem] text-vault-muted group-hover:text-vault-gold"><span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${dot}`} />{label}</span>
-      <span className="block whitespace-nowrap font-mono text-[1.1rem] font-semibold tabular-nums group-hover:text-vault-gold sm:mt-0.5 sm:text-[1.25rem]">{formatTaka(amount)}</span></a></li>
+    <li><a href={href} className={`flex h-full min-h-14 items-center gap-3 rounded-xl border px-3.5 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold ${box}`}>
+      <Icon name={icon} className={`h-6 w-6 shrink-0 ${ink}`} />
+      <span className="min-w-0 max-sm:flex max-sm:flex-1 max-sm:items-center max-sm:justify-between max-sm:gap-3"><span className="block text-[0.88rem] text-vault-ink">{label}</span>
+      <span className={`block whitespace-nowrap font-mono text-[1.15rem] font-bold tabular-nums sm:text-[1.3rem] ${ink}`}>{formatTaka(amount)}</span></span></a></li>
   );
 }
 
@@ -145,14 +148,12 @@ export default async function Today() {
         <PageHeader title="Today" sub={<>{dayLabel}{statusLine && ` · ${statusLine}`}</>} />
 
         <nav aria-label="Daily jobs" className="mt-4 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
-          {JOBS.map((j, k) => {
-            const main = !owing && !showChecklist && k === 2;
-            return (
-              <a key={j.href} href={j.href} className={`flex min-h-[4.75rem] flex-col items-center justify-center gap-1.5 rounded-xl border px-1.5 text-center text-[0.86rem] font-semibold leading-tight transition-colors sm:min-h-11 sm:flex-row sm:gap-2 sm:rounded-full sm:px-4 sm:text-[0.95rem] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold focus-visible:ring-offset-2 ${main ? "border-vault-gold bg-vault-gold text-white hover:bg-vault-goldsoft" : "border-transparent bg-[#eef3f0] text-vault-ink hover:bg-accent-soft"}`}>
-                <Icon name={j.icon} className={`h-[18px] w-[18px] ${main ? "" : "text-vault-gold"}`} />{j.en}<span lang="bn" className={`font-normal max-sm:hidden ${main ? "text-white/85" : "text-vault-muted"}`}>{j.bn}</span>
-              </a>
-            );
-          })}
+          {JOBS.map((j) => (
+            <a key={j.href} href={j.href} className="flex min-h-[6.5rem] flex-col items-center justify-start gap-2 rounded-xl border border-hairline bg-surface px-1.5 py-3 text-center text-[0.86rem] font-semibold leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold focus-visible:ring-offset-2 sm:min-h-[4.25rem] sm:flex-1 sm:flex-row sm:gap-3.5 sm:px-4 sm:py-2.5 sm:text-left sm:text-base">
+              <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg text-white ${j.look}`}><Icon name={j.icon} className="h-5 w-5" /></span>
+              <span>{j.en}<span lang="bn" className="block text-[0.86rem] font-normal text-vault-muted max-sm:hidden">{j.bn}</span></span>
+            </a>
+          ))}
         </nav>
 
         {!owing && setup}
@@ -197,10 +198,10 @@ export default async function Today() {
               { key: "stop", label: "Has a problem", value: paused, tone: "stop", href: "/dashboard/retailers?show=hold",
                 note: m.disputed > 0 && m.on_hold > 0 ? `${formatTaka(m.disputed)} disputed, ${formatTaka(m.on_hold)} on hold with it` : undefined },
             ]} /></div>}
-            <ul className="mt-3 border-hairline sm:grid sm:grid-cols-3 sm:gap-5 sm:border-t sm:pt-4" aria-label="Not part of the owed total">
-              {besides("/dashboard/settlement", "bg-[#0b7a54]", `Received in ${monthLabel}`, received.amount)}
-              {besides("/dashboard/settlement#verify", "bg-[#e0a21b]", "Reported, not checked", m.reported)}
-              {besides("/dashboard/promises#confirmed", "bg-[#5b86d0]", "Promised, not paid", m.committed)}
+            <ul className="mt-4 grid gap-2.5 sm:grid-cols-3" aria-label="Not part of the owed total">
+              {besides("/dashboard/settlement", "ok", "check", `Received in ${monthLabel}`, received.amount)}
+              {besides("/dashboard/settlement#verify", "warn", "clock", "Reported, not checked", m.reported)}
+              {besides("/dashboard/promises#confirmed", "info", "calendar", "Promised, not paid", m.committed)}
             </ul>
             <Disclosure summary="How this is counted" className="mt-2"><p>Owed = late + not due yet + has a problem. Reported cash and promises are not money yet and are never added.</p>{paused > 0 && <p>Dispute — bill paused: nobody asks for that money until it is decided.</p>}</Disclosure>
           </section>

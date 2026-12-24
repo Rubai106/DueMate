@@ -2,6 +2,7 @@
 
 ## Unreleased — Every page answers
 
+- **Each part of the site has its own colour**, the same in the menu, the tabs and at the top of its pages: Today yellow, Retailers purple, Follow-up teal, Agreements blue, Money green, Settings slate. Tiles lift under the pointer and give way when pressed. What a bill's state means keeps its own four colours, always with words. The home and Help pages have colour too.
 - **Pictures you can press, on every page.** Money, lateness, promises and calls are bars, day strips and timelines. Pressing one opens or filters the real records behind it. A colour never stands alone: the words say it too.
 - **A recording of an AI call** is on the Docs page, for when a phone is not at hand. It uses an invented shop and a simulated phone, and says so throughout.
 - **Names for an AI call can be in English.** They are filled in from your records and written in Bangla letters for the voice, and the form shows how the AI will say them.

@@ -15,7 +15,7 @@ export interface Bar { key: string; /** Short name under the bar. */ label: stri
 /** Bars over time or by group. The line above says the total, or the bar under
  *  the pointer. `money` writes taka; otherwise a plain number and `unit`. */
 export function Bars({ bars, title, total, tone = "ok", money = true, unit = "", height = 120, empty = "Nothing to show yet." }: {
-  bars: Bar[]; title: string; total?: string; tone?: Tone; money?: boolean; unit?: string; height?: number; empty?: string;
+  bars: Bar[]; title: string; total?: string; /** "part": the colour of this part of the site, for counts that are neither good nor bad. */ tone?: Tone | "part"; money?: boolean; unit?: string; height?: number; empty?: string;
 }) {
   const [on, setOn] = useState<number | null>(null);
   const max = Math.max(0, ...bars.map((b) => b.value)), sum = bars.reduce((n, b) => n + b.value, 0);
@@ -35,7 +35,7 @@ export function Bars({ bars, title, total, tone = "ok", money = true, unit = "",
               return (
                 <Tag key={x.key} {...(x.href ? { href: x.href } : { type: "button" as const })} aria-label={`${x.name}: ${say(x.value)}${x.note ? `, ${x.note}` : ""}`} onPointerEnter={() => setOn(k)} onFocus={() => setOn(k)} onBlur={() => setOn(null)} onClick={() => setOn(k)}
                   className="group flex !min-h-0 min-w-0 flex-1 items-end justify-center rounded-t-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold">
-                  <span className={`bar w-full max-w-7 rounded-t ${x.value > 0 ? FILL[x.tone ?? tone] : "bg-hairline"} ${on !== null && on !== k ? "opacity-40" : ""}`} style={{ height: x.value > 0 ? `max(4px, ${(x.value / max) * 100}%)` : 2 }} />
+                  <span className={`bar w-full max-w-7 rounded-t ${x.value > 0 ? x.tone || tone !== "part" ? FILL[x.tone ?? (tone as Tone)] : "bg-[var(--hue)]" : "bg-hairline"} ${on !== null && on !== k ? "opacity-40" : ""}`} style={{ height: x.value > 0 ? `max(4px, ${(x.value / max) * 100}%)` : 2 }} />
                 </Tag>
               );
             })}

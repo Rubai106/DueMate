@@ -107,7 +107,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
           </div>
         ) : (<>
           <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-            <Bars title="Calls and visits, last 14 days" money={false} height={150} tone="muted" empty="No calls or visits in these 14 days."
+            <Bars title="Calls and visits, last 14 days" money={false} height={150} tone="part" empty="No calls or visits in these 14 days."
               total={count(perDay.reduce((n, d) => n + d.ai + d.staff + d.visit, 0), "contact")} unit="contact"
               bars={perDay.map((d, k) => ({ key: d.day, label: d.day === today ? "Today" : weekday(d.day).split(" ").slice(1).join(" "), name: weekday(d.day), value: d.ai + d.staff + d.visit, mark: k === 1 || k === 5 || k === 9 || k === 13, tone: d.day === f.day ? "ok" as const : undefined,
                 note: [d.ai && `${d.ai} by AI`, d.staff && `${d.staff} by staff`, d.visit && count(d.visit, "visit")].filter(Boolean).join(", "),
