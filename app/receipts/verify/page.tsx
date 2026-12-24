@@ -10,6 +10,7 @@ import { formatTaka } from "@/lib/format";
 import SiteHeader from "@/app/SiteHeader";
 import { readReceiptCode } from "@/lib/receipt-code";
 import { CodeHelper, CopyLink } from "./CodeHelper";
+import PrintButton from "@/app/statement/PrintButton";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -59,10 +60,10 @@ export default async function VerifyReceiptPage({
           to have a placeholder but no label. The focus ring is a real
           visible ring, not just a border change — the default outline
           is removed, so focus must not rely on the border alone. */}
-      <label htmlFor="receipt-code" className="block text-sm font-semibold text-ink">
+      <label htmlFor="receipt-code" className="print:hidden block text-sm font-semibold text-ink">
         Receipt code · রসিদের কোড
       </label>
-      <form method="get" className="mt-1.5 flex flex-col gap-2 sm:flex-row">
+      <form method="get" className="print:hidden mt-1.5 flex flex-col gap-2 sm:flex-row">
         <input
           id="receipt-code"
           name="code"
@@ -147,18 +148,18 @@ export default async function VerifyReceiptPage({
         </section>
       )}
 
-      {code && result && <p className="mt-4 flex flex-wrap gap-2"><CopyLink /><a href="/receipts/verify" className="inline-flex min-h-11 items-center rounded-lg px-3 font-semibold text-accent">Check another · আরেকটি যাচাই</a></p>}
+      {code && result && <p className="mt-4 flex flex-wrap gap-2 print:hidden"><PrintButton label="Print · প্রিন্ট" short="Print · প্রিন্ট" /><CopyLink /><a href="/receipts/verify" className="inline-flex min-h-11 items-center rounded-lg px-3 font-semibold text-accent">Check another · আরেকটি যাচাই</a></p>}
       <p className="mt-6 max-w-xl text-sm leading-relaxed text-muted">
         Anyone holding a code can check it, like the receipt itself.
         The check proves the receipt wasn&apos;t altered — not who is holding it.
       </p>
       <p className="mt-4 text-sm">
-        <Link href="/" className={`${ghostBtn} inline-flex min-h-11 items-center`}>Back to DueMate · DueMate-এ ফিরুন</Link>
+        <Link href="/" className={`${ghostBtn} inline-flex min-h-11 items-center print:hidden`}>Back to DueMate · DueMate-এ ফিরুন</Link>
       </p>
       </div>
       {/* Where to find the code. Drawn, marked as an example, and hidden from
           screen readers as figures: its one fact is in the caption. */}
-      <figure className={`min-w-0 ${result ? "max-lg:hidden" : ""}`}>
+      <figure className={`min-w-0 print:hidden ${result ? "max-lg:hidden" : ""}`}>
         <div aria-hidden="true">
           <div className="rounded-xl border border-hairline bg-surface p-5 shadow-card sm:p-7">
             <p className="flex items-center justify-between text-sm"><b>DueMate</b><span className="rounded border border-[#c9d3cd] px-2 py-0.5 font-semibold text-muted">Example</span></p>

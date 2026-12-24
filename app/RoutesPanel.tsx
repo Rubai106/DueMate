@@ -69,7 +69,7 @@ export default function RoutesPanel({ isOwner, canReview, board, routes, srs, sh
     if (!r.ok) { setMsg({ kind: "err", text: r.body.error ?? "Not saved" }); return; }
     setMsg({ kind: "ok", text: okText }); after?.(); startRefresh(() => router.refresh());
   };
-  const result = msg && <p role={msg.kind === "err" ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-sm ${msg.kind === "err" ? "border-[#f0c1ba] bg-[#fdf1ef] text-[#7c1f15]" : "border-[#bcdcc4] bg-[#eef7f0] text-[#1d5b2c]"}`}>{msg.text}</p>;
+  const result = msg && !(msg.kind === "ok" && refreshing) && <p role={msg.kind === "err" ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-sm ${msg.kind === "err" ? "border-[#f0c1ba] bg-[#fdf1ef] text-[#7c1f15]" : "border-[#bcdcc4] bg-[#eef7f0] text-[#1d5b2c]"}`}>{msg.text}</p>;
   const waiting = visits.filter((v) => !v.reviewedBy), reviewed = visits.filter((v) => v.reviewedBy);
 
   const visit = (v: VisitV) => (
@@ -158,7 +158,7 @@ export default function RoutesPanel({ isOwner, canReview, board, routes, srs, sh
   const route = routes.find((r) => r.id === chosen?.id), targets = routes.filter((r) => filter.trim() || r.id !== chosen?.id);
   // The picked target may be the route on screen: fall to the first that is not.
   const to = target !== "none" && targets.some((r) => String(r.id) === target) ? target : target === "none" && (filter.trim() || chosen?.id !== null) ? "none" : targets[0] ? String(targets[0].id) : "none";
-  const move = () => void act("/api/routes/assign", { routeId: to === "none" ? null : Number(to), shopIds: [...sel] }, `${sel.size} shop${sel.size === 1 ? "" : "s"} moved`, () => setSel(new Set()));
+  const move = () => void act("/api/routes/assign", { routeId: to === "none" ? null : Number(to), shopIds: [...sel] }, `${sel.size} shop${sel.size === 1 ? "" : "s"} moved to ${to === "none" ? "No route" : routeName(Number(to))}`, () => { setSel(new Set()); setFilter(""); setPicked(to === "none" ? null : Number(to)); });
 
   return (
     <div className="mt-6 grid gap-10">

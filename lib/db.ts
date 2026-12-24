@@ -573,8 +573,13 @@ async function createShopTx(client: Queryable, name: string, phone: string, week
   return Number(res.rows[0].id);
 }
 
-export async function createShop(name: string, phone: string, weeklyCap: number, distributorId = 1): Promise<number> {
-  return createShopTx(getPool(), name, phone, weeklyCap, distributorId);
+export async function createShop(name: string, phone: string, weeklyCap: number, distributorId = 1, address = ""): Promise<number> {
+  if (!address) return createShopTx(getPool(), name, phone, weeklyCap, distributorId);
+  return withTx(async (client) => {
+    const id = await createShopTx(client, name, phone, weeklyCap, distributorId);
+    await client.query("UPDATE shops SET address = $1 WHERE id = $2", [address, id]);
+    return id;
+  });
 }
 
 /** Exact duplicate shop in the same workspace (v0.23.8): same name
@@ -625,9 +630,16 @@ export async function createInvoice(
   shopId: number,
   number: string,
   amount: number,
-  dueDate: string
+  dueDate: string,
+  /** Goods or a note, kept in the bill's history. It changes no money. */
+  note?: { text: string; actor: number }
 ): Promise<number> {
-  return createInvoiceTx(getPool(), shopId, number, amount, dueDate);
+  if (!note?.text) return createInvoiceTx(getPool(), shopId, number, amount, dueDate);
+  return withTx(async (client) => {
+    const id = await createInvoiceTx(client, shopId, number, amount, dueDate);
+    await client.query("INSERT INTO invoice_events(invoice_id,actor,kind,details) VALUES($1,$2,'bill note',$3)", [id, String(note.actor), JSON.stringify({ note: note.text })]);
+    return id;
+  });
 }
 
 export interface ImportConfirmInput {
@@ -1229,6 +1241,8 @@ export type ConfirmCashResult =
       excess: number;
       remaining: number;
       settled: boolean;
+      /** The code of the payment receipt; none while no bill is named. */
+      receiptCode?: string;
     }
   | { ok: false; reason: string };
 
@@ -1299,7 +1313,7 @@ export async function confirmCashPaymentAtomic(paymentId: number, tenant?:number
     if ((flipped.rowCount ?? 0) !== 1) {
       return { ok: false, reason: "payment is already confirmed" } as ConfirmCashResult;
     }
-    await issueEvidence(client,"payment",invoice.id,payment.id,payment.amount,dhakaTodayISO(),"owner-confirmed cash");
+    const receiptCode = await issueEvidence(client,"payment",invoice.id,payment.id,payment.amount,dhakaTodayISO(),"owner-confirmed cash");
     const paidTotal = await paidTotalForInvoiceTx(client, payment.invoice_id!);
     const { outcome, excess } = cashOutcome(paidTotal, netFace(invoice));
     const settled = outcome !== "installment";
@@ -1312,6 +1326,7 @@ export async function confirmCashPaymentAtomic(paymentId: number, tenant?:number
       excess,
       remaining: Math.max(0, netFace(invoice) - paidTotal),
       settled,
+      receiptCode,
     } as ConfirmCashResult;
   });
 }

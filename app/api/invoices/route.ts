@@ -57,6 +57,7 @@ export async function POST(req: Request) {
   const number = String(body?.number ?? "").trim();
   const amount = parseTakaInput(body?.amount);
   const dueDate = String(body?.dueDate ?? "");
+  const note = String(body?.note ?? "").replace(/\s+/g, " ").trim();
   // Plain, specific errors (v0.23.8): the old combined message named
   // internal fields and never said which value was wrong. Amounts are
   // whole taka, capped at ৳10,00,00,000 — a bigger figure is a typo
@@ -66,6 +67,7 @@ export async function POST(req: Request) {
   if (!Number.isInteger(amount) || amount <= 0) return NextResponse.json({ error: "Enter the amount in whole taka — no decimals, above 0." }, { status: 400 });
   if (amount > 100_000_000) return NextResponse.json({ error: "That amount is over ৳10,00,00,000 (10 crore). Check for extra zeros and enter it again." }, { status: 400 });
   if (!isRealCalendarDate(dueDate)) return NextResponse.json({ error: "Enter a real due date as yyyy-mm-dd, like 2026-12-31." }, { status: 400 });
+  if (note.length > 300) return NextResponse.json({ error: "Keep the goods or note under 300 characters." }, { status: 400 });
   if (!(await listShops(session.distributorId)).some((s) => s.id === shopId)) {
     return NextResponse.json({ error: "That shop was not found in your workspace." }, { status: 404 });
   }
@@ -80,7 +82,7 @@ export async function POST(req: Request) {
       const bk = await bookkeepingGate(session.distributorId);
       if (!bk.ok) return { ok: false as const, limit: bk };
       if (!limit.ok) return { ok: false as const, limit };
-      const id = await createInvoice(shopId, number, amount, dueDate);
+      const id = await createInvoice(shopId, number, amount, dueDate, { text: note, actor: session.id });
       return { ok: true as const, id };
     });
     if (!created.ok) {

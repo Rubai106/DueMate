@@ -8,14 +8,17 @@ export function useFindMarks(box: RefObject<HTMLElement | null>, text: string): 
   const found = useRef<Range[]>([]), [count, setCount] = useState(0), [at, setAt] = useState(-1);
   useEffect(() => {
     const H = (globalThis as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight, all = (globalThis.CSS as unknown as { highlights?: Map<string, unknown> })?.highlights;
-    const q = text.trim().toLowerCase(), list: Range[] = [];
-    if (q.length > 1 && box.current) {
+    const whole = text.trim().toLowerCase(), list: Range[] = [];
+    // The words together when the page has them so, else each word on its own.
+    const all_ = box.current?.textContent?.toLowerCase() ?? "", parts = [...new Set(whole.split(/\s+/))];
+    for (const q of all_.includes(whole) ? [whole] : parts.every((x) => all_.includes(x)) ? parts : []) if (q.length > 1 && box.current) {
       const walk = document.createTreeWalker(box.current, NodeFilter.SHOW_TEXT);
       for (let n = walk.nextNode(); n; n = walk.nextNode()) {
         const raw = n.nodeValue ?? "", s = raw.toLowerCase();
         for (let k = s.indexOf(q); k >= 0 && k + q.length <= raw.length; k = s.indexOf(q, k + q.length)) { const r = document.createRange(); r.setStart(n, k); r.setEnd(n, k + q.length); list.push(r); }
       }
     }
+    list.sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b)); // in page order
     found.current = list; setCount(list.length);
     if (H && all) all.set("find", new H(...list));
     return () => { all?.delete("find"); };

@@ -1,7 +1,7 @@
 import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { parseTakaInput } from "@/lib/format";
-import { createShop, findDuplicateShop, hasShopWithPhone, listShops, withTx } from "@/lib/db";
+import { assignShopsToRoute, createShop, findDuplicateShop, hasShopWithPhone, listRoutes, listShops, withTx } from "@/lib/db";
 import { requireStaffUser, requireAdminUser } from "@/lib/auth";
 import { canonicaliseBDPhone, isUsableBDPhone, DUPLICATE_PHONE_WARNING, PHONE_WARNING, PHONE_FORMAT_ERROR } from "@/lib/phones";
 import { requireCsrf } from "@/lib/csrf";
@@ -37,6 +37,14 @@ export async function POST(req: Request) {
   const rawPhone = String(body?.phone ?? "").trim();
   if (rawPhone && !isUsableBDPhone(rawPhone))
     return NextResponse.json({ error: PHONE_FORMAT_ERROR }, { status: 400 });
+  const address = String(body?.address ?? "").replace(/\s+/g, " ").trim();
+  if (address.length > 300) return NextResponse.json({ error: "Keep the address under 300 characters." }, { status: 400 });
+  // Who visits a shop is the owner's choice, as on the Routes page.
+  const routeId = body?.routeId === undefined || body?.routeId === null || body?.routeId === "" ? null : positiveInt(body.routeId) ?? 0;
+  if (routeId !== null) {
+    if (session.role !== "admin") return NextResponse.json({ error: "Only the owner can put a shop on a route." }, { status: 403 });
+    if (!(await listRoutes(session.distributorId)).some((r) => r.id === routeId)) return NextResponse.json({ error: "Choose one of your routes." }, { status: 400 });
+  }
   const weeklyCap = parseTakaInput(body?.weeklyCap ?? 50000);
   if (!Number.isInteger(weeklyCap) || weeklyCap <= 0 || weeklyCap>2147483647)
     return NextResponse.json({ error: "The weekly cap must be a whole number of taka, more than ৳0." }, { status: 400 });
@@ -55,13 +63,18 @@ export async function POST(req: Request) {
     // every picker. Same phone, different name stays a warning.
     const dup = await findDuplicateShop(session.distributorId, name, String(body?.phone ?? ""));
     if (dup) return { ok: false as const, limit: { ok: false, status: 409, error: `You already have a shop called "${dup.name}" with this phone number. Open that shop instead of adding it again — if this is a different shop, give it a different name or number.` } };
-    const id = await createShop(name, String(body?.phone ?? ""), weeklyCap, session.distributorId);
+    const id = await createShop(name, String(body?.phone ?? ""), weeklyCap, session.distributorId, address);
     return { ok: true as const, id };
   });
   if (!created.ok) {
     return NextResponse.json({ error: created.limit.error }, { status: created.limit.status });
   }
   const id = created.id;
+  const warnings: string[] = [];
+  // The shop is saved by now: a route that fails must not read as "not added",
+  // or a second try would make a second shop.
+  if (routeId) try { await assignShopsToRoute(session.distributorId, routeId, [id], session.id); }
+  catch (e) { console.error("route for new shop failed:", e instanceof Error ? e.message : "unknown"); warnings.push("It was not put on the route. Set it on the Routes page."); }
   await recordFunnelEventSafe(session.distributorId, "first_shop");
   // Warn at creation for an unusable phone (v0.14.0, Batch 3, audit
   // J-P1-14): the failure used to surface only at call time,
@@ -69,7 +82,6 @@ export async function POST(req: Request) {
   // legitimate. The stored value is the canonical form, so the check
   // runs on what is actually saved.
   const stored = canonicaliseBDPhone(String(body?.phone ?? ""));
-  const warnings: string[] = [];
   if (await hasShopWithPhone(stored, id, session.distributorId)) warnings.push(DUPLICATE_PHONE_WARNING);
   if (!isUsableBDPhone(stored)) warnings.push(PHONE_WARNING);
   return NextResponse.json(

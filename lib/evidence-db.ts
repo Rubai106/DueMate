@@ -152,7 +152,8 @@ export async function getInvoiceEvidence(
       `SELECT p.id, p.amount, p.source, p.reference, p.matched, p.environment,
               p.paid_at, p.created_at,
               EXISTS (SELECT FROM allocated_payments a WHERE a.id = p.id) AS allocated,
-              EXISTS (SELECT FROM allocation_reversals r WHERE r.payment_id = p.id) AS reversed
+              EXISTS (SELECT FROM allocation_reversals r WHERE r.payment_id = p.id) AS reversed,
+              (SELECT e.code FROM agreement_evidence e WHERE e.payment_id = p.id AND e.kind = 'payment' ORDER BY e.issued_at DESC LIMIT 1) AS receipt_code
          FROM payments p JOIN invoices i ON i.id = p.invoice_id
         WHERE p.invoice_id = $1 AND i.distributor_id = $2
         ORDER BY p.created_at, p.id LIMIT $3`,
@@ -249,6 +250,7 @@ export async function getInvoiceEvidence(
       environment: String(r.environment ?? ""),
       paidAt: iso(r.paid_at).slice(0, 10), createdAt: iso(r.created_at),
       allocated: r.allocated === true, reversed: r.reversed === true,
+      receiptCode: r.receipt_code ?? null,
     })),
     cashAssignments: cashAssignments.map((r) => ({
       id: n(r.id), paymentId: n(r.payment_id),

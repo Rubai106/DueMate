@@ -1,10 +1,10 @@
-import { listShops } from "@/lib/db";
+import { listRoutes, listShops } from "@/lib/db";
 import { AddShopForm, AddInvoiceForm } from "../../AddForms";
 import ImportPanel from "../../ImportPanel";
 import AddChoice from "./AddChoice";
 import { TopBar } from "../ui";
 import { Disclosure, Page, PageHeader } from "../kit";
-import { dashboardDistributorId } from "../tenant";
+import { dashboardDistributorId, dashboardSession } from "../tenant";
 import { khataReaderGate } from "@/lib/workspace";
 import { dhakaTodayISO } from "@/lib/dates";
 
@@ -21,6 +21,7 @@ export default async function AddRecordsPage({ searchParams }: { searchParams?: 
   // distributor can neither be picked nor invoiced from here.
   const shops = await listShops(await dashboardDistributorId());
   const reader = await khataReaderGate(await dashboardDistributorId());
+  const routes = (await dashboardSession()).role === "admin" ? await listRoutes(await dashboardDistributorId()) : [];
   // ?shopId= preselects that shop in the invoice form (retailer profile
   // "Add invoice", or just after adding a shop). Only this workspace's
   // own shops can be preselected — anything else is ignored.
@@ -38,7 +39,7 @@ export default async function AddRecordsPage({ searchParams }: { searchParams?: 
           many={<ImportPanel shops={shops.map((s) => s.name)} ai={reader.ok} today={dhakaTodayISO()} />}
           shop={<section aria-labelledby="add-shop-h">
             <h2 id="add-shop-h" className={heading}>Add a shop</h2>
-            <div className="mt-4"><AddShopForm /></div>
+            <div className="mt-4"><AddShopForm routes={routes.map((r) => ({ id: r.id, name: r.name }))} /></div>
           </section>}
           bill={<section aria-labelledby="add-invoice-h">
             <h2 id="add-invoice-h" className={heading}>Add an invoice</h2>

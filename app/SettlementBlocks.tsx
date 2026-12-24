@@ -130,7 +130,7 @@ export default function SettlementBlocks({
  const [cashInvId, setCashInvId] = useState(openInvoices.some((i) => i.id === initialInvoiceId) ? initialInvoiceId : (openInvoices.length === 1 ? openInvoices[0].id : 0));
  const [cashAmount, setCashAmount] = useState("");
  const [cashMsg, setCashMsg] = useState<{ ok: boolean; text: string } | null>(null);
- const [confirmMsg, setConfirmMsg] = useState<string | null>(null);
+ const [confirmMsg, setConfirmMsg] = useState<string | null>(null), [receipt, setReceipt] = useState("");
  const [rejectReasons, setRejectReasons] = useState<Record<number, string>>({});
  const [trxInvId, setTrxInvId] = useState(openInvoices.some((i) => i.id === initialInvoiceId) ? initialInvoiceId : (openInvoices.length === 1 ? openInvoices[0].id : 0));
  const [trxNumber, setTrxNumber] = useState("");
@@ -198,7 +198,7 @@ export default function SettlementBlocks({
  async function cashConfirm(item: PendingCashItem) {
  const paymentId = item.id;
  setBusy(`confirm-${paymentId}`);
- setConfirmMsg(null);
+ setConfirmMsg(null); setReceipt("");
  setRowError(null);
  try {
  const res = await fetch("/api/payments/cash/confirm", {
@@ -208,7 +208,7 @@ export default function SettlementBlocks({
  });
  const data = await res.json();
  if (res.ok) { setResolvedCash((prev) => new Set(prev).add(paymentId)); setCashMsg(null); setOfflineMsg(null); }
- if (res.ok) setConfirmMsg(`✓ ${item.shopName} · ${item.invoiceNumber ?? "Unreferenced cash"} — ${data.message}`);
+ if (res.ok) { setConfirmMsg(`✓ ${item.shopName} · ${item.invoiceNumber ?? "Unreferenced cash"} — ${data.message}`); setReceipt(data.receiptCode ?? ""); }
  else setRowError({ id: paymentId, text: data.error ?? "Failed" });
  refresh();
  } catch {
@@ -223,7 +223,7 @@ export default function SettlementBlocks({
  const reason = (rejectReasons[paymentId] ?? "").trim();
  if (reason.length < 4) { setRowError({ id: paymentId, text: "Write why this cash is being rejected (at least 4 characters)." }); return; }
  setBusy(`reject-${paymentId}`);
- setConfirmMsg(null);
+ setConfirmMsg(null); setReceipt("");
  setRowError(null);
  try {
  const res = await fetch("/api/payments/cash/reject", {
@@ -308,7 +308,8 @@ export default function SettlementBlocks({
  {visiblePending.length > 0 && <Chip tone="warn">Not counted yet</Chip>}
  </header>
  <div aria-live="polite">
- {confirmMsg && <p className="border-b border-hairline bg-[#eef7f0] px-4 py-2.5 text-sm text-[#1d5b2c]">{confirmMsg}</p>}
+ {confirmMsg && <div className="border-b border-hairline bg-[#eef7f0] px-4 py-2.5 text-sm text-[#1d5b2c]"><p>{confirmMsg}</p>
+ {receipt && <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1"><span>Receipt <b className="font-mono font-semibold [overflow-wrap:anywhere]">{receipt}</b></span><a className="inline-flex min-h-11 items-center font-semibold text-vault-gold hover:text-vault-goldsoft" href={`/receipts/verify?code=${encodeURIComponent(receipt)}`}>Open, print or share →</a></p>}</div>}
  </div>
  {visiblePending.length === 0 ? (
  <p className="px-4 py-4 text-sm text-vault-muted">No cash waiting for confirmation.</p>
