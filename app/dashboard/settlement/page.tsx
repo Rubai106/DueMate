@@ -17,6 +17,7 @@ import {
 import { netFace } from "@/lib/db";
 import { bkashSandbox } from "@/lib/bkash";
 import SettlementBlocks from "../../SettlementBlocks";
+import { aiCallsOn } from "@/lib/ai-call/calls";
 import BkashReconciliationPanel from "../../BkashReconciliationPanel";
 import { isSimulatedPayment, sourceLabel, TopBar } from "../ui";
 import { formatDateBD, dhakaTodayISO } from "@/lib/dates";
@@ -307,6 +308,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
         isAdmin={me.role === "admin"}
         currentUsername={me.username ?? ""}
         pendingCash={pendingCash}
+        canAsk={owner && pendingCash.some((p) => p.invoiceId !== null) && await aiCallsOn(distributorId)}
         trxNotes={trxNotes}
         shops={shops.map((s) => ({ id: s.id, name: s.name }))}
         bkashSandbox={isBkashSandbox}

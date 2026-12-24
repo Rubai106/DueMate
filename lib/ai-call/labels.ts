@@ -10,6 +10,9 @@ export interface Line { who: "ai" | "retailer"; text: string; silent?: boolean; 
 export interface AiCallView {
   id: number; invoiceId: number; shopId: number; shop: string; number: string; scheduledFor: string; status: string; note: string | null;
   events: { at: string; status: string }[]; lines: Line[]; outcome: CallOutcome | null; amount: number | null; date: string | null; words: string | null; problem: string | null;
+  /** Set on a call that checks a cash entry: the entry, and what the shop says
+   *  it gave (0: nothing, null: no clear amount). */
+  cash: number | null; said: number | null; cashWrong: boolean;
   applied: boolean; review: "open" | "applied" | "dismissed" | null; answered: boolean; cancelling: boolean; changed: boolean; seconds: number | null;
 }
 export const STATUS_LABEL: Record<string, string> = { scheduled: "Scheduled", calling: "Calling", ringing: "Ringing", connected: "Connected", completed: "Completed",
@@ -18,3 +21,8 @@ export const isLive = (status: string) => ["scheduled", "calling", "ringing", "c
 export const OUTCOME_LABEL: Record<CallOutcome, string> = { proposal: "New proposal awaiting review", payment_reported: "Payment reported, not verified", dispute: "Dispute raised",
   callback_requested: "Callback requested", human_requested: "Asked for a person", contact_declined: "Contact declined", wrong_person: "Wrong person answered",
   unclear: "No clear answer", no_response: "Nobody spoke", hung_up: "Hung up before the end" };
+/** The result in words. On a cash check the same outcome says something else. */
+export const callTitle = (c: Pick<AiCallView, "outcome" | "status" | "cash" | "said">): string =>
+  c.cash !== null && c.outcome === "payment_reported" ? "Shop says the same amount"
+  : c.cash !== null && c.outcome === "dispute" && c.said !== null ? "Shop says a different amount"
+  : c.outcome ? OUTCOME_LABEL[c.outcome] : STATUS_LABEL[c.status] ?? c.status;

@@ -21,6 +21,6 @@ export async function POST(req: Request) {
   if (user instanceof Response) return user;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
-  const out = await scheduleAiCall(user.distributorId, user.id, await req.json().catch(() => null));
+  const out = await scheduleAiCall(user.distributorId, user.id, await req.json().catch(() => null), user.role === "admin");
   return NextResponse.json(out, { status: out.status });
 }

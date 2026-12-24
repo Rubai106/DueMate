@@ -16,11 +16,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (!Number.isInteger(id) || id <= 0 || id > 2147483647) return NextResponse.json({ error: "Call not found." }, { status: 404 });
   const body = await req.json().catch(() => null);
   if (body?.decision === "cancel") {
-    const out = await cancelAiCall(user.distributorId, id);
+    const out = await cancelAiCall(user.distributorId, id, user.role === "admin");
     return NextResponse.json(out, { status: out.status });
   }
   const gate = await bookkeepingGate(user.distributorId);
   if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
-  const out = await reviewAiCall(user.distributorId, user.id, id, body);
+  const out = await reviewAiCall(user.distributorId, user.id, id, body, user.role === "admin");
   return NextResponse.json(out, { status: out.status });
 }
