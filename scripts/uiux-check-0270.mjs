@@ -83,12 +83,14 @@ try {
   rec("disclosure: payment states legend defines Settled", /Settled — the payment closed the invoice/.test(await legend.innerText()));
 
   await p.goto(base + "/dashboard/shops/1", { waitUntil: "networkidle" });
-  const jumps = await p.locator('nav[aria-label="Sections"] a').evaluateAll((as) => as.map((a) => a.getAttribute("href")));
-  let allTargets = true;
-  for (const h of jumps) allTargets &&= (await p.locator(h).count()) === 1;
-  rec("shop: every jump link has exactly one target section", jumps.length === 6 && allTargets, { jumps });
-  await p.locator('nav[aria-label="Sections"] a', { hasText: "Disputes" }).click();
-  rec("shop: Disputes jump updates the hash", (await p.evaluate(() => location.hash)) === "#disputes");
+  const sections = p.getByRole("tablist", { name: "Sections" }).getByRole("tab"), panels = await sections.evaluateAll((ts) => ts.map((t) => t.getAttribute("aria-controls")));
+  let onePanel = true;
+  for (let k = 0; k < panels.length; k++) { await sections.nth(k).click(); onePanel &&= (await p.locator('[role="tabpanel"]:visible').count()) === 1 && await p.locator(`#${panels[k]}`).isVisible(); }
+  rec("shop: every section tab opens exactly its own panel", panels.length === 6 && onePanel, { panels });
+  await sections.filter({ hasText: "Problems" }).click();
+  rec("shop: the Problems tab updates the hash", (await p.evaluate(() => location.hash)) === "#disputes");
+  await p.goto(base + "/dashboard/shops/1#contact", { waitUntil: "networkidle" }); await p.reload({ waitUntil: "networkidle" });
+  rec("shop: a link to #contact opens the Contact tab", await p.locator("#tab-contact").isVisible());
 
   await p.goto(base + "/dashboard/queue", { waitUntil: "networkidle" });
   const firstFollow = p.locator("main a", { hasText: /^Follow up$/ }).first();

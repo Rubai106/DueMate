@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
@@ -18,7 +19,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (user instanceof Response) return user;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
-  const shopId = Number((await params).id);
+  const shopId = positiveInt((await params).id) ?? 0;
   const body = await req.json().catch(() => null);
   if (!Number.isSafeInteger(shopId) || shopId <= 0 || !body) return NextResponse.json({ error: "Choose the retailer." }, { status: 400 });
   const changes: [string, string | null][] = [];

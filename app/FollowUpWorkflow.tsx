@@ -9,6 +9,7 @@ import { formatDateBD } from "@/lib/dates";
 import { addDaysISO } from "@/lib/date-input";
 import { MAX_PROMISE_DAYS_AHEAD } from "@/lib/rules";
 import { copyText } from "../lib/clipboard.ts";
+import { Icon, type IconName } from "./dashboard/icons";
 
 // v0.25.0 — the one retailer follow-up workflow.
 //
@@ -151,10 +152,11 @@ export default function FollowUpWorkflow({ c, mode: initialMode }: { c: CaseProp
         ))}
       </ol>
 
-      <div role="tablist" aria-label="How you are contacting the retailer" className="flex gap-1 rounded-xl border border-hairline bg-[#eef1ef] p-1">
-        {([["call", "Phone call"], ["visit", "Shop visit"], ["inbound", "They contacted us"]] as [Mode, string][]).map(([m, label]) =>
+      <div role="tablist" aria-label="How you are contacting the retailer" className="grid grid-cols-3 gap-2 sm:gap-3">
+        {([["call", "phone", "Phone call", c.canCall && !!c.phone], ["visit", "shop", "Shop visit", canVisit], ["inbound", "users", "They contacted us", true]] as [Mode, IconName, string, boolean][]).map(([m, icon, label, can]) =>
           <button key={m} role="tab" type="button" aria-selected={mode === m} onClick={() => switchTo(m)}
-            className={`min-h-11 min-w-0 flex-1 rounded-lg px-2 text-sm leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold ${mode === m ? "bg-surface font-semibold text-vault-ink shadow-card" : "text-vault-muted hover:text-vault-ink"}`}>{label}</button>)}
+            className={`flex min-h-[4.75rem] min-w-0 flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-center text-sm leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold focus-visible:ring-offset-2 sm:text-[0.95rem] ${mode === m ? "border-accent-deep bg-accent-deep font-semibold text-white" : `border-hairline bg-surface hover:border-vault-gold ${can ? "font-medium" : "text-vault-muted"}`}`}>
+            <Icon name={icon} className={`h-5 w-5 ${mode === m ? "text-accent-sun" : can ? "text-vault-gold" : ""}`} />{label}{!can && <span className="text-[0.8rem] font-normal">Not now</span>}</button>)}
       </div>
 
       {mode === "call" && (c.canCall && c.phone ? (

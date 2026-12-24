@@ -1,10 +1,11 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { canPhoneCall } from "@/lib/call";
 import { practiceBillBlock } from "@/lib/browser-turns";
 import { groqTranscribeWithUsage , groqErrorKind, GROQ_AUTH_FIX } from "@/lib/groq";
 import { requireStaffUser } from "@/lib/auth";
 import { callingGate, callLimitGate, reserveAiUsage, finalizeAiUsage } from "@/lib/workspace";
-import { listInvoices } from "@/lib/db";
+import { tenantInvoice } from "@/lib/db";
 import {
   requireAiRateLimit,
   aiBodyTooLargeResponse,
@@ -58,14 +59,14 @@ export async function POST(req: Request) {
   }
   const form = await req.formData().catch(() => null);
   const audio = form?.get("audio");
-  const invoiceId = Number(form?.get("invoiceId"));
+  const invoiceId = positiveInt(form?.get("invoiceId")) ?? 0;
   if (!(audio instanceof File) || !invoiceId) {
     return NextResponse.json({ error: "Choose the invoice and record the audio first." }, { status: 400 });
   }
   if (audio.size > AI_MAX_AUDIO_BYTES) {
     return aiBodyTooLargeResponse();
   }
-  if (!(await listInvoices(session.distributorId)).some((i) => i.id === invoiceId)) {
+  if (!(await tenantInvoice(invoiceId, session.distributorId))) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
   }
   // v0.26.2: same practice hard-block as /api/call/respond — a held,

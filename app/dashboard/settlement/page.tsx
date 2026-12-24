@@ -1,7 +1,9 @@
-import { ActionLink, Avatar, Chip, Disclosure, moneyCls, Page, PageHeader, secondaryBtn, Section, StatTile, tableCls, tdCls, thCls, tilesCls, type Tone } from "../kit";
-import { verifiedReceived } from "@/lib/money";
+import { ActionLink, Chip, Disclosure, Notice, Page, PageHeader, secondaryBtn, Section, type Tone } from "../kit";
+import { Bars } from "../charts";
+import { receivedByDay } from "@/lib/insights";
+import { dayName } from "@/lib/day-words";
 import CashAssignment from "../../CashAssignment";
-import AllocationReview from "../../AllocationReview";
+import PaymentRows, { type PaymentView } from "../../PaymentRows";
 import HistoryReview from "../../HistoryReview";
 import HistoryReconcile from "../../HistoryReconcile";
 import {historicalCases} from "@/lib/historical-review";
@@ -53,10 +55,7 @@ const HISTORY_LABEL:Record<string,string>={pending:"Awaiting owner decision",sub
 // export has every payment.
 const PICKER_LIMIT = 500;
 const PAYMENTS_LIMIT = 300;
-// v0.28.0: the newest payments are on the page; the rest of the latest 300
-// open under them, in the same table layout.
-const PAYMENTS_FIRST = 12;
-const STATE_TONE: Record<string, Tone> = { Recorded: "warn", Confirmed: "info", Matched: "ok", Settled: "ok", Reversed: "stop" };
+const STATE_TONE: Record<string, Tone> = { Recorded: "warn", Confirmed: "warn", Matched: "ok", Settled: "ok", Reversed: "stop" };
 const panel = "min-w-0 rounded-2xl border border-hairline bg-surface";
 const pageLink = "inline-flex min-h-11 items-center px-1 text-sm font-semibold text-vault-gold hover:text-vault-goldsoft";
 export default async function SettlementPage({ searchParams }: { searchParams?: Promise<{ q?: string; cash?:string; offset?:string; bill?:string; shopId?:string; invoiceId?:string }> }) {
@@ -65,10 +64,14 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
   // is the signed-in admin/staff user's distributor's only. v0.22.0: read
   // through dashboardSession, so an SR or must-change session loads nothing.
   const { me, distributorId } = await dashboardSession();
-  const reviews=await historicalCases(distributorId);
-  const shops = await listShops(distributorId);
-  const invoices = await listInvoices(distributorId);
-  const payments = await listPayments(distributorId);
+  const todayISO = dhakaTodayISO(), monthStart = todayISO.slice(0, 8) + "01";
+  const [reviews, shops, invoices, payments, pendingCash, openReconciliations, trxNotes, sample] = await Promise.all([
+    historicalCases(distributorId), listShops(distributorId), listInvoices(distributorId), listPayments(distributorId),
+    listPendingCashPayments(distributorId),
+    // v0.12.0, §16 item 16: open bKash reconciliations for the owner to
+    // work through (scoped to this distributor — see item 7).
+    listOpenPaymentReconciliations(distributorId), listBkashTrxNotes(distributorId), isSampleScopeWorkspace(distributorId),
+  ]);
   const shopName = new Map(shops.map((s) => [s.id, s.name]));
 
   const params = await searchParams;
@@ -108,8 +111,6 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
       shopName: shopName.get(i.shop_id) ?? "",
     })));
 
-  const pendingCash = await listPendingCashPayments(distributorId);
-  const monthVerified = await verifiedReceived(distributorId, dhakaTodayISO().slice(0, 8) + "01", dhakaTodayISO());
   // v0.12.0, §16 item 14: the headline matched payment is a REAL one
   // only — simulated payments (STRIPE_SIM + the seeded STRIPE
   // fixture) never headline this page. When no real payment has
@@ -117,9 +118,6 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
   const latestMatched = payments
     .filter((p) => p.matched === 1 && p.invoice_id!==null && !isSimulatedPayment(p.source))
     .sort((a, b) => b.id - a.id)[0];
-  // v0.12.0, §16 item 16: open bKash reconciliations for the owner to
-  // work through (scoped to this distributor — see item 7).
-  const openReconciliations = await listOpenPaymentReconciliations(distributorId);
   // Attempts bKash has not definitively answered for, plus recent
   // failed ones — the owner re-checks them from the same panel, so a
   // completed-but-failed payment (query raced the execute) is never
@@ -138,7 +136,6 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
   // bKash sandbox vs live (v0.11.16): sandbox is the default unless
   // BKASH_SANDBOX is exactly "false" — the page must say so plainly.
   const isBkashSandbox = bkashSandbox();
-  const sample = await isSampleScopeWorkspace(distributorId);
   // Whether each invoice is settled, for the one-state-per-payment
   // mapping below (a payment on a settled invoice reads "Settled").
   const invoiceSettled = new Map(
@@ -183,60 +180,50 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
   const real = payments.filter((p) => !isSimulatedPayment(p.source));
   const simulated = payments.filter((p) => isSimulatedPayment(p.source));
   const onRecord = [...real].sort((a, b) => b.id - a.id).slice(0, PAYMENTS_LIMIT);
-  const month = new Date(`${dhakaTodayISO()}T12:00:00+06:00`).toLocaleDateString("en-GB", { month: "long", timeZone: "Asia/Dhaka" });
+  const month = new Date(`${todayISO}T12:00:00+06:00`).toLocaleDateString("en-GB", { month: "long", timeZone: "Asia/Dhaka" });
+  // Verified money by day: this month for the chart, and further back when the
+  // list below reaches further, so a day's heading and its bar always agree.
+  const firstDay = onRecord.reduce((d, p) => { const x = p.paid_at?.slice(0, 10) ?? ""; return x && x < d ? x : d; }, monthStart);
+  const received = await receivedByDay(distributorId, firstDay, todayISO);
+  const monthDays = received.filter((d) => d.day >= monthStart);
+  const monthTotal = monthDays.reduce((t, d) => t + d.amount, 0), monthCount = monthDays.reduce((t, d) => t + d.count, 0);
   const bkashWaiting = bkashAttemptsToRecheck.filter((a) => a.status !== "failed").length;
   const bkashOpen = bkashAttemptsToRecheck.length + openReconciliations.length;
 
-  // One table row per payment, one state each. On a phone the row becomes two
-  // columns: who and what on the left, how much and its state on the right.
-  const rows = (list: typeof payments) => (
-    <table className={`${tableCls} sm:table-fixed`}>
-      <caption className="sr-only">Payments: retailer and bill, how it was received, date, amount and state</caption>
-      <thead className="hidden sm:table-header-group">
-        <tr>
-          <th scope="col" className={`${thCls} !pl-0`}>Retailer and bill</th>
-          <th scope="col" className={`${thCls} hidden lg:table-cell`}>How</th>
-          <th scope="col" className={`${thCls} hidden w-36 md:table-cell`}>Date</th>
-          <th scope="col" className={`${thCls} w-28 !text-right`}>Amount</th>
-          <th scope="col" className={`${thCls} w-32`}>State</th>
-          {owner && <th scope="col" className={`${thCls} w-24`}><span className="sr-only">Action</span></th>}
-        </tr>
-      </thead>
-      <tbody>
-        {list.map((p) => {
-          const fake = isSimulatedPayment(p.source);
-          const st = p.reversed ? "Reversed" : paymentState(p, p.invoice_id !== null && (invoiceSettled.get(p.invoice_id) ?? false));
-          const bill = p.invoice_id !== null ? invoiceById.get(p.invoice_id) : undefined;
-          const shop = shopName.get(bill?.shop_id ?? p.shop_id ?? -1);
-          const allocated = Number(p.allocated_amount ?? 0);
-          const mayReview = owner && p.source !== "HISTORICAL_ALLOCATION" && (p.reversed ? !fake && p.reviewed_amount == null : p.matched === 1 && p.invoice_id !== null);
-          const cell = "max-sm:block max-sm:border-0 max-sm:px-0 max-sm:py-0 sm:align-middle";
-          return (
-            <tr key={p.id} className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:border-b max-sm:border-hairline max-sm:py-3.5">
-              <td className={`${tdCls} ${cell} max-sm:col-start-1 sm:!pl-0`}>
-                <span className="flex items-center gap-3"><Avatar name={shop ?? "—"} /><span className="min-w-0">
-                <span className="block text-[0.98rem] font-semibold [overflow-wrap:anywhere]">{shop ?? "—"}</span>
-                <span className="block text-xs text-vault-muted">{bill?.number ?? (allocated > 0 ? "Split across bills" : "Unreferenced cash")}{p.paid_at && <span className="md:hidden"> · {formatDateBD(p.paid_at.slice(0, 10))}</span>}</span>
-                </span></span>
-              </td>
-              <td className={`${tdCls} ${cell} max-sm:col-start-1 text-xs text-vault-muted sm:max-lg:hidden max-sm:pl-[3.25rem]`}>
-                <span className="[overflow-wrap:anywhere]">{sourceLabel(p.source)}{p.reference ? ` · ${p.reference.replace(/^CASH · /, "")}` : ""}</span>
-                {p.assignment_reason && <span className="block [overflow-wrap:anywhere]">Assigned by {p.assigned_by}: {p.assignment_reason}</span>}
-                {allocated > 0 && p.invoice_id === null && <span className="block">{formatTaka(allocated)} allocated · {formatTaka(p.amount - allocated)} unallocated</span>}
-                {p.reversed && p.reviewed_amount != null && <span className="block">Owner reviewed · {formatTaka(p.reviewed_amount)} reapplied</span>}
-              </td>
-              <td className={`${tdCls} hidden whitespace-nowrap align-middle text-vault-muted md:table-cell`}>{p.paid_at ? <>{formatDateBD(p.paid_at.slice(0, 10))}</> : "—"}</td>
-              <td className={`${tdCls} ${cell} ${moneyCls} font-semibold max-sm:col-start-2 max-sm:row-start-1`}>{formatTaka(p.amount)}</td>
-              <td className={`${tdCls} ${cell} max-sm:col-start-2 max-sm:row-start-2 max-sm:text-right`}>{fake ? <Chip tone="warn">Simulated</Chip> : <Chip tone={STATE_TONE[st]}>{st}</Chip>}</td>
-              {owner && <td className={`${tdCls} ${cell} !py-1 max-sm:col-span-2 max-sm:text-right`}>
-                {mayReview && <AllocationReview paymentId={p.id} reversed={Boolean(p.reversed)} about={`${formatTaka(p.amount)}${shop ? ` · ${shop}` : ""}${bill ? ` · ${bill.number}` : ""}`} />}
-              </td>}
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+  // One row per payment, one state each.
+  const view = (list: typeof payments): PaymentView[] => list.map((p) => {
+    const fake = isSimulatedPayment(p.source);
+    const st = p.reversed ? "Reversed" : paymentState(p, p.invoice_id !== null && (invoiceSettled.get(p.invoice_id) ?? false));
+    const bill = p.invoice_id !== null ? invoiceById.get(p.invoice_id) : undefined;
+    const allocated = Number(p.allocated_amount ?? 0);
+    const mayReview = owner && p.source !== "HISTORICAL_ALLOCATION" && (p.reversed ? !fake && p.reviewed_amount == null : p.matched === 1 && p.invoice_id !== null);
+    return {
+      id: p.id, day: p.paid_at?.slice(0, 10) ?? "", amount: p.amount,
+      shop: shopName.get(bill?.shop_id ?? p.shop_id ?? -1) ?? "—",
+      bill: bill?.number ?? (allocated > 0 ? "Split across bills" : "Unreferenced cash"),
+      how: `${sourceLabel(p.source)}${p.reference ? ` · ${p.reference.replace(/^CASH · /, "")}` : ""}`,
+      more: [
+        p.assignment_reason && `Assigned by ${p.assigned_by}: ${p.assignment_reason}`,
+        allocated > 0 && p.invoice_id === null && `${formatTaka(allocated)} allocated · ${formatTaka(p.amount - allocated)} unallocated`,
+        p.reversed && p.reviewed_amount != null && `Owner reviewed · ${formatTaka(p.reviewed_amount)} reapplied`,
+      ].filter((x): x is string => typeof x === "string" && x !== ""),
+      state: fake ? "Simulated" : st, tone: fake ? "warn" : STATE_TONE[st], review: mayReview ? { reversed: Boolean(p.reversed) } : null,
+    };
+  });
+  // Newest day first; within a day, the last one written down first.
+  const recordRows = view(onRecord).sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id);
+
+  // This month's verified money, a bar for each day. A bar opens that day's
+  // payments in the list below.
+  const monthChart = (
+    <section aria-label={`Received in ${month}`} className={`${panel} p-4 sm:p-5`}>
+      <Bars title={`Received in ${month}`} total={formatTaka(monthTotal)} empty="Nothing received yet this month." height={132}
+        bars={monthDays.map((d) => ({ key: d.day, label: String(Number(d.day.slice(8))), name: dayName(d.day), value: d.amount,
+          note: d.count ? `${d.count} payment${d.count === 1 ? "" : "s"}` : undefined, href: d.count ? `#day-${d.day}` : undefined }))} />
+      {monthCount > 0 && <p className="mt-2 text-[0.85rem] text-vault-muted">{monthCount} payment{monthCount === 1 ? "" : "s"} you confirmed. Tap a bar to see its day.</p>}
+    </section>
   );
+  const seesOwn = owner ? pendingCash.length : pendingCash.filter((p) => p.recordedBy === me.username).length;
 
   const allocation = (
     <section key="allocation" id="cash-review" aria-label="Cash allocation" className={`${panel} scroll-mt-4 break-words text-sm`}>
@@ -305,22 +292,14 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
     <>
       <TopBar section="settlement" hideTitle />
       <Page>
-      {/* v0.26.0: the four money states this page deals with, as figures
-          first — each tile jumps to its block. Pending money is never
-          added to confirmed money.
-          v0.28.0: then the owner's order of work: check cash, put confirmed
-          cash on a bill, look at bKash, and the record of everything last. */}
-      <PageHeader title="Payments" sub={bkashText} actions={<a href="#record" className={pendingCash.length + unassigned.length ? secondaryBtn : "hidden"}>Write down cash</a>} />
-      {pendingCash.length + unassigned.length + bkashWaiting === 0 ? (
-        <p className="mb-4 mt-3 text-sm">Received in {month}: <b className="font-mono font-semibold tabular-nums">{formatTaka(monthVerified.amount)}</b> <span className="text-vault-muted">· nothing waiting to be confirmed</span></p>
-      ) : <>
-      {/* Only figures that ask for something; the month's total always shows. */}
-      <div className={`mb-7 mt-5 ${tilesCls}`}>
-        {pendingCash.length > 0 && <StatTile label="Cash to confirm" value={formatTaka(pendingCash.reduce((t, p) => t + p.amount, 0))} hint={`${pendingCash.length} reported, not counted`} tone="warn" href="#verify" />}
-        {unassigned.length > 0 && <StatTile label="Cash not on a bill yet" value={formatTaka(unassigned.reduce((t, p) => t + remainderOf(p), 0))} hint={`${unassigned.length} confirmed — choose the bill`} tone="warn" href="#cash-review" />}
-        {bkashWaiting > 0 && <StatTile label="bKash not finished" value={bkashWaiting} hint="Started, not confirmed or counted" tone="warn" href={me.role === "admin" ? "#bkash" : undefined} />}
-        <StatTile label={`Received in ${month}`} value={formatTaka(monthVerified.amount)} hint={`${monthVerified.count} payment${monthVerified.count === 1 ? "" : "s"} confirmed`} tone={monthVerified.amount ? "ok" : undefined} />
-      </div></>}
+      {/* The owner's order of work: check cash (beside what already came in),
+          put confirmed cash on a bill, look at bKash, and the record last.
+          Reported money is never added to received money. */}
+      <PageHeader title="Payments" sub={bkashText} actions={<a href="#record" className={secondaryBtn}>Write down cash</a>} />
+      <div className="mb-6 mt-5 grid gap-2">
+        {pendingCash.length > seesOwn && <Notice>{pendingCash.length} cash entr{pendingCash.length === 1 ? "y" : "ies"} ({formatTaka(pendingCash.reduce((t, p) => t + p.amount, 0))}) waiting for the owner to confirm. Not counted yet.</Notice>}
+        {bkashWaiting > 0 && <Notice action={owner ? <a href="#bkash" className="inline-flex min-h-11 items-center font-semibold">Check them ›</a> : undefined}>{bkashWaiting} bKash payment{bkashWaiting === 1 ? "" : "s"} started but not finished. Not counted yet.</Notice>}
+      </div>
 
       <div>
       <SettlementBlocks
@@ -328,7 +307,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
         isAdmin={me.role === "admin"}
         currentUsername={me.username ?? ""}
         pendingCash={pendingCash}
-        trxNotes={await listBkashTrxNotes(distributorId)}
+        trxNotes={trxNotes}
         shops={shops.map((s) => ({ id: s.id, name: s.name }))}
         bkashSandbox={isBkashSandbox}
         sampleData={sample}
@@ -337,6 +316,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
         before={params?.cash ? allocation : null}
         after={params?.cash || unassigned.length === 0 ? null : allocation}
         finder={finder}
+        aside={monthChart}
       />
 
       <div id="settlement-full" className="mt-9 grid min-w-0 gap-9">
@@ -404,17 +384,9 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
                 <p className="pb-2">Recorded — written down, counts for nothing yet. Confirmed — the owner confirmed the cash. Only assigned cash reduces an invoice.
                 Matched — verified and linked to an invoice, it counts. Settled — the payment closed the invoice, nothing more is owed. Reversed — taken back, it no longer counts.</p>
               </Disclosure>}>
-            {rows(onRecord.slice(0, PAYMENTS_FIRST))}
-            {onRecord.length > PAYMENTS_FIRST && (
-              <details className="group">
-                <summary className="flex min-h-11 cursor-pointer list-none items-center text-sm font-semibold text-vault-gold hover:text-vault-goldsoft [&::-webkit-details-marker]:hidden">
-                  <span className="group-open:hidden">Show {onRecord.length - PAYMENTS_FIRST} older payments</span><span className="hidden group-open:inline">Hide older payments</span>
-                </summary>
-                <div className="border-t border-hairline">{rows(onRecord.slice(PAYMENTS_FIRST))}</div>
-              </details>
-            )}
+            <PaymentRows rows={recordRows} received={Object.fromEntries(received.map((d) => [d.day, d.amount]))} />
             {(latestMatched || real.length > PAYMENTS_LIMIT) && (
-              <footer className="py-3 text-xs text-vault-muted">
+              <footer className="border-t border-hairline py-3 text-[0.85rem] text-vault-muted">
                 {latestMatched ? ` Latest verified: ${formatTaka(latestMatched.amount)} on ${latestMatchedInvoice ? latestMatchedInvoice.number : "Unreferenced cash"}.` : null}
                 {real.length > PAYMENTS_LIMIT && <> Showing the latest {PAYMENTS_LIMIT} of {real.length} payments. <a className="font-semibold text-vault-gold hover:text-vault-goldsoft" href="/api/export/ledger">Export the ledger</a> for every invoice&apos;s verified and pending totals.</>}
               </footer>
@@ -432,7 +404,7 @@ export default async function SettlementPage({ searchParams }: { searchParams?: 
               <Chip tone="warn">Simulated — no real money</Chip>
               <span className="text-xs text-vault-muted">Never counted in the totals above.</span>
             </header>
-            {rows(simulated)}
+            <div className="px-1 pb-2"><PaymentRows plain rows={view(simulated)} /></div>
           </section>
         )}
       </div>

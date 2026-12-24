@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { listShops, getShopRule, setShopRule } from "@/lib/db";
 import { parseDeliveryRule } from "@/lib/rules";
@@ -17,7 +18,7 @@ export const runtime = "nodejs";
 export async function GET(req: Request) {
   const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
-  const shopId = Number(new URL(req.url).searchParams.get("shopId"));
+  const shopId = positiveInt(new URL(req.url).searchParams.get("shopId")) ?? 0;
   if (!shopId) return NextResponse.json({ error: "Choose the shop first." }, { status: 400 });
   if (!(await listShops(session.distributorId)).some((s) => s.id === shopId)) {
     return NextResponse.json({ error: "shop not found" }, { status: 404 });
@@ -33,7 +34,7 @@ export async function POST(req: Request) {
   const bkGate = await bookkeepingGate(session.distributorId);
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
-  const shopId = Number(body?.shopId);
+  const shopId = positiveInt(body?.shopId) ?? 0;
   if (!shopId) return NextResponse.json({ error: "Choose the shop first." }, { status: 400 });
   if (!(await listShops(session.distributorId)).some((s) => s.id === shopId)) {
     return NextResponse.json({ error: "shop not found" }, { status: 404 });

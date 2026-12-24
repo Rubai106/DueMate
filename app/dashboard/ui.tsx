@@ -8,6 +8,7 @@ import { countAssignedToYou, isSampleScopeWorkspace } from "@/lib/db";
 import { sidebarCounts } from "./counts";
 import StaffBar from "../StaffBar";
 import { frameCls } from "./kit";
+import Finder from "./Finder";
 
 // v0.16.0, P2 batch, audit J-P2-02: the card class lives in the
 // shared atoms module now (lib/ui.ts) so the retailer/login/admin
@@ -108,11 +109,13 @@ export async function TopBar({ section, hideTitle = false }: { section: string; 
               Assigned to you ({assigned})
             </a>
           )}
+          {/* Only where there is room: the menu shows the same number beside Agreements. */}
           {me.loggedIn && humanReview > 0 && (
-            <a href="/dashboard/disputes?filter=human" title="Invoices needing a person — open dispute or human review, including cases not assigned to anyone yet" className="inline-flex min-h-8 shrink-0 items-center rounded-full bg-[#fbe5e2] px-3 text-xs font-semibold text-[#8e2318] ring-1 ring-inset ring-[#f0c1ba] hover:bg-[#f8d7d2]">
+            <a href="/dashboard/disputes?filter=human" title="Invoices needing a person — open dispute or human review, including cases not assigned to anyone yet" className="inline-flex min-h-8 shrink-0 items-center rounded-full bg-[#fbe5e2] max-[1400px]:hidden px-3 text-xs font-semibold text-[#8e2318] ring-1 ring-inset ring-[#f0c1ba] hover:bg-[#f8d7d2]">
               To sort out ({humanReview})
             </a>
           )}
+          {served && <Finder role={String(me.role ?? "staff")} />}
           {/* Phones: one row — the name shortens, a zero counter is left out. */}
           <div className="order-first min-w-0 flex-1 sm:order-none sm:w-auto sm:flex-none"><StaffBar initialMe={me} /></div>
         </div>

@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { readFileSync } from "node:fs";
 import { getPool, withTx, type DeliveryRow } from "@/lib/db";
@@ -41,7 +42,7 @@ async function ownDelivery(req: Request, deliveryId: number) {
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const deliveryId = Number(id);
+  const deliveryId = positiveInt(id) ?? 0;
   if (!deliveryId) {
     return NextResponse.json({ error: "delivery id is required" }, { status: 400 });
   }
@@ -102,7 +103,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const deliveryId = Number(id);
+  const deliveryId = positiveInt(id) ?? 0;
   if (!deliveryId) {
     return NextResponse.json({ error: "delivery id is required" }, { status: 400 });
   }

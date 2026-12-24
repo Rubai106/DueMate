@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { parseTakaInput } from "@/lib/format";
 import { createShop, findDuplicateShop, hasShopWithPhone, listShops, withTx } from "@/lib/db";
@@ -83,7 +84,7 @@ export async function PATCH(req:Request) {
   const csrf=requireCsrf(req);
   if(csrf) return csrf;
   const body=await req.json().catch(()=>null);
-  const shopId=Number(body?.shopId), phone=canonicaliseBDPhone(String(body?.phone??""));
+  const shopId=positiveInt(body?.shopId) ?? 0, phone=canonicaliseBDPhone(String(body?.phone??""));
   const reason=String(body?.reason??"").trim();
   if(!Number.isSafeInteger(shopId)||!isUsableBDPhone(phone)||typeof body?.previousPhone!=="string"||reason.length<4||reason.length>500)
     return NextResponse.json({error:"Choose a relationship, enter a valid phone and explain the correction"},{status:400});

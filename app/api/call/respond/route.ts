@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { browserTurn } from "@/lib/browser-turns";
 import { requireStaffUser } from "@/lib/auth";
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
   const parsed = await readJsonBodyWithLimit(req);
   if ("response" in parsed) return parsed.response;
   const body=parsed.body as Record<string,unknown>|null;
-  const invoiceId=Number(body?.invoiceId);
+  const invoiceId=positiveInt(body?.invoiceId) ?? 0;
   if(!Number.isSafeInteger(invoiceId)||invoiceId<=0) return NextResponse.json({error:"Invoice required"},{status:400});
   // Older clients can send their last utterance. All assistant turns are loaded from PostgreSQL.
   const last=Array.isArray(body?.history)?body.history.at(-1):null;

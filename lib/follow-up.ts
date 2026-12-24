@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { isUsableBDPhone } from "./phones.ts";
 import { getPool, withTx, openDispute, setPermission, DISPUTE_CATEGORIES, type DisputeCategory, type VisitOutcome } from "./db.ts";
+import { formatTaka } from "./format.ts";
 import { validatePromiseDate } from "./rules.ts";
 import { recordContact, evaluateCollectionPolicy } from "./intelligence-db.ts";
 import { recordProposal } from "./commitments.ts";
@@ -93,7 +94,7 @@ export async function saveReview(tenant:number, actor:number, raw:unknown, ai?:A
   if(date!==null && (typeof date!=="string" || validatePromiseDate(date)))
     return bad("Choose a valid upcoming review date.");
   if(["callback","missed"].includes(result) && date===null) return bad("Choose a valid upcoming review date.");
-  if(amount!==null && (!Number.isSafeInteger(amount) || amount<=0)) return bad("Enter a whole taka amount.");
+  if(amount!==null && (!Number.isSafeInteger(amount) || amount<=0 || amount>2147483647)) return bad("Enter a whole taka amount.");
   const proposedDate = ["proposed","accepted"].includes(result) ? String(b.proposedDate ?? "") : null;
   const preferred = result==="contact_changed" ? String(b.preferredContact ?? "") : null;
   // v0.25.0: who started the conversation. A retailer who calls us or
@@ -144,7 +145,7 @@ export async function saveReview(tenant:number, actor:number, raw:unknown, ai?:A
       if ((channel==="phone" || channel===null) && !hasCallConsent(rec) && !demoGrant)
         return bad("No call permission is on record for this retailer. Record the conversation only if they called you.",403);
     }
-    const state=(await c.query("SELECT status,balance_version,pending_declarations,pending_adjustments FROM invoice_financial_state WHERE id=$1",[invoiceId])).rows[0];
+    const state=(await c.query("SELECT status,balance_version,accounting_remainder,pending_declarations,pending_adjustments FROM invoice_financial_state WHERE id=$1",[invoiceId])).rows[0];
     // Pending verification (reported cash / credit note awaiting a
     // decision) blocks collection outcomes server-side, whoever
     // started the conversation — the balance is not settled yet.
@@ -155,6 +156,9 @@ export async function saveReview(tenant:number, actor:number, raw:unknown, ai?:A
     const anyState=["stop","contact_changed","identity_failed","missed","unavailable"].includes(result);
     if(!anyState && (state.status!=="OPEN" || state.balance_version!==version))
       return bad("Invoice changed or collection paused. Refresh before recording.",409);
+    const owed=Math.max(0,Number(state.accounting_remainder));
+    // What a shop told the AI is kept as it was said, even when it is more than this bill.
+    if(!ai && result==="payment_reported" && amount!>owed) return bad(`That is more than the ${formatTaka(owed)} still owed on this bill.`);
     if (initiatedBy==="us" && !protective) {
       const policy = await evaluateCollectionPolicy({
         distributorId: tenant, shopId: shop.id, invoiceId,
@@ -175,7 +179,8 @@ export async function saveReview(tenant:number, actor:number, raw:unknown, ai?:A
     // channel so every screen reads it as "the retailer withdrew".
     if(result==="stop") await setPermission(shop.id,false,{capturedBy:who,channel:channel==="visit"||channel==="in_person"?"retailer-in-person":"retailer-phone"},c);
     if(result==="contact_changed") await c.query("UPDATE shops SET preferred_contact=$2, contact_note=coalesce($3, contact_note) WHERE id=$1",[shop.id,preferred,note]);
-    if(result==="dispute") await openDispute(Number(invoiceId),detail!,category!,c,{openedBy:who,disputedAmount:amount});
+    if(result==="dispute") try { await openDispute(Number(invoiceId),detail!,category!,c,{openedBy:who,disputedAmount:amount}); }
+      catch(e) { if(/disputed amount/.test((e as Error).message)) return bad((e as Error).message); throw e; }
     if(result==="help" || result==="dispute"){
       await c.query("UPDATE retailer_proposals SET expires_at=now() WHERE invoice_id=$1 AND consumed_by IS NULL AND expires_at>now()",[invoiceId]);
       await c.query("UPDATE browser_negotiations SET stopped=true,confirmed=false,proposal=NULL WHERE invoice_id=$1",[invoiceId]);

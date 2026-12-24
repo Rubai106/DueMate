@@ -29,7 +29,7 @@ export default function SectionTabs({ role }: { role: string }) {
                 key={p.href}
                 href={p.href}
                 aria-current={on ? "page" : undefined}
-                className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 px-2.5 text-[0.92rem] min-[901px]:min-h-14 ${
+                className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 px-2.5 text-[0.92rem] min-[901px]:min-h-14 min-[901px]:max-[1399px]:px-2 ${
                   on ? "border-vault-gold font-semibold text-vault-gold" : "border-transparent font-medium text-vault-muted hover:text-vault-ink"
                 }`}
               >

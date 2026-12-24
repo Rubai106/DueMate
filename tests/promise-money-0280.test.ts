@@ -259,6 +259,7 @@ test("F8: nobody, owner included, marks an uncovered promise kept; the refusal s
     assert.deepEqual([r.body.promised, r.body.covered, r.body.missing], [1000, 400, 600]);
   }
   assert.deepEqual([(await ps(p)).status, (await ps(p)).receipts], ["LOCKED", 0]);
+  await pool.query("UPDATE promises SET promised_date=$2 WHERE id=$1", [p, day(0)]); // broken only from its date
   ok(await call(close, { promiseId: p, outcome: "BROKEN" }, undefined, staff));
 });
 test("F8: a covered promise that is still open can be closed as kept, once", async () => {
@@ -294,7 +295,7 @@ test("F9: still past after the shift — delivery and date recorded, promise sta
 test("F9: refused when a newer promise is active, or when a person marked it broken", async () => {
   const inv = await newInv(await newShop(), 1000), p = await promise(inv, 500, day(-1)); await promise(inv, 400);
   const r = await deliverLate(p, 4); assert.equal(r.status, 409); assert.match(r.body.error, /newer/);
-  const inv2 = await newInv(await newShop(), 1000), p2 = await promise(inv2, 500);
+  const inv2 = await newInv(await newShop(), 1000), p2 = await promise(inv2, 500, day(0));
   ok(await call(close, { promiseId: p2, outcome: "BROKEN" }));
   assert.equal((await deliverLate(p2, 4)).status, 409);
   // A promise left in review by a dispute, with a new one locked since.

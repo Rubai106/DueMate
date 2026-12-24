@@ -38,7 +38,7 @@ const inv = (await q1("INSERT INTO invoices(distributor_id,shop_id,number,amount
 const owed = async () => Number((await q1("SELECT accounting_remainder AS r FROM invoice_financial_state WHERE id=$1", [inv])).r);
 
 if (process.argv.includes("--setup")) {
-  console.log(`Ready: one shop, one bill INV-104 of ৳12,000.\nOwner: ${base}/login   ${owner.name}   pw-${owner.name}\nSR:    ${base}/login   ${sr.name}   pw-${sr.name}\nShop:  sign in as the SR, open the shop, press "Bills link for the retailer".`);
+  console.log(`Ready: one shop, one bill INV-104 of ৳12,000.\nOwner: ${base}/login   ${owner.name}   pw-${owner.name}\nSR:    ${base}/login   ${sr.name}   pw-${sr.name}\nShop:  sign in as the SR, open the shop, press "Bills link".`);
   await db.end(); process.exit(0);
 }
 

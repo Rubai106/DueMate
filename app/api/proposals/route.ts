@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { requireStaffUser } from "@/lib/auth";
 import { listProposals } from "@/lib/commitments";
@@ -11,6 +12,7 @@ export async function GET(req: Request) {
   const staff = await requireStaffUser(req);
   if (staff instanceof Response) return staff;
   const u = new URL(req.url).searchParams;
-  const shopId = Number(u.get("shopId")) || undefined;
+  const shopId = u.get("shopId") ? positiveInt(u.get("shopId")) : undefined;
+  if (shopId === null) return NextResponse.json({ error: "Choose the shop." }, { status: 400 });
   return NextResponse.json({ proposals: await listProposals(staff.distributorId, { shopId, open: u.get("open") === "1" }) });
 }

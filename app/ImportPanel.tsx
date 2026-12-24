@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { sheetRowsToDraftRows, parseCsvText, rowProblems, detectColumnMap, columnLabels, type DraftRow, type ColumnMap, type ImportColumn } from "@/lib/importRows";
@@ -11,7 +11,7 @@ import { workbookToAoa, assertImportFileSize, assertAoaWithinLimits, ImportGuard
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { formatDateBD } from "@/lib/dates";
 import { isISODate } from "@/lib/date-input";
-import { moneyCls, tableCls, tdCls, thCls } from "./dashboard/kit";
+import { Disclosure, Icon, moneyCls, tableCls, tdCls, thCls } from "./dashboard/kit";
 import DateInput from "./DateInput";
 import { csrfHeaders } from "@/lib/csrf-client";
 
@@ -22,6 +22,8 @@ type Row = DraftRow & { flagged?: boolean };
 const tag = (rs: DraftRow[]): Row[] => rs.map((r) => ({ ...r, flagged: r.uncertain }));
 
 const cell = "block min-w-0 text-xs font-medium text-vault-muted", control = " mt-1 min-h-11 font-normal";
+
+const ACCEPT = "image/*,.csv,.xlsx,.xls";
 
 export default function ImportPanel() {
  const router = useRouter();
@@ -138,9 +140,37 @@ export default function ImportPanel() {
  }
 
  function handleFile(file: File) {
+ // The page shows one form at a time: bring this one forward.
+ window.dispatchEvent(new Event("duemate:add-many"));
  if (/\.xlsx?$/i.test(file.name)) runXlsx(file);
  else if (/\.csv$/i.test(file.name) || file.type === "text/csv") runCsv(file);
  else runOcr(file);
+ }
+
+ // A file may be dropped anywhere on the page, so a near miss never makes
+ // the browser leave the page to open the file.
+ const [over, setOver] = useState(false);
+ const drop = useRef(handleFile), busyNow = useRef(busy);
+ drop.current = handleFile; busyNow.current = busy;
+ useEffect(() => {
+ const files = (e: DragEvent) => Boolean(e.dataTransfer?.types.includes("Files"));
+ const move = (e: DragEvent) => { if (files(e)) { e.preventDefault(); setOver(true); window.dispatchEvent(new Event("duemate:add-many")); } };
+ const leave = (e: DragEvent) => { if (!e.relatedTarget) setOver(false); };
+ const put = (e: DragEvent) => {
+ if (!files(e)) return;
+ e.preventDefault(); setOver(false);
+ const f = e.dataTransfer?.files[0];
+ if (f && !busyNow.current) drop.current(f);
+ };
+ window.addEventListener("dragover", move); window.addEventListener("dragleave", leave); window.addEventListener("drop", put);
+ return () => { window.removeEventListener("dragover", move); window.removeEventListener("dragleave", leave); window.removeEventListener("drop", put); };
+ }, []);
+ // One input for both: "Take a photo" opens the camera on a phone.
+ function choose(camera: boolean) {
+ const el = file.current;
+ if (!el) return;
+ if (camera) { el.accept = "image/*"; el.setAttribute("capture", "environment"); } else { el.accept = ACCEPT; el.removeAttribute("capture"); }
+ el.click();
  }
 
  // v0.21.2 (final audit B6): an uncertain row needs a human decision.
@@ -207,36 +237,40 @@ export default function ImportPanel() {
  const notImported = result?.outcomes.filter((o) => o.outcome !== "created") ?? [];
  function discard() { setRows(null); setRaw(null); setMap(null); setResult(null); setMsg(null); }
 
- // v0.28.0: one of three equal task cards until a file is read; then it takes
- // the full width, because checking rows needs a table. `peer` lets the two
- // form cards beside it reflow (app/dashboard/add-records/page.tsx).
+ const reading = busy === "ocr" ? "Reading the photo…" : busy === "csv" ? "Reading CSV…" : busy === "xlsx" ? "Reading spreadsheet…" : null;
  return (
- <section aria-labelledby="import-h" data-wide={reviewing || notImported.length > 0} className="peer min-w-0 scroll-mt-4 rounded-2xl border border-hairline bg-surface md:col-span-6 xl:col-span-2 data-[wide=true]:xl:col-span-6">
- <h2 id="import-h" className="border-b border-hairline px-4 py-3 text-[0.95rem] font-semibold">Import a list or khata photo</h2>
- <div className="p-4">
- <p className="text-sm">Photograph the khata or upload a CSV / spreadsheet. Nothing is saved until you confirm.</p>
- <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
- {/* A real button: the old label could not be reached with a keyboard. */}
- <button type="button" onClick={() => file.current?.click()} disabled={busy !== ""} className={(reviewing ? ghostBtn : goldBtn) + " min-h-11"}>
- {busy === "ocr" ? "Reading the photo…" : busy === "csv" ? "Reading CSV…" : busy === "xlsx" ? "Reading spreadsheet…" : reviewing ? "Choose another file" : "Choose a file or photo"}
- </button>
- <input
- ref={file}
- type="file"
- accept="image/*,.csv,.xlsx,.xls"
- className="hidden"
- aria-label="File or photo to import"
- onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = ""; }}
- />
- <a href="/api/import/template" className="inline-flex min-h-11 items-center text-sm font-semibold text-vault-gold hover:text-vault-goldsoft" download>Download the template</a>
- {reviewing && <button type="button" onClick={discard} disabled={busy !== ""} className="min-h-11 text-sm font-semibold text-vault-muted hover:text-vault-ink">Discard</button>}
+ <section aria-labelledby="import-h">
+ <h2 id="import-h" className="text-[1.25rem] font-bold tracking-[-0.01em]">Import a list or khata photo</h2>
+ <p className="mt-1 text-vault-muted">Photograph the khata or upload a CSV / spreadsheet. Nothing is saved until you confirm.</p>
+ <div>
+ <input ref={file} type="file" accept={ACCEPT} className="hidden" aria-label="File or photo to import"
+ onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = ""; }} />
+ {reviewing ? (
+ <div className={`mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border-2 border-dashed px-4 py-2 ${over ? "border-vault-gold bg-accent-soft" : "border-hairline"}`}>
+ <button type="button" onClick={() => choose(false)} disabled={busy !== ""} className={ghostBtn + " min-h-11"}>{reading ?? "Choose another file"}</button>
+ <button type="button" onClick={discard} disabled={busy !== ""} className="min-h-11 text-sm font-semibold text-vault-muted hover:text-vault-ink">Discard</button>
  </div>
+ ) : (
+ <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+ <div aria-busy={reading !== null} className={`flex min-h-64 flex-col items-center justify-center rounded-2xl border-2 border-dashed px-5 py-8 text-center transition-colors ${over ? "border-vault-gold bg-accent-soft" : "border-[#c5d3cc] bg-[#fafcfb]"}`}>
+ <Icon name="upload" className="h-9 w-9 text-vault-gold" />
+ <p role="status" className="mt-3 text-[1.1rem] font-bold">{reading ?? (over ? "Drop it here" : <><span className="hidden sm:inline">Drop a file here</span><span className="sm:hidden">Add your list</span></>)}</p>
+ <p className="mt-1 text-sm text-vault-muted">Photo, CSV or Excel, up to {Math.round(IMPORT_LIMITS.maxFileBytes / (1024 * 1024))} MB</p>
+ <div className="mt-5 flex w-full flex-col justify-center gap-2 sm:w-auto sm:flex-row">
+ <button type="button" onClick={() => choose(true)} disabled={busy !== ""} className={goldBtn + " min-h-11 sm:hidden"}>Take a photo</button>
+ <button type="button" onClick={() => choose(false)} disabled={busy !== ""} className={goldBtn + " min-h-11 max-sm:border max-sm:border-hairline max-sm:bg-surface max-sm:text-vault-ink"}>Choose a file or photo</button>
+ </div>
+ <a href="/api/import/template" className="mt-3 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-vault-gold hover:text-vault-goldsoft" download><Icon name="download" className="h-[18px] w-[18px]" />Download the template</a>
+ </div>
+ <PhotoToRows />
+ </div>
+ )}
  {!reviewing && !result && (
- <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-t border-hairline pt-4 text-xs text-vault-muted">
- <dt className="font-semibold text-vault-ink">Files</dt><dd>Photo, CSV, or the first sheet of .xlsx/.xls. Up to {Math.round(IMPORT_LIMITS.maxFileBytes / (1024 * 1024))} MB, 10,000 rows.</dd>
- <dt className="font-semibold text-vault-ink">Columns</dt><dd>Shop / customer, invoice / bill / memo no, amount / total, due date, and the shop&rsquo;s mobile number if you have it. Matched by heading; you can change the match.</dd>
- <dt className="font-semibold text-vault-ink">Dates</dt><dd>Write the due date (yyyy-mm-dd); dd/mm/yyyy is also read.</dd>
- </dl>
+ <Disclosure summary="What the file needs" className="mt-4 max-w-2xl">
+ <p><b className="font-semibold text-vault-ink">Files.</b> A photo, a CSV, or the first sheet of .xlsx/.xls. Up to 10,000 rows.</p>
+ <p><b className="font-semibold text-vault-ink">Columns.</b> Shop / customer, invoice / bill / memo no, amount / total, due date, and the shop&rsquo;s mobile number if you have it. Matched by heading; you can change the match.</p>
+ <p><b className="font-semibold text-vault-ink">Dates.</b> Write the due date (yyyy-mm-dd); dd/mm/yyyy is also read.</p>
+ </Disclosure>
  )}
 
  {rows && rows.length > 0 && (
@@ -368,5 +402,28 @@ export default function ImportPanel() {
  )}
  </div>
  </section>
+ );
+}
+
+/** What happens to a photo: written lines become rows, and the one that is
+ *  hard to read waits for a person. Drawn, with no made-up shops or amounts. */
+function PhotoToRows() {
+ const ink = "M0 0c4-7 8 5 12-1s6-5 9 1 7 4 10-2 8-3 11 2";
+ return (
+ <figure className="flex flex-col justify-center rounded-2xl bg-[#f3f7f5] p-5 sm:p-6">
+ <svg viewBox="0 0 340 176" role="img" aria-label="A page of the khata becomes rows on the screen. One row that is hard to read is marked for you to check." className="w-full">
+ <g transform="rotate(-3 60 88)">
+ <rect x="6" y="12" width="118" height="152" rx="5" fill="#fff" stroke="#d5dfda" />
+ <path d="M26 12v152" stroke="#eab8b0" />
+ {[0, 1, 2, 3].map((k) => <g key={k} transform={`translate(0 ${46 + k * 31})`}><path d="M6 9h118" stroke="#dbe5f1" /><path d={ink} transform="translate(33 2)" fill="none" stroke={k === 2 ? "#a9b4ae" : "#33507e"} strokeWidth="2" strokeLinecap="round" strokeDasharray={k === 2 ? "5 5" : undefined} /><path d={ink} transform="translate(90 2) scale(.62 .8)" fill="none" stroke={k === 2 ? "#a9b4ae" : "#33507e"} strokeWidth="2.2" strokeLinecap="round" /></g>)}
+ </g>
+ <path d="M139 88h22m-7-7 7 7-7 7" fill="none" stroke="#0b7a54" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+ <rect x="176" y="12" width="158" height="152" rx="8" fill="#fff" stroke="#d5dfda" />
+ <g fontSize="10.5" fontWeight="600" fill="#585d55"><text x="188" y="32">Shop</text><text x="248" y="32">Due</text><text x="322" y="32" textAnchor="end">Amount</text></g>
+ {[0, 1, 2, 3].map((k) => <g key={k} transform={`translate(0 ${42 + k * 30})`}>{k === 2 && <rect x="177" y="0" width="156" height="30" fill="#fbf1d3" />}<path d="M177 0h156" stroke="#e3eae6" />
+ {k === 2 ? <text x="188" y="19" fontSize="11.5" fontWeight="700" fill="#6b4a00">You check this one</text> : <><rect x="188" y="11" width={[40, 34, 0, 44][k]} height="8" rx="4" fill="#9fb0a8" /><rect x="248" y="11" width="24" height="8" rx="4" fill="#cdd8d2" /><rect x={322 - [36, 28, 0, 32][k]} y="11" width={[36, 28, 0, 32][k]} height="8" rx="4" fill="#7b8a83" /></>}</g>)}
+ </svg>
+ <figcaption className="mt-3 text-center text-sm text-vault-muted">The page becomes rows. You check them, then save.</figcaption>
+ </figure>
  );
 }

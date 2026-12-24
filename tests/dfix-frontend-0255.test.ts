@@ -82,12 +82,12 @@ test("D8: credit-note header matches the selected filter, counts per view", () =
   const page = read("app/dashboard/adjustments/page.tsx");
   assert.doesNotMatch(page, /Approved \(shown below\)/);
   const panel = read("app/AdjustmentsPanel.tsx");
-  // v0.28.0: the summary boxes are gone; the list names the view it shows and
-  // points at the filter above it.
-  assert.match(panel, /choose “Approved” above to see/);
+  // The statuses are tabs, each with its count and taka, so no text has to say
+  // where the other notes are. The page opens on a tab that has notes.
+  assert.match(panel, /VIEWS\.find\(\(v\) => rows\.some\(\(a\) => a\.status === v\)\)/);
   assert.match(panel, /Credit notes — \{filterLabel\} \(\{shown\.length\}/);
-  assert.match(panel, /Waiting for approval \(\{countOf\("submitted"\)\}\)/);
-  assert.match(panel, /Approved \(\{countOf\("approved"\)\}\)/);
+  assert.match(panel, /submitted: "Waiting for approval"/);
+  assert.match(panel, /STATUS_LABEL\[v\]\} <span[^>]*>\{list\.length\}/);
   assert.match(panel, /No credit notes are \{filterLabel\.toLowerCase\(\)\}/);
 });
 

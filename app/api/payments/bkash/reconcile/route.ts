@@ -1,10 +1,11 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import {
   getPaymentAttempt,
   getPaymentReconciliation,
   applyPaymentReconciliation,
   resolvePaymentReconciliation,
-  listInvoices,
+  tenantInvoice,
 } from "@/lib/db";
 import { requireAdminUser } from "@/lib/auth";
 import { verifyBkashAttempt, bkashVerifyResponse } from "@/lib/bkash-verify";
@@ -71,10 +72,10 @@ export async function POST(req: Request) {
   // Tenant check, shared by both actions: the row's invoice must be
   // one of this admin's distributor's invoices.
   const invoiceIsMine = async (invoiceId: number) =>
-    (await listInvoices(session.distributorId)).some((i) => i.id === invoiceId);
+    (await tenantInvoice(invoiceId, session.distributorId)) !== undefined;
 
   if (action === "reverify") {
-    const attemptId = Number(body?.attemptId);
+    const attemptId = positiveInt(body?.attemptId) ?? 0;
     if (!attemptId) {
       return NextResponse.json({ error: "attemptId is required" }, { status: 400 });
     }
@@ -101,7 +102,7 @@ export async function POST(req: Request) {
   }
 
   if (action === "resolve") {
-    const reconciliationId = Number(body?.reconciliationId);
+    const reconciliationId = positiveInt(body?.reconciliationId) ?? 0;
     if (!reconciliationId) {
       return NextResponse.json({ error: "reconciliationId is required" }, { status: 400 });
     }

@@ -1,15 +1,18 @@
 import { latestReviews, outcomeLabel } from "@/lib/follow-up";
 import { matchesQuery } from "@/lib/search-filter";
 import { inputCls, ghostBtn } from "@/lib/ui";
-import { listShops, listInvoices, listPromises, getPermissionRecords, paymentHistoryByShop, getPool, isDisposableDemo, pendingChecks } from "@/lib/db";
+import { listShops, getPermissionRecords, paymentHistoryByShop, getPool, isDisposableDemo, pendingChecks } from "@/lib/db";
 import { formatTaka } from "@/lib/format";
 import { consentKind } from "@/lib/consent";
 import { dhakaTodayISO, formatDateBD } from "@/lib/dates";
 import { prioritise } from "@/lib/rules";
 import { orderWorklist, GROUP_LABEL, ORDER_RULE, type WorkGroup } from "@/lib/worklist";
+import { lockedPromises, promiseCounts, unsettledInvoices } from "@/lib/worklist-db";
 import { contactStatusForShops } from "@/lib/contact-status";
-import { Avatar, Chip, Disclosure, Notice, Page, PageHeader, StatTile, moneyCls, primaryBtn, secondaryBtn, tableCls, tdCls, thCls, type Tone } from "../kit";
+import { Avatar, Chip, Disclosure, Notice, Page, PageHeader, moneyCls, primaryBtn, secondaryBtn, tableCls, tdCls, thCls, type Tone } from "../kit";
 import { policyStatesForInvoices } from "@/lib/intelligence-db";
+import { QuickFilter } from "../charts";
+import WorkView, { type Choice, type Show } from "./WorkView";
 import { TopBar } from "../ui";
 import { dashboardDistributorId } from "../tenant";
 
@@ -30,30 +33,24 @@ export const runtime = "nodejs";
 // v0.28.0 — a real table per group: days overdue, how to reach the retailer
 // and what they did before each have a column, so rows can be compared.
 // Order, groups, rank and every status rule are unchanged.
+//
+// The figures on top are the lists: one is open at a time (WorkView.tsx).
+// Only unpaid bills are read (lib/worklist-db.ts), however long the history.
 const PAGE_SIZE = 50;
 const GROUPS: WorkGroup[] = ["now", "waiting", "blocked"];
 const DOT: Record<WorkGroup, string> = { now: "bg-vault-gold", waiting: "bg-[#6b93d6]", blocked: "bg-[#e07a6b]" };
 
 type Status = { text: string; tone: Tone; group: WorkGroup };
 
-export default async function QueuePage({ searchParams }: { searchParams?: Promise<{ find?: string; page?: string; due?: string }> }) {
+export default async function QueuePage({ searchParams }: { searchParams?: Promise<{ find?: string; page?: string; due?: string; show?: string }> }) {
   const params = (await searchParams) ?? {};
   const distributorId = await dashboardDistributorId();
   const todayISO = dhakaTodayISO();
-  const [shops, invoices, promises, perms, history, demo, checks] = await Promise.all([
-    listShops(distributorId), listInvoices(distributorId), listPromises(distributorId), getPermissionRecords(distributorId),
+  const [shops, invoices, stats, promises, perms, history, demo, checks] = await Promise.all([
+    listShops(distributorId), unsettledInvoices(distributorId), promiseCounts(distributorId), lockedPromises(distributorId, todayISO), getPermissionRecords(distributorId),
     paymentHistoryByShop(distributorId), isDisposableDemo(), pendingChecks(distributorId),
   ]);
   const shopById = new Map(shops.map((s) => [s.id, s]));
-  const stats = new Map<number, { kept: number; total: number }>();
-  const invById = new Map(invoices.map((i) => [i.id, i]));
-  for (const p of promises) {
-    const inv = invById.get(p.invoice_id);
-    if (!inv) continue;
-    const st = stats.get(inv.shop_id) ?? { kept: 0, total: 0 };
-    st.total++; if (p.status === "KEPT") st.kept++;
-    stats.set(inv.shop_id, st);
-  }
   const input = invoices.filter((i) => i.status !== "SETTLED" && Number(i.accounting_remainder ?? i.amount) > 0).map((i) => {
     const st = stats.get(i.shop_id) ?? { kept: 0, total: 0 };
     const h = history.get(i.shop_id) ?? { paidOnTime: 0, totalPaid: 0 };
@@ -77,7 +74,7 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
   ]);
   const proposals = new Set(proposalRows.rows.map((r) => Number(r.invoice_id)));
   const bkashPending = new Set(bkashRows.rows.map((r) => Number(r.invoice_id)));
-  const locked = new Map(promises.filter((p) => p.status === "LOCKED" && p.promised_date >= todayISO).map((p) => [p.invoice_id, p]));
+  const locked = new Map(promises.map((p) => [p.invoice_id, p])) // LOCKED, day not passed;
 
   const statusOf = (i: (typeof invoices)[number]): Status => {
     const c = contactMap.get(i.shop_id);
@@ -113,8 +110,14 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
   // bill keeps the same number whatever is typed in the search box.
   const orderedAll = orderWorklist(rows).map((r, k) => ({ ...r, rank: k + 1 }));
   const dueOnly = params.due === "1";
+  const n = (g: WorkGroup) => orderedAll.filter((r) => r.group === g).length;
+  // One list at a time. A search or a filter looks through all of them. When
+  // every bill fits on the page, all lists are sent and the choice is instant.
+  const whole = orderedAll.length <= PAGE_SIZE && !find && !dueOnly;
+  const show: Show = find || dueOnly ? "all" : params.show === "all" || GROUPS.some((g) => g === params.show) ? params.show as Show : GROUPS.find((g) => n(g) > 0) ?? "now";
   const ordered = orderedAll.filter((r) => {
     const i = r.x.inv;
+    if (!whole && show !== "all" && r.group !== show) return false;
     if (!matchesQuery(`${shopById.get(i.shop_id)?.name ?? ""} ${i.number}`, find)) return false;
     if (dueOnly) { const rv = reviews.get(i.id); return !!rv?.date && rv.date <= todayISO && i.status === "OPEN"; }
     return true;
@@ -123,10 +126,10 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(pages, Math.max(1, Math.trunc(Number(params.page) || 1)));
   const windowRows = ordered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const link = (o: Record<string, string>) => "?" + new URLSearchParams({ ...(find ? { find } : {}), ...(dueOnly ? { due: "1" } : {}), ...o });
-  const n = (g: WorkGroup) => orderedAll.filter((r) => r.group === g).length;
-  const nowRows = orderedAll.filter((r) => r.group === "now");
-  const sum = (list: typeof orderedAll) => list.reduce((t, r) => t + r.remaining, 0);
+  const link = (o: Record<string, string>) => "?" + new URLSearchParams({ ...(find ? { find } : {}), ...(dueOnly ? { due: "1" } : {}), ...(params.show ? { show } : {}), ...o });
+  const sum = (g?: WorkGroup) => formatTaka(orderedAll.reduce((t, r) => t + (!g || r.group === g ? r.remaining : 0), 0));
+  const oldest = Math.max(1, ...windowRows.map((r) => r.days));
+  const sameShop = (r: (typeof orderedAll)[number]) => r.group === "now" ? orderedAll.filter((x) => x.group === "now" && x.id !== r.id && x.x.inv.shop_id === r.x.inv.shop_id).length : 0;
   const anyContact = [...contactMap.values()][0];
   const outsideHours = anyContact && !anyContact.insideHours ? anyContact.blocks.find((b) => b.key === "outside_hours")?.detail : null;
 
@@ -164,6 +167,14 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
       </>
     );
   };
+  const choices: Choice[] = [
+    { key: "now", label: "Follow up now", count: n("now"), note: sum("now"), tone: "ok", href: "/dashboard/queue?show=now" },
+    { key: "waiting", label: "Waiting", count: n("waiting"), note: sum("waiting"), tone: "info", href: "/dashboard/queue?show=waiting" },
+    { key: "blocked", label: "Do not ask", count: n("blocked"), note: sum("blocked"), tone: "stop", href: "/dashboard/queue?show=blocked" },
+    { key: "all", label: "All unpaid bills", count: orderedAll.length, note: sum(), tone: "muted", href: "/dashboard/queue?show=all" },
+  ];
+  // Length only: the longest bar is the oldest bill on this page.
+  const lateBar = (d: number) => d > 0 && <span aria-hidden="true" className="mt-1.5 block h-1.5 w-24 max-w-full overflow-hidden rounded-full bg-[#f3efe2]"><span className="bar-x block h-full rounded-full bg-[#e0a21b]" style={{ width: `${Math.max(4, (d / oldest) * 100)}%` }} /></span>;
   const groupsShown = GROUPS.map((g) => ({ g, list: windowRows.filter((r) => r.group === g) })).filter((x) => x.list.length > 0);
   const check = [checks.cashN ? `${formatTaka(checks.cashSum)} cash` : "", checks.notesN ? `${plural(checks.notesN, "credit note")} to approve` : ""].filter(Boolean).join(" · ");
 
@@ -171,24 +182,18 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
     <>
       <TopBar section="follow-up" hideTitle />
       <Page>
-        <PageHeader title="Who to contact" sub={`${plural(orderedAll.length, "unpaid bill")}, most overdue first`} />
-        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile label="Follow up now" value={n("now")} hint={formatTaka(sum(nowRows))} tone={n("now") ? "ok" : undefined} />
-          <StatTile label="Waiting" value={n("waiting")} hint="Nothing to ask yet" tone={n("waiting") ? "info" : undefined} />
-          <StatTile label="Do not ask" value={n("blocked")} hint="Disputed, held or opted out" tone={n("blocked") ? "stop" : undefined} />
-          {/* v0.28.0: this tile replaces a notice that said the same thing below it. */}
-          <StatTile label="Money to check first" value={checks.cashN + checks.notesN} hint={check ? `${check}. Those bills wait.` : "Nothing to verify"}
-            href={checks.cashN > 0 ? "/dashboard/settlement#verify" : checks.notesN > 0 ? "/dashboard/adjustments" : undefined} tone={check ? "warn" : undefined} />
-        </div>
+        <PageHeader title="Who to contact" sub="Unpaid bills, most overdue first" />
+        {check && <div className="mt-4"><Notice tone="warn" action={<a className="inline-flex min-h-11 items-center font-semibold" href={checks.cashN > 0 ? "/dashboard/settlement#verify" : "/dashboard/adjustments"}>{checks.cashN > 0 ? "Check cash" : "Review credit notes"} →</a>}><b>Money to check first:</b> {check}</Notice></div>}
         {outsideHours && <div className="mt-3"><Notice tone="info">{outsideHours} You can still open a bill and write down what a shop tells you.</Notice></div>}
 
+        {orderedAll.length > 0 && <WorkView choices={choices} show={show} searching={!!find || dueOnly} whole={whole}>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-          <form className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto" role="search">
+          {whole ? <div className="w-full sm:w-auto"><QuickFilter list="work-rows" label="Find a retailer or bill" placeholder="Shop name or invoice number" noun="bill" /></div> : <form className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto" role="search">
             <input className={inputCls + " flex-1 sm:w-80 sm:flex-none"} name="find" defaultValue={find} maxLength={80} placeholder="Shop name or invoice number" aria-label="Find a retailer or bill" />
             {dueOnly && <input type="hidden" className="hidden" name="due" value="1" />}
             <button className={ghostBtn + " min-h-11"}>Search</button>
             {(find || dueOnly) && <a className={ghostBtn + " inline-flex min-h-11 items-center"} href="/dashboard/queue">Show all</a>}
-          </form>
+          </form>}
           <Disclosure summary="How this list is ordered" className="max-w-2xl"><p>{ORDER_RULE}</p></Disclosure>
         </div>
         {dueOnly && (
@@ -201,23 +206,21 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
         )}
         {total === 0 ? (
           <div className="mt-3 rounded-2xl border border-hairline bg-surface px-5 py-8 text-sm">
-            {find || dueOnly ? <p>Nothing matches. <a className="font-semibold text-vault-gold" href="/dashboard/queue">Show all</a></p>
-              : <><p className="font-semibold">Nothing to follow up.</p><p className="mt-1 text-vault-muted">Unpaid bills appear here in order.</p>
-                <a href="/dashboard/add-records" className={`mt-3 ${primaryBtn}`}>Add retailers or invoices</a></>}
+            <p>{find || dueOnly ? "Nothing matches." : "Nothing in this list."} <a className="font-semibold text-vault-gold" href="/dashboard/queue">Show all</a></p>
           </div>
         ) : (
-          <div className="mt-6 grid gap-8">
-            {groupsShown.map(({ g, list }, first) => (
-              <section key={g} aria-labelledby={`group-${g}`} className="min-w-0">
+          <div id="work-rows" className="mt-6 grid gap-8">
+            {groupsShown.map(({ g, list }) => (
+              <section key={g} data-group={g} aria-labelledby={`group-${g}`} className="min-w-0">
                 <h2 id={`group-${g}`} className="flex items-center gap-2.5 border-b border-hairline pb-2.5 text-[1.1rem] font-bold">
                   <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${DOT[g]}`} />{GROUP_LABEL[g]}<span className="text-[0.95rem] font-normal tabular-nums text-vault-muted">{list.length < n(g) ? `${list.length} of ${n(g)} shown` : n(g)}</span>
                 </h2>
                 {/* Phones: each row becomes a stacked block; the headings go. */}
                 <table className={`${tableCls} block md:table md:table-fixed`}>
                   <colgroup className="hidden md:table-column-group">
-                    <col className="w-11" /><col /><col className="w-24" /><col className="w-44 lg:w-[15rem]" /><col className="hidden w-[16%] min-[1480px]:table-column" /><col className="w-24 xl:w-28" /><col className="w-[8.5rem]" />
+                    <col className="w-11" /><col /><col className="w-32" /><col className="w-44 lg:w-[15rem]" /><col className="hidden w-[16%] min-[1480px]:table-column" /><col className="w-24 xl:w-28" /><col className="w-[8.5rem]" />
                   </colgroup>
-                  <thead className={first === 0 ? "hidden md:table-header-group" : "hidden md:table-header-group md:[&_th]:h-0 md:[&_th]:overflow-hidden md:[&_th]:border-0 md:[&_th]:!py-0 md:[&_th]:text-[0px] md:[&_th]:leading-[0]"}>
+                  <thead className="hidden md:table-header-group">
                     <tr>
                       <th scope="col" className={`${thCls} pl-4`}><span title="Position in the whole list">#</span></th><th scope="col" className={thCls}>Retailer and bill</th><th scope="col" className={thCls}>Overdue</th>
                       <th scope="col" className={thCls}>Contact</th><th scope="col" className={`${thCls} hidden min-[1480px]:table-cell`}>History</th>
@@ -232,17 +235,18 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
                       const h = historyOf(r);
                       const wideCell = `${tdCls} md:align-middle`, cell = `${wideCell} max-md:block max-md:border-0 max-md:p-0`;
                       return (
-                        <tr key={i.id} className="group relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 items-start gap-y-1.5 border-b border-hairline py-4 hover:bg-[#fafcfb] md:table-row md:border-0 md:p-0">
+                        <tr key={i.id} data-find={`${r.shopName} ${i.number}`} className="group relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 items-start gap-y-1.5 border-b border-hairline py-4 hover:bg-[#fafcfb] md:table-row md:border-0 md:p-0 [&[hidden]]:hidden">
                           <td className={`${wideCell} hidden pl-4 text-xs text-vault-muted md:table-cell`}>{r.rank}</td>
                           <td className={cell} id={`bill-${i.id}`}>
                             <span className="flex items-center gap-3"><Avatar name={r.shopName} /><span className="min-w-0">
                             <a href={`/dashboard/shops/${i.shop_id}`} className="text-[0.98rem] font-semibold text-vault-ink hover:text-vault-goldsoft">{r.shopName}</a>
-                            <span className="block text-[0.82rem] text-vault-muted"><span className="md:hidden">{r.rank}. </span>{i.number}<span className="md:hidden"> · {dueText(r.days)}</span></span>
+                            <span className="block text-[0.82rem] text-vault-muted"><span className="md:hidden">{r.rank}. </span>{i.number}{sameShop(r) > 0 && <span className="max-md:hidden"> · {plural(sameShop(r), "more bill")} here</span>}<span className="md:hidden"> · <span className={r.days > 0 ? "font-semibold text-[#8a5200]" : "text-vault-muted"}>{r.days > 0 ? `${plural(r.days, "day")} late` : dueText(r.days).replace(/^d/, "D")}</span></span></span>
+                            <span className="md:hidden">{lateBar(r.days)}</span>
                             </span></span>
                           </td>
                           <td className={`${wideCell} hidden md:table-cell`}>
                             <span aria-hidden="true" className={r.days > 0 ? "font-semibold text-[#8a5200]" : "text-vault-muted"}>{r.days > 0 ? plural(r.days, "day") : dueText(r.days).replace(/^d/, "D")}</span>
-                            <span className="sr-only">{dueText(r.days)}</span>
+                            <span className="sr-only">{dueText(r.days)}</span>{lateBar(r.days)}
                           </td>
                           <td className={`${cell} max-md:col-start-1 max-md:self-center`}>{statusCell(r)}</td>
                           <td className={`${wideCell} hidden text-xs text-vault-muted min-[1480px]:table-cell`}>{h.past || (h.last ? "" : "—")}{h.last && <span className="block">{h.last}</span>}</td>
@@ -270,6 +274,14 @@ export default async function QueuePage({ searchParams }: { searchParams?: Promi
             <span className="text-vault-muted">Page {page} of {pages}</span>
             {page < pages ? <a className={ghostBtn + " inline-flex min-h-11 items-center"} href={link({ page: String(page + 1) })}>Next →</a> : <span />}
           </nav>
+        )}
+        </WorkView>}
+        {orderedAll.length === 0 && (
+          <div className="mt-6 rounded-2xl border border-hairline bg-surface px-5 py-10 text-center">
+            <p className="text-[1.1rem] font-bold">Nothing to follow up</p>
+            <p className="mt-1 text-vault-muted">Unpaid bills appear here in order.</p>
+            <a href="/dashboard/add-records" className={`mt-4 ${primaryBtn}`}>Add retailers or invoices</a>
+          </div>
         )}
       </Page>
     </>

@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { isRealCalendarDate } from "@/lib/importRows";
 import { parseTakaInput } from "@/lib/format";
 import { NextResponse } from "next/server";
@@ -52,7 +53,7 @@ export async function POST(req: Request) {
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
   const body = await req.json().catch(() => null);
-  const shopId = Number(body?.shopId);
+  const shopId = positiveInt(body?.shopId) ?? 0;
   const number = String(body?.number ?? "").trim();
   const amount = parseTakaInput(body?.amount);
   const dueDate = String(body?.dueDate ?? "");

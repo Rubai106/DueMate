@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import {
   runCallTurn,
@@ -61,7 +62,7 @@ export async function POST(req: Request) {
     return new NextResponse("Forbidden", { status: 403 });
   }
 
-  const invoiceId = Number(new URL(req.url).searchParams.get("invoiceId"));
+  const invoiceId = positiveInt(new URL(req.url).searchParams.get("invoiceId")) ?? 0;
   const callSid = params.CallSid ?? "";
   const callStatus = params.CallStatus ?? "";
   const speech = (params.SpeechResult ?? "").trim();

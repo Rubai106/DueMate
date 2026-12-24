@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { requireRetailer } from "@/lib/retailer-links";
 import { requireCsrf } from "@/lib/csrf";
@@ -25,7 +26,7 @@ export async function POST(req: Request) {
   const gate = ws ? await bookkeepingGate(ws.distributor_id) : { ok: false, status: 404, error: "shop not found" };
   if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
   const body = await req.json().catch(() => null);
-  const id = Number(body?.proposalId);
+  const id = positiveInt(body?.proposalId) ?? 0;
   if (!Number.isSafeInteger(id) || id <= 0 || !["confirm", "decline"].includes(body?.decision))
     return NextResponse.json({ error: "Choose the proposal and confirm or decline." }, { status: 400 });
   const r = await decideProposalAsRetailer(retailer.shopId, id, body.decision, "retailer-link");

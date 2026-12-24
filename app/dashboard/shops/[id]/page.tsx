@@ -16,22 +16,22 @@ import OurCommitments from "../../../OurCommitments";
 import RetailerContact from "../../../RetailerContact";
 import RetailerLinkPanel from "../../../RetailerLinkPanel";
 import { contactStatusForShops } from "@/lib/contact-status";
-import { Avatar, ActionLink, Card, Chip, Disclosure, Facts, Notice, Page, PageHeader, SectionLabel, StatTile, WithRail, moneyCls, secondaryBtn, tableCls, tdCls, thCls, type Tone } from "../../kit";
+import { Avatar, ActionLink, Chip, Facts, Notice, Page, PageHeader, SectionLabel, moneyCls, primaryBtn, secondaryBtn, tableCls, tdCls, thCls, type Tone } from "../../kit";
+import { Split, Tabs } from "../../charts";
+import MoneyBar from "../../MoneyBar";
+import Timeline, { type EventGroup, type ShopEvent } from "./Timeline";
 import { windowLabel } from "@/lib/contact-window";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-// v0.28.0 — identity and restrictions, position, then only the groups that
-// hold something: an empty Payments or Disputes is one quiet line, not a card.
-// Every record list is one line per row; the anchors are unchanged.
-// v0.26.0 — redesigned: status and restrictions first (chips + one
-// notice per restriction), four money tiles, then cards for invoices,
-// agreements, payments (verified / reported / bKash in flight /
-// unallocated cash), disputes and activity. Contact actions are
-// disabled — with the reason — when the retailer opted out, the number
-// is invalid, or it is outside contact hours; the server refuses the
-// same actions (lib/contact-status.ts, lib/follow-up.ts, the link route).
+// One look at the shop: who they are, what they owe and in which state, and
+// the next thing to do. Everything recorded sits in tabs below; the old
+// anchors (#invoices, #payments, #agreements, #disputes, #follow-ups,
+// #contact) open their tab. Contact actions are disabled, with the reason,
+// when the retailer opted out, the number is invalid, or it is outside
+// contact hours; the server refuses the same actions (lib/contact-status.ts,
+// lib/follow-up.ts, the link route).
 // v0.25.0 — the retailer profile: everything about one retailer in one
 // place. Money uses the same definitions as Today (lib/money.ts); every
 // record says how certain it is (verified, reported, proposed, confirmed,
@@ -40,9 +40,11 @@ const STATE_LABEL: Record<string, string> = {
   verified: "Verified", reported: "Reported — not verified", disputed: "Disputed", agreed: "Confirmed by the retailer",
   proposed: "Proposed — not confirmed", ours: "Our commitment", info: "Record", unknown: "Unknown",
 };
-const STATE_CLS: Record<string, string> = {
-  verified: "border-accent", reported: "border-[#d9a92b]", disputed: "border-[#c4453a]", agreed: "border-[#2f6fa3]",
-  proposed: "border-dashed border-[#2f6fa3]", ours: "border-[#7b5ea7]", info: "border-hairline", unknown: "border-hairline",
+const STATE_TONE: Record<string, Tone> = { verified: "ok", reported: "warn", disputed: "stop", agreed: "info", proposed: "info" };
+const EVENT_GROUP: Record<string, EventGroup> = {
+  invoice: "money", payment: "money", payment_confirmation: "money", reversal: "money", credit_note: "money", balance_confirmation: "money",
+  proposal: "promises", commitment: "promises", our_commitment: "promises", dispute: "problems",
+  follow_up: "contact", visit: "contact", contact: "contact", consent: "contact",
 };
 const PAY_STATE: Record<string, [string, string]> = {
   verified: ["Verified", "text-accent"], reported: ["Reported — not verified", "text-[#7a5500]"],
@@ -58,6 +60,11 @@ const DISPUTE_OUTCOME: Record<string, string> = { upheld: "Retailer was right", 
 // Dates inside a stored record line read like every other date on the page.
 const readable = (t: string) => t.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (d) => formatDateBD(d));
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", year: "numeric" });
+// The record keeps codes for the audit; the timeline says them in words.
+const plain = (t: string) => readable(t).replace(/^via seed-demo.*$/, "Sample permission, for practice only").replace(/\bstaff:/g, "").replace(/ · version \S+/, "").replace(/\bretailer[- ]link\b/g, "bill link").replace(/ · ai-calls\b/, "").replace(" · No blocking policy condition.", "");
+const PROMISE_EVENT: Record<string, [string, Tone]> = { "Commitment locked": ["Promise agreed", "info"], "Commitment kept": ["Promise kept", "ok"], "Commitment broken": ["Promise missed", "stop"], "Commitment expired": ["Promise missed", "stop"], "Commitment cancelled": ["Promise cancelled", "muted"] };
+const sentence = (t: string) => { const w = t.replace(/^Contact · /, "").replace(/\bretailer link\b/, "bill link"); return w.charAt(0).toUpperCase() + w.slice(1); };
+const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit" });
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 
@@ -122,125 +129,59 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
   const moved = (i: (typeof p.invoices)[number]) => origDue.get(i.id) && origDue.get(i.id) !== i.due_date.slice(0, 10)
     ? <span className="block text-xs text-vault-muted">moved from {formatDateBD(origDue.get(i.id)!)} because the delivery was late</span> : null;
   const evidence = (n: string) => `/dashboard/evidence?invoice=${encodeURIComponent(n)}`;
-  const jumps: [string, string, number | null][] = [["invoices", "Invoices", p.invoices.length], ["payments", "Payments", rec.payments.length + rec.bkashAttempts.length + rec.unallocated.length],
-    ["agreements", "Promises", rec.proposals.length + rec.commitments.length + ours.length], ["disputes", "Disputes", rec.disputes.length], ["follow-ups", "Activity", rec.followUps.length], ["contact", "Contact", null]];
-  return (
+  const latest = p.invoices.filter((i) => i.status === "OPEN" && i.remaining > 0 && i.days_overdue <= 0).sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
+  const paused = m.disputed + m.on_hold, cashHref = `/dashboard/settlement?shopId=${p.shop.id}${urgent ? `&invoiceId=${urgent.id}` : ""}#record`;
+  // Paid means verified money only; credit notes are named apart.
+  const billParts = (i: (typeof p.invoices)[number]): [Tone, number][] => [["ok", i.allocated], ["ok", i.credited], [i.status === "WRITTEN_OFF" ? "muted" : i.status !== "OPEN" ? "stop" : i.days_overdue > 0 ? "warn" : "muted", i.remaining]];
+  const billWords = (i: (typeof p.invoices)[number]) => i.allocated + i.credited === 0 ? "Nothing paid yet"
+    : [i.allocated > 0 ? `${formatTaka(i.allocated)} paid` : "", i.credited > 0 ? `${formatTaka(i.credited)} credited` : ""].filter(Boolean).join(" · ");
+  // A follow-up in the full record gets its plain outcome, who and next date
+  // from the follow-up list, where it is still in that list (the latest 50).
+  const reviewAt = new Map(rec.followUps.map((x) => [x.at, x]));
+  const CHANNEL: Record<string, string> = { phone: "phone call", visit: "shop visit", in_person: "at the office" };
+  const events: ShopEvent[] = p.timeline.map((t) => {
+    const f = t.kind === "follow_up" ? reviewAt.get(t.at) : undefined;
+    return {
+      day: day(t.at), time: clock(t.at), group: EVENT_GROUP[t.kind] ?? "other", tone: PROMISE_EVENT[t.title]?.[1] ?? STATE_TONE[t.state] ?? "muted",
+      title: t.kind === "follow_up" ? outcomeLabel(f?.result ?? t.title.replace(/^Follow-up: /, "")) : PROMISE_EVENT[t.title]?.[0] ?? sentence(t.title),
+      detail: f ? [f.invoice, f.initiatedBy === "retailer" && f.channel === "phone" ? "they phoned us" : CHANNEL[f.channel ?? ""] ?? "recorded", f.by, f.reviewOn ? `next ${formatDateBD(f.reviewOn)}` : "", f.note ?? ""].filter(Boolean).join(" · ") : plain(t.detail),
+      state: t.kind === "consent" || t.state === "info" ? "" : STATE_LABEL[t.state],
+    };
+  });
+  const none = (text: string, action?: ReactNode) => <div className="rounded-2xl bg-[#f3f7f5] px-5 py-8 text-center"><p className="text-vault-muted">{text}</p>{action && <div className="mt-4">{action}</div>}</div>;
+  const waiting: [string, number, string, string][] = [];
+  if (m.reported > 0) waiting.push(["Cash waiting to be confirmed", m.reported, "/dashboard/settlement#verify", "Check it"]);
+  if (pendingBkashTotal > 0) waiting.push(["bKash waiting to be confirmed", pendingBkashTotal, "#payments", "See it"]);
+  if (unallocatedTotal > 0) waiting.push(["Confirmed cash, no bill chosen", unallocatedTotal, `/dashboard/settlement?cash=${rec.unallocated[0].id}`, "Choose the bill"]);
+  const bills = p.invoices.length === 0 ? none("No bill yet.", <a className={primaryBtn} href={`/dashboard/add-records?shopId=${p.shop.id}#bill`}>Write the first bill</a>) : (
     <>
-      <TopBar section="retailers" hideTitle />
-      <Page>
-        <nav aria-label="Breadcrumb" className="mb-1 text-sm"><a className="inline-flex min-h-8 items-center font-medium text-vault-gold hover:text-vault-goldsoft" href="/dashboard/retailers">← Retailers</a></nav>
-
-        <PageHeader title={<span className="flex items-center gap-3"><Avatar size="lg" name={p.shop.name} /><span className="min-w-0 [overflow-wrap:anywhere]">{p.shop.name}</span></span>}
-          sub={<span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            {usable ? <span className="font-mono text-vault-ink">{p.shop.phone}</span> : p.shop.phone ? <span className="font-mono text-[#8e2318]">“{p.shop.phone}”</span> : <span>No phone</span>}
-            <span aria-hidden className="hidden sm:inline">·</span><span>Call permission: {callsLabel}</span>
-            {p.shop.route && <><span aria-hidden className="hidden sm:inline">·</span><span>{p.shop.route}{p.shop.sr ? ` (SR ${p.shop.sr})` : ""}</span></>}
-            {chips.map(([t, l]) => <Chip key={l} tone={t}>{l}</Chip>)}
-          </span>}
-          actions={<>
-            <ActionLink primary href={urgent ? `/dashboard/follow-up/${urgent.id}` : "#"} blocked={followBlocked}>Follow up</ActionLink>
-            <a className={secondaryBtn} href={`/dashboard/settlement?shopId=${p.shop.id}${urgent ? `&invoiceId=${urgent.id}` : ""}#record`}>Record cash</a>
-            <a className={secondaryBtn} href={`/dashboard/add-records?shopId=${p.shop.id}`}>Add invoice</a>
-            <a className={secondaryBtn} href={`/statement/${p.shop.id}`}>Statement</a>
-            <ActionLink href={urgent ? `/dashboard/follow-up/${urgent.id}?mode=visit` : "#"} blocked={followBlocked}>Record a visit</ActionLink>
-          </>} />
-
-        <div className="mt-4 grid gap-2 empty:hidden">
-          {contact.optedOut && (
-            <Notice tone="stop" action={urgent ? <a className="inline-flex min-h-8 items-center text-sm font-semibold" href={`/dashboard/follow-up/${urgent.id}?mode=inbound`}>They contacted us →</a> : undefined}>
-              <b>Asked not to be contacted</b>{contact.optedOutAt ? ` on ${formatDateBD(dhakaDateOf(contact.optedOutAt))}` : ""}. Calls, visits and bill links are blocked.
-            </Notice>
-          )}
-          {contact.phoneState === "invalid" && (
-            <Notice tone="warn" action={<a className="inline-flex min-h-8 items-center text-sm font-semibold" href="#contact">Correct the number →</a>}>
-              <b>Invalid phone number</b> “{p.shop.phone}”. Calls and WhatsApp are blocked until it is corrected.
-            </Notice>
-          )}
-          {hoursBlock && !contact.optedOut && <Notice tone="info">{hoursBlock.detail}</Notice>}
-          {staleBkash.length > 0 && (
-            <Notice tone="warn" action={<a className="inline-flex min-h-8 items-center text-sm font-semibold" href="/dashboard/settlement#bkash">Check on Payments →</a>}>
-              {staleBkash.length} bKash attempt{staleBkash.length === 1 ? " is" : "s are"} still marked pending on a bill that is already settled. Nothing to collect — the owner checks it.
-            </Notice>
-          )}
-        </div>
-
-        {next.length > 0 && (
-          <section aria-labelledby="next-h" className="mt-5 rounded-2xl bg-accent-deep px-5 py-4 text-white">
-            <h2 id="next-h" className="text-[0.92rem] font-medium text-accent-sun">Next step</h2>
-            <ul className="mt-0.5 grid min-w-0">{next.map((n) => <li key={n.text}><a className="inline-flex min-h-11 items-center gap-2 text-[1.08rem] font-semibold hover:text-accent-sun focus-visible:outline-accent-sun" href={n.href}>{n.text} <span aria-hidden="true">→</span></a></li>)}</ul>
-          </section>
-        )}
-
-        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <StatTile label="Owed" value={formatTaka(m.owed)} hint={`${m.open_invoices} unpaid bill${m.open_invoices === 1 ? "" : "s"}`} />
-          <StatTile label="Late" value={formatTaka(m.overdue)} tone={m.overdue > 0 ? "warn" : undefined} hint={m.disputed > 0 ? `${formatTaka(m.disputed)} disputed` : `${m.overdue_invoices} late bill${m.overdue_invoices === 1 ? "" : "s"}`} />
-          {m.reported + pendingBkashTotal > 0 && <StatTile label="Waiting to be confirmed" value={formatTaka(m.reported + pendingBkashTotal)} tone="info"
-            hint={[m.reported > 0 ? `${formatTaka(m.reported)} cash reported` : "", pendingBkashTotal > 0 ? `${formatTaka(pendingBkashTotal)} bKash in progress` : ""].filter(Boolean).join(" · ")} />}
-          {unallocatedTotal > 0 && <StatTile label="Cash not on a bill yet" value={formatTaka(unallocatedTotal)} hint="Confirmed — choose the bill" href={rec.unallocated[0] ? `/dashboard/settlement?cash=${rec.unallocated[0].id}` : undefined} tone="warn" />}
-        </div>
-
-        {/* v0.27.0: jump links to the sections below (same page, same order). */}
-        <nav aria-label="Sections" className="mt-4 flex gap-1 overflow-x-auto border-b border-hairline text-sm">
-          {jumps.map(([id, label, n]) => (
-            <a key={id} href={`#${id}`} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-t px-2 sm:px-3 font-medium text-vault-muted hover:text-vault-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vault-gold">{label}{n !== null && <span className="text-xs tabular-nums">{n}</span>}</a>
-          ))}
-        </nav>
-
-        <WithRail className="mt-5" rail={<>
-            <Card id="contact" title="Contact" chip={contact.optedOut ? <Chip tone="stop">Do not contact</Chip> : contact.phoneState === "invalid" ? <Chip tone="warn">Fix phone</Chip> : undefined}>
-              <Facts rows={[
-                ["Phone", usable ? <span className="font-mono">{p.shop.phone}</span> : p.shop.phone ? <span className="text-[#8e2318]">Invalid — “{p.shop.phone}”</span> : "None"],
-                ["Call permission", <>{callsLabel}{c.granted_by && kind === "attested" ? ` (${c.granted_by})` : ""}</>],
-                ["Contact hours", windowLabel(contact.window)],
-                ["Prefers", <>{p.shop.preferred_contact ? PREF[p.shop.preferred_contact] : "Not recorded"}{p.shop.contact_note ? ` — ${p.shop.contact_note}` : ""}</>],
-                ["Retailer’s weekly limit", role === "admin" ? (p.shop.weekly_cap ? formatTaka(p.shop.weekly_cap) : "Not set") : "Owner only"],
-                ["Credit limit", p.shop.credit_limit === null ? "Not set" : formatTaka(p.shop.credit_limit)],
-                ["Added", day(p.shop.created_at)],
-              ]} />
-              <RetailerContact shopId={p.shop.id} name={p.shop.name} phone={p.shop.phone} preferred={p.shop.preferred_contact} note={p.shop.contact_note} role={role} permission={permission} />
-            </Card>
-            <Card title="Bill link" className="self-start" chip={reachBlocked ? <Chip tone={contact.optedOut ? "stop" : "muted"}>{contact.optedOut ? "Blocked" : "Not now"}</Chip> : undefined}>
-              {reachBlocked ? (
-                <p className="text-sm text-vault-muted">{reachBlocked} The link cannot be made or sent{contact.optedOut ? "" : " until contact hours open"}.</p>
-              ) : (
-                <>
-                  <p className="text-sm text-vault-muted">Private, one use, 24 hours. The retailer sees their bills and answers proposals.</p>
-                  <RetailerLinkPanel shops={[{ id: p.shop.id, name: p.shop.name, phone: p.shop.phone }]} />
-                </>
-              )}
-            </Card>
-          </>}>
-          <Card id="invoices" title="Invoices" className="overflow-hidden" chip={<Chip tone={m.open_invoices ? "warn" : "ok"}>{m.open_invoices} unpaid</Chip>}>
-            {p.invoices.length === 0 ? <p className="text-sm text-vault-muted">No invoices yet.</p> : (
-              <div className="-mx-4 -my-3">
-                <ul className="divide-y divide-hairline text-sm sm:hidden">
-                  {p.invoices.map((i) => (
-                    <li key={i.id} className="grid gap-1 px-4 py-2.5">
-                      <span className="flex items-center justify-between gap-3"><a className="inline-flex min-h-8 min-w-0 items-center font-semibold [overflow-wrap:anywhere] hover:text-vault-goldsoft" href={evidence(i.number)}>{i.number}</a><span className={`shrink-0 font-semibold ${moneyCls}`}>{formatTaka(i.remaining)}</span></span>
-                      <span className="flex flex-wrap items-center justify-between gap-2 text-xs text-vault-muted"><span>Due {formatDateBD(i.due_date)}{i.remaining !== i.amount && <> · bill {formatTaka(i.amount)}</>}{moved(i)}</span>{invoiceStatus(i)}</span>
-                    </li>))}
-                </ul>
-                <table className={`${tableCls} hidden sm:table`}>
-                  <thead><tr>
-                    <th scope="col" className={`${thCls} pl-4`}>Invoice</th><th scope="col" className={thCls}>Due</th><th scope="col" className={thCls}>Status</th>
-                    <th scope="col" className={`${thCls} text-right`}>Amount</th><th scope="col" className={`${thCls} text-right`}>Paid + credited</th>
-                    <th scope="col" className={`${thCls} pr-4 text-right`}>Remaining</th></tr></thead>
-                  <tbody>{p.invoices.map((i) => (
-                    <tr key={i.id} className="[&:last-child>td]:border-b-0 hover:bg-[#f7f9f8] [&>td]:align-middle">
-                      <td className={`${tdCls} whitespace-nowrap pl-4`}><a className="inline-flex min-h-6 items-center font-medium text-vault-gold hover:text-vault-goldsoft" href={evidence(i.number)}>{i.number}</a></td>
-                      <td className={tdCls}><span className="whitespace-nowrap">{formatDateBD(i.due_date)}</span>{moved(i)}</td>
-                      <td className={tdCls}>{invoiceStatus(i)}</td>
-                      <td className={`${tdCls} whitespace-nowrap ${moneyCls}`}>{formatTaka(i.amount)}</td>
-                      <td className={`${tdCls} whitespace-nowrap ${moneyCls}`}>{formatTaka(i.allocated + i.credited)}</td>
-                      <td className={`${tdCls} whitespace-nowrap pr-4 font-semibold ${moneyCls}`}>{formatTaka(i.remaining)}</td>
-                    </tr>))}</tbody>
-                </table>
-              </div>
-            )}
-          </Card>
-
-          {hasPayments && (
-            <Card id="payments" title="Payments" chip={pendingBkash.length ? <Chip tone="info">{pendingBkash.length} bKash pending</Chip> : undefined}>
+      <ul className="-mt-2 divide-y divide-hairline sm:hidden">
+        {p.invoices.map((i) => (
+          <li key={i.id} className="grid gap-2 py-3.5">
+            <span className="flex items-center justify-between gap-3"><a className="inline-flex min-h-11 min-w-0 items-center font-semibold [overflow-wrap:anywhere] hover:text-vault-goldsoft" href={evidence(i.number)}>{i.number}</a><span className={`shrink-0 text-[1.05rem] font-semibold ${moneyCls}`}>{formatTaka(i.remaining)}</span></span>
+            <MoneyBar of={i.amount} parts={billParts(i)} />
+            <span className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5 text-[0.82rem] text-vault-muted"><span>{billWords(i)}{i.remaining !== i.amount && <> · of {formatTaka(i.amount)}</>}<span className="block">Due {formatDateBD(i.due_date)}</span>{moved(i)}</span>{invoiceStatus(i)}</span>
+          </li>))}
+      </ul>
+      <table className={`${tableCls} hidden sm:table`}>
+        <caption className="sr-only">Bills, unpaid first. The bar shows how much of each bill is paid.</caption>
+        <thead><tr>
+          <th scope="col" className={`${thCls} pl-0`}>Bill</th><th scope="col" className={thCls}>Due</th><th scope="col" className={thCls}>State</th>
+          <th scope="col" className={`${thCls} w-[30%]`}>Paid and still owed</th><th scope="col" className={`${thCls} text-right`}>Bill amount</th>
+          <th scope="col" className={`${thCls} pr-0 text-right`}>Still owed</th></tr></thead>
+        <tbody>{p.invoices.map((i) => (
+          <tr key={i.id} className="[&:last-child>td]:border-b-0 hover:bg-[#f7f9f8] [&>td]:align-middle">
+            <td className={`${tdCls} whitespace-nowrap pl-0`}><a className="inline-flex min-h-10 items-center text-[0.95rem] font-semibold hover:text-vault-goldsoft" href={evidence(i.number)}>{i.number}</a></td>
+            <td className={tdCls}><span className="whitespace-nowrap">{formatDateBD(i.due_date)}</span>{moved(i)}</td>
+            <td className={tdCls}>{invoiceStatus(i)}</td>
+            <td className={tdCls}><MoneyBar of={i.amount} parts={billParts(i)} /><span className="mt-1.5 block text-[0.82rem] text-vault-muted">{billWords(i)}</span></td>
+            <td className={`${tdCls} whitespace-nowrap ${moneyCls}`}>{formatTaka(i.amount)}</td>
+            <td className={`${tdCls} whitespace-nowrap pr-0 text-[0.98rem] font-semibold ${moneyCls}`}>{formatTaka(i.remaining)}</td>
+          </tr>))}</tbody>
+      </table>
+    </>
+  );
+  const payments = !hasPayments ? none("No payment recorded yet.") : (
               <div className="grid gap-5">
                 {rec.bkashAttempts.length > 0 && (
                   <Group title="bKash payments started by the retailer" note="Started is not paid: only “Confirmed by bKash” changes the balance.">
@@ -266,10 +207,8 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
                   </Group>
                 )}
               </div>
-            </Card>
-          )}
-
-          <Card id="agreements" title="Promises to pay">
+  );
+  const promises = (
             <div className="grid gap-5">
               {rec.proposals.length + rec.commitments.length === 0 && <p className="text-sm text-vault-muted">No promise to pay yet.</p>}
               {rec.proposals.length > 0 && (
@@ -283,7 +222,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
                 <Group title="Agreed dates">
                   {rec.commitments.slice(0, 10).map((x) => (
                     <Line key={x.id} amount={x.amount} what={<>by {formatDateBD(x.date)}</>} date={x.invoice}
-                      end={<Chip tone={x.status === "LOCKED" && x.date < todayISO ? "warn" : x.status === "KEPT" ? "ok" : x.status === "BROKEN" ? "stop" : x.status === "REVIEW" ? "info" : "muted"}>
+                      end={<Chip tone={x.status === "LOCKED" && x.date < todayISO ? "warn" : x.status === "KEPT" ? "ok" : x.status === "BROKEN" ? "stop" : x.status === "REVIEW" || x.status === "LOCKED" ? "info" : "muted"}>
                         {x.status === "LOCKED" && x.date < todayISO ? "Date passed — not paid" : x.status === "REVIEW" ? "Under review after a later decision" : PROMISE_STATE[x.status] ?? x.status}</Chip>} />))}
                 </Group>
               )}
@@ -291,11 +230,10 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
                 invoices={p.invoices.filter((i) => i.remaining > 0).map((i) => ({ id: i.id, number: i.number }))}
                 users={users.filter((u) => u.active === 1 && u.role !== "sr").map((u) => ({ id: u.id, username: u.username }))} />
             </div>
-          </Card>
-
-          {rec.disputes.length > 0 && (
-            <Card id="disputes" title="Disputes" chip={openDisputes.length ? <Chip tone="stop">{openDisputes.length} open</Chip> : undefined}
-              actions={openDisputes.length ? <a className="text-sm font-semibold text-vault-gold hover:text-vault-goldsoft" href="/dashboard/disputes">Open cases →</a> : undefined}>
+  );
+  const problems = rec.disputes.length === 0 ? none("No problem reported on this shop’s bills.") : (
+    <>
+      {openDisputes.length > 0 && <a className={`mb-3 ${secondaryBtn}`} href="/dashboard/disputes">Open cases →</a>}
               <ul className="-my-1 divide-y divide-hairline text-sm">
                 {rec.disputes.map((d) => (
                   <li key={d.id} className="py-2.5">
@@ -307,41 +245,121 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
                     {d.decision && <p className="mt-0.5 max-w-3xl">Decision{d.decidedAt ? ` (${formatDateBD(dhakaDateOf(d.decidedAt))})` : ""}: {decisionTextWithoutOutcome(d.decision)}</p>}
                   </li>))}
               </ul>
-            </Card>
-          )}
+    </>
+  );
+  const contactTab = (
+    <div className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-2">
+      <section aria-labelledby="contact-h"><h2 id="contact-h" className="mb-3 flex items-center gap-2 text-[1.05rem] font-bold">How to reach them {contact.optedOut ? <Chip tone="stop">Do not contact</Chip> : contact.phoneState === "invalid" ? <Chip tone="warn">Fix phone</Chip> : null}</h2>
+              <Facts rows={[
+                ["Phone", usable ? <span className="font-mono">{p.shop.phone}</span> : p.shop.phone ? <span className="text-[#8e2318]">Invalid — “{p.shop.phone}”</span> : "None"],
+                ["Call permission", <>{callsLabel}{c.granted_by && kind === "attested" ? ` (${c.granted_by})` : ""}</>],
+                ["Contact hours", windowLabel(contact.window)],
+                ["Prefers", <>{p.shop.preferred_contact ? PREF[p.shop.preferred_contact] : "Not recorded"}{p.shop.contact_note ? ` — ${p.shop.contact_note}` : ""}</>],
+                ["Retailer’s weekly limit", role === "admin" ? (p.shop.weekly_cap ? formatTaka(p.shop.weekly_cap) : "Not set") : "Owner only"],
+                ["Credit limit", p.shop.credit_limit === null ? "Not set" : formatTaka(p.shop.credit_limit)],
+                ["Added", day(p.shop.created_at)],
+              ]} />
+              <RetailerContact shopId={p.shop.id} name={p.shop.name} phone={p.shop.phone} preferred={p.shop.preferred_contact} note={p.shop.contact_note} role={role} permission={permission} />
+      </section>
+      <Block title="Bill link" chip={reachBlocked ? <Chip tone={contact.optedOut ? "stop" : "muted"}>{contact.optedOut ? "Blocked" : "Not now"}</Chip> : undefined}>
+              {reachBlocked ? (
+                <p className="text-sm text-vault-muted">{reachBlocked} The link cannot be made or sent{contact.optedOut ? "" : " until contact hours open"}.</p>
+              ) : (
+                <>
+                  <p className="text-sm text-vault-muted">Private, one use, 24 hours. The retailer sees their bills and answers proposals.</p>
+                  <RetailerLinkPanel shops={[{ id: p.shop.id, name: p.shop.name, phone: p.shop.phone }]} />
+                </>
+              )}
+      </Block>
+    </div>
+  );
+  return (
+    <>
+      <TopBar section="retailers" hideTitle />
+      <Page>
+        <nav aria-label="Breadcrumb" className="mb-1 text-sm"><a className="inline-flex min-h-8 items-center font-medium text-vault-gold hover:text-vault-goldsoft" href="/dashboard/retailers">← Retailers</a></nav>
 
-          {(!hasPayments || rec.disputes.length === 0) && (
-            <div className="grid gap-x-8 rounded-xl border border-hairline bg-surface px-4 py-1 text-sm shadow-card sm:flex sm:flex-wrap">
-              {!hasPayments && <section id="payments" aria-labelledby="payments-h" className="flex min-h-10 scroll-mt-4 items-center gap-2"><h2 id="payments-h" className="font-semibold">Payments</h2><span className="text-vault-muted">None recorded</span></section>}
-              {rec.disputes.length === 0 && <section id="disputes" aria-labelledby="disputes-h" className="flex min-h-10 scroll-mt-4 items-center gap-2"><h2 id="disputes-h" className="font-semibold">Disputes</h2><span className="text-vault-muted">None</span></section>}
-            </div>
-          )}
+        <PageHeader title={<span className="flex items-center gap-3"><Avatar size="lg" name={p.shop.name} /><span className="min-w-0 [overflow-wrap:anywhere]">{p.shop.name}</span></span>}
+          sub={<span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {usable ? <span className="font-mono text-vault-ink">{p.shop.phone}</span> : p.shop.phone ? <span className="font-mono text-[#8e2318]">“{p.shop.phone}”</span> : <span>No phone</span>}
+            <span aria-hidden className="hidden sm:inline">·</span><span>Call permission: {callsLabel}</span>
+            {p.shop.route && <><span aria-hidden className="hidden sm:inline">·</span><span>{p.shop.route}{p.shop.sr ? ` (SR ${p.shop.sr})` : ""}</span></>}
+            {chips.map(([t, l]) => <Chip key={l} tone={t}>{l}</Chip>)}
+          </span>}
+          actions={<div className="flex flex-wrap gap-2 max-sm:[&>*]:!px-2.5 max-sm:[&>*]:!text-[0.85rem]">
+            <a className={secondaryBtn} href={`/dashboard/add-records?shopId=${p.shop.id}`}>Add invoice</a>
+            <a className={secondaryBtn} href={`/statement/${p.shop.id}`}>Statement</a>
+            <ActionLink href={urgent ? `/dashboard/follow-up/${urgent.id}?mode=visit` : "#"} blocked={followBlocked}>Record a visit</ActionLink>
+          </div>} />
 
-          <Card id="follow-ups" title={<span id="activity">Activity</span>}>
-            {rec.followUps.length === 0 ? <p className="text-sm text-vault-muted">No follow-up recorded yet.</p> : (
-              <ul className="-mt-1 divide-y divide-hairline text-sm">
-                {rec.followUps.slice(0, 10).map((x) => (
-                  <li key={x.id} className="grid gap-x-4 gap-y-0.5 py-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-                    <span><b className="font-semibold">{outcomeLabel(x.result)}</b> · {x.invoice} <span className="text-vault-muted">· {x.channel === "phone" ? (x.initiatedBy === "retailer" ? "they phoned us" : "phone call") : x.channel === "visit" ? "shop visit" : x.channel === "in_person" ? "at the office" : "recorded"} · {x.by}</span>{x.reviewOn ? ` · next ${formatDateBD(x.reviewOn)}` : ""}</span>
-                    <span className="text-xs text-vault-muted sm:text-right sm:leading-5">{when(x.at)}</span>
-                    {x.note && <p className="max-w-3xl text-vault-muted">{x.note}</p>}
-                  </li>))}
-              </ul>
+        <div className="mt-4 grid gap-2 empty:hidden">
+          {contact.optedOut && (
+            <Notice tone="stop" action={urgent ? <a className="inline-flex min-h-8 items-center text-sm font-semibold" href={`/dashboard/follow-up/${urgent.id}?mode=inbound`}>They contacted us →</a> : undefined}>
+              <b>Asked not to be contacted</b>{contact.optedOutAt ? ` on ${formatDateBD(dhakaDateOf(contact.optedOutAt))}` : ""}. Calls, visits and bill links are blocked.
+            </Notice>
+          )}
+          {contact.phoneState === "invalid" && (
+            <Notice tone="warn" action={<a className="inline-flex min-h-8 items-center text-sm font-semibold" href="#contact">Correct the number →</a>}>
+              <b>Invalid phone number</b> “{p.shop.phone}”. Calls and WhatsApp are blocked until it is corrected.
+            </Notice>
+          )}
+          {hoursBlock && !contact.optedOut && <Notice tone="info">{hoursBlock.detail}</Notice>}
+          {staleBkash.length > 0 && (
+            <Notice tone="warn" action={<a className="inline-flex min-h-8 items-center text-sm font-semibold" href="/dashboard/settlement#bkash">Check on Payments →</a>}>
+              {staleBkash.length} bKash attempt{staleBkash.length === 1 ? " is" : "s are"} still marked pending on a bill that is already settled. Nothing to collect — the owner checks it.
+            </Notice>
+          )}
+        </div>
+
+        <section aria-label="Balance and next step" className="mt-5 grid rounded-2xl border border-hairline lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+          <div className="min-w-0 p-5 sm:p-6">
+            <h2 className="text-sm text-vault-muted">Owed</h2>
+            <p className="font-mono text-[2.3rem] font-bold leading-tight tracking-[-0.035em] tabular-nums">{formatTaka(m.owed)}</p>
+            <p className="text-sm text-vault-muted">{m.open_invoices === 0 ? "No unpaid bill" : `${m.open_invoices} unpaid bill${m.open_invoices === 1 ? "" : "s"}${m.overdue_invoices > 0 ? `, ${m.overdue_invoices} late` : ""}`}</p>
+            {m.owed > 0 && <div className="mt-4"><Split parts={[
+              { key: "late", label: "Late", value: m.overdue, tone: "warn" as Tone, href: "#invoices" },
+              { key: "notdue", label: "Not due yet", value: m.collectible - m.overdue, tone: "muted" as Tone, href: "#invoices" },
+              { key: "paused", label: "Disputed or on hold", value: paused, tone: "stop" as Tone, href: openDisputes.length ? "#disputes" : "#invoices" },
+            ].filter((x) => x.value > 0)} /></div>}
+            {waiting.length > 0 && (
+              <div className="mt-3 border-t border-hairline pt-3">
+                <h3 className="text-sm font-semibold">Not taken off the balance yet</h3>
+                <ul>{waiting.map(([label, n, href, go]) => <li key={label}><a href={href} className="flex min-h-11 flex-wrap items-center gap-x-3 text-[0.92rem] hover:text-vault-gold"><span className="min-w-0 flex-1">{label}</span><span className="font-mono font-semibold tabular-nums">{formatTaka(n)}</span><span className="font-semibold text-vault-gold">{go} →</span></a></li>)}</ul>
+              </div>
             )}
-            <div id="timeline" className="mt-1 scroll-mt-4">
-              <Disclosure summary={`Full record (${p.timeline.length} ${p.timeline.length === 1 ? "entry" : "entries"})`}>
-                <ol className="space-y-2 text-vault-ink">{p.timeline.map((t, k) => (
-                  <li key={k} className={`border-l-4 pl-3 ${STATE_CLS[t.state] ?? "border-hairline"}`}>
-                    <p><span className="font-semibold">{t.title}</span> <span className="text-xs text-vault-muted">· {t.kind === "consent" ? "Permission" : STATE_LABEL[t.state]} · {when(t.at)}</span></p>
-                    <p className="text-vault-muted">{readable(t.detail)}</p>
-                  </li>))}</ol>
-              </Disclosure>
+          </div>
+          <div className="flex min-w-0 flex-col border-t border-hairline p-5 sm:p-6 lg:border-l lg:border-t-0">
+            <h2 id="next-h" className="text-sm text-vault-muted">Next step</h2>
+            {next.length > 0 ? (
+              <ul className="mt-1 grid gap-1">{next.map((n) => (
+                <li key={n.text} className="text-[1.1rem] font-semibold leading-snug">{n.href.startsWith("/dashboard/follow-up/") ? n.text
+                  : <a className="block py-2 hover:text-vault-gold" href={n.href}>{n.text} <span aria-hidden="true" className="text-vault-gold">→</span></a>}</li>))}</ul>
+            ) : <p className="mt-1 text-[1.1rem] font-semibold leading-snug">{followBlocked && m.owed > 0 ? followBlocked : latest ? `Nothing is late. ${latest.number} is due ${formatDateBD(latest.due_date)}.` : p.invoices.length ? "Nothing to do. This shop owes nothing you can ask for now." : "Write down this shop’s first bill."}</p>}
+            <div className="mt-auto flex flex-wrap gap-2 pt-5 [&>*]:flex-1 [&>*]:whitespace-nowrap">
+              {p.invoices.length === 0 ? <a className={primaryBtn} href={`/dashboard/add-records?shopId=${p.shop.id}#bill`}>Write a bill</a> : <>
+                <ActionLink primary href={urgent ? `/dashboard/follow-up/${urgent.id}` : "#"} blocked={followBlocked}>Follow up</ActionLink>
+                <a className={secondaryBtn} href={cashHref}>Write down cash</a>
+              </>}
             </div>
-          </Card>
-        </WithRail>
+          </div>
+        </section>
+
+        <div className="mt-7"><Tabs label="Sections" tabs={[
+          { id: "invoices", label: "Bills", count: p.invoices.length, content: bills },
+          { id: "payments", label: "Payments", count: rec.payments.length + rec.bkashAttempts.length + rec.unallocated.length, content: payments },
+          { id: "agreements", label: "Promises", count: rec.proposals.length + rec.commitments.length + ours.length, content: promises },
+          { id: "disputes", label: "Problems", count: rec.disputes.length, content: problems },
+          { id: "follow-ups", label: "Activity", count: p.timeline.length, content: <div id="activity"><div id="timeline">{events.length ? <Timeline events={events} /> : none("Nothing has happened with this shop yet.")}</div></div> },
+          { id: "contact", label: "Contact", content: contactTab },
+        ]} /></div>
       </Page>
     </>
   );
+}
+
+/** A titled half of the Contact tab. */
+function Block({ title, chip, children }: { title: string; chip?: ReactNode; children: ReactNode }) {
+  return <section aria-label={title}><h2 className="mb-3 flex items-center gap-2 text-[1.05rem] font-bold">{title} {chip}</h2>{children}</section>;
 }
 
 /** A labelled group of record lines inside a card — no box of its own. */

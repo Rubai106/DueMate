@@ -86,7 +86,7 @@ test("8: named money tables have no mobile min-width clipping", () => {
   assert.match(src("app/dashboard/retailers/page.tsx"), /hidden whitespace-nowrap pr-4 min-\[1400px\]:table-cell`\}>Last contact/); // v0.28.0: shown when there is room
   // v0.28.0: phones get stacked rows with the whole amount, not a table.
   assert.match(src("app/dashboard/retailers/page.tsx"), /<ul className="[^"]*sm:hidden">[\s\S]*formatTaka\(r\.p\.owed\)[\s\S]*hidden border-t border-hairline sm:table/);
-  assert.match(src("app/dashboard/shops/[id]/page.tsx"), /<ul className="[^"]*sm:hidden">[\s\S]*formatTaka\(i\.remaining\)[\s\S]*hidden sm:table`[\s\S]*Paid \+ credited/); // v0.28.0: stacked on phones, every column from sm
+  assert.match(src("app/dashboard/shops/[id]/page.tsx"), /<ul className="[^"]*sm:hidden">[\s\S]*formatTaka\(i\.remaining\)[\s\S]*hidden sm:table`[\s\S]*Paid and still owed/); // v0.28.0: stacked on phones, every column from sm
   assert.match(src("app/dashboard/close-out/page.tsx"), /\[overflow-wrap:anywhere\]/);
 });
 
@@ -122,14 +122,15 @@ test("10: disputes legacy panel collapsed unless human review waits, duplicate s
 
 test("10: profile money rail drops zero rows and repeated definitions", () => {
   const profile = src("app/dashboard/shops/[id]/page.tsx");
-  // v0.26.0: the money rail became four fixed tiles (owed, overdue,
-  // pending — not counted, unallocated cash); no per-row definitions.
-  assert.match(profile, /<StatTile label="Owed"/);
-  assert.match(profile, /<StatTile label="Waiting to be confirmed"/);
+  // One balance panel: owed, split by state, with zero parts left out. Money
+  // that is not verified or not on a bill is listed apart and says so.
+  assert.match(profile, />Owed<\/h2>[\s\S]*\{formatTaka\(m\.owed\)\}/);
+  assert.match(profile, /value: m\.collectible - m\.overdue[\s\S]*\.filter\(\(x\) => x\.value > 0\)/);
+  assert.match(profile, /Not taken off the balance yet/);
+  assert.match(profile, /"Cash waiting to be confirmed", m\.reported/);
   assert.doesNotMatch(profile, /<dt title=\{help\}>\{label\}<span/);
-  // invoices before the rail on mobile
-  // v0.28.0: the shared WithRail frame renders the rail after the main column.
-  assert.match(profile, /<WithRail className="mt-5" rail=/);
+  // The rail became the last tab: bills open first, contact is last.
+  assert.match(profile, /<Tabs label="Sections" tabs=\{\[\s*\{ id: "invoices"[\s\S]*id: "contact"/);
   assert.match(src("app/dashboard/kit.tsx"), /<div className="grid min-w-0 gap-5">\{children\}<\/div>\s*<aside className="grid min-w-0/);
 });
 

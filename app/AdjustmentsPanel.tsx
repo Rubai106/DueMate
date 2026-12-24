@@ -5,7 +5,8 @@ import { csrfHeaders } from "@/lib/csrf-client";
 import { ghostBtn, goldBtn, inputCls } from "@/lib/ui";
 import { formatTaka, parseTakaInput, takaDigits } from "@/lib/format";
 import { formatDateBD } from "@/lib/dates";
-import { Card, Chip, Disclosure, type Tone } from "./dashboard/kit";
+import BillBar from "./BillBar";
+import { Avatar, Chip, Disclosure, SettingRow, type Tone } from "./dashboard/kit";
 import SideSheet, { OpenSheet } from "./dashboard/SideSheet";
 
 // v0.22.0 — prepare, submit, approve and reject credit notes. Every
@@ -16,6 +17,8 @@ export interface AdjustmentView {
   id: number; reference: string; category: string; description: string; quantity: string | null; amount: number;
   reason: string; supportingRef: string; status: string; invoiceNumber: string; shopName: string; createdBy: string;
   decidedBy: string | null; decisionNote: string; createdAt: string; decidedAt: string | null;
+  /** What the bill owes now; only for a note that has not changed it yet. */
+  owes: number | null;
 }
 interface Found { id: number; number: string; shop_name: string; amount: number; credited_total: number; allocated_total: number; collectible: number; pending_adjustments: number; status: string }
 
@@ -26,6 +29,7 @@ export const CATEGORY_LABEL: Record<string, string> = {
 const STATUS_LABEL: Record<string, string> = { draft: "Draft", submitted: "Waiting for approval", approved: "Approved", rejected: "Rejected", withdrawn: "Withdrawn" };
 
 const STATUS_TONE: Record<string, Tone> = { draft: "muted", submitted: "warn", approved: "ok", rejected: "stop", withdrawn: "muted" };
+const VIEWS = ["submitted", "draft", "approved", "rejected", "withdrawn"];
 const OFFLINE = "Couldn't reach the server — check the connection and look at the list before trying again.";
 
 async function post(url: string, body: unknown) {
@@ -58,7 +62,8 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
   const busy = saving || refreshing;
   const [finding, setFinding] = useState(false);
   const [deciding, setDeciding] = useState<number | null>(null);
-  const [filter, setFilter] = useState("submitted");
+  // Open on what needs a decision, or else on something there is to see.
+  const [filter, setFilter] = useState(() => VIEWS.find((v) => rows.some((a) => a.status === v)) ?? "all");
   const [notes, setNotes] = useState<Record<number, string>>({});
 
   async function search() {
@@ -109,6 +114,7 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
   const overBalance = !!picked && form.amount !== "" && noteAmount > remainingOf(picked);
   const shown = rows.filter((a) => filter === "all" || a.status === filter);
   const countOf = (status: string) => rows.filter((a) => a.status === status).length;
+  const tabs = [...VIEWS.filter((v) => v === "submitted" || v === "approved" || v === filter || countOf(v) > 0), "all"];
   const filterLabel = filter === "all" ? "All" : STATUS_LABEL[filter] ?? filter;
 
   const answer = (at: "form" | "list" | "policy", cls = "") => (
@@ -124,21 +130,27 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
 
   return (
     <div className="mt-6 grid gap-8">
-      <section className="min-w-0" aria-labelledby="notes-list">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-2.5">
-          <h2 id="notes-list" className="text-[1.1rem] font-bold">Credit notes — {filterLabel} ({shown.length} · {formatTaka(shown.reduce((sum, a) => sum + a.amount, 0))})</h2>
-          <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-sm font-medium">Show
-            <select className={inputCls + " !w-auto"} value={filter} onChange={(e) => setFilter(e.target.value)}>
-              <option value="submitted">Waiting for approval ({countOf("submitted")})</option><option value="draft">Drafts ({countOf("draft")})</option>
-              <option value="approved">Approved ({countOf("approved")})</option><option value="rejected">Rejected ({countOf("rejected")})</option><option value="all">All ({rows.length})</option>
-            </select>
-          </label>
-          {canPrepare && <OpenSheet event="duemate:new-note" className={goldBtn + " min-h-11"}>New credit note</OpenSheet>}
-          </div>
-        </header>
+      {rows.length === 0 && (
+        <section className="rounded-2xl border border-hairline bg-surface p-5 sm:p-6">
+          <h2 className="text-[1.1rem] font-bold">No credit notes yet</h2>
+          <p className="mt-1 max-w-xl text-[0.95rem] text-vault-muted">Goods came back, or you gave a discount? Write a note, and the bill goes down once it is approved.</p>
+          {canPrepare && <OpenSheet event="duemate:new-note" className={goldBtn + " mt-4 min-h-11"}>New credit note</OpenSheet>}
+          {answer("list", "mt-3")}
+        </section>)}
+      {rows.length > 0 && <section className="min-w-0" aria-labelledby="notes-list">
+        <h2 id="notes-list" className="sr-only">Credit notes — {filterLabel} ({shown.length} · {formatTaka(shown.reduce((sum, a) => sum + a.amount, 0))})</h2>
+        <div role="tablist" aria-label="Credit notes by status" className="flex gap-1 overflow-x-auto border-b border-hairline [scrollbar-width:none]"
+          onKeyDown={(e) => { const k = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!k) return; e.preventDefault(); const n = tabs[(tabs.indexOf(filter) + k + tabs.length) % tabs.length]; setFilter(n); document.getElementById(`notes-${n}`)?.focus(); }}>
+          {tabs.map((v) => { const list = rows.filter((a) => v === "all" || a.status === v); return (
+            <button key={v} id={`notes-${v}`} type="button" role="tab" aria-selected={filter === v} aria-controls="notes-panel" tabIndex={filter === v ? 0 : -1} onClick={() => setFilter(v)}
+              className={`-mb-px inline-flex min-h-14 flex-col items-start justify-center whitespace-nowrap border-b-2 px-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vault-gold ${filter === v ? "border-vault-gold text-vault-gold" : "border-transparent text-vault-muted hover:text-vault-ink"}`}>
+              <span className="text-[0.95rem] font-semibold">{v === "all" ? "All" : STATUS_LABEL[v]} <span className="font-normal tabular-nums">{list.length}</span></span>
+              <span className="font-mono text-[0.82rem] tabular-nums">{formatTaka(list.reduce((n, a) => n + a.amount, 0))}</span>
+            </button>); })}
+        </div>
+        <div id="notes-panel" role="tabpanel" aria-labelledby={`notes-${filter}`}>
         {answer("list", "mt-3")}
-        {shown.length === 0 ? <p className="py-6 text-[0.95rem] text-vault-muted">No credit notes are {filterLabel.toLowerCase()}. {countOf("approved") > 0 && filter !== "approved" ? `There ${countOf("approved") === 1 ? "is 1 approved note" : `are ${countOf("approved")} approved notes`} — choose “Approved” above to see ${countOf("approved") === 1 ? "it" : "them"}.` : "Choose another view above to see other notes."}</p> : (
+        {shown.length === 0 ? <p className="py-6 text-[0.95rem] text-vault-muted">No credit notes are {filterLabel.toLowerCase()}.</p> : (
           <ul className="divide-y divide-hairline">
             {shown.map((a) => {
               const own = a.createdBy === meUsername;
@@ -146,15 +158,17 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
               const open = deciding === a.id;
               return (
                 <li key={a.id} className="py-4">
-                  <div className="flex flex-wrap items-start gap-x-4 gap-y-2 text-sm">
-                    <div className="min-w-0 flex-1 basis-64 [overflow-wrap:anywhere]">
-                      <p id={`note-${a.id}`} className="font-semibold">{a.shopName} · {a.invoiceNumber}</p>
-                      <p>{CATEGORY_LABEL[a.category] ?? a.category}: {a.description}{a.quantity ? ` (qty ${Number(a.quantity)})` : ""} — {a.reason}{a.supportingRef ? ` · ref ${a.supportingRef}` : ""}</p>
-                      <p className="mt-0.5 text-xs text-vault-muted">{a.reference} · {own ? "you" : a.createdBy}, {formatDateBD(new Date(a.createdAt).toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" }))}{a.decidedBy ? ` · ${STATUS_LABEL[a.status] ?? a.status} by ${a.decidedBy}` : ""}{a.decisionNote ? ` — “${a.decisionNote}”` : ""}</p>
-                      {canApprove && a.status === "submitted" && own && !mayDecide && <p className="mt-1 text-xs text-vault-muted">You prepared this note, so someone else approves it.</p>}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+                    <Avatar name={a.shopName} />
+                    <div className="min-w-0 flex-1 basis-44 [overflow-wrap:anywhere] sm:basis-64">
+                      <p id={`note-${a.id}`} className="text-[0.98rem] font-semibold">{a.shopName} · {a.invoiceNumber}</p>
+                      <p className="text-[0.92rem]"><span className="font-medium">{CATEGORY_LABEL[a.category] ?? a.category}</span>: {a.description}{a.quantity ? ` (qty ${Number(a.quantity)})` : ""} — {a.reason}{a.supportingRef ? ` · ref ${a.supportingRef}` : ""}</p>
+                      <p className="mt-0.5 text-[0.85rem] text-vault-muted">{a.reference} · {own ? "you" : a.createdBy}, {formatDateBD(new Date(a.createdAt).toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" }))}{a.decidedBy ? ` · ${STATUS_LABEL[a.status] ?? a.status} by ${a.decidedBy}` : ""}{a.decisionNote ? ` — “${a.decisionNote}”` : ""}</p>
+                      {canApprove && a.status === "submitted" && own && !mayDecide && <p className="mt-1 text-[0.85rem] text-vault-muted">You prepared this note, so someone else approves it.</p>}
                     </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1">
-                      <b className="text-base font-semibold tabular-nums">{formatTaka(a.amount)}</b>
+                    {a.owes !== null && a.owes >= a.amount && <BillBar className="w-full sm:w-64" owes={a.owes} less={a.amount} kind="credit" then="after approval" />}
+                    <div className="flex shrink-0 flex-col items-end gap-1 max-sm:order-first max-sm:w-full max-sm:flex-row-reverse max-sm:justify-between sm:w-28">
+                      <b className="font-mono text-[1.1rem] font-semibold tabular-nums">{formatTaka(a.amount)}</b>
                       {(filter === "all" || !mayDecide) && <Chip tone={STATUS_TONE[a.status] ?? "muted"}>{STATUS_LABEL[a.status] ?? a.status}</Chip>}
                     </div>
                     {(mayDecide || ((a.status === "draft" || a.status === "submitted") && own)) && (
@@ -180,23 +194,24 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
             })}
           </ul>
         )}
-        <div className="border-t border-hairline pt-1.5">
-          <Disclosure summary="What a credit note changes"><p className="max-w-3xl pb-2">For returns, damaged or expired goods, schemes and discounts. The bill keeps its original amount, and collections are not increased. {rule}</p></Disclosure>
         </div>
-      </section>
-      <div className="max-w-xl">
-      {isOwner ? (
-        <Card id="policy" title="Who approves credit notes">
-          <fieldset disabled={busy} className="grid text-sm">
+      </section>}
+      <div>
+          <Disclosure summary="What a credit note changes"><p className="max-w-3xl pb-2">For returns, damaged or expired goods, schemes and discounts. The bill keeps its original amount, and collections are not increased. {rule}</p></Disclosure>
+        {isOwner ? (
+          <div className="mt-2 border-y border-hairline">
+          <SettingRow id="policy" title="Who approves" action="Change" value={<>{policy.adjustmentApproval === "owner_only" ? "Owner only" : "Owner or accountant"}<span className="text-vault-muted"> · {policy.ownerSelfApproval ? "the owner may approve their own" : "nobody approves their own"}</span></>}>
+          <fieldset disabled={busy} className="grid text-[0.95rem]">
             <legend className="sr-only">Who approves credit notes</legend>
             <label className="flex min-h-11 items-center gap-2.5"><input className="accent-vault-gold" type="radio" name="ap" checked={policy.adjustmentApproval === "owner_only"} onChange={() => savePolicy("owner_only", policy.ownerSelfApproval)} /> Owner only</label>
             <label className="flex min-h-11 items-center gap-2.5"><input className="accent-vault-gold" type="radio" name="ap" checked={policy.adjustmentApproval === "owner_or_accountant"} onChange={() => savePolicy("owner_or_accountant", policy.ownerSelfApproval)} /> Owner or accountant</label>
             <label className="mt-1 flex min-h-11 items-center gap-2.5 border-t border-hairline pt-1"><input className="accent-vault-gold" type="checkbox" checked={policy.ownerSelfApproval} onChange={(e) => savePolicy(policy.adjustmentApproval, e.target.checked)} /> The owner may approve a note they prepared (small teams)</label>
           </fieldset>
-          <p className="mt-1 text-xs text-vault-muted">Otherwise nobody approves their own note.</p>
+          <p className="mt-1 text-[0.85rem] text-vault-muted">Otherwise nobody approves their own note.</p>
           {answer("policy", "mt-2")}
-        </Card>
-      ) : <Card title="Who approves credit notes"><p className="text-sm text-vault-muted">{rule}</p></Card>}
+          </SettingRow>
+          </div>
+        ) : <p className="mt-2 border-t border-hairline pt-3 text-[0.95rem] text-vault-muted">{rule}</p>}
       </div>
       {canPrepare && (
         <SideSheet id="new-note" title="Prepare a credit note" openOn="duemate:new-note">
@@ -230,27 +245,28 @@ export default function AdjustmentsPanel({ rows, meUsername, canPrepare, canAppr
           )}
           {picked && (
             <form className="mt-4 grid gap-3 border-t border-hairline pt-4" onSubmit={(e) => { e.preventDefault(); if (!overBalance && !busy) void create(true); }}>
-              <div className="rounded-lg bg-[#f7f9f8] px-3 py-2.5 text-sm">
+              <div className="rounded-xl bg-[#f3f7f5] px-4 py-3 text-sm">
                 <p className="flex items-start justify-between gap-2"><strong className="font-semibold [overflow-wrap:anywhere]">{picked.shop_name} · {picked.number}</strong>
                   <button type="button" className="-my-2 min-h-11 shrink-0 px-1 font-semibold text-vault-gold hover:text-vault-goldsoft" onClick={() => setPicked(null)}>Change</button></p>
-                <p>Still owed <strong className="font-semibold tabular-nums">{formatTaka(remainingOf(picked))}</strong></p>
-                <p className="text-xs text-vault-muted">Bill {formatTaka(Number(picked.amount))} · verified paid {formatTaka(Number(picked.allocated_total))} · credits {formatTaka(Number(picked.credited_total))}{Number(picked.pending_adjustments) > 0 ? ` · ${formatTaka(Number(picked.pending_adjustments))} in notes already waiting` : ""}</p>
+                <div aria-live="polite" className="mt-1"><BillBar owes={remainingOf(picked)} less={noteAmount > 0 && !overBalance ? noteAmount : 0} kind="credit" then="after approval" /></div>
+                {Number(picked.pending_adjustments) > 0 && <p className="mt-1 text-[0.85rem] text-vault-muted">{formatTaka(Number(picked.pending_adjustments))} more is in notes already waiting.</p>}
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <label className={field}>Type
-                  <select className={inputCls + " mt-1"} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-                    {Object.entries(CATEGORY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                  </select>
-                </label>
-                <label className={field}>Amount (৳)
-                  <input className={inputCls + " mt-1"} inputMode="numeric" value={form.amount} onChange={(e) => setForm({ ...form, amount: takaDigits(e.target.value) })} required />
-                </label>
-              </div>
+              <label className={field}>Amount (৳)
+                <input className={inputCls + " mt-1"} inputMode="numeric" value={form.amount} onChange={(e) => setForm({ ...form, amount: takaDigits(e.target.value) })} required />
+              </label>
               {overBalance && (
                 <p role="alert" className="text-sm text-[#b3261e]">
                   A credit note cannot exceed the balance. Enter {formatTaka(remainingOf(picked))} or less.
                 </p>
               )}
+              <fieldset>
+                <legend className={field}>What is it for?</legend>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {Object.entries(CATEGORY_LABEL).map(([k, v]) => (
+                    <label key={k} className={`inline-flex min-h-11 cursor-pointer items-center rounded-full border px-3.5 text-[0.88rem] font-semibold transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-vault-gold ${form.category === k ? "border-accent-deep bg-accent-deep text-white" : "border-hairline hover:border-vault-gold"}`}>
+                      <input type="radio" name="category" className="sr-only" checked={form.category === k} onChange={() => setForm({ ...form, category: k })} />{v}</label>))}
+                </div>
+              </fieldset>
               <label className={field}>What (product / items)
                 <input className={inputCls + " mt-1"} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="12 cartons detergent 500g" required />
               </label>

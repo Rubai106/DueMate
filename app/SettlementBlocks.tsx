@@ -8,7 +8,8 @@ import { formatDateBD, dhakaDateOf } from "@/lib/dates";
 import { inputCls, goldBtn, ghostBtn } from "@/lib/ui";
 import { formatTaka, parseTakaInput, takaDigits } from "@/lib/format";
 import { csrfHeaders } from "@/lib/csrf-client";
-import { Chip } from "./dashboard/kit";
+import { Avatar, Chip } from "./dashboard/kit";
+import BillBar from "./BillBar";
 
 
 export interface OpenInvoice {
@@ -75,6 +76,7 @@ export default function SettlementBlocks({
  before,
  after,
  finder,
+ aside,
 }: {
  openInvoices: OpenInvoice[];
  isAdmin?: boolean;
@@ -94,6 +96,8 @@ export default function SettlementBlocks({
  before?: ReactNode;
  after?: ReactNode;
  finder?: ReactNode;
+ /** What already came in, shown beside the cash still to confirm. */
+ aside?: ReactNode;
 }) {
  const router = useRouter();
  // router.refresh() is async: without a transition the busy flag
@@ -281,15 +285,13 @@ export default function SettlementBlocks({
  const fieldLabel = "block text-sm font-medium text-vault-ink";
  const hint = "text-xs leading-relaxed text-vault-muted";
 
- // v0.28.0: two columns — checking cash (the owner's first job) and whatever
- // the page passes next to it on the left, one tabbed "record" card on the
- // right. Before, all four panels were open at once with a reject form per row.
- // With nothing to check, the form is the page: no empty boxes beside it.
+ // Check cash first, with the month beside it; then write new cash down at
+ // full width. With nothing to check, the month takes the whole row.
  const showVerify = visiblePending.length > 0 || Boolean(confirmMsg);
- // One column: check cash first, then write new cash down, each at full width.
  return (
  <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
  {before}
+ <div className={`grid grid-cols-[minmax(0,1fr)] items-start gap-6 ${showVerify && aside ? "lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]" : ""}`}>
  {showVerify && <section id="verify" aria-labelledby="verify-h" className={"min-w-0 scroll-mt-4 overflow-hidden rounded-2xl border border-[#f0dfae] bg-surface"}>
  <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0dfae] bg-[#fff8e4] px-4 py-3 sm:px-5">
  <h2 id="verify-h" className="text-[1.1rem] font-bold">Cash to confirm ({visiblePending.length})</h2>
@@ -307,14 +309,19 @@ export default function SettlementBlocks({
  const open = rejectId === p.id;
  return (
  <li key={p.id} className="px-4 py-3.5 sm:px-5">
- <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
- <div className="min-w-0 flex-1 basis-48">
+ <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+ <div className="flex min-w-0 flex-1 basis-full items-center gap-3">
+ <Avatar name={p.shopName} />
+ <div className="min-w-0 flex-1">
  <b id={`cash-${p.id}`} className="block text-[0.98rem] font-semibold [overflow-wrap:anywhere]">{p.shopName} · {p.invoiceNumber ?? "Unreferenced cash"}</b>
- <span className="block text-xs text-vault-muted [overflow-wrap:anywhere]">Recorded by {p.recordedBy || "staff"} · {formatDateBD(dhakaDateOf(p.createdAt))}</span>
+ <span className="block text-[0.85rem] text-vault-muted [overflow-wrap:anywhere]">{p.recordedBy.startsWith("CASH · ") ? `Cash · ${p.recordedBy.slice(7)}` : `Reported by ${p.recordedBy || "staff"}`} · {formatDateBD(dhakaDateOf(p.createdAt))}</span>
  </div>
- <b className="shrink-0 text-right text-lg font-bold tabular-nums">{formatTaka(p.amount)}</b>
+ <b className="shrink-0 text-right font-mono text-[1.35rem] font-bold tracking-[-0.03em] tabular-nums text-[#8a5200]">{formatTaka(p.amount)}</b>
+ </div>
+ {p.invoiceId === null ? <p className="min-w-0 flex-1 basis-52 text-[0.85rem] text-vault-muted">No bill named. You choose the bill after you confirm.</p>
+ : p.invoiceRemaining != null && !tooBig && !p.dispute && <BillBar className="flex-1 basis-52" owes={p.invoiceRemaining} less={p.amount} kind="cash" then={isAdmin ? "after you confirm" : "after the owner confirms"} />}
  {isAdmin ? (
- <div className="flex w-full items-center gap-1 sm:w-auto">
+ <div className="ml-auto flex w-full items-center gap-1 sm:w-auto">
  {p.dispute ? <a href="/dashboard/disputes" className={`${ghostBtn} inline-flex min-h-11 flex-1 items-center justify-center sm:flex-none`}>Decide the dispute first</a> : tooBig ? <Chip tone="stop">Cannot confirm — larger than the bill</Chip> : (
  <button type="button" aria-describedby={`cash-${p.id}`} onClick={() => cashConfirm(p)} disabled={busy !== "" || refreshing}
  className={`${ghostBtn} min-h-11 flex-1 !border-[#a9d8c3] !bg-accent-soft !text-accent-panel sm:flex-none`}>
@@ -374,6 +381,8 @@ export default function SettlementBlocks({
  </div>
  )}
  </section>}
+ {aside}
+ </div>
  {after}
 
  <section id="record" aria-labelledby="record-h" className={"min-w-0 scroll-mt-4 rounded-2xl bg-[#f3f7f5] px-4 py-5 sm:px-6"}>
@@ -420,6 +429,7 @@ export default function SettlementBlocks({
  That is more than the {formatTaka(cashSel.remaining)} still owed on {cashSel.number}. Record {formatTaka(cashSel.remaining)} or less here, and the extra under “Cash, no bill”.
  </p>
  )}
+ {cashSel && !cashOverBalance && parseTakaInput(cashAmount) > 0 && <BillBar className="max-w-xl lg:col-span-full" owes={cashSel.remaining} less={parseTakaInput(cashAmount)} kind="cash" then="after the owner confirms" />}
  <button
  type="submit"
  disabled={busy !== "" || refreshing || !cashSelId || !cashAmount || cashOverBalance}

@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import {requireAdminUser} from "@/lib/auth";
 import {requireCsrf} from "@/lib/csrf";
 import { bookkeepingGate } from "@/lib/workspace";
@@ -13,6 +14,6 @@ export async function POST(req:Request){
   const bkGate = await bookkeepingGate(actor.distributorId);
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const data=await req.json().catch(()=>null);
-  const result=await reconcileHistory(actor.distributorId,actor.id,Number(data?.invoiceId),String(data?.decision||""),String(data?.reason||""));
+  const result=await reconcileHistory(actor.distributorId,actor.id,positiveInt(data?.invoiceId) ?? 0,String(data?.decision||""),String(data?.reason||""));
   return NextResponse.json(result,{status:result.status});
 }

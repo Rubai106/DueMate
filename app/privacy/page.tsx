@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import LegalPage from "../LegalPage";
 import { SIGNUP_CONSENT_VERSION } from "@/lib/workspace";
+import DataPicker from "./DataPicker";
 import { CALL_RETENTION_DAYS } from "@/lib/retention";
 
 export const metadata: Metadata = { title: "DueMate — Privacy" };
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
 // lib/tts-audio.ts, app/api/import/ocr and migrations.
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy" updated="23 December 2026" version={SIGNUP_CONSENT_VERSION}>
+    <LegalPage title="Privacy" updated="23 December 2026" version={SIGNUP_CONSENT_VERSION} short={<DataPicker />}>
       <p><a href="#bn" lang="bn" className="inline-flex min-h-11 items-center font-semibold text-accent">দোকানদারের জন্য বাংলায় সংক্ষেপে</a></p>
       <p>
         DueMate is a receivables workspace used by a distributor (the &ldquo;workspace&rdquo;), its staff, and the

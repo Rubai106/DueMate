@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { parseTakaInput } from "@/lib/format";
 import { ADJUSTMENT_CATEGORIES, createAdjustment, listAdjustments, type AdjustmentCategory } from "@/lib/db";
@@ -17,7 +18,9 @@ export async function GET(req: Request) {
   if (session instanceof Response) return session;
   const url = new URL(req.url);
   const status = url.searchParams.get("status") ?? undefined;
-  const invoiceId = Number(url.searchParams.get("invoiceId") ?? 0) || undefined;
+  const wanted = url.searchParams.get("invoiceId");
+  const invoiceId = wanted ? positiveInt(wanted) : undefined;
+  if (invoiceId === null) return NextResponse.json({ error: "Choose the invoice." }, { status: 400 });
   return NextResponse.json({ adjustments: await listAdjustments(session.distributorId, { status, invoiceId }) });
 }
 
@@ -32,7 +35,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "your role cannot prepare credit notes" }, { status: 403 });
   }
   const body = await req.json().catch(() => null);
-  const invoiceId = Number(body?.invoiceId);
+  const invoiceId = positiveInt(body?.invoiceId) ?? 0;
   const category = String(body?.category ?? "") as AdjustmentCategory;
   const description = String(body?.description ?? "").trim();
   const reason = String(body?.reason ?? "").trim();
@@ -45,8 +48,10 @@ export async function POST(req: Request) {
   if (!ADJUSTMENT_CATEGORIES.includes(category)) errors.push("choose a type: return, damaged, expired, scheme, trade discount, commercial or other");
   if (description.length < 2 || description.length > 300) errors.push("describe the item (2–300 characters)");
   if (reason.length < 3 || reason.length > 500) errors.push("give a reason (3–500 characters)");
-  if (!Number.isInteger(amount) || amount <= 0) errors.push("the amount must be a whole number of taka above 0");
-  if (quantity !== null && (!Number.isFinite(quantity) || quantity <= 0)) errors.push("quantity must be a positive number, or left empty");
+  if (!Number.isInteger(amount) || amount <= 0 || amount > 2147483647) errors.push("the amount must be a whole number of taka above 0");
+  // The column holds two decimals: 0.001 would be stored as 0.
+  if (quantity !== null && !(quantity >= 0.01 && quantity <= 9999999999.99 && Number(quantity.toFixed(2)) === quantity))
+    errors.push("quantity must be a positive number with at most 2 decimals, or left empty");
   if (category === "other" && reason.length < 10) errors.push("an 'other' credit needs a fuller explanation (at least 10 characters)");
   if (errors.length) return NextResponse.json({ error: errors.join("; ") }, { status: 400 });
   const result = await createAdjustment({

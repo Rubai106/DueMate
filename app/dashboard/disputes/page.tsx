@@ -11,10 +11,13 @@ import PolicyPanel from "../../PolicyPanel";
 import DisputeResolveCard from "../../DisputeResolveCard";
 import HumanReviewCases from "../../HumanReviewCases";
 import { TopBar } from "../ui";
-import { Page, PageHeader, secondaryBtn } from "../kit";
+import { ActionLink, Page, PageHeader, secondaryBtn } from "../kit";
+import PickLink from "../PickLink";
 import { dashboardSession } from "../tenant";
 import { disputeDetails, canDecideDisputes } from "@/lib/disputes";
 import { getPool } from "@/lib/db";
+import { dhakaToday } from "@/lib/api-helpers";
+import { dhakaDateOf } from "@/lib/dates";
 import { formatTaka } from "@/lib/format";
 import { inputCls } from "@/lib/ui";
 
@@ -80,8 +83,10 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
   // v0.24.0 — disputes as cases: open ones first, then the 30 most
   // recently decided (decisions stay visible after a bill reopens).
   const shopsById=new Map(shops.map(s=>[s.id,s]));
-  const openCount = Number((await getPool().query(
-    "SELECT count(*) FROM disputes d JOIN invoices i ON i.id=d.invoice_id WHERE i.distributor_id=$1 AND d.status='OPEN'", [distributorId])).rows[0].count);
+  // Open cases of this workspace, and how many of them the signed-in person has.
+  const counted = (await getPool().query<{ all: string; mine: string }>(
+    "SELECT count(*) AS all, count(*) FILTER (WHERE d.assigned_to=$2) AS mine FROM disputes d JOIN invoices i ON i.id=d.invoice_id WHERE i.distributor_id=$1 AND d.status='OPEN'", [distributorId, meId])).rows[0];
+  const openCount = Number(counted.all), mineCount = Number(counted.mine);
   const [openCaseRows, decidedRows] = await Promise.all([
     disputeDetails(distributorId, { open: true, oldestFirst: true, limit: filter === "assigned" ? 200 : DISPUTES_PAGE, offset: filter === "assigned" ? 0 : (page - 1) * DISPUTES_PAGE }),
     disputeDetails(distributorId, { decided: true, limit: 15 }),
@@ -125,8 +130,17 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
   const stranded = filter ? [] : await strandedHolds(distributorId);
   const shownOpenCases = filter === "assigned" ? openCaseRows.filter((d) => d.assigned_to === meId) : openCaseRows;
   const shownEscalations = filter === "assigned" ? escalationRows.filter((e) => e.assignee === meUsername) : escalationRows;
+  const chips: [string, string, boolean, number][] = [
+    ["All cases", "/dashboard/disputes", filter === null, openCount + humanReviewCount],
+    ["Assigned to you", "/dashboard/disputes?filter=assigned", filter === "assigned", mineCount + escalationRows.filter((e) => e.assignee === meUsername).length],
+    ["Needs a person", "/dashboard/disputes?filter=human", filter === "human", humanReviewCount],
+  ];
+  const today = dhakaToday();
+  const daysOpen = (at: unknown) => Math.max(0, Math.round((Date.parse(today) - Date.parse(dhakaDateOf(String(at)))) / 86400000));
   // Staff who can take an escalation (v0.11.8, gap 3): active accounts only.
-  const staffNames = (await listUsers(distributorId)).filter((u) => u.active === 1).map((u) => u.username);
+  // Not SRs: they work in /sr and never see this list, so a case handed to one
+  // would wait unseen.
+  const staffNames = (await listUsers(distributorId)).filter((u) => u.active === 1 && u.role !== "sr").map((u) => u.username);
 
   // v0.28.0: one list per group (open, human review, decided); a case opens in
   // place, so the page shows every case before any form.
@@ -140,8 +154,8 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
       <Page>
         <PageHeader title="Problems with bills" sub="Nobody asks for money on these bills until you decide." />
         <nav aria-label="Case filter" className="my-4 flex flex-wrap gap-2 text-sm">
-          {([["All cases", "/dashboard/disputes", filter === null], ["Assigned to you", "/dashboard/disputes?filter=assigned", filter === "assigned"], ["Needs a person", "/dashboard/disputes?filter=human", filter === "human"]] as const).map(([label, href, on]) => (
-            <a key={href} href={href} aria-current={on ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full border px-4 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold sm:min-h-10 ${on ? "border-vault-gold bg-accent-soft text-vault-gold" : "border-hairline bg-surface text-vault-muted hover:border-vault-gold hover:text-vault-ink"}`}>{label}</a>
+          {chips.map(([label, href, on, n]) => (
+            <PickLink key={href} href={href} aria-current={on ? "page" : undefined} className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-[0.95rem] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold ${on ? "border-vault-gold bg-accent-soft text-vault-gold" : "border-hairline bg-surface text-vault-muted hover:border-vault-gold hover:text-vault-ink"}`}>{label}<span className={`tabular-nums ${on ? "font-bold" : ""}`}>{n}</span></PickLink>
           ))}
         </nav>
         {/* OPEN DISPUTES — first (v0.11.11, review item 19). v0.11.16,
@@ -154,17 +168,20 @@ export default async function DisputesPage({ searchParams }: { searchParams?: Pr
             <p className={note}>{shownOpenCases.length > 0 && <>Oldest first{filter !== "assigned" && pages > 1 ? ` · page ${page} of ${pages}` : ""}</>}</p>
           </div>
           {shownOpenCases.length === 0 ? (
-            <p className="py-4 text-[0.95rem] text-vault-muted">
+            <div className="py-6"><p className="text-[0.95rem] text-vault-muted">
               {filter === "assigned"
                 ? "No open disputes are assigned to you."
                 : humanReviewCount > 0
                 ? `No open disputes. ${humanReviewCount} human-review case${humanReviewCount === 1 ? "" : "s"} still need${humanReviewCount === 1 ? "s" : ""} a person.`
                 : "No open disputes — nothing waiting on a person."}
             </p>
+            {!filter && humanReviewCount === 0 && <><p className="mt-1 max-w-xl text-[0.95rem] text-vault-muted">When a shop says an amount is wrong, the case shows here and its whole bill is paused until someone decides.</p>
+              <p className="mt-4"><ActionLink href="/dashboard/queue">See who to follow up</ActionLink></p></>}
+            </div>
           ) : (
             <div className="divide-y divide-hairline">
               {shownOpenCases.map((d) => (
-                <DisputeResolveCard key={d.id} d={toCase(d)} reviewers={reviewers} canDecide={canDecideDisputes(role)} meId={meId} isOwner={role === "admin"} />
+                <DisputeResolveCard key={d.id} d={toCase(d)} reviewers={reviewers} canDecide={canDecideDisputes(role)} meId={meId} isOwner={role === "admin"} daysOpen={daysOpen(d.created_at)} startOpen={shownOpenCases.length === 1 && openCount === 1} />
               ))}
             </div>
           )}

@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import {
   decideWorkspace,
@@ -38,7 +39,7 @@ const METHODS: VerificationMethod[] = ["phone_callback", "in_person", "trade_doc
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await requirePlatformAdminUser(req);
   if (session instanceof Response) return session;
-  const workspaceId = Number((await params).id);
+  const workspaceId = positiveInt((await params).id) ?? 0;
   if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
     return NextResponse.json({ error: "workspace id is required" }, { status: 400 });
   }
@@ -54,7 +55,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
   const { id } = await params;
-  const workspaceId = Number(id);
+  const workspaceId = positiveInt(id) ?? 0;
   if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
     return NextResponse.json({ error: "workspace id is required" }, { status: 400 });
   }

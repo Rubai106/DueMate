@@ -1,4 +1,5 @@
 import { getPool, withTx, getUserByUsername, lockBillTx, releaseHoldTx } from "./db.ts";
+import { NOT_ON_DASHBOARD } from "./commitments.ts";
 
 // Escalation assignment helpers (v0.11.8, gap 3). These live here —
 // not in app/api/escalations/route.ts — because Next.js route files
@@ -23,7 +24,26 @@ export async function resolveAssignee(raw: unknown, distributorId?: number): Pro
   if (distributorId !== undefined && (user.distributor_id ?? 1) !== distributorId) {
     return { error: `no staff account named "${assignee}"` };
   }
+  // An SR signs in to /sr and never sees the case.
+  if (user.role === "sr") return { error: NOT_ON_DASHBOARD };
   return { assignee: user.username };
+}
+
+/** Open a human-review case on a bill, once: the bill is locked while its
+ *  status and any open case are checked, so two people asking together get
+ *  one case. The caller has checked that the bill is the tenant's. */
+export async function openHumanReview(
+  invoiceId: number, summary: string, assignee: string
+): Promise<{ ok: true; id: number } | { ok: false; withPerson: boolean; status: string }> {
+  return withTx(async (c) => {
+    await lockBillTx(c, invoiceId);
+    const bill = (await c.query(
+      "SELECT i.status, EXISTS (SELECT 1 FROM escalations e WHERE e.invoice_id = i.id AND e.status = 'OPEN') AS with_person FROM invoice_financial_state i WHERE i.id = $1",
+      [invoiceId])).rows[0];
+    if (bill.status !== "OPEN" || bill.with_person) return { ok: false, withPerson: bill.with_person, status: String(bill.status) };
+    const { rows } = await c.query("INSERT INTO escalations (invoice_id, summary, assignee) VALUES ($1, $2, $3) RETURNING id", [invoiceId, summary, assignee]);
+    return { ok: true, id: Number(rows[0].id) };
+  });
 }
 
 // NOTIFY — the notification channel is the dashboard itself, the

@@ -392,7 +392,11 @@ export async function retailerInvoices(shopId:number, number?:string) {
 export async function invoiceById(id:number,shopId?:number) {
   return qOne<InvoiceRow>("SELECT * FROM invoice_financial_state WHERE id=$1 AND ($2::int IS NULL OR shop_id=$2)",[id,shopId??null]);
 }
+/** Not an id Postgres can hold (1.5, 9999999999): no such row, not an error. */
+const notAnId = (id: number) => !Number.isInteger(id) || id <= 0 || id > 2147483647;
+
 export async function tenantInvoice(id:number, distributorId:number) {
+  if (notAnId(id)) return undefined;
   return qOne<InvoiceRow>("SELECT i.* FROM invoice_financial_state i JOIN shops s ON s.id=i.shop_id WHERE i.id=$1 AND s.distributor_id=$2",[id,distributorId]);
 }
 export async function isDisposableDemo() {
@@ -1055,6 +1059,9 @@ export async function recordCashPaymentAtomic(
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       return await withTx(async (client) => {
+        // The bill first, then the key: a retry that overlaps the first request
+        // waits here and then finds what that request saved.
+        const invoice = await qOne<InvoiceRow>("SELECT * FROM invoices WHERE id = $1 FOR UPDATE", [invoiceId], client);
         const existing = await qOne<PaymentRow>(
           "SELECT * FROM payments WHERE idempotency_key = $1",
           [idempotencyKey],
@@ -1092,7 +1099,6 @@ export async function recordCashPaymentAtomic(
             remaining: Math.max(0, invoiceAmount - (paidRow?.total ?? 0)),
           } as CashAtomicResult;
         }
-        const invoice = await qOne<InvoiceRow>("SELECT * FROM invoices WHERE id = $1 FOR UPDATE", [invoiceId], client);
         if (!invoice) {
           return { ok: false, reason: "invoice not found" } as CashAtomicResult;
         }
@@ -1110,6 +1116,14 @@ export async function recordCashPaymentAtomic(
         const stillOwed = Math.max(0, netFace(invoice) - alreadyPaid);
         if (amount > stillOwed) {
           return { ok: false, reason: `That is more than the ${formatTaka(stillOwed)} still owed on this invoice. Record only what is owed here, or record the extra as cash received offline.` } as CashAtomicResult;
+        }
+        // The same cash reported by the SR and again by the office: only one
+        // could ever be confirmed, so reports never add up to more than is owed.
+        const waiting = Number((await client.query("SELECT pending_declarations FROM invoice_financial_state WHERE id=$1", [invoiceId])).rows[0].pending_declarations);
+        if (amount + waiting > stillOwed) {
+          const room = Math.max(0, stillOwed - waiting);
+          return { ok: false, reason: `${formatTaka(waiting)} cash is already reported on this bill and waiting for the owner to check. ` +
+            (room > 0 ? `Only ${formatTaka(room)} more can be reported.` : "Nothing more can be reported until it is checked.") } as CashAtomicResult;
         }
         // Pending by design (v0.11.7): matched = false, no settle — the
         // owner confirms it separately (confirmCashPaymentAtomic).
@@ -3322,6 +3336,7 @@ export async function openDisputeReason(invoiceId: number): Promise<string | nul
 export type ClosePromiseResult =
   | { ok: true; receiptCode: string | null; receiptHash: string | null }
   // v0.28.0 (F8): KEPT refused — verified money does not cover it.
+  // Also BROKEN refused before the promised date, while money is still owed.
   | { ok: false; alreadyClosed: false; status: string; error: string; promised: number; covered: number; missing: number; reported: number }
   | {
       ok: false;
@@ -3337,14 +3352,20 @@ export async function closePromise(promiseId: number, outcome: "KEPT" | "BROKEN"
     const bill = await qOne<{ id: number }>("SELECT i.id FROM invoices i JOIN promises p ON p.invoice_id=i.id WHERE p.id=$1 FOR UPDATE OF i", [promiseId], client);
     // v0.28.0 (F8): a promise is not a payment. KEPT needs verified money
     // behind it, whoever asks — the same calculation that closes promises.
-    if (bill && outcome === "KEPT") {
+    if (bill) {
       const state = await billCoverageTx(client, bill.id, true);
       const promise = state.promises.find((p) => p.id === promiseId)!;
       const covered = coverageOf(state).covered.get(promiseId)!;
-      if (promise.status === "LOCKED" && covered < promise.amount) {
-        const reported = Number((await client.query("SELECT pending_declarations FROM invoice_financial_state WHERE id=$1", [bill.id])).rows[0].pending_declarations);
-        const missing = promise.amount - covered;
-        return { ok: false, alreadyClosed: false, status: promise.status, promised: promise.amount, covered, missing, reported,
+      const { reported, owed } = (await client.query(
+        "SELECT pending_declarations::int AS reported, accounting_remainder::int AS owed FROM invoice_financial_state WHERE id=$1", [bill.id])).rows[0];
+      const missing = promise.amount - covered;
+      const refused = { ok: false as const, alreadyClosed: false as const, status: promise.status, promised: promise.amount, covered, missing, reported };
+      // A close by a person is final, so a shop that still has time to pay
+      // must not be recorded as having broken its word.
+      if (promise.status === "LOCKED" && outcome === "BROKEN" && promise.promisedDate > dhakaTodayISO() && owed > 0)
+        return { ...refused, error: `This promise is not due until ${promise.promisedDate}. It can be marked broken from that day.` };
+      if (promise.status === "LOCKED" && outcome === "KEPT" && covered < promise.amount) {
+        return { ...refused,
           error: `This promise cannot be marked kept yet. ${formatTaka(promise.amount)} was promised and ${formatTaka(covered)} is covered by verified payments received after the promise was made, so ${formatTaka(missing)} is missing.` +
             (reported > 0 ? ` ${formatTaka(reported)} of reported cash on this bill is waiting for the owner to verify.` : " Record the payment and have the owner verify it.") };
       }
@@ -4465,6 +4486,7 @@ export async function invoicePaidTotals(tenant:number) {
   return new Map(rows.map(r=>[r.id,r.paid]));
 }
 export async function tenantPromise(id:number,tenant:number) {
+  if (notAnId(id)) return undefined;
   return qOne<PromiseRow>(`SELECT p.*,i.number AS invoice_number,i.shop_id FROM promises p JOIN invoices i ON i.id=p.invoice_id
     JOIN shops s ON s.id=i.shop_id WHERE p.id=$1 AND s.distributor_id=$2`,[id,tenant]);
 }

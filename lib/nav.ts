@@ -45,7 +45,8 @@ export const NAV_GROUPS: NavGroup[] = [
   ] },
   { key: "follow-up", label: "Follow-up", bn: "তাগাদা", href: "/dashboard/queue", countKey: "due", pages: [
     { href: "/dashboard/queue", label: "Who to contact", match: ["/dashboard/follow-up/"] },
-    { href: "/dashboard/routes", label: "Routes & field visits" },
+    { href: "/dashboard/calls", label: "Call history" },
+    { href: "/dashboard/routes", label: "Routes & visits" },
     { href: "/dashboard/practice", label: "Practice" },
   ] },
   { key: "agreements", label: "Agreements", bn: "ওয়াদা", href: "/dashboard/promises", countKey: "disputes", pages: [

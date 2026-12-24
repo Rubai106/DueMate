@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /dashboard
+Disallow: /sr
+Disallow: /admin
+Disallow: /retailer
+Disallow: /statement

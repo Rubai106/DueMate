@@ -15,7 +15,7 @@ export default function SideSheet({ id, title, openOn, children }: { id: string;
   }, [id, openOn]);
   return (
     <dialog ref={ref} id={id} aria-labelledby={`${id}-h`} onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }}
-      className="m-0 ml-auto h-dvh max-h-none w-full max-w-[440px] overflow-y-auto border-0 bg-surface p-0 text-vault-ink shadow-2xl backdrop:bg-[#0a2e22]/45 max-sm:mt-auto max-sm:h-auto max-sm:max-h-[88dvh] max-sm:max-w-none max-sm:rounded-t-2xl">
+      className="sheet-side m-0 ml-auto h-dvh max-h-none w-full max-w-[440px] overflow-y-auto border-0 bg-surface p-0 text-vault-ink shadow-2xl backdrop:bg-[#0a2e22]/45 max-sm:mt-auto max-sm:h-auto max-sm:max-h-[88dvh] max-sm:max-w-none max-sm:rounded-t-2xl">
       <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-hairline bg-surface px-5 py-3">
         <h2 id={`${id}-h`} className="text-[1.1rem] font-bold">{title}</h2>
         <button type="button" onClick={() => ref.current?.close()} className="-mr-2 inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-vault-muted hover:bg-[#f3f5f4] hover:text-vault-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold">Close</button>

@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { tenantPromise } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { listPromises, closePromise } from "@/lib/db";
@@ -20,7 +21,7 @@ export async function POST(req: Request) {
   const bkGate = await bookkeepingGate(session.distributorId);
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
-  const promiseId = Number(body?.promiseId);
+  const promiseId = positiveInt(body?.promiseId) ?? 0;
   const outcome = String(body?.outcome ?? "");
   if (!promiseId || (outcome !== "KEPT" && outcome !== "BROKEN")) {
     return NextResponse.json({ error: "promiseId and outcome KEPT|BROKEN are required" }, { status: 400 });

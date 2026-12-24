@@ -1,6 +1,7 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
-import { listInvoices, createEscalation } from "@/lib/db";
-import { resolveAssignee, escalationNotify } from "@/lib/escalations";
+import { tenantInvoice } from "@/lib/db";
+import { resolveAssignee, escalationNotify, openHumanReview } from "@/lib/escalations";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
 import { recordContactEvent } from "@/lib/intelligence-db";
@@ -26,31 +27,34 @@ export async function POST(req: Request) {
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
   const body = await req.json().catch(() => null);
-  const invoiceId = Number(body?.invoiceId);
+  const invoiceId = positiveInt(body?.invoiceId) ?? 0;
   const summary = String(body?.summary ?? "").trim();
   if (!invoiceId || !summary) {
     return NextResponse.json({ error: "Choose the invoice and write a one-line summary." }, { status: 400 });
   }
-  const target = (await listInvoices(session.distributorId)).find((i) => i.id === invoiceId);
+  if (summary.length > 300) {
+    return NextResponse.json({ error: "Keep the summary to 300 characters." }, { status: 400 });
+  }
+  const target = await tenantInvoice(invoiceId, session.distributorId);
   if (!target) {
     return NextResponse.json({ error: "invoice not found" }, { status: 404 });
-  }
-  if (target.status !== "OPEN" || target.human_help) {
-    return NextResponse.json(
-      { error: target.human_help ? "This bill is already with a person for human review." : `This bill is ${target.status.toLowerCase().replaceAll("_", " ")} — it cannot be escalated again.` },
-      { status: 409 }
-    );
   }
   const resolved = await resolveAssignee(body?.assignee, session.distributorId);
   if ("error" in resolved) {
     return NextResponse.json({ error: resolved.error }, { status: 400 });
   }
-  const id = await createEscalation(invoiceId, summary, resolved.assignee);
+  const opened = await openHumanReview(invoiceId, summary, resolved.assignee);
+  if (!opened.ok) {
+    return NextResponse.json(
+      { error: opened.withPerson ? "This bill is already with a person for human review." : `This bill is ${opened.status.toLowerCase().replaceAll("_", " ")} — it cannot be escalated again.` },
+      { status: 409 }
+    );
+  }
+  const { id } = opened;
   // Human-help routing is the policy's own escape hatch: recorded,
   // never blocked. Later initiations see the open escalation hold.
   try {
-    const inv = (await listInvoices(session.distributorId)).find((i) => i.id === invoiceId);
-    if (inv) await recordContactEvent(session.distributorId, inv.shop_id, invoiceId,
+    await recordContactEvent(session.distributorId, target.shop_id, invoiceId,
       "human_help", `staff:${session.username}`, "blocked", "Routed to human review");
   } catch { /* audit best-effort */ }
   return NextResponse.json(

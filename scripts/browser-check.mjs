@@ -89,7 +89,7 @@ for (const w of widths) {
   record(`landing overflow ${w}px`, m.scroll <= m.client && m.offenders.length === 0, { ...m, errors });
   if (w === 390 || w === 1440) await page.screenshot({ path: path.join(out, "screens", `landing-${w}.png`), fullPage: true });
   if (w === 1280) {
-    for (const id of ["how", "features", "trust", "status", "trial"]) {
+    for (const id of ["sample", "how", "features", "trust", "plans"]) {
       record(`landing section #${id} present`, (await page.locator(`#${id}`).count()) === 1);
     }
     // Keyboard: first Tab lands on a visible focus ring.
@@ -295,7 +295,7 @@ if (await fs.count()) {
     st.page.locator("input[type=file]").first().setInputFiles(path.resolve("tests/fixtures/khata-sample.png")),
   ]);
   await st.page.waitForTimeout(800);
-  const rowsN = await st.page.getByLabel("Invoice number").count();
+  const rowsN = await st.page.locator("#add-many").getByLabel("Invoice number").count();
   const uncertainN = await st.page.getByRole("button", { name: "I checked it — looks right" }).count();
   const saveBtn = st.page.getByRole("button", { name: /Confirm — save to the ledger/ });
   const disabledWhileUncertain = uncertainN === 0 || (await saveBtn.isDisabled());
@@ -304,12 +304,12 @@ if (await fs.count()) {
   await st.page.screenshot({ path: path.join(out, "screens", "ocr-review-1280.png"), fullPage: true });
   // Correct every row so the batch is unambiguous, then confirm.
   for (let i = 0; i < rowsN; i++) {
-    await st.page.getByLabel("Shop").nth(i).fill("OCR Test Shop");
-    await st.page.getByLabel("Invoice number").nth(i).fill(`OCR-${Date.now() % 100000}-${i}`);
-    await st.page.getByLabel("Amount").nth(i).fill(String(1000 + i));
+    await st.page.locator("#add-many").getByLabel("Shop").nth(i).fill("OCR Test Shop");
+    await st.page.locator("#add-many").getByLabel("Invoice number").nth(i).fill(`OCR-${Date.now() % 100000}-${i}`);
+    await st.page.locator("#add-many").getByLabel("Amount").nth(i).fill(String(1000 + i));
   }
-  const dateInputs = await st.page.locator("input[aria-label='Due date']").count();
-  for (let i = 0; i < dateInputs; i++) await st.page.locator("input[aria-label='Due date']").nth(i).fill("2026-12-30").catch(() => {});
+  const dateInputs = await st.page.locator("#add-many input[aria-label='Due date']").count();
+  for (let i = 0; i < dateInputs; i++) await st.page.locator("#add-many input[aria-label='Due date']").nth(i).fill("2026-12-30").catch(() => {});
   const [saveResp] = await Promise.all([st.page.waitForResponse((r) => r.url().includes("/api/import/confirm")), saveBtn.click()]);
   const saved = await saveResp.json().catch(() => ({}));
   record("corrected OCR rows are saved only on confirm", saveResp.status() === 200 && Number(saved.created) >= 1, { status: saveResp.status(), created: saved.created, errors: saved.errors });

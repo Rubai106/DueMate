@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { getUserByUsername, getWorkspace } from "@/lib/db";
 import { requirePlatformAdminUser } from "@/lib/auth";
@@ -14,7 +15,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (me instanceof Response) return me;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
-  const id = Number((await params).id), note = String((await req.json().catch(() => null))?.note ?? "").trim();
+  const id = positiveInt((await params).id) ?? 0, note = String((await req.json().catch(() => null))?.note ?? "").trim();
   if (note.length < 5 || note.length > 300) return NextResponse.json({ error: "say how you checked it is really the owner (5–300 characters)" }, { status: 400 });
   const ws = Number.isInteger(id) && id > 0 ? await getWorkspace(id) : null;
   if (!ws) return NextResponse.json({ error: "workspace not found" }, { status: 404 });

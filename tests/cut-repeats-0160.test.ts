@@ -71,6 +71,6 @@ test("J-P2-04: landing section padding is cut to the dashboard rhythm", () => {
   const landing = app("page.tsx") + app("Landing.tsx");
   assert.doesNotMatch(landing, /pt-\[140px\]/, "no 140px section gap remains");
   assert.doesNotMatch(landing, /pt-\[150px\]/, "no 150px CTA gap remains");
-  const gaps = (landing.match(/pt-16/g) ?? []).length;
-  assert.ok(gaps >= 4, `expected the four cut sections at pt-16, found ${gaps}`);
+  const gaps = (landing.match(/pt-11 min-\[901px\]:pt-24/g) ?? []).length;
+  assert.ok(gaps >= 4, `expected the cut sections to share one gap, found ${gaps}`);
 });

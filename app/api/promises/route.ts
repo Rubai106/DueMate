@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { parseTakaInput } from "@/lib/format";
 import { getPool, listPromises,tenantInvoice } from "@/lib/db";
@@ -11,7 +12,8 @@ export const runtime = "nodejs";
 
 export async function GET(req:Request) {
   const staff=await requireStaffUser(req); if(staff instanceof Response) return staff;
-  const invoiceId=Number(new URL(req.url).searchParams.get("invoiceId"));
+  const wanted=new URL(req.url).searchParams.get("invoiceId"), invoiceId=positiveInt(wanted);
+  if (wanted && !invoiceId) return NextResponse.json({error:"Choose the invoice."},{status:400});
   if (!invoiceId) return NextResponse.json(await listPromises(staff.distributorId));
   if(!await tenantInvoice(invoiceId,staff.distributorId)) return NextResponse.json({error:"invoice not found"},{status:404});
   return NextResponse.json({invoiceId,options:[],nextAction:"retailer_review"});
@@ -22,7 +24,7 @@ export async function POST(req:Request) {
   const bkGate = await bookkeepingGate(staff.distributorId);
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body=await req.json().catch(()=>null);
-  const amount=parseTakaInput(body?.amount),invoiceId=Number(body?.invoiceId),date=String(body?.promisedDate??"");
+  const amount=parseTakaInput(body?.amount),invoiceId=positiveInt(body?.invoiceId) ?? 0,date=String(body?.promisedDate??"");
   if (!Number.isSafeInteger(invoiceId)||!Number.isSafeInteger(amount)||amount<=0 || !date)
     return NextResponse.json({error:"Invoice, whole taka amount and date required"},{status:400});
   if(!await tenantInvoice(invoiceId,staff.distributorId)) return NextResponse.json({error:"invoice not found"},{status:404});

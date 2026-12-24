@@ -132,15 +132,15 @@ test("J-P2-02: no local atom definitions remain (except the StaffBar pill)", () 
   }
 });
 
-test("design apply: the landing is flat paper — no glow anywhere, coin recoloured", () => {
+test("design apply: the landing is flat paper — no glow anywhere", () => {
   const css = app("globals.css");
   // The page-wide gold wash above the hero is gone.
   assert.doesNotMatch(css, /radial-gradient\(60% 50% at 50% 0%/, "the body gold wash is gone");
   // v0.27.0: the page background is the light neutral token (was warm paper).
   assert.match(css, /body \{\n {2}background: #f4f6f5;/, "the body background is the light neutral page colour");
-  // The gold hero glow is gone; the coin itself stays, recoloured.
+  // The gold hero glow is gone; the hero is the sample bill.
   assert.doesNotMatch(css, /landing-hero-glow/, "the hero glow class is gone");
-  assert.match(app("Landing.tsx"), /<LandingClient/, "the recoloured coin renders in the hero");
+  assert.match(app("Landing.tsx"), /<SampleBill/, "the sample bill is in the hero");
   // No blur, no old gold, no glow-shadow on the landing itself.
   const landing = app("page.tsx") + app("Landing.tsx");
   assert.doesNotMatch(landing, /backdrop-blur/, "the landing header is not blurred");

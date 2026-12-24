@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { getUserById, getWorkspace } from "@/lib/db";
 import { requireAdminUser } from "@/lib/auth";
@@ -13,7 +14,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (me instanceof Response) return me;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
-  const id = Number((await params).id);
+  const id = positiveInt((await params).id) ?? 0;
   const user = Number.isInteger(id) && id > 0 ? await getUserById(id) : null;
   if (!user || (user.distributor_id ?? 1) !== me.distributorId) return NextResponse.json({ error: "user not found" }, { status: 404 });
   const no = resetRefusal(me, user, (await getWorkspace(me.distributorId))?.owner_mobile ?? null);

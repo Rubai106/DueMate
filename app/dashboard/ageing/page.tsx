@@ -10,7 +10,10 @@ import { inputCls } from "@/lib/ui";
 import { dhakaToday } from "@/lib/api-helpers";
 import { isRealCalendarDate } from "@/lib/importRows";
 import { formatDateBD } from "@/lib/dates";
-import { Chip, Disclosure, Facts, Page, PageHeader, secondaryBtn, tableCls, thCls, tdCls, moneyCls, type Tone } from "../kit";
+import { ActionLink, Chip, Disclosure, Facts, Page, PageHeader, secondaryBtn, tableCls, thCls, tdCls, moneyCls, type Tone } from "../kit";
+import { Bars } from "../charts";
+import FilterForm from "../FilterForm";
+import PickLink from "../PickLink";
 import { DateField, DateRange } from "../../DateFields";
 
 export const dynamic = "force-dynamic";
@@ -62,6 +65,8 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
     return "?" + u.toString();
   };
   const pages = Math.max(1, Math.ceil(list.total / 50));
+  // The status narrows the list only; the totals above it cover every status.
+  const totalsFiltered = Boolean(sp.q || sp.route || sp.sr || sp.from || sp.to);
   const filtered = Boolean(sp.q || sp.route || sp.sr || sp.status || sp.from || sp.to);
   const COLS = ["outstanding", "verified_paid", "disputed", "held", "in_review", "pending_cash", "pending_credits"] as const;
   const COL_LABEL: Record<(typeof COLS)[number], string> = {
@@ -71,7 +76,6 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
   // A column that is ৳0 in every row says nothing, so it is left out.
   const SHOWN = COLS.filter((c) => c === "outstanding" || total[c] !== 0);
   const anyRoute = list.rows.some((r) => r.route_name || r.sr_username);
-  const anyPaid = list.rows.some((r) => Number(r.allocated_total) !== 0), anyCredit = list.rows.some((r) => Number(r.credited_total) !== 0);
   const zero = (v: number) => (v === 0 ? "text-vault-muted" : "");
   const statusOf = (r: (typeof list.rows)[number]): [string, Tone] =>
     r.status === "DISPUTED" ? ["Disputed — not chased", "stop"] : r.human_help ? ["Held — human review", "stop"] : r.status === "HISTORICAL_REVIEW" ? ["Needs review", "warn"]
@@ -82,8 +86,21 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
     Number(r.pending_adjustments) > 0 && `${formatTaka(Number(r.pending_adjustments))} credit note waiting`,
   ].filter(Boolean).join(" · ");
   const late = (n: number) => (n > 0 ? `${n} day${n === 1 ? "" : "s"} late` : "Not due yet");
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const history = (number: string) => `/dashboard/evidence?invoice=${encodeURIComponent(number)}`;
   const shopLink = "font-semibold text-vault-gold hover:text-vault-goldsoft";
   const numTh = `${thCls} !text-right`;
+  // The picture: everything still unpaid in each group (total_remainder), of
+  // which the paused part is what nobody may ask for now.
+  const groups = AGEING_BUCKETS.map((b) => { const r = summary.find((x) => x.bucket === b.key)!; return { ...b, r, all: r.total_remainder, paused: r.disputed + r.held + r.in_review }; });
+  const most = Math.max(1, ...groups.map((g) => g.all));
+  const notDue = groups[0].all, lateMoney = groups.slice(1).reduce((n, g) => n + g.all, 0), lateBills = groups.slice(1).reduce((n, g) => n + g.r.invoices, 0);
+  const pausedMoney = total.disputed + total.held + total.in_review;
+  // One scale for every row on this page, so the bars can be compared.
+  const longest = Math.max(30, ...list.rows.map((r) => Number(r.days_overdue)));
+  const lateBar = (days: number) => (
+    <span aria-hidden="true" className="block h-2 overflow-hidden rounded-full bg-[#e8eeeb]"><span className="bar-x block h-full rounded-full bg-[#e0a21b]" style={{ width: days > 0 ? `max(5px, ${(days / longest) * 100}%)` : 0 }} /></span>
+  );
   const tab = (on: boolean) => `inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold sm:min-h-9 ${on ? "bg-accent-soft text-vault-gold" : "text-vault-muted hover:text-vault-ink"}`;
   return (
     <>
@@ -94,12 +111,47 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
 
 
         <section className="mt-6 min-w-0" aria-labelledby="buckets-h">
-          <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-hairline pb-1.5">
-            <h2 id="buckets-h" className="text-[1.1rem] font-bold">How late is the money?</h2>
-            <Disclosure summary="What is counted where" className="max-w-3xl">
-              <p className="pb-2">Disputed, held (human review, allocation/delivery review, retailer hold, and — for the figures only — the undisputed part of a disputed bill; the whole bill is still paused and nothing on it is chased until a person decides) and historical-review balances are shown separately and are not counted as collectible — but they are included in the totals, never hidden. Cash and credit notes still waiting for a check are shown, not subtracted.</p>
-            </Disclosure>
-          </header>
+          <h2 id="buckets-h" className="border-b border-hairline pb-2.5 text-[1.1rem] font-bold">How late is the money?{totalsFiltered && <span className="ml-2 text-sm font-normal text-vault-muted">with your filters</span>}</h2>
+          {total.invoices === 0 ? (
+            <div className="py-8">
+              <p className="max-w-xl text-[0.95rem] text-vault-muted">{filtered ? "No unpaid bill matches these filters." : "No unpaid bills. When a shop buys on credit, its bill shows here by how late it is."}</p>
+              {!filtered && <p className="mt-4"><ActionLink primary href="/dashboard/add-records">Add records</ActionLink></p>}
+            </div>
+          ) : (
+          <div className="grid gap-x-12 gap-y-6 pt-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
+            <div>
+              <p className="font-mono text-[2.1rem] font-bold leading-none tracking-[-0.03em] tabular-nums text-[#8a5200]">{formatTaka(lateMoney)}</p>
+              <p className="mt-2 font-semibold">late, on {plural(lateBills, "bill")}</p>
+              <dl className="mt-4 space-y-1.5 text-[0.92rem]">
+                {([["bg-[#b7c3bd]", "Not due yet", notDue], ...(pausedMoney > 0 ? [["bg-[#d9604f]", "Paused, do not ask", pausedMoney] as const] : []), ["", "All unpaid", lateMoney + notDue]] as const).map(([dot, name, v]) => (
+                  <div key={name} className="flex items-center gap-2"><span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${dot}`} /><dt className="flex-1 text-vault-muted">{name === "Paused, do not ask" ? <a href="/dashboard/disputes" className="font-medium text-vault-gold hover:text-vault-goldsoft">{name}</a> : name}</dt><dd className="font-mono font-semibold tabular-nums">{formatTaka(v)}</dd></div>
+                ))}
+              </dl>
+            </div>
+            <nav aria-label="Bills by lateness" className="-mx-3 grid content-start gap-1">
+              {groups.map((g, k) => {
+                const on = bucket === g.key;
+                const line = <>
+                  <span className={`order-1 text-[0.95rem] ${on ? "font-bold" : "font-medium"}`}>{g.label}</span>
+                  <span className="order-3 col-span-2 flex h-5 gap-0.5 sm:order-2 sm:col-span-1" aria-hidden="true">
+                    {g.all > 0 ? <span className="flex h-full gap-0.5 overflow-hidden rounded-[5px]" style={{ width: `max(6px, ${(g.all / most) * 100}%)` }}>
+                      {g.all > g.paused && <span className={`bar-x h-full ${k === 0 ? "bg-[#b7c3bd]" : "bg-[#e0a21b]"}`} style={{ flexGrow: g.all - g.paused }} />}
+                      {g.paused > 0 && <span className="bar-x h-full bg-[#d9604f]" style={{ flexGrow: g.paused }} />}
+                    </span> : <span className="my-auto h-px w-full bg-hairline" />}
+                  </span>
+                  <span className="order-2 text-right sm:order-3"><span className={`whitespace-nowrap font-mono tabular-nums ${g.all > 0 ? "font-semibold" : "text-vault-muted"}`}>{formatTaka(g.all)}</span></span>
+                  <span className="order-4 col-span-2 text-[0.82rem] text-vault-muted sm:col-span-1 sm:text-right">{g.r.invoices > 0 ? plural(g.r.invoices, "bill") : "No bills"}{g.paused > 0 && <span className="sr-only">, {formatTaka(g.paused)} of it paused</span>}</span>
+                </>;
+                const cls = "grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-xl px-3 py-2 sm:grid-cols-[13.5rem_minmax(0,1fr)_5.5rem_4rem]";
+                return g.r.invoices === 0 && !on ? <div key={g.key} className={`${cls} text-vault-muted`}>{line}</div>
+                  : <PickLink key={g.key} href={qs({ bucket: on ? undefined : g.key, page: undefined })} aria-current={on ? "true" : undefined} title={on ? "Show every bill again" : `Show only: ${g.label}`}
+                    className={`${cls} transition-colors hover:bg-[#f3f7f5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold ${on ? "bg-accent-soft ring-1 ring-inset ring-vault-gold" : ""}`}>{line}</PickLink>;
+              })}
+            </nav>
+          </div>)}
+          {total.invoices > 0 && <div className="mt-4 flex flex-wrap items-start gap-x-8">
+          <Disclosure summary="See every figure in a table" className="order-2 min-w-0 open:w-full">
+          <div className="text-vault-ink">
           {/* Mobile: one stacked block per bucket so every amount is visible
               at 390px; the wide table returns from sm up. v0.28.0: amounts of
               ৳0 are left out here, and the note under the list says so. */}
@@ -143,54 +195,58 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
             </tbody>
           </table>
           </div>
+          </div>
+          </Disclosure>
+          <Disclosure summary="What is counted where" className="order-1 max-w-3xl open:w-full">
+            <p>Disputed, held (human review, allocation/delivery review, retailer hold, and — for the figures only — the undisputed part of a disputed bill; the whole bill is still paused and nothing on it is chased until a person decides) and historical-review balances are shown separately and are not counted as collectible — but they are included in the totals, never hidden. Cash and credit notes still waiting for a check are shown, not subtracted.</p>
+          </Disclosure>
+          </div>}
         </section>
 
-        <section className="mt-10 min-w-0" aria-labelledby="bills-h">
+        <section className="mt-9 min-w-0" aria-labelledby="bills-h">
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-1.5">
             <h2 id="bills-h" className="text-[1.1rem] font-bold">{bucket ? AGEING_BUCKETS.find((b) => b.key === bucket)!.label : "All unpaid bills"} ({list.total})</h2>
             <div className="-mx-1 flex flex-wrap items-center gap-1">
-              {bucket && <a className={tab(false)} href={qs({ bucket: undefined, page: undefined })}>Show all</a>}
-              <a className={tab(sort === "overdue")} aria-current={sort === "overdue" ? "true" : undefined} href={qs({ sort: "overdue", page: undefined })}>Most overdue first</a>
-              <a className={tab(sort === "amount")} aria-current={sort === "amount" ? "true" : undefined} href={qs({ sort: "amount", page: undefined })}>Largest first</a>
+              {bucket && <PickLink className={tab(false)} href={qs({ bucket: undefined, page: undefined })}>Show every bill</PickLink>}
+              <PickLink className={tab(sort === "overdue")} aria-current={sort === "overdue" ? "true" : undefined} href={qs({ sort: "overdue", page: undefined })}>Most overdue first</PickLink>
+              <PickLink className={tab(sort === "amount")} aria-current={sort === "amount" ? "true" : undefined} href={qs({ sort: "amount", page: undefined })}>Largest first</PickLink>
             </div>
           </header>
-          <details open={filtered || Boolean(dateError)} className="group border-b border-hairline">
-            <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1.5 text-sm font-semibold text-vault-gold hover:text-vault-goldsoft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold [&::-webkit-details-marker]:hidden">Search and filter<span aria-hidden="true" className="transition-transform group-open:rotate-90">›</span></summary>
-            <div className="pb-4">
-          <form method="get" aria-label="Ageing filters">
+          {(total.invoices > 0 || filtered) && <div className="border-b border-hairline py-4">
+          <FilterForm key={qs({ bucket: undefined, sort: undefined })} label="Ageing filters">
             {bucket && <input type="hidden" name="bucket" value={bucket} />}
             {sp.sort && <input type="hidden" name="sort" value={sort} />}
-            <div className="grid gap-3 sm:grid-cols-2 lg:max-w-5xl lg:grid-cols-4">
-              <label className="text-sm font-medium">Shop or phone<input name="q" defaultValue={sp.q ?? ""} className={inputCls + " mt-1"} /></label>
-              <label className="text-sm font-medium">Route
+            <div className="grid grid-cols-2 items-end gap-3 lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none">
+              <label className="col-span-2 text-sm font-medium lg:col-auto">Shop or phone<input type="search" name="q" defaultValue={sp.q ?? ""} placeholder="Type and press Enter" className={inputCls + " mt-1"} /></label>
+              {(routes.length > 0 || sp.route) && <label className="text-sm font-medium">Route
                 <select name="route" defaultValue={sp.route ?? ""} className={inputCls + " mt-1"}>
                   <option value="">All routes</option><option value="none">No route</option>
                   {routes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                 </select>
-              </label>
-              <label className="text-sm font-medium">SR
+              </label>}
+              {(srs.length > 0 || sp.sr) && <label className="text-sm font-medium">SR
                 <select name="sr" defaultValue={sp.sr ?? ""} className={inputCls + " mt-1"}>
                   <option value="">All SRs</option>{srs.map((u) => <option key={u.id} value={u.id}>{u.username}</option>)}
                 </select>
-              </label>
-              <label className="text-sm font-medium">Status
+              </label>}
+              <label className="col-span-2 text-sm font-medium sm:col-span-1 lg:col-auto">Status
                 <select name="status" defaultValue={sp.status ?? ""} className={inputCls + " mt-1"}>
                   <option value="">All unpaid</option><option value="OPEN">Open only</option>
                   <option value="DISPUTED">Disputed only</option><option value="HISTORICAL_REVIEW">Historical review</option><option value="ALLOCATION_REVIEW">Allocation review (held)</option><option value="DELIVERY_REVIEW">Delivery review (held)</option><option value="RETAILER_HOLD">Retailer hold (held)</option>
                 </select>
               </label>
             </div>
-            <div className="mt-3">
-              <DateRange key={`${sp.from}_${sp.to}`} from={sp.from ?? ""} to={sp.to ?? ""} today={asOf} idPrefix="due" fromLabel="Due from" toLabel="Due to">
-                <button className={secondaryBtn} type="submit">Apply</button>
-                {filtered && <a className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-vault-gold hover:text-vault-goldsoft" href="/dashboard/ageing">Clear</a>}
-              </DateRange>
+            <div className="mt-1 flex flex-wrap items-start gap-x-6">
+              <details open={Boolean(sp.from || sp.to)} className="group">
+                <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1.5 text-sm font-semibold text-vault-gold hover:text-vault-goldsoft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold [&::-webkit-details-marker]:hidden">Due between two dates<span aria-hidden="true" className="transition-transform group-open:rotate-90">›</span></summary>
+                <div className="pt-1"><DateRange from={sp.from ?? ""} to={sp.to ?? ""} today={asOf} idPrefix="due" fromLabel="Due from" toLabel="Due to"><button className={secondaryBtn} type="submit">Apply</button></DateRange></div>
+              </details>
+              {filtered && <a className="inline-flex min-h-11 items-center text-sm font-semibold text-vault-gold hover:text-vault-goldsoft" href="/dashboard/ageing">Clear filters</a>}
             </div>
-          </form>
-            </div>
-          </details>
+          </FilterForm>
+          </div>}
           {dateError && <p role="alert" className="mt-3 rounded-lg border border-[#f0c1ba] bg-[#fdf1ef] px-3 py-2 text-sm text-[#7c1f15]">{dateError}</p>}
-          {list.rows.length === 0 ? <p className="py-4 text-sm text-vault-muted">No unpaid invoices match.</p> : (
+          {list.rows.length === 0 ? (total.invoices > 0 || filtered) && <p className="py-6 text-[0.95rem] text-vault-muted">No unpaid invoices match. <a className={shopLink} href="/dashboard/ageing">Show every bill</a></p> : (
             <>
             <ul className="divide-y divide-hairline sm:hidden">
               {list.rows.map((r) => {
@@ -198,15 +254,15 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
                 const [st, tone] = statusOf(r);
                 const parts = [Number(r.allocated_total) > 0 && `paid ${formatTaka(Number(r.allocated_total))}`, Number(r.credited_total) > 0 && `credits ${formatTaka(Number(r.credited_total))}`].filter(Boolean);
                 return (
-                  <li key={r.id} className="flex items-start justify-between gap-3 py-2.5 text-[0.95rem]">
-                    <div className="min-w-0">
+                  <li key={r.id} className="py-3 text-[0.95rem]">
+                    <div className="flex items-start justify-between gap-3">
                       <a className={`inline-flex min-h-11 items-center ${shopLink} [overflow-wrap:anywhere]`} href={`/dashboard/shops/${r.shop_id}`}>{r.shop_name}</a>
-                      <p className="text-xs text-vault-muted">{r.number} · due {formatDateBD(String(r.due_date).slice(0, 10))}{r.sr_username ? ` · ${r.sr_username}` : ""}</p>
-                      {parts.length > 0 && <p className="text-xs text-vault-muted">Of {formatTaka(Number(r.amount))}: {parts.join(", ")}</p>}
-                      {waiting(r) && <p className="text-xs text-vault-muted">{waiting(r)}</p>}
-                      {tone !== "muted" && <p className="mt-1"><Chip tone={tone}>{st}</Chip></p>}
+                      <p className="shrink-0 pt-2.5"><span className="sr-only">Still owed </span><b className="font-semibold tabular-nums">{formatTaka(owed)}</b></p>
                     </div>
-                    <p className="shrink-0 pt-2.5 text-right"><span className="sr-only">Still owed </span><b className="font-semibold tabular-nums">{formatTaka(owed)}</b><span className="block text-xs text-vault-muted">{late(Number(r.days_overdue))}</span></p>
+                    {lateBar(Number(r.days_overdue))}
+                    <p className="mt-1.5 flex justify-between gap-3 text-sm"><span className="min-w-0 text-vault-muted"><a href={history(r.number)} className="font-medium text-vault-gold">{r.number}</a> · due {formatDateBD(String(r.due_date).slice(0, 10))}{r.sr_username ? ` · ${r.sr_username}` : ""}</span><span className="shrink-0 font-medium">{late(Number(r.days_overdue))}</span></p>
+                    {parts.length > 0 && <p className="text-sm text-vault-muted">Of {formatTaka(Number(r.amount))}: {parts.join(", ")}</p>}
+                    {(waiting(r) || tone !== "muted") && <p className="mt-1.5 flex flex-wrap gap-2">{tone !== "muted" && <Chip tone={tone}>{st}</Chip>}{waiting(r) && <Chip tone="warn">{waiting(r)}</Chip>}</p>}
                   </li>
                 );
               })}
@@ -214,20 +270,24 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
             <div className="hidden overflow-x-auto sm:block">
               <table className={`${tableCls}`}>
                 <caption className="sr-only">Unpaid bills with due date, amounts and status</caption>
-                <thead><tr><th scope="col" className={`${thCls} !pr-2.5 !pl-0`}>Shop</th><th scope="col" className={`${thCls} !px-2.5`}>Bill</th>{anyRoute && <th scope="col" className={`${thCls} !px-2.5`}>Route and SR</th>}<th scope="col" className={`${thCls} !px-2.5`}>Due</th><th scope="col" className={`${numTh} !px-2.5`}>Days late</th><th scope="col" className={`${numTh} !px-2.5`}>Bill amount</th>{anyPaid && <th scope="col" className={`${numTh} !px-2.5`}>Paid (verified)</th>}{anyCredit && <th scope="col" className={`${numTh} !px-2.5`}>Credits</th>}<th scope="col" className={`${numTh} !px-2.5`}>Still owed</th><th scope="col" className={`${thCls} !pr-2.5 !pl-5`}>Status</th></tr></thead>
+                <thead><tr><th scope="col" className={`${thCls} !pl-0`}>Shop</th><th scope="col" className={thCls}>Bill</th>{anyRoute && <th scope="col" className={`${thCls} max-lg:hidden`}>Route and SR</th>}<th scope="col" className={thCls}>Due</th><th scope="col" className={`${thCls} w-[30%]`}>How late</th><th scope="col" className={numTh}>Still owed</th><th scope="col" className={`${thCls} !pr-0`}><span className="sr-only">Status and next step</span></th></tr></thead>
                 <tbody>
                   {list.rows.map((r) => {
                     const owed = Number(r.amount) - Number(r.allocated_total) - Number(r.credited_total);
-                    const [st, tone] = statusOf(r);
+                    const [st, tone] = statusOf(r), days = Number(r.days_overdue);
+                    const less = [Number(r.allocated_total) > 0 && `${formatTaka(Number(r.allocated_total))} paid`, Number(r.credited_total) > 0 && `${formatTaka(Number(r.credited_total))} credit note`].filter(Boolean);
                     return (
                       <tr key={r.id} className="hover:bg-[#f7f9f8]">
-                        <td className={`${tdCls} !pr-2.5 !pl-0`}><a className={shopLink} href={`/dashboard/shops/${r.shop_id}`}>{r.shop_name}</a>{r.credit_limit !== null && Number(r.credit_limit) > 0 ? <span className="block text-xs text-vault-muted">limit {formatTaka(Number(r.credit_limit))}</span> : null}</td>
-                        <td className={`${tdCls} !px-2.5 whitespace-nowrap`}>{r.number}</td>{anyRoute && <td className={`${tdCls} !px-2.5 whitespace-nowrap text-xs leading-5 text-vault-muted`}>{[r.route_name, r.sr_username].filter(Boolean).join(" · ") || "—"}</td>}
-                        <td className={`${tdCls} !px-2.5 whitespace-nowrap`}>{formatDateBD(String(r.due_date).slice(0, 10))}</td><td className={`${tdCls} !px-2.5 text-right`}>{Number(r.days_overdue) > 0 ? Number(r.days_overdue) : "—"}</td>
-                        <td className={`${tdCls} !px-2.5 ${moneyCls}`}>{formatTaka(Number(r.amount))}</td>{anyPaid && <td className={`${tdCls} !px-2.5 ${moneyCls} ${zero(Number(r.allocated_total))}`}>{formatTaka(Number(r.allocated_total))}</td>}
-                        {anyCredit && <td className={`${tdCls} !px-2.5 ${moneyCls} ${zero(Number(r.credited_total))}`}>{formatTaka(Number(r.credited_total))}</td>}<td className={`${tdCls} !px-2.5 ${moneyCls} font-semibold`}>{formatTaka(owed)}</td>
-                        <td className={`${tdCls} !pr-2.5 !pl-5`}>{tone === "muted" ? <span className="text-vault-muted">{st}</span> : <Chip tone={tone}>{st}</Chip>}
-                          {waiting(r) && <span className="block text-xs text-vault-muted">{waiting(r)}</span>}
+                        <td className={`${tdCls} !pl-0`}><a className={shopLink} href={`/dashboard/shops/${r.shop_id}`}>{r.shop_name}</a>{r.credit_limit !== null && Number(r.credit_limit) > 0 ? <span className="block text-xs text-vault-muted">limit {formatTaka(Number(r.credit_limit))}</span> : null}</td>
+                        <td className={`${tdCls} whitespace-nowrap`}><a className="text-vault-ink hover:text-vault-gold" title="See everything that happened on this bill" href={history(r.number)}>{r.number}</a></td>{anyRoute && <td className={`${tdCls} text-xs leading-5 text-vault-muted max-lg:hidden`}>{[r.route_name, r.sr_username].filter(Boolean).join(" · ") || "—"}</td>}
+                        <td className={`${tdCls} whitespace-nowrap`}>{formatDateBD(String(r.due_date).slice(0, 10))}</td>
+                        <td className={tdCls}><span className="flex min-h-5 items-center gap-3"><span className="min-w-0 flex-1">{lateBar(days)}</span><span className={`w-[5.6rem] shrink-0 whitespace-nowrap ${days > 0 ? "" : "text-vault-muted"}`}>{late(days)}</span></span></td>
+                        <td className={`${tdCls} ${moneyCls} font-semibold`}>{formatTaka(owed)}{less.length > 0 && <span className="block font-vault text-xs font-normal text-vault-muted">of {formatTaka(Number(r.amount))}, {less.join(", ")}</span>}</td>
+                        <td className={`${tdCls} !pr-0 text-right`}>
+                          {tone !== "muted" ? <a href={r.status === "DISPUTED" || r.human_help ? "/dashboard/disputes" : history(r.number)} className="inline-block"><Chip tone={tone}>{st}</Chip></a>
+                            : waiting(r) ? <a href="/dashboard/settlement#verify" className="inline-block"><Chip tone="warn">{waiting(r)}</Chip></a>
+                            : days > 0 ? <a className={shopLink} href={`/dashboard/follow-up/${r.id}`}>Follow up<span className="sr-only"> {r.number}</span></a> : null}
+                          {tone !== "muted" && waiting(r) && <span className="block text-xs text-vault-muted">{waiting(r)}</span>}
                         </td>
                       </tr>
                     );
@@ -240,17 +300,14 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
           {pages > 1 && (
             <nav className="flex items-center gap-4 py-1.5 text-sm" aria-label="Pages">
               <span className="text-vault-muted">Page {page} of {pages}</span>
-              {page > 1 && <a className={`inline-flex min-h-11 items-center ${shopLink}`} href={qs({ page: String(page - 1) })}>Previous</a>}
-              {page < pages && <a className={`inline-flex min-h-11 items-center ${shopLink}`} href={qs({ page: String(page + 1) })}>Next</a>}
+              {page > 1 && <PickLink className={`inline-flex min-h-11 items-center ${shopLink}`} href={qs({ page: String(page - 1) })}>Previous</PickLink>}
+              {page < pages && <PickLink className={`inline-flex min-h-11 items-center ${shopLink}`} href={qs({ page: String(page + 1) })}>Next</PickLink>}
             </nav>
           )}
         </section>
 
         <section id="history" className="mt-10 min-w-0 scroll-mt-4" aria-labelledby="history-h">
-          <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-hairline pb-1.5">
-            <h2 id="history-h" className="text-[1.1rem] font-bold">Day by day</h2>
-            <Disclosure summary="How days are saved" className="max-w-3xl"><p className="pb-2">Today&apos;s snapshot refreshes on every owner/accountant visit so it reconciles with the live ledger; past days never change. Missed days stay gaps — never fabricated.</p></Disclosure>
-          </header>
+          <h2 id="history-h" className="border-b border-hairline pb-2.5 text-[1.1rem] font-bold">Day by day</h2>
           {latest.length === 0 ? <p className="py-4 text-sm text-vault-muted">No snapshots yet. One is captured on owner/accountant visits, and history builds from today.</p> : (() => {
             const cur = latest[0], prev = latest[1] ?? null;
             const norm = (x:any)=>({business_date:String(x.business_date).slice(0,10),total_outstanding:Number(x.total_outstanding),buckets:x.buckets,disputed:Number(x.disputed),in_review:Number(x.in_review),pending_cash:Number(x.pending_cash),pending_credits:Number(x.pending_credits),verified_allocated:Number(x.verified_allocated)});
@@ -258,11 +315,44 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
             const signed = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${formatTaka(Math.abs(v))}`;
             const moved = prev ? ageingMovement(norm(cur), norm(prev)).filter((m) => m.change !== 0) : [];
             const day = (x: any) => formatDateBD(String(x.business_date).slice(0, 10));
-            return <div className="grid lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-              <div className="border-b border-hairline py-4 lg:border-b-0 lg:border-r lg:pr-6">
-                <p className="text-xs text-vault-muted">All unpaid money, {day(cur)}</p>
-                <p className="mt-0.5 text-xl font-semibold tabular-nums">{formatTaka(Number(cur.total_outstanding))}</p>
-                <p className="mb-3 mt-0.5 text-xs text-vault-muted">{prev ? <>{signed(t.change ?? 0)}{t.pct !== null ? ` (${t.pct}%)` : ""} since {day(prev)}. </> : null}{t.note}</p>
+            const days = [...latest].slice(0, 30).reverse(), first = days[0];
+            return <>
+              <div className="grid items-start gap-x-14 gap-y-6 pt-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+                {days.length < 2 ? (
+                  <div><p className="text-sm text-vault-muted">All unpaid money, {day(cur)}</p><p className="mt-0.5 font-mono text-[1.45rem] font-bold tabular-nums">{formatTaka(Number(cur.total_outstanding))}</p>
+                    <p className="mt-2 max-w-md text-[0.95rem] text-vault-muted">This is the first saved day. Tomorrow&apos;s visit adds a second one, and the change shows here as bars.</p></div>
+                ) : (
+                  <div className={days.length < 10 ? "max-w-md" : ""}>
+                    <Bars tone="muted" title={`All unpaid money, ${day(cur)}`} total={formatTaka(Number(cur.total_outstanding))} height={110}
+                      bars={days.map((x: any) => { const iso = String(x.business_date).slice(0, 10), name = formatDateBD(iso);
+                        return { key: iso, label: name.replace(/ \d{4}$/, ""), name, value: Number(x.total_outstanding), note: `${x.outstanding_invoices} bills, ${x.shops_with_debt} shops`, href: iso < asOf ? `/dashboard/close-out?from=${iso}&to=${asOf}` : undefined }; })} />
+                    <p className="mt-2 text-sm text-vault-muted">{days.length} saved days since {day(first)}. Choose a day to see what changed after it.</p>
+                  </div>
+                )}
+                {prev && <div>
+                  <h3 className="text-sm text-vault-muted">Since {day(prev)}</h3>
+                  <p className="font-mono text-[1.45rem] font-bold leading-tight tracking-[-0.03em] tabular-nums">{t.change === 0 ? "No change" : signed(t.change ?? 0)}{t.change !== 0 && t.pct !== null && <span className="ml-2 font-vault text-sm font-normal tracking-normal text-vault-muted">{t.pct}%</span>}</p>
+                  {moved.length > 0 && <><p className="mb-1 mt-3 text-sm font-semibold">Bills moved between groups</p>
+                    <ul className="divide-y divide-hairline text-[0.95rem]">{moved.map((m) => <li key={m.bucket} className="flex min-h-10 items-center justify-between gap-3"><span>{AGEING_BUCKET_LABEL[m.bucket] ?? m.bucket}</span><span className="font-mono font-semibold tabular-nums">{signed(m.change)}</span></li>)}</ul></>}
+                </div>}
+              </div>
+              <div className="mt-4 flex flex-wrap items-start gap-x-8">
+              <Disclosure summary="Every saved day" open={Boolean(sp.hist)} className="min-w-0 open:w-full">
+              <div className="min-w-0 text-vault-ink">
+                <form method="get" action="/dashboard/ageing#history" className="flex flex-wrap items-end gap-2 pb-3">
+                  <div className="w-full sm:w-52"><DateField key={sp.hist ?? ""} name="hist" label="Find a day" defaultValue={sp.hist ?? ""} max={asOf} /></div>
+                  <button className={secondaryBtn} type="submit">Search</button>
+                  {sp.hist && <a className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-vault-gold hover:text-vault-goldsoft" href="/dashboard/ageing#history">Show every day</a>}
+                </form>
+                {snapshots.length === 0 ? <p className="border-t border-hairline py-4 text-sm text-vault-muted">No snapshot was saved for that day.</p> : (
+                <div className="max-h-[28rem] overflow-auto border-t border-hairline" tabIndex={0} role="region" aria-label="Daily snapshot history">
+                  <table className={tableCls}><caption className="sr-only">Daily snapshot history</caption>
+                    <thead><tr><th scope="col" className={`${thCls} !pl-0`}>Day</th><th scope="col" className={numTh}>All unpaid</th><th scope="col" className={numTh}>Disputed</th>{["Held (paused)", "Cash waiting", "Bills", "Shops"].map((h) => <th key={h} scope="col" className={`${numTh} hidden sm:table-cell`}>{h}</th>)}</tr></thead>
+                    <tbody>{snapshots.map((x:any)=><tr key={x.id}><th scope="row" className={`${tdCls} whitespace-nowrap !pl-0 text-left font-medium`}>{day(x)}</th><td className={`${tdCls} ${moneyCls}`}>{formatTaka(Number(x.total_outstanding))}</td><td className={`${tdCls} ${moneyCls}`}>{formatTaka(Number(x.disputed))}</td><td className={`${tdCls} ${moneyCls} hidden sm:table-cell`}>{formatTaka(Number(x.held ?? 0))}</td><td className={`${tdCls} ${moneyCls} hidden sm:table-cell`}>{formatTaka(Number(x.pending_cash))}</td><td className={`${tdCls} hidden text-right sm:table-cell`}>{x.outstanding_invoices}</td><td className={`${tdCls} hidden text-right sm:table-cell`}>{x.shops_with_debt}</td></tr>)}</tbody></table>
+                </div>)}
+              </div>
+              </Disclosure>
+              <Disclosure summary="Promises and problems so far" className="min-w-0 open:w-full"><div className="max-w-md text-vault-ink">
                 <Facts rows={[
                   ["Promised, still open (not money)", formatTaka(Number(cur.promised_open))],
                   ["Approved credits (not payments)", formatTaka(Number(cur.approved_credits))],
@@ -271,23 +361,10 @@ export default async function AgeingPage({ searchParams }: { searchParams: SP })
                   ...disputeAge.map((d: any): [string, string] => [`Disputes: ${d.status === "OPEN" ? "open" : statusLabel(d.status).toLowerCase()}`,
                     `${d.n}, ${d.oldest_days === null || d.oldest_days === undefined ? "duration unknown" : `longest ${Math.round(Number(d.oldest_days))} day${Math.round(Number(d.oldest_days)) === 1 ? "" : "s"}`}${Number(d.unknown_duration) > 0 ? ` (${d.unknown_duration} unknown)` : ""}`]),
                 ]} />
-                {moved.length > 0 && <div className="mt-3 border-t border-hairline pt-3"><h3 className="mb-1.5 text-[0.8rem] font-semibold">Moved since {day(prev)}</h3>
-                  <Facts rows={moved.map((m): [string, string] => [AGEING_BUCKET_LABEL[m.bucket] ?? m.bucket, signed(m.change)])} /></div>}
+              </div></Disclosure>
+              <Disclosure summary="How days are saved" className="max-w-3xl open:w-full"><p>{t.note} Today&apos;s snapshot refreshes on every owner/accountant visit so it reconciles with the live ledger; past days never change. Missed days stay gaps — never fabricated.</p></Disclosure>
               </div>
-              <div className="min-w-0">
-                <form method="get" action="/dashboard/ageing#history" className="flex flex-wrap items-end gap-2 py-3 lg:pl-6">
-                  <div className="w-full sm:w-52"><DateField key={sp.hist ?? ""} name="hist" label="Find a day" defaultValue={sp.hist ?? ""} max={asOf} /></div>
-                  <button className={secondaryBtn} type="submit">Search</button>
-                  {sp.hist && <a className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-vault-gold hover:text-vault-goldsoft" href="/dashboard/ageing#history">Show every day</a>}
-                </form>
-                {snapshots.length === 0 ? <p className="border-t border-hairline px-4 py-4 text-sm text-vault-muted">No snapshot was saved for that day.</p> : (
-                <div className="max-h-[28rem] overflow-auto lg:ml-6 border-t border-hairline" tabIndex={0} role="region" aria-label="Daily snapshot history">
-                  <table className={tableCls}><caption className="sr-only">Daily snapshot history</caption>
-                    <thead><tr><th scope="col" className={`${thCls} !pl-0`}>Day</th><th scope="col" className={numTh}>All unpaid</th><th scope="col" className={numTh}>Disputed</th>{["Held (paused)", "Cash waiting", "Bills", "Shops"].map((h) => <th key={h} scope="col" className={`${numTh} hidden sm:table-cell`}>{h}</th>)}</tr></thead>
-                    <tbody>{snapshots.map((x:any)=><tr key={x.id}><th scope="row" className={`${tdCls} whitespace-nowrap !pl-0 text-left font-medium`}>{day(x)}</th><td className={`${tdCls} ${moneyCls}`}>{formatTaka(Number(x.total_outstanding))}</td><td className={`${tdCls} ${moneyCls}`}>{formatTaka(Number(x.disputed))}</td><td className={`${tdCls} ${moneyCls} hidden sm:table-cell`}>{formatTaka(Number(x.held ?? 0))}</td><td className={`${tdCls} ${moneyCls} hidden sm:table-cell`}>{formatTaka(Number(x.pending_cash))}</td><td className={`${tdCls} hidden text-right sm:table-cell`}>{x.outstanding_invoices}</td><td className={`${tdCls} hidden text-right sm:table-cell`}>{x.shops_with_debt}</td></tr>)}</tbody></table>
-                </div>)}
-              </div>
-            </div>; })()}
+            </>; })()}
         </section>
       </Page>
     </>

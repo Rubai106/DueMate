@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { invoiceById, retailerShop } from "@/lib/db";
 import { requireRetailer } from "@/lib/retailer-links";
@@ -28,7 +29,7 @@ export async function POST(req: Request) {
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
   const body = await req.json().catch(() => null);
-  const invoiceId = Number(body?.invoiceId);
+  const invoiceId = positiveInt(body?.invoiceId) ?? 0;
   // Accept every amount shape a retailer can type — 100, "100",
   // "100.00", "১০০", "৳১০০", "1,000" — and refuse only a genuinely
   // non-whole amount, with that exact reason (v0.25.2).

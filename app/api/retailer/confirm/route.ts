@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { parseTakaInput } from "@/lib/format";
 import { confirmCurrentBalance } from "@/lib/db";
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
   const bkGate = bkWs ? await bookkeepingGate(bkWs.distributor_id) : { ok: false, status: 404, error: "shop not found" };
   if (!bkGate.ok) return NextResponse.json({ error: bkGate.error }, { status: bkGate.status });
   const body = await req.json().catch(() => null);
-  const invoiceId = Number(body?.invoiceId);
+  const invoiceId = positiveInt(body?.invoiceId) ?? 0;
   const amount = parseTakaInput(body?.amount);
   const note = String(body?.note ?? "").trim();
   const version = Number(body?.balanceVersion);

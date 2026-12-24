@@ -1,5 +1,6 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
-import { getPaymentAttempt, listInvoices } from "@/lib/db";
+import { getPaymentAttempt, tenantInvoice } from "@/lib/db";
 import { requireStaffUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
@@ -17,7 +18,7 @@ export const runtime = "nodejs";
 export async function GET(req: Request) {
   const session = await requireStaffUser(req);
   if (session instanceof Response) return session;
-  const attemptId = Number(new URL(req.url).searchParams.get("attemptId") ?? "");
+  const attemptId = positiveInt(new URL(req.url).searchParams.get("attemptId") ?? "") ?? 0;
   if (!attemptId) {
     return NextResponse.json({ error: "attemptId is required" }, { status: 400 });
   }
@@ -25,7 +26,7 @@ export async function GET(req: Request) {
   if (!attempt) {
     return NextResponse.json({ error: "payment attempt not found" }, { status: 404 });
   }
-  if (!(await listInvoices(session.distributorId)).some((i) => i.id === attempt.invoice_id)) {
+  if (!(await tenantInvoice(attempt.invoice_id, session.distributorId))) {
     return NextResponse.json({ error: "payment attempt not found" }, { status: 404 });
   }
   return NextResponse.json({ attempt });

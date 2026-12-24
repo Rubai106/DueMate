@@ -146,6 +146,7 @@ test("missed and fulfilled commitments close through the existing lifecycle", as
     const p = await C.recordProposal(D1, staff.id, { invoiceId: i, amount: 2000, date: plus(2), proposedBy: "retailer", channel: "phone" });
     const r = await C.decideProposalAsRetailer(shop, Number(p.proposalId), "confirm", "retailer-link");
     if (outcome === "KEPT") await db.recordPayment(i, 2000, "CASH", "verified fixture cash", true); // v0.28.0: kept needs verified money, so the fixture has it.
+    else await pool.query("UPDATE promises SET promised_date=$2 WHERE id=$1", [r.promiseId, plus(0)]); // missed: its day has come
     assert.equal((await db.closePromise(Number(r.promiseId), outcome)).ok, true);
     assert.equal((await pool.query("SELECT status FROM promises WHERE id=$1", [r.promiseId])).rows[0].status, outcome);
   }

@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { isRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import { getUserByUsername, listStaffInvites, revokeStaffInvite } from "@/lib/db";
@@ -92,7 +93,7 @@ export async function DELETE(req: Request) {
   if (session instanceof Response) return session;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
-  const id = Number(new URL(req.url).searchParams.get("id"));
+  const id = positiveInt(new URL(req.url).searchParams.get("id")) ?? 0;
   if (!id) return NextResponse.json({ error: "invite id is required" }, { status: 400 });
   const revoked = await revokeStaffInvite(id, session.distributorId);
   if (!revoked) {

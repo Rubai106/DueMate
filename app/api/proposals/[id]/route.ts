@@ -1,3 +1,4 @@
+import { positiveInt } from "@/lib/api-helpers";
 import { NextResponse } from "next/server";
 import { requireStaffUser } from "@/lib/auth";
 import { requireCsrf } from "@/lib/csrf";
@@ -14,7 +15,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (staff instanceof Response) return staff;
   const csrf = requireCsrf(req);
   if (csrf) return csrf;
-  const id = Number((await params).id);
+  const id = positiveInt((await params).id) ?? 0;
   const body = await req.json().catch(() => null);
   if (!Number.isSafeInteger(id) || id <= 0) return NextResponse.json({ error: "proposal id required" }, { status: 400 });
   if (body?.action !== "withdraw") return NextResponse.json({ error: "Staff cannot confirm or decline here. The retailer answers on their own link, or staff record their answer in person with the retailer present." }, { status: 403 });
