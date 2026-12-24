@@ -71,6 +71,8 @@ await scene("opt-out", async () => {
 await scene("dispute", async () => {
   const b = await bill("জামাল স্টোর"); await answer("accept", ["হ্যাঁ, আমি মালিক।", "বিলটা ভুল আছে, এত টাকা হবে না।"]); await callFrom(b, "জামাল স্টোর"); const r = await ended(b);
   check("a dispute pauses the bill", r.outcome === "dispute" && (await q("SELECT status s FROM invoices WHERE id=$1", [b.id])).s === "DISPUTED", r.outcome); await panel.getByRole("link", { name: "Review the dispute" }).waitFor(); await shot(p, "dispute-1280");
+  const d = await q("SELECT category, reason, reference FROM disputes WHERE invoice_id=$1", [b.id]); check("the case has the kind and their words", d?.category === "WRONG_AMOUNT" && d.reason.includes(r.outcome_words), JSON.stringify(d));
+  await p.goto(base + "/dashboard/disputes"); check("the case is on Problems with bills", (await p.locator("main").innerText()).includes("জামাল স্টোর")); await shot(p, "dispute-case-1280"); await p.goto(base + "/dashboard/calls"); await shot(p, "dispute-history-1280");
 });
 await scene("no answer", async () => {
   const b = await bill("কামাল স্টোর"); await answer("ignore"); await callFrom(b, "কামাল স্টোর"); const r = await ended(b); check("no answer is reported as that", r.status === "no_answer" && r.outcome === null, r.status);

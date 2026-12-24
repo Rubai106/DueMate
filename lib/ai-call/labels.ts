@@ -9,7 +9,7 @@ export const PROTECTIVE = ["contact_declined", "dispute", "human_requested"] as 
 export interface Line { who: "ai" | "retailer"; text: string; silent?: boolean; alternatives?: string[] }
 export interface AiCallView {
   id: number; invoiceId: number; shopId: number; shop: string; number: string; scheduledFor: string; status: string; note: string | null;
-  events: { at: string; status: string }[]; lines: Line[]; outcome: CallOutcome | null; amount: number | null; date: string | null; words: string | null;
+  events: { at: string; status: string }[]; lines: Line[]; outcome: CallOutcome | null; amount: number | null; date: string | null; words: string | null; problem: string | null;
   applied: boolean; review: "open" | "applied" | "dismissed" | null; answered: boolean; cancelling: boolean; changed: boolean; seconds: number | null;
 }
 export const STATUS_LABEL: Record<string, string> = { scheduled: "Scheduled", calling: "Calling", ringing: "Ringing", connected: "Connected", completed: "Completed",

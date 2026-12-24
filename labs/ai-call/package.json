@@ -8,6 +8,7 @@
     "start": "node src/server.mjs",
     "station": "node src/station.mjs",
     "demo": "node src/demo.mjs",
+    "live": "node src/demo.mjs --live",
     "demo:recording": "node test/duemate-call.mjs recording",
     "test": "node --test test/unit.test.mjs",
     "test:page": "node test/control-page.mjs",

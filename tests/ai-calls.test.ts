@@ -123,6 +123,18 @@ test("a stop request takes effect at once, even when the call then fails or the 
   }
 });
 
+test("a dispute is filed with its kind, their words and the amount they said, and the bill's amount stays", async () => {
+  for (const [words, category, amount] of [["পাঁচশো টাকার মাল নষ্ট ছিল", "DAMAGED_OR_MISSING", 500], ["হিসাব মিলছে না", "WRONG_AMOUNT", null], ["বিলটা ভুল আছে", "OTHER", null], ["দুইটা কার্টন ভাঙা ছিল", "DAMAGED_OR_MISSING", null], ["বিলে ভুল আছে, দাম বেশি ধরছেন", "WRONG_CHARGE", null]] as const) {
+    const a = await bill(), before = await one("SELECT amount FROM invoices WHERE id=$1", [a.invoice]), c = await dial(a.invoice);
+    await end(c, say("হ্যাঁ, আমি মালিক", words));
+    const d = await one("SELECT category, reason, disputed_amount FROM disputes WHERE invoice_id=$1", [a.invoice]), r = await row(c.id);
+    assert.deepEqual([d.category, r.outcome, r.outcome_amount], [category, "dispute", amount], words);
+    assert.ok(d.reason.includes(words)); assert.equal(/Amount they mentioned: ৳500/.test(d.reason), amount !== null);
+    assert.equal(d.disputed_amount, before.amount, "the whole bill is held, never only the amount heard on a call");
+    assert.deepEqual(await one("SELECT amount FROM invoices WHERE id=$1", [a.invoice]), before);
+  }
+});
+
 test("a dispute freezes the bill at once; a request for a person pauses it", async () => {
   const a = await bill(), c = await dial(a.invoice);
   await end(c, say("হ্যাঁ, আমি মালিক", "বিলটা ভুল আছে, এত টাকা হবে না"));

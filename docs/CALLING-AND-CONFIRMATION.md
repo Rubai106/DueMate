@@ -91,7 +91,7 @@ Off by default. The card **AI call** appears on the follow-up page only when `AI
 |---|---|---|
 | New proposal | When staff approve | Send the bill link. The retailer confirms there, or in person with staff present |
 | Payment reported | When staff record it; no money moves | Verify payment |
-| Dispute raised | **At once**: the bill is paused | Review the dispute |
+| Dispute raised | **At once**: the bill is paused, and a case opens with the kind of problem, their words and any amount they mentioned | Review the dispute |
 | Asked for a person | **At once**: the bill is paused | See the case |
 | Contact declined | **At once**: no more contact | Acknowledge |
 | Callback requested, no answer, busy, hung up, unclear | When staff choose a day | Try again on that day |

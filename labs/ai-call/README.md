@@ -52,6 +52,16 @@ It never uses your `.env` files: every setting named in them is emptied for this
 6. Each sample shop can be used once or twice. Start again for fresh ones.
 7. Have the recording ready (below).
 
+## Call from the live website
+
+The live website plans the call, and this PC places it. The website must hold the same key as this PC.
+
+1. Run `npm run live` once. The first time, it writes a key to `.runtime/live-key.txt` and stops.
+2. In the hosting settings, set `AI_CALL_STATION_SECRET` to that text and wait for the deploy.
+3. Run `npm run live` again and wait for READY. On the website, open a bill in Follow-up and press **Schedule AI call**.
+
+It rings the test phone only, in the sample workspace only. The website's own contact hours apply.
+
 ## A recording as a backup
 
 ```
