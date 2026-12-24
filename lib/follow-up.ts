@@ -128,7 +128,9 @@ export async function saveReview(tenant:number, actor:number, raw:unknown, ai?:A
     // - Anything the retailer started needs no permission; it is
     //   staff-asserted, so the audit record says so (below).
     const protective = ["stop","help","dispute"].includes(result);
-    if (initiatedBy==="us" && result!=="stop") {
+    // An AI call had permission when it was dialled. A dispute or a wish for a
+    // person heard on it is still filed if permission was withdrawn meanwhile.
+    if (initiatedBy==="us" && result!=="stop" && !(ai && protective)) {
       const perm=(await c.query(`SELECT p.*, ${NO_CONTACT_SQL} AS no_contact FROM shop_permissions p WHERE p.shop_id=$1`,[shop.id])).rows[0];
       const rec:ConsentRecord|null = perm ? {calls_allowed:perm.calls_allowed?1:0, channel:String(perm.channel), scope:perm.scope,
         consent_version:perm.consent_version, withdrawn_at:perm.withdrawn_at ? new Date(perm.withdrawn_at).toISOString() : null,

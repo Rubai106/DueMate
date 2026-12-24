@@ -1,0 +1,57 @@
+<!doctype html><html lang="bn"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DueMate voice check</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f8f6;color:#13231c;font:17px/1.5 "Noto Sans Bengali","Nirmala UI",system-ui,sans-serif}
+header{background:#0b2e23;color:#fff;padding:18px 20px}header b{font-size:1.25rem}header span{display:block;color:#bfe3d3;font-size:.92rem}
+main{max-width:760px;margin:0 auto;padding:22px 20px 60px}.card{background:#fff;border:1px solid #dbe5df;border-radius:16px;padding:22px}
+.ask{font-size:1.45rem;font-weight:700;line-height:1.45;margin:6px 0 2px}.en{color:#52655c;font-size:.95rem;margin:0 0 18px}
+button{font:inherit;font-weight:700;min-height:48px;border-radius:12px;padding:10px 20px;border:1px solid #0b7a54;background:#0b7a54;color:#fff;cursor:pointer}button.plain{background:#fff;color:#0b5a3f;border-color:#c4d4cb}button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #f0b429;outline-offset:2px}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.dots{display:flex;gap:6px;margin-bottom:14px}.dots i{flex:1;height:8px;border-radius:9px;background:#dbe5df}.dots i.on{background:#f0b429}.right{background:#0b7a54!important}.again{background:#f0b429!important}.wrong{background:#c8412f!important}
+#said{margin:18px 0 0;border-radius:12px;padding:12px 14px;border:1px solid}#said.r{background:#eaf6f0;border-color:#a9d8c3}#said.a{background:#fdf6e2;border-color:#ecd894}#said.w{background:#fdf1ef;border-color:#f0c4bd}
+.sum{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:22px}.sum div{background:#fff;border:1px solid #dbe5df;border-radius:12px;padding:12px}.sum b{display:block;font-size:1.6rem}.sum span{font-size:.85rem;color:#52655c}
+small,.note{color:#52655c;font-size:.9rem}@media(max-width:560px){.sum{grid-template-columns:1fr 1fr}.ask{font-size:1.2rem}}
+</style>
+<header><b>DueMate voice check</b><span lang="en">Does it understand real people? Six short sentences each.</span></header>
+<main><section class="card" id="box" aria-live="polite"></section>
+<div class="sum" lang="en"><div><b id="p">0</b><span>people</span></div><div><b id="ok">0</b><span>understood first time</span></div><div><b id="ag">0</b><span>would ask again</span></div><div><b id="no">0</b><span>understood wrongly</span></div></div>
+<p class="note" lang="en" id="line"></p><p class="row"><button class="plain" id="copy" lang="en">Copy the result</button></p></main>
+<script>
+const $ = (s) => document.querySelector(s), box = $("#box"), el = (tag, text, more = {}) => Object.assign(document.createElement(tag), { textContent: text, ...more });
+let S, person, k = 0, busy = false;
+const post = (b) => fetch("/say", { method: "POST", headers: { "x-lab-token": "__TOKEN__" }, body: JSON.stringify(b) }).then(async (r) => { if (!r.ok) throw new Error(await r.text()); return r.json(); });
+function count(t) { $("#p").textContent = t.people; $("#ok").textContent = t.right; $("#ag").textContent = t.again; $("#no").textContent = t.wrong; $("#line").textContent = t.said ? result(t) : ""; $("#copy").hidden = !t.said; }
+const result = (t) => `${t.people} ${t.people === 1 ? "person" : "people"}, ${t.said} ${t.said === 1 ? "sentence" : "sentences"} in their own words: ${t.right} understood the first time, ${t.again} would be asked again, ${t.wrong} understood wrongly. PC microphone, not a phone line.`;
+let mic;
+async function hear() {
+  const R = window.webkitSpeechRecognition; if (!R) throw new Error("Open this page in Google Chrome.");
+  if (mic?.readyState !== "live") mic = (await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => { throw new Error("Allow the microphone, then press again."); })).getAudioTracks()[0];
+  return new Promise((done, no) => {
+  const r = new R(); r.lang = "bn-BD"; r.maxAlternatives = 5; let out = [], err = null;
+  r.onresult = (e) => { out = [...e.results[0]].map((x) => x.transcript); }; r.onerror = (e) => { err = e.error; };
+  r.onend = () => out.length ? done(out) : err === "not-allowed" ? no(new Error("Allow the microphone, then press again.")) : err === "network" ? no(new Error("Chrome's speech service did not answer. Check the internet.")) : no(new Error("কিছু শোনা যায়নি। আবার চাপুন।")); try { r.start(mic); } catch { r.start(); }
+  });
+}
+function start() {
+  person = Math.max(0, ...S.rows.map((r) => r.person)) + 1; k = 0; box.replaceChildren(el("p", `মানুষ ${person}`, { className: "note" }), el("p", "ছয়টা ছোট কথা বলবেন, নিজের ভাষায়।", { className: "ask" }),
+    el("p", "Six short sentences, in your own words. Google Chrome turns the voice into text, so the sound goes to Google. No sound and no name is kept.", { className: "en", lang: "en" }),
+    el("p", "আপনার কথা লেখায় বদলাতে গুগলে পাঠানো হবে। শব্দ বা নাম রাখা হবে না। রাজি থাকলে শুরু করুন।"), el("button", "রাজি, শুরু করি", { onclick: show }));
+  box.querySelector("button").focus();
+}
+const TEXT = { right: ["r", "✓ ঠিক বুঝেছে"], again: ["a", "↻ বুঝতে পারেনি, আবার জিজ্ঞেস করত"], wrong: ["w", "✕ ভুল বুঝেছে"] };
+function show() {
+  if (k >= S.tasks.length) { box.replaceChildren(el("p", "ধন্যবাদ! শেষ।", { className: "ask" }), el("p", "Done. Thank you.", { className: "en", lang: "en" }), el("button", "পরের মানুষ", { onclick: start })); return; }
+  const t = S.tasks[k], dots = el("div", "", { className: "dots" }); S.tasks.forEach((x, i) => dots.append(el("i", "", { className: S.rows.find((r) => r.person === person && r.id === x.id)?.verdict ?? (i === k ? "on" : "") })));
+  const go = el("button", "🎤 চাপুন, তারপর বলুন"), said = el("div", ""), msg = el("p", "", { className: "note" }), row = el("div", "", { className: "row" }); row.append(go); msg.setAttribute("role", "status");
+  go.onclick = async () => {
+    if (busy) return; busy = go.disabled = true; go.textContent = "শুনছি… বলুন"; msg.textContent = "";
+    try {
+      const v = await post({ person, id: t.id, heard: await hear() }); if (v.first) S.rows.push(v); S.totals = v.totals; count(v.totals); const [c, word] = TEXT[v.verdict]; dots.children[k].className = S.rows.find((r) => r.person === person && r.id === t.id).verdict;
+      said.id = "said"; said.className = c; said.replaceChildren(el("b", word), el("div", `শুনেছে: “${v.heard[0]}”`), ...(v.first ? [] : [el("small", "Practice only: the first try is the one that counts.", { lang: "en" })]));
+      if (!row.querySelector(".next")) { row.append(el("button", k === S.tasks.length - 1 ? "শেষ" : "পরেরটা", { className: "next", onclick: () => { k++; show(); } })); go.className = "plain"; } row.querySelector(".next").focus();
+    } catch (e) { msg.textContent = e.message; } finally { busy = go.disabled = false; go.textContent = "🎤 আবার বলুন"; }
+  };
+  box.replaceChildren(dots, el("p", `মানুষ ${person} · ${k + 1}/${S.tasks.length}`, { className: "note" }), el("p", t.ask, { className: "ask" }), el("p", t.en, { className: "en", lang: "en" }), row, msg, said); go.focus();
+}
+$("#copy").onclick = async () => { await navigator.clipboard.writeText(result(S.totals)); $("#copy").textContent = "Copied"; setTimeout(() => { $("#copy").textContent = "Copy the result"; }, 1500); };
+fetch("/state").then((r) => r.json()).then((s) => { S = s; count(s.totals); start(); });
+</script></html>

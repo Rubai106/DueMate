@@ -1313,7 +1313,18 @@ export interface PendingCashRow {
   /** The retailer's own words while this bill is disputed. The cash cannot
    *  be confirmed until that case is decided, so both accounts are shown. */
   dispute?: { reason: string; amount: number | null; byRetailer: boolean } | null;
+  /** The AI call that asked the shop about this entry: one in progress, else
+   *  the last that got an answer, else the last. `said`: what the
+   *  shop says it gave (0: nothing, null: no clear amount). It is their word
+   *  and changes nothing: only the owner confirms cash. */
+  check?: CashCheck | null;
 }
+export interface CashCheck { status: string; outcome: string | null; said: number | null; at: string; /** the open dispute on this bill is about this cash */ disputed: boolean }
+const CASH_CHECK = `(SELECT json_build_object('status',a.status,'outcome',a.outcome,'said',(a.brief->>'said')::int,'at',coalesce(a.ended_at,a.scheduled_for),
+                     'disputed',EXISTS (SELECT 1 FROM disputes x WHERE x.invoice_id=a.invoice_id AND x.status='OPEN' AND x.category='MISSING_PAYMENT' AND x.opened_by LIKE '%ai-call:'||a.id))
+                   FROM ai_calls a WHERE a.invoice_id=p.invoice_id AND a.brief->>'kind'='cash' AND (a.brief->>'paymentId')::int=p.id
+                     AND NOT (a.status='cancelled' AND a.outcome IS NULL)
+                   ORDER BY a.status IN ('scheduled','calling','ringing','connected') DESC, (a.outcome IN ('payment_reported','dispute')) IS TRUE DESC, a.id DESC LIMIT 1)`;
 
 /** Cash the staff recorded but the owner has not confirmed yet
  *  (v0.11.7): unmatched CASH payments, newest first. `recorded_by`
@@ -1333,7 +1344,8 @@ export async function listPendingCashPayments(distributorId?: number): Promise<P
       ? `SELECT p.id, p.invoice_id, i.number AS invoice_number, s.name AS shop_name,
                 p.amount, p.reference, p.created_at,
                 (SELECT greatest(f.accounting_remainder,0) FROM invoice_financial_state f WHERE f.id = p.invoice_id) AS invoice_remaining,
-                (SELECT json_build_object('reason',d.reason,'amount',d.disputed_amount,'byRetailer',d.opened_by='retailer') FROM disputes d WHERE d.invoice_id=p.invoice_id AND d.status='OPEN' ORDER BY d.id DESC LIMIT 1) AS dispute
+                (SELECT json_build_object('reason',d.reason,'amount',d.disputed_amount,'byRetailer',d.opened_by='retailer') FROM disputes d WHERE d.invoice_id=p.invoice_id AND d.status='OPEN' ORDER BY d.id DESC LIMIT 1) AS dispute,
+                ${CASH_CHECK} AS check
          FROM payments p
          LEFT JOIN invoices i ON i.id = p.invoice_id
          LEFT JOIN shops s ON s.id = COALESCE(i.shop_id, p.shop_id)
@@ -1342,7 +1354,8 @@ export async function listPendingCashPayments(distributorId?: number): Promise<P
       : `SELECT p.id, p.invoice_id, i.number AS invoice_number, s.name AS shop_name,
                 p.amount, p.reference, p.created_at,
                 (SELECT greatest(f.accounting_remainder,0) FROM invoice_financial_state f WHERE f.id = p.invoice_id) AS invoice_remaining,
-                (SELECT json_build_object('reason',d.reason,'amount',d.disputed_amount,'byRetailer',d.opened_by='retailer') FROM disputes d WHERE d.invoice_id=p.invoice_id AND d.status='OPEN' ORDER BY d.id DESC LIMIT 1) AS dispute
+                (SELECT json_build_object('reason',d.reason,'amount',d.disputed_amount,'byRetailer',d.opened_by='retailer') FROM disputes d WHERE d.invoice_id=p.invoice_id AND d.status='OPEN' ORDER BY d.id DESC LIMIT 1) AS dispute,
+                ${CASH_CHECK} AS check
          FROM payments p
          LEFT JOIN invoices i ON i.id = p.invoice_id
          LEFT JOIN shops s ON s.id = COALESCE(i.shop_id, p.shop_id)
@@ -1359,11 +1372,13 @@ export async function listPendingCashPayments(distributorId?: number): Promise<P
     created_at: string;
     invoice_remaining: number | null;
     dispute: { reason: string; amount: number | null; byRetailer: boolean } | null;
+    check: CashCheck | null;
   }>(sql, args);
   return rows.map((r) => ({
     id: r.id,
     invoiceRemaining: r.invoice_remaining === null || r.invoice_remaining === undefined ? null : Number(r.invoice_remaining),
     dispute: r.dispute ?? null,
+    check: r.check ?? null,
     invoiceId: r.invoice_id ?? null,
     invoiceNumber: r.invoice_number ?? null,
     shopName: r.shop_name,

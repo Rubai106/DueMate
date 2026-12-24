@@ -209,7 +209,7 @@ export default async function Today() {
 
         {/* Phone: AI results, jobs, what came in. Wide: jobs left, the rest right. */}
         <div className="mt-7 grid grid-cols-[minmax(0,1fr)] items-start gap-x-8 empty:hidden max-[1099px]:gap-y-7 min-[1100px]:grid-cols-[minmax(0,1fr)_360px] min-[1100px]:grid-rows-[auto_1fr]">
-          {aiOn && <div className="min-w-0 empty:hidden min-[1100px]:col-start-2 [&>*]:!mt-0 min-[1100px]:[&>*]:!mb-6"><AiCallsToday first={aiCalls} station={stationState()} today={todayISO} /></div>}
+          {aiOn && <div className="min-w-0 empty:hidden min-[1100px]:col-start-2 [&>*]:!mt-0 min-[1100px]:[&>*]:!mb-6"><AiCallsToday owner={role === "admin"} first={aiCalls} station={stationState()} today={todayISO} /></div>}
           {rest.length > 0 && <section aria-label="More jobs" className="min-w-0 min-[1100px]:col-start-1 min-[1100px]:row-span-2 min-[1100px]:row-start-1">
             <h2 className="text-[1.1rem] font-bold">Then these <span className="font-normal text-vault-muted">{rest.length}</span></h2>
             <ul className="mt-1.5 divide-y divide-hairline border-b border-hairline">

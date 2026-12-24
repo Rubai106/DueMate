@@ -74,6 +74,29 @@ await scene("dispute", async () => {
   const d = await q("SELECT category, reason, reference FROM disputes WHERE invoice_id=$1", [b.id]); check("the case has the kind and their words", d?.category === "WRONG_AMOUNT" && d.reason.includes(r.outcome_words), JSON.stringify(d));
   await p.goto(base + "/dashboard/disputes"); check("the case is on Problems with bills", (await p.locator("main").innerText()).includes("জামাল স্টোর")); await shot(p, "dispute-case-1280"); await p.goto(base + "/dashboard/calls"); await shot(p, "dispute-history-1280");
 });
+// Staff wrote down cash. The owner has the AI ask the shop, from Payments.
+const cashRow = (name) => p.locator("li").filter({ hasText: name }).filter({ hasText: "Confirm" }).first();
+async function askAbout(name, lines) {
+  const b = await bill(name); await db.query("INSERT INTO payments(invoice_id,amount,source,reference,matched) VALUES($1,8000,'CASH','CASH · recorded by Rakib (SR)',false)", [b.id]);
+  await answer("accept", lines); await p.goto(base + "/dashboard/settlement", { waitUntil: "networkidle" }); await cashRow(name).scrollIntoViewIfNeeded(); await shot(p, `cash-row-${b.id}`);
+  await cashRow(name).getByRole("link", { name: /Ask the shop by AI call/ }).click(); await panel.getByRole("button", { name: "Ask the shop about this cash" }).click();
+  if (!(await panel.getByLabel(/Your business name/).inputValue())) await panel.getByLabel(/Your business name/).fill("করিম ট্রেডার্স");
+  await shot(p, `cash-form-${b.id}`); await panel.getByRole("button", { name: "Call now" }).click(); return { b, r: await ended(b) };
+}
+await scene("cash differs", async () => {
+  const { b, r } = await askAbout("নাবিল স্টোর", ["হ্যাঁ, আমি মালিক।", "না, আমি দশ হাজার টাকা দিয়েছি।", "হ্যাঁ, ঠিক আছে।"]);
+  check("another amount pauses the bill", r.outcome === "dispute" && r.brief.said === 10000 && (await q("SELECT status s FROM invoices WHERE id=$1", [b.id])).s === "DISPUTED", JSON.stringify([r.status, r.outcome, r.brief.said, (r.transcript ?? []).filter((l) => l.who === "retailer").map((l) => l.text)]));
+  await panel.getByText("The shop says").waitFor(); await shot(p, "cash-differs-1280");
+  await p.goto(base + "/dashboard/settlement", { waitUntil: "networkidle" }); const text = await p.locator("li").filter({ hasText: "নাবিল স্টোর" }).filter({ hasText: "The shop says" }).first().innerText();
+  check("the owner sees both amounts, and cannot confirm yet", /8,000/.test(text) && /10,000/.test(text) && /2,000 is missing/.test(text) && /Decide the dispute first/.test(text), text); await shot(p, "cash-both-1280");
+  const m = await open(360); await m.context().addCookies(session.cookies); await m.goto(base + "/dashboard/settlement", { waitUntil: "networkidle" }); check("it fits a phone", await fits(m)); await shot(m, "cash-both-360"); await m.goto(`${base}/dashboard/follow-up/${b.id}`, { waitUntil: "networkidle" }); check("the result fits a phone", await fits(m)); await shot(m, "cash-differs-360"); await m.close();
+});
+await scene("cash agrees", async () => {
+  const { b, r } = await askAbout("শাপলা স্টোর", ["হ্যাঁ, আমি মালিক।", "হ্যাঁ, দিয়েছি।"]), pay = async () => (await q("SELECT matched m FROM payments WHERE invoice_id=$1", [b.id])).m;
+  check("the same amount is noted, and the cash is still not confirmed", r.outcome === "payment_reported" && r.brief.said === 8000 && (await pay()) === false, JSON.stringify([r.outcome, r.brief.said, (r.transcript ?? []).filter((l) => l.who === "retailer").map((l) => l.text)]));
+  await panel.getByText("Both say the same").waitFor(); await shot(p, "cash-agrees-1280"); await panel.getByRole("link", { name: "Go to this cash" }).click(); await p.waitForURL(/settlement/); await cashRow("শাপলা স্টোর").getByRole("button", { name: /count it as paid/ }).click();
+  await p.getByRole("button", { name: /count it as paid/ }).waitFor({ state: "detached" }).catch(() => {}); for (let k = 0; k < 20 && !(await pay()); k++) await new Promise((x) => setTimeout(x, 250)); check("the owner confirms it", (await pay()) === true); await shot(p, "cash-confirmed-1280");
+});
 await scene("no answer", async () => {
   const b = await bill("কামাল স্টোর"); await answer("ignore"); await callFrom(b, "কামাল স্টোর"); const r = await ended(b); check("no answer is reported as that", r.status === "no_answer" && r.outcome === null, r.status);
   await panel.getByRole("button", { name: "Save" }).click(); await p.getByText("Follow-up planned for").first().waitFor(); check("trying again is planned", true); await shot(p, "no-answer-1280");

@@ -235,3 +235,77 @@ test("a broken link is a failure, not a cancellation by staff", () => {
   assert.equal(failedStatus({ by: "local", asked: true }, true), "Cancelled"); assert.equal(failedStatus({ by: "local" }, true), "Failed");
   assert.equal(failedStatus({ by: "remote", code: 480 }, false), "Not reachable"); assert.equal(failedStatus({ by: "remote", code: 480 }, true), "No answer");
 });
+
+// --- "Did you give this cash?" ---
+const entry = { kind: "cash", distributor: "এসআর ট্রেডার্স", shop: "করিম ট্রেডার্স", number: "এক শূন্য", cash: 8000, cashDay: "2026-12-22", today: "2026-12-24" };
+const check = (...turns) => { const d = new Dialogue(entry); d.start(); d.hear(["হ্যাঁ, আমি মালিক"]); for (const t of turns) { if (d.done) break; if (t === null) d.silence(); else d.hear([].concat(t)); } return d; };
+const got = (...turns) => { const d = check(...turns); return d.done ? [d.done.outcome, d.done.given ?? null] : [d.step, d.amount]; };
+test("a cash check: the amount is named only to the owner, and no money or date is asked for", () => {
+  const d = new Dialogue(entry); assert.doesNotMatch(d.start().say, /হাজার|নগদ/);
+  const say = d.hear(["হ্যাঁ, আমি মালিক"]).say;
+  assert.match(say, /টাকা চাওয়ার জন্য নয়/); assert.match(say, /আট হাজার টাকা নগদ দিয়েছেন/); assert.match(say, /বাইশ ডিসেম্বর/);
+  for (const t of [["কাল দেব"], ["মনে হয়"], ["না"], ["কত টাকা বাকি?"]]) assert.doesNotMatch(check(t).lines.map((l) => l.text).join(" "), /দিতে পারবেন|কোন দিন/);
+  const no = new Dialogue(entry); no.start(); no.hear(["না"]); assert.equal(no.done.outcome, "wrong_person"); assert.doesNotMatch(no.lines.map((l) => l.text).join(" "), /হাজার/);
+});
+test("a cash check: a clear yes, and only a clear yes, is the same amount", () => {
+  for (const t of ["হ্যাঁ", "জি ঠিক আছে", "হ্যাঁ দিয়েছি", "দিয়েছি", "আট হাজার টাকা দিয়েছি", "হ্যাঁ নগদ দিয়েছি", "yes"]) assert.deepEqual(got(t), ["payment_reported", 8000], t);
+  for (const t of ["হ্যাঁ না", "হ্যাঁ, কিন্তু অর্ধেক", "অর্ধেক দিছি", "মনে হয়", "হ্যাঁ দিচ্ছি", "কাল দেব", "কিসের টাকা"]) assert.deepEqual(got(t), ["cash", null], t);
+  assert.equal(got(["হ্যাঁ", "না"])[0], "cash", "one guess says no: asked again");
+  // What Chrome returned on a real call for a spoken "হ্যাঁ, দিয়েছি":
+  assert.deepEqual(got(["হ্যাঁ দিচ্ছি", "হ্যাঁ দিয়েছি", "হ্যাঁ দিছি", "হ্যাঁ, দিচ্ছি"]), ["payment_reported", 8000]);
+  assert.equal(got(["হ্যাঁ দিচ্ছি", "না দিয়েছি"])[0], "cash"); assert.equal(got(["কাল দিচ্ছি", "হ্যাঁ দিয়েছি"])[0], "cash");
+});
+test("a cash check: another amount counts only after it was read back", () => {
+  assert.deepEqual(got("না, আমি দশ হাজার দিয়েছি"), ["givenback", 10000]);
+  assert.match(check("না, আমি দশ হাজার দিয়েছি").lines.at(-1).text, /দশ হাজার টাকা নগদ দিয়েছেন। এটা কি ঠিক/);
+  for (const t of [["না, আমি দশ হাজার দিয়েছি", "হ্যাঁ"], ["না", "দশ হাজার", "হ্যাঁ ঠিক"], ["আট হাজার না, দশ হাজার দিয়েছি", "জি"], ["no, I gave ten thousand", "yes"]]) assert.deepEqual(got(...t), ["dispute", 10000], t[0]);
+  assert.deepEqual(got("দশ হাজার", "না", "আট হাজার", "হ্যাঁ"), ["payment_reported", 8000], "a misheard amount can be put right");
+  assert.deepEqual(got("দশ হাজার দিইনি"), ["given", null], "what was not given is not an amount given");
+  assert.equal(check("না, আমি দশ হাজার দিয়েছি", "হ্যাঁ").done.words, "না, আমি দশ হাজার দিয়েছি", "their own words are kept");
+});
+test("a cash check: nothing given, and no clear amount", () => {
+  assert.deepEqual(got("আমি কোনো টাকা দেই নাই"), ["givenback", 0]);
+  assert.deepEqual(got("আমি কোনো টাকা দেই নাই", "হ্যাঁ"), ["dispute", 0]);
+  assert.deepEqual(got("টাকা দিইনি", "না"), ["givenback", 0], "a bare no can mean both, so it is asked again");
+  assert.deepEqual(got("টাকা দিইনি", "না", "দিইনি"), ["dispute", 0]);
+  assert.deepEqual(got("এত টাকা দিইনি"), ["given", null], "not that much is not nothing");
+  assert.deepEqual(got("না", "না", "না", "না"), ["dispute", null], "clearly wrong, amount never clear: a person asks");
+  assert.deepEqual(got("দশ হাজার", "বারো হাজার", "পনেরো হাজার", "ষোলো হাজার"), ["unclear", null], "amounts that keep changing pause nothing");
+});
+test("a cash check: phrases that were read wrongly before", () => {
+  const with9 = (cash, ...turns) => { const d = new Dialogue({ ...entry, cash }); d.start(); d.hear(["হ্যাঁ, আমি মালিক"]); for (const t of turns) if (!d.done) d.hear([].concat(t)); return d.done ? [d.done.outcome, d.done.given ?? null] : [d.step, d.amount]; };
+  for (const [cash, t] of [[9000, "নয় হাজার টাকা দিয়েছি"], [9000, "নয় হাজার দিয়েছি"], [9500, "নয় হাজার পাঁচশো দিয়েছি"], [9500, "সাড়ে নয় হাজার দিয়েছি"]]) assert.deepEqual(with9(cash, t), ["payment_reported", cash], "nine is not a no: " + t);
+  assert.deepEqual(with9(8000, "নয় হাজার দিয়েছি", "নয় হাজার দিয়েছি"), ["dispute", 9000]);
+  for (const t of ["কোনো ভুল নাই", "না, কোনো ভুল নেই", "ভুল হয়নি", "না ভাই, ঠিকই আছে", "ভুল না, ঠিকই লেখা আছে"]) { assert.deepEqual(got(t), ["cash", null], t); assert.deepEqual(got(t, "হ্যাঁ"), ["payment_reported", 8000], t); }
+  assert.deepEqual(got("আট হাজার দিয়েছি, দশ হাজার না", "আট হাজারই"), ["cash", null]); assert.deepEqual(got("আট হাজারই দিয়েছি"), ["payment_reported", 8000]);
+  assert.deepEqual(got("না", "হ্যাঁ, দিয়েছি"), ["cash", null], "asked about the entry again"); assert.deepEqual(got("না", "হ্যাঁ, দিয়েছি", "হ্যাঁ"), ["payment_reported", 8000]);
+  for (const t of ["হ্যাঁ, পারব", "হ্যাঁ দিতে পারব", "জি ভাই, আট হাজার টাকা দিতে পারবো", "ঠিক আছে, দিতে পারব ইনশাআল্লাহ", "yes i will pay", "ok i will"]) assert.deepEqual(got(t), ["cash", null], "money to come is not money given: " + t);
+  assert.deepEqual(got("দশ হাজার দিয়েছি", "হ্যাঁ, পারব"), ["givenback", 10000]);
+  for (const t of ["দিই নাই, কাল দেব", "টাকা দিইনি, শনিবার দিব", "দেই নাই ভাই, পরে দিমু"]) { assert.deepEqual(got(t), ["given", null], t); assert.deepEqual(got(t, "দিইনি", "হ্যাঁ"), ["dispute", 0], t); }
+  assert.deepEqual(got(["আট হাজার টাকা দিয়েছি", "আঠারো হাজার টাকা দিয়েছি"]), ["cash", null], "guesses that disagree on the amount"); assert.deepEqual(got(["৮০০০ টাকা দিয়েছি", "৮০০ টাকা দিয়েছি"]), ["cash", null]);
+  assert.deepEqual(got("টাকা দিইনি", ["হ্যাঁ", "না"]), ["givenback", 0]);
+});
+test("a cash check: every other right of the shop is as before, and every call ends", () => {
+  assert.equal(got("আমাকে আর ফোন করবেন না")[0], "contact_declined"); assert.equal(got("একজন মানুষের সাথে কথা বলব")[0], "human_requested"); assert.equal(got("পরে ফোন করেন")[0], "callback_requested");
+  assert.deepEqual(got("মাল নষ্ট ছিল"), ["dispute", null]); assert.equal(got(null, null, null)[0], "no_response");
+  for (const t of ["কিসের টাকা", "হ্যাঁ না", "না", "দশ হাজার", "দশ হাজার দিইনি", "টাকা দিইনি", "আবার বলেন", "সাড়ে হাজার", "হ্যালো"]) assert.ok(check(...Array(9).fill(t)).done, `never ends on: ${t}`);
+});
+
+// --- The 10-voice check ---
+test("the voice check marks what DueMate understood: right, would ask again, wrong", async () => {
+  const { judge, totals, nextDay, startVoices } = await import("../src/voices.mjs"), T = "2026-12-24"; // a Thursday
+  assert.equal(nextDay(T, 5), "2026-12-25"); assert.equal(nextDay(T, 4), "2026-12-31", "never today");
+  for (const [id, heard, verdict] of [["pay-1", ["কাল পাঁচ হাজার টাকা দেব"], "right"], ["pay-1", ["কাল ছয় হাজার টাকা দেব"], "wrong"], ["pay-1", ["কাল দেব"], "again"], ["pay-1", ["পরশু পাঁচ হাজার টাকা দেব"], "wrong"], ["pay-2", ["শুক্রবার সাড়ে সাত হাজার দিমু"], "right"], ["pay-1", ["আমাকে আর ফোন করবেন না"], "wrong"],
+    ["cash-yes", ["হ্যাঁ দিয়েছি"], "right"], ["cash-yes", ["কী বললেন"], "again"], ["cash-yes", ["না দশ হাজার দিছি"], "wrong"], ["cash-no", ["না ভাই দশ হাজার দিয়েছি"], "right"], ["cash-no", ["হ্যাঁ"], "wrong"], ["cash-no", ["না"], "again"], ["stop", ["আমাকে আর ফোন করবেন না"], "right"], ["stop", ["শুক্রবার দেব"], "wrong"], ["stop", [], "again"]])
+    assert.equal(judge(id, heard, T).verdict, verdict, `${id}: ${heard[0]}`);
+  const os = await import("node:os"), path = await import("node:path"), dir = fs.mkdtempSync(path.join(os.tmpdir(), "voices-")), file = path.join(dir, "v.json"), v = await startVoices({ port: 0, file, day: () => T });
+  try {
+    const page = await (await fetch(v.base)).text(), token = page.match(/"x-lab-token": "([a-f0-9]{32})"/)[1], say = (b, t = token) => fetch(v.base + "/say", { method: "POST", headers: { "x-lab-token": t }, body: JSON.stringify(b) });
+    assert.equal((await say({ person: 1, id: "stop", heard: ["x"] }, "no")).status, 403);
+    for (const b of [{ person: 0, id: "stop", heard: [] }, { person: 1, id: "none", heard: [] }, { person: 1, id: "stop", heard: "x" }]) assert.equal((await say(b)).status, 400);
+    assert.equal((await (await say({ person: 1, id: "cash-no", heard: ["হ্যাঁ"] })).json()).first, true);
+    const second = await (await say({ person: 1, id: "cash-no", heard: ["না, দশ হাজার দিয়েছি"] })).json();
+    assert.deepEqual([second.verdict, second.first, second.totals], ["right", false, { people: 1, said: 1, right: 0, again: 0, wrong: 1 }], "trying again cannot improve the score");
+    assert.deepEqual(totals(JSON.parse(fs.readFileSync(file, "utf8"))), { people: 1, said: 1, right: 0, again: 0, wrong: 1 });
+  } finally { await v.stop(); fs.rmSync(dir, { recursive: true }); }
+});

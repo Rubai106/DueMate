@@ -54,6 +54,8 @@ Choose **Follow up** and follow [Calling, recording and retailer confirmation](C
 
 If terms were agreed, send the retailer's review link, or on a visit let them answer on your device.
 
+**Not sure about cash an SR wrote down?** On **Money → Payments**, press **Ask the shop by AI call** beside it (sample workspaces with the calling computer on). You then see what the SR wrote and what the shop says, side by side. The call confirms nothing: you still count the cash and confirm it yourself.
+
 **Follow-up → Call history** lists every AI call, staff call and visit, newest first, with what the shop said and whether someone has checked it. Choose a day, a kind or a result; open an AI call to read the conversation. Owners and accountants can save the list as a CSV file. What an AI call reports is a proposal: it never changes a bill or a payment.
 
 **Find a shop or bill** is at the top of every page (or press Ctrl K). Type a shop name, a phone number or a bill number, or the name of a page.

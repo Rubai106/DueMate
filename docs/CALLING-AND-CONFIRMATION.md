@@ -100,6 +100,19 @@ Off by default. The card **AI call** appears on the follow-up page only when `AI
 
 Three take effect at once because the AI has just told the retailer so. Everything is saved through the same rules as a follow-up typed by staff (`lib/follow-up.ts`).
 
+### Checking cash with the shop
+
+An SR writes down ৳8,000. Did the shop give ৳8,000? On **Money → Payments**, the owner can press **Ask the shop by AI call** beside any cash that waits for confirmation. The call asks for no money and no date.
+
+1. The AI says who it is and checks who answered, as in every call. Only then does it say: "We have written down that you gave ৳8,000 in cash. Is that right?"
+2. **Yes:** the owner sees "Both say the same". The cash is **still not confirmed**. The owner counts it and confirms it as before.
+3. **Another amount, or nothing:** the AI reads it back and asks again. After a clear yes, the whole bill is paused and the owner sees both amounts side by side, with the difference.
+4. **Not clear:** the AI asks again, up to three times. It never guesses. If the shop clearly said "no" but gave no clear amount, the bill is paused without an amount.
+
+- **Only the owner** can start, stop or close such a call, so nobody can stop the check of their own entry.
+- It is counted in the weekly contact limit. Every rule above applies, except those about asking for money (unverified cash, an open proposal or commitment).
+- Just before dialling, DueMate checks that the cash still waits with the same amount. If not, no call is made.
+
 **Permission:** the check uses the existing call permission, whose text on the retailer page promises a human caller. That is acceptable only because a test phone rings. Before any real retailer is called by AI, they must be asked for that separately.
 
 **Who decides:** the calling computer reports only what it heard. DueMate replays that through fixed rules (`lib/ai-call/dialogue.mjs`) and works out the result. No AI model decides anything. Staff cannot edit the amount or date; if it is wrong they dismiss it.

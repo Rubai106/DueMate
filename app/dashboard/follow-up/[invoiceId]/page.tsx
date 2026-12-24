@@ -8,7 +8,7 @@ import { formatTaka } from "@/lib/format";
 import { isLive } from "@/lib/ai-call/labels";
 import FollowUpWorkflow from "../../../FollowUpWorkflow";
 import { AiCallPanel } from "../../../AiCalls";
-import { aiCallBlock, aiCallsForInvoice, aiCallsOn, spokenNames, stationState } from "@/lib/ai-call/calls";
+import { aiCallBlock, aiCallsForInvoice, aiCallsOn, cashToCheck, spokenNames, stationState } from "@/lib/ai-call/calls";
 import { Chip, Disclosure, Page, PageHeader } from "../../kit";
 import { TopBar } from "../../ui";
 import { dashboardSession } from "../../tenant";
@@ -39,10 +39,10 @@ const SOFT = ["no_permission", "no_phone"];
 const Below = ({ when, children }: { when: boolean; children: React.ReactNode }) =>
   <div className="order-3 min-w-0">{when ? <Disclosure summary="Record a call, a visit or a message instead"><div className="pt-3 text-vault-ink">{children}</div></Disclosure> : children}</div>;
 
-export default async function FollowUpPage({ params, searchParams }: { params: Promise<{ invoiceId: string }>; searchParams?: Promise<{ mode?: string }> }) {
+export default async function FollowUpPage({ params, searchParams }: { params: Promise<{ invoiceId: string }>; searchParams?: Promise<{ mode?: string; cash?: string }> }) {
   const session = await dashboardSession();
   const invoiceId = Number((await params).invoiceId);
-  const mode = (await searchParams)?.mode;
+  const { mode, cash: asked } = (await searchParams) ?? {};
   const todayISO = dhakaTodayISO();
   if (!Number.isSafeInteger(invoiceId) || invoiceId <= 0 || session.distributorId < 0) notFound();
   const demo = await isDisposableDemo();
@@ -52,9 +52,13 @@ export default async function FollowUpPage({ params, searchParams }: { params: P
   ]);
   if (!c) notFound();
   // An AI call may be impossible now but fine tomorrow at 11:00 (contact hours).
-  const ai = await aiCallsOn(session.distributorId) ? await Promise.all([
+  const aiOn = await aiCallsOn(session.distributorId), owner = session.role === "admin";
+  // Cash waits for the owner: then the call asks about that cash, not about money.
+  const entries = aiOn && owner && c.invoice.pendingCash > 0 ? await cashToCheck(session.distributorId, invoiceId) : [];
+  const cash = entries.find((p) => String(p.id) === asked) ?? entries[0] ?? null;
+  const ai = aiOn ? await Promise.all([
     aiCallsForInvoice(session.distributorId, invoiceId), spokenNames(session.distributorId, c.shop.id, c.shop.name),
-    aiCallBlock(session.distributorId, c, new Date()), aiCallBlock(session.distributorId, c, new Date(Date.parse(`${todayISO}T11:00:00+06:00`) + 864e5)),
+    aiCallBlock(session.distributorId, c, new Date(), 0, !!cash), aiCallBlock(session.distributorId, c, new Date(Date.parse(`${todayISO}T11:00:00+06:00`) + 864e5), 0, !!cash),
   ]) : null;
   const contact = (await contactStatusForShops(session.distributorId, [c.shop.id])).get(c.shop.id);
   const outsideHours = contact && !contact.insideHours ? contact.blocks.find((b) => b.key === "outside_hours")?.detail ?? null : null;
@@ -132,7 +136,7 @@ export default async function FollowUpPage({ params, searchParams }: { params: P
             </section>
           )}
           {ai && <div className={`min-w-0 empty:hidden [&>*]:!mb-0 ${review ? "order-1" : (ai[0][0] && isLive(ai[0][0].status)) || !(ai[2] && ai[3]) ? "" : "order-4"}`}>
-            <AiCallPanel invoiceId={invoiceId} first={ai[0]} names={ai[1]} notNow={ai[2]} blocked={ai[2] && ai[3]} explained={c.blocks.length > 0} station={stationState()} today={todayISO} />
+            <AiCallPanel invoiceId={invoiceId} first={ai[0]} names={ai[1]} notNow={ai[2]} blocked={ai[2] && ai[3]} explained={c.blocks.length > 0 && !cash} cash={cash} owner={owner} station={stationState()} today={todayISO} />
             {offer && <p className="mt-2 text-sm text-vault-muted">After you approve, the shop still has to agree. This is not a payment.</p>}
           </div>}
           {/* While the AI is calling, nobody should ring the same person by hand. */}

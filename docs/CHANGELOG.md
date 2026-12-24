@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — Ask the shop about the cash
+
+- **An AI call can check cash instead of asking for it.** Beside cash that waits for confirmation, the owner can have the AI ask the shop whether the amount is right. A yes is shown beside the entry and confirms nothing. Another amount is read back first; then the whole bill is paused and the owner sees both amounts and the difference.
+- Only the owner can start, stop or close such a call. It asks for no money and no date, and every contact rule applies.
+- **A voice check for real people** (`npm run voices` in `labs/ai-call`): each person says six short things in their own words, and the page counts what DueMate understood, would ask again, or got wrong. Only the first try counts.
+- **Fixed on every AI call:** "nine thousand" is no longer heard as "no", "there is no mistake" is no longer a no, and a dispute is still filed when permission is withdrawn during the call.
+- No database change.
+
 ## Unreleased — Every page answers
 
 - **The "Sample data" labels are gone** from the dashboard, the home page, the sign-in page and the printed statement. bKash still says when it is in test mode, and a checked receipt still says which kind of workspace it came from.

@@ -17,6 +17,16 @@ At the chosen time this PC rings a phone, an AI voice speaks Bangla, listens, re
 
 No account, card or paid service is used.
 
+## Does it understand real people? The 10-voice check
+
+```
+npm run voices
+```
+
+A page opens in Chrome. Each person says six short things in their own words: three offers to pay, two answers about cash, and one request to stop calling. The page shows how many DueMate understood the first time, how many it would ask again, and how many it got wrong. Only the first try counts. It needs no phone and no Docker.
+
+It tells each person first that Google Chrome turns the voice into text, so the sound goes to Google. No sound and no name is kept; the words and the verdict stay in `.runtime/voices.json` on this PC. A PC microphone is clearer than a phone line, so say that when you give the result.
+
 ## Show it: one command
 
 Needs Docker Desktop, Google Chrome, Node 22+ and Python 3.9+. Once, run `npm ci` in the repository and `npm install` here. Then:

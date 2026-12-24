@@ -38,7 +38,8 @@ const RESULT: Record<string, [Group | null, string]> = {
   "v:proposed_date": ["date", "They offered"], "v:payment_reported": ["paid", "They say they paid"], "v:disputed": ["problem", "They say the bill is wrong"],
   "v:return_claimed": ["problem", "They say goods were returned"], "v:wrong_shop": ["problem", "They say it is not their bill"], "v:asked_for_owner": ["problem", "They want to talk to the owner"],
   "v:refused": ["no", "They refused to pay"], "v:discussed": ["talked", "Talked, no amount or date"], "v:other": ["talked", "Other, see the note"], "v:not_available": ["none", "Shop closed, or owner not there"],
-  "a:proposal": ["date", "They offered"], "a:payment_reported": ["paid", "They say they paid"], "a:dispute": ["problem", "They say the bill is wrong"], "a:human_requested": ["problem", "They asked for a person"],
+  "a:proposal": ["date", "They offered"], "a:payment_reported": ["paid", "They say they paid"], "a:dispute": ["problem", "They say the bill is wrong"],
+  "a:cash_same": ["paid", "The cash matches. They say they gave"], "a:cash_differs": ["problem", "The cash does not match. They say they gave"], "a:cash_wrong": ["problem", "They say the cash we wrote down is wrong"], "a:human_requested": ["problem", "They asked for a person"],
   "a:contact_declined": ["no", "They asked not to be called"], "a:callback_requested": ["later", "They asked for another time"], "a:wrong_person": ["talked", "The wrong person answered"],
   "a:unclear": ["talked", "No clear answer"], "a:hung_up": ["talked", "They hung up before the end"], "a:no_response": ["none", "Answered, but nobody spoke"],
   "a:no_answer": ["none", "No answer"], "a:busy": ["none", "The line was busy"], "a:declined": ["none", "The call was rejected"], "a:unreachable": ["none", "The phone could not be reached"],
@@ -81,7 +82,10 @@ const EVENTS = `
   UNION ALL
   SELECT 'a', a.id, 'ai', a.shop_id, a.invoice_id,
     CASE WHEN a.status='scheduled' THEN a.scheduled_for ELSE coalesce(a.dialled_at, least(a.scheduled_for, a.ended_at)) END,
-    'a:' || CASE WHEN a.status IN ('calling','ringing','connected') THEN 'live' WHEN a.outcome IS NOT NULL THEN a.outcome
+    'a:' || CASE WHEN a.status IN ('calling','ringing','connected') THEN 'live'
+                 WHEN a.brief->>'kind'='cash' AND a.outcome='payment_reported' THEN 'cash_same'
+                 WHEN a.brief->>'said' IS NOT NULL AND a.outcome='dispute' THEN CASE WHEN a.outcome_amount IS NULL THEN 'cash_wrong' ELSE 'cash_differs' END
+                 WHEN a.outcome IS NOT NULL THEN a.outcome
                  WHEN a.status='cancelled' AND a.connected_at IS NOT NULL THEN 'cut' ELSE a.status END,
     a.dialled_at IS NOT NULL, a.status='scheduled', a.scheduled_by, 'Phone', a.outcome_amount,
     a.outcome_date::text, r.review_on::text, coalesce(a.outcome_words, a.status_note), p.status, a.review,
