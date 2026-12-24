@@ -78,6 +78,20 @@ export function parseDueDateCell(value: unknown): string {
   return "";
 }
 
+/** Rows copied from Excel or Google Sheets arrive with tabs between cells;
+ *  anything else pasted is read as CSV. */
+export function parsePastedRows(text: string): string[][] {
+  if (!text.includes("\t")) return parseCsvText(text);
+  // Excel quotes a cell that holds a line break. A quote inside a cell (6" pipe)
+  // is only a quote.
+  const rows: string[][] = [[]];
+  for (const [, cell, end] of text.matchAll(/("(?:[^"]|"")*"(?=[\t\r\n]|$)|[^\t\r\n]*)(\t|\r\n|\r|\n|$)/g)) {
+    rows[rows.length - 1].push((cell.startsWith('"') && cell.endsWith('"') && cell.length > 1 ? cell.slice(1, -1).replaceAll('""', '"') : cell).trim());
+    if (end !== "\t") rows.push([]);
+  }
+  return rows.filter((row) => row.some(Boolean));
+}
+
 /** RFC4180-style CSV parser (v0.11.0, Phase 3 item 3d-i). A proper
  *  state machine over the whole text — never split-lines-first, so a
  *  quoted field may contain embedded commas, embedded newlines and
@@ -276,7 +290,8 @@ export function detectColumnMap(rawRows: unknown[][]): ColumnMap {
       };
     }
   }
-  return DEFAULT_COLUMN_MAP;
+  // No heading row: a fifth column of mobile numbers is the shop's mobile, as in the template.
+  return rawRows.some((r) => Array.isArray(r) && parsePhoneCell(r[4])) ? { ...DEFAULT_COLUMN_MAP, phone: 4 } : DEFAULT_COLUMN_MAP;
 }
 
 /** The column headings of the detected header row (or "Column 1…"), for

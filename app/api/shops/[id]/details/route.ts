@@ -39,11 +39,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (note.length > 300) return NextResponse.json({ error: "Keep the note under 300 characters." }, { status: 400 });
     changes.push(["contact_note", note || null]);
   }
+  if (body.address !== undefined) {
+    const address = String(body.address ?? "").replace(/\s+/g, " ").trim();
+    if (address.length > 300) return NextResponse.json({ error: "Keep the address under 300 characters." }, { status: 400 });
+    changes.push(["address", address || null]);
+  }
   if (changes.length === 0) return NextResponse.json({ error: "Nothing to change." }, { status: 400 });
   const gate = await bookkeepingGate(user.distributorId);
   if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
   const result = await withTx(async (c) => {
-    const shop = (await c.query("SELECT id, name, preferred_contact, contact_note FROM shops WHERE id=$1 AND distributor_id=$2 FOR NO KEY UPDATE",
+    const shop = (await c.query("SELECT id, name, preferred_contact, contact_note, address FROM shops WHERE id=$1 AND distributor_id=$2 FOR NO KEY UPDATE",
       [shopId, user.distributorId])).rows[0];
     if (!shop) return { status: 404, error: "Retailer not found" };
     let changed = 0;

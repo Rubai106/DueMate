@@ -18,7 +18,7 @@ const control = " mt-1 min-h-11 font-normal";
 const okCls = "rounded-lg border border-[#bcdcc4] bg-[#eef7f0] px-3 py-2 text-sm text-[#1d5b2c]";
 const errCls = "text-sm text-[#b3261e]";
 
-export function AddShopForm() {
+export function AddShopForm({ routes = [] }: { /** The owner's routes; empty for other roles. */ routes?: { id: number; name: string }[] }) {
  const router = useRouter();
  const [busy, setBusy] = useState(false);
  // v0.12.0, §16 item 17: a failed add used to reset the form and say
@@ -31,6 +31,7 @@ export function AddShopForm() {
  const [warning, setWarning] = useState<string | null>(null);
  // v0.28.0: a successful add says so, and where to go on.
  const [added, setAdded] = useState<string | null>(null);
+ const [said, setSaid] = useState(false);
  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
  e.preventDefault();
  setBusy(true);
@@ -46,6 +47,8 @@ export function AddShopForm() {
  body: JSON.stringify({
  name: fd.get("name"),
  phone: fd.get("phone"),
+ address: fd.get("address"),
+ ...(fd.get("routeId") ? { routeId: Number(fd.get("routeId")) } : {}),
  ...(String(fd.get("weeklyCap") ?? "").trim() ? { weeklyCap: parseTakaInput(String(fd.get("weeklyCap"))) } : {}),
  }),
  });
@@ -60,8 +63,16 @@ export function AddShopForm() {
  setBusy(false);
  return;
  }
- (e.target as HTMLFormElement).reset();
- setWarning(data?.warning ?? null);
+ // The shop is saved now; its permission is a record of its own, with who
+ // heard it. If that fails, the shop stays and the person is told.
+ let consent: string | null = null;
+ if (said) {
+ const r = await fetch("/api/permissions", { method: "POST", headers: { ...csrfHeaders(), "Content-Type": "application/json" },
+ body: JSON.stringify({ shopId: Number(data.id), allowed: true, attestedChannel: fd.get("channel"), evidence: fd.get("evidence") }) }).catch(() => null);
+ if (!r?.ok) consent = `The shop is added, but the call permission was not saved: ${(await r?.json().catch(() => null))?.error ?? "could not reach the server"} Record it on the shop's page.`;
+ }
+ (e.target as HTMLFormElement).reset(); setSaid(false);
+ setWarning([data?.warning, consent].filter(Boolean).join(" ") || null);
  setAdded(String(fd.get("name") ?? "").trim());
  setBusy(false);
  // Dropdown refresh + preselect: land back on this page with the new
@@ -80,6 +91,17 @@ export function AddShopForm() {
  <label className={field}>Retailer&apos;s weekly limit ৳ (optional)<input name="weeklyCap" inputMode="numeric" placeholder="Blank = ৳50,000 starting limit" aria-describedby="weekly-cap-help" className={inputCls + control} /></label>
  <p id="weekly-cap-help" className="mt-1 text-xs text-vault-muted">The retailer sets this and can change it. Leave blank if you don’t know it: a starting limit of ৳50,000 a week is used until they set theirs.</p>
  </div>
+ <div className="grid gap-5 sm:grid-cols-2">
+ <label className={field + (routes.length ? "" : " sm:col-span-2")}>Address (optional)<input name="address" maxLength={300} placeholder="e.g. 12 Bazar Road, Savar" className={inputCls + control} /></label>
+ {routes.length > 0 && <label className={field}>Route (optional)<select name="routeId" defaultValue="" className={inputCls + control}><option value="">No route yet</option>{routes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>}
+ </div>
+ <fieldset className="rounded-xl border border-hairline px-4 py-3">
+ <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium"><input type="checkbox" checked={said} onChange={(e) => setSaid(e.target.checked)} className="h-5 w-5 shrink-0 accent-[#0b7a54]" />The shop told me we may call about its bills</label>
+ {said ? <div className="mt-2 grid gap-4 pb-1 sm:grid-cols-2">
+ <label className={field}>Where did they say it?<select name="channel" required className={inputCls + control}><option value="retailer-in-person">In person</option><option value="retailer-phone">On a call they made to us</option></select></label>
+ <label className={field}>What they said, and when<input name="evidence" required minLength={8} maxLength={500} placeholder="Said yes in the shop today" className={inputCls + control} /></label>
+ </div> : <p className="text-xs text-vault-muted">Without it nobody can call. You can record it later on the shop’s page.</p>}
+ </fieldset>
  {error && <p role="alert" className={errCls}>{error}</p>}
  <div><button disabled={busy} className={goldBtn + " min-h-11"}>{busy ? "Adding…" : "Add shop"}</button></div>
  {added && <div className={okCls + " flex flex-wrap items-center justify-between gap-x-4"}><p role="status">{added} added.</p><a href="#bill" className="inline-flex min-h-11 items-center font-semibold hover:text-vault-ink">Write their first bill →</a></div>}
@@ -127,6 +149,7 @@ export function AddInvoiceForm({ shops, initialShopId }: { shops: { id: number; 
  number: fd.get("number"),
  amount: parseTakaInput(String(fd.get("amount") ?? "")),
  dueDate: fd.get("dueDate"),
+ note: fd.get("note"),
  }),
  });
  } catch {
@@ -183,6 +206,7 @@ export function AddInvoiceForm({ shops, initialShopId }: { shops: { id: number; 
  {[7, 15, 30].map((n) => <button key={n} type="button" aria-pressed={away === n} onClick={() => setDueDate(addDaysISO(today, n))} className={`min-h-11 rounded-full px-4 font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-gold ${away === n ? "bg-vault-gold text-white" : "bg-[#f3f6f4] hover:bg-accent-soft"}`}>{n} days</button>)}
  </div>
  </div>
+ <label className={field}>Goods or note (optional)<input name="note" maxLength={300} placeholder="e.g. 5 cartons of soap" className={inputCls + control} /></label>
  {error && <p role="alert" className={errCls}>{error}</p>}
  <div><button disabled={busy} className={goldBtn + " min-h-11 w-full sm:w-auto"}>{busy ? "Adding…" : "Add invoice"}</button></div>
  {saved && <div className={okCls + " flex flex-wrap items-center justify-between gap-x-4"}><p role="status">{saved.text}</p><a href={`/dashboard/shops/${saved.shopId}`} className="inline-flex min-h-11 items-center font-semibold hover:text-vault-ink">Open the shop →</a></div>}

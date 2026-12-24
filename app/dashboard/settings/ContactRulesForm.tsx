@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { csrfHeaders } from "@/lib/csrf-client";
 import { inputCls, goldBtn } from "@/lib/ui";
@@ -21,7 +21,7 @@ export default function ContactRulesForm({ openHour, closeHour, now }: { openHou
   const [close, setClose] = useState(start(closeHour, CLOSE));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const router = useRouter();
+  const router = useRouter(), [refreshing, startRefresh] = useTransition();
   const changed = open !== "" && close !== "" && (Number(open) !== openHour || Number(close) !== closeHour);
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -34,7 +34,7 @@ export default function ContactRulesForm({ openHour, closeHour, now }: { openHou
       });
       const b = await r.json().catch(() => ({}));
       setMsg(r.ok ? { ok: true, text: `Saved. Contact hours are now ${b.window}.` } : { ok: false, text: b.error ?? "Not saved." });
-      if (r.ok) router.refresh();
+      if (r.ok) startRefresh(() => router.refresh());
     } catch {
       setMsg({ ok: false, text: "Not saved — check your connection and try again." });
     } finally { setBusy(false); }
@@ -52,9 +52,9 @@ export default function ContactRulesForm({ openHour, closeHour, now }: { openHou
         </label>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <button className={`${goldBtn} min-h-11`} disabled={busy || !changed}>{busy ? "Saving…" : "Save contact hours"}</button>
-        {msg && <span role="status" className={`text-sm ${msg.ok ? "text-accent" : "text-[#a1261b]"}`}>{msg.ok ? "✓ " : "✕ "}{msg.text}</span>}
-        {!msg && changed && <span className="text-sm text-vault-muted">Not saved yet</span>}
+        <button className={`${goldBtn} min-h-11`} disabled={busy || refreshing || !changed}>{busy || refreshing ? "Saving…" : "Save contact hours"}</button>
+        {msg && !refreshing && <span role="status" className={`text-sm ${msg.ok ? "text-accent" : "text-[#a1261b]"}`}>{msg.ok ? "✓ " : "✕ "}{msg.text}</span>}
+        {!msg && !busy && changed && <span className="text-sm text-vault-muted">Not saved yet</span>}
       </div>
     </form>
   );

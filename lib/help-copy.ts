@@ -11,7 +11,7 @@ const en: Help = {
       { q: "Bring in what shops owe you", steps: ["Open Retailers, then Add or import.", "Download the template, fill it in, and choose the file. You can also photograph a khata page.", "Check each row. Fix the marked ones.", "Press Confirm. Nothing is saved before this."] },
       { q: "Add one shop or bill by hand", steps: ["Open Retailers, then Add or import.", "Enter the shop’s name and mobile number.", "Add the bill: number, amount and due date."] },
       { q: "Invite your team", steps: ["Open Settings, then Team.", "Enter the person’s mobile number and choose their role.", "Copy the invite link and send it to them. It works once, for 7 days."] },
-      { q: "Send a shop its bills", steps: ["Open the shop from Retailers.", "Go to Contact. Press Make a one-time link and send on WhatsApp, or Copy link.", "Send it to the shop from your own phone. It works once, for 24 hours."] },
+      { q: "Send a shop its bills", steps: ["Open the shop from Retailers.", "Go to Contact. Press Make a one-time link and send on WhatsApp, or Copy link.", "Paste it into WhatsApp or SMS on your own phone and send it. It works once, for 24 hours."] },
     ] },
     { id: "money", title: "Owner: cash and payments", items: [
       { q: "Confirm cash your SR collected", steps: ["Open Money, then Payments.", "Count the cash. Compare it with the amount reported, and with what the shop says.", "If it matches, confirm it. The balance goes down and a receipt is made.", "If it does not, reject it with a reason and record the right amount."] },
@@ -46,7 +46,7 @@ const bn: Help = {
       { q: "দোকানের বাকি তুলে আনা", steps: ["Retailers খুলে Add or import চাপুন।", "টেমপ্লেট নামিয়ে পূরণ করে ফাইলটি দিন। খাতার পাতার ছবিও তুলতে পারেন।", "প্রতিটি সারি দেখুন। চিহ্ন দেওয়া সারি ঠিক করুন।", "Confirm চাপুন। এর আগে কিছুই সেভ হয় না।"] },
       { q: "একটি দোকান বা বিল হাতে যোগ করা", steps: ["Retailers খুলে Add or import চাপুন।", "দোকানের নাম আর মোবাইল নম্বর লিখুন।", "বিলের নম্বর, টাকা আর শেষ তারিখ দিন।"] },
       { q: "কর্মীদের যোগ করা", steps: ["Settings খুলে Team চাপুন।", "মোবাইল নম্বর লিখুন, কাজ বেছে নিন।", "লিংকটি কপি করে তাঁকে পাঠান। একবারই চলে, ৭ দিন পর্যন্ত।"] },
-      { q: "দোকানকে বিলের লিংক পাঠানো", steps: ["Retailers থেকে দোকানটি খুলুন।", "Contact অংশে Make a one-time link and send on WhatsApp অথবা Copy link চাপুন।", "নিজের ফোন থেকে দোকানকে পাঠান। একবারই চলে, ২৪ ঘণ্টা পর্যন্ত।"] },
+      { q: "দোকানকে বিলের লিংক পাঠানো", steps: ["Retailers থেকে দোকানটি খুলুন।", "Contact অংশে Make a one-time link and send on WhatsApp অথবা Copy link চাপুন।", "নিজের ফোনে WhatsApp বা SMS-এ পেস্ট করে দোকানকে পাঠান। একবারই চলে, ২৪ ঘণ্টা পর্যন্ত।"] },
     ] },
     { id: "money", title: "মালিক: নগদ ও পেমেন্ট", items: [
       { q: "এসআরের তোলা নগদ নিশ্চিত করা", steps: ["Money খুলে Payments চাপুন।", "টাকা গুনুন। এসআর যা লিখেছেন আর দোকানদার যা বলছেন, মিলিয়ে দেখুন।", "মিললে নিশ্চিত করুন। বাকি কমবে, রসিদ তৈরি হবে।", "না মিললে কারণ লিখে বাতিল করুন, তারপর সঠিক টাকা লিখুন।"] },

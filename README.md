@@ -59,7 +59,7 @@ npm run build && npm start   # http://localhost:3000, sign in as "admin"
 ## Technology
 
 - **Application:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS. Money rules live in `lib/`, screens and routes in `app/`.
-- **Data:** PostgreSQL 16 through `pg`, with versioned migrations 0001–0044.
+- **Data:** PostgreSQL 16 through `pg`, with versioned migrations 0001–0045.
 - **Optional AI:** Groq is off unless `GROQ_API_KEY` is set, and is used for the practice conversation and for reading khata photos when staff press “Read with AI”. Voice clips go to Groq (US) for transcription. The chat model receives amounts, dates and scrubbed text, never a shop name, invoice number or phone number.
 - **Import:** a handwritten khata page is copied by a vision model on Groq's free plan; plain code checks every row's sum and the page total, and a person confirms before anything is saved. Without a key, Tesseract reads the photo on the server; Excel and CSV files are read with SheetJS.
 

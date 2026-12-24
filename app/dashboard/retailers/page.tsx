@@ -156,7 +156,7 @@ export default async function RetailersPage({ searchParams }: { searchParams?: P
                 <button type="submit" className={ghostBtn + " min-h-11"}>Search</button>
               </form>
               <nav aria-label="Show" className="-mx-4 flex min-w-0 items-center gap-1.5 overflow-x-auto px-4 py-0.5 text-sm [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
-                {SHOW.filter(([k]) => counts[k] > 0 || k === show || k === "all").map(([k, label]) => {
+                {SHOW.filter(([k]) => counts[k] > 0 || k === show || k === "all" || k === "hold" || k === "nocontact").map(([k, label]) => {
                   const on = !query && show === k;
                   return (
                     <a key={k} href={"/dashboard/retailers?" + new URLSearchParams({ show: k, page: "1" })} aria-current={on ? "true" : undefined}

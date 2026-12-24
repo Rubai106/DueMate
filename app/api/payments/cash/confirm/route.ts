@@ -47,6 +47,7 @@ export async function POST(req: Request) {
     remaining: result.remaining,
     excess: result.excess,
     settled: result.settled,
+    receiptCode: result.receiptCode ?? null,
     message:
       result.outcome === "confirmed"
         ? "Confirmed — unreferenced cash. Assign it in Settlement to reduce an invoice."

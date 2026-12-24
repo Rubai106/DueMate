@@ -203,7 +203,7 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
                   <Group title="Recorded payments">
                     {rec.payments.slice(0, 20).map((x) => (
                       <Line key={x.id} amount={x.amount} struck={x.state === "rejected" || x.state === "reversed"} date={when(x.at)} end={<Chip tone={PAY_TONE[x.state]}>{PAY_STATE[x.state][0]}</Chip>}
-                        what={<>{x.source === "CASH" ? "Cash" : x.source === "BKASH" ? "bKash" : x.source.toLowerCase()}{x.invoice ? ` · ${x.invoice}` : " · no bill named"}</>} />))}
+                        what={<>{x.source === "CASH" ? "Cash" : x.source === "BKASH" ? "bKash" : x.source.toLowerCase()}{x.invoice ? ` · ${x.invoice}` : " · no bill named"}{x.state === "verified" && x.receiptCode ? <> · <a className="inline-flex min-h-9 items-center font-semibold text-vault-gold hover:text-vault-goldsoft" href={`/receipts/verify?code=${x.receiptCode}`}>Receipt</a></> : null}</>} />))}
                   </Group>
                 )}
               </div>
@@ -254,12 +254,13 @@ export default async function ShopProfilePage({ params }: { params: Promise<{ id
                 ["Phone", usable ? <span className="font-mono">{p.shop.phone}</span> : p.shop.phone ? <span className="text-[#8e2318]">Invalid — “{p.shop.phone}”</span> : "None"],
                 ["Call permission", <>{callsLabel}{c.granted_by && kind === "attested" ? ` (${c.granted_by})` : ""}</>],
                 ["Contact hours", windowLabel(contact.window)],
-                ["Prefers", <>{p.shop.preferred_contact ? PREF[p.shop.preferred_contact] : "Not recorded"}{p.shop.contact_note ? ` — ${p.shop.contact_note}` : ""}</>],
+                ["Address", p.shop.address ?? "Not written down"],
+                ["Best way to reach them", <>{p.shop.preferred_contact ? PREF[p.shop.preferred_contact] : "Not chosen yet"}{p.shop.contact_note ? ` — ${p.shop.contact_note}` : ""}</>],
                 ["Retailer’s weekly limit", role === "admin" ? (p.shop.weekly_cap ? formatTaka(p.shop.weekly_cap) : "Not set") : "Owner only"],
                 ["Credit limit", p.shop.credit_limit === null ? "Not set" : formatTaka(p.shop.credit_limit)],
                 ["Added", day(p.shop.created_at)],
               ]} />
-              <RetailerContact shopId={p.shop.id} name={p.shop.name} phone={p.shop.phone} preferred={p.shop.preferred_contact} note={p.shop.contact_note} role={role} permission={permission} />
+              <RetailerContact shopId={p.shop.id} name={p.shop.name} phone={p.shop.phone} preferred={p.shop.preferred_contact} note={p.shop.contact_note} address={p.shop.address} role={role} permission={permission} />
       </section>
       <Block title="Bill link" chip={reachBlocked ? <Chip tone={contact.optedOut ? "stop" : "muted"}>{contact.optedOut ? "Blocked" : "Not now"}</Chip> : undefined}>
               {reachBlocked ? (

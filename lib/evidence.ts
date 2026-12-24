@@ -104,6 +104,8 @@ export interface EvidencePayment {
   allocated: boolean;
   /** True when an allocation_reversals row exists for this payment. */
   reversed: boolean;
+  /** The code anyone can check at /receipts/verify, once verified. */
+  receiptCode?: string | null;
 }
 
 export interface EvidenceCashAssignment {
@@ -415,6 +417,7 @@ export function buildInvoiceEvidence(
     const exceeds = p.amount > invoice.amount && !p.reversed;
     if (exceeds) detail += ` This entry is ${formatTaka(p.amount - invoice.amount)} more than the whole invoice (${formatTaka(invoice.amount)}). It cannot be verified as recorded — the owner should reject it with a reason on Money → Payments, or record the money as cash with no bill. The original entry stays in the history.`;
     if (p.reference) detail += ` Reference: ${p.reference}.`;
+    if (p.receiptCode) detail += ` Receipt code: ${p.receiptCode}.`;
     push({
       key: `payment-${p.id}`,
       at: when(p.createdAt),
@@ -483,6 +486,10 @@ export function buildInvoiceEvidence(
   }
 
   for (const e of records.invoiceEvents) {
+    if (e.kind === "bill note") {
+      push({ key: `event-${e.id}`, at: when(e.effectiveAt), kind: "invoice_event", source: "invoice_events", title: "Goods or note on the bill", amount: null, effect: "none", detail: `${String(e.details?.note ?? "")}` });
+      continue;
+    }
     if (e.kind === "copied from khata") {
       const d = e.details ?? {}, t = (x: unknown) => (typeof x === "number" ? formatTaka(x) : "nothing");
       push({

@@ -6,7 +6,7 @@ import { getPool } from "./db.ts";
 
 export interface ShopProfile {
   shop: { id: number; name: string; phone: string; created_at: string; route: string | null; sr: string | null; credit_limit: number | null;
-    preferred_contact: string | null; contact_note: string | null;
+    preferred_contact: string | null; contact_note: string | null; address: string | null;
     // The retailer's weekly limit figure: owner only (privacy promise —
     // staff/accountant never see the number). null for every other role,
     // and null is also what leaves the server in the page payload.
@@ -27,7 +27,7 @@ export interface ShopProfile {
 export async function shopProfile(tenant: number, shopId: number, role = ""): Promise<ShopProfile | null> {
   const pool = getPool();
   const shop = (await pool.query(
-    `SELECT s.id, s.name, s.phone, s.created_at, r.name AS route, u.username AS sr, s.credit_limit, s.preferred_contact, s.contact_note, b.weekly_cap,
+    `SELECT s.id, s.name, s.phone, s.created_at, r.name AS route, u.username AS sr, s.credit_limit, s.preferred_contact, s.contact_note, s.address, b.weekly_cap,
             p.calls_allowed, p.withdrawn_at, p.captured_by, p.channel, p.scope, p.consent_version, p.consent_granted_at,
             coalesce(p.consent_granted_at, p.captured_at) AS granted_at
      FROM shops s JOIN businesses b ON b.id=s.business_id
@@ -143,7 +143,7 @@ export async function shopProfile(tenant: number, shopId: number, role = ""): Pr
          SELECT sc.created_at,
                 CASE sc.field WHEN 'route' THEN 'route' WHEN 'name' THEN 'shop_change' ELSE 'contact' END,
                 CASE sc.field WHEN 'route' THEN 'Route changed' WHEN 'name' THEN 'Shop name changed'
-                              WHEN 'preferred_contact' THEN 'Preferred contact changed' ELSE 'Contact note changed' END,
+                              WHEN 'preferred_contact' THEN 'Preferred contact changed' WHEN 'address' THEN 'Address changed' ELSE 'Contact note changed' END,
                 coalesce(nullif(left(sc.old_value, 120), ''), '(none)') || ' → ' || coalesce(nullif(left(sc.new_value, 120), ''), '(none)'), 'info'
            FROM shop_changes sc
           WHERE sc.shop_id=$1 AND sc.distributor_id=$2
@@ -192,7 +192,7 @@ export async function shopProfile(tenant: number, shopId: number, role = ""): Pr
   if (money.overdue > 0 && next.length === 0 && urgent) next.push({ text: `This shop has a late bill — ask about ${urgent.number}`, href: `/dashboard/follow-up/${urgent.id}` });
   return {
     shop: { id: shop.id, name: shop.name, phone: shop.phone, created_at: new Date(shop.created_at).toISOString(), route: shop.route, sr: shop.sr,
-      credit_limit: shop.credit_limit === null ? null : n(shop.credit_limit), preferred_contact: shop.preferred_contact, contact_note: shop.contact_note,
+      credit_limit: shop.credit_limit === null ? null : n(shop.credit_limit), preferred_contact: shop.preferred_contact, contact_note: shop.contact_note, address: shop.address ?? null,
       weekly_cap: role === "admin" ? n(shop.weekly_cap) : null,
       contact: { allowed: Boolean(shop.calls_allowed) && !shop.withdrawn_at, withdrawn: Boolean(shop.withdrawn_at), granted_by: shop.captured_by ?? null,
         granted_at: shop.granted_at ? String(shop.granted_at) : null,
@@ -211,7 +211,7 @@ export async function shopProfile(tenant: number, shopId: number, role = ""): Pr
 // v0.25.0 — the profile's record lists, each in plain words. Tenant-scoped
 // through the shop (the caller has already loaded the shop for this tenant).
 export interface ShopRecords {
-  payments: { id: number; at: string; invoice: string | null; amount: number; source: string; state: "verified" | "reported" | "rejected" | "reversed" }[];
+  payments: { id: number; at: string; invoice: string | null; amount: number; source: string; state: "verified" | "reported" | "rejected" | "reversed"; receiptCode: string | null }[];
   commitments: { id: number; invoice: string; amount: number; date: string; status: string; source: string | null }[];
   proposals: { id: number; invoice: string; invoiceId: number; amount: number; date: string; status: string; channel: string; by: string; at: string; decidedVia: string | null }[];
   disputes: { id: number; reference: string; invoice: string; status: string; amount: number | null; remaining: number; category: string; outcome: string | null; reason: string | null; decision: string | null; decidedAt: string | null; at: string }[];
@@ -237,7 +237,8 @@ export async function shopRecords(tenant: number, shopId: number): Promise<ShopR
   const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
   const [pay, prom, prop, disp, fu, att, unalloc] = await Promise.all([
     pool.query(`SELECT p.id, p.created_at, i.number, p.amount, p.source, p.matched, p.matched_at,
-                       EXISTS (SELECT 1 FROM allocation_reversals r WHERE r.payment_id = p.id) AS reversed
+                       EXISTS (SELECT 1 FROM allocation_reversals r WHERE r.payment_id = p.id) AS reversed,
+                       (SELECT e.code FROM agreement_evidence e WHERE e.payment_id = p.id AND e.kind = 'payment' ORDER BY e.issued_at DESC LIMIT 1) AS receipt_code
                   FROM payments p LEFT JOIN invoices i ON i.id = p.invoice_id
                   JOIN shops s ON s.id = coalesce(p.shop_id, i.shop_id)
                  WHERE coalesce(p.shop_id, i.shop_id) = $1 AND s.distributor_id = $2 AND p.source NOT IN ('STRIPE_SIM','STRIPE')
@@ -278,7 +279,7 @@ export async function shopRecords(tenant: number, shopId: number): Promise<ShopR
                  ORDER BY p.id`, [shopId, tenant]),
   ]);
   return {
-    payments: pay.rows.map((r) => ({ id: r.id, at: iso(r.created_at), invoice: r.number ?? null, amount: Number(r.amount), source: String(r.source),
+    payments: pay.rows.map((r) => ({ receiptCode: r.receipt_code ?? null, id: r.id, at: iso(r.created_at), invoice: r.number ?? null, amount: Number(r.amount), source: String(r.source),
       state: r.reversed ? (r.matched_at ? "reversed" : "rejected") : r.matched ? "verified" : "reported" })),
     commitments: prom.rows.map((r) => ({ id: r.id, invoice: r.number, amount: Number(r.amount), date: r.d, status: r.status, source: r.confirmation_source })),
     proposals: prop.rows.map((r) => ({ id: r.id, invoice: r.number, invoiceId: r.invoice_id, amount: Number(r.amount), date: r.d, status: r.status, channel: r.channel,

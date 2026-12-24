@@ -15,7 +15,7 @@ export function CodeHelper({ inputId }: { inputId: string }) {
   }, [inputId]);
   const left = code.startsWith("DM-") ? 19 - code.length : null;
   return (
-    <div aria-live="polite" className="mt-3 min-h-[4.25rem] text-sm text-muted">
+    <div aria-live="polite" className="mt-3 min-h-[4.25rem] text-sm text-muted print:hidden">
       {code ? <><p className="flex flex-wrap gap-1.5 font-mono text-base font-semibold text-ink">{codeGroups(code).map((g, k) => <span key={k} className="max-w-full rounded-md border border-hairline bg-surface px-2 py-1 [overflow-wrap:anywhere]">{g}</span>)}</p>
         <p className="mt-1.5">Compare with the paper · <span lang="bn">কাগজের সঙ্গে মিলিয়ে নিন</span>{left !== null && left > 0 && code.length > 7 ? ` · ${left} more` : ""}</p></>
         : <p>Paste the code or the whole link. No login needed. <span lang="bn" className="block">কোড বা পুরো লিংকটি এখানে দিন। লগইন লাগবে না।</span></p>}

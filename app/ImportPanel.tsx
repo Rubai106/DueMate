@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
-import { sheetRowsToDraftRows, parseCsvText, rowProblems, detectColumnMap, columnLabels, type DraftRow, type ColumnMap, type ImportColumn } from "@/lib/importRows";
+import { sheetRowsToDraftRows, parseCsvText, parsePastedRows, rowProblems, detectColumnMap, columnLabels, type DraftRow, type ColumnMap, type ImportColumn } from "@/lib/importRows";
 import { formatTaka, parseTakaInput } from "@/lib/format";
 import { workbookToAoa, assertImportFileSize, assertAoaWithinLimits, ImportGuardError, IMPORT_LIMITS } from "@/lib/spreadsheetGuard";
 // v0.16.0, P2 batch, audit J-P2-02: the input + button atoms
@@ -159,6 +159,18 @@ export default function ImportPanel({ shops = [], ai = false, today = "" }: { sh
  if (rows.length === 0) setMsg("No rows in that CSV. Use the template: shop name, invoice number, amount, due date, mobile number.");
  }
 
+ const [pasted, setPasted] = useState("");
+ function readPasted() {
+ setMsg(null);
+ try {
+ assertImportFileSize(new Blob([pasted]).size);
+ const aoa = parsePastedRows(pasted);
+ assertAoaWithinLimits(aoa);
+ if (loadSheet(aoa, "csv", "Pasted rows").length === 0) setMsg("No rows found. Paste shop name, invoice number, amount and due date, one bill on each line.");
+ else setPasted("");
+ } catch (e) { setMsg(e instanceof ImportGuardError ? e.message : "Those rows could not be read. Copy them again and paste."); }
+ }
+
  // Spreadsheet import (.xlsx / .xls): first sheet only, same columns and
  // same confirm gate as CSV. SheetJS is loaded on demand so the import
  // page stays light until a spreadsheet is actually chosen. Parsing is
@@ -312,6 +324,13 @@ export default function ImportPanel({ shops = [], ai = false, today = "" }: { sh
  </div>
  <PhotoToRows />
  </div>
+ )}
+ {!reviewing && (
+ <Disclosure summary="Or paste rows from Excel or Google Sheets" className="mt-4 max-w-2xl">
+ <label className="block text-sm font-medium text-vault-ink">Shop, invoice number, amount, due date, mobile (optional)
+ <textarea value={pasted} onChange={(e) => setPasted(e.target.value)} rows={5} spellCheck={false} placeholder={"Rahim Store\tINV-230\t6000\t2026-12-31"} className={inputCls + " mt-1 font-mono !text-sm"} /></label>
+ <button type="button" onClick={readPasted} disabled={busy !== "" || !pasted.trim()} className={ghostBtn + " mt-2 min-h-11"}>Read these rows</button>
+ </Disclosure>
  )}
  {photo && !page && (
  <div className="mt-5 grid gap-5 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">

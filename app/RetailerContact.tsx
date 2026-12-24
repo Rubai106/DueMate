@@ -10,13 +10,13 @@ import { isUsableBDPhone } from "../lib/phones.ts";
 // staff switch — permission is recorded only as the retailer's own words.
 // v0.28.0: a list of actions; each form opens under the action it belongs to,
 // and an error appears beside its Save button.
-const PREF: [string, string][] = [["", "Not recorded"], ["phone", "Phone call"], ["in_person", "In person / SR visit"], ["retailer_link", "Bill link"], ["whatsapp", "WhatsApp message"]];
+const PREF: [string, string][] = [["", "Not chosen yet"], ["phone", "Phone call"], ["in_person", "In person / SR visit"], ["retailer_link", "Bill link"], ["whatsapp", "WhatsApp message"]];
 
-export default function RetailerContact({ shopId, name, phone, preferred, note, role, permission }: {
-  shopId: number; name: string; phone: string; preferred: string | null; note: string | null; role: string;
+export default function RetailerContact({ shopId, name, phone, preferred, note, address, role, permission }: {
+  shopId: number; name: string; phone: string; preferred: string | null; note: string | null; address: string | null; role: string;
   permission: "allowed" | "withdrawn" | "none";
 }) {
-  const [open, setOpen] = useState<"" | "pref" | "name" | "phone" | "permission">("");
+  const [open, setOpen] = useState<"" | "pref" | "address" | "name" | "phone" | "permission">("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const router = useRouter();
@@ -49,13 +49,19 @@ export default function RetailerContact({ shopId, name, phone, preferred, note, 
   const formCls = "grid gap-3 pb-4 pt-1 sm:max-w-md", field = "block text-sm font-medium", inputMore = " mt-1 min-h-11 font-normal";
   return (
     <div className="mt-3 border-t border-hairline">
-      {msg?.ok && <p role="status" className="mt-3 rounded-lg border border-[#bcdcc4] bg-[#eef7f0] px-3 py-2 text-sm text-[#1d5b2c]">{msg.text}</p>}
+      {msg?.ok && !refreshing && <p role="status" className="mt-3 rounded-lg border border-[#bcdcc4] bg-[#eef7f0] px-3 py-2 text-sm text-[#1d5b2c]">{msg.text}</p>}
       <ul className="-mb-3 divide-y divide-hairline">
         {row("pref", "Change contact preference", (
           <form className={formCls} onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget);
             send(`/api/shops/${shopId}/details`, "POST", { preferredContact: f.get("pref"), contactNote: f.get("note") }, "Contact preference saved."); }}>
             <label className={field}>Prefers<select name="pref" defaultValue={preferred ?? ""} className={inputCls + inputMore}>{PREF.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
             <label className={field}>Note (e.g. best time to call)<input name="note" defaultValue={note ?? ""} maxLength={300} className={inputCls + inputMore} /></label>
+            {actions("Save")}
+          </form>
+        ))}
+        {row("address", address ? "Change address" : "Add address", (
+          <form className={formCls} onSubmit={(e) => { e.preventDefault(); send(`/api/shops/${shopId}/details`, "POST", { address: new FormData(e.currentTarget).get("address") }, "Address saved."); }}>
+            <label className={field}>Address<input name="address" defaultValue={address ?? ""} maxLength={300} placeholder="e.g. 12 Bazar Road, Savar" className={inputCls + inputMore} /></label>
             {actions("Save")}
           </form>
         ))}

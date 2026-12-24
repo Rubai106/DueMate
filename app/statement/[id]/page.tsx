@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { dashboardSession } from "@/app/dashboard/tenant";
 import { getWorkspace } from "@/lib/db";
@@ -23,12 +24,12 @@ const T = {
     bills: "Unpaid bills", bill: "Bill", amount: "Amount", settled: "Bill fully paid", none: "No unpaid bills.", more: "On bills not listed here",
     payments: "Payments confirmed in the last 90 days", how: "How", noPay: "No confirmed payments in this period.",
     waiting: "Reported, not confirmed yet. Not taken off the total", unmatched: "Received and confirmed, not yet matched to a bill. Not taken off the total", CASH: "Cash or direct", BKASH: "bKash link", other_: "Other",
-    foot: "If anything here is wrong, tell your distributor before you pay. This statement is not a receipt.", sign: "Distributor", signShop: "Shop" },
+    receipt: "Receipt", foot: "If anything here is wrong, tell your distributor before you pay. This statement is not a receipt; each confirmed payment has its own receipt code, which anyone can check at {site}/receipts/verify.", sign: "Distributor", signShop: "Shop" },
   bn: { back: "দোকানের পাতায় ফিরুন", backShort: "ফিরুন", other: "English", print: "ছাপান বা PDF রাখুন", printShort: "ছাপান", title: "হিসাব বিবরণী", for: "দোকান", from: "ডিস্ট্রিবিউটর", date: "তারিখ", total: "মোট এখনও বাকি",
     bills: "বাকি থাকা বিল", bill: "বিল", amount: "টাকা", settled: "বিল পুরো পরিশোধ", none: "কোনো বিল বাকি নেই।", more: "এখানে নেই এমন বিলে",
     payments: "গত ৯০ দিনে নিশ্চিত হওয়া টাকা", how: "কীভাবে", noPay: "এই সময়ে নিশ্চিত হওয়া কোনো টাকা নেই।",
     waiting: "জানানো হয়েছে, এখনও নিশ্চিত হয়নি। মোট থেকে বাদ দেওয়া হয়নি", unmatched: "টাকা পাওয়া গেছে, এখনও কোনো বিলে বসানো হয়নি। মোট থেকে বাদ দেওয়া হয়নি", CASH: "নগদ বা সরাসরি", BKASH: "বিকাশ লিংক", other_: "অন্যান্য",
-    foot: "কিছু ভুল থাকলে টাকা দেওয়ার আগে ডিস্ট্রিবিউটরকে জানান। এই কাগজ রসিদ নয়।", sign: "ডিস্ট্রিবিউটর", signShop: "দোকান" },
+    receipt: "রসিদ", foot: "কিছু ভুল থাকলে টাকা দেওয়ার আগে ডিস্ট্রিবিউটরকে জানান। এই কাগজ রসিদ নয়। নিশ্চিত হওয়া প্রতিটি টাকার আলাদা রসিদ কোড আছে, {site}/receipts/verify পাতায় যে কেউ মিলিয়ে দেখতে পারেন।", sign: "ডিস্ট্রিবিউটর", signShop: "দোকান" },
 } as const;
 
 export default async function StatementPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ lang?: string }> }) {
@@ -36,7 +37,7 @@ export default async function StatementPage({ params, searchParams }: { params: 
   if (!allowed) redirect("/login");
   const id = Number((await params).id), lang = (await searchParams).lang === "bn" ? "bn" : "en", t = T[lang];
   if (!Number.isSafeInteger(id) || id <= 0) notFound();
-  const today = dhakaTodayISO();
+  const today = dhakaTodayISO(), site = (await headers()).get("host") ?? "";
   const [p, ws] = await Promise.all([shopProfile(distributorId, id, role), getWorkspace(distributorId)]);
   if (!p) notFound();
   const [rec, money] = await Promise.all([shopRecords(distributorId, id), moneyByShop(distributorId, today, [id])]);
@@ -83,10 +84,10 @@ export default async function StatementPage({ params, searchParams }: { params: 
         {paid.length === 0 ? <p className="mt-2">{t.noPay}</p> : (
           <table className="mt-1 w-full border-collapse">
             <thead><tr><th scope="col" className={th}>{t.date}</th><th scope="col" className={th}>{t.bill}</th><th scope="col" className={`${th} max-sm:hidden print:table-cell`}>{t.how}</th><th scope="col" className={th + num}>{t.amount}</th></tr></thead>
-            <tbody>{paid.map((x) => <tr key={x.id} className="break-inside-avoid"><td className={td}><span className="whitespace-nowrap">{day(dhakaDateOf(x.at))}</span><span className="block text-[0.82rem] text-muted sm:hidden print:hidden">{how(x.source)}</span></td><td className={td}><span className={whole(x.invoice)}>{x.invoice}</span>{settled.has(x.invoice ?? "") && <span className="block text-[0.82rem] text-muted">{t.settled}</span>}</td><td className={`${td} max-sm:hidden print:table-cell`}>{how(x.source)}</td><td className={td + num}>{formatTaka(x.amount)}</td></tr>)}</tbody>
+            <tbody>{paid.map((x) => <tr key={x.id} className="break-inside-avoid"><td className={td}><span className="whitespace-nowrap">{day(dhakaDateOf(x.at))}</span><span className="block text-[0.82rem] text-muted sm:hidden print:hidden">{how(x.source)}</span></td><td className={td}><span className={whole(x.invoice)}>{x.invoice}</span>{settled.has(x.invoice ?? "") && <span className="block text-[0.82rem] text-muted">{t.settled}</span>}{x.receiptCode && <a href={`/receipts/verify?code=${x.receiptCode}`} className="block text-[0.82rem] text-accent [overflow-wrap:anywhere] max-sm:py-2 print:text-ink">{t.receipt} <span className="font-mono">{x.receiptCode}</span></a>}</td><td className={`${td} max-sm:hidden print:table-cell`}>{how(x.source)}</td><td className={td + num}>{formatTaka(x.amount)}</td></tr>)}</tbody>
           </table>
         )}
-        <p className="mt-7 text-sm text-muted">{t.foot}</p>
+        <p className="mt-7 text-sm text-muted [overflow-wrap:anywhere]">{t.foot.replace("{site}", site)}</p>
         <div className="mt-14 hidden grid-cols-2 gap-16 text-sm print:grid"><p className="border-t border-ink pt-1">{t.sign}</p><p className="border-t border-ink pt-1">{t.signShop}</p></div>
       </main>
     </div>

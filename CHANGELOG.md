@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Receipts you can see, and fuller forms
+
+- **Confirming cash shows its receipt code**, with a page to print or share. The code is also in the statement, the bill's history and the shop's payments. The receipt check accepts a code pasted with its "#", in groups of four or without the dash.
+- **A receipt prints on its own**, without the page around it.
+- **New shop** also takes an address, a route (owner) and the shop's permission to call. **One bill** takes the goods or a note. **Many at once** takes rows pasted from Excel or Google Sheets.
+- **Messages wait for the figures.** On Routes, a shop's contact details and contact hours, "saved" appears once the page shows the new values, and a moved shop is shown on its new route.
+- Retailers always offers "Disputed / on hold" and "Do not contact". Search in Docs and Help finds words in any order.
+- One additive database change: `0045_shop_address`.
+
 ## Unreleased — Read a handwritten khata page
 
 - **A photo of a khata page becomes bills.** Press "Read with AI" and the date, shop, Baki, Paid, Balance, total and notes appear beside the photo, in Bangla or English. Nothing is saved until a person confirms.

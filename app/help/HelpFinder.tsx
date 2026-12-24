@@ -26,7 +26,7 @@ export default function HelpFinder({ sections, screens, lang }: { sections: Help
   const t = S[lang], bn = lang === "bn";
   const [who, setWho] = useState<string>("owner"), [text, setText] = useState(""), [pick, setPick] = useState<string | null>("start-0");
   const all = sections.flatMap((s) => s.items.map((it, k) => ({ ...it, id: `${s.id}-${k}`, sec: s.id, part: s.title, group: GROUPS.find((g) => (g[3] as readonly string[]).includes(s.id))?.[0] ?? "owner", href: screens[s.id]?.[k] ?? null })));
-  const q = norm(text).trim(), shown = q ? all.filter((a) => norm([a.q, ...a.steps].join(" ")).includes(q)) : all.filter((a) => a.group === who);
+  const q = norm(text).trim(), shown = q ? all.filter((a) => q.split(/\s+/).every((x) => norm([a.q, ...a.steps].join(" ")).includes(x))) : all.filter((a) => a.group === who);
   const open = shown.find((a) => a.id === pick) ?? null, beside = open ?? shown[0] ?? null;
 
   useEffect(() => {
