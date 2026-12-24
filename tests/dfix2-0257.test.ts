@@ -30,8 +30,8 @@ test("(5) practice consent gate is deterministic and explained", () => {
   assert.equal(practiceConsentGate(demo, { demoWorkspace: true }).allowed, true);
   const outside = practiceConsentGate(demo, { demoWorkspace: false });
   assert.equal(outside.allowed, false);
-  assert.match(outside.reason, /Sample-shop grant only/);
-  assert.match(outside.reason, /outside the sample workspace/);
+  assert.match(outside.reason, /This permission is for practice only, so nothing can start here/);
+  assert.match(outside.reason, /The retailer must grant permission/);
   // A later block on a previously-started invoice says what changed.
   const withdrawn = practiceConsentGate({
     ...grant("retailer-link"), calls_allowed: 0, withdrawn_at: "2026-12-20T10:00:00.000Z",
